@@ -52,17 +52,23 @@ what a change changes, rests on material you read: the cases behind the count, t
 records of what happened, the code, the diff. Put that material on the page with the
 claim, quoted rather than retold, so the user can see what the claim means and check it
 without asking you or leaving the page. They often see in it what your summary left
-out. Quote a rule or other passage the claim turns on whole, conditions included, and
-excerpt a log or a diff to the lines that show the claim.
+out. Quote a rule, message or other passage the claim turns on whole, conditions
+included.
 
 How long the material is decides where it goes, not whether it goes on the page. The
 case or the few lines that show the claim most plainly stand beside it, and the rest,
-such as every case behind a count or a whole diff, stays on the page; "Reading cost"
-says when to collapse it. A link to where the material lives goes beside the material
-rather than in its place, except where the reader has no reason to check the claim,
-as with a fact they already hold or a status they take on trust, such as a passing CI
-run. Where the cases are too many, too large or private to show, show those the claim
-turns on and say how to reach the rest.
+such as a full passage, every case behind a count or a whole diff, stays on the page;
+"Reading cost" says when to collapse it. A closed disclosure adds nothing to what the
+reader faces on arrival (`page-checkpoints.md`, "Page diagnostics"), and neither does
+a secondary tab; a reader who opens either came for the source itself. Keep the source
+inside a disclosure or secondary tab complete and verbatim, without eliding passages
+with `…` or replacing them with summaries.
+
+A link to where the material lives goes beside the material rather than in its place,
+except where the reader has no reason to check the claim, as with a fact they already
+hold or a status they take on trust, such as a passing CI run. Where a source or set
+of cases is too large or private to include whole, quote the complete lines, hunks or
+cases the claim turns on and say how to reach the rest.
 
 ## Develop the work
 
@@ -169,28 +175,26 @@ Give a long scrolling document a contents outline so the reader can move between
 sections and see where they are; a document short enough to take in at a glance needs
 none.
 
-Write the contents outline in the authored sidebar track, as its entry says. A reading
-page composes the route and its document as siblings:
+Place the contents outline right after the title inside a reading column:
 
 ```html
-<main class="layout-sidebar">
-  <aside id="contents-sidebar">
-    <div class="layout-track"><lf-toc id="contents"></lf-toc></div>
-  </aside>
-  <article id="document" class="layout-column">…</article>
+<main class="layout-column">
+  <h1>…</h1>
+  <lf-toc id="contents"></lf-toc>
+  <!-- sections -->
 </main>
 ```
 
-The browser places that route before JavaScript runs and wraps it with the document
-when narrow. Beside the body the map stands open as an outline, or, where the page
-narrows its sidebar, rests as its spine, whose labels show over the page when the
-reader points at it. Put a verdict or status the reader should see at once at the top of the
-body, and detailed evidence and history in the body or behind a disclosure. See
-`page-layout.md`, "A sidebar page", for the shared composition, the spine and the width
-contract.
+Under a mouse on desktop with room in the start gutter, it rests fixed along the margin
+as a reading map whose labels show over the page when the reader points at it; on a
+narrow window or under touch it stays in flow as a disclosure. Where an always-open
+outline column suits the document better, put it in a sidebar's `layout-track` instead
+(`page-layout.md`, "A sidebar page"). Put a verdict or status the reader should see at
+once at the top of the body, and detailed evidence and history in the body or behind a
+disclosure.
 
 Workspaces and root page tabs have their own navigation, and so does a
-page of parts, whose column parts each take their own outline.
+page of parts, whose column parts each take their own outline right after their title.
 
 ## Style the page
 

@@ -12,6 +12,12 @@
   const POLL_MS = 2000;
   const HIDDEN_POLL_MS = 15000;
   const $ = (id) => document.getElementById(id);
+  const setHidden = (el, hidden) => {
+    if (el.hidden !== hidden) el.hidden = hidden;
+  };
+  const setText = (el, text) => {
+    if (el.textContent !== text) el.textContent = text;
+  };
 
   const params = new URLSearchParams(location.search);
   const currentConv = () =>
@@ -192,26 +198,26 @@
     if (active) {
       const inSession = state.pages.some((p) => p.page === active.page);
       if (inSession && state.pages.length > 1) {
-        bar.hidden = false;
-        tabs.hidden = false;
-        backBar.hidden = true;
+        setHidden(bar, false);
+        setHidden(tabs, false);
+        setHidden(backBar, true);
         syncTabs(tabs, state.pages, active);
       } else if (!inSession) {
-        bar.hidden = false;
-        tabs.hidden = true;
-        backBar.hidden = false;
-        backBtn.textContent = state.pages.length > 0 ? "← Back" : "← Pages";
-        title.textContent = active.title;
-        title.title = active.title;
-        openLink.href = active.url;
+        setHidden(bar, false);
+        setHidden(tabs, true);
+        setHidden(backBar, false);
+        setText(backBtn, state.pages.length > 0 ? "← Back" : "← Pages");
+        setText(title, active.title);
+        if (title.title !== active.title) title.title = active.title;
+        if (openLink.getAttribute("href") !== active.url) openLink.href = active.url;
       } else {
-        bar.hidden = true;
-        tabs.hidden = true;
-        backBar.hidden = true;
+        setHidden(bar, true);
+        setHidden(tabs, true);
+        setHidden(backBar, true);
       }
 
-      listView.hidden = true;
-      frame.hidden = false;
+      setHidden(listView, true);
+      setHidden(frame, false);
       const targetUrl = active.embed_url || active.url;
       if (state.loadedEmbedUrl !== targetUrl) {
         frame.src = targetUrl;
@@ -220,25 +226,27 @@
       return;
     }
 
-    bar.hidden = true;
-    tabs.hidden = true;
-    backBar.hidden = true;
-    frame.hidden = true;
+    setHidden(bar, true);
+    setHidden(tabs, true);
+    setHidden(backBar, true);
+    setHidden(frame, true);
     if (state.loadedEmbedUrl) {
       frame.src = "about:blank";
       state.loadedEmbedUrl = "";
     }
-    listView.hidden = false;
+    setHidden(listView, false);
 
-    emptySession.textContent = state.lastError
-      ? `Could not load Leaf pages: ${state.lastError}`
-      : "No live Leaf page in this conversation. Ask the agent to present work on a Leaf page.";
+    setText(
+      emptySession,
+      state.lastError
+        ? `Could not load Leaf pages: ${state.lastError}`
+        : "No live Leaf page in this conversation. Ask the agent to present work on a Leaf page.",
+    );
 
-    otherList.innerHTML = "";
-    for (const page of state.otherPages) {
-      otherList.appendChild(buildCard(page));
+    if (otherList.childNodes.length > 0 || state.otherPages.length > 0) {
+      otherList.replaceChildren(...state.otherPages.map((page) => buildCard(page)));
     }
-    otherSection.hidden = state.otherPages.length === 0;
+    setHidden(otherSection, state.otherPages.length === 0);
   }
 
   $("tabs").addEventListener("keydown", (event) => {

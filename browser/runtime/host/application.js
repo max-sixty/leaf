@@ -1,10 +1,10 @@
 /* Compiled from application.ts by build/typescript.mjs; edit that file. */ /* Fixed composition root for browser state, optimistic work, and presentation.
 
    Importing this module is inert. leaf.js supplies the concrete feature views once and
-   mounts the application before widget upgrade; exported functions are stable closures
-   for the public widget API and fail clearly if invoked before that boundary. */
+   mounts the application before widget upgrade; runtime owners and the public widget
+   facade reach the mounted application through host/mounted.js. */
 import { effect, untracked } from "/vendor/signals-core.js";
-import { annotationMode, runtime } from "../state/context.js";
+import { annotationMode } from "../state/context.js";
 import {
   applicationState,
   setPresentationFailureReporter,
@@ -27,7 +27,7 @@ import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
 import { createDelivery, deliverBookkeeping } from "./delivery.js";
-import { draft, keepRefusedWords } from "../records/drafts.js";
+import { draft } from "../records/draft-delivery.js";
 import { createProjectionPresentation } from "../records/projection/presentation.js";
 import { createUndo } from "../records/undo.js";
 import { createDataProjection } from "../records/projection/data.js";
@@ -45,8 +45,6 @@ import {
 import { createThreadDestinations } from "../records/thread/destination.js";
 import { createThreadActions } from "../records/thread/actions.js";
 import { createQueueActions } from "../state/queue-api.js";
-import { createPrimaryReader } from "../records/thread/primary-reader.js";
-import { nextRender } from "../lib/frame-pass.js";
 import { createReadTracking } from "../records/thread/read.js";
 import { createSinceSeen } from "./since-seen.js";
 import { createMarginBars } from "../features/margin-bars.js";
@@ -56,35 +54,12 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { isThreadEvent } from "../state/pending/model.js";
 import {
   placePageThreads as registerPageConsumer,
-  renderSurfaces,
   watchThreadSurfaces as watchSurfaces,
 } from "../records/thread/surfaces.js";
+import { landInThread, landSent } from "../records/thread/landing.js";
 import { createStateApplication } from "./state-application.js";
 import { createStateFeed } from "./state-feed.js";
 import { reportCarried, reportPageError } from "../transport/layer-client.js";
-import { raiseError } from "../transport/errors.js";
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -102,9 +77,6 @@ import { raiseError } from "../transport/errors.js";
 
 /** What host hands the factory of the margin overlay
  * (annotations/annotation-overlay/margin-projection.js, `createMarginProjection`). */
-
-
-
 
 
 
@@ -169,33 +141,7 @@ import { raiseError } from "../transport/errors.js";
 
 
 
-
-
-
-
-
-
-
-
-/** The application's routes under Leaf's widget services (host/mounted.js). */
-
-
-
-
-
-
-
-
-
-
-
-const commandDispatch = createCommandDispatch();
-
 let application                                              = null;
-const app = () => {
-  if (!application) throw new Error("Leaf application has not been mounted");
-  return application;
-};
 
 export function mountApplication                               (
   dependencies                                  ,
@@ -211,6 +157,11 @@ export function mountApplication                               (
     startThread: mounted.startThread,
     postComment: mounted.postComment,
     threadActions: mounted.threadActions,
+    dispatchWidget: mounted.dispatchWidget,
+    invalidateDom: mounted.invalidateDom,
+    placePageThreads: mounted.placePageThreads,
+    registerThreadPresentation: mounted.registerThreadPresentation,
+    wireInput: mounted.wireInput,
     showHeldReadings,
     generate,
     fetchConnection,
@@ -225,6 +176,7 @@ export function mountApplication                               (
 function createApplication                               (
   dependencies                                  ,
 ) {
+  const commandDispatch = createCommandDispatch();
   // A renderer's rejection reaches the coordinator after a paint may have reported it.
   setPresentationFailureReporter(reportCarried);
   const { ledger } = commandDispatch;
@@ -320,7 +272,7 @@ function createApplication                               (
     // than turning an accepted gesture into an apparent refusal, and it cannot strand
     // the gesture before transport or leave later sends behind an unanswered entry.
     try {
-      // A reaction announces its own emoji and place as it is sent (reactions.js).
+      // A reaction announces its own emoji and place as it is sent (records/thread/actions.js).
       if (isThreadEvent(entry.event) && !entry.event.emoji) announce("Message added");
       if (entry.event.kind === "edit") announce("Message edited");
     } catch (error) {
@@ -342,8 +294,6 @@ function createApplication                               (
       });
     },
     withdraw: (candidate) => undo.withdraw(candidate),
-    onCollision: (attempt) =>
-      raiseError(`Couldn't send — attempt ${attempt} is already in use`),
     answered: widgetAnswered,
   });
 
@@ -354,7 +304,6 @@ function createApplication                               (
     stateApplying,
     unaccountedGesture: engagement.unaccountedGesture,
     openThread: openPageThread,
-    threadPlace: (id) => dependencies.anchorTravel.threadDestination(id),
     arrive: dependencies.anchorTravel.arrive,
     resumeDraft: (context, route) =>
       dependencies.annotationCommands.resumeDraft(context, route),
@@ -385,8 +334,6 @@ function createApplication                               (
   const threadActions = createThreadActions({
     post,
     withdraw: undo.withdraw,
-    sendReaction: dependencies.sendReaction,
-    currentRevision: () => runtime.currentRevision,
     open: openPageThread,
   });
   // A widget's `StartThread`: posts the comment, then lands the user on the thread it
@@ -408,8 +355,8 @@ function createApplication                               (
   const replyView = {
     actions: threadActions,
     wireInput: dependencies.wireInput,
-    landSent: dependencies.landSent,
-    landInThread: dependencies.landInThread,
+    landSent,
+    landInThread,
   };
   const settlementView = {
     pendingEntries: ledger.snapshot,
@@ -424,11 +371,8 @@ function createApplication                               (
     reply: replyView,
     settlement: settlementView,
     reaction: reactionView,
-    // Where the words a thread is about stand, which a thread quoting them reads.
-    placedAt: dependencies.anchorPlacement.placedAt,
     read,
     openThread: openPageThread,
-    landInThread: dependencies.landInThread,
     // Where a promise's word in a message's head leads: its to-do's row in On <agent>.
     showTodo: dependencies.showTodo,
   };
@@ -438,13 +382,9 @@ function createApplication                               (
   };
 
   const annotations = createAnnotationInventory({
-    readObligations,
-    placedAt: dependencies.anchorPlacement.placedAt,
-    savedAt: dependencies.anchorPlacement.savedAt,
     openThread: openPageThread,
     goToObligation: dependencies.goToObligation,
     resumeDraft: dependencies.annotationCommands.resumeDraft,
-    scrollToElement: dependencies.anchorTravel.scrollToElement,
   });
   const inlineContributions = createInlineContributions(annotations);
   createMarginBars(annotations);
@@ -545,37 +485,31 @@ function createApplication                               (
     leavePageMap: dependencies.annotationCommands.leavePageMap,
     openPageMap: dependencies.annotationCommands.openPageMap,
     pageMapDialogContains: dependencies.annotationCommands.pageMapDialogContains,
-    scrollThreadIntoView: dependencies.annotationCommands.scrollThreadIntoView,
     // A card a gesture opens draws its thread outside the presenter's paint, and
     // follows what it read, its messages' ages among them, until the card draws again
     // or closes (thread-preview.js, `stopDraw`).
     renderMarginThread: (host, thread, outlets) =>
       follow(() => renderMarginThread(host, thread, inlineView, outlets)),
-    placedAt: dependencies.anchorPlacement.placedAt,
     marksFor: (id) => dependencies.anchorPaint.marksFor(id),
-    scrollToElement: dependencies.anchorTravel.scrollToElement,
     openInPanel: dependencies.annotationCommands.openInPanel,
   });
   const threadDestinations = createThreadDestinations({
+    primaryPresentation: () => threadPresenter.primaryPresentation(),
     threadIdsAt: annotations.threadIdsAt,
-    placedAt: dependencies.anchorPlacement.placedAt,
     scrollToThread: dependencies.anchorTravel.scrollToThread,
     revealThread: dependencies.anchorTravel.revealThread,
     arrive: dependencies.anchorTravel.arrive,
-    prepareNavigationStep: dependencies.anchorTravel.prepareNavigationStep,
     ...(overlay ? { preview: overlay.threadPreview } : {}),
   });
 
   threadPresenter = createThreadPresentation({
     surfaceView,
-    anchorPlacement: dependencies.anchorPlacement,
     anchorPaint: dependencies.anchorPaint,
     anchorControls: dependencies.anchorControls,
     drawingPaint: dependencies.drawingPaint,
     pageGeometry: dependencies.pageGeometry,
     readDraft: dependencies.readThreadDraft,
     activeActionAnchor: dependencies.activeActionAnchor,
-    renderSurfaces,
     // Where a thread stands now, put up for a user carried there from a box a surface
     // stopped drawing: the surface drawing it, its margin card, or the floating panel.
     openThread: (id, options) =>
@@ -598,6 +532,7 @@ function createApplication                               (
     // mounts there is nothing to wait for.
     marginCommitted: () => marginPresentation?.committed() ?? Promise.resolve(),
     read,
+    onPrimaryChange: threadDestinations.cancelOpen,
   });
   const accountPending = (events                                      ) => {
     ledger.present(events);
@@ -605,9 +540,7 @@ function createApplication                               (
   };
 
   const installedState = createStateApplication({
-    prepareActivation: dependencies.state.prepareActivation,
-    acceptData: dependencies.state.acceptData,
-    notifyDataSubscribers: dependencies.state.notifyDataSubscribers,
+    prepareActivation: dependencies.prepareActivation,
     accountPending,
   });
 
@@ -628,7 +561,6 @@ function createApplication                               (
   delivery = createDelivery({
     ledger,
     applyAcceptedState: receiveState,
-    refusedWords: keepRefusedWords,
     settleRejected: async (entry, state) => {
       if (state)
         await receiveState(state).catch((error) =>
@@ -658,7 +590,7 @@ function createApplication                               (
   });
 
   const feed = createStateFeed({
-    prepareActivation: dependencies.state.prepareActivation,
+    prepareActivation: dependencies.prepareActivation,
     stateInHand: installedState.stateInHand,
     stateApplying,
     invalidateDom,
@@ -689,125 +621,6 @@ function createApplication                               (
     return registerPageConsumer(owner, render, threadSurfaceCommands);
   };
 
-  // One reader is the page's primary at a time (records/thread/destination.js). Leaf's own
-  // chrome registers one that yields (`registerChromeThreadPresentation`, which the
-  // runtime alone is handed): a reader the page's package registers
-  // takes the place while it stands, since the author's presentation outranks Leaf's
-  // defaults, and the chrome's returns when it leaves. `primary` says which holds it. The
-  // chrome's `yielded`, asked before its reader goes, returns how to hand the reader
-  // taking its place the conversation it shows, which runs once the package holds its
-  // registration, as that reader may ask it to present.
-  // A presentation that makes room for the agent's answer to the user's last turn
-  // itself says so (`answersAtOnce`), and its reader draws that answer at once.
-  const attachPresentation = (
-    owner         ,
-    {
-      render,
-      reveal,
-      answersAtOnce = false,
-      messagesAside = false,
-    }                                                ,
-    onFailure                           = undefined,
-  ) => {
-    const reader = createPrimaryReader(
-      owner,
-      render,
-      inlineView,
-      () => threadPresenter.present(),
-      { answersAtOnce, messagesAside, ...(onFailure ? { onFailure } : {}) },
-    );
-    const detachDestination = threadDestinations.register(owner, reveal, reader);
-    let detachPresentation;
-    try {
-      detachPresentation = threadPresenter.registerPrimary(reader);
-    } catch (error) {
-      detachDestination();
-      reader.unregister();
-      throw error;
-    }
-    return {
-      reader,
-      detach() {
-        detachDestination();
-        detachPresentation();
-      },
-    };
-  };
-  let yielding                                                                    =
-    null;
-  let authored                           = null;
-  const restoreYielding = () => {
-    if (yielding && !yielding.attached)
-      yielding.attached = attachPresentation(yielding.owner, yielding.spec);
-  };
-  // A package's reader takes the place from the chrome's.
-  const takePlace = (entry                   ) => {
-    const previous = yielding;
-    const displaced = previous?.attached;
-    const handOff = previous?.attached ? previous.spec.yielded() : null;
-    if (previous?.attached) {
-      previous.attached.detach();
-      previous.attached = null;
-    }
-    try {
-      entry.attached = attachPresentation(entry.owner, entry.spec, () =>
-        nextRender(() => fallBack(entry)),
-      );
-    } catch (error) {
-      if (displaced) restoreYielding();
-      throw error;
-    }
-    authored = entry;
-    if (handOff)
-      queueMicrotask(() => {
-        if (authored === entry) handOff();
-      });
-  };
-  // A package's reader whose pass failed holds nothing: its threads, and the asks in
-  // them, would stand in no surface the user can reach, and opening one would ask the
-  // failed reader again. So it gives the place back to the chrome's, whose floating
-  // panel draws them, until the package asks to draw again (`update`), when it takes
-  // the place, and the thread open in the panel, back. It gives way on the next frame,
-  // once the failed pass has rejected the `update` that asked for it, unless a later
-  // pass of its own has painted by then.
-  const fallBack = (entry                   ) => {
-    if (authored !== entry || !entry.attached?.reader.failed) return;
-    entry.attached.detach();
-    entry.attached = null;
-    restoreYielding();
-  };
-  const presentThreads =                             (
-    owner         ,
-    spec   ,
-    install                                       ,
-  ) => {
-    const entry                       = { owner, spec, attached: null };
-    install(entry);
-    let active = true;
-    return Object.freeze({
-      get primary() {
-        return Boolean(entry.attached);
-      },
-      update: ({ release = false } = {}) => {
-        if (active && authored === entry && !entry.attached) takePlace(entry);
-        if (release) entry.attached?.reader.release();
-        return threadPresenter.present();
-      },
-      unregister() {
-        if (!active) return;
-        active = false;
-        entry.attached?.detach();
-        entry.attached = null;
-        const yieldingEntry                           = yielding;
-        if (yieldingEntry === entry) yielding = null;
-        if (authored === entry) {
-          authored = null;
-          restoreYielding();
-        }
-      },
-    });
-  };
-
   const mounted = {
     withdraw: undo.withdraw,
     midComposition: engagement.midComposition,
@@ -820,15 +633,8 @@ function createApplication                               (
     threadDestinations,
     read,
     mountRead: read.mount,
-    registerThreadPresentation: (owner         , spec                  ) =>
-      presentThreads(owner, spec, takePlace),
-    registerChromeThreadPresentation: (owner         , spec              ) =>
-      presentThreads(owner, spec, (entry) => {
-        if (yielding)
-          throw new Error("The page already has a yielding Thread presentation");
-        yielding = entry;
-        if (!authored) entry.attached = attachPresentation(owner, spec);
-      }),
+    registerThreadPresentation: threadPresenter.registerThreadPresentation,
+    registerChromeThreadPresentation: threadPresenter.registerChromeThreadPresentation,
     navigateToDatum: dependencies.anchorTravel.navigateToDatum,
     post,
     readAndApply: feed.readAndApply,
@@ -868,28 +674,9 @@ function createApplication                               (
     nextObligation: (
       options                                                                ,
     ) => dependencies.nextObligationWithin(options),
+    dispatchWidget: commandDispatch.dispatchWidget,
     startFeed: feed.startFeed,
     wireInput: dependencies.wireInput,
   };
   return mounted;
 }
-
-export const dispatchWidget
-
-                    = commandDispatch.dispatchWidget;
-// A widget can draw before the application mounts, as one a page's own script defines
-// does. No document-wide presenter exists yet then, and each presents the document as
-// it stands when the mount registers it, so the request has nothing to reach.
-export const invalidateDom
-
-                   = () =>
-  application ? application.invalidateDom() : Promise.resolve();
-export const post = commandDispatch.post;
-export const placePageThreads
-
-                      = (...args) => app().placePageThreads(...args);
-export const registerThreadPresentation
-
-                                = (...args) =>
-  app().registerThreadPresentation(...args);
-export const wireInput            = (...args) => app().wireInput(...args);

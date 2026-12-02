@@ -6,16 +6,15 @@
    with: new ones wait behind the leaf's dot until it opens again. An error whose cause
    ends clears its words but keeps its room, so the next control stays under the reader.
 
-   One Effect UI component (`ErrorsList`). Its props are the rows the panel derives from
-   the errors it opened with, each with whether it still stands and whether its press
-   can run now, and what a copy adds after the error, or null where the browser can't
-   copy. It keeps no state of its own and draws only what the panel hands it, so every
-   row that goes, goes in a paint of the panel's, whose hold keeps the user's place.
-   Its events tell the panel of a press and a dismissal. */
+   A stateless Effect UI view (`errorsListView`) rendered directly inside
+   `FloatingPanelView` (`panel/panel-view.ts`). Its props are the rows the panel derives
+   from the errors it opened with, each with whether it still stands and whether its
+   press can run now, and what a copy adds after the error, or null where the browser
+   can't copy. Its events tell the panel of a press and a dismissal. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { pressAttributes } from "../lib/controls.js";
+import { actionPress, pressAttributes } from "../lib/controls.js";
 import { timeOfDay } from "../state/presence.js";
-import { PresentCopy, WaCopyButton } from "../transport/copy-control.js";
+import { PresentCopy } from "../transport/copy-control.js";
 import { menuRow } from "./menu-row.js";
 
 const ErrorRow = Schema.Struct({
@@ -35,7 +34,7 @@ const ErrorRow = Schema.Struct({
 });
 
 
-const ErrorsListProps = Schema.Struct({
+export const ErrorsListProps = Schema.Struct({
   rows: Schema.Array(ErrorRow),
   // What About this page copies to say which page, Leaf and agent session the page
   // runs as (panel/page-about.js), which a copy adds after the error; null where the
@@ -44,15 +43,7 @@ const ErrorsListProps = Schema.Struct({
 });
 
 
-const ErrorsListMessage = UiSchema.TaggedEnum({
-  PressedRecover: { id: Schema.Number },
-  PressedDismiss: { id: Schema.Number },
-  PressedDismissAll: {},
-});
-
-
-
-const ErrorsListEvents = UiSchema.TaggedEnum({
+export const ErrorsListEvents = UiSchema.TaggedEnum({
   Pressed: { id: Schema.Number },
   // One error dismissed, or all of them (`id` null).
   Dismissed: { id: Schema.NullOr(Schema.Number) },
@@ -74,7 +65,12 @@ const report = (row          , details        ) =>
     details,
   ].join("\n\n");
 
-const ErrorView = (h   , row          , details               ) => {
+const errorView =      (
+  h             ,
+  row          ,
+  details               ,
+  onEvent                                  ,
+) => {
   const at = timeOfDay(row.at);
   const named = `${row.message}, ${at}`;
   return h.div
@@ -92,61 +88,50 @@ const ErrorView = (h   , row          , details               ) => {
             .attrs(pressAttributes("word", "lf-fp-error-press"))
             .attr("aria-label", `${row.press}: ${named}`)
             .disabled(!row.live || !row.stands)
-            .on("click", ErrorsListMessage.PressedRecover({ id: row.id }))
+            .on("click", onEvent(ErrorsListEvents.Pressed({ id: row.id })))
             .children(row.press)
         : null,
       details === null
         ? null
-        : WaCopyButton(h)
-            .value(report(row, details))
-            .onMount(
-              PresentCopy({
-                className: "lf-fp-error-copy",
-                label: `Copy with page details: ${named}`,
-                success: "Error copied",
-                error: "Error not copied",
-                trigger: false,
-              }),
-            ),
+        : actionPress(
+            h,
+            "symbol",
+            "lf-fp-error-copy",
+            `Copy with page details: ${named}`,
+            { action: "copy" },
+          ).onMount(
+            PresentCopy({
+              value: report(row, details),
+              success: "Error copied",
+              error: "Error not copied",
+            }),
+          ),
       h.button
         .attrs(pressAttributes("word", "lf-fp-dismiss"))
         .attr("aria-label", `Dismiss: ${named}`)
         .disabled(!row.live)
-        .on("click", ErrorsListMessage.PressedDismiss({ id: row.id }))
+        .on("click", onEvent(ErrorsListEvents.Dismissed({ id: row.id })))
         .children("Dismiss"),
     );
 };
 
-export const ErrorsList = Html.component({
-  name: "ErrorsList",
-  props: ErrorsListProps,
-  model: Schema.Struct({}),
-  message: ErrorsListMessage,
-  events: ErrorsListEvents,
-}).make({
-  init: () => ({}),
-  update: {
-    PressedRecover: ($, { id }) => $.emit(ErrorsListEvents.Pressed({ id })),
-    PressedDismiss: ($, { id }) => $.emit(ErrorsListEvents.Dismissed({ id })),
-    PressedDismissAll: ($) => $.emit(ErrorsListEvents.Dismissed({ id: null })),
-  },
-  view: (h) => {
-    const { rows, details } = h.props;
-    if (!rows.length)
-      return h.div.children(h.p.class("lf-rows-empty").children("No errors."));
-    return h.div.children(
-      rows.map((row) => ErrorView(h, row, details)),
-      rows.length > 1
-        ? [
-            h.hr.class("lf-fp-rule"),
-            menuRow(h, "Dismiss all").on(
-              "click",
-              ErrorsListMessage.PressedDismissAll(),
-            ),
-          ]
-        : [],
-    );
-  },
-});
-
-export { ErrorsListEvents, ErrorsListProps };
+export const errorsListView =      (
+  h             ,
+  { rows, details }                 ,
+  onEvent                                  ,
+) => {
+  if (!rows.length)
+    return h.div.children(h.p.class("lf-rows-empty").children("No errors."));
+  return h.div.children(
+    rows.map((row) => errorView(h, row, details, onEvent)),
+    rows.length > 1
+      ? [
+          h.hr.class("lf-fp-rule"),
+          menuRow(h, "Dismiss all").on(
+            "click",
+            onEvent(ErrorsListEvents.Dismissed({ id: null })),
+          ),
+        ]
+      : [],
+  );
+};

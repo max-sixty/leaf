@@ -295,8 +295,9 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
         page.unroute_all(behavior="wait")
 
 
-def test_diff_wraps_prose_by_default_and_accepts_an_overflow_choice(browser, serve):
-    paragraph = "A changed paragraph should stay within the reader's width. " * 12
+def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve):
+    # Longer than Pierre's tokenize limit of 1000 characters, where it cuts a line.
+    paragraph = "A changed paragraph should stay within the reader's width. " * 20
 
     def patch(path):
         return (
@@ -326,6 +327,10 @@ def test_diff_wraps_prose_by_default_and_accepts_an_overflow_choice(browser, ser
     page.wait_for_function(
         "() => document.querySelectorAll('lf-diff.lf-rendered').length === 5"
     )
+    added = page.evaluate("""() => [...document.querySelectorAll('lf-diff')].map(
+      diff => diff.shadowRoot.querySelector('[data-line][data-line-type="change-addition"]')
+        .textContent)""")
+    assert added == [paragraph] * 5, [len(line) for line in added]
     modes = page.evaluate("""() => Object.fromEntries(
       [...document.querySelectorAll('lf-diff')].map(diff => {
         const code = diff.shadowRoot.querySelector('code[data-code]');

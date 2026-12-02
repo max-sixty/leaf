@@ -63,8 +63,20 @@ window.lfStorage.tabStore = {
   where: (key) => ({ store: "session", key }),
   keys: () => [...tabMemory.keys()],
 };
-const { draftsWaiting, giveBackWords, loadDraft, saveDraft, sendDraft, watchDraft } =
+import { servedState } from "../served.mjs";
+
+const { applicationState } = await import("/runtime/state/semantic-state.js");
+const { PAGE_DRAFT, draftsWaiting, loadDraft, saveDraft, tellDraft, watchDrafts } =
   await import("/runtime/records/drafts.js");
+const {
+  captureDraftEditing,
+  closeDraft,
+  registerDraftHost,
+  standsOnDraft,
+  watchDraft,
+} = await import("/runtime/records/draft-editors.js");
+const { giveBackWords, sendDraft } = await import("/runtime/records/draft-delivery.js");
+const { createWritingResume } = await import("/runtime/records/draft-resume.js");
 
 /** Another tab's or device's generation of the draft at `ctx`, written to the server
  * behind this document. @param {string} ctx @param {string} text @param {object} [payload] */
@@ -267,4 +279,199 @@ test("words given back with none of their own bring only the reply under them", 
   assert.equal(loadDraft("reply:reacted"), null);
   giveBackWords("composer:untouched", "", passage, "reply:none");
   assert.equal(loadDraft("composer:untouched"), null);
+});
+
+test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
+  const staticField = document.createElement("textarea");
+  staticField.value = "static words";
+  document.body.append(staticField);
+  const dynamicField = document.createElement("textarea");
+  dynamicField.value = "dynamic words";
+  document.body.append(dynamicField);
+  const frameEl = document.createElement("div");
+  frameEl.tabIndex = -1;
+  document.body.append(frameEl);
+  let closed = false;
+  let revealed = null;
+
+  const offStatic = watchDraft("host:static", () => {}, {
+    input: staticField,
+    resume: () => ({ where: staticField, input: () => staticField }),
+  });
+  const offDynamic = watchDraft("host:dynamic", () => {}, {
+    input: () => dynamicField,
+  });
+  const offPrefixOld = registerDraftHost("prefix:", {
+    reveal: async () => null,
+  });
+  const offPrefix = registerDraftHost("prefix:", {
+    holds: (ctx) => ctx !== "prefix:gone",
+    reveal: async (ctx) => {
+      revealed = ctx;
+      return null;
+    },
+    destination: (ctx) =>
+      ctx === "prefix:framed"
+        ? {
+            where: staticField,
+            input: () => staticField,
+            frame: () => frameEl,
+            close: () => {
+              closed = true;
+            },
+          }
+        : null,
+  });
+
+  try {
+    // Stale unregister from a replaced prefix host must not drop the newer host.
+    offPrefixOld();
+
+    // Editor lookup handles both static elements and dynamic getter inputs.
+    assert.equal(captureDraftEditing(staticField)?.context, "host:static");
+    assert.equal(captureDraftEditing(dynamicField)?.context, "host:dynamic");
+
+    // Prefix host handles standsOnDraft, closeDraft, showDraft, and custom reveal.
+    frameEl.focus();
+    assert.equal(standsOnDraft("prefix:framed"), true);
+    assert.equal(standsOnDraft("host:static"), false);
+    closeDraft("prefix:framed");
+    assert.equal(closed, true);
+
+    let arrivedVia = null;
+    const resume = createWritingResume({
+      arriveEditor: async (resolve, { onFrame }) => {
+        arrivedVia = resolve();
+        return onFrame ? (arrivedVia?.frame?.() ?? null) : null;
+      },
+    });
+    assert.equal(await resume.showDraft("prefix:framed"), true);
+    assert.equal(arrivedVia?.frame?.(), frameEl);
+
+    // Prefix host takes precedence over an exact host for the same context.
+    arrivedVia = null;
+    const offOverlap = watchDraft("prefix:item", () => {}, {
+      input: staticField,
+      resume: () => ({ where: staticField, input: () => staticField }),
+    });
+    try {
+      await resume.resumeDraft("prefix:item");
+      assert.equal(revealed, "prefix:item");
+      assert.equal(arrivedVia, null);
+    } finally {
+      offOverlap();
+    }
+
+    // Exact host from watchDraft({ resume }) resolves through arriveEditor,
+    // while showDraft declines hosts whose destination declares no frame.
+    assert.equal(await resume.showDraft("host:static"), false);
+    await resume.resumeDraft("host:static");
+    assert.equal(arrivedVia?.where, staticField);
+
+    // Double-unsubscribing an earlier editor must not wipe a newly subscribed editor.
+    offStatic();
+    const offStatic2 = watchDraft("host:static", () => {}, {
+      input: staticField,
+      resume: () => ({ where: dynamicField, input: () => staticField }),
+    });
+    try {
+      offStatic();
+      arrivedVia = null;
+      await resume.resumeDraft("host:static");
+      assert.equal(arrivedVia?.where, dynamicField);
+    } finally {
+      offStatic2();
+    }
+
+    // When holds(ctx) returns false on the active revision, words move to PAGE_DRAFT;
+    // when holds(ctx) returns true, words stay in their own draft.
+    applicationState.identify(1, 1, true);
+    applicationState.adopt(servedState({ active: { revision: 1, version: 1 } }));
+    saveDraft("prefix:kept", "Kept words.");
+    await resume.resumeDraft("prefix:kept");
+    assert.equal(loadDraft("prefix:kept")?.text, "Kept words.");
+
+    saveDraft("prefix:gone", "Orphaned words.");
+    await resume.resumeDraft("prefix:gone");
+    assert.equal(loadDraft(PAGE_DRAFT)?.text.includes("Orphaned words."), true);
+    await writesSettled();
+    assert.equal(loadDraft("prefix:gone"), null);
+
+    // Input events on both static and dynamic editors update writing place.
+    staticField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    dynamicField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    assert.equal(resume.command.when(), true);
+  } finally {
+    offPrefix();
+    offStatic();
+    offDynamic();
+    staticField.remove();
+    dynamicField.remove();
+    frameEl.remove();
+  }
+  assert.equal(captureDraftEditing(staticField), null);
+  assert.equal(captureDraftEditing(dynamicField), null);
+});
+
+test("an edit to one draft wakes its own view and its kind's reader, however many drafts the page holds", () => {
+  // Who hears one draft's news, and how many functions it runs: each view's callback
+  // and each reader's of the drafts of its kind, and each listener they leave on the
+  // document or the window to hear the news there.
+  const tell = (drafts) => {
+    let woken = 0;
+    let inListener = false;
+    const heard = [];
+    const wakes = new WeakMap();
+    const spied = [document, window].map((target) => {
+      const { addEventListener, removeEventListener } = target;
+      target.addEventListener = (type, listener, options) => {
+        const wake = (event) => {
+          woken += 1;
+          inListener = true;
+          try {
+            listener(event);
+          } finally {
+            inListener = false;
+          }
+        };
+        wakes.set(listener, wake);
+        addEventListener.call(target, type, wake, options);
+      };
+      target.removeEventListener = (type, listener, options) =>
+        removeEventListener.call(
+          target,
+          type,
+          wakes.get(listener) ?? listener,
+          options,
+        );
+      return () => {
+        target.addEventListener = addEventListener;
+        target.removeEventListener = removeEventListener;
+      };
+    });
+    const hear = (who) => (said) => {
+      if (!inListener) woken += 1;
+      heard.push(`${who}: ${said}`);
+    };
+    const offs = [
+      ...Array.from({ length: drafts }, (_, index) =>
+        watchDraft(`reply:wakes-${drafts}-${index}`, hear(`view ${index}`)),
+      ),
+      watchDrafts(`reply:wakes-${drafts}-`, hear("reader")),
+      watchDrafts("composer:", hear("composer reader")),
+    ];
+    try {
+      woken = 0;
+      tellDraft(`reply:wakes-${drafts}-0`, "Fit the bracket.");
+    } finally {
+      for (const off of offs) off();
+      for (const restore of spied) restore();
+    }
+    return { woken, heard };
+  };
+  for (const drafts of [8, 64])
+    assert.deepEqual(tell(drafts), {
+      woken: 2,
+      heard: ["view 0: Fit the bracket.", `reader: reply:wakes-${drafts}-0`],
+    });
 });

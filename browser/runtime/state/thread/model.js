@@ -1,7 +1,7 @@
 /* Compiled from model.ts by build/typescript.mjs; edit that file. */ /* Pure thread structure and turn-taking projected by the server.
 
-   A reaction is a message whose content is an emoji; the user's reaches the agent but
-   owes it no answer (events.md, "Reactions"). Every drawing of a thread, a card or the message parts a
+   A reaction is a message whose content is an emoji; the user's reaches the agent as
+   words do and can be settled quietly with `--no-reply` (events.md, "Reactions"). Every drawing of a thread, a card or the message parts a
    presentation names (records/thread/primary-reader.js), shows its turns: each message
    but the user's reactions on the agent's messages, which stand as chips in the strip
    of the message they are on. So a thread a reaction opened opens on its emoji, and an
@@ -121,26 +121,6 @@ export function threadNames
     }
   }
   return byName;
-}
-
-// Where in `threads` the open conversations about each element stand, by the id of the
-// element their anchor names (`section`): a resolved thread stands under none, and nor
-// does a thread with no anchor, which is about the page as a whole.
-export function threadsBySection(
-  threads
-
-
-     ,
-) {
-  const bySection                        = new Map();
-  threads.forEach((thread, at) => {
-    const section = thread.anchor?.section;
-    if (!section || thread.resolved) return;
-    const about = bySection.get(section);
-    if (about) about.push(at);
-    else bySection.set(section, [at]);
-  });
-  return bySection;
 }
 
 // A message whose words the user may rewrite: one of their own that the log holds, with

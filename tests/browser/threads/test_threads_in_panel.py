@@ -592,7 +592,7 @@ def test_rapid_m_presses_chain_across_panel_threads_on_narrow_viewport(browser, 
             },
         )
     page = open_page(browser, url)
-    resized(page, 766, 996)
+    resized(page, 600, 996)
 
     def view(name):
         return page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots[name]}"]')

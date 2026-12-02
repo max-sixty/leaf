@@ -78,37 +78,59 @@ def requested_documents(page):
 # ---------- export: the page as one file ----------
 
 OFFLINE_WIDGET = """\
-import { html } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
+import { keepsText } from "/runtime/lib/keeps.js";
+import { CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 
-customElements.define("lf-offline-test", class extends LeafElement {
+customElements.define("lf-offline-test", class extends HTMLElement {
   #local = 0;
+  #state;
 
-  createRenderRoot() {
-    return this.attachShadow({mode: "open"});
+  connectedCallback() {
+    if (!this._init) { this._init = true;
+      const root = this.attachShadow({ mode: "open" });
+      root.innerHTML =
+        '<style>#local { color: rgb(12, 34, 56); }</style>' +
+        '<button id="local">Increment locally</button>' +
+        '<output id="local-value">0</output>' +
+        '<button id="choose">Choose on host</button>' +
+        '<output id="choice"></output>' +
+        '<lf-age id="chosen-at" datetime="2026-11-20T02:10:00Z"></lf-age>';
+      root.getElementById("local").addEventListener("click", () => {
+        this.#local += 1;
+        keepsText(root.getElementById("local-value"), this.#local);
+      });
+      root.getElementById("choose").addEventListener("click", () => this.choose());
+    }
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
   }
 
   choose() {
-    return this.record("choose", {value: "chosen"});
+    return sendGesture(this, "lf-action", { verb: "choose", detail: { value: "chosen" } });
   }
 
-  render() {
-    const {state} = this;
+  takeBack(verb, unit) {
+    return sendGesture(this, "lf-undo", { verb, ...(unit !== undefined && { unit }) });
+  }
+
+  get state() { return this.#state; }
+  set state(state) {
+    this.#state = state;
+    const root = this.shadowRoot;
+    if (!root || !state) return;
     const action = state.choose;
-    const unavailable = action.unavailable;
-    return html`
-      <style>#local { color: rgb(12, 34, 56); }</style>
-      <button id="local" @click=${() => { this.#local += 1; this.requestUpdate(); }}>
-        Increment locally
-      </button>
-      <output id="local-value">${this.#local}</output>
-      <button id="choose" ?disabled=${!action.available} @click=${this.choose}>
-        Choose on host
-      </button>
-      <output id="choice">${state.choose.value}</output>
-      <lf-age id="chosen-at" datetime="2026-11-20T02:10:00Z"></lf-age>
-      ${unavailable ? html`<p id="unavailable">${unavailable}</p>` : null}
-    `;
+    root.getElementById("choose").toggleAttribute("disabled", !action.available);
+    keepsText(root.getElementById("choice"), action.value);
+    let note = root.getElementById("unavailable");
+    if (action.unavailable) {
+      if (!note) {
+        note = document.createElement("p");
+        note.id = "unavailable";
+        root.append(note);
+      }
+      keepsText(note, action.unavailable);
+    } else {
+      note?.remove();
+    }
   }
 });
 """

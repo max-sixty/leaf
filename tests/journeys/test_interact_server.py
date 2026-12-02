@@ -1372,10 +1372,10 @@ def test_a_page_runs_the_runtime_of_the_leaf_serving_it(server, page_dir):
     """A page runs the serving Leaf's runtime, addressed under its identity, with
     its selected packages over it, a package's replacement of one of the runtime's
     vendor modules included."""
-    package = page_dir.parent / "own-lit"
+    package = page_dir.parent / "own-vendor"
     (package / "vendor").mkdir(parents=True)
-    (package / "vendor" / "lit.js").write_bytes(b"// the package's own Lit")
-    vendoring_model.cmd_init(page_dir, (*page_packages(), "./own-lit"))
+    (package / "vendor" / "effect-ui.js").write_bytes(b"// the package's own Effect UI")
+    vendoring_model.cmd_init(page_dir, (*page_packages(), "./own-vendor"))
     publish(page_dir)
     runtime = serving_runtime().resources({}, {})
     executed = executing(artifact_model.read_artifact(page_dir, 1)).resources
@@ -1392,9 +1392,9 @@ def test_a_page_runs_the_runtime_of_the_leaf_serving_it(server, page_dir):
         200,
         runtime["/runtime/widget-api.js"].data,
     )
-    assert fetch(server + root + "/vendor/lit.js") == (
+    assert fetch(server + root + "/vendor/effect-ui.js") == (
         200,
-        b"// the package's own Lit",
+        b"// the package's own Effect UI",
     )
     assert fetch(server + root + "/vendor/plot.esm.js") == (
         200,

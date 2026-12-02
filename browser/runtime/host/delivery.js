@@ -6,6 +6,7 @@
    never enters that queue. It records what the user has seen rather than something
    they did, so it is sent on its own, once, and a failure costs only a fact the page
    will observe again; it neither waits behind a gesture nor holds one up. */
+import { Effect } from "/vendor/effect-ui.js";
 import { runtime } from "../state/context.js";
 import {
   completeState,
@@ -15,14 +16,13 @@ import {
 } from "../transport/layer-client.js";
 import { afterScript } from "../base/rendering.js";
 import { holdingError, raiseError } from "../transport/errors.js";
-
+import { keepRefusedWords } from "../records/draft-delivery.js";
 
 
 
 
 
 const RETRY_MS = 2000;
-const retryPause = () => new Promise((resolve) => setTimeout(resolve, RETRY_MS));
 
 
 // What an /api/event answer says, read the same way by both senders: accepted, with
@@ -54,9 +54,7 @@ export function createDelivery({
   applyAcceptedState,
   settleRejected,
   settlementChanged,
-  refusedWords,
 }
-
 
 
 
@@ -67,57 +65,39 @@ export function createDelivery({
  ) {
   let draining = false;
 
-  async function deliver(entry       ) {
-    // That the change is not through yet stands as an error while the tries go on,
-    // and leaves when the change is through or refused.
-    const retrying = holdingError();
-    const retry = async (message        ) => {
-      retrying(message);
-      await retryPause();
-    };
-    try {
-      return await tries(entry, retry);
-    } finally {
-      retrying(null);
-    }
-  }
-
-  async function tries(
+  const attemptOnce = (
     entry       ,
-    retry                                    ,
-  )                          {
-    for (;;) {
+    retrying                                 ,
+  )                                         =>
+    Effect.gen(function* () {
       if (!ledger.nameEvents(entry)) return { accepted: null };
       const { event } = entry;
       if (entry.admitted) return { accepted: entry.admitted };
       const held = heldReading();
-      const sent = await Promise.race([
-        postEvent(event, held).then(
-          (answered) => ({ answered }),
-          (error) => ({ error }),
-        ),
-        entry.read.then((accepted) => ({ accepted })),
-      ]);
-      if ("accepted" in sent) return { accepted: sent.accepted };
-      if ("error" in sent) {
-        // A refused key ends only when the user opens the link, so say that rather
-        // than promising a retry that cannot succeed on its own.
-        await retry(
-          runtime.keyRefused
-            ? "This tab lost access — open the link again in a new tab and this goes through"
-            : "Lost the connection — keep this page open and this goes through",
-        );
-        continue;
-      }
-      if (!sent.answered) return { accepted: null };
-      const { response, decoded } = sent.answered;
+      const answered = yield* Effect.tryPromise({
+        try: () => postEvent(event, held),
+        catch: () => "lost"         ,
+      }).pipe(
+        Effect.catch(() => {
+          // A refused key ends only when the user opens the link, so say that rather
+          // than promising a retry that cannot succeed on its own.
+          retrying(
+            runtime.keyRefused
+              ? "This tab lost access — open the link again in a new tab and this goes through"
+              : "Lost the connection — keep this page open and this goes through",
+          );
+          return Effect.fail("retry"         );
+        }),
+      );
+      if (!answered) return { accepted: null };
+      const { response, decoded } = answered;
       // `503` is the server saying it cannot take this yet, as leaf.page's container
       // host does while no container is free for the page. The loop already retries;
       // what it reported without this was the failed decode of a plain-text body
       // rather than what the server said.
       if (response.status === 503 || "error" in decoded) {
-        await retry("Not through yet — trying again…");
-        continue;
+        retrying("Not through yet — trying again…");
+        return yield* Effect.fail("retry"         );
       }
       const answer              = decoded.answer;
       if (acceptedAnswer(response, answer)) {
@@ -143,65 +123,120 @@ export function createDelivery({
           refusal: `Couldn't ${event.kind === "edit" ? "save the edit" : "take this"} — ${answer.error || "it was refused"}`,
         };
       }
-      await retry("Not through yet — trying again…");
-    }
-  }
+      retrying("Not through yet — trying again…");
+      return yield* Effect.fail("retry"         );
+    });
 
-  async function drain() {
-    if (draining) return;
+  const retryUntilSettled = (
+    entry       ,
+    retrying                                 ,
+  )                                =>
+    attemptOnce(entry, retrying).pipe(
+      Effect.catch(() =>
+        Effect.sleep(RETRY_MS).pipe(
+          Effect.andThen(() => retryUntilSettled(entry, retrying)),
+        ),
+      ),
+    );
+
+  // That the change is not through yet stands as an error while the tries go on, and
+  // leaves when the change is through or refused. Racing `entry.read` around the retry
+  // loop also interrupts a retry pause as soon as a state read observes admission;
+  // `raceFirst` lets an unexpected defect fail fast instead of waiting on `entry.read`.
+  const deliver = (entry       )                                =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => holdingError()),
+      (retrying) =>
+        Effect.raceFirst(
+          retryUntilSettled(entry, retrying),
+          Effect.promise(() => entry.read).pipe(
+            Effect.map((accepted)                 => ({ accepted })),
+          ),
+        ),
+      (retrying) => Effect.sync(() => retrying(null)),
+    );
+
+  const settle = (
+    entry       ,
+    accepted              ,
+    state                   ,
+  )                                              =>
+    Effect.suspend(() => {
+      let dependents                               = [];
+      return Effect.gen(function* () {
+        if (!accepted) {
+          dependents = yield* Effect.tryPromise({
+            try: () => settleRejected(entry, state),
+            catch: (error) => error,
+          });
+        }
+        yield* Effect.try({
+          try: () => settlementChanged(entry, accepted),
+          catch: (error) => error,
+        });
+        return dependents;
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            reportCarried(error, "event settlement");
+            return dependents;
+          }),
+        ),
+      );
+    });
+
+  const drainEffect                      = Effect.suspend(() => {
+    if (draining) return Effect.void;
     draining = true;
-    try {
+    return Effect.gen(function* () {
       for (;;) {
         const entry = ledger.nextSending();
         if (!entry) break;
-        const { accepted, application, refusal, state } = await deliver(entry);
+        const { accepted, application, refusal, state } = yield* deliver(entry);
         if (accepted) ledger.accept(entry, accepted);
         // What the refusal took down with this gesture, such as a reply to its message.
-        let dependents                               = [];
-        try {
-          if (!accepted) {
-            dependents = await settleRejected(entry, state);
-          }
-          settlementChanged(entry, accepted);
-        } catch (error) {
-          reportCarried(error, "event settlement");
-        } finally {
-          if (application) void application.finally(() => entry.resolve(accepted));
-          else {
-            entry.resolve(accepted);
-            // Answer listeners restore their draft and other rejected mechanical state.
-            // Each sender registered them on its answer when it sent, so a reaction
-            // registered now runs after every one of them (promise reactions run in
-            // registration order): the error reads where the words of every refused
-            // gesture ended up, and says so where that is out of view. It is presented
-            // at that script's checkpoint, so its geometry reads the foreground the
-            // user will see.
-            if (refusal) {
-              const refused = [
-                { attempt: entry.event.attempt, answer: entry.answer },
-                ...dependents,
-              ];
-              void Promise.all(refused.map(({ answer }) => answer)).then(() =>
-                afterScript(() => {
-                  const { said, field, press } = refusedWords(
-                    refused.map(({ attempt }) => attempt),
-                  );
-                  raiseError(said ? `${refusal}. ${said}` : refusal, {
-                    subject: field,
-                    press,
-                  });
-                }),
-              );
-            }
+        const dependents = yield* settle(entry, accepted, state);
+        if (application) void application.finally(() => entry.resolve(accepted));
+        else {
+          entry.resolve(accepted);
+          // Answer listeners restore their draft and other rejected mechanical state.
+          // Each sender registered them on its answer when it sent, so a reaction
+          // registered now runs after every one of them (promise reactions run in
+          // registration order): the error reads where the words of every refused
+          // gesture ended up, and says so where that is out of view. It is presented
+          // at that script's checkpoint, so its geometry reads the foreground the
+          // user will see.
+          if (refusal) {
+            const refused = [
+              { attempt: entry.event.attempt, answer: entry.answer },
+              ...dependents,
+            ];
+            void Promise.all(refused.map(({ answer }) => answer)).then(() =>
+              afterScript(() => {
+                const { said, field, press } = keepRefusedWords(
+                  refused.map(({ attempt }) => attempt),
+                );
+                raiseError(said ? `${refusal}. ${said}` : refusal, {
+                  subject: field,
+                  press,
+                });
+              }),
+            );
           }
         }
       }
-    } finally {
-      draining = false;
-    }
-  }
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          draining = false;
+        }),
+      ),
+    );
+  });
 
-  return { drain };
+  const drain = () => Effect.runPromise(drainEffect);
+
+  return { drain, drainEffect };
 }
 
 // Send one bookkeeping event and apply the state its answer carries. Resolves

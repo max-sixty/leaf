@@ -41,7 +41,7 @@
    and the press arrives at the stop at their place (`stepFrom`), else at the nearest
    one in the press's direction. A thread's target, with the thread's card open beside
    it, is at the thread and not on it. With no current location, a walk starts at what
-   the user let go of (dom/focus.js, `onLetGo`) while they still see it, since letting go
+   the user let go of (dom/focus-layers.js, `onLetGo`) while they still see it, since letting go
    leaves them beside it rather than anywhere else, until they go on from there by
    standing on another page place or by pressing, wheeling or touching the page; failing
    that, at what they see, from the block they read (readings/reading-place.js,
@@ -66,7 +66,12 @@ import { answers, cycledRow } from "../dom/keyboard/bindings.js";
 import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { scrollChoices, scrollsFor } from "../dom/scrolling.js";
 import { userCaret } from "../dom/native-selection.js";
-import { focused, onCurrentLocation, onLetGo, onUserInput } from "../dom/focus.js";
+import { focused, onCurrentLocation } from "../dom/focus.js";
+import { onLetGo } from "../dom/focus-layers.js";
+import { onUserInput } from "../dom/focus-targets.js";
+import { announce } from "../transport/notifications.js";
+import { beginWalk, walkPositionLabel } from "./walk-position.js";
+
 import {
   IDLE,
   beginStep,
@@ -95,6 +100,7 @@ import {
   renderedUnder,
   under,
   closestAcross,
+  excludedByInert,
 } from "../lib/shadow-tree.js";
 import { eventSource } from "../base/pointer.js";
 import { pageReadingBlock, seenWhereRead } from "../readings/reading-place.js";
@@ -302,12 +308,18 @@ export function currentLocationOrigin()                    {
 
 // Each node the user's place can be read from, nearest first, with the place it stands
 // for. The focused node comes first, unless focus rests on the body. The caret comes
-// next (`userCaret`), since a selection names where a reader is as surely as focus does.
+// next (`userCaret`), since a selection names where a reader is as surely as focus does,
+// unless inert content holds it, as a card Escape put away holds its reply's caret while
+// it fades: the user has left it, and a walk from there would find them still on it.
 // Last comes the place the panel's hold read as the user stepped in, since what showed
 // it then, such as a margin card, may be put away by the step.
 function* locations()                                       {
   const at = focused();
-  for (const node of [at === document.body ? null : at, userCaret()?.element])
+  const caret = userCaret()?.element;
+  for (const node of [
+    at === document.body ? null : at,
+    caret && !excludedByInert(caret) ? caret : null,
+  ])
     if (node) yield [node, placeOf(node)];
   const held = heldPlace();
   const node = held?.focus?.deref();
@@ -413,7 +425,7 @@ export function walkOrigin()             {
 // Drive one step of a page walk (`t`, `m`, `h`) through the shared walk-cursor state
 // machine: chains rapid presses from the in-flight target, stays put when already on
 // the only stop, accumulates stops stepped off or through (`trackLeft`), and reports
-// arrival once the latest step settles (synchronously for sync arrivals).
+// the walk's position once the latest step settles (synchronously for sync arrivals).
 export function stepWalk                ({
   walk,
   keys,
@@ -424,9 +436,14 @@ export function stepWalk                ({
   resolveSettled,
   trackLeft,
   arrive,
+  position,
   onLanded,
-  onStay,
 }
+
+
+
+
+
 
 
 
@@ -472,10 +489,23 @@ export function stepWalk                ({
     if (cursor.tag !== "stepping" || !cursor.chaining) flightHandle = null;
     return Promise.resolve(false);
   }
+  const report = (stop   ) => {
+    announce(
+      beginWalk(walk, position.noun, position.read, {
+        about: position.about ?? null,
+      }) ??
+        walkPositionLabel(
+          position.noun,
+          stops.indexOf(stop) + 1,
+          stops.length,
+          position.qualifier ?? "",
+        ),
+    );
+  };
   const targetStop = byKey.get(outcome.target) ;
   if (outcome.kind === "stay") {
     flightHandle = null;
-    onStay(targetStop);
+    report(targetStop);
     return Promise.resolve(true);
   }
   if (outcome.kind === "reuse") {
@@ -494,7 +524,8 @@ export function stepWalk                ({
     cursor = settled.state;
     if (flightHandle === handle) flightHandle = null;
     if (!settled.active) return false;
-    onLanded(targetStop, settled.closeLeft                );
+    onLanded?.(settled.closeLeft                );
+    report(targetStop);
     return true;
   };
   const arrival = arrive(targetStop);

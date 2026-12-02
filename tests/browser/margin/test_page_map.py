@@ -568,7 +568,7 @@ def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, 
             connected: current.isConnected,
             actions,
             firstWord: words[0],
-            query: document.querySelector('.lf-page-map-search').value,
+            query: document.querySelector('.lf-page-map-search input').value,
             scroll: document.querySelector('.lf-page-map-list').scrollTop,
             expectedScroll: window.lfRetainedMapScroll,
           };
@@ -722,6 +722,14 @@ def test_the_page_map_search_filters_in_place_and_walks_its_rows(
                 > 0
             )
             assert close.bounding_box() == before["close"]
+            search.fill("Map note 12")
+            page.keyboard.press("ArrowDown")
+            expect(
+                dialog.locator("button.lf-page-map-action:visible").first
+            ).to_be_focused()
+            search_field.get_by_role("button", name="Clear entry").click()
+            expect(search).to_have_value("")
+            expect(search).to_be_focused()
             close.click()
             expect(dialog).to_be_hidden()
 
@@ -982,6 +990,36 @@ def test_g_shift_m_exposes_dense_suggestion_verdicts_as_real_buttons(browser, se
     )
 
 
+def test_a_decision_pressed_in_the_page_map_lands_on_its_undo(browser, serve):
+    """The map closes as a decision's press acts, and the user lands where they would
+    had they pressed it in the margin: on the decision's Undo, the next key's control."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "a decision from the map",
+                """<h1 id="t">Retries</h1>
+<p id="s">Retry
+  <lf-suggestion id="sug"><lf-old>twice</lf-old><lf-new>three times</lf-new></lf-suggestion>.
+</p>""",
+            )
+        ),
+    )
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    dialog = page.get_by_role("dialog", name="Page Map", exact=True)
+    reject = dialog.get_by_role(
+        "button", name="Reject the suggested change: three times", exact=True
+    )
+    reject.focus()
+    with sending(page, "the reject"):
+        page.keyboard.press("Enter")
+    expect(dialog).to_be_hidden()
+    expect(
+        page.locator("[data-lf-margin-for='sug'] [data-lf-margin-entry-key=undo]")
+    ).to_be_focused()
+
+
 def test_the_page_map_walk_stops_at_both_visible_edges(browser, serve):
     """The Page Map is a vertical list: its arrows stop at its first and last markers,
     while Home and End remain direct routes to those edges."""
@@ -1172,6 +1210,9 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     ).to_be_visible()
 
     before = page.evaluate("() => document.scrollingElement.scrollTop")
+    # The finger's route opens the leaf's menu first; that press says it ran the
+    # leaf's own command, so the reading starts at the menu's row.
+    row = panel_control(page, "map", at="navigate") if opener == "finger" else None
     page.evaluate(
         """() => {
           window.said = [];
@@ -1183,7 +1224,7 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
         page.keyboard.press("g")
         page.keyboard.press("Shift+p")
     else:
-        press_visible(page, panel_control(page, "map", at="navigate"), touch=True)
+        press_visible(page, row, touch=True)
     dialog = page.locator(".lf-page-map-dialog")
     expect(dialog).to_be_visible()
     assert page.evaluate("window.said") == (

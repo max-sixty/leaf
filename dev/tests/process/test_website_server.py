@@ -38,6 +38,7 @@ from process.website_server import (  # noqa: F401
 from leaf.base.files import revision_path
 from leaf.base.sessions import session_record
 from leaf.log.event_log import read_events
+from leaf.records.reply_phases import turn_phases
 from leaf.source.render_checks import HANDOVER_DEADLINE_MS, OUTSTANDING
 from leaf_dev import ROOT, startup, website
 from leaf_dev.commands.journey import _journey as journey
@@ -45,7 +46,6 @@ from leaf_dev.commands.journey import chart as journey_chart
 from leaf_dev.commands.journey import run as journey_run
 from leaf_dev.commands.site import previews as refresh_previews
 from leaf_dev.commands.site import verify as verify_site
-from leaf_dev.reply_phases import turn_phases
 from leaf_website import server as website_server
 
 

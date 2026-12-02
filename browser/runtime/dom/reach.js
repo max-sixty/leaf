@@ -11,7 +11,8 @@ import {
 } from "../lib/shadow-tree.js";
 import { stageOf, watchArrivals, watchScrolls } from "./arrivals.js";
 import { elementsIn } from "../base/elements-in.js";
-import { holdsTabStop, wearsLentStop } from "./focus.js";
+import { holdsTabStop } from "./focus-targets.js";
+import { wearsLentStop } from "./focus.js";
 import { LENT_REACH_STOP, TEXT_BOX } from "./control-selectors.js";
 import { scrollsBy, userScrollport } from "./geometry.js";
 import { afterScript } from "../base/rendering.js";
@@ -438,7 +439,7 @@ const watched = (el         ) =>
 // resized, so only those candidates, and the candidates holding a resized child, are
 // read again (`paintReach`), and a keystroke that resizes one widget's box reads no
 // other widget's. `tabIndex` and the paint attributes move no box, which keeps the pass
-// safe inside syncLayout.
+// safe inside ResizeObserver delivery.
 const reachSizes = sizeObserver((entries) =>
   paintReach(
     entries.flatMap(({ target }) => {

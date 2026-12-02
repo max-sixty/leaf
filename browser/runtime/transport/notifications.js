@@ -18,7 +18,7 @@
    while no command would make its press, as Undo names ⌘Z only while ⌘Z would take
    the gesture its notice reports (records/undo.js, `offerUndo`). The field shows the press
    with the keys that would make that command now, and only while some would
-   (panel/floating-panel.js, `pressReading`): so never on a touchscreen, where the panel's
+   (panel/field-controller.ts, `pressReading`): so never on a touchscreen, where the panel's
    menu and lists reach
    what it does. The live region hears the words alone, and a screen reader meets the
    press as the button it is, its key inside. So a notice's words name no key: one
@@ -31,7 +31,7 @@
    for the rest of its moment what the screen beside it contradicts. A notice of a change
    to where the user stands names that fact (`about`), as "Annotations hidden" names
    the annotations, so a surface whose words already say where the user stands, as the
-   page field's do (panel/floating-panel.js, `standing`), leaves it to them, unless it offers
+   page field's do (panel/field-controller.ts, `standing`), leaves it to them, unless it offers
    a press, which those words don't, while the folded leaf's peek and a thread's field,
    which say none, show it. Only the panel knows which
    surface draws the seat, so such a notice holds it as any other does, unseen on the
@@ -52,7 +52,7 @@ import { el } from "../lib/elements.js";
 import { effect, signal, untracked } from "/vendor/signals-core.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
-import { onUserInput } from "../dom/focus.js";
+import { onUserInput } from "../dom/focus-targets.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 
 
@@ -99,15 +99,26 @@ liveEl.setAttribute("aria-live", "polite");
 // never far away.
 export const NOTICE_MS = 4000;
 
-let noticeTimer = 0;
-// Whether the standing notice's time is up and it stays until the user's next input
-// (`showNotice`).
-let holding = false;
-// Ends the watch on what the standing notice says (`showNotice`).
-let stopWatching = () => {};
-let showingBackground                    = null;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// The seat holds at most one occupant (`idle`, `notice`, or `step`). Each active
+// occupant owns its timer and premise watch, released together by `leaveSeat`.
+let seat       = { kind: "idle" };
 const waitingBackground               = [];
 let userContext = false;
+const stepping = signal(false);
 // What the seat says, whether it shows, the press it offers, or null: the action it
 // is, the keys that would make the same press now, what it does, and whether it still
 // can, as `{action, keys, run, stands}`; and whether it is news, which answers
@@ -141,7 +152,6 @@ export const gestureReading = () => gestures.value;
 export function gesture(moment        ) {
   gestures.value = Object.freeze({ moment, beat: gestures.peek().beat + 1 });
 }
-const noticeVisible = () => noticePresentation.peek().visible;
 
 // A notice is Leaf's news, so a notice given as a string is Leaf's words; one that
 // relays the agent's words too is given as parts, each said by whoever says it
@@ -161,6 +171,27 @@ const presentNotice = (
 ) => {
   noticePresentation.value = Object.freeze({ message, visible, press, about, news });
 };
+
+function premisesHold(
+  stands                        ,
+  press                    ,
+)          {
+  return untracked(() => (stands?.() ?? true) && (press?.stands() ?? true));
+}
+
+function leaveSeat(requeueBackground         ) {
+  const previous = seat;
+  seat = { kind: "idle" };
+  if (previous.kind === "notice") {
+    clearTimeout(previous.timer);
+    previous.stopWatching?.();
+    if (requeueBackground && previous.background)
+      queueBackground(previous.background, true);
+  } else if (previous.kind === "step") {
+    clearTimeout(previous.timer);
+    stepping.value = false;
+  }
+}
 
 export function announce(msg                       ) {
   // Removing and restoring the text node makes repeated identical announcements a
@@ -200,35 +231,47 @@ function showNotice(
   about                = null,
   holds          = false,
 ) {
-  presentNotice(msg, true, press, about, Boolean(background));
-  if (!background) gesture("notice");
-  showingBackground = background;
-  clearTimeout(noticeTimer);
-  stopWatching();
-  holding = false;
+  // What the words say, and that the press can still act.
+  if (!premisesHold(stands, press)) return false;
+  leaveSeat(!background);
   // How long a notice stands, decided here alone (below).
   const stays = holds || Boolean(press && !background);
-  noticeTimer = setTimeout(
-    () => (stays ? (holding = true) : retireNotice()),
-    NOTICE_MS,
-  );
-  // What the words say, and that the press can still act.
+  const current             = {
+    kind: "notice",
+    background,
+    holding: false,
+    timer: setTimeout(() => {
+      if (seat !== current) return;
+      if (stays) current.holding = true;
+      else retireNotice();
+    }, NOTICE_MS),
+    stopWatching: null,
+  };
+  seat = current;
+  presentNotice(msg, true, press, about, Boolean(background));
+  if (!background) gesture("notice");
   const premises = [stands, press?.stands].filter((premise) => premise != null);
-  if (!premises.length) return;
-  // A notice another has replaced is no longer this watch's to retire.
-  const shown = noticePresentation.peek();
-  stopWatching = effect(() => {
-    if (!premises.every((holds) => holds()) && noticePresentation.peek() === shown)
-      untracked(retireNotice);
-  });
+  if (seat === current && premises.length) {
+    // A notice another has replaced is no longer this watch's to retire, and an
+    // effect that retires synchronously inside `effect(...)` disposes itself
+    // without overwriting a replacement seat's watch.
+    const dispose = effect(() => {
+      if (!premises.every((premise) => premise()) && seat === current)
+        untracked(retireNotice);
+    });
+    if (seat === current) current.stopWatching = dispose;
+    else dispose();
+  }
+  return true;
+}
+function drainBackground() {
+  if (userContext || seat.kind !== "idle" || !waitingBackground.length) return false;
+  return showBackground(waitingBackground.shift());
 }
 function retireNotice() {
-  holding = false;
-  stopWatching();
-  if (!userContext && !stepping.peek() && showBackground(waitingBackground.shift()))
-    return;
+  leaveSeat(false);
+  if (drainBackground()) return;
   presentNotice(noticePresentation.peek().message, false);
-  showingBackground = null;
 }
 // How long a notice stands is one rule, kept in one place (`showNotice`) so a better
 // guess at what the user still needs can replace it whole. Every notice stands its
@@ -244,7 +287,7 @@ function retireNotice() {
 // away. An input on the press itself, which a press marks with `NOTICE_PRESS`, keeps it.
 export const NOTICE_PRESS = "data-lf-notice-press";
 onUserInput((event) => {
-  if (!holding || !noticePresentation.peek().visible) return;
+  if (seat.kind !== "notice" || !seat.holding) return;
   const path = event.composedPath();
   if (path.some((node) => node instanceof Element && node.hasAttribute(NOTICE_PRESS)))
     return;
@@ -259,10 +302,7 @@ function showBackground(entry                        ) {
     const message = entry.key === "text" ? entry.value : entry.format(entry.value);
     const stands = entry.key === "text" ? entry.stands : null;
     const press = entry.key === "text" ? entry.press : null;
-    if (wordsText(message) && (stands?.() ?? true)) {
-      showNotice(message, entry, press, stands);
-      return true;
-    }
+    if (wordsText(message) && showNotice(message, entry, press, stands)) return true;
     entry = waitingBackground.shift();
   }
   return false;
@@ -326,17 +366,17 @@ export function notice(
 
     = {},
 ) {
+  // A notice whose premise or press already does not stand is skipped before
+  // speaking or touching the background queue.
+  if (!group && !premisesHold(stands, press)) return;
   // The live region is not the contended surface. Announce at arrival even when the
   // visual line has to wait, and never announce again when a waiting notice is shown.
   if (speak) announce(msg);
   if (background) {
     const entry = group ?? textBackground(msg, stands, press);
-    if (userContext || stepping.peek() || noticeVisible())
-      return queueBackground(entry);
+    if (userContext || seat.kind !== "idle") return queueBackground(entry);
     return showBackground(entry);
   }
-  if (stands && !stands()) return;
-  if (showingBackground) queueBackground(showingBackground, true);
   showNotice(msg, null, press, stands, about, holds);
 }
 
@@ -344,45 +384,38 @@ export function notice(
 // it was showing back at the front of the queue. Unlike the notice's own timer, which
 // retires it, this keeps the news for later.
 function yieldNotice() {
-  if (showingBackground) queueBackground(showingBackground, true);
-  clearTimeout(noticeTimer);
-  stopWatching();
+  leaveSeat(true);
   presentNotice(noticePresentation.peek().message, false);
-  showingBackground = null;
 }
 
 // A walk's step is a command of the user's whose answer is the walk's live position
 // rather than words of its own (records/walk-position.js), so the seat says that position for
 // a notice's moment from the latest step (panel/field-readings.js, "notice"), and news
-// arriving meanwhile waits for it as it waits for a notice. The walk itself stands
+// arriving meanwhile waits for it as it waits for a notice. A foreground notice takes
+// the seat from the step and ends its moment. The walk itself stands
 // where it landed after the moment; only the seat goes back to its own words, and a
 // place a widget said goes with the moment. A walk answers only a step
 // (records/walk-position.js, `stepTo`), so ordinary repaints never restart the moment.
-let stepTimer = 0;
-const stepping = signal(false);
 export const answeringStep = () => stepping.value;
 export function answerStep() {
-  if (noticeVisible()) yieldNotice();
-  clearTimeout(stepTimer);
+  if (seat.kind === "notice") yieldNotice();
+  else if (seat.kind === "step") clearTimeout(seat.timer);
+  const current           = {
+    kind: "step",
+    timer: setTimeout(() => {
+      if (seat !== current) return;
+      leaveSeat(false);
+      drainBackground();
+    }, NOTICE_MS),
+  };
+  seat = current;
   stepping.value = true;
-  stepTimer = setTimeout(() => {
-    stepping.value = false;
-    if (userContext || noticeVisible() || !waitingBackground.length) return;
-    showBackground(waitingBackground.shift());
-  }, NOTICE_MS);
 }
 
 // Persistent command context outranks background news and pauses its visible interval.
 // A foreground notice may still replace the context briefly, then the context returns.
 export function setNoticeContext(active         ) {
   userContext = active;
-  if (active && showingBackground) yieldNotice();
-  else if (
-    !active &&
-    !stepping.peek() &&
-    waitingBackground.length &&
-    !noticeVisible()
-  ) {
-    showBackground(waitingBackground.shift());
-  }
+  if (active && seat.kind === "notice" && seat.background) yieldNotice();
+  else if (!active) drainBackground();
 }

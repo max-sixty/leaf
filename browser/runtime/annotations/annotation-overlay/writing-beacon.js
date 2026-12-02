@@ -1,4 +1,4 @@
-/* The beacon: a mark at the window's edge, pointing toward the comment box the user's
+/* Compiled from writing-beacon.ts by build/typescript.mjs; edit that file. */ /* The beacon: a mark at the window's edge, pointing toward the comment box the user's
    keys type into, while a scroll has carried that box out of the window.
 
    A comment box floating over the page, a thread card's reply or the anchored comment
@@ -22,7 +22,7 @@
    there: below a sticky strip at the head, and above the panel where it covers the
    column at the foot. It wears a thread entry's face at the aim floor, with an
    arrowhead toward the box, and previews its word. A press stands for a press in the
-   box (dom/focus.js, `standsFor`), so it puts nothing away and leaves the caret where it
+   box (dom/press.js, `standsFor`), so it puts nothing away and leaves the caret where it
    was, and brings the box back as typing would, so the user goes on typing there. It
    holds no keyboard stop, since typing is the keyboard's route to the box and Escape
    leaves it, and the accessibility tree leaves it out, since what it says is where the
@@ -42,7 +42,9 @@ import {
   presentContributionEntry,
 } from "../../features/contribution-controls.js";
 import { KINDS } from "../../base/contribution-model.js";
-import { onCurrentLocation, standsFor, typesText } from "../../dom/focus.js";
+import { onCurrentLocation } from "../../dom/focus.js";
+import { standsFor } from "../../dom/press.js";
+import { typesText } from "../../dom/focus-targets.js";
 import { floatingBox, bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { keeps, layoutPx, inlineStyle } from "../../lib/keeps.js";
@@ -51,12 +53,12 @@ import { layoutWindow, seenRect, shownWindow, watchRoom } from "../../dom/geomet
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { move } from "../../dom/dom-move.js";
 
-/** @typedef {"up" | "down"} Towards */
 
-const WORDS = /** @type {const} */ ({
+
+const WORDS = {
   up: "Comment box above",
   down: "Comment box below",
-});
+}         ;
 
 export function createWritingBeacon() {
   const beacon = offerActionElement(
@@ -72,13 +74,10 @@ export function createWritingBeacon() {
   beacon.onclick = () => {
     if (field) bringBackSurfaceOf(field);
   };
-  /** @type {Towards | null} */
-  let drawn = null;
+  let drawn                 = null;
   // The text field holding the caret in a floating box, and the watch on its box.
-  /** @type {Element | null} */
-  let field = null;
-  /** @type {(() => void) | null} */
-  let unwatch = null;
+  let field                 = null;
+  let unwatch                      = null;
   let pending = 0;
   const schedule = () => {
     pending ||= nextRender(stand);
@@ -122,8 +121,9 @@ export function createWritingBeacon() {
     });
   }
 
-  /** @param {{towards: Towards, left: number, head: number, foot: number} | null} at */
-  function draw(at) {
+  function draw(
+    at                                                                       ,
+  ) {
     keeps(beacon, "hidden", at ? null : "");
     if (!at) return;
     const { towards } = at;

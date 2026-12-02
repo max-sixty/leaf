@@ -13,11 +13,10 @@ import {
   titlingHeading,
 } from "../../readings/addressable-names.js";
 import { addressableWord } from "../../lib/element-word.js";
-import { sectionOf } from "../../readings/anchor-resolution.js";
+import { resolveAnchor, sectionOf } from "../../readings/anchor-resolution.js";
 import {
   authoredScope,
   documentOutline,
-  elementById,
   generatedOver,
   headed,
   HEADING,
@@ -25,13 +24,27 @@ import {
   inPage,
   leafSurface,
   pageDocument,
+  pageReadingVersion,
+  settledAway,
 } from "../../readings/passages.js";
 import { agentName } from "../../state/semantic-state.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { upFrom } from "../../lib/shadow-tree.js";
-import { threadState } from "./state.js";
+import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
+import { focusElement,                       } from "../../dom/focus-targets.js";
+import { alreadyShown, fitsWhole } from "../../readings/landing-scroll.js";
+import {
+  targetElement,
+  targetPlace,
+  targetSegments,
+} from "../../readings/resolved-target.js";
+import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
+import { livePoint } from "../../readings/pointed-place.js";
+
+import { readThreads as readPageThreads } from "./state.js";
 import { threadAttention } from "./workflow.js";
 import { kept } from "../../state/kept.js";
+import { anchorPlacement,             } from "./anchor-placement.js";
+
 
 
 
@@ -43,7 +56,7 @@ import { kept } from "../../state/kept.js";
 // walk the prose they are about: the thread on the lede is the first one, the thread on
 // the punch list is the last, and t/T and the marks out on the page say the same order.
 // Threads, the panel's list, answers a different question, what changed last, and reads
-// newest first (panel/floating-panel.js, `threadsListing`).
+// newest first (panel/threads-controller.ts, `threadsListing`).
 //
 // Where a thread stands is where the anchor pass resolved its passage to (`placed`) — the
 // same resolution the marks are drawn from, so the walk and the page cannot disagree
@@ -65,49 +78,154 @@ import { kept } from "../../state/kept.js";
 // walk between presses and `t` would visit it twice and skip its neighbour. They all go
 // after every placed thread, in log order, rather than at some point in the middle.
 // Where a thread stands, for every reading of the page's order of threads: both walks'
-// steps (`threadPlace` in destination.js) and the order of Threads' drafts. A passage a
+// steps (`resolveThreadPlace`) and the order of Threads' drafts. A passage a
 // widget renders into a declared shadow root is placed inside that root, and the page's
 // order is read across those trees (`renderedOrder`, lib/shadow-tree.js), so threads
 // inside one widget keep their order among themselves. A place in no tree at all — an
 // element a version activation has replaced — is no place, which is the same answer an
 // anchor that resolves nowhere gets.
 
-/** Where anchor placement puts a thread, a saved draft or the comment being composed
- * (annotations/anchor-placement.js), as the readers it is handed to read it. */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+const pagePlace = (place                            )                 =>
+  place?.isConnected && !leafSurface(place) && !settledAway(place) ? place : null;
 
 export const threadPlace = (
   t                                                                  ,
   placedAt          ,
-) => {
-  const place = placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null);
-  return place?.isConnected && !leafSurface(place) ? place : null;
-};
+) => pagePlace(placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null));
+
+/** Where anchor placement puts a thread, saved comment draft, or pending composer on the
+ *  page (`records/thread/anchor-placement.js`). */
+export const placedThread = anchorPlacement.placedAt;
+export const savedDraftPlace = anchorPlacement.savedAt;
+export const pendingPlacement = anchorPlacement.pendingAt;
+
+// Travel reads the first passage segment or semantic element from canonical placement,
+// independently of whether the selected presentation paints a mark. A thread pointed
+// into its target is travelled to at the row its own margin row stands by
+// (readings/pointed-place.js), which a target taller than the window would otherwise
+// leave off screen.
+export function threadDestination(id        ) {
+  const placement = placedThread(id);
+  const start = passageStart(targetSegments(placement));
+  const where = start.length
+    ? rangeOf(start)
+    : (targetElement(placement) ?? targetPlace(placement));
+  return (
+    livePoint(targetElement(placement) ?? targetPlace(placement), placement?.point) ??
+    where
+  );
+}
+
+// Where an arrival at a thread lands: on `target`, a node of the thread's or in its
+// card, at the nearest edge, then at the thread's place unless that already shows,
+// centred, or by `block`, as `nearest` for a reader beside the page that moves the
+// page only as far as the place needs (records/thread/destination.js).
+// A part inside a place taller than its room, as a seat's thread can be inside its
+// element, skips the second landing, since landing the place would scroll the part
+// back out of view. A card stands fixed over the page by its thread's place, so an
+// arrival in it, as `m` reaching a question in an agent's answer, lands here too.
+export function threadLanding(
+  id        ,
+  target                         ,
+  block                       = "center",
+) {
+  const where = threadDestination(id);
+  if (!where) return null;
+  const at = target && focusElement(target);
+  const scroll                    = [];
+  if (at) scroll.push({ at, block: "nearest" });
+  const inside =
+    at !== null && at !== where && where instanceof Element && under(at, where);
+  scroll.push({
+    at: where,
+    block,
+    when: () => !alreadyShown(where, { block }) && !(inside && !fitsWhole(where)),
+  });
+  return { where, focus: target, scroll };
+}
+
+/** Where a thread stands on the authored page: the incremental anchor-placement owner's
+ *  resolved element once tracked (falling back to `sectionOf` for detached quotes without
+ *  re-resolving), or `resolveAnchor` + `sectionOf` before `anchorPlacement.read()` has
+ *  indexed the thread, excluding Leaf's own surfaces and settled-away suggestion slots. */
+export function resolveThreadPlace(
+  thread
+
+
+               ,
+)                 {
+  if (!thread) return null;
+  const placed = anchorPlacement.placedAt(thread.id);
+  if (placed?.place) return pagePlace(placed.place);
+  if (!thread.anchor) return null;
+  if (anchorPlacement.tracks(thread.id)) return pagePlace(sectionOf(thread.anchor));
+  return pagePlace(resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor));
+}
+
+// `items` filed under each node above where each stands (`at`), in their order: each
+// climbs once to the top of the page, shadow trees included.
+export function filedAbove   (items              , at                          ) {
+  const filed = new Map           ();
+  for (const item of items)
+    for (let node = at(item); node; node = composedParentNode(node)) {
+      const held = filed.get(node);
+      if (held) held.push(item);
+      else filed.set(node, [item]);
+    }
+  return filed;
+}
+
+
+
+
+const NO_THREADS                    = Object.freeze([]);
+const NO_PLACES                               = new Map();
+
+// Every placed thread filed once under each ancestor of its resolved element with a
+// single page-wide `places` map (O(items) map entries), keyed on the thread collection,
+// placement version, and authored page structure (`kept`).
+const filedThreads = kept(() => {
+  pageReadingVersion();
+  const places = new Map                 ();
+  const placed           = [];
+  for (const thread of readPageThreads().threads) {
+    const place = resolveThreadPlace(thread);
+    if (!place) continue;
+    places.set(thread.id, place);
+    placed.push(thread);
+  }
+  const byRegion = filedAbove(placed, (thread) => places.get(thread.id) ?? null);
+  for (const list of byRegion.values()) Object.freeze(list);
+  return { byRegion, places };
+});
+
+
+
+/** The page's threads, or those whose resolved anchor stands inside `region`, with each
+ *  thread's resolved element in `places`. */
+export function readThreads(
+  region       ,
+)                                                     {
+  const page = readPageThreads();
+  if (region === undefined) return page;
+  const { byRegion, places: pagePlaces } = filedThreads();
+  const threads = byRegion.get(region) ?? NO_THREADS;
+  let places                                      = null;
+  return {
+    phase: page.phase,
+    threads,
+    get places() {
+      if (places) return places;
+      if (!threads.length) return (places = NO_PLACES);
+      const scoped = new Map                 ();
+      for (const thread of threads) {
+        const at = pagePlaces.get(thread.id);
+        if (at) scoped.set(thread.id, at);
+      }
+      return (places = scoped);
+    },
+  };
+}
 
 // A document's own outline: the page's, or a message's markup, which is outlined as the
 // page is. Read off the headings the author wrote rather than off <section> nesting,
@@ -235,7 +353,8 @@ export function partTrail(node         )            {
 // turns are said in; and the page's reading, since an anchor names an element of the
 // page.
 const gatherConversations = kept(() => {
-  const { collection, bySection } = threadState();
+  pageReadingVersion();
+  const { threads } = readPageThreads();
   const agent = agentName();
   const inside = new Map                        ();
   const headed = new Map                        ();
@@ -249,16 +368,14 @@ const gatherConversations = kept(() => {
         : these,
     );
   };
-  for (const [id, positions] of bySection) {
-    const element = elementById(id);
+  for (const thread of threads) {
+    if (thread.resolved) continue;
+    const element = resolveThreadPlace(thread);
     if (!element || !inPage(element)) continue;
-    const threads = positions.flatMap((at) => collection.threads[at] ?? []);
+    const attention = threadAttention(thread, agent);
     const these = {
-      threads: threads.length,
-      turn:
-        threads
-          .map((thread) => threadAttention(thread, agent))
-          .find((attention) => attention?.turn === "user") ?? null,
+      threads: 1,
+      turn: attention?.turn === "user" ? attention : null,
     };
     for (let at = element                  ; at; at = upFrom(at))
       add(inside, at, these);

@@ -80,14 +80,9 @@
    layers the browser is holding, because that is the one fact about the scene that its
    own DOM cannot be asked for in order. */
 
-import {
-  releaseFocus,
-  closeLayer,
-  focused,
-  focusDestination,
-  handBack,
-  canPlaceFocus,
-} from "../focus.js";
+import { releaseFocus, closeLayer, handBack } from "../focus-layers.js";
+import { focused, focusDestination } from "../focus.js";
+import { canPlaceFocus } from "../focus-targets.js";
 import { move } from "../dom-move.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
 import {

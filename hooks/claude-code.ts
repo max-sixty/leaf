@@ -234,9 +234,9 @@ function launcher($: EngineInterface) {
 }
 
 /** Log the follower's failure, to the conversation unless a signal from outside
- * the module ended it, which the launcher's shell reports as 128 plus the signal:
- * as SIGTERM ends it while a session sits idle, or SIGHUP as its terminal closes.
- * That ending is no failure of Leaf's to show the user. */
+ * the module ended it, which `cmd_pages` (`release_on_termination`) reports as
+ * 128 plus the signal: as SIGTERM ends it while a session sits idle, or SIGHUP
+ * as its terminal closes. That ending is no failure of Leaf's to show the user. */
 function report($: EngineInterface, text: string, code: number | null) {
   $.ui.log(text, code !== null && code > 128 ? { to: "debug" } : undefined);
 }
@@ -607,7 +607,7 @@ async function forkConversation(
   $: EngineInterface,
   forked: ForkRequest,
 ): Promise<Record<string, unknown>> {
-  const resent = await resends($);
+  const resent = await resends($).catch(() => undefined);
   const started = await $.clock.now();
   let ran: Record<string, unknown>;
   try {

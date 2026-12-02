@@ -74,10 +74,3 @@ declare global {
     resize(): void;
   }
 }
-
-// Lit 3's production build preserves this public internal setter under its minified name.
-declare module "lit-html" {
-  interface ChildPart {
-    _$AI?: ChildPart["_$setValue"];
-  }
-}

@@ -347,6 +347,56 @@ def mcp(harness: str) -> None:
     mcp_main(harness)
 
 
+@cli.command("session-review", hidden=True)
+@click.option(
+    "--days",
+    type=click.IntRange(min=1),
+    default=14,
+    show_default=True,
+    help="Look back this many days when --since is omitted.",
+)
+@click.option(
+    "--since",
+    help="Start of window as YYYY-MM-DD or timezone-qualified ISO timestamp.",
+)
+@click.option(
+    "--until",
+    help="Exclusive end of window as YYYY-MM-DD or timezone-qualified ISO timestamp; defaults to now.",
+)
+@click.option(
+    "--harness",
+    help="Limit the survey to one harness (e.g. claude-code, antigravity, codex, pi).",
+)
+def session_review_cmd(
+    days: int,
+    since: str | None,
+    until: str | None,
+    harness: str | None,
+) -> dict:
+    """Survey local Leaf state over a time window with linked session paths."""
+    from datetime import date, datetime, time, timedelta
+
+    from leaf.base.state import now_iso
+    from leaf.commands.session_review import review_sessions
+    from leaf.log.interaction_log import interaction_time
+
+    def parse_bound(value: str) -> datetime:
+        if "T" not in value and len(value) == 10:
+            return datetime.combine(date.fromisoformat(value), time.min).astimezone()
+        return interaction_time(value)
+
+    try:
+        cutoff = (
+            parse_bound(until) if until is not None else interaction_time(now_iso())
+        )
+        beginning = (
+            parse_bound(since) if since is not None else cutoff - timedelta(days=days)
+        )
+    except ValueError as error:
+        raise click.ClickException(str(error)) from error
+    return review_sessions(since=beginning, until=cutoff, harness=harness)
+
+
 @cli.group(hidden=True)
 def codex() -> None:
     """Run Leaf's Codex delivery adapter."""
@@ -1481,6 +1531,11 @@ def thread_create(
 @click.option(
     "--done", is_flag=True, help="the reply delivers what the message asked for"
 )
+@click.option(
+    "--no-reply",
+    is_flag=True,
+    help="settle the update quietly with no visible message, as for a thumbs-up or thanks",
+)
 @body_options("the reply's text")
 @click.option(
     "--emoji",
@@ -1526,17 +1581,19 @@ def thread_reply(
     destination: str,
     message: str | None,
     done: bool,
+    no_reply: bool,
     **options,
 ) -> dict | None:
     """Answer a delivered update by its `answer.ref` alone, or post into the
     thread PAGE MESSAGE names, which answers nothing that thread owes.
     The text is Markdown, and HTML in it draws, checked here; --emoji says
-    one emoji in its place.
+    one emoji in its place, and --no-reply settles the update with no visible
+    message.
 
-    An answer declares what it leaves with --done, --todo or --obligation, or
-    carries a widget in its text that asks, as an `lf-options` choice asks a
-    question whose answers you can list; --ephemeral progress declares nothing,
-    and --done needs a reference. The reply
+    An answer declares what it leaves with --done, --no-reply, --todo or
+    --obligation, or carries a widget in its text that asks, as an `lf-options`
+    choice asks a question whose answers you can list; --ephemeral progress
+    declares nothing, and --done and --no-reply need a reference. The reply
     publishes your saved page edits, checked as `page check` checks them without a
     browser. The Leaf skill's references/threads.md says which to use and what
     each leaves.
@@ -1545,16 +1602,34 @@ def thread_reply(
     from leaf.pages.render_gate.messages import message_check
 
     text, body_file = options.pop("text"), options.pop("body_file")
+    if no_reply:
+        if text is not None or body_file is not None or options["emoji"] is not None:
+            raise click.UsageError(
+                "--no-reply posts no message; omit --text, --file and --emoji"
+            )
+        if any(
+            options[flag]
+            for flag in ("quote", "section", "part", "detach", "waiting_on")
+        ):
+            raise click.UsageError(
+                "--no-reply cannot move a thread or carry --waiting-on"
+            )
     if options["emoji"] is not None and (text is not None or body_file is not None):
         raise click.UsageError("give the reply as --text, --file or --emoji, not two")
-    text = None if options["emoji"] is not None else read_body(text, body_file)
-    # The agent names a thread nobody has titled yet (`untitled-thread`).
-    options["title_owed"] = True
+    text = (
+        None
+        if (options["emoji"] is not None or no_reply)
+        else read_body(text, body_file)
+    )
+    # The agent names a thread nobody has titled yet (`untitled-thread`), and places
+    # one a revision moved (`rewritten-anchor`).
+    options["choices_owed"] = True
     if message is not None:
-        if done:
+        if done or no_reply:
+            flag = "--no-reply" if no_reply else "--done"
             raise click.UsageError(
-                "use an answer reference with --done; "
-                "use `leaf thread reply <answer.ref>`"
+                f"use an answer reference with {flag}; "
+                f"use `leaf thread reply <answer.ref>`"
             )
         return post_reply(
             resolve_dir(destination),
@@ -1569,6 +1644,7 @@ def thread_reply(
         flag
         for flag, given in (
             ("--done", done),
+            ("--no-reply", no_reply),
             ("--todo", options["todo"] is not None),
             ("--obligation", bool(options["obligation"])),
         )
@@ -1584,6 +1660,7 @@ def thread_reply(
     # An answer that declares nothing must carry a widget that asks; `post_reply`
     # refuses it otherwise (`undeclared-answer`).
     options["asks_back"] = not declared and answers
+    options["no_reply"] = no_reply
     return post_response(destination, text, check=message_check, **options)
 
 
@@ -1704,6 +1781,30 @@ def task_start(page_dir: Path, item: str, line: str) -> dict:
     from leaf.commands.tasks import cmd_start
 
     return cmd_start(page_dir, item, line)
+
+
+@task.command("wait", short_help="Park an open to-do as waiting on something external.")
+@page_argument(renew=True)
+@click.argument("task_id", metavar="ID")
+@click.option(
+    "--on",
+    "waiting_on",
+    required=True,
+    metavar="WHAT",
+    help="what the work waits on that you don't control, in a few words; clears any "
+    "active start until you start or end the to-do",
+)
+def task_wait(page_dir: Path, task_id: str, waiting_on: str) -> dict:
+    """Park the open to-do named by ID as waiting on WHAT.
+
+    Clears any active start lease on the to-do and suppresses idle wakes until you
+    take it up again with `leaf task start` or finish it with `leaf task end`. The
+    to-do stays listed in `held` on later deliveries so you notice when new input
+    ends the wait.
+    """
+    from leaf.commands.tasks import cmd_wait
+
+    return cmd_wait(page_dir, task_id, waiting_on)
 
 
 @task.command("end", short_help="End a to-do.")

@@ -165,11 +165,12 @@ def test_a_control_previews_the_quiet_words_its_face_leaves_unsaid(browser, serv
 
 # A widget's worded control that `f` presses, as its command row names it (`lfCommands`,
 # `control`).
-KEYED = """import { nothing } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
+KEYED = """import { COMMANDS, CONNECT } from "/runtime/lib/widget-events.js";
 import { offerAction } from "/runtime/lib/controls.js";
-customElements.define("lf-keyed", class extends LeafElement {
-  setup() {
+customElements.define("lf-keyed", class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
+    if (this._init) return; this._init = true;
     const feedback = offerAction("word", "keyed-feedback", "Add feedback");
     this.append(feedback);
     this.lfCommands = {
@@ -177,10 +178,7 @@ customElements.define("lf-keyed", class extends LeafElement {
       rows: [{ id: "keyed.feedback", title: "Add feedback", keys: ["f"],
         control: feedback, run: () => {} }],
     };
-    this.dispatchEvent(new CustomEvent("lf-commands", { bubbles: true, composed: true }));
-  }
-  render() {
-    return nothing;
+    this.dispatchEvent(new CustomEvent(COMMANDS, { bubbles: true, composed: true }));
   }
 });
 """
@@ -428,7 +426,7 @@ def test_a_mark_s_preview_stands_clear_of_the_mark_on_the_next_line(
     """A passage mark's preview keeps clear of another thread's mark as of any control,
     though the mark is a range of words in the same paragraph, so the pointer going on
     to that mark finds it and its press opens that thread, rather than landing on the
-    preview and only putting it away (annotations/preview.js, `declareRanges`)."""
+    preview and only putting it away (annotations/preview-placement.js, `declareRanges`)."""
     url = serve(
         STACKED,
         events=[
@@ -476,7 +474,7 @@ def test_a_mark_s_preview_stands_by_its_words_on_loosely_leaded_type(
     """Where a paragraph's leading is deeper than the gap a preview keeps from its line,
     the preview's rows of hit tests land in its own line's leading, which reads as that
     line's mark. That line is the preview's own, so the preview still stands below the
-    words it is about, at their start (annotations/preview.js, `clearRoom`)."""
+    words it is about, at their start (annotations/preview-placement.js, `clearRoom`)."""
     words = "the thread's words"
     url = serve(
         LOOSE,
@@ -517,7 +515,7 @@ def test_a_mark_s_preview_keeps_clear_of_a_control_in_its_line_s_leading(
 ):
     """The preview's own line goes untested only for marks: a control standing in that
     line's deep leading, just below the words, is still one the preview keeps clear of
-    (annotations/preview.js, `clearRoom`)."""
+    (annotations/preview-placement.js, `clearRoom`)."""
     words = "the thread's words"
     url = serve(
         DEEP,
@@ -4199,7 +4197,7 @@ def test_a_held_reading_stays_as_a_redraw_gives_focus_back(browser, serve):
     expect(tip.locator(".lf-preview-word")).to_have_text("Value to enter")
     page.evaluate(
         """async () => {
-          const { holdFocus } = await window.__lfWidgetApi();
+          const { holdFocus } = await window.__lfCheckApi();
           const field = document.getElementById('note');
           const restore = holdFocus(document.getElementById('form'));
           const replacement = field.cloneNode(true);

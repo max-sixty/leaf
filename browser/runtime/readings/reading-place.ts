@@ -104,11 +104,10 @@ import {
   readsDocument,
   pageRuns,
   quoteFrom,
-  rangeOf,
   readingFrom,
   readingParts,
-  segmentsBox,
 } from "./passages.js";
+import { rangeOf, segmentsBox } from "./passage-geometry.js";
 import {
   ADDRESSABLE,
   anchorForPassage,

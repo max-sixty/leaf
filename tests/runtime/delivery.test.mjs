@@ -1,0 +1,284 @@
+/* Event delivery: serial POST, retries with held error, admission via poll race,
+   and final refusal with dependent cleanup.
+
+   `drainEffect` runs under Effect's `TestClock`, so retry pauses advance deterministically
+   with no wall-clock waits. */
+import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
+import test from "node:test";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
+import { Effect } from "/vendor/effect-ui.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
+import { servedState } from "../served.mjs";
+
+const canonical = document.createElement("link");
+canonical.rel = "canonical";
+canonical.dataset.lfRuntime = "";
+canonical.href = "https://leaf.test/";
+document.head.append(canonical);
+
+const { errorsReading } = await import("/runtime/transport/errors.js");
+const { revealLayer } = await import("/runtime/transport/layer-client.js");
+const { runtime } = await import("/runtime/state/context.js");
+const { createPendingLedger } = await import("/runtime/records/pending/state.js");
+const { createDelivery } = await import("/runtime/host/delivery.js");
+
+revealLayer();
+applicationState.identify(1);
+applicationState.captureDocument({
+  ...applicationState.read().document,
+  registry: {},
+  authored: new Map(),
+  descriptors: new Map(),
+});
+
+let seq = 0;
+let attempts = 0;
+applicationState.adopt(servedState({ taken: ++seq, reading: `init-${seq}` }));
+
+const admittedEvent = (attempt) => ({
+  id: `ev-${++seq}`,
+  seq,
+  kind: "comment",
+  attempt,
+  text: "hello",
+  revision: 1,
+  ts: "2026-12-01T00:00:00Z",
+});
+
+function setupDelivery(t) {
+  const ledger = createPendingLedger({
+    newAttempt: () => `attempt-${++attempts}`,
+    enqueue: (event) => applicationState.enqueue(event, "2026-12-01T00:00:00Z"),
+  });
+  const applied = [];
+  const rejected = [];
+  const settled = [];
+  const delivery = createDelivery({
+    ledger,
+    applyAcceptedState: async (state) => {
+      applied.push(state);
+    },
+    settleRejected: async (entry, state) => {
+      rejected.push({ attempt: entry.event.attempt, state });
+      return ledger.refuse(entry);
+    },
+    settlementChanged: (entry, accepted) => {
+      settled.push({ attempt: entry.event.attempt, accepted });
+    },
+  });
+  t.after(() => {
+    window.happyDOM.cancelAsync();
+    runtime.keyRefused = false;
+    const remaining = ledger.snapshot();
+    for (const entry of remaining) {
+      applicationState.refuse(entry.event.attempt);
+    }
+    if (remaining.length) ledger.release(remaining);
+  });
+  return { ledger, delivery, applied, rejected, settled };
+}
+
+test("drain() starts the first POST synchronously in the calling task", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  const order = [];
+  let handle;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    assert.equal(path, "/api/event");
+    order.push("post-sync");
+    const accepted = admittedEvent(handle.event.attempt);
+    return Response.json({
+      ok: true,
+      state: servedState({ taken: ++seq, reading: `r-${seq}`, events: [accepted] }),
+    });
+  });
+
+  handle = ledger.enqueue({ kind: "comment", text: "immediate" });
+  const draining = delivery.drain();
+  order.push("after-drain-call");
+  await draining;
+
+  assert.deepEqual(order, ["post-sync", "after-drain-call"]);
+  assert.equal((await handle.answer).attempt, handle.event.attempt);
+});
+
+test("transient network and 503 failures hold an error and retry on TestClock until accepted", async (t) => {
+  const { ledger, delivery, applied, settled } = setupDelivery(t);
+  let calls = 0;
+  let handle;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    assert.equal(path, "/api/event");
+    calls += 1;
+    if (calls === 1) throw new TypeError("Failed to fetch");
+    if (calls === 2) return new Response("starting container", { status: 503 });
+    const accepted = admittedEvent(handle.event.attempt);
+    return Response.json({
+      ok: true,
+      state: servedState({ taken: ++seq, reading: `r-${seq}`, events: [accepted] }),
+    });
+  });
+
+  handle = ledger.enqueue({ kind: "comment", text: "hello" });
+
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      // Let the forked fiber issue the first POST, fail, and enter the 2000 ms retry pause.
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(calls, 1);
+      assert.ok(
+        errorsReading().some((error) => error.message.includes("Lost the connection")),
+      );
+
+      // Advance TestClock through the first retry pause -> hits 503.
+      yield* TestClock.adjust(2000);
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(calls, 2);
+      assert.ok(
+        errorsReading().some((error) => error.message.includes("Not through yet")),
+      );
+
+      // Advance TestClock through the second retry pause -> accepted.
+      yield* TestClock.adjust(2000);
+      yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  assert.equal(calls, 3);
+  assert.equal(applied.length, 1);
+  assert.equal(settled.length, 1);
+  assert.equal(settled[0].accepted.attempt, handle.event.attempt);
+  assert.equal(
+    errorsReading().some(
+      (error) =>
+        error.message.includes("Lost the connection") ||
+        error.message.includes("Not through yet"),
+    ),
+    false,
+    "held retry error must clear once delivery settles",
+  );
+  assert.equal((await handle.answer).attempt, handle.event.attempt);
+});
+
+test("observing admission through a poll interrupts an active retry pause immediately", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    assert.equal(path, "/api/event");
+    calls += 1;
+    throw new TypeError("Failed to fetch");
+  });
+
+  const handle = ledger.enqueue({ kind: "comment", text: "from poll" });
+  const accepted = admittedEvent(handle.event.attempt);
+
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      // Let the first POST fail and enter the 2000 ms retry sleep.
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(calls, 1);
+      assert.ok(
+        errorsReading().some((error) => error.message.includes("Lost the connection")),
+      );
+
+      // Do NOT advance TestClock: resolving `read` interrupts the sleep at once.
+      handle.resolveRead(accepted);
+      yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  assert.equal(calls, 1, "poll admission must not wait for or send another POST");
+  assert.equal(
+    errorsReading().some((error) => error.message.includes("Lost the connection")),
+    false,
+    "held retry error must clear when poll admission wins",
+  );
+  assert.equal((await handle.answer).id, accepted.id);
+});
+
+test("a final server refusal settles without retrying and reports the server's reason", async (t) => {
+  const { ledger, delivery, rejected } = setupDelivery(t);
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    assert.equal(path, "/api/event");
+    calls += 1;
+    return Response.json(
+      { ok: false, final: true, error: "section is locked" },
+      { status: 409 },
+    );
+  });
+
+  const handle = ledger.enqueue({ kind: "comment", text: "locked" });
+
+  await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
+
+  assert.equal(calls, 1);
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].attempt, handle.event.attempt);
+  assert.equal(await handle.answer, null);
+});
+
+test("an unexpected defect in delivery fails fast, clears held errors, and does not wedge the queue", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  let calls = 0;
+  let second;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    assert.equal(path, "/api/event");
+    calls += 1;
+    if (calls === 1) throw new TypeError("Failed to fetch");
+    // A malformed state answer makes `completeState` throw synchronously.
+    if (calls === 2)
+      return Response.json({
+        ok: true,
+        state: {},
+      });
+    const accepted = admittedEvent(second.event.attempt);
+    return Response.json({
+      ok: true,
+      state: servedState({ taken: ++seq, reading: `r-${seq}`, events: [accepted] }),
+    });
+  });
+
+  const first = ledger.enqueue({ kind: "comment", text: "bad-state" });
+
+  await assert.rejects(
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.forkChild(delivery.drainEffect);
+        yield* Effect.promise(() => setImmediate());
+        assert.ok(
+          errorsReading().some((error) =>
+            error.message.includes("Lost the connection"),
+          ),
+        );
+        yield* TestClock.adjust(2000);
+        yield* Fiber.join(fiber);
+      }).pipe(Effect.provide(TestClock.layer())),
+    ),
+    TypeError,
+  );
+
+  assert.equal(
+    errorsReading().some((error) => error.message.includes("Lost the connection")),
+    false,
+    "held retry error must clear even when delivery exits with a defect",
+  );
+
+  // Drop the wedged entry and confirm a subsequent gesture still drains.
+  ledger.refuse(first);
+  second = ledger.enqueue({ kind: "comment", text: "after-defect" });
+  await delivery.drain();
+  assert.equal((await second.answer).attempt, second.event.attempt);
+});

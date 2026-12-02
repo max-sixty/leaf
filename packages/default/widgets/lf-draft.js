@@ -55,7 +55,7 @@
  * offers, puts them back and opens the editor on them (the draft's `discard`), so a
  * stray press on Discard loses nothing for good; every other way out saves them as Save
  * does, which submits one absolute edit through the shared send generation. A press
- * away from the draft saves (dom/focus.js, `onPressAway`), so a tap elsewhere on a
+ * away from the draft saves (dom/press.js, `onPressAway`), so a tap elsewhere on a
  * phone keeps what was typed without finding Save first, and Android's back gesture
  * saves the same way (`keep`, close-requests.js). A stray edge swipe therefore sends
  * the agent a turn, as a stray tap does (the user's decision). Rejected: back closing
@@ -74,7 +74,7 @@
  * contract), named as the Markdown file it reads as, `<id>.md`, so a reading bound to
  * it, such as a diff against an earlier text, shows it as it would a file's: the saved
  * text, the words a save sends while it travels, or the open editor's unsent words once
- * typing in them rests. The view states it with `Outputs`, from the Model and Leaf's
+ * typing in them rests. The component states it with `Outputs`, from the Model and Leaf's
  * reading, so the Model holds the editor's words as of its opening and of each rest.
  *
  * The shared draft store holds an open editor's words, so they survive a reload, a live
@@ -139,7 +139,14 @@ import {
   pageLinks,
 } from "/runtime/widget-api.js";
 import { SendDraft } from "/runtime/widget-services.js";
-import { Outputs, declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Outputs,
+  declare,
+  defineWidget,
+  widgetProps,
+
+} from "/runtime/effect-widget.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -197,13 +204,11 @@ const DraftMessage = UiSchema.TaggedEnum({
 });
 
 // The draft's reading as Leaf set it: its saved Markdown and whether it may be edited.
-const readingOf = (state         ) => {
-  const edit = (
-    state
-  )?.edit;
+const readingOf = (state                         ) => {
+  const edit = state?.edit;
   if (typeof edit?.value !== "string")
     throw new Error("A draft reading must contain its Markdown text");
-  return { saved: edit.value, available: Boolean(edit.available) };
+  return { saved: edit.value, available: edit.available };
 };
 
 const hostOf = (node         ) => {
@@ -309,9 +314,6 @@ class DraftEditing {
           control: () => this.#control("edit"),
           decision: true,
           title: "Edit",
-          when: () =>
-            !this.#editor && this.#args.submitted === null && this.#args.available,
-          run: () => this.#open(),
         },
         {
           id: "draft.save",
@@ -320,9 +322,6 @@ class DraftEditing {
           control: () => this.#control("save"),
           decision: true,
           title: () => (this.#args.failed ? "Retry" : "Save"),
-          // No editor stands while a save is in flight (`#open`).
-          when: () => Boolean(this.#editor) && this.#args.available,
-          run: () => this.#save(),
         },
         {
           id: "draft.cancel",
@@ -331,8 +330,6 @@ class DraftEditing {
           control: () => this.#control("cancel"),
           decision: true,
           title: "Discard",
-          when: () => Boolean(this.#editor),
-          run: () => this.#close(true),
           keep: () => this.#save(),
         },
       ],
@@ -343,9 +340,10 @@ class DraftEditing {
       lfCopy: () => this.#editor?.value ?? this.#args.saved,
       lfBar: tools,
     });
-    // The keys run the editor this class keeps, so they stand on the element as the
-    // keys of code that builds its own nodes do (module-input.md, "Commands and
-    // keyboard routes"), until the editor's work follows from the component's messages.
+    // The keys press the toolbar's marks, whose presses this class runs on the editor
+    // it keeps (`#listen`), so they stand on the element as the keys of code that
+    // builds its own nodes do (module-input.md, "Commands and keyboard routes"), until
+    // the editor's work follows from the component's messages.
     host.lfCommands = this.#commands;
     this.#sayKeys(host);
     host.dataset.lfCopy = "Markdown";
@@ -407,6 +405,24 @@ class DraftEditing {
         this.#cancelSize = host.getBoundingClientRect().height;
       },
       { capture: true, signal },
+    );
+    // The toolbar's marks are the view's, which draws each one's availability; this
+    // runs a live mark's press, which its key makes too (`#commands`).
+    host.addEventListener(
+      "click",
+      (event) => {
+        const mark =
+          event.target instanceof Element
+            ? event.target.closest("[data-lf-draft-action]")
+            : null;
+        if (!mark || !this.#tools.contains(mark)) return;
+        if (mark.getAttribute("aria-disabled") === "true") return;
+        const key = mark.getAttribute("data-lf-draft-action");
+        if (key === "edit") this.#open();
+        else if (key === "save") this.#save();
+        else if (key === "cancel") this.#close(true);
+      },
+      { signal },
     );
     // A click opens the exact source at its rendered caret. A control or link inside
     // the draft and a completed word selection own their own gestures (`aimedAt`);
@@ -699,7 +715,7 @@ export const Draft = Html.component({
       if (!focused) return closed;
       return closed.run(
         $.model.submitted === null
-          ? HtmlCommand.focus(Mark.at("edit"), () => Component.noop)
+          ? HtmlCommand.focus(Mark.at("edit"), noop)
           : FocusDraft.make({ host: $.props.host }),
       );
     },
@@ -729,6 +745,15 @@ export const Draft = Html.component({
     CompletedSave: ($) => $.evolve({ submitted: null }),
     RefusedSave: ($) => $.evolve({ submitted: null, failed: true }),
   },
+  subscriptions: ({ props, model }) => [
+    !props.exhibit &&
+      Outputs({
+        text: {
+          name: `${props.host.id}.md`,
+          text: model.held ?? model.submitted ?? readingOf(props.state).saved,
+        },
+      }),
+  ],
   view: (h, model) => {
     const { saved, available } = readingOf(h.props.state);
     const face = h.div.class("lf-draft-face").onMount(PaintBody({ text: saved }));
@@ -736,8 +761,8 @@ export const Draft = Html.component({
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
     if (h.props.exhibit) return face;
-    const { editing, held, submitted, failed, typing, pointed } = model;
-    const { named, draft, host } = h.props;
+    const { editing, submitted, failed, typing, pointed } = model;
+    const { named, draft } = h.props;
     return face.children(
       h.div.class("lf-draft-room").onMount(
         EditDraft({
@@ -760,11 +785,6 @@ export const Draft = Html.component({
         .attr("data-lf-joined", "")
         .attr("data-lf-typing", typing ? "" : undefined)
         .attr("data-lf-pointed", pointed ? "" : undefined)
-        .onMount(
-          Outputs({
-            text: { name: `${host.id}.md`, text: held ?? submitted ?? saved },
-          }),
-        )
         .children(
           h.span
             .attrs(offerAttributes("span", "lf-draft-status"))
@@ -779,6 +799,20 @@ export const Draft = Html.component({
               .ref(Mark.at(key))
               .attr("data-lf-draft-action", key)
               .attr("hidden", (key === "edit" ? editing : !editing) ? "" : undefined)
+              // A mark presses only while its key would: Edit while no editor stands
+              // and no save travels, Save while the draft takes edits, and either
+              // only while it shows. Its key reads this (bindings.js,
+              // `commandAvailable`).
+              .attr(
+                "aria-disabled",
+                (
+                  key === "edit"
+                    ? editing || submitted !== null || !available
+                    : !editing || (key === "save" && !available)
+                )
+                  ? "true"
+                  : undefined,
+              )
               .attr(
                 "aria-expanded",
                 key === "edit" ? (editing ? "true" : "false") : undefined,

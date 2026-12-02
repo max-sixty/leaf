@@ -363,10 +363,9 @@ def test_the_thread_walk_starts_at_a_fresh_fragment_reading(browser, serve, shad
         layer_widgets = {
             "lf-shadow-reading.js": """
 import { shadowStage } from "/runtime/widget-api.js";
-import { once } from "/runtime/lib/once.js";
 customElements.define("lf-shadow-reading", class extends HTMLElement {
   connectedCallback() {
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     const paragraph = document.createElement("p");
     paragraph.textContent = this.textContent.trim();
     shadowStage(this, [paragraph]);
@@ -1264,7 +1263,7 @@ def test_submitting_a_reply_reveals_its_new_message(browser, serve):
     )
     expect(view).to_be_focused()
 
-    write(box, "Long reply. " * 90)
+    write(box, "Long reply. " * 200)
     box.press("Enter")
     round_trip(page)
     long_message = view.locator(".lf-msg[data-lf-author=user]").last
@@ -1711,7 +1710,9 @@ def test_a_message_s_copied_link_opens_its_thread_on_that_message(browser, serve
     message = thread.locator(f'.lf-msg[data-lf-event="{reply}"]')
     message.hover()
     message.locator(".lf-msg-link").click()
-    expect(message.locator(".lf-msg-link")).to_have_js_property("status", "success")
+    expect(message.locator(".lf-msg-link")).to_have_attribute(
+        "data-lf-copy-status", "success"
+    )
     copied = page.evaluate("navigator.clipboard.readText()")
     # The address as the page holds it, naming the reply in place of the thread.
     link, here = urlsplit(copied), urlsplit(page.url)
@@ -1766,7 +1767,9 @@ def test_a_finger_copies_a_reply_s_link(browser, serve):
     opening = page.locator(f'{PANEL_THREAD} .lf-msg[data-lf-event="{root}"]')
     expect(opening.locator(".lf-msg-link")).to_be_hidden()
     message.locator(".lf-msg-link").tap()
-    expect(message.locator(".lf-msg-link")).to_have_js_property("status", "success")
+    expect(message.locator(".lf-msg-link")).to_have_attribute(
+        "data-lf-copy-status", "success"
+    )
     copied = urlsplit(page.evaluate("navigator.clipboard.readText()"))
     assert dict(parse_qsl(copied.query))["thread"] == reply
 

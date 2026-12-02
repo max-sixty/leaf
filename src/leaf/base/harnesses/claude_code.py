@@ -71,7 +71,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
     # arrived whole and 10,010 did not. Which unit it counts is unmeasured, so the
     # limit counts UTF-8 bytes, the strictest reading.
     hook_context_bytes = 9_990
-    inference = "completion"
+    inference = "claude-completion"
 
     def lifetime(self) -> dict:
         """A session the user sits at is a process, and Claude Code states it
@@ -129,6 +129,11 @@ class ClaudeCodeHarness(EnvironmentHarness):
     @classmethod
     def process_pid(cls) -> int | None:
         return int(pid) if (pid := os.environ.get("CLAUDE_PID")) else None
+
+    @classmethod
+    def transcript_path(cls, session: str) -> Path | None:
+        found = sorted(claude_code_config().glob(f"projects/*/{session}.jsonl"))
+        return found[0] if found else None
 
     @classmethod
     def hook_payload(cls, payload: dict) -> dict:
@@ -273,7 +278,14 @@ class ClaudeCodeHarness(EnvironmentHarness):
         ).get("name")
         return name if isinstance(name, str) and name else None
 
-    def nudge(self, page_dir: Path, quoted: Callable[[], str]) -> bool:
+    def nudge(
+        self,
+        page_dir: Path,
+        quoted: Callable[[], str],
+        *,
+        kind: str = "input",
+        on_failure: Callable[[int, str], None] | None = None,
+    ) -> bool:
         """The session's socket, or, for a background job no worker hosts, the job
         itself, resumed with the message as its prompt, which ends with the quote."""
         text = " ".join(filter(None, [f"leaf: {page_dir} {NUDGE_WORDS}", quoted()]))

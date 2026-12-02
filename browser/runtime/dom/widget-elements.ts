@@ -40,7 +40,7 @@ import { bodyIsData, registry, tagsDeclaring } from "../state/registry.js";
 import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./keyboard/layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
-import { onPress, pressRecords } from "./focus.js";
+import { onPress, pressRecords } from "./press.js";
 import { showAction } from "../lib/icon-paths.js";
 import { setChildren } from "./dom-children.js";
 import { el } from "../lib/elements.js";
@@ -58,7 +58,7 @@ import { keeps, keepsText } from "../lib/keeps.js";
 import { signal } from "/vendor/signals-core.js";
 import type { Signal } from "@preact/signals-core";
 import type { WidgetDeclaration } from "../../types/contract.js";
-import type { PressRecords } from "./focus.js";
+import type { PressRecords } from "./press.js";
 
 // A scroll target can sit inside a collapsed container: a closed <details> or popover,
 // an inactive tab. Leaf reveals it as the browser's find-in-page and fragment
@@ -76,8 +76,8 @@ import type { PressRecords } from "./focus.js";
 // reveals before its listener returns, as a tab set hides the panel it leaves, replaced
 // the view that stood there, so travel can place the target before waiting on ready,
 // which joins the `updateComplete` of each element holding what was revealed that has
-// one: a Lit widget whose view switch finishes after its listener extends its own
-// `updateComplete`, as Lit elements do.
+// one: a widget whose view switch finishes after its listener extends its own
+// `updateComplete`.
 export function reveal(el: Element | null, mayReveal: () => boolean) {
   const chain = [];
   const settling = new Set();
@@ -116,9 +116,8 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
 // everything that has to wait for the hand asks here: `dragHeld` is whether any stands.
 // The hand holds back what would replace or take back the nodes under it, a new
 // revision and an undo (`unaccountedGesture`, annotations/composing/engagement.js, and the undo of
-// an action still in the ledger, records/undo.js's `travelling`). What the element draws
-// meanwhile is its own to hold (`lf-defer`, which `LeafElement.defer()` says), and
-// every other widget goes on drawing. An element that holds only its own drawing, as
+// an action still in the ledger, records/undo.js's `travelling`). Every other widget
+// goes on drawing. An element that holds only its own drawing, as
 // while an editor stands in place of its words, says no `lf-hold`: what a revision
 // waits for under a text field in use is another rule (annotations/composing/engagement.js).
 //

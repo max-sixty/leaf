@@ -54,7 +54,7 @@ from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
 from leaf.source.data import read_data
 from leaf.source.obligation_sources import local_obligation_entry
-from leaf.source.passages import holds_html, message_markup
+from leaf.source.passages import fitted, holds_html, message_markup
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import matches_when
 from leaf.source.registry.kernel import kinds_declaring, title_limit, wait_limit
@@ -469,7 +469,7 @@ def ask_again(
         part="",
         detach=False,
         title=None,
-        title_owed=False,
+        choices_owed=False,
     )[0]
 
 
@@ -576,6 +576,7 @@ def post_reply(
     text,
     *,
     emoji: str | None = None,
+    no_reply: bool = False,
     settlement: Settlement = REFUSE,
     attempt: str | None = None,
     identity: dict | None = None,
@@ -592,7 +593,7 @@ def post_reply(
     part: str = "",
     detach: bool = False,
     title: str | None = None,
-    title_owed: bool = False,
+    choices_owed: bool = False,
     check: MessageCheck | None = None,
 ) -> dict | None:
     """Post one complete threaded reply, optionally moving or detaching its anchor;
@@ -625,6 +626,10 @@ def post_reply(
     reaction, which answers and declares what it leaves as words do (`events.md`,
     "Reactions").
 
+    ``no_reply`` settles an owed update quietly with no visible message, no unread
+    state, and no reopen of a closed thread; it requires an owed update at the
+    reference and carries no text, emoji, to-do, obligation, or anchor move.
+
     ``failure`` records a harness-owned failure code alongside its presentation text;
     ordinary agent answers omit it.
 
@@ -640,10 +645,10 @@ def post_reply(
     the user's message is answered and the work stays on the agent in one write.
     ``waiting_on`` names what that work waits on (`todos`), fitted to `wait_limit`.
 
-    ``title`` names the thread where it has no title yet, and ``title_owed`` refuses
-    a reply into an untitled thread that gives none (`untitled-thread`), as the
-    agent's own command does: Leaf's own writes, such as a line fork's working line,
-    owe none.
+    ``title`` names the thread where it has no title yet. ``choices_owed`` makes the
+    agent's own command owe the choices only the agent can make about the thread it
+    writes in (`_compose_and_append`): Leaf's own writes, such as a line fork's
+    working line, owe none.
 
     ``ephemeral`` posts progress at the same response address without answering it.
     It remains content, and cannot carry an obligation, a to-do, widgets, failure or
@@ -670,7 +675,7 @@ def post_reply(
         )
         if value is not None
     }
-    if emoji is None:
+    if not no_reply and emoji is None:
         text = checked_text(page_dir, text, html=True)
         if check is not None and (markup := drawn_markup(text)):
             check(page_dir, "reply", markup)
@@ -696,7 +701,12 @@ def post_reply(
                 raise ReceiptRefused("response no longer matches its page log")
         if attempt is not None and (
             repeated := _repeated_reply(
-                page.events, attempt, address, ephemeral, failure is not None
+                page.events,
+                attempt,
+                address,
+                ephemeral,
+                failure is not None,
+                no_reply,
             )
         ):
             return repeated
@@ -715,7 +725,13 @@ def post_reply(
             page,
             addressed,
             posting_identity,
-            {"emoji": emoji} if emoji is not None else {"text": text},
+            (
+                {"no_reply": True}
+                if no_reply
+                else {"emoji": emoji}
+                if emoji is not None
+                else {"text": text}
+            ),
             attempt=attempt,
             failure=failure,
             validate_source=validate_source,
@@ -728,7 +744,7 @@ def post_reply(
             part=part,
             detach=detach,
             title=title,
-            title_owed=title_owed,
+            choices_owed=choices_owed,
         )
     if claimed_session is None:
         note(*addressed.advice)
@@ -794,11 +810,17 @@ def _revision_advice(page_dir: Path, published: _Published) -> list[Finding]:
 
 
 def _repeated_reply(
-    events: list, attempt: str, address: dict, ephemeral: bool, failed: bool
+    events: list,
+    attempt: str,
+    address: dict,
+    ephemeral: bool,
+    failed: bool,
+    no_reply: bool = False,
 ) -> dict | None:
     """The reply an earlier write with this `attempt` appended, or None; refuses an
-    attempt that named another kind of write, progress, a failure receipt and an
-    answer each being their own, or a write that answered another update."""
+    attempt that named another kind of write, progress, a failure receipt, a quiet
+    settlement and an answer each being their own, or a write that answered another
+    update."""
     existing = next(
         (event for event in events if event.get("attempt") == attempt), None
     )
@@ -809,6 +831,7 @@ def _repeated_reply(
         existing["kind"] != "reply"
         or bool(existing.get("ephemeral")) != ephemeral
         or ("failure" in existing) != failed
+        or bool(existing.get("no_reply")) != no_reply
         or (parent is not None and existing["parent"] != parent)
         # Progress, and an answer after one that promised a to-do, answer nothing.
         or existing.get("responds") not in (None, responds)
@@ -952,11 +975,12 @@ def _compose_and_append(
     part: str,
     detach: bool,
     title: str | None,
-    title_owed: bool,
+    choices_owed: bool,
 ) -> tuple[dict, "_Published | None"]:
     """Check the reply's content (`drawn_markup`) against the page, compose its event
-    and append it at `obligation`. `said` is what the reply says: its `text`, or its
-    `emoji`. Successful replies publish saved edits when
+    and append it at `obligation`. `said` is what the reply says: its `text`, its
+    `emoji`, or `{"no_reply": True}` for a quiet settlement. Successful replies publish
+    saved edits when
     `validate_source` requests it. Progress and failure reports use the active
     revision; detaching still checks saved source. Return the appended record and any checked
     publication for `_revision_advice` to read.
@@ -964,12 +988,25 @@ def _compose_and_append(
     `promise` holds the fields of the to-do the reply opens, its `todo` title and any
     `waiting_on`, which the event carries as they are.
 
-    `title_owed` refuses a reply into an untitled thread that gives no `title`
-    (`untitled-thread`). The user asked for every thread to have a title, whether or
-    not a surface shows it. On a page no session claims, no harness is asked for one
-    as the user posts (`thread_titles`), so the agent's reply is where it comes from,
-    and the delivery's request for one goes unread by an agent that reads the delivery
-    through a filter, as `jq` with a field list does."""
+    `choices_owed` refuses a reply that leaves unmade a choice only the agent can
+    make, naming every such choice at once. Leaf asks for each earlier, in a
+    delivery's `handling` or a note beside a command's result, but an agent that
+    filters what it reads, as `jq` with a field list does, never sees the request:
+
+    - a title, in a thread that has none (`untitled-thread`). The user asked for
+      every thread to have a title, whether or not a surface shows it. On a page no
+      session claims, no harness is asked for one as the user posts
+      (`thread_titles`), so the agent's reply is where it comes from.
+    - a place, in an open thread a revision moved to its section and nothing has
+      placed since (`rewritten-anchor`, `source.moved_threads`), whether the move is
+      in the log or the revision this reply publishes makes it. The user asked for
+      the thread to follow its words: only the agent knows what its rewrite did with
+      them, and its reply in the thread usually follows the move within seconds. A
+      thread a revision detached owes nothing, since `--detach` would leave it where
+      it stands. Nor does progress, a reaction or a quiet settlement, none of
+      which can move a thread.
+
+    A quiet settlement says nothing in the thread, so it owes no title either."""
     page_dir, events = page.page_dir, page.events
     parent, thread_id, responds, in_hand, _advice = obligation
     markup = drawn_markup(said["text"]) if "text" in said else ""
@@ -987,6 +1024,9 @@ def _compose_and_append(
     before = build_threads(events, active_enclosing(page_dir)).get(thread_id)
     moving = bool(quote or section or part)
     widget = bool(markup) and bool(SourceDocument(markup).lf_elements)
+    quiet = bool(said.get("no_reply"))
+    if quiet and responds is None:
+        raise Rejected([Finding("no-reply-nothing-owed", values={"thread": thread_id})])
     if ephemeral and (
         promise or explicit_obligation or widget or failure or moving or detach
     ):
@@ -996,8 +1036,15 @@ def _compose_and_append(
     relocating = moving or detach
     if relocating and opening.get("holds"):
         raise Rejected([Finding("held-anchor", values={"thread": thread_id})])
-    if title_owed and title is None and before is not None and before["title"] is None:
-        raise Rejected([Finding("untitled-thread", values={"thread": thread_id})])
+    owed = (
+        [Finding("untitled-thread", values={"thread": thread_id})]
+        if choices_owed
+        and not quiet
+        and title is None
+        and before is not None
+        and before["title"] is None
+        else []
+    )
     if detach:
         # A thread the user took back whole is gone from the reading, and the
         # append door refuses a reply into it (`withdrawn-parent`).
@@ -1040,6 +1087,15 @@ def _compose_and_append(
                     )
                 ]
             )
+        if choices_owed and not relocating and "text" in said:
+            # The stand-in above keeps a relocating reply's own revision from moving
+            # its thread, so only a reply that gives no place can owe one.
+            owed += [
+                Finding("rewritten-anchor", values=moved.values)
+                for moved in moved_threads(page_dir, events, 0, checked)
+                if moved.values["thread"] == thread_id
+                and moved.values["section"] is not None
+            ]
         reply_revision = planned_activation(page_dir, checked).revision
         assert reply_revision is not None
         if moving:
@@ -1052,6 +1108,8 @@ def _compose_and_append(
                 part,
                 reply_revision,
             )
+    if owed:
+        raise Rejected(owed)
     quoted = None
     if prospective_anchor is not None:
         revision, (anchor, quoted) = reply_revision, prospective_anchor
@@ -1097,7 +1155,8 @@ def _compose_and_append(
         unasked = unasked_widget(fragment, publication.registry) if markup else {}
         raise Rejected([Finding("undeclared-answer", values=unasked)])
     unannounced = (
-        before is not None
+        not quiet
+        and before is not None
         and _goes_in_unannounced(before, asks=bool(explicit_obligation or asking))
         and not ephemeral
         and failure is None
@@ -1295,18 +1354,6 @@ def _fail_markup_answer(
             return None
         [update] = [event for event in events if event["id"] == responds]
         return record_pickup(page, [update], phase="failed", failure=failure)
-
-
-def fitted(words: str, limit: int) -> str:
-    """`words` on one line, cut at a word to fit `limit` characters, ending in an
-    ellipsis where it was cut. Neither the agent nor a model can count characters,
-    and long words for a title or a wait break nothing, so Leaf fits them rather than
-    refusing them, which would leave the thread untitled or drop the message or ask
-    they ride on."""
-    line = " ".join(words.split())
-    if len(line) <= limit:
-        return line
-    return line[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
 
 
 def fit_title(words: str) -> str:

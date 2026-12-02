@@ -51,18 +51,26 @@ from leaf.source.render_checks import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 THREAD_READER = r"""
-import { html } from '/vendor/lit.js';
-import { nameOf, readThreads } from '/runtime/widget-api.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
-customElements.define('lf-thread-reader', class extends LeafElement {
-  render() {
-    const collection = readThreads();
-    this.collection = collection;
-    this.sameReading = collection === readThreads();
-    this.topic = collection.threads[0] && nameOf(collection.threads[0]);
-    return html`<pre>${collection.threads.map(thread =>
-      thread.turns.map(message => message.body.text).join('\n')
-    ).join('\n')}</pre>`;
+import { effect } from '/vendor/signals-core.js';
+import { nameOf, readThreads, whileConnected } from '/runtime/widget-api.js';
+import { keepsText } from '/runtime/lib/keeps.js';
+import { CONNECT } from '/runtime/lib/widget-events.js';
+customElements.define('lf-thread-reader', class extends HTMLElement {
+  #pre = null;
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+    if (this._init) return; this._init = true;
+    this.#pre = document.createElement('pre');
+    this.append(this.#pre);
+    whileConnected(this, () => effect(() => {
+      const collection = readThreads();
+      this.collection = collection;
+      this.sameReading = collection === readThreads();
+      this.topic = collection.threads[0] && nameOf(collection.threads[0]);
+      keepsText(this.#pre, collection.threads.map(thread =>
+        thread.turns.map(message => message.body.text).join('\n')
+      ).join('\n'));
+    }));
   }
 });
 """
@@ -78,28 +86,62 @@ THREAD_READER_DECLARATION = {
 }
 
 THREAD_FILTER = r"""
-import { html, repeat } from '/vendor/lit.js';
-import { Effect } from '/vendor/effect-ui.js';
+import { Command, Component, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget } from '/runtime/effect-widget.js';
 import { nameOf, readThreads } from '/runtime/widget-api.js';
-import { OpenThread, leafServices } from '/runtime/widget-services.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
-customElements.define('lf-thread-filter', class extends LeafElement {
-  static properties = { query: { state: true } };
-  setup() { this.query = this.getAttribute('filter') ?? ''; }
-  render() {
+import { OpenThread } from '/runtime/widget-services.js';
+const Message = UiSchema.TaggedEnum({
+  Filtered: { query: Schema.String },
+  Opened: { thread: Schema.String },
+});
+const ThreadItem = Schema.Struct({ key: Schema.String, name: Schema.String });
+const ThreadFilter = Html.component({
+  name: 'ThreadFilter',
+  props: Schema.Struct({
+    id: Schema.String,
+    initialFilter: Schema.String,
+    threads: Schema.Array(ThreadItem),
+  }),
+  model: Schema.Struct({ query: Schema.String }),
+  message: Message,
+}).make({
+  init: ($) => ({ query: $.props.initialFilter }),
+  update: {
+    Filtered: ($, { query }) => $.evolve({ query }),
+    Opened: ($, { thread }) => $.run(
+      OpenThread.make({ thread, part: 'thread' }).pipe(Command.map(() => Component.noop)),
+    ),
+  },
+  view: (h, model) => {
+    const shown = h.props.threads.filter(thread =>
+      thread.name.toLowerCase().includes(model.query.toLowerCase()));
+    return h.div.children(
+      h.input
+        .attr('aria-label', `Filter ${h.props.id}`)
+        .value(model.query)
+        .on('input', ({ value }) => Message.Filtered({ query: value })),
+      h.ul.children(
+        ...shown.map(thread =>
+          h.li.key(thread.key).children(
+            h.button.on('click', Message.Opened({ thread: thread.key })).children(thread.name),
+          ),
+        ),
+      ),
+    );
+  },
+});
+defineWidget('lf-thread-filter', ThreadFilter, {
+  inputs: (host) => {
     const collection = readThreads();
-    this.collection = collection;
-    this.sameReading = collection === readThreads();
-    this.updates = (this.updates ?? 0) + 1;
-    const shown = collection.threads.filter(thread =>
-      nameOf(thread).toLowerCase().includes(this.query.toLowerCase()));
-    return html`<input aria-label=${`Filter ${this.id}`} .value=${this.query}
-      @input=${event => { this.query = event.target.value; }}>
-      <ul>${repeat(shown, thread => thread.key, thread => html`<li><button
-        @click=${() => Effect.runFork(
-          OpenThread.make({thread: thread.key, part: 'thread'}).effect.pipe(
-            leafServices(this)))}>${nameOf(thread)}</button></li>`)}</ul>`;
-  }
+    host.collection = collection;
+    host.sameReading = collection === readThreads();
+    host.updates = (host.updates ?? 0) + 1;
+    return {
+      id: host.id,
+      initialFilter: host.getAttribute('filter') ?? '',
+      threads: collection.threads.map(thread => ({ key: thread.key, name: nameOf(thread) })),
+    };
+  },
 });
 """
 
@@ -503,7 +545,7 @@ STARTUP_PROJECTION_WIDGET = PAGE_WIDGET.replace(
     """\
     if (!this.dataset.startupInvalidated) {
       this.dataset.startupInvalidated = "1";
-      this.defer()();
+      this.dispatchEvent(new PendingTaskEvent(Promise.resolve()));
     }
     const held = globalThis.__heldLocalPresentations?.get(this.id);""",
 )
@@ -704,21 +746,10 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     expect(page.locator("#package-options .lf-pick")).to_have_count(2)
     held = []
     page.route("**/api/event", lambda route: held.append(route))
-    deferred_at = page.evaluate(
-        "window.pageLocal = document.querySelector('#page-local'); "
-        "window.resumeLocal = pageLocal.defer(); "
-        "Number(pageLocal.dataset.readings)"
-    )
     page.locator("#page-local").get_by_role("button", name="Choose").click()
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
     expect(page.locator("#page-local")).to_have_attribute("data-delivery", "pending")
-    assert page.evaluate("Number(pageLocal.dataset.readings)") == deferred_at
-    resumed_at = page.evaluate(
-        "resumeLocal(); const once = Number(pageLocal.dataset.readings); "
-        "resumeLocal(); [once, Number(pageLocal.dataset.readings)]"
-    )
-    assert resumed_at == [deferred_at + 1, deferred_at + 1]
-    holding(page, held, 1, "the resumed choose")
+    holding(page, held, 1, "the choose")
     assert len(held) == 1
     attempt = held[0].request.post_data_json["attempt"]
     held[0].fulfill(
@@ -852,9 +883,8 @@ def test_widget_controller_owns_presentation_across_values_and_lifetimes(
         }
         modules["widgets/lf-controller-stage.js"] = """\
 import { shadowStage } from '/runtime/widget-api.js';
-import { once } from '/runtime/lib/once.js';
 customElements.define('lf-controller-stage', class extends HTMLElement {
-  connectedCallback() { if (once(this)) shadowStage(this, [...this.children]); }
+  connectedCallback() { if (!this._init) { this._init = true; shadowStage(this, [...this.children]); } }
 });
 """
     source = LIVE_V1.replace(
@@ -913,61 +943,7 @@ customElements.define('lf-controller-stage', class extends HTMLElement {
     page.evaluate("secondPreparation.release('second')")
     page.wait_for_function("preparationReady")
 
-    # Deferral installs a held render ticket for each selected value. Refusal publishes
-    # the newest authoritative value, but neither it nor the older optimistic ticket may
-    # count as presented until the one-shot resume paints that newest reading.
-    held_events = []
-    page.route("**/api/event", lambda route: held_events.append(route))
-    before = int(page.locator("#page-local").get_attribute("data-readings"))
-    page.evaluate("() => { window.resumeLocal = pageLocal.defer(); }")
-    page.locator("#page-local").get_by_role("button", name="Choose").click()
-    expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
-    assert page.evaluate("Number(pageLocal.dataset.readings)") == before
-    page.wait_for_function(
-        "readLeafPresentation().pending.join() === 'widget:page-local:render'"
-    )
-    holding(page, held_events, 1, "the deferred choose")
-    attempt = held_events[0].request.post_data_json["attempt"]
-    held_events[0].fulfill(
-        status=200,
-        json={
-            "ok": False,
-            "attempt": attempt,
-            "error": "refused before append",
-            "final": True,
-        },
-    )
-    page.wait_for_function(
-        "attempt => readLeafApplication().unresolved.some("
-        "entry => entry.event.attempt === attempt && entry.state === 'refused')",
-        arg=attempt,
-    )
-    expect(page.locator("#page-local")).to_have_attribute("data-delivery", "refused")
-    assert page.evaluate("Number(pageLocal.dataset.readings)") == before
-    assert page.locator("#page-local").get_by_role("status").text_content() == "chosen"
-    page.evaluate(
-        "presentationReady = false; "
-        "whenLeafPresented().then(() => { presentationReady = true; }); true"
-    )
-    assert page.evaluate("presentationReady") is False
-    rendered(page)  # A deferred local edit does not hold mechanical rendering.
-    resumed = page.evaluate(
-        "resumeLocal(); const once = Number(pageLocal.dataset.readings); "
-        "resumeLocal(); [once, Number(pageLocal.dataset.readings)]"
-    )
-    assert resumed == [before + 1, before + 1]
-    expect(page.locator("#page-local").get_by_role("status")).to_have_text("idle")
-    expect(page.locator("#page-local")).to_have_attribute("data-delivery", "refused")
-    page.wait_for_function(
-        "attempt => !readLeafApplication().unresolved.some("
-        "entry => entry.event.attempt === attempt)",
-        arg=attempt,
-    )
-    page.wait_for_function("presentationReady")
-    page.unroute("**/api/event")
-
     # A removed owner pauses its one retained subscription and retires both regions.
-    # Releasing a local edit after removal must not paint that detached owner.
     # Reconnecting the same instance catches up once and reattaches
     # its still-pending preparation at the same semantic epoch, so an already resolved
     # readiness call cannot be reused as proof for the replacement renderer.
@@ -986,13 +962,11 @@ customElements.define('lf-controller-stage', class extends HTMLElement {
     page.evaluate(
         """() => {
           window.beforeDetachedReading = Number(pageLocal.dataset.readings);
-          window.resumeDetached = pageLocal.defer();
           window.reconnectPreparation = heldPreparation();
           prepareLocal(reconnectPreparation.promise);
           window.beforeRemovalReady = false;
           whenLeafPresented().then(() => { beforeRemovalReady = true; });
           localLifetimeOwner.remove();
-          resumeDetached();
         }"""
     )
     page.wait_for_function("beforeRemovalReady")
@@ -1202,38 +1176,85 @@ def arrived(page, thread_id):
 
 
 THREAD_ACTIONS = r"""
-import { noChange } from '/vendor/lit.js';
-import { Effect } from '/vendor/effect-ui.js';
+import { Command, Component, Effect, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget } from '/runtime/effect-widget.js';
 import { readThreads } from '/runtime/widget-api.js';
-import {
-  ReactToMessage, ReplyInThread, ResolveThread, leafServices,
-} from '/runtime/widget-services.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
+import { ReactToMessage, ReplyInThread, ResolveThread } from '/runtime/widget-services.js';
 import { keeps } from '/runtime/lib/keeps.js';
-customElements.define('lf-thread-actions', class extends LeafElement {
-  setup() {
-    this.innerHTML = '<input aria-label="Package reply"><button>Reply</button>' +
-      '<button>Resolve</button><button>Reopen</button><button>React</button>';
-    this.querySelectorAll('button').forEach(button => button.onclick = () => {
-      const thread = this.thread.key;
-      const agent = this.thread.msgs.find(message => message.author === 'agent');
-      const command = button.textContent === 'Reply'
-        ? ReplyInThread.make({thread, text: this.querySelector('input').value})
-        : button.textContent === 'React'
-          ? ReactToMessage.make({thread, message: agent.key, emoji: '👍',
-              on: !agent.reactions.choices.find(choice => choice.emoji === '👍').inForce})
-          : ResolveThread.make({thread, resolved: button.textContent === 'Resolve'});
-      keeps(this, 'data-delivery', null);
-      void Effect.runPromise(command.effect.pipe(leafServices(this))).then(
-        delivery => keeps(this, 'data-delivery', delivery));
-    });
-  }
-  render() {
-    this.thread = readThreads().threads[0];
-    keeps(this, 'data-lf-resolved', Boolean(this.thread?.resolved));
-    keeps(this, 'data-reacted', Boolean(this.thread?.msgs.find(msg => msg.author === 'agent')?.reactions?.choices.find(choice => choice.emoji === '👍')?.inForce));
-    return noChange;
-  }
+import { strictRef } from '/runtime/lib/effect-helpers.js';
+const HostNode = strictRef((value) => value instanceof HTMLElement);
+const Message = UiSchema.TaggedEnum({
+  Typed: { text: Schema.String },
+  Clicked: { action: Schema.Literals(['Reply', 'Resolve', 'Reopen', 'React']) },
+  Delivered: { delivery: Schema.String },
+});
+const RecordDelivery = Command.make(
+  'RecordDelivery',
+  { args: { host: HostNode, delivery: Schema.String } },
+  ({ host, delivery }) => Effect.sync(() => { keeps(host, 'data-delivery', delivery); }),
+);
+const ClearDelivery = Command.make(
+  'ClearDelivery',
+  { args: { host: HostNode } },
+  ({ host }) => Effect.sync(() => { keeps(host, 'data-delivery', null); }),
+);
+const ThreadActions = Html.component({
+  name: 'ThreadActions',
+  props: Schema.Struct({
+    host: HostNode,
+    threadKey: Schema.String,
+    agentKey: Schema.String,
+    reacted: Schema.Boolean,
+  }),
+  model: Schema.Struct({ text: Schema.String }),
+  message: Message,
+}).make({
+  init: () => ({ text: '' }),
+  update: {
+    Typed: ($, { text }) => $.evolve({ text }),
+    Clicked: ($, { action }) => {
+      const command = action === 'Reply'
+        ? ReplyInThread.make({ thread: $.props.threadKey, text: $.model.text })
+        : action === 'React'
+          ? ReactToMessage.make({
+              thread: $.props.threadKey, message: $.props.agentKey, emoji: '👍', on: !$.props.reacted,
+            })
+          : ResolveThread.make({ thread: $.props.threadKey, resolved: action === 'Resolve' });
+      return $.run(
+        ClearDelivery.make({ host: $.props.host }).pipe(Command.map(() => Component.noop)),
+        command.pipe(Command.map(delivery => Message.Delivered({ delivery }))),
+      );
+    },
+    Delivered: ($, { delivery }) => $.run(
+      RecordDelivery.make({ host: $.props.host, delivery }).pipe(Command.map(() => Component.noop)),
+    ),
+  },
+  view: (h, model) => h.div.children(
+    h.input
+      .attr('aria-label', 'Package reply')
+      .value(model.text)
+      .on('input', ({ value }) => Message.Typed({ text: value })),
+    h.button.on('click', Message.Clicked({ action: 'Reply' })).children('Reply'),
+    h.button.on('click', Message.Clicked({ action: 'Resolve' })).children('Resolve'),
+    h.button.on('click', Message.Clicked({ action: 'Reopen' })).children('Reopen'),
+    h.button.on('click', Message.Clicked({ action: 'React' })).children('React'),
+  ),
+});
+defineWidget('lf-thread-actions', ThreadActions, {
+  inputs: (host) => {
+    const thread = readThreads().threads[0];
+    const agent = thread?.msgs.find(msg => msg.author === 'agent');
+    const reacted = Boolean(agent?.reactions?.choices.find(choice => choice.emoji === '👍')?.inForce);
+    host.thread = thread;
+    keeps(host, 'data-lf-resolved', Boolean(thread?.resolved));
+    keeps(host, 'data-reacted', reacted);
+    return {
+      host,
+      threadKey: thread?.key ?? '',
+      agentKey: agent?.key ?? '',
+      reacted,
+    };
+  },
 });
 """
 
@@ -1575,7 +1596,7 @@ def test_keyed_shadow_row_restores_replaced_slotted_editor_and_caret(browser, se
         },
         layer_widgets={
             "lf-keyed-slot-list.js": """
-            import {holdFocus, shadowStage} from '/runtime/widget-api.js';
+            import {shadowStage} from '/runtime/widget-api.js';
             customElements.define('lf-keyed-slot-list', class extends HTMLElement {
               connectedCallback() {
                 this.scope = document.createElement('section');
@@ -1591,7 +1612,8 @@ def test_keyed_shadow_row_restores_replaced_slotted_editor_and_caret(browser, se
                 shadowStage(this, [this.scope]);
                 this.append(this.editor);
               }
-              replaceEditor() {
+              async replaceEditor() {
+                const {holdFocus} = await window.__lfCheckApi();
                 const restore = holdFocus(this.scope, {key: 'data-row'});
                 const row = this.row.cloneNode(true);
                 const editor = this.editor.cloneNode(true);
@@ -1940,7 +1962,9 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
     expect(
         workspace.locator('.lf-msg[data-lf-event="nested-question"]')
     ).to_be_focused()
-    assert page.evaluate("typeof api.holdFocus(nestedReader()) === 'function'")
+    assert page.evaluate(
+        "async () => typeof (await window.__lfCheckApi()).holdFocus(nestedReader()) === 'function'"
+    )
     assert email.evaluate(
         "node => node === nestedOption && node.getRootNode() === document"
     )

@@ -16,6 +16,7 @@ import {
   wireInput,
 } from "/runtime/widget-api.js";
 import { RecordAction } from "/runtime/widget-services.js";
+
 import { offer } from "/runtime/lib/controls.js";
 import {
   inlineMarkdownFragment,
@@ -40,11 +41,7 @@ const ANOTHER = "Another option";
 
 
 const available = (host         , verb        ) =>
-  Boolean(
-    (host                                                                   ).state?.[
-      verb
-    ]?.available,
-  );
+  Boolean((host                           ).state?.[verb]?.available);
 
 class OptionAddition {
   host             ;

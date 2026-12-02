@@ -382,7 +382,7 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
       };
       return {
         controls: [...node.querySelectorAll(
-          '.lf-shot-views wa-radio, .lf-shot-tools > button'
+          '.lf-shot-views [role="radio"], .lf-shot-tools > button'
         )].map(box), stageTop: box(node.querySelector('.lf-shotstage')).y};
     }"""
     for width in (390, 500, 1000):
@@ -679,6 +679,27 @@ def test_a_tall_shot_drags_where_it_was_grabbed_without_moving_the_page(browser,
             abs(page.evaluate("document.scrollingElement.scrollTop") - scroll_before)
             <= 1
         )
+
+
+def test_a_key_after_a_press_on_a_shot_divider_rings_it(browser, serve):
+    """A press on the divider lands focus there unseen, and the key that follows it
+    shows the ring, as a press on any control the platform focuses does."""
+    page = open_page(
+        browser, serve(SHOT_PAGE, media={SHOT_SRC[n]: d for n, d in SHOTS.items()})
+    )
+    page.locator("lf-shot").get_by_role("radio", name="Slider", exact=True).click()
+    handle = page.locator("lf-shot wa-comparison").get_by_role("scrollbar")
+    handle.scroll_into_view_if_needed()
+    box = handle.bounding_box()
+    assert box is not None
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.up()
+    expect(handle).to_be_focused()
+    assert not handle.evaluate("node => node.matches(':focus-visible')")
+    page.keyboard.press("ArrowLeft")
+    expect(handle).to_be_focused()
+    assert handle.evaluate("node => node.matches(':focus-visible')")
 
 
 @pytest.mark.parametrize("holder", ["tabs", "pane"])

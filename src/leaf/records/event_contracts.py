@@ -608,7 +608,9 @@ def _parent_error(event: dict, events: list) -> Finding | None:
         return None
     parent = event["parent"]
     if not any(
-        logged["id"] == parent and logged["kind"] in kinds_declaring("message")
+        logged["id"] == parent
+        and logged["kind"] in kinds_declaring("message")
+        and not logged.get("no_reply")
         for logged in events
     ):
         return Finding("unknown-parent", values={"parent": parent})
@@ -779,12 +781,12 @@ def _plan_error(event: dict, readings) -> Finding | None:
 
 
 def _todo_error(view, event: dict, readings) -> Finding | None:
-    """A `todo` event stands on a thread, a declared widget, an element, or the page; a
-    `todo_end` names an open to-do; and a start names explicit agent work or an owed
-    update (`todos.todo_error`)."""
+    """A `todo` event stands on a thread, a declared widget, an element, or the page;
+    `todo_wait` and `todo_end` name an open to-do; and a start names explicit agent work
+    or an owed update (`todos.todo_error`)."""
     if start := start_reading(event):
         event = start
-    elif event["kind"] not in {"todo", "todo_end"}:
+    elif event["kind"] not in {"todo", "todo_wait", "todo_end"}:
         return None
     held = event["kind"] in {"todo", "start"}
 
@@ -847,8 +849,7 @@ def settled_attention(event: dict, contract: dict) -> bool | None:
 
     A report or an error always wakes the agent, and a render reading does where it
     holds a failure; the agent's own events and the user's bookkeeping never do. A
-    message of the user's always does, a reaction included, which owes no answer
-    (`events.md`, "Reactions").
+    message of the user's always does, a reaction included (`events.md`, "Reactions").
     """
     if event["kind"] in {"report", "error"}:
         return True

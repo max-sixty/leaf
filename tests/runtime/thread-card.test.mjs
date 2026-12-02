@@ -132,8 +132,6 @@ test("a thread preview registers its keyboard routes before any conversation is 
     },
     renderMarginThread: () => ({ drawn: [], stop: () => {} }),
     placedAt: () => undefined,
-    scrollThreadIntoView() {},
-    scrollToElement() {},
     openPageThread() {},
     openInPanel() {},
     onClose() {},

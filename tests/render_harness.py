@@ -53,7 +53,6 @@ import pytest
 from browser_sources import browser_function
 from click.testing import CliRunner
 from interact_support import (
-    PLUGIN_ROOT,
     STATED_TIMEOUT,
     append_carried_log_record,
     declare_work,
@@ -275,18 +274,6 @@ def wait_for_revision(page, revision: int) -> None:
     # The marker answers which source is installed; the reading answers whether that
     # source and the server state that selected it became one complete browser view.
     told(page)
-
-
-def spine_sidebar(sidebar: str = "main.layout-sidebar") -> str:
-    """The head of a page that narrows the sidebar `sidebar` selects to the contents
-    map's spine, by the rule `page-layout.md`, "A sidebar page", gives a page's `main`.
-    The rule is read from the reference, so a test of the spine holds the rule the
-    reference teaches."""
-    reference = PLUGIN_ROOT / "skills/leaf/references/page-layout.md"
-    section = reference.read_text(encoding="utf-8").split("\n## A sidebar page\n")[1]
-    rule = section.split("\n## ")[0].split("```css\n")[1].split("```")[0]
-    assert "main.layout-sidebar" in rule, rule
-    return f"<style>{rule.replace('main.layout-sidebar', sidebar)}</style>"
 
 
 # A long page, so the document scrolls, and nothing else — the panel is the subject.
@@ -2137,7 +2124,7 @@ def stance_exit(page):
 
 def latest_press(page):
     """Open latest, which the panel field's end offers while the page shows an older version
-    than the latest and no other press stands there (panel/floating-panel.js, `OPEN_LATEST`)."""
+    than the latest and no other press stands there (panel/field-controller.ts, `OPEN_LATEST`)."""
     return field_press(page).filter(has_text="Open latest")
 
 
@@ -2168,10 +2155,8 @@ def panel_settled(page, open=True, view=None):
     `leaves`). The panel stands over the page, so opening or closing a view moves
     nothing else; its own clip and fade are the one motion, finished rather than waited
     out, for the reason `scroll_settled` gives a scroll: a test holding the clock still
-    would otherwise wait forever. The box's motion starts only in the rendering update
-    after its layout changes, when its size delivery reads the change
-    (dom/box-motion.js), and until that update a motion not yet started looks the same
-    as a finished one. So the wait also holds until the runtime reads the rendering the
+    would otherwise wait forever. The box's motion starts once its layout commits, and
+    until it starts a motion not yet started looks the same as a finished one. So the wait also holds until the runtime reads the rendering the
     change started as settled (`updatesSettled`, runtime/base/rendering.js), which
     takes that update and a quiet one after it. An occluded child gets no animation
     frames and reads as settled at once, so a native timer polls the same reading
@@ -2179,17 +2164,15 @@ def panel_settled(page, open=True, view=None):
     page.wait_for_function(
         """([open, view]) => {
           const host = document.querySelector('.lf-floating-panel');
-          const ground = document.querySelector('.lf-fp-ground');
           // A working indicator may keep animating while the panel has settled, and
           // a scroll-driven animation follows the scroll rather than the clock.
           const finite = (n) => n.getAnimations({subtree: true}).filter((move) =>
             move.timeline === document.timeline
             && Number.isFinite(move.effect?.getComputedTiming().endTime));
-          const moving = [host, ground].flatMap(finite);
-          for (const move of moving) move.finish();
+          for (const move of finite(host)) move.finish();
           const shown = host.dataset.lfOpen ?? null;
           return (open ? shown !== null && (!view || shown === view) : shown === null)
-            && [host, ground].every((n) => !finite(n).length)
+            && !finite(host).length
             && document.querySelector('script[data-lf-entry]')
               .lfRenderingState().updatesSettled;
         }""",
@@ -2290,9 +2273,10 @@ def issue(page, service, args=None):
     return page.evaluate(
         """async ([service, args]) => {
           const services = await window.__lfWidgetServices();
+          const {leafServices} = await window.__lfCheckApi();
           const {Effect} = await window.__lfVendorImport('effect-ui.js');
           const result = await Effect.runPromise(services[service].make(args).effect.pipe(
-            services.leafServices(document.body)));
+            leafServices(document.body)));
           return typeof result === 'string' ? result : null;
         }""",
         [service, args or {}],
@@ -2416,7 +2400,7 @@ def expect_panel_offers(page, key, *, offered=True, at=None):
 def selection_field(page):
     """Return the page comment's box in the panel's field while it offers the words
     selected on the page: its placeholder quotes them, and a press on it comments on
-    them (panel/floating-panel.js, `selectedWords`). Nothing matches while no words are
+    them (panel/field-controller.ts, `selectedWords`). Nothing matches while no words are
     offered, so the locator reads as hidden then."""
     return page.locator(
         '.lf-fp-field leaf-text[name="comment"][data-lf-says="selection"]'
@@ -2427,7 +2411,7 @@ def page_comment(page):
     """Return the page comment's box in the panel's field, focused.
 
     The field writes a page comment while no view stands open over it
-    (panel/floating-panel.js, `pageEditor`); a send opens the new thread's view there, the
+    (panel/field-controller.ts, `pageEditor`); a send opens the new thread's view there, the
     field becoming its reply, so this puts an open view away first, and unfolds a panel
     folded to the leaf."""
     host = page.locator(PANEL)
@@ -3214,7 +3198,7 @@ WORDS_RECTS = (
 )
 
 # Put the user nowhere, with the next Tab starting at the top of the document: the
-# runtime's own let-go (dom/focus.js, `releaseFocus`). Body holds no stop of its own, so
+# runtime's own let-go (dom/focus-layers.js, `releaseFocus`). Body holds no stop of its own, so
 # `document.body.focus()` moves nothing on a page whose root does not scroll.
 # Each field's closed shadow root, so a test can read inside it.
 EDITOR_ROOTS = """

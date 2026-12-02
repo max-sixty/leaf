@@ -155,6 +155,50 @@ def test_pages_follower_lists_completions_whatever_its_pages_show(
     assert replied == [{"text": "Named"}]
 
 
+def test_pi_pages_follower_lists_completions_without_claude_module_or_forks(
+    page_dir, monkeypatch, capsys
+):
+    """Under Pi, `cmd_pages` carries completions only: it skips Claude Code's
+    module tracking (even if CLAUDE_PID is inherited) and emits no line forks."""
+    record_claim(page_dir, id="pi-s1", harness="pi", agent="Pi")
+    monkeypatch.setenv("CLAUDE_PID", "4242")
+    append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "hello"}
+    )
+    replied = []
+    asking = threading.Thread(
+        target=lambda: replied.append(
+            completions_model.ask(
+                "pi-s1", {"prompt": "Name it"}, timeout=STATED_TIMEOUT
+            )
+        )
+    )
+    asking.start()
+    [request] = wait_for(
+        lambda: completions_model.pending("pi-s1"), bool, failure="nothing was asked"
+    )
+
+    def release(_marks, _timeout):
+        sessions_model.end_session("pi-s1")
+
+    monkeypatch.setattr(file_changes_model, "wait", release)
+    hooks_model.cmd_pages({"session_id": "pi-s1"}, harness="pi")
+    [listed] = map(json.loads, capsys.readouterr().out.splitlines())
+    [instruction] = listed["do"]
+    assert (listed["pages"], instruction["do"], instruction["request"]) == (
+        [],
+        "complete",
+        {"prompt": "Name it"},
+    )
+    assert instruction["basis"] == {"kind": "completion", "completion": request["id"]}
+    assert sessions_model.module_process("pi-s1") is None
+    completions_model.replied(
+        "pi-s1", {**instruction, "text": "Named", "model": "openai-codex/gpt-6.1-sol"}
+    )
+    asking.join()
+    assert replied == [{"text": "Named", "model": "openai-codex/gpt-6.1-sol"}]
+
+
 def test_the_follower_hears_a_completion_as_it_is_asked():
     """The follower's subscription to the session's requests wakes it as one is
     written, rather than at its next presence read (`completions.watch`)."""
@@ -1097,7 +1141,7 @@ def test_the_server_nudges_a_first_claiming_turn_escape_left_unwatched(
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "nudge",
-        lambda harness, page, quoted: nudged.append(page) or True,
+        lambda harness, page, quoted, **_kw: nudged.append(page) or True,
     )
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
@@ -1749,6 +1793,121 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
     assert standing() == ("blocked", "stopped")
     harness_says("shell")
     assert standing() == ("blocked", "stopped")
+
+
+def test_progress_resets_idle_wake_reminder_and_stalled_todos_wake_once(
+    claimed, interactive, monkeypatch, capsys
+):
+    """Progress (`task start`) resets `reminded()` so a second stall after new work
+    wakes once again, and a started to-do whose background work stops wakes once via
+    `left_owed` until resumed, parked with `leaf task wait --on`, or ended."""
+    serving(claimed, 1)
+    session_model.cmd_waiting(claimed)
+    live = {
+        "state": "busy",
+        "since": datetime.now().astimezone().isoformat(),
+        "command": False,
+    }
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness, "live_turn", lambda harness: dict(live)
+    )
+    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+    stop = {"hook_event_name": "Stop", "session_id": "s1"}
+
+    def left_owed() -> list[str]:
+        with transaction_model.PageTransaction(claimed) as page:
+            return [event["id"] for event in session_model.left_owed(page)]
+
+    # 1. An owed update reminded once, then started again, wakes again if it stalls later.
+    asked = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "Run the audit."}
+    )
+    hooks_model.cmd_hook("claude-code", prompt)
+    capsys.readouterr()
+    hooks_model.cmd_hook("claude-code", stop)
+    capsys.readouterr()
+    assert left_owed() == [asked["id"]]
+    # First reminder turn opens and records ref-less pickup, then starts the work.
+    hooks_model.cmd_hook("claude-code", prompt)
+    capsys.readouterr()
+    started = CliRunner().invoke(
+        cli_model.cli,
+        ["task", "start", str(claimed), asked["id"], "--text", "Round 2 audit"],
+    )
+    assert started.exit_code == 0, started.output
+    live.update(state="busy", since=datetime.now().astimezone().isoformat())
+    hooks_model.cmd_hook("claude-code", stop)
+    capsys.readouterr()
+    live.update(state="idle", since=datetime.now().astimezone().isoformat())
+    # Progress from `task start` reset `reminded()`, so the new stall wakes again.
+    assert left_owed() == [asked["id"]]
+
+    # 2. A started to-do whose background work dies wakes once with a stalled-to-do
+    # line; parking it with `leaf task wait --on` stops all future wakes.
+    reply = thread_model.post_reply(
+        claimed,
+        {"parent": asked["id"], "responds": asked["id"]},
+        "Starting a follow-up.",
+        todo="Run full replay suite",
+    )
+    tid = reply["id"]
+    live.update(state="busy", since=datetime.now().astimezone().isoformat())
+    hooks_model.cmd_hook("claude-code", prompt)
+    capsys.readouterr()
+    assert (
+        CliRunner()
+        .invoke(
+            cli_model.cli,
+            ["task", "start", str(claimed), tid, "--text", "Running replay worker"],
+        )
+        .exit_code
+        == 0
+    )
+    hooks_model.cmd_hook("claude-code", stop)
+    capsys.readouterr()
+    assert left_owed() == []
+
+    # Worker dies -> to-do stalls -> watch wakes once with stalled-to-do notice.
+    live.update(state="idle", since=datetime.now().astimezone().isoformat())
+    assert left_owed() == [tid]
+    woke = hooks_model.cmd_watch("claude-code", stop)
+    assert woke is not None
+    assert woke.startswith(f"{claimed} has a stalled to-do")
+    live.update(state="busy", since=datetime.now().astimezone().isoformat())
+    hooks_model.cmd_hook("claude-code", prompt)
+    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
+        "additionalContext"
+    ]
+    assert tid in context
+    assert "leaf task wait" in context
+
+    # If the reminded turn ignores it and ends, it does not wake a second time.
+    hooks_model.cmd_hook("claude-code", stop)
+    capsys.readouterr()
+    live.update(state="idle", since=datetime.now().astimezone().isoformat())
+    assert left_owed() == []
+
+    # Starting again and then parking via `leaf task wait --on` clears the start so
+    # it stays parked and never wakes.
+    live.update(state="busy", since=datetime.now().astimezone().isoformat())
+    hooks_model.cmd_hook("claude-code", prompt)
+    capsys.readouterr()
+    assert (
+        CliRunner()
+        .invoke(cli_model.cli, ["task", "start", str(claimed), tid, "--text", "Retry"])
+        .exit_code
+        == 0
+    )
+    assert (
+        CliRunner()
+        .invoke(cli_model.cli, ["task", "wait", str(claimed), tid, "--on", "CI runner"])
+        .exit_code
+        == 0
+    )
+    hooks_model.cmd_hook("claude-code", stop)
+    capsys.readouterr()
+    live.update(state="idle", since=datetime.now().astimezone().isoformat())
+    assert left_owed() == []
 
 
 def test_a_prompt_reopens_the_acknowledged_move_it_carries_into_the_new_turn(

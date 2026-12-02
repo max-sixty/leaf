@@ -640,31 +640,40 @@ def test_commenting_on_the_same_selection_preserves_the_existing_suggestion(
 def datum_draft_url(serve, *, identified=False):
     """Serve a projected subject whose rendering can change independently of its identity."""
     module = """
-import { html } from '/vendor/lit.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
-customElements.define('lf-draft-subject', class extends LeafElement {
-  static properties = {words: {attribute: false}, key: {attribute: false}};
-  constructor() {
-    super();
-    this.words = 'Original datum words.';
-    this.key = 'datum';
+import { keeps, keepsText } from '/runtime/lib/keeps.js';
+import { CONNECT } from '/runtime/lib/widget-events.js';
+customElements.define('lf-draft-subject', class extends HTMLElement {
+  #datum = null;
+  words = 'Original datum words.';
+  key = 'datum';
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+    if (this._init) return; this._init = true;
+    const p = document.createElement('p');
+    p.setAttribute('data-lf-datum-label', 'Datum');
+    IDENTITY
+    const other = document.createElement('p');
+    other.textContent = 'Other words in the same widget.';
+    this.#datum = p;
+    this.replaceChildren(p, other);
+    this.#draw();
   }
   show(words, key = 'datum') {
     this.words = words;
     this.key = key;
+    this.#draw();
   }
-  render() {
-    return html`<p data-lf-datum=${this.key} IDENTITY data-lf-datum-label="Datum"
-      >${this.words}</p><p>Other words in the same widget.</p>`;
-  }
-  updated(changed) {
-    super.updated(changed);
+  #draw() {
+    if (!this.#datum) return;
+    keeps(this.#datum, 'data-lf-datum', this.key);
+    keepsText(this.#datum, this.words);
     this.dispatchEvent(new CustomEvent('drawn', {detail: {value: this.words}}));
   }
 });
 """
     module = module.replace(
-        "IDENTITY", 'data-lf-identity="subject"' if identified else ""
+        "IDENTITY",
+        "p.setAttribute('data-lf-identity', 'subject');" if identified else "",
     )
     return serve(
         leaf_page("Datum draft", '<lf-draft-subject id="subject"></lf-draft-subject>'),

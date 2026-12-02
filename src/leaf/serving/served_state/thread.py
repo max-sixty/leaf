@@ -10,7 +10,7 @@ from leaf.log.events import (
     seat_root,
     spoken_turns,
 )
-from leaf.log.gesture_words import GestureWords
+from leaf.log.gesture_words import GestureWords, thread_element
 from leaf.log.projection import ThreadMarkupReading
 from leaf.records.read_state import content_version, unread_content
 from leaf.serving.served_state.wire import browser_projection
@@ -60,7 +60,7 @@ def progress_ends(
         if not message.get("ephemeral"):
             continue
         if (by := superseded.get(message["id"])) is not None:
-            ends[message["id"]] = by["id"]
+            ends[message["id"]] = None if by.get("no_reply") else by["id"]
         elif (owed_since is None or owed_since > message["seq"]) and not runs(message):
             ends[message["id"]] = None
     return ends
@@ -69,28 +69,13 @@ def progress_ends(
 def gone_element(thread: dict, words: GestureWords, held: dict) -> dict | None:
     """The element a thread is about, where the latest version doesn't hold it, as
     the version of the message that placed the thread on it read it
-    (`GestureWords.element`): the latest of the thread's messages whose anchor names
-    it. `held` is the latest version's ids (`WorkReading.within`), which every view
-    keeps, so a view of an earlier version that lacks an element a later version
-    added doesn't call it gone. None for a thread about words, whose quote keeps
-    them, and for one whose placing version holds no such element."""
+    (`thread_element`). `held` is the latest version's ids (`WorkReading.within`),
+    which every view keeps, so a view of an earlier version that lacks an element a
+    later version added doesn't call it gone."""
     about = thread["detached_from"] or thread["anchor"]
-    if not about or "quote" in about or "datum" in about:
+    if not about or about.get("section") in held:
         return None
-    section = about.get("section")
-    if section in held:
-        return None
-    placing = next(
-        (
-            message
-            for message in reversed(thread["msgs"])
-            if (message.get("anchor") or {}).get("section") == section
-        ),
-        None,
-    )
-    if placing is None or "revision" not in placing:
-        return None
-    return words.element(placing["revision"], section)
+    return thread_element(thread, words)
 
 
 def browser_thread(
@@ -154,9 +139,10 @@ def browser_thread(
             }
         )
     # Presentation keeps the raw messages so a surface can retain progress while the
-    # message that ended it is held.
+    # message that ended it is held. `progress_ends` reads the unstripped thread so
+    # quiet `--no-reply` settlements in `thread["turns"]` supersede earlier steps.
     for thread in rendered_threads:
-        ends = progress_ends(thread, owed_since[thread["id"]], runs)
+        ends = progress_ends(threads[thread["id"]], owed_since[thread["id"]], runs)
         for message in thread["msgs"]:
             if message["id"] in ends:
                 message["completed_by"] = ends[message["id"]]

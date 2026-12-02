@@ -89,3 +89,71 @@ def test_grader_reports_widgets_plain_check_passes(
         for failure in found["final"]
     )
     assert found["placed"]["messages"] == [["lf-chart"]]
+
+
+def test_grader_rejects_unrun_browser_gates(tmp_path):
+    """`draw_failures` passes only when every requested browser gate (including
+    `render check`) actually ran."""
+    page = tmp_path / "page"
+    page.mkdir()
+    (page / "index.html").write_text("<main><lf-rating id='r'></lf-rating></main>")
+    (page / "events.jsonl").write_text("")
+
+    def grade(report: dict) -> dict:
+        context = {
+            "providerResponse": {
+                "metadata": {
+                    "check_output": {"render": json.dumps(report)},
+                    "check_log": [],
+                    "work": str(tmp_path),
+                }
+            }
+        }
+        return draw_failures.get_assert("", context)
+
+    no_browser = grade(
+        {
+            "status": 1,
+            "findings": [
+                {
+                    "code": "no-browser",
+                    "severity": "advice",
+                    "text": "no browser launched: chromium not installed",
+                }
+            ],
+            "browser": {
+                "asked": ["page code", "render check"],
+                "ran": [],
+                "browser": None,
+            },
+        }
+    )
+    assert not no_browser["pass"], no_browser
+    assert "did not run" in no_browser["reason"]
+    assert "no-browser" in no_browser["reason"]
+
+    source_error = grade(
+        {
+            "status": 1,
+            "findings": [
+                {"code": "unknown-tag", "severity": "error", "text": "<lf-bogus>"}
+            ],
+            "browser": None,
+        }
+    )
+    assert not source_error["pass"], source_error
+    assert "did not run" in source_error["reason"]
+
+    clean = grade(
+        {
+            "status": 0,
+            "findings": [],
+            "browser": {
+                "asked": ["page code", "render check"],
+                "ran": ["page code", "render check"],
+                "browser": "chromium",
+            },
+        }
+    )
+    assert clean["pass"], clean
+    assert clean["reason"] == "every widget drew"

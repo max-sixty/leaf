@@ -16,7 +16,7 @@
  * caller that imports CodeMirror statically still gets the class synchronously.
  */
 import { setScroll } from "../dom/arrivals.js";
-import { canPlaceFocus, deepFocus } from "../dom/focus.js";
+import { canPlaceFocus, deepFocus } from "../dom/focus-targets.js";
 import { under } from "../lib/shadow-tree.js";
 import { scrollContainer } from "../dom/geometry.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";

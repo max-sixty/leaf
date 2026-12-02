@@ -150,10 +150,13 @@ def test_a_projected_attribute_opens_an_obligation_captured_from_authored_markup
         "example": '<lf-conditional id="example" phase="closed">Choose.</lf-conditional>',
     }
     module = """\
-import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { keeps } from "/runtime/lib/keeps.js";
-customElements.define("lf-conditional", class extends LeafElement {
-  render() { keeps(this, "phase", this.state.phase.value); }
+import { CONNECT } from "/runtime/lib/widget-events.js";
+customElements.define("lf-conditional", class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
+  }
+  set state(state) { keeps(this, "phase", state.phase.value); }
 });
 """
     page = open_page(
@@ -249,15 +252,15 @@ def test_a_user_verb_and_an_agent_verb_stand_side_by_side(
     registry_path.write_text(json.dumps(declarations, indent=2))
     (tmp_path / ".leaf" / "widgets" / "lf-tally.js").write_text(
         """\
-import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { keeps } from "/runtime/lib/keeps.js";
-customElements.define("lf-tally", class extends LeafElement {
-  render() {
-    const { state } = this;
-    if (state.set.value === null) this.removeAttribute("count");
-    else keeps(this, "count", state.set.value);
-    if (state.observe.value === null) this.removeAttribute("seen");
-    else keeps(this, "seen", state.observe.value);
+import { CONNECT } from "/runtime/lib/widget-events.js";
+customElements.define("lf-tally", class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
+  }
+  set state(state) {
+    keeps(this, "count", state.set.value);
+    keeps(this, "seen", state.observe.value);
   }
 });
 """
@@ -302,31 +305,43 @@ customElements.define("lf-tally", class extends LeafElement {
 
 
 LEAF_OWNER = """\
-import { nothing } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
-customElements.define("lf-owner", class extends LeafElement {
-  render() {
-    for (const [id, order] of Object.entries(this.state.move.value)) {
+import { CONNECT } from "/runtime/lib/widget-events.js";
+customElements.define("lf-owner", class extends HTMLElement {
+  #state;
+  connectedCallback() {
+    if (!this._init) { this._init = true;
+      this.addEventListener(CONNECT, (event) => {
+        if (event.composedPath()[0] !== this && this.#state) this.#draw();
+      });
+    }
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
+  }
+  set state(state) {
+    this.#state = state;
+    this.#draw();
+  }
+  #draw() {
+    for (const [id, order] of Object.entries(this.#state.move.value)) {
       const zone = document.getElementById(id);
       for (const child of order) {
         const member = document.getElementById(child);
         if (member.parentElement !== zone) zone.append(member);
       }
     }
-    return nothing;
   }
 });
 """
 
 
 LEAF_PIECE = """\
-import { nothing } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { keeps } from "/runtime/lib/keeps.js";
-customElements.define("lf-piece", class extends LeafElement {
-  render() {
-    keeps(this, "pinned", this.state.move.value);
-    return nothing;
+import { CONNECT } from "/runtime/lib/widget-events.js";
+customElements.define("lf-piece", class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
+  }
+  set state(state) {
+    keeps(this, "pinned", state.move.value);
   }
 });
 """
@@ -383,12 +398,15 @@ def test_lit_parent_moves_before_controller_members_render_selection(
         'await customElements.whenDefined("lf-zone");\n' + LEAF_OWNER
     )
     (package / "widgets/lf-zone.js").write_text("""\
-import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { keeps } from "/runtime/lib/keeps.js";
-customElements.define("lf-zone", class extends LeafElement {
-  render() {
+import { CONNECT } from "/runtime/lib/widget-events.js";
+customElements.define("lf-zone", class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
+  }
+  set state(state) {
     for (const piece of this.querySelectorAll("lf-piece"))
-      keeps(piece, "selected", this.state.choose.value.includes(piece.id) ? "" : null);
+      keeps(piece, "selected", state.choose.value.includes(piece.id) ? "" : null);
   }
 });
 """)
@@ -548,6 +566,9 @@ def test_a_page_at_rest_is_read_across_a_widgets_own_root(
     )
     page = open_page(browser, url)
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
+    # The panel's leaf takes the agent's tone after the page upgrades, and settles
+    # into it over a finite transition of its own in the document's tree.
+    panel_settled(page, open=False)
 
     # The status dot pulses forever and is deliberately not the page moving, so the
     # control asks after a finite end rather than after an empty list.
@@ -867,9 +888,12 @@ def test_a_throwing_settlement_still_reaches_the_layers_terminal_state(
     trial_family(tmp_path)
     (tmp_path / ".leaf" / "widgets" / "lf-trial.js").write_text(
         """\
-import {LeafElement} from "/runtime/lib/leaf-element.js";
-customElements.define("lf-trial", class extends LeafElement {
-  render() { throw new Error("trial replay broke"); }
+import { CONNECT } from "/runtime/lib/widget-events.js";
+customElements.define("lf-trial", class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
+  }
+  set state(_state) { throw new Error("trial replay broke"); }
 });
 """
     )

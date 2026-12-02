@@ -21,8 +21,8 @@ Each part is read from the list that defines it, as the check that guards it rea
   each attribute the kernel registry's `$marks` paints for a declaration key. A focus
   mark's shadow part, its name less `data-` (`module-input.md`), is the mark's twin,
   so the census lists the mark alone, with the mark's own uses. The members and the
-  other events are read from the protocol's index, the part of `module-widgets.md`
-  before its first section: each entry's lead name, and each name it gives in code of
+  other events are read from `module-widgets.md` (excluding its `Effect lifetimes`
+  section): each entry's lead name, and each name it gives in code of
   a member of the element or its class (`lf` then a capital, `static name`, or
   `name()` where no function has that name), or of an event Leaf's runtime listens for
   or makes. A lead named by a registry field, as `record.property` is, belongs to the
@@ -97,8 +97,8 @@ out Leaf's own registry, whose elements a key's form names instead. A use is:
 
 An event named by a common word, as `change` is, counts every listener for it, a
 media query's included. A script that imports a library module using a name reaches
-the name through it, as a `LeafElement` subclass reaches `lf-action` through
-`record()`. Importing a module is no use of each name in it, so such users print as a
+the name through it, as a widget reaches `lf-action` through a helper. Importing a
+module is no use of each name in it, so such users print as a
 second count after a `+`, and each part lists the names with the fewest direct users
 first.
 
@@ -418,7 +418,7 @@ class Tree:
         """The events a file's scripts listen for or make: each event call's first
         argument, a string or the runtime's constant naming one, and each string handed
         to a function of the script's own that hands its first parameter to an event
-        call, as `LeafElement.record` hands `"lf-action"` to `#send`."""
+        call."""
         if not path.endswith(SCRIPTS):
             return set()
         found = set()
@@ -608,7 +608,12 @@ def widget_apis(tree: Tree) -> dict[str, Name]:
 def protocol(
     tree: Tree, functions: dict[str, Name]
 ) -> tuple[dict[str, Name], dict[str, Name]]:
-    index = tree.text(f"{REFERENCES}/module-widgets.md").split("\n## ", 1)[0]
+    index = re.sub(
+        r"\n## Effect lifetimes\b.*?(?=\n## |\Z)",
+        "",
+        tree.text(f"{REFERENCES}/module-widgets.md"),
+        flags=re.S,
+    )
     leads = set(re.findall(r"^- \*\*`([^`]+)`", index, re.M))
     # The events Leaf hears or makes that the library exports by name are the
     # protocol's whether or not the index names them.

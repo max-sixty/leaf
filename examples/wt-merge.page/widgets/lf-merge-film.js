@@ -25,6 +25,7 @@ import { declare, defineWidget, Keys, Outputs } from "/runtime/effect-widget.js"
 
 import { frameFor, scrollIntoView, shownWindow } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -113,7 +114,6 @@ const Playing = Html.ref("merge-film.play", "button");
 const Controls = Html.ref("merge-film.controls", "div");
 const Settings = Html.ref("merge-film.settings", "details");
 const Stage = Html.ref("merge-film.stage", "div");
-const noop = () => Component.noop;
 
 /** @param {Element} stage */
 const phoneLayout = (stage) => stage.querySelector(".film-phone")?.checkVisibility();
@@ -509,6 +509,7 @@ export const MergeFilm = Html.component({
   subscriptions: ({ model }) => [
     model.playing &&
       HtmlSubscription.onAnimationFrame((delta) => MergeMessage.Ticked({ delta })),
+    Outputs({ frame: reading(model) }),
   ],
   view: (h, model) => {
     const { id } = h.props;
@@ -534,7 +535,6 @@ export const MergeFilm = Html.component({
       .children(
         h.p
           .class("film-caption")
-          .onMount(Outputs({ frame: reading(model) }))
           .attrs(words)
           .attr("data-tone", current.captionTone)
           .children(current.caption),

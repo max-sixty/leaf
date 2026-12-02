@@ -58,9 +58,8 @@
    out of sight, though its placement would keep it on screen a little longer, carried
    up by the target's foot (comment-placement.js, `scroll-held-in`). From that frame `c`
    opens the panel's field, and a box still on screen would show a key that no longer
-   opens it. One Effect UI component draws that face (`RestingFace`) into the bar's
-   resting press, mounted the first time the box rests (readings/effect-root.ts,
-   `mountChrome`).
+   opens it. That resting face is updated synchronously in place inside the bar's
+   resting press (`restFab`).
 
    Boot may supply an actual physical placement. The default floating presentation
    owns collision geometry and off-flow reveals in floating-response.js. This owner
@@ -77,11 +76,9 @@ import {
   selectEnds,
   selectionBackward,
 } from "../../dom/native-selection.js";
-import { Html, Schema } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import { addressableWord } from "../../lib/element-word.js";
 import { COMMENT_HINT } from "../../base/voice.js";
-import { mountChrome, type ChromeView } from "../../readings/effect-root.js";
 import {
   addressedFocus,
   anchoringIsReady,
@@ -116,19 +113,15 @@ import {
   pendingAbout,
 } from "./selection.js";
 
-import { paintBarReactions, reactionAvailable } from "../reactions.js";
+import { paintBarReactions } from "../reactions.js";
 import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
 import { advertisesKeys, type Command } from "../../dom/keyboard/bindings.js";
 import { onPageModeEnter, onPageModesLeave } from "../../dom/page-modes.js";
-import { commandBindingsNow, commandKeysNow } from "../../dom/keyboard/control-keys.js";
+import { commandKeysNow } from "../../dom/keyboard/control-keys.js";
 import { pageCommand, pageRung, pageScope } from "../../dom/keyboard/register.js";
 
-import {
-  elementById,
-  pageWords,
-  passageStart,
-  rangeOf,
-} from "../../readings/passages.js";
+import { elementById, pageWords } from "../../readings/passages.js";
+import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import {
   leftThePage,
   pageSelection,
@@ -137,20 +130,11 @@ import {
 } from "./capture.js";
 import { coveredBox, takesNoWords } from "./input.js";
 import { repaint } from "../../dom/repaint.js";
-import {
-  drawn,
-  handBack,
-  holdFocus,
-  layerLanding,
-  letGo,
-  takesLetters,
-  focusDestination,
-  focused,
-  closeLayer,
-  onPress,
-  onPressAway,
-  pressRecords,
-} from "../../dom/focus.js";
+import { drawn, takesLetters } from "../../dom/focus-targets.js";
+import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layers.js";
+import { holdFocus } from "../../dom/focus-holds.js";
+import { focusDestination, focused } from "../../dom/focus.js";
+import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
 import { commandScope, projectCommandScope } from "../../dom/keyboard/scopes.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { nativeLayers } from "../../dom/keyboard/layer-stack.js";
@@ -164,11 +148,14 @@ import {
   pressIsKeyboardActivation,
 } from "../../base/pointer.js";
 import { anchorLabel, draftLine, draftWords } from "../../records/thread/messages.js";
-import { draftsReading } from "../../records/drafts.js";
+import { landInThread } from "../../records/thread/landing.js";
+import { reactionEmoji } from "../../state/registry.js";
+import { composerCtx, draftsReading } from "../../records/drafts.js";
+import { scrollToElement } from "../../features/anchor-travel.js";
 import { seatOf } from "../../state/thread/model.js";
 
 import { livePoint } from "../../readings/pointed-place.js";
-import { keeps } from "../../lib/keeps.js";
+import { keeps, keepsText } from "../../lib/keeps.js";
 import { move } from "../../dom/dom-move.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
@@ -178,15 +165,13 @@ import type { InputSync } from "../../records/composition-input.js";
 import type { createThreadDestinations } from "../../records/thread/destination.js";
 import type { createPassageSelection } from "./capture.js";
 import type { createCurrentTarget } from "./current-target.js";
-import type { createAnchorTravel } from "../../features/anchor-travel.js";
 import type { createAnchorControls } from "../anchor-controls.js";
 import type { createDesignMode } from "../design.js";
 import type { createFloatingResponsePlacement } from "../annotation-overlay/composing/floating-response.js";
 import type { Signal } from "@preact/signals-core";
 import type { CapturedAnchor } from "../../readings/anchor-resolution.js";
-import type { PressRecords } from "../../dom/focus.js";
+import type { PressRecords } from "../../dom/press.js";
 import type { SelectionEnd } from "../../dom/native-selection.js";
-import type { landInThread } from "../../records/thread/landing.js";
 
 export type FabFocusHandoff = { intent: ReturnType<typeof retainUserIntent> };
 
@@ -206,26 +191,19 @@ export type ResponseState = {
 type ThreadDestinations = ReturnType<typeof createThreadDestinations>;
 type ResponseOptions = Pick<
   ComposerOptions,
-  | "reactionEmoji"
   | "setReact"
   | "designModeActive"
   | "openPageThread"
   | "createComment"
-  | "landSent"
   | "refreshThread"
-  | "wireInput"
   | "drawingEdits"
 > & {
   rememberSelection: ReturnType<typeof createPassageSelection>["remember"];
-  landInThread: typeof landInThread;
   threadHere: ThreadDestinations["threadHere"];
   threadAtCurrentLocation: ThreadDestinations["threadAtCurrentLocation"];
   threadTarget: ThreadDestinations["threadTarget"];
   currentTarget: ReturnType<typeof createCurrentTarget>;
   markAt?: ((x: number, y: number) => string | null) | undefined;
-  scrollToElement: ReturnType<typeof createAnchorTravel>["scrollToElement"];
-  scrollToPassage: ReturnType<typeof createAnchorTravel>["scrollToPassage"];
-  scrollToRange: ReturnType<typeof createAnchorTravel>["scrollToRange"];
   visualActionAnchor: ReturnType<typeof createAnchorControls>["visualActionAnchor"];
   designTarget: ReturnType<typeof createDesignMode>["target"];
   openOnDesign: ReturnType<typeof createDesignMode>["open"];
@@ -243,49 +221,20 @@ type ResponseOptions = Pick<
   revealResponseHome?: (() => unknown) | null;
   createPlacement?: typeof createFloatingResponsePlacement | null | undefined;
 };
-// The box's face while it rests (`restFab`): the words the empty box says, or a draft's
-// kept on the target in their place, and the key that opens it.
-const RestingFaceProps = Schema.Struct({
-  words: Schema.String,
-  kept: Schema.Boolean,
-  key: Schema.String,
-});
-const RestingFace = Html.component({
-  name: "RestingFace",
-  props: RestingFaceProps,
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) =>
-    h.span
-      .class("lf-compose-placeholder")
-      .attr("data-lf-words", h.props.kept ? "" : undefined)
-      .children(
-        h.span.class("lf-compose-placeholder-words").children(h.props.words),
-        h.kbd.class("lf-key-badge").children(h.props.key),
-      ),
-});
 
 export function createResponseSurface({
   rememberSelection,
-  landInThread,
   threadHere,
   threadAtCurrentLocation,
   threadTarget,
   currentTarget,
   markAt,
-  scrollToElement,
-  scrollToPassage,
-  scrollToRange,
   visualActionAnchor,
   designModeActive,
   designTarget,
   openOnDesign,
   isReactArmed,
   reactionContextContains,
-  reactionEmoji,
   setReact,
   openPageThread,
   drawModeActive,
@@ -296,8 +245,6 @@ export function createResponseSurface({
   responseHome,
   revealResponseHome = null,
   createComment,
-  landSent,
-  wireInput,
   drawingEdits,
   createPlacement = null,
 }: ResponseOptions) {
@@ -311,7 +258,11 @@ export function createResponseSurface({
   // The target `c` would open the box beside, while the box rests there (`restFab`),
   // and the face it shows there, mounted the first time it rests.
   let resting: ReturnType<ResponseOptions["currentTarget"]> = null;
-  let restingFace: ChromeView<typeof RestingFaceProps.Type> | null = null;
+  let restingFace: {
+    wrap: HTMLSpanElement;
+    words: HTMLSpanElement;
+    key: HTMLElement;
+  } | null = null;
   const standingAnchor = () => fabAnchor.value ?? resting?.anchor ?? null;
   // The row inside the target the gesture that opened this bar pointed at, which the bar
   // stands level with (readings/pointed-place.js).
@@ -386,7 +337,7 @@ export function createResponseSurface({
   // file's comment below a long hunk: the opening's landing brings it in
   // (`landFabFocus`), and it stays beside its subject. An editor the user already sees
   // stays where it is rather than move to such a seat. The move itself scrolls the page
-  // to the editor, and a resize's restore of the reader's place (features/version.js,
+  // to the editor, and a resize's restore of the reader's place (features/version-continuity.js,
   // `restoreShifted`) can then scroll back to the place read while the editor stood
   // outside the page, which leaves the editor and the draft in it below the window, as
   // when a window widened from a phone's width offers a widget's outlet as the seat of
@@ -533,9 +484,6 @@ export function createResponseSurface({
       },
       positioned: answerFabPosition,
       dismiss: () => letGoOfFab(),
-      scrollToElement,
-      scrollToPassage,
-      scrollToRange,
     }) ?? null;
   // An element response exits to its subject, or the declared proxy representing it
   // where the subject cannot take focus. Resolve that structural parent from the current
@@ -555,7 +503,7 @@ export function createResponseSurface({
       drawing && anchor.visual ? addressedFocus(drawing, anchor.visual) : null;
     return [part, anchorTargetAt(anchor), visualActionAnchor(anchor)];
   };
-  // Putting the bar away is closing a layer (dom/focus.js, `closeLayer`): `showFab(null)`
+  // Putting the bar away is closing a layer (dom/focus-layers.js, `closeLayer`): `showFab(null)`
   // moves no focus, and the closer names where a user who was in the bar lands, read
   // before it goes. `putAwayFab` hands them back to the bar's subject; `letGoOfFab` lets
   // them go onto the page, from the bar or from that subject.
@@ -806,7 +754,7 @@ export function createResponseSurface({
   // the current passage, but cannot authorize replacing a composer or its draft.
   // That menu can stand on either side of the words; never compete with it by raising
   // a second adjacent surface. The floating panel's page field offers the current
-  // selection instead (panel/floating-panel.js, `selectedWords`): its placeholder quotes the
+  // selection instead (panel/field-controller.ts, `selectedWords`): its placeholder quotes the
   // words, and a press there comments on them. The press reads the selection again
   // where it still stands, as a source refresh that kept its native endpoints leaves
   // it, and otherwise takes the anchor read when it last settled, since a field taking
@@ -931,7 +879,7 @@ export function createResponseSurface({
     if (selectionUpdate?.intent()) return;
     deferSelectionUpdate(updateFab);
   };
-  // What the press under way began with and has done, kept against the press (dom/focus.js,
+  // What the press under way began with and has done, kept against the press (dom/press.js,
   // `pressRecords`), so none of it outlasts the press: a release a widget stopped, or one
   // let go off the window, leaves nothing for the next selectionchange to read.
   //
@@ -1133,14 +1081,14 @@ export function createResponseSurface({
     scheduleSelectionUpdate();
   };
   // A press on the response surface's controls holds selectionchange out until it is
-  // over, after the compatibility events its release owes (dom/focus.js, `pressing`), so the
+  // over, after the compatibility events its release owes (dom/press.js, `pressing`), so the
   // focus collapse it causes is not read as the user's. Native selectionchange may have
   // coalesced that collapse and a later passage meanwhile, so the live selection is read
   // as the press goes, through the same guards as a native notification.
   const rereadAfterAction = () =>
     pagePresses.kept()?.action ? selectionChanged : null;
 
-  // The response surface getting out of the way of a press away from it (dom/focus.js,
+  // The response surface getting out of the way of a press away from it (dom/press.js,
   // `onPressAway`), which is a fact about the press rather than about who receives it, so
   // a press the aim or a design mode claims from the page puts it away too. A press on
   // the visual the bar stands for keeps it, as does a stroke in a draw mode or a capture's
@@ -1192,8 +1140,6 @@ export function createResponseSurface({
   // gesture, so one owner builds both and boot wires neither to the other.
   const composer = createSelectionComposer({
     setReact,
-    reactionEmoji,
-    reactionAvailable,
     designModeActive,
     openPageThread,
     anchorTravelAt,
@@ -1209,9 +1155,7 @@ export function createResponseSurface({
     letGoOfFab,
     takeDownFab,
     createComment,
-    landSent,
     refreshThread,
-    wireInput,
     drawingEdits,
   });
 
@@ -1650,37 +1594,20 @@ export function createResponseSurface({
 
   // The destination's box is the identity chrome uses to place a contextual binding badge,
   // and the label is whichever Comment route dispatch would answer from here. Dispatch
-  // still decides whether either row can be reached from the current scope. A repaint
-  // asks for this hint and then rests the box (dom/repaint.js), so the walk answers both.
-  let commentKey = "";
+  // still decides whether either row can be reached from the current scope.
   const commentHint = () => {
     const { box } = commentDestination();
-    commentKey = commandKeysNow("comment.create").join(" ");
-    return { box, label: commentKey };
-  };
-  // The box c puts the caret in the words of, while those words cover the placeholder
-  // that would name c, with that key and the face the box lends it in its own corner
-  // (input.js, `coveredBox`; readings/key-badges/command-hints.js). Comment declares no
-  // control to carry the key, since a control it lacked would leave c dead everywhere
-  // else (dom/keyboard/bindings.js, `commandAvailable`).
-  const coveredEntry = () => {
-    const { box, onWords } = commentDestination();
-    const covered = onWords ? coveredBox(box) : null;
-    const [binding] = covered ? commandBindingsNow("comment.create") : [];
-    return covered && binding
-      ? { control: covered.frame, bindingBadge: covered.key, binding }
-      : null;
+    return { box, label: commandKeysNow("comment.create").join(" ") };
   };
 
   // The target the box rests beside: the one `c` would open it on, while the user can see
-  // it. A finger is shown no keys, so it is shown no box waiting for one, and a frame
-  // holding focus, as a live sample does, has the keys itself.
+  // it. A finger, an unfocused document, or a frame holding focus (such as a live sample)
+  // is shown no keys, so it is shown no box waiting for one.
   const restingTarget = () => {
     if (
       fabAnchor.value ||
       !placement ||
       !advertisesKeys() ||
-      focused()?.localName === "iframe" ||
       pageSelection() ||
       openedChange()
     )
@@ -1699,14 +1626,14 @@ export function createResponseSurface({
   }
   // The draft kept on a target, as the margin and Threads list it.
   const keptDraft = (anchor: Anchor) => {
-    const key = composer.draftKey(anchor);
+    const key = composerCtx(anchor);
     return draftsReading().find(({ context }) => context === key);
   };
   // Read in each repaint, since where `c` goes follows focus, whether a scroll has taken
   // it out of sight (readings/user-place.js), and the state.
   function restFab() {
     const next = restingTarget();
-    const key = next && commentKey;
+    const key = next && commandKeysNow("comment.create").join(" ");
     const target = key ? next : null;
     if (!target) {
       letGoOfRest();
@@ -1721,9 +1648,20 @@ export function createResponseSurface({
     // since `c` opens the box on them, as a box holding words shows them.
     const draft = keptDraft(target.anchor);
     const kept = draft ? draftWords(draft) : "";
-    const face = { words: kept || COMMENT_HINT, kept: Boolean(kept), key: commentKey };
-    restingFace ??= mountChrome(RestingFace, fabRest);
-    void restingFace.draw(face);
+    if (!restingFace) {
+      const wrap = document.createElement("span");
+      wrap.className = "lf-compose-placeholder";
+      const words = document.createElement("span");
+      words.className = "lf-compose-placeholder-words";
+      const keyBadge = document.createElement("kbd");
+      keyBadge.className = "lf-key-badge";
+      wrap.append(words, keyBadge);
+      fabRest.replaceChildren(wrap);
+      restingFace = { wrap, words, key: keyBadge };
+    }
+    keeps(restingFace.wrap, "data-lf-words", kept ? "" : null);
+    keepsText(restingFace.words, kept || COMMENT_HINT);
+    keepsText(restingFace.key, key);
     const arrived = !resting;
     resting = target;
     if (!arrived) return;
@@ -1753,6 +1691,15 @@ export function createResponseSurface({
     title: () => commentDestination().title,
     // It goes to the destination it names, revealing a box off screen.
     travels: true,
+    // The currently mounted box `c` enters, declared as a non-gating `target` so `c`
+    // stays live when no box is mounted while `readReaching` and Go-to still know which
+    // box wears `c`. While the box's words cover its placeholder, `bindingBadge` lends
+    // its corner key seat to command hints (`input.js`, `coveredBox`).
+    target: () => commentDestination().box,
+    bindingBadge: () => {
+      const { box, onWords } = commentDestination();
+      return onWords ? coveredBox(box)?.key : undefined;
+    },
     // A selection made before the anchor pass has run can't be quoted yet, and commenting
     // on the page instead is not what the user asked for — so the press waits, and the
     // row's own liveness is where that is said rather than a refusal inside run that no
@@ -1835,13 +1782,11 @@ export function createResponseSurface({
     openComposerWithMedia: composer.openComposerWithMedia,
     hideComposer: composer.hideComposer,
     syncResponseOptions: composer.syncResponseOptions,
-    draftKey: composer.draftKey,
     draftDrawing: composer.draftDrawing,
     heldDrawings: composer.heldDrawings,
     watchHeldDrawings: composer.watchHeldDrawings,
     setDraftDrawing: composer.setDraftDrawing,
     commentHint,
-    coveredEntry,
     pageCommentCommand,
     restFab,
     fabPositioned,

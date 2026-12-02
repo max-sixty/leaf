@@ -142,8 +142,8 @@
  *   DOM record above, gives each option its face (the `face` property, which the
  *   option's widget declares, as a host sets `state`), and hears the host's events —
  *   a click on an option's own words, an invoker command, `beforematch` — as
- *   messages. The view states the group's `choice` output with `Outputs`, on a hidden
- *   node of its own, since every other node it draws holds a Mount. The add field is
+ *   messages. The component states the group's `choice` output with `Outputs` in
+ *   `subscriptions`. The add field is
  *   an editor Leaf hosts, so a Mount of its own builds it (lf-options-addition.js). */
 import {
   Command,
@@ -172,6 +172,7 @@ import {
   defineWidget,
   widgetProps,
   type DrawnKeys,
+  type WidgetState,
 } from "/runtime/effect-widget.js";
 import { RecordAction, KeepInTab, TakeBack } from "/runtime/widget-services.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
@@ -210,27 +211,6 @@ const optionValue = (option: Element) => option.getAttribute("value") || option.
 const OPEN = { one: "choose one", any: "choose any" };
 const SELECTED = "selected";
 
-type AddedUnit = { readonly detail: { readonly text: unknown } };
-type OptionsState = {
-  readonly choose?: {
-    readonly available?: unknown;
-    readonly action?: unknown;
-    readonly value?: unknown;
-    readonly detail?: { readonly value?: unknown };
-  };
-  readonly add?:
-    | {
-        readonly available?: unknown;
-        readonly units: Readonly<Record<string, AddedUnit>>;
-      }
-    | { readonly available?: unknown };
-  readonly answer?: {
-    readonly available?: unknown;
-    readonly action?: unknown;
-    readonly undoable?: unknown;
-  };
-};
-
 function choiceIds(value: unknown): readonly string[] {
   if (!Array.isArray(value))
     throw new Error("An option choice must contain option ids");
@@ -240,8 +220,8 @@ function choiceIds(value: unknown): readonly string[] {
   return ids;
 }
 
-function additions(state: unknown): { id: string; text: string }[] {
-  const added = (state as OptionsState | undefined)?.add;
+function additions(state: WidgetState | undefined): { id: string; text: string }[] {
+  const added = state?.add;
   if (!added) return [];
   if (!("units" in added)) throw new Error("Added options require their unit records");
   return Object.entries(added.units).map(([id, record]) => {
@@ -252,18 +232,22 @@ function additions(state: unknown): { id: string; text: string }[] {
   });
 }
 
-function isAnswered(state: unknown): boolean {
-  const answer = (state as OptionsState | undefined)?.answer;
-  return answer && "action" in answer ? Boolean(answer.action) : false;
+function isAnswered(state: WidgetState | undefined): boolean {
+  const answer = state?.answer;
+  return Boolean(answer && "action" in answer && answer.action);
 }
 
-const available = (state: unknown, verb: "choose" | "answer"): boolean =>
-  Boolean((state as OptionsState | undefined)?.[verb]?.available);
+const available = (
+  state: WidgetState | undefined,
+  verb: "choose" | "answer",
+): boolean => Boolean(state?.[verb]?.available);
 
-const doneAvailable = (state: unknown): boolean =>
-  isAnswered(state)
-    ? Boolean((state as OptionsState).answer?.undoable)
-    : available(state, "answer");
+const doneAvailable = (state: WidgetState | undefined): boolean => {
+  const answer = state?.answer;
+  return answer && "action" in answer && answer.action
+    ? Boolean(answer.undoable)
+    : Boolean(answer?.available);
+};
 
 /** The options the author wrote, as the group's `inputs` reads them. */
 const Authored = Schema.Struct({
@@ -332,7 +316,7 @@ const allOptions = (props: OptionsProps) => [
  *  `selected` where a settled group has no choose projection. */
 const pickedIds = (props: OptionsProps): string[] => [
   ...choiceIds(
-    (props.state as OptionsState | undefined)?.choose?.detail?.value ??
+    props.state?.choose?.detail?.value ??
       props.options.filter((option) => option.selected).map((option) => option.id),
   ),
 ];
@@ -617,6 +601,15 @@ export const Options = Html.component({
     ToggledSettled: ($) => openSettled($, !settledOpen($.model, $.props)),
     Revealed: ($) => (settledOpen($.model, $.props) ? $.model : openSettled($, true)),
   },
+  subscriptions: ({ props }) => [
+    Outputs({
+      choice: choiceOutput(
+        allOptions(props),
+        new Set(pickedIds(props)),
+        available(props.state, "choose"),
+      ),
+    }),
+  ],
   view: (h, model) => {
     const props = h.props;
     const { state, multiple, settled, choosable, offered, card } = props;
@@ -729,7 +722,6 @@ export const Options = Html.component({
                   .children("Done", KeyBadge(h)),
               )
           : null,
-        h.span.attr("hidden", "").onMount(Outputs({ choice })),
       );
   },
 });
@@ -831,7 +823,7 @@ class GroupLight {
     const option = target.closest("lf-option");
     if (!option || option.parentElement !== this.host) return;
     if (aimedAt(event, option) !== option) return;
-    if (!available((this.host as { state?: unknown }).state, "choose")) return;
+    if (!available((this.host as { state?: WidgetState }).state, "choose")) return;
     event.preventDefault();
     this.send(OptionsMessage.Picked({ id: option.id }));
   };
@@ -887,10 +879,8 @@ const ShowChoice = Mount.makeStream(
             light.close();
           }),
         );
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, (next) =>
-            Effect.sync(() => light.show(next.show as ShowArgs)),
-          ),
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
+          Effect.sync(() => light.show(next.show as ShowArgs)),
         );
       }),
     ),
@@ -917,7 +907,7 @@ defineWidget("lf-options", Options, {
     // none shows it has only the authored options.
     answerWords(value: unknown, group: Element) {
       const picked = new Set(choiceIds(value));
-      const added = additions((group as { state?: unknown }).state);
+      const added = additions((group as { state?: WidgetState }).state);
       const authored = optionsOf(group).filter(
         (option) =>
           picked.has(option.id) && !added.some((record) => record.id === option.id),
@@ -936,9 +926,9 @@ defineWidget("lf-options", Options, {
     // group takes several options, otherwise a pick the user made. Each reads only the
     // user's acts in force, never a selection only the markup holds, so a pick the
     // version writes in answers nothing, as the server reads it.
-    answered(state: unknown, group: Element) {
+    answered(state: WidgetState, group: Element) {
       if (group.hasAttribute("multiple")) return isAnswered(state);
-      const choose = (state as OptionsState).choose;
+      const choose = state.choose;
       return Boolean(
         choose && "action" in choose && choose.action && choiceIds(choose.value).length,
       );

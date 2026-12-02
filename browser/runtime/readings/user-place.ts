@@ -6,8 +6,8 @@
    document order in both Chromium and Firefox, and after the change scrolls by however
    far content above that node moved it. Leaf adds no anchoring of its own to a render,
    and turns the browser's off only on a box that must not be its anchor, as the aside
-   before a sidebar page's body (layouts.css), or on a box while a motion carries it,
-   since Firefox anchors on where a box is drawn (dom/box-motion.js, dial.js). A render
+   before a sidebar page's body (layouts.css), or on a box while a motion slides it,
+   since Firefox anchors on where a box is drawn (dial.js, response.css). A render
    helps it by keeping the nodes it doesn't change, since a
    node it replaces is an anchor lost: neither engine anchors again, so whatever grew
    above moves the reader by its full height (dom/dom-children.js, `setRenderedChildren`,
@@ -100,15 +100,9 @@ import {
 import { hostIn, isText, renderedParent, under, upFrom } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
-import {
-  declareFocusPlace,
-  focused,
-  onUserInput,
-  recentPlaceInput,
-  typesText,
-} from "../dom/focus.js";
+import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
+import { onUserInput, typesText } from "../dom/focus-targets.js";
 import { PRESSES } from "../dom/control-selectors.js";
-import { CARRY } from "../dom/box-motion.js";
 import { browserScrolls } from "../dom/arrivals.js";
 import { pointerAt } from "../base/pointer.js";
 import { repaint } from "../dom/repaint.js";
@@ -189,11 +183,8 @@ declareFocusPlace(focusPlace);
 // trackpad's momentum carries the control back in.
 whenChanges(focusPlace, () => repaint());
 // Whether a finite animation moves a box holding `node`, as the slide a moved card makes
-// from where it stood to where layout put it, or a floating box's part dom/box-motion.js
-// carries from where it was drawn (`CARRY`), as the thread card's list travels from the
-// passage a walk left to the one it reached, drawn below the window meanwhile. The
-// sheen's endless one, a fade, a cut, one held paused and one on a box's pseudo-element
-// bring the user nowhere.
+// from where it stood to where layout put it. The sheen's endless one, a fade, a cut,
+// one held paused and one on a box's pseudo-element bring the user nowhere.
 const slides = (node: Element) =>
   document.getAnimations().some((animation) => {
     const effect = animation.effect as KeyframeEffect | null;
@@ -202,9 +193,7 @@ const slides = (node: Element) =>
       effect?.target != null &&
       !effect.pseudoElement &&
       effect.getComputedTiming().endTime !== Infinity &&
-      effect
-        .getKeyframes()
-        .some((key) => "transform" in key || "translate" in key || CARRY in key) &&
+      effect.getKeyframes().some((key) => "transform" in key || "translate" in key) &&
       under(node, effect.target)
     );
   });
@@ -375,7 +364,7 @@ export function holdPlace(
 // kept: a landing in another pane made the keep give up a focused control the change
 // then moved. It yields
 // to the user's own act since too, a press or a key anywhere but in the field held
-// (dom/focus.js, `onUserInput`), whose result is its own to place: a disclosure the user
+// (dom/focus-targets.js, `onUserInput`), whose result is its own to place: a disclosure the user
 // opened while a diff waited on its syntax grammar moved 140px when the keep put the
 // line read back. Words typed into the field held
 // grow it where it stands, and leave it kept; focus leaving a place it named leaves

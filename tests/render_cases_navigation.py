@@ -298,12 +298,14 @@ session.</p></details>
 # Generated go-to hints, painted in their own transient layer. The code is metadata on the
 # chip because its visible text also carries the ellipsis marking a sequence in progress.
 # A chip a typed letter or a filter rules out keeps its seat, hidden, so a count of the
-# map the user sees counts `:visible` chips. The map holds Leaf's own controls too, the
-# floating panel's leaf on every page, so a count of a page's links and folds counts
-# `ROUTE_CHIPS`, the chips of every kind but a control's, the page's own presses
-# left out with Leaf's.
+# map the user sees counts `:visible` chips. The map holds Leaf's own controls and
+# fields too, the floating panel's leaf and comment field on every page, so a count of
+# a page's links and folds counts `ROUTE_CHIPS`, the chips of every kind but a
+# control's or a field's, the page's own left out with Leaf's.
 CHIPS = ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]"
-ROUTE_CHIPS = f'{CHIPS}:not([data-lf-go-to-kind="Control"])'
+ROUTE_CHIPS = (
+    f'{CHIPS}:not([data-lf-go-to-kind="Control"]):not([data-lf-go-to-kind="Field"])'
+)
 
 
 def address_codes(page, chips=CHIPS):
@@ -962,16 +964,24 @@ DATA_PROJECTION_PAGE = leaf_page(
 )
 
 DATA_PROJECTION_MODULE = """
-import { nothing } from '/vendor/lit.js';
-import { setChildren } from '/runtime/widget-api.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
+import { setChildLists } from '/runtime/widget-api.js';
 import { offer } from '/runtime/lib/controls.js';
 import { keeps } from '/runtime/lib/keeps.js';
-customElements.define('lf-feed', class extends LeafElement {
-  static properties = { value: { attribute: false } };
-  render() {
-    this.show(this.value);
-    return nothing;
+import { CONNECT } from '/runtime/lib/widget-events.js';
+customElements.define('lf-feed', class extends HTMLElement {
+  #value = null;
+  get value() {
+    return this.#value;
+  }
+  set value(next) {
+    this.#value = next;
+    if (this.isConnected) this.show(next);
+  }
+  connectedCallback() {
+    const hosted = !this.dispatchEvent(
+      new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
+    );
+    if (!hosted) this.show(this.#value);
   }
   show(value) {
     const rows = (value ?? []).map(({key, value: words}, index) => {
@@ -981,7 +991,7 @@ customElements.define('lf-feed', class extends LeafElement {
       keeps(row, 'data-lf-origin-path', JSON.stringify([index, 'value']));
       return row;
     });
-    setChildren(this, rows);
+    setChildLists([[this, rows]]);
     this.dispatchEvent(new CustomEvent('drawn', {detail: {value}}));
   }
 });

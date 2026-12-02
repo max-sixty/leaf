@@ -8,7 +8,6 @@ import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    HOLD_MOTION,
     OBLIGATION_PAGE,
     PANEL_PAGE,
     SUGGESTION_PAGE,
@@ -43,7 +42,6 @@ from browser.margin import (
     ACTION_PAGE,
     CARD_AT_REST,
     CARD_OUTLINE,
-    CARD_RELEASED,
     COMMENT_ON_OBLIGATION,
     COMMENT_ON_SUGGESTION,
     LONG_THREAD,
@@ -1347,11 +1345,9 @@ THREE_THREADS_PAGE = leaf_page(
 )
 
 
-def test_a_card_open_on_one_thread_travels_to_another_the_user_clicks(browser, serve):
-    """A click on another thread's margin entry while a card is open carries the card
-    from where it stood to that thread, whether the thread is on another passage or on
-    the same one. A card the same size as the last, taken to have moved as the page
-    does, would stand beside the other thread at once."""
+def test_a_card_open_on_one_thread_moves_to_another_the_user_clicks(browser, serve):
+    """A click on another thread's margin entry while a card is open moves the card to
+    that thread cleanly, whether the thread is on another passage or on the same one."""
     page = open_page(
         browser,
         serve(
@@ -1371,23 +1367,17 @@ def test_a_card_open_on_one_thread_travels_to_another_the_user_clicks(browser, s
     rendered(page)
     page.wait_for_function(CARD_AT_REST)
     stood = preview.evaluate(CARD_OUTLINE)
-    page.evaluate("() => {" + HOLD_MOTION + "}")
     lines = page.locator('[data-lf-margin-for="lines"] .lf-margin-marker')
     expect(lines).to_have_count(2)
     for passage, marker in [("another", lines.first), ("the same", lines.last)]:
         marker.click()
-        page.wait_for_function(
-            "() => window.__lfHeld.some(motion =>"
-            " motion.effect?.target?.matches?.('.lf-margin-preview .lf-box-ring'))"
-        )
-        drawn = preview.evaluate(CARD_OUTLINE)
-        page.wait_for_function(CARD_RELEASED)
+        rendered(page)
+        page.wait_for_function(CARD_AT_REST)
         rest = preview.evaluate(CARD_OUTLINE)
         assert rest[1] - rest[0] == pytest.approx(stood[1] - stood[0], abs=1), (
             f"a card of another size, on {passage} passage: {stood} -> {rest}"
         )
         assert rest[0] > stood[0] + 100, f"on {passage} passage: {stood} -> {rest}"
-        assert drawn == pytest.approx(stood, abs=1), f"{stood} -> {drawn} -> {rest}"
         stood = rest
 
 
@@ -1604,8 +1594,8 @@ CELL_TARGET_PAGE = leaf_page(
 <table id="phases">
 <thead><tr><th>Phase</th><th>Contents</th><th>Choice</th></tr></thead>
 <tbody>
-<tr id="phase-1"><td>1</td><td>Maintainer instructions rewritten.</td><td>Committed</td></tr>
-<tr id="phase-2"><td>2</td><td>Agent instructions rewritten.</td><td>Delivery depth</td></tr>
+<tr id="phase-1"><td>1</td><td>Maintainer instructions rewritten, with every section read again against the code it describes and each stale passage cut.</td><td>Committed</td></tr>
+<tr id="phase-2"><td>2</td><td>Agent instructions rewritten.</td><td tabindex="0">Delivery depth</td></tr>
 </tbody>
 </table>
 """,
@@ -1613,9 +1603,12 @@ CELL_TARGET_PAGE = leaf_page(
 
 
 def test_resolving_a_cells_thread_rings_the_whole_cell(browser, serve):
-    """Resolving from the card hands the user to the thread's target, here a cell in
-    the table's last column. The table clips to its own edges, which that cell stands
-    flush with, so the ring it wears there has to be whole inside the table."""
+    """A user standing on a thread's target, here a cell in the table's last column,
+    stays on it when `r` resolves the thread. The table clips to its own edges, and
+    the long middle column stretches it so that cell stands flush with its right edge,
+    so the ring the cell wears has to be whole inside the table. The author's tab stop
+    puts the user on the cell, since the card's own Resolve lets the user go beside
+    the target rather than onto it."""
     page = open_page(
         browser,
         serve(
@@ -1624,16 +1617,15 @@ def test_resolving_a_cells_thread_rings_the_whole_cell(browser, serve):
         ),
     )
     resized(page, 1440, 900)
-    page.keyboard.press("Tab")  # keyboard modality, so the landing's ring is drawn
-    marker = page.locator('.lf-margin-marker[data-lf-kinds="comment"]')
-    marker.focus()
-    page.keyboard.press("Enter")
-    preview = page.locator(".lf-margin-preview")
-    expect(preview.locator(".lf-page-thread")).to_be_focused()
-
-    page.keyboard.press("r")
-    expect(preview).to_be_hidden()
+    page.keyboard.press("Shift")  # keyboard modality, so the cell's ring is drawn
     cell = page.locator("#phase-2 > td").last
+    cell.focus()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview.locator(".lf-page-thread")).to_be_visible()
+
+    with sending(page, "the resolve"):
+        page.keyboard.press("r")
+    expect(preview).to_be_hidden()
     expect(cell).to_be_focused()
     ring = current_location_ring(page)
     assert ring, "the cell the user is located on wears no ring"
@@ -1664,3 +1656,34 @@ def test_open_in_panel_moves_the_cards_thread_and_its_reply_to_the_panel(
     expect(preview).to_be_visible()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
     expect(reply).to_have_js_property("value", "Halfway through a reply")
+
+
+def test_opening_a_margin_marker_by_keyboard_closes_a_standing_panel_thread(
+    browser, serve
+):
+    """Activating a margin marker routes through `openPageThread`, so opening a margin
+    card closes any thread standing open in the floating panel instead of leaving two
+    threads open at once."""
+    page_comment = {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": "Whole-page question.",
+    }
+    page = open_page(
+        browser, serve(LONG_THREAD_PAGE, events=[page_comment, LONG_THREAD_ROOT])
+    )
+    resized(page, 1440, 900)
+    open_threads(page)
+    page.locator(PANEL).get_by_text("Whole-page question.").click()
+    panel_settled(page, view="thread")
+    expect(page.locator(PANEL_THREAD)).to_contain_text("Whole-page question.")
+
+    marker = page.locator('[data-lf-margin-for="open"] .lf-margin-marker')
+    marker.focus()
+    page.keyboard.press("Enter")
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_be_visible()
+    expect(preview.locator(".lf-page-thread")).to_contain_text(LONG_THREAD_ROOT["text"])
+    expect(preview.locator(".lf-page-thread")).to_be_focused()
+    expect(page.locator(PANEL_THREAD)).to_have_count(0)

@@ -408,7 +408,7 @@ test("departure cancels queued rendering and reconnection accepts fresh work", a
   const owner = document.createElement("section");
   document.body.append(owner);
   // Only this frame's own job: the runtime queues other work on any mutation, such as
-  // dom/focus.js refreshing its paint.
+  // dom/focus-paint.js refreshing its paint.
   const phases = [];
   const own = new Set();
   let scheduling = false;
@@ -461,27 +461,32 @@ test("a frame refuses to paint after removal even before departure delivery", as
 
 test("a clock render reports its failure once and recovers on the next reading", async () => {
   const { reportCarried } = await import("/runtime/transport/layer-client.js");
-  const { LeafElement } = await import("/runtime/lib/leaf-element.js");
-  const { html } = await import("/vendor/lit.js");
+  const { defineWidget } = await import("/runtime/effect-widget.js");
+  const { Html, Schema } = await import("/vendor/effect-ui.js");
   const { setPresentationFailureReporter } =
     await import("/runtime/state/semantic-state.js");
   setPresentationFailureReporter(reportCarried);
   let clock = 0;
-  customElements.define(
-    "leaf-clocked",
-    class extends LeafElement {
-      render() {
-        if (clockValue(() => clock) === 1) throw new Error("clock refused");
-        return html`Ready`;
-      }
+  const Clocked = Html.component({
+    name: "Clocked",
+    props: Schema.Struct({ tick: Schema.Number }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.span.children("Ready"),
+  });
+  defineWidget("leaf-clocked", Clocked, {
+    inputs: () => {
+      const tick = clockValue(() => clock);
+      if (tick === 1) throw new Error("clock refused");
+      return { tick };
     },
-  );
+  });
   const owner = document.createElement("leaf-clocked");
   owner.id = "clocked";
-  const settle = async () => {
-    await new Promise((resolve) => setTimeout(resolve));
-    await owner.updateComplete;
-  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
   document.body.append(owner);
   const reports = [];
   const consoleError = console.error;

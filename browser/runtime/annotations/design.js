@@ -25,6 +25,8 @@ import {
 } from "../dom/keyboard/register.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
+import { repaint } from "../dom/repaint.js";
+import { announce } from "../transport/notifications.js";
 import { inChrome } from "../base/ui-marks.js";
 
 
@@ -61,14 +63,12 @@ legendRoot.setAttribute("aria-hidden", "true");
  * renderer or command that needs the reading. */
 
 export function createDesignMode({
-  pageGeometry,
+  refreshAim,
+  pageShifted,
   syncGeneral,
   composer,
   marginTargetAt,
-  announce,
-  repaint,
 }
-
 
 
 
@@ -96,7 +96,7 @@ export function createDesignMode({
           : "Design mode off",
       );
     syncGeneral(); // the general box's hint says which of the two it posts
-    pageGeometry.refreshAim(); // the box and name follow the mode, not only the pointer
+    refreshAim(); // the box and name follow the mode, not only the pointer
     paintLegend(); // and so does the legend — with the class, not a frame behind it
     repaint();
   }
@@ -115,7 +115,7 @@ export function createDesignMode({
   // resize, the page's markup changing under it (legendMoves — a diagram finishing its
   // draw, a details opening, a card dragged), and a size changing with no mutation to
   // say so (legendSizes — an image landing inside an element, a font swapping in). The
-  // shell observer in page-layout hears the body's own size and margin motion and sends
+  // shell observer in page-geometry hears the body's own size and margin motion and sends
   // them through pageShifted too. Coalesced to a frame off those
   // doors; the mode change paints in place, so the class and the legend land together.
   //
@@ -144,7 +144,7 @@ export function createDesignMode({
   const legendBoxes = new Map                      (); // addressable → { box, radius, tagW, cuts }
   // The addressables in document order, as the last pass found them.
   let legendOrder                = [];
-  const legendSizes = sizeObserver(() => pageGeometry.pageShifted());
+  const legendSizes = sizeObserver(() => pageShifted());
   const legend = paintSet(legendRoot, { onNear: () => placeTags() });
   // The legend's own writes are mutations too, inside the chrome, and so is the runtime's
   // paint on page elements: a mark rewrites its classes, in the runtime's namespace, on
@@ -190,7 +190,7 @@ export function createDesignMode({
       authoredClasses(r.oldValue) === authoredClasses(r.target.getAttribute("class"))
     );
   const legendMoves = new MutationObserver((records) => {
-    if (records.some(movesPage)) pageGeometry.pageShifted();
+    if (records.some(movesPage)) pageShifted();
   });
   let legendFrame = 0;
   // One tag's height, measured once: where a box's top is nearer the window's head than this,
@@ -449,7 +449,5 @@ export function createDesignMode({
     targets: () => aimTargets(targetOptions),
     press: designPress,
     open: openOnDesign,
-    name: designName,
-    inspectElement: inspectEl,
   };
 }

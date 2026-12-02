@@ -580,7 +580,9 @@ def test_firefox_paints_the_author_and_words_in_the_same_send_flash(
                 node.textContent.includes('Sent from the box.'));
               if (!message) return;
               observer.disconnect();
-              const cue = message.getAnimations()[0];
+              const cue = message.getAnimations().find(animation =>
+                animation.effect.getKeyframes().some(frame => frame['--lf-msg-arrival'])
+              );
               if (!cue) {
                 reject(new Error('the sent message has no arrival cue'));
                 return;

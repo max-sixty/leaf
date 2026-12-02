@@ -116,11 +116,15 @@
  * resolved thread. Once every one is answered it shows a check, with the answer's own
  * words where the panel holds one obligation. So a queue shows each obligation's state
  * and how far the user has worked through it, and an undo that reopens an obligation
- * puts On Me's symbol back. Which obligations a panel holds is `readObligations(panel)`,
- * read from the admitted obligation inventory, so a tally of the queue counts the same
- * obligations. A row whose panel's markup asks the user something keeps the line's
- * room either way (`asks`), so an answer moves no row. While the version diff is on,
- * each tab counts the marked passages its panel holds, including inactive panels.
+ * puts On Me's symbol back. Which obligations a panel holds is `readObligations(panel)`:
+ * `all` holds its live widget obligations (keeping its answer line and counts stable),
+ * while `user` holds every actionable On Me queue row in the panel (live widgets plus
+ * open anchored threads and resends), so a tally of the queue counts the same waiting
+ * work. A row whose panel's markup asks the user something keeps the line's room either
+ * way (`asks`), so an answer moves no row; a row with no asking widget still shows On
+ * Me's symbol (`on-me`) while an anchored On Me row waits in its panel. While the
+ * version diff is on, each tab counts the marked passages its panel holds, including
+ * inactive panels.
  *
  * Unupgraded, panels stack as labeled sections; authored content is never replaced. */
 import {
@@ -154,7 +158,7 @@ import { Keys, defineWidget } from "/runtime/effect-widget.js";
 import type { DrawnKeys } from "/runtime/effect-widget.js";
 import { offerAttributes, selectableAttributes } from "/runtime/lib/controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { actionIcon, iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
+import { actionSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { rove } from "/runtime/lib/roving.js";
@@ -187,6 +191,7 @@ const TabsPanel = Schema.Struct({
   face: Schema.NullOr(Schema.String),
   changes: Schema.Number,
   asked: Schema.NullOr(TabsAsked),
+  onMe: Schema.Boolean,
 });
 type TabsPanel = typeof TabsPanel.Type;
 
@@ -246,6 +251,7 @@ const tabId = (id: string) => `lf-tab-${id}`;
 // panel's id.
 const StripRef = Html.ref("TabSet.strip", "div");
 const TabRef = Html.ref("TabSet.tab", "span");
+const TabNameRef = Html.ref("TabSet.tab-name", "span");
 
 // ---------------------------------------------------------------------------
 // What an act does: the Commands, on the author's panels and the drawn strip
@@ -378,22 +384,27 @@ export const OpenPanel = Command.make(
           motion.cancel();
       }
       if (strip && tab) {
-        if (how === "step") {
+        if (how === "step" && open) {
           // A step lands the user on the tab it opened, without the browser's scroll,
           // which would carry a stuck tab back to its place in flow. Its place is said
           // before the landing scrolls, so a list running past the window's edge says
           // it even where the landing brings the rest in.
           focusDestination(tab, "move");
-          const all = [...strip.querySelectorAll<HTMLElement>('[role="tab"]')];
+          const first = panels[0]
+            ? Option.getOrNull(yield* refs.lookup(TabRef.at(panels[0].id)))
+            : null;
+          const last = panels.at(-1)
+            ? Option.getOrNull(yield* refs.lookup(TabRef.at(panels.at(-1)!.id)))
+            : null;
           tab.dispatchEvent(
             new CustomEvent(WALK, {
               bubbles: true,
               composed: true,
               detail: {
                 noun: "Tab",
-                position: all.indexOf(tab) + 1,
-                total: all.length,
-                list: [all[0], all.at(-1)],
+                position: panels.indexOf(open) + 1,
+                total: panels.length,
+                list: [first, last],
               },
             }),
           );
@@ -404,7 +415,8 @@ export const OpenPanel = Command.make(
         // Travel into a hidden panel changed tabs without touching the strip: one
         // quiet highlight on its selected name, while focus stays on the destination.
         // Motion's shared gate answers reduced motion and initial presentation.
-        const name = tab.querySelector(":scope > .lf-tab-name");
+        const name =
+          open && Option.getOrNull(yield* refs.lookup(TabNameRef.at(open.id)));
         if (how === "reveal" && switched && previous && name) backgroundFlash(name);
       }
       if (pinned) scrollIntoView(host, { block: "start", behavior: "instant" });
@@ -523,6 +535,7 @@ export function rowFacts(
     group && `${group} group`,
     summarized ? "" : panel.summary,
     changes === 1 ? "1 change" : changes ? `${changes} changes` : "",
+    panel.onMe && !onUser ? "To answer" : "",
     !total
       ? ""
       : !answered
@@ -533,15 +546,27 @@ export function rowFacts(
           : said
             ? counted
             : `${turn}, ${counted}`
-        : only
-          ? answer && !said
-            ? `Answered: ${answer}`
-            : "Answered"
-          : `All ${total} answered`,
+        : panel.onMe
+          ? only
+            ? answer && !said
+              ? `Answered: ${answer}`
+              : ""
+            : `${total} widget questions answered`
+          : only
+            ? answer && !said
+              ? `Answered: ${answer}`
+              : "Answered"
+            : `All ${total} answered`,
   ]
     .filter(Boolean)
     .join(". ");
-  return { answer, answered, summarized, waiting: onUser > 0, description };
+  return {
+    answer,
+    answered,
+    summarized,
+    waiting: onUser > 0 || panel.onMe,
+    description,
+  };
 }
 
 // A run of neighbouring panels sharing a group, which a side list stands under its
@@ -624,12 +649,8 @@ function tabKeys(
 }
 
 // A symbol the strip shows, which is no press of its own.
-const Icon = (h: Html.H<TabsMessage>, action: string, className: string) => {
-  const icon = actionIcon(action);
-  return h.svg
-    .attrs(iconAttributes(icon, className))
-    .prop("innerHTML", iconMarkup(icon));
-};
+const Icon = (h: Html.H<TabsMessage>, action: string, className: string) =>
+  actionSvg(h, action, className);
 
 // A press at one edge of the strip, which pages the names that run past it (the
 // package theme shows it only while there is more that way; `PageStrip`). It takes no
@@ -674,6 +695,7 @@ const Tab = (
     .on("focus", () => TabsMessage.FocusedTab({ id: panel.id }))
     .children(
       h.span
+        .ref(TabNameRef.at(panel.id))
         .class("lf-tab-name")
         .attr("data-lf-gen", "1")
         .attr("data-lf-said", "")
@@ -702,7 +724,7 @@ const Tab = (
       h.span
         .class("lf-tabdiff lf-chip lf-change-count")
         .children(panel.changes ? `Δ${panel.changes}` : ""),
-      panel.asked
+      panel.asked || panel.onMe
         ? h.span
             .class("lf-tab-on-me")
             .attr("aria-hidden", "true")
@@ -743,9 +765,11 @@ const Tab = (
 const TrackStrip = Mount.makeStream(
   "TrackStrip",
   { args: { host: HostNode, panels: Schema.Array(ElementNode), root: Schema.Boolean } },
-  (view: HTMLElement, { host, panels: first }, changes) =>
-    Stream.callback<TabsMessage>((queue) =>
+  (_view: HTMLElement, { host, panels: first }, changes) =>
+    Stream.callback<TabsMessage, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const strip = Option.getOrNull(yield* refs.lookup(StripRef));
         // What the latest draw gives: its panels, and whether the set is the page's
         // navigation. A set that becomes it after it arrived, as when a revision takes
         // away the tab set before it in `main`, says so at once, which a prop change
@@ -771,9 +795,8 @@ const TrackStrip = Mount.makeStream(
               },
               { signal: listening.signal },
             );
-            const strip = view.firstElementChild;
             const sizes = sizeObserver(() => {
-              if (!(strip instanceof HTMLElement)) return;
+              if (!strip) return;
               const style = getComputedStyle(strip);
               const open = panels.find((panel) => !panel.hasAttribute("hidden"));
               Queue.offerUnsafe(
@@ -956,6 +979,7 @@ export const tabSetInputs =
           ...tally(items),
           words: items.length === 1 ? answerWords(items[0]!) : "",
         },
+        onMe: Boolean(held?.user.length),
       };
     });
     return {

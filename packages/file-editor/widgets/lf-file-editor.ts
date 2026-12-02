@@ -20,8 +20,8 @@
  * page's server gives it and keyed by its binding, with the open one `current`, so a
  * navigator beside it lists them, and the open file's name and its text as the reader
  * has it, saved or not, as its `text` output, so a reading bound to it, such as a
- * Markdown preview, follows their typing once it rests (`heldText`). The view states
- * both with `Outputs` (`filesOf`, `textOf`). A reveal of a
+ * Markdown preview, follows their typing once it rests (`heldText`). The component
+ * states both with `Outputs` (`filesOf`, `textOf`). A reveal of a
  * binding (`NavigateToDatum`, a link to `#<editor>:<binding>`) opens that file. Which
  * file is open is how this tab looks at the files, not a change to them, so it enters
  * no log; a reload opens the one its address names, else the first. Each file keeps
@@ -65,8 +65,6 @@
  * placeholder says "Loading file…" until the read answers and the page presents
  * without the file, whose text then lands as an arrival; the page's own controls
  * and the names in its state don't wait for a server that is still starting.
- * The root Mount registers this hold in the first draw. Effect UI starts a
- * Subscription after the synchronous mount returns, too late for that pass.
  * Rejected: the word in the status slot, which sits at the header's far end from
  * the empty line the reader looks at; and never holding the page for the file,
  * since a file of a hundred lines widens the gutter under the reader as it lands.
@@ -98,7 +96,13 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, declare, Keys, Outputs } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  declare,
+  HoldPresentation,
+  Keys,
+  Outputs,
+} from "/runtime/effect-widget.js";
 import {
   afterPresentation,
   boundFile,
@@ -114,8 +118,7 @@ import {
 } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
-import { iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
+import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { createEditor, followKept, mergeFileText, type KeptFile } from "./editor.js";
 
 // Typing and the text reading both wait for this pause.
@@ -569,6 +572,25 @@ const protectDraft = Subscription.make(
   }),
 );
 
+// While the first read loads, the component holds the page's presentation
+// (`HoldPresentation`), which waits for it at most a second, and its arrival, which
+// waits until the read ends.
+const holdFirstReadArrival = Subscription.make(
+  "file-editor-first-read-arrival",
+  null,
+  () =>
+    Stream.callback<never>(() =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const arrival = Promise.withResolvers<void>();
+          void afterPresentation(() => arrival.promise);
+          return arrival;
+        }),
+        (arrival) => Effect.sync(() => arrival.resolve()),
+      ),
+    ),
+);
+
 export const FileEditor = Html.component({
   name: "FileEditor",
   props: Props,
@@ -611,8 +633,10 @@ export const FileEditor = Html.component({
     }
     return $.set(model).run(...commands);
   },
-  subscriptions: ({ model }) => [
+  subscriptions: ({ model, props }) => [
     watchFile(model.open.binding),
+    model.initialRead === "waiting" && HoldPresentation(),
+    model.initialRead !== "done" && holdFirstReadArrival,
     (unsettled(model.open) || Object.values(model.closed).some(unsettled)) &&
       protectDraft,
     HtmlSubscription.onVisibility((visible) => Msg.VisibilityChanged({ visible })),
@@ -628,6 +652,7 @@ export const FileEditor = Html.component({
           ),
         ),
       ),
+    Outputs({ files: filesOf(model, props), text: textOf(model, props) }),
   ],
   update: {
     Typed: ($, { binding, text }) => {
@@ -860,28 +885,6 @@ export const FileEditor = Html.component({
   view: (h, model) => draw(h, model, h.props),
 });
 
-// Presentation waits at most a second. Arrival continues until the read ends.
-const HoldFirstRead = Mount.make(
-  "HoldFirstFileRead",
-  { args: { host: Props.fields.host, waiting: Schema.Boolean } },
-  (_node: HTMLElement, { host }, changes) =>
-    Effect.gen(function* () {
-      const presentation = Promise.withResolvers<void>();
-      const arrival = Promise.withResolvers<void>();
-      host.dispatchEvent(new PendingTaskEvent(presentation.promise));
-      void afterPresentation(() => arrival.promise);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          presentation.resolve();
-          arrival.resolve();
-        }),
-      );
-      yield* Stream.runHead(Stream.filter(changes, ({ waiting }) => !waiting));
-      presentation.resolve();
-      return Component.noop;
-    }),
-);
-
 const BindEditor = Mount.makeStream(
   "BindFileEditor",
   {
@@ -1059,53 +1062,42 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
       : open.slow
         ? "Saving changes…"
         : "";
-  const frame =
-    model.initialRead === "done"
-      ? h.div
-      : h.div.onMount(
-          HoldFirstRead({ host, waiting: model.initialRead === "waiting" }),
-        );
-  return frame
+  return h.div
     .class(`lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}`)
     .children(
-      h.div
-        .class("lf-file-editor-head")
-        .onMount(Outputs({ files: filesOf(model, props), text: textOf(model, props) }))
-        .children(
-          h.span.class("lf-file-editor-name").attr("data-lf-scroll", "").children(name),
-          h.span
-            .ref(Status)
-            .attrs(offerAttributes("span", "lf-file-editor-status"))
-            .prop("lfPreview", () => (failure ? { detail: [failure.message] } : null))
-            .children(
-              status,
-              retryable ? "\u00a0" : "",
-              actionPress(h, "symbol", "lf-file-editor-retry", undefined, {
-                action: "retry",
-              })
-                .attr("hidden", retryable ? undefined : "")
-                .attr("aria-description", failure?.message)
-                .attr("aria-disabled", busy ? "true" : undefined)
-                .on("click", Msg.RetryPressed()),
-              h.button
-                .attrs(pressAttributes("inline", "lf-file-editor-conflict"))
-                .ref(Conflict)
-                .attr("data-lf-tone", "warn")
-                .attr("hidden", latest ? undefined : "")
-                .attr("aria-description", failure?.message)
-                .attr("popovertarget", "lf-file-editor-choices")
-                .attr("aria-haspopup", "menu")
-                // Leaf's native layer stack updates this attribute with the popover.
-                .attr("aria-expanded", "false")
-                .attr("tabindex", menuOpen ? "-1" : undefined)
-                .children(
-                  failure ? "Not saved" : "Changed on disk",
-                  h.svg
-                    .attrs(iconAttributes("down", "lf-file-editor-icon"))
-                    .prop("innerHTML", iconMarkup("down")),
-                ),
-            ),
-        ),
+      h.div.class("lf-file-editor-head").children(
+        h.span.class("lf-file-editor-name").attr("data-lf-scroll", "").children(name),
+        h.span
+          .ref(Status)
+          .attrs(offerAttributes("span", "lf-file-editor-status"))
+          .prop("lfPreview", () => (failure ? { detail: [failure.message] } : null))
+          .children(
+            status,
+            retryable ? "\u00a0" : "",
+            actionPress(h, "symbol", "lf-file-editor-retry", undefined, {
+              action: "retry",
+            })
+              .attr("hidden", retryable ? undefined : "")
+              .attr("aria-description", failure?.message)
+              .attr("aria-disabled", busy ? "true" : undefined)
+              .on("click", Msg.RetryPressed()),
+            h.button
+              .attrs(pressAttributes("inline", "lf-file-editor-conflict"))
+              .ref(Conflict)
+              .attr("data-lf-tone", "warn")
+              .attr("hidden", latest ? undefined : "")
+              .attr("aria-description", failure?.message)
+              .attr("popovertarget", "lf-file-editor-choices")
+              .attr("aria-haspopup", "menu")
+              // Leaf's native layer stack updates this attribute with the popover.
+              .attr("aria-expanded", "false")
+              .attr("tabindex", menuOpen ? "-1" : undefined)
+              .children(
+                failure ? "Not saved" : "Changed on disk",
+                iconSvg(h, "down", "lf-file-editor-icon"),
+              ),
+          ),
+      ),
       h.div
         .attrs(offerAttributes("div", "lf-file-editor-choices lf-popover"))
         .ref(MenuRef)

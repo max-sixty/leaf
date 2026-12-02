@@ -104,10 +104,12 @@ def run(
     harness: str,
 ) -> dict:
     """The tool's result for one call's `arguments`, run with `extra_env`."""
-    words, cwd = arguments["args"], arguments["cwd"]
+    if not isinstance(arguments, dict):
+        return text_result([f"arguments must be an object, not {arguments!r}"], 2)
+    words, cwd = arguments.get("args"), arguments.get("cwd")
     if not (isinstance(words, list) and all(isinstance(w, str) for w in words)):
         return text_result([f"args must be a list of strings, not {words!r}"], 2)
-    if not os.path.isabs(cwd):
+    if not (isinstance(cwd, str) and os.path.isabs(cwd)):
         return text_result([f"cwd must be an absolute directory, not {cwd!r}"], 2)
     spec = HOOK_HARNESSES[harness]
     environment = {
@@ -163,7 +165,7 @@ def call(request: dict, deadline: float, harness: str) -> None:
     meta = params.get("_meta") or {}
     try:
         result = run(
-            params["arguments"],
+            params.get("arguments"),
             session_env(harness, meta),
             deadline,
             harness=harness,

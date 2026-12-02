@@ -907,25 +907,28 @@ def test_a_changed_datum_keeps_its_old_words_open_when_its_label_changes(
     """Subject identity survives a rewrite; neither its label nor location is the quote."""
     old = "The original requirement keeps a human review before release. " * 12
     module = """
-import { html } from '/vendor/lit.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
-customElements.define('lf-quote-subject', class extends LeafElement {
-  static properties = {label: {attribute: false}, words: {attribute: false}};
-  setup() {
+import { keeps, keepsText } from '/runtime/lib/keeps.js';
+import { CONNECT } from '/runtime/lib/widget-events.js';
+customElements.define('lf-quote-subject', class extends HTMLElement {
+  #datum = null;
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+    if (this._init) return; this._init = true;
+    const p = document.createElement('p');
+    p.setAttribute('data-lf-datum', 'plan');
+    p.setAttribute('data-lf-identity', 'plan');
+    this.#datum = p;
+    this.replaceChildren(p);
     window.quoteSubject = this;
     this.show('Old plan', this.dataset.words);
   }
   show(label, words) {
     this.label = label;
     this.words = words;
-  }
-  render() {
-    return html`<p data-lf-datum="plan" data-lf-identity="plan"
-      data-lf-datum-label=${this.label}>${this.words}</p>`;
-  }
-  updated(changed) {
-    super.updated(changed);
-    this.dispatchEvent(new CustomEvent('drawn', {detail: {value: this.words}}));
+    if (!this.#datum) return;
+    keeps(this.#datum, 'data-lf-datum-label', label);
+    keepsText(this.#datum, words);
+    this.dispatchEvent(new CustomEvent('drawn', {detail: {value: words}}));
   }
 });
 """

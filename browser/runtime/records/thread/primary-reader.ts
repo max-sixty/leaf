@@ -1,16 +1,21 @@
 /* The page's primary reader of Thread conversations: the one presentation, a
    package's or the floating panel's, that draws each thread in outlets it names
-   (host/application.js, `attachPresentation`). */
+   (records/thread/presentation.js, `attachPresentation`). */
 import { aborted } from "../../base/abort.js";
 import { randomId } from "../../base/ids.js";
 import { under, renderedUnder, shadowHost } from "../../lib/shadow-tree.js";
 import { ThreadView, threadReading } from "./thread-card.js";
 import { HOLDS, authoredSettled, messageReading } from "./messages.js";
+import { threadAttention } from "./workflow.js";
 import { MessageAlone } from "./transcript.js";
 import { createReplyView } from "./replies.js";
 import { keeps } from "../../lib/keeps.js";
 import { generatedElement } from "../../dom/widget-elements.js";
-import { readApplication, whenWidgetsPresented } from "../../state/semantic-state.js";
+import {
+  agentName,
+  readApplication,
+  whenWidgetsPresented,
+} from "../../state/semantic-state.js";
 import { elementById } from "../../readings/passages.js";
 import {
   OWN_SAY_ROW,
@@ -275,8 +280,6 @@ export function createPrimaryReader(
         opening: () => {
           shown.get(key)?.news?.open();
         },
-        landInThread: commands.reply.landInThread,
-        landSent: commands.reply.landSent,
       });
       rewrites.set(key, rewrite);
     }
@@ -441,6 +444,7 @@ export function createPrimaryReader(
     return messageReading(message, {
       authoredRank: messagesAside ? HOLDS.aside : HOLDS.reader,
       workflows: message.workflows,
+      userTurn: threadAttention(thread, agentName())?.turn === "user",
     });
   };
   async function paint(current: number, drawn: () => void) {

@@ -672,7 +672,7 @@ and Firefox 157.0, build 1555, selected part of the label, a word and the
 paragraph. A drag beginning outside still extends into the button in all three.
 So a control whose label is the page's own words is a span with a role
 (`selectableOffer`, `browser/runtime/lib/controls.js`), and one with a
-button's role takes Enter and Space from `browser/runtime/lib/role-button-press.js`,
+button's role takes Enter and Space there (`ROLE_BUTTON_OFFER`),
 on a page with Leaf or without it. Recheck with that button and a double click
 on one of its words, reading `getSelection().toString()`.
 
@@ -934,7 +934,7 @@ These reach an age's clock time without a caret, the same in every engine:
   three in the examples have no keyboard route in Safari: the command hub's atlas
   tree and each of its workers' "Last heard", and the PR walkthrough's brief.
 - A row of Threads or of an On list, reached by arrows, names its age's time in the
-  preview `K` reads there (`panel/floating-panel.js`, `ageLine`).
+  preview `K` reads there (`panel/threads-controller.ts`, `ageLine`).
 - An activity row's target previews its row's time. Safari's Tab reaches the target
   only with Option+Tab or "Press Tab to highlight each item", and Go-to presses it
   rather than landing on it.
@@ -966,7 +966,7 @@ blurs the focused element, Playwright Chromium 159.0.8154.6 (build 1255) and Web
 27.2 (build 2388) each checked the next radio and left focus on it, stepped the
 slider, and left focus on the select, while Firefox 159.0 (build 1572) did none of
 these; that page didn't scroll the controls away first. The controller withholds
-those arrows in every engine (dom/focus.js, `controlNavigationKeys`), so the arrow that
+those arrows in every engine (dom/focus-targets.js, `controlNavigationKeys`), so the arrow that
 lets go scrolls nothing. Recheck on a plain page holding two radios of one name, the
 first checked and focused, whose capturing `keydown` listener on the document blurs
 the focused element: the gap is closed in an engine when ArrowDown leaves the first
@@ -1208,11 +1208,11 @@ callback means the gap has closed.
 
 Playwright Chromium 153.0.8010.12 rejected `overflow-clip-margin: calc(2px + 5px)`
 on 2026-10-26, leaving the computed margin `0px`, while Playwright Firefox accepted
-it. A text field's clip margin (`annotations/composing/text-field.js`, `.lf-field`) therefore
-reads one custom property, `var(--lf-field-reach, 2px)`, rather than adding a
-motion's reach to the caret's 2px. Recheck by setting the calc value on an element
-and reading `getComputedStyle(element).overflowClipMargin`; once it reads `7px`, the
-reach can add to the caret's margin.
+it. A text field's clip margin (`annotations/composing/text-field.js`, `.lf-field`)
+therefore uses a plain `2px` length rather than a `calc(...)` expression. Recheck by
+setting the calc value on an element and reading
+`getComputedStyle(element).overflowClipMargin`; once it reads `7px`, `calc()` can be
+used in `overflow-clip-margin`.
 
 ### Fixed layers missing from Firefox screencast frames
 
@@ -1388,7 +1388,7 @@ which the read unlocks. On 2026-11-16, 20,000 `div` rows in such a panel, shown 
 after `display: none`, took 20 ms of style and 46 ms of the layout the read forced in
 Chromium (a trace's `UpdateLayoutTree` and `Layout`), and 6.5 ms for the whole read
 with no Leaf sheets. Page search's first read inside a closed tab pays it for the
-whole panel (`readings/passages.js`, `searchableWords`). Leaf leaves it for now, since the
+whole panel (`readings/passage-search.js`, `searchableWords`). Leaf leaves it for now, since the
 container gives a narrow column and a widget's `100cqi` the shell's width. Rewriting
 the two `lf-shell` size queries would cost less than giving up the container and may
 lift it in Chromium, though not in Firefox; it is untested on a Leaf page, where the
@@ -1641,9 +1641,8 @@ or not, with `true` or `plaintext-only`. On 2026-11-18, Playwright Firefox 159.0
 (Playwright 1.65.0) kept "abcd" after two Backspaces in such a host, and "ab" in the
 same host inside `body`; HeadlessChrome 158.0.8127.18 gave "ab" in both, and a
 `textarea` after `body` gave "ab" in both engines. A text field's box before
-CodeMirror loads (`annotations/composing/text-field.js`, `#rest`) and the served row's field
-(`bootstrap.js`, `standRow`) are textareas for this, which edit the same way in
-every engine. CodeMirror deletes from the keyboard by its own commands, but
+CodeMirror loads (`annotations/composing/text-field.js`, `#rest`) is a textarea for this,
+which edits the same way in every engine. CodeMirror deletes from the keyboard by its own commands, but
 `document.execCommand("delete")` on a selection in a loaded panel editor still
 returns false and deletes nothing in Firefox; standing the chrome inside `body`
 would cure both, at the cost of the isolation it has after `body`. Recheck by

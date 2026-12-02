@@ -36,7 +36,9 @@ Events keep their stored fields and log order, and add:
   were.
 - `names`: the same elements by id, named by their declared name, such as an option's
   `label`, or a section's heading, with their full words used when neither is present.
-  An option's label names the choice apart from its chips and explanation.
+  An option's label names the choice apart from its chips and explanation. On a comment
+  carrying `viewing`, `names` also maps each visible element with a declared name or
+  heading.
 - `threads`: every thread the event belongs to. The event appears once in the batch
   however many threads it is in.
 - `was`: on the user's rewrite of their own message, the words it replaced. An empty
@@ -61,7 +63,7 @@ Events keep their stored fields and log order, and add:
   answer is written, `leaf page close` refuses, and the Stop hook holds the turn
   open unless the turn started the update (`references/conversation-loop.md`,
   "Long-running work"). Events with no `answer` owe nothing: a page action outside
-  any obligation, a pick still waiting for the user's Done, the user's reaction, or
+  any obligation, a pick still waiting for the user's Done, or
   a message or pick followed by a newer one in its thread (your reply to the newer
   one covers both).
 - `handling`: ids of clauses in the batch's `handling` object, in reading order. The
@@ -76,21 +78,27 @@ as it stood at that rewrite.
 
 The batch's `threads` give each thread's title (null until named), anchor, whether
 it is resolved, earlier messages, and the gestures in force on widgets sent in it. A
+thread anchored to a whole section carries `about` with that section's heading and a
+bounded excerpt. A
 thread moved off the words it quoted keeps the anchor it had, as `rewritten_from`
 where a revision rewrote them or `detached_from` where it was detached, and that
-anchor's `quote` holds the words the thread is about. A thread's history leaves out
-messages that are events in the batch, and a long thread shows only its opening and
-latest messages, with `elided` counting the rest; read
+anchor's `quote` holds the words the thread is about. A thread's history shows the
+thread as the panel draws it — summaries in place of what they fold, and only the
+newest progress line — less messages that are events in the batch; a long thread
+shows only its earliest and latest remaining messages, with `elided` counting what
+it leaves out, apart from progress lines; read
 the whole thread with `leaf page state <page> <message>`, paginated with
-`--after`. A long
+`--after`. When the batch's only event in a thread is `resolve`, the digest keeps
+only messages the agent still owes and omits settled messages, summaries, and widget
+gestures, with `elided` counting what was left out. A long
 thread may also carry `summary_hint`
 ([threads, "Summarize a long discussion"](threads.md#summarize-a-long-discussion)).
 
 The batch's `held` lists your open to-dos on the page whose work waits on something
-you named with `--waiting-on` ([threads](threads.md)), each with its `id`, `text`
-and `waiting_on`. Leaf can't tell which input ends a wait, so it lists them with
-every batch. Where the batch's input ends what one waits on, whether or not it owes
-an answer, start that to-do with `leaf task start <page> <id> --text "<the work, in
+you named with `--waiting-on` ([threads](threads.md)) or `leaf task wait --on`, each
+with its `id`, `text` and `waiting_on`. Leaf can't tell which input ends a wait, so it
+lists them with every batch. Where the batch's input ends what one waits on, whether or
+not it owes an answer, start that to-do with `leaf task start <page> <id> --text "<the work, in
 a line>"`, which ends its wait, and take its work up.
 
 ## Delivery and acknowledgement

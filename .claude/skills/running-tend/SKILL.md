@@ -41,6 +41,14 @@ not its defect. When a change adds core complexity whose code cost the maintaine
 not approved, leave the decision with the maintainer instead of approving. Their
 earlier pick of a look or design, made before they saw that cost, doesn't approve it.
 
+On another author's pull request, Tend is the independent review for modest
+package-interface additions. When one clears the bar, name what was added and why
+it passed in a one-line `APPROVE` body (overriding `review`'s empty-body approval);
+otherwise withhold approval (`COMMENT`). On Tend's own pull requests (`author:
+self`), self-review is not independent: hold any modest or substantial
+package-interface addition for the maintainer with a `COMMENT`, assign the
+maintainer, and neither push a removal fix nor merge.
+
 A diff that settles its symptom without reaching the underlying issue is an
 architectural seam: name the issue, and withhold approval unless the change meets the
 deferral condition in **Fix the underlying issue**. A fix for a red test that moves
@@ -49,9 +57,9 @@ intent without the issue **Reading a red suite** requires, is a regression.
 
 ## Issues a change finishes
 
-A `backlog` issue left open once a change has settled it tells the next session
-there is work still to do. So the review checks each change against the open
-backlog: list the open `backlog` issues, and read each one whose subject the change
+A `backlog` or `etc` issue left open once a change has settled it tells the next
+session there is work still to do. So the review checks each change against open
+`backlog` and `etc` issues: list them, and read each one whose subject the change
 touches, with the pull requests that already name it, to learn what of it remains.
 
 - Where the change leaves nothing of an issue to do, by finishing what remains,
@@ -276,21 +284,25 @@ drains its rows, whatever its body says, since each row names a stranded
 trigger. This applies by title; a CI failure report names no stranded trigger,
 and its lane's next passing run closes it.
 
-## Leave backlog issues to the maintainer
+## Leave backlog and etc issues to the maintainer
 
-An issue labelled `backlog` is an item on the maintainer's prioritised backlog
-(`notes/TODO.md` says how it is kept), not a report awaiting triage. When one reaches
-you, whether through triage or an unread notification, take no action, post
-nothing, and acknowledge the notification.
+Open issues carry at most one queue label (`notes/TODO.md`, "Backlog"): none
+means active work for Tend; `backlog` and `etc` belong to the maintainer and
+local sessions. Theme and kind labels are informational.
+
+Skip `backlog` and `etc` issues in every autonomous workflow (`triage`,
+`notifications`, `weekly`, `nightly`, and `review-runs`): take no action, post
+nothing, and acknowledge unread notifications. Respond only to an explicit
+`@leaf-agent` mention, and still check them in PR review (**Issues a change
+finishes**).
 
 ## Issues waiting on a person
 
-A person learns what waits on them from their list of assigned issues, as
-`notes/TODO.md`, "Backlog", says of the maintainer. So whenever a run stops work on
-an issue because its next step is one only a person can take, such as a decision, a
-review or a go-ahead, it assigns them in the same run, whichever workflow brought it
-to the issue; a later run unassigns them once they act. A comment that asks a person
-something without assigning them is missing from their list.
+Whenever a run stops work on an active issue because its next step needs a
+person — a decision, a review, a go-ahead, or a local environment CI cannot
+reach — assign them in the same run (`notes/TODO.md`, "Backlog"); a later run
+unassigns them once they act. Otherwise the ask misses their assigned list and
+loops in `tend-weekly`.
 
 ## Nightly: issues waiting on a person
 
@@ -299,67 +311,15 @@ So each nightly run reads every open issue Tend assigned to a person against mai
 Close each issue that a merged change has settled, with a comment naming the change:
 a change the person wrote or merged answered its question, or any change removed its
 cause. This authorizes the closing that `/tend-ci-runner:nightly`'s **Resolved
-issues** leaves to the repository's instructions, cause issues included. Leave
-`backlog` issues alone (**Leave backlog issues to the maintainer**).
+issues** leaves to the repository's instructions, cause issues included. Skip
+`backlog` and `etc` issues.
 
 ## Nightly: model and harness releases
 
-Keep Leaf's model defaults current and find upstream capabilities worth adopting.
-Each nightly run, scan the
-[Claude Platform release notes](https://platform.claude.com/docs/en/release-notes/overview),
-[OpenAI API changelog](https://developers.openai.com/api/docs/changelog),
-[Claude Code changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md),
-[Codex releases](https://github.com/openai/codex/releases),
-[Codex product changelog](https://developers.openai.com/codex/changelog/), and
-[Pi releases](https://github.com/earendil-works/pi/releases).
-Read entries since the last successful `tend-nightly` run, with a day's overlap;
-on the first run, read the past week. Report a source that cannot be read in the
-run summary rather than treating it as having no changes. Search open and closed
-issues and pull requests first, and skip changes already covered, adopted, or
-declined.
-
-### Model defaults
-
-Compare the current defaults with each provider's current stable models, even
-when a release predates the scan window. `MODELS` in `dev/leaf_dev/arms.py` owns
-the eval agents, judges and simulated user; the website adapter in
-`worker/leaf_website/` owns its hosted default, and `.config/tend.yaml` owns
-Tend's. Change these owners, not model names throughout the tree.
-
-Prepare a pull request upgrading a default to its suitable stable successor,
-preserving each role's purpose and weighing quality, latency and cost; a newer model
-in a different tier is a candidate to evaluate, not an automatic replacement.
-Bump prospectively: check the exact id against the provider's current models
-page, run whatever eval or journey for the affected role the session can reach
-(including grading when a judge changes), and land the bump without waiting on a
-check that needs a harness or login the session lacks; the role's own runs after
-landing, such as `publish-site`'s hosted journey, validate it, and a failure there
-comes back as a CI report. Record the old and new models, upstream sources, the
-validation that ran and the validation left to those runs, and keep model pins the
-same across arms in a Leaf comparison. Regenerate Tend workflows from its config
-when Tend's default changes, and follow **Landing** for changes requiring the
-control-plane owner's approval. If a material tradeoff prevents a bump, report what
-remains to establish.
-
-### Harness opportunities
-
-Look for concrete, material opportunities or incompatibilities in Leaf's current
-code or agent workflow, including new capabilities that could simplify Leaf or
-improve its user experience, and check the affected implementation and upstream
-documentation before deciding. Releases touch Leaf's harness integration through
-hooks, waking agents, background work, plugins, MCP and permissions, but a release
-that mentions one does not by itself justify an issue.
-Claude Code's `asyncWake` is the calibration example: a harness capability that
-could improve Leaf's comment-to-agent wake loop warrants investigation. Routine
-fixes, cosmetic changes, and speculative relevance do not. Expect a qualifying
-finding on roughly 5% of days; this is a relevance threshold, not a quota or a reason
-to withhold an important finding, and it does not limit model-default bumps.
-
-For a qualifying finding, open an issue here rather than implementing it as part of
-the scan. Include the upstream version or date and source link, the affected Leaf
-code or workflow, the concrete benefit or breakage, and a proposed next step, and
-distinguish confirmed behavior from an integration hypothesis. When nothing
-qualifies, keep the result in the run summary; do not post a digest.
+Keep Leaf's model defaults current and watch upstream harness releases for
+capabilities or incompatibilities worth acting on. Read
+`references/model-releases.md` beside this skill for starting links, bump
+policy, and the issue bar.
 
 ## Nightly: Effect UI upgrade
 
@@ -433,9 +393,8 @@ stretches; an exponent compares sizes within one run, so a slow runner moves it 
 than the readings themselves. Where a cost grows, open an issue that names the reading, its
 values at each size, the runs compared, and the commits between the last run that read
 it at its earlier level and the first that read it higher. Where an open issue already
-tracks that cost, add only what it lacks, and leave one labelled `backlog` alone
-(**Leave backlog issues to the maintainer**). Say in the run summary which runs you
-compared, whether or not anything grew.
+tracks that cost, add only what it lacks, and skip `backlog` and `etc` issues.
+Say in the run summary which runs you compared, whether or not anything grew.
 
 ## Weekly: test tier budgets
 
@@ -486,7 +445,7 @@ Dependency automation rebuilds committed browser bundles on Dependabot's PR.
 Read each `*.LICENSES.txt` diff: a package listed at two versions means the bump
 split a closure (Shiki's packages pin each other exactly);
 `pnpm update <package> --no-save` moves a locked dependency within its dependant's
-range. Drop a Lit bump the Web Awesome build refuses. Bump `esbuild` by hand when a
+range. Bump `esbuild` by hand when a
 bundle needs it, and rebuild everything.
 
 Dependabot reports a failed update job only in the run list, so check each

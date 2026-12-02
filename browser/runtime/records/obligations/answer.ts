@@ -3,7 +3,7 @@
    A widget family formats answerWords(value, element); prose uses its typed text or token.
    The element is the widget's authored markup wherever it stands: on the page, or in the
    message an agent sent it in, which keeps it while no drawing of the message shows it
-   (records/thread/messages.js, `messageHolding`), so a choice made in a thread reads the same
+   (records/thread/selectors.js, `messageHolding`), so a choice made in a thread reads the same
    once the thread is put away. */
 import { capitalized, labelWords } from "../../lib/words.js";
 import { widgetWord } from "../../lib/element-word.js";

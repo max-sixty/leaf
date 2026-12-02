@@ -237,7 +237,7 @@
       return false;
     };
     const focused = deepFocus();
-    // The box the runtime rings in the focused control's place (`ringBox`, dom/focus.js), as
+    // The box the runtime rings in the focused control's place (`ringBox`, dom/focus-paint.js), as
     // a choice's label rings its checkbox: it wears the focused control's ring.
     const wearer = focused && ringBox(focused);
     const { ringInk } = ringSwatch();

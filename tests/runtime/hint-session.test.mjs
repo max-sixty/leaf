@@ -231,6 +231,22 @@ test("a letter typed before the scene is drawn reads the map at once, and holds 
   assert.deepEqual(map.shown(), ["da", "ds"]);
 });
 
+test("a filter chosen before the scene is drawn reads the map at once, and arming's words don't cut off its own", async (t) => {
+  const map = hintMap(t, ["one", "two", "three", "four"]);
+  const found = [];
+  const armed = map.session.arm((all) => found.push(all.length));
+  const kept = map.filter(({ name }) => name.startsWith("t"));
+  assert.equal(map.reads(), 1);
+  assert.deepEqual(
+    kept.map(({ name }) => name),
+    ["two", "three"],
+  );
+  await armed;
+  assert.deepEqual(found, []);
+  await map.paint();
+  assert.deepEqual(map.shown(), ["s", "da"]);
+});
+
 test("a letter narrows the map, one that names nothing changes nothing, and the letter that completes a code takes it", async (t) => {
   const map = hintMap(t, ["one", "two", "three", "four"]);
   await map.session.arm();
@@ -523,8 +539,8 @@ test("a re-read that empties or refills a filtered map repaints the keys", async
   const map = hintMap(t, ["one", "two", "three"]);
   let frames = 0;
   const frame = () => new Promise((resolve) => nextRender(resolve));
-  mountRepaint({ reflectKeys: () => frames++ });
-  t.after(() => mountRepaint({}));
+  mountRepaint([() => frames++]);
+  t.after(() => mountRepaint([]));
   await map.session.arm();
   map.filter(({ name }) => name.startsWith("t"));
   await map.paint();
@@ -693,36 +709,23 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
   await Promise.resolve();
   assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
 
-  // `confirm` flashes a visible chip by code, and arming again cancels it at once.
+  // `confirm` flashes a visible chip by code, leaves chip-less or withheld codes
+  // unhighlighted, and arming again cancels an active afterimage at once.
   await map.session.arm();
   await map.paint();
-  assert.equal(map.session.confirm("a"), true);
   assert.equal(map.session.confirm("missing"), false);
+  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
+  const aSeat = map.layer
+    .querySelector('[data-lf-hint-code="a"]')
+    ?.closest(".lf-chip-seat");
+  aSeat?.setAttribute("data-lf-withheld", "");
+  assert.equal(map.session.confirm("a"), false);
+  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
+  aSeat?.removeAttribute("data-lf-withheld");
+  assert.equal(map.session.confirm("a"), true);
   assert.equal(map.layer.querySelector(".lf-hint-confirm")?.dataset.lfHintConfirm, "a");
   const active = played.at(-1);
   await map.session.arm();
   assert.equal(active.cancelled, true);
-  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
-
-  // `confirmChord` confirms a chip-less chord above its anchor using the same afterimage.
-  const anchor = document.createElement("span");
-  anchor.getBoundingClientRect = () => new DOMRect(400, 600, 60, 24);
-  document.body.append(anchor);
-  t.after(() => anchor.remove());
-  assert.equal(map.session.confirmChord(["g", "H"], anchor), true);
-  const chord = map.layer.querySelector(".lf-hint-confirm");
-  assert.equal(chord?.dataset.lfHintConfirm, "g H");
-  assert.deepEqual(
-    [...chord.querySelectorAll("kbd")].map((cap) => [
-      cap.textContent,
-      cap.dataset.lfSequenceStepState,
-    ]),
-    [
-      ["g", "pressed"],
-      ["H", "pressed"],
-    ],
-  );
-  played.at(-1).finish();
-  await Promise.resolve();
   assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
 });

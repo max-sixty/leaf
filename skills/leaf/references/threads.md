@@ -161,8 +161,9 @@ ones you are not answering this turn. `leaf page check`, and the first successfu
 reply on a revision, list each open thread whose anchor no longer resolves and where the
 revision moves it: to its section if that survives, otherwise detached.
 
-Where you know what replaced the passage, move the thread onto it in the reply that
-reports the change, with `--section`, narrowed by `--quote` or, in a visual,
+Your next reply in words in a thread the revision moved to its section says where the
+thread stands now, and is refused until it does. Where you know what replaced the passage,
+move the thread onto it with `--section`, narrowed by `--quote` or, in a visual,
 `--part`:
 
 ```bash
@@ -199,24 +200,32 @@ Every answer declares whose move it leaves:
   from them, even on the same subject, is a new question and takes no id.
 
 - `--todo "<what you owe>"`: yours. It promises work it does not deliver, and opens
-  that to-do on the thread under the reply's id until `leaf task end <page> <reply-id>`
+  that to-do on the thread under the reply's id until
+  `leaf task end <page> <reply-id> done`
   ([Long-running work](conversation-loop.md#long-running-work)). A later `--done` on
   the same reference posts its reply in the thread, and Leaf names the to-do still
   open for `leaf task end`.
 
   Where the work can't start until something you don't control happens, such as the
   user's pick elsewhere on the page or another change landing, add
-  `--waiting-on "<what>"`, naming it in a few words as the user knows it. Each
-  delivery from the page lists the to-do under `held`, so you meet it again when
+  `--waiting-on "<what>"`, naming it in a few words as the user knows it (or park an
+  already-open or started to-do later with `leaf task wait <page> <todo> --on "<what>"`).
+  Each delivery from the page lists the to-do under `held`, so you meet it again when
   input that may end its wait arrives ([event batches](event-batches.md)).
 
 - `--done`: nobody's. It delivers what the message asked for and leaves the user
   nothing to decide.
 
+- `--no-reply`: nobody's, quietly. Use it (with no text) when the user's input agrees
+  or acknowledges and needs no visible message, as for a 👍 on your answer or a
+  `"thanks!"`. It settles the update without posting a bubble, marking the thread
+  unread, or reopening a closed thread.
+
 ```bash
 leaf thread reply <answer.ref> --obligation --text "How long must exports be kept?"
 leaf thread reply <answer.ref> --todo "Rebuild the banner quieter" --text "Rebuilding it; it lands in v4."
 leaf thread reply <answer.ref> --todo "Redo the card's top line" --waiting-on "Whose Words" --text "Held until Whose Words lands, since the top line depends on it."
+leaf thread reply <answer.ref> --no-reply
 ```
 
 The answer's head shows what it leaves: **Waiting on me** while its question is open,

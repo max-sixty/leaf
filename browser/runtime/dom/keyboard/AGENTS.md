@@ -121,7 +121,7 @@ disturbs nothing.
   the box and never the page (`records/thread/landing.js`, `landSent`). `c` or Enter on the
   thread opens the box again.
 - A selected destination (a thread, an obligation, a heading) steps back to the document
-  through `letGo` (`dom/focus.js`), landing beside it while it is in view, else on the
+  through `letGo` (`dom/focus-layers.js`), landing beside it while it is in view, else on the
   visible block, rather than on the control that opened it, so Tab carries on from it.
   Page Map returns focus to whatever opened it. Leaving a walk's stop leaves the user
   at it rather than on it, so the walk's next press returns there
@@ -182,7 +182,7 @@ instead (`annotations/preview.js`).
 The comment field has one primary action, Dictate while empty and Send once it has
 words. Suggest and reactions share an anchored Other responses picker, reached by the
 ⋯ beside Dictate while the field is empty, Tab from the field outside a list item
-(in one, Tab nests the item, `nestItems` in `annotations/composing/field-editor.js`), or the
+(in one, Tab nests the item, `nestItems` in `annotations/composing/field-editor-blocks.js`), or the
 contextual reaction command. Opening the picker
 keeps the field in place on desktop and touch surfaces alike.
 

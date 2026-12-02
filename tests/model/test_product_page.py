@@ -475,3 +475,15 @@ def test_data_structures_page_lists_every_declared_schema():
         assert isinstance(href, str)
         targets.add(href[1:])
     assert targets - entries <= {"events"}
+
+
+def test_how_it_works_harness_matrix_covers_every_environment_harness():
+    """How it works' Harnesses tab compares every registered environment harness."""
+    from leaf.base.harness import HOOK_HARNESSES
+
+    tree = SourceDocument(named_source("how-it-works").read_text()).tree
+    columns = {
+        cell.attrs["data-harness"]
+        for cell in tree.select("table#harness-support-table thead th[data-harness]")
+    }
+    assert columns == set(HOOK_HARNESSES)

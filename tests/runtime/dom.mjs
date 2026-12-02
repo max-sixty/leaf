@@ -102,7 +102,7 @@ window.Selection.prototype.getComposedRanges ??= function ({ shadowRoots = [] } 
   return [{ startContainer, startOffset, endContainer, endOffset }];
 };
 // Nor an element's `part`, the token list of its `part` attribute, which every engine
-// ships and dom/focus.js marks a focused part with. As a DOMTokenList does, a change
+// ships and dom/focus-paint.js marks a focused part with. As a DOMTokenList does, a change
 // writes the attribute unless it is absent and stays empty, and tokens split at ASCII
 // whitespace alone.
 if (!("part" in Element.prototype))

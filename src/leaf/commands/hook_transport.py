@@ -150,6 +150,7 @@ from leaf.agents.delivery import (
     reads_reference,
     receive_held,
     record_pickup,
+    reminded,
 )
 from leaf.base.findings import Finding
 from leaf.base.harness import claim_harness
@@ -251,6 +252,7 @@ class PagePlan:
     pending: list[dict]
     batch: dict | None
     owed: list[dict]
+    stalled_todos: list[dict]
     acknowledged: list[dict]
     watched: bool
     preview: bool
@@ -280,7 +282,11 @@ def new_input(session_id: str) -> bool:
 def read_plans(session_id: str) -> list[PagePlan]:
     from leaf.agents.presence import read_work
     from leaf.pages.vendoring import renew_held
-    from leaf.records.activity import acknowledged_obligations, turn_obligations
+    from leaf.records.activity import (
+        blocking_obligations,
+        stalled_todos,
+        turn_obligations,
+    )
     from leaf.records.event_contracts import write_refusal
 
     plans = []
@@ -298,7 +304,7 @@ def read_plans(session_id: str) -> list[PagePlan]:
                 while True:
                     lifecycle = session_record(session_id)
                     work = read_work(page_dir, page.events)
-                    state: dict = {**work.presence, "activity": work.activity}
+                    state: dict = work.activity_state()
                     claim = page.active_claim
                     if session_record(session_id) == lifecycle:
                         break
@@ -341,7 +347,17 @@ def read_plans(session_id: str) -> list[PagePlan]:
                         if pending
                         else None,
                         owed,
-                        acknowledged_obligations(state),
+                        stalled_todos(
+                            state,
+                            lambda item_id, since_seq: reminded(
+                                page.events, item_id, since_seq=since_seq
+                            ),
+                        ),
+                        [
+                            item
+                            for item in blocking_obligations(state)
+                            if item["input"] not in redelivered
+                        ],
                         watched,
                         is_preview(page_dir),
                         write_refusal(page_dir),
@@ -369,7 +385,7 @@ def stop_continues(
         "answer" in event for batch in handing for event in batch["events"]
     )
     needs_attention = any(
-        (plan.owed and not reminds)
+        ((plan.owed or plan.stalled_todos) and not reminds)
         or plan.unready
         or (
             not plan.watched
@@ -407,6 +423,22 @@ def remedies(
                     ANSWER_INSTRUCTION,
                 )
             )
+        if plan.stalled_todos:
+            named = "; ".join(
+                f"{todo['id']} ({todo['prompt']['text']})"
+                for todo in plan.stalled_todos
+            )
+            count = len(plan.stalled_todos)
+            reasons.append(
+                (
+                    f"{plan.page}: {count} stalled to-do{'s' if count != 1 else ''} "
+                    f"({named}) whose work stopped without finishing. Resume with "
+                    f'`leaf task start {plan.page} <id> --text "<what you are doing>"`, '
+                    f'park with `leaf task wait {plan.page} <id> --on "<what>"`, or end '
+                    f'with `leaf task end {plan.page} <id> done|dropped --text "<detail>"`.',
+                    None,
+                )
+            )
         if not plan.watched:
             pending = sum(
                 (str(plan.page), event["id"]) not in handed for event in plan.pending
@@ -434,29 +466,38 @@ def remedies(
     return reasons
 
 
-def pick_up_acknowledged(session_id: str, plans: list[PagePlan]) -> None:
-    """Record a prompt's entry of already-receipted debt as a separate transition.
+def pick_up_acknowledged(
+    session_id: str,
+    plans: list[PagePlan],
+    *,
+    handed: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
+    lifecycle: dict | None = None,
+) -> None:
+    """Record a prompt's or Stop's entry of already-receipted debt and stalled
+    to-dos that `remedies()` actually names as a separate transition.
 
     A later receipt revalidates captured identities independently. This pickup
-    likewise checks generation and turn after reacquiring the page transaction.
+    likewise checks generation and turn after reacquiring the page transaction,
+    against `lifecycle` when the caller has already advanced the session's
+    revision (such as Codex's `offer_hook_delivery`), or `plan.lifecycle`.
     A page this Leaf may not write records none; `remedies` tells the turn why.
-    The pickup leaves out debt a start holds (`activity.in_hand`), such as a message
-    a background agent is answering: the prompt doesn't name it, and a pickup in this
-    turn would put the update past its start's reach and count as the reminder it
-    never got (`delivery.reminded`).
+    Updates already being delivered in `handed`, or held by a start
+    (`activity.in_hand`), are left out so no update gets a reminder it was not
+    named for (`delivery.reminded`).
     """
     from leaf.agents.presence import read_work
-    from leaf.records.activity import acknowledged_obligations, in_hand
+    from leaf.records.activity import blocking_obligations, in_hand, stalled_todos
 
     for plan in plans:
-        if not plan.acknowledged or plan.unwritable:
+        if (not plan.acknowledged and not plan.stalled_todos) or plan.unwritable:
             continue
+        expected_lifecycle = lifecycle if lifecycle is not None else plan.lifecycle
         try:
             with (
                 PageTransaction(plan.page) as page,
                 flocked(session_lock_path(session_id)),
             ):
-                if session_record(session_id) != plan.lifecycle:
+                if session_record(session_id) != expected_lifecycle:
                     continue
                 claim = page.active_claim
                 if not claim or (claim["id"], claim["generation"], claim["turn"]) != (
@@ -466,24 +507,34 @@ def pick_up_acknowledged(session_id: str, plans: list[PagePlan]) -> None:
                 ):
                     continue
                 work = read_work(plan.page, page.events)
-                current = {**work.presence, "activity": work.activity}
+                current = work.activity_state()
                 still_owed = {
                     item["input"]
-                    for item in acknowledged_obligations(current)
+                    for item in blocking_obligations(current)
                     if not in_hand(item, current)
                 }
+                still_stalled = {todo["id"] for todo in stalled_todos(current)}
                 by_id = {event["id"]: event for event in page.events}
-                record_pickup(
-                    page,
-                    [
-                        by_id[item["input"]]
-                        for item in plan.acknowledged
-                        if item["input"] in by_id and item["input"] in still_owed
-                    ],
-                    phase="opened",
-                    session=session_id,
-                    turn=claim["turn"],
-                )
+                reminded_events = [
+                    by_id[item["input"]]
+                    for item in plan.acknowledged
+                    if item["input"] in by_id
+                    and item["input"] in still_owed
+                    and (str(plan.page), item["input"]) not in handed
+                ] + [
+                    by_id[todo["id"]]
+                    for todo in plan.stalled_todos
+                    if todo["id"] in by_id and todo["id"] in still_stalled
+                ]
+                if reminded_events:
+                    record_pickup(
+                        page,
+                        reminded_events,
+                        phase="opened",
+                        session=session_id,
+                        turn=claim["turn"],
+                        reminder=True,
+                    )
         except FileNotFoundError:
             continue
 
@@ -613,9 +664,7 @@ def carry_turn(
     if event == "PostToolBatch" and not batches and not renewals and not told:
         return False, expected
     offered = None
-    if event == "UserPromptSubmit":
-        pick_up_acknowledged(sid, plans)
-    elif event == "Stop":
+    if event == "Stop":
         repeated = bool(payload.get("stop_hook_active"))
         if not stop_continues(plans, batches, repeated=repeated, reminds=watches):
             return True, expected
@@ -635,6 +684,13 @@ def carry_turn(
                 batches = []
             else:
                 batches = offered.payload["batches"]
+    # Record reminders only after Stop / `offer_hook_delivery` have committed to
+    # emitting this turn's hook output, excluding items handed over as batches.
+    if event == "UserPromptSubmit" or (event == "Stop" and not watches):
+        handed = {
+            (batch["page"], item["id"]) for batch in batches for item in batch["events"]
+        }
+        pick_up_acknowledged(sid, plans, handed=handed, lifecycle=expected)
     # A tool boundary carries only new input and a status line gone unrenewed;
     # response-debt and housekeeping reminders belong to prompt and Stop. It
     # neither reopens nor ends a turn.

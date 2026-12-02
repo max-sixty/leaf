@@ -4,6 +4,7 @@
    an `lf-action`, are the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Story } from "@effect/ui/testing";
 import {
   Command,
   Component,
@@ -17,15 +18,18 @@ import {
 } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import {
+  HoldPresentation,
   Keys,
   Margin,
   Outputs,
   Outlet,
   authoredChildren,
+  declare,
   defineWidget,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { RecordAction } from "/runtime/widget-services.js";
+import { mountChrome } from "/runtime/readings/effect-root.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { SourcePairs, patchTree } from "/runtime/dom/dom-children.js";
@@ -133,8 +137,8 @@ test("a RecordAction Command is an lf-action on the element, in the protocol's s
     actions.push(/** @type {CustomEvent} */ (event).detail),
   );
   /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
-  // A Command runs in a microtask of the task that handled the click, so Leaf records
-  // the gesture before the browser's next frame.
+  // A Command starts in the task that handled the click, so Leaf records the gesture
+  // before the browser's next frame.
   await Promise.resolve();
   assert.deepEqual(actions, [
     { verb: "decide", detail: { value: "ship" }, says: "Chose Ship" },
@@ -491,10 +495,10 @@ test("a member the page set before the tag was defined reaches the Model once it
   }
 });
 
-// A widget whose view states, as its outputs, the decision Leaf's reading holds and
-// the number its Model holds, and draws both in an `<output>` after the node that
-// states them, so each `change` can be checked against what the element shows. A
-// reading marked `swapped` states the outputs from another node.
+// A widget whose component states, as its outputs, the decision Leaf's reading holds and
+// the number its Model holds, and draws both in an `<output>`, so each `change` can be
+// checked against what the element shows. A reading marked `swapped` draws a different
+// sibling tag to verify DOM churn with unchanged outputs stays silent.
 const Held = Html.component({
   name: "Held",
   props: Schema.Struct({ ...widgetProps }),
@@ -503,12 +507,17 @@ const Held = Html.component({
 }).make({
   init: () => ({ at: 0 }),
   update: (_$, /** @type {{at: number}} */ message) => ({ at: message.at }),
+  subscriptions: ({ props, model }) => [
+    Outputs({
+      decision: /** @type {any} */ (props.state)?.decide ?? null,
+      count: model.at,
+    }),
+  ],
   view: (h, /** @type {{at: number}} */ model) => {
     const state = /** @type {any} */ (h.props.state);
     const decision = state?.decide ?? null;
-    const carrier = state?.swapped ? h.b : h.span;
     return h.div.children(
-      carrier.attr("hidden", "").onMount(Outputs({ decision, count: model.at })),
+      (state?.swapped ? h.b : h.span).attr("hidden", ""),
       h.output.children(`${decision?.value ?? "none"}@${model.at}`),
     );
   },
@@ -543,7 +552,8 @@ test("an output named as one of the element's properties fails the widget and le
   }).make({
     init: () => ({}),
     update: {},
-    view: (h) => h.div.children(h.span.onMount(Outputs({ id: "drawn" }))),
+    subscriptions: () => [Outputs({ id: "drawn" })],
+    view: (h) => h.div,
   });
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Clash);
@@ -626,9 +636,8 @@ const Paint = Mount.make("Paint", { args: {} }, (/** @type {Element} */ node) =>
 const Bump = Mount.makeStream("Bump", { args: {} }, () =>
   Stream.make(BumpMessage.Bumped()),
 );
-// A widget whose first draw starts both: `Paint` on the node around its outputs, and
-// `Bump` on a node before them, which moves the number its outputs state and so draws
-// them from another node.
+// A widget whose first draw starts both: `Paint` on the root node and `Bump` on a
+// child, which moves the number its `Outputs` subscription states on the first commit.
 const Bumped = Html.component({
   name: "Bumped",
   props: Schema.Struct({ ...widgetProps }),
@@ -637,16 +646,11 @@ const Bumped = Html.component({
 }).make({
   init: () => ({ n: 0 }),
   update: { Bumped: ($) => $.evolve({ n: $.model.n + 1 }) },
+  subscriptions: ({ model }) => [Outputs({ n: model.n })],
   view: (h, model) =>
     h.div
       .onMount(Paint({}))
-      .children(
-        h.span.onMount(Bump({})),
-        (model.n % 2 ? h.b : h.span)
-          .attr("hidden", "")
-          .onMount(Outputs({ n: model.n })),
-        h.output.children(String(model.n)),
-      ),
+      .children(h.span.onMount(Bump({})), h.output.children(String(model.n))),
 });
 
 test("a first change waits for every Mount the first draw started, and says the draw one of them started", async () => {
@@ -2258,5 +2262,297 @@ test("inputs that reread or move the host during their first read mount one root
   } finally {
     movedEl.remove();
     target.remove();
+  }
+});
+
+test("teardown cancels pending Outputs microtasks and focus restoration", async () => {
+  const OutputWidget = Html.component({
+    name: "OutputWidget",
+    props: Schema.Struct({ ...widgetProps, note: Schema.String }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    subscriptions: ({ props }) => [Outputs({ note: props.note })],
+    view: (h) => h.div.children(h.button.attr("type", "button").children(h.props.note)),
+  });
+  const note = signal("first");
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, OutputWidget, { inputs: () => ({ note: note.value }) });
+  const el = /** @type {HTMLElement & {note?: string}} */ (document.createElement(tag));
+  const elsewhere = document.createElement("button");
+  elsewhere.type = "button";
+  elsewhere.textContent = "Elsewhere";
+  let changes = 0;
+  el.addEventListener("change", () => {
+    changes += 1;
+  });
+  document.body.append(el, elsewhere);
+  try {
+    await settled();
+    assert.equal(el.note, "first");
+    assert.equal(changes, 1);
+
+    // Focus inside the widget, trigger a redraw (queuing both `keeper.drawn()` and
+    // `OutputsMount`'s microtask), then disconnect and settle teardown before the
+    // microtasks fire.
+    const inner = /** @type {HTMLButtonElement | null} */ (el.querySelector("button"));
+    inner?.focus();
+    note.value = "second";
+    el.remove();
+    elsewhere.focus();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(el.note, "first");
+    assert.equal(changes, 1);
+    assert.equal(document.activeElement, elsewhere);
+  } finally {
+    el.remove();
+    elsewhere.remove();
+  }
+});
+
+test("mountChrome.send before the first draw resolves without arming a focus hold", async () => {
+  const host = document.createElement("div");
+  const elsewhere = document.createElement("button");
+  elsewhere.type = "button";
+  document.body.append(host, elsewhere);
+  const Ping = UiSchema.TaggedEnum({ Ping: {} });
+  const View = Html.component({
+    name: "IdleChrome",
+    props: Schema.Struct({ label: Schema.String }),
+    model: Schema.Struct({ pings: Schema.Number }),
+    message: Ping,
+  }).make({
+    init: () => ({ pings: 0 }),
+    update: { Ping: ($) => $.evolve({ pings: $.model.pings + 1 }) },
+    view: (h, model) => h.span.children(`${h.props.label}:${model.pings}`),
+  });
+  const view = mountChrome(View, host);
+  try {
+    elsewhere.focus();
+    await view.send(Ping.Ping());
+    assert.equal(host.childNodes.length, 0);
+    assert.equal(document.activeElement, elsewhere);
+    await view.draw({ label: "ok" });
+    assert.equal(host.textContent, "ok:0");
+  } finally {
+    view.close();
+    host.remove();
+    elsewhere.remove();
+  }
+});
+
+test("HoldPresentation dispatches pending-task when active and resolves when its key disappears or the root closes", async () => {
+  const HoldWidget = Html.component({
+    name: "HoldWidget",
+    props: Schema.Struct({
+      ...widgetProps,
+      keys: Schema.Array(Schema.String),
+    }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    subscriptions: ({ props }) => props.keys.map((key) => HoldPresentation(key)),
+    view: (h) => h.output.children(h.props.keys.join(",")),
+  });
+  const active = signal(["a", "b"]);
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, HoldWidget, { inputs: () => ({ keys: active.value }) });
+  const el = document.createElement(tag);
+  /** @type {Array<{ settled: boolean, promise: Promise<void> }>} */
+  const holds = [];
+  el.addEventListener("pending-task", (event) => {
+    const entry = {
+      settled: false,
+      promise: Promise.resolve(/** @type {any} */ (event).complete).then(() => {
+        entry.settled = true;
+      }),
+    };
+    holds.push(entry);
+  });
+  document.body.append(el);
+  try {
+    // Both keyed holds dispatch synchronously on connect and stay pending while active.
+    assert.equal(holds.length, 2);
+    await settled();
+    assert.deepEqual(
+      holds.map((h) => h.settled),
+      [false, false],
+    );
+    // Dropping key "a" resolves only "a"'s hold; "b" stays pending.
+    active.value = ["b"];
+    await settled();
+    assert.equal(holds[0].settled, true);
+    assert.equal(holds[1].settled, false);
+    // Removing the element closes its root and settles the remaining hold.
+    el.remove();
+    await settled();
+    assert.equal(holds[1].settled, true);
+  } finally {
+    el.remove();
+  }
+});
+
+test("defineWidget styles adopts one shared CSSStyleSheet on shadow roots and rejects non-shadow widgets", () => {
+  const Plain = Html.component({
+    name: "StyledPlain",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+  }).make({
+    init: () => ({}),
+    view: (h) => h.span.children("ok"),
+  });
+
+  assert.throws(
+    () =>
+      defineWidget(`lf-effect-${++tags}`, Plain, {
+        styles: ":host { display: block; }",
+      }),
+    /styles requires shadow: true/,
+  );
+
+  const stringTag = `lf-effect-${++tags}`;
+  defineWidget(stringTag, Plain, {
+    shadow: true,
+    styles: "@layer lf-base { :host { display: block; } }",
+  });
+  const first = document.createElement(stringTag);
+  const second = document.createElement(stringTag);
+  assert.equal(first.shadowRoot?.adoptedStyleSheets.length, 1);
+  assert.equal(
+    first.shadowRoot?.adoptedStyleSheets[0],
+    second.shadowRoot?.adoptedStyleSheets[0],
+  );
+});
+
+test("widgetProps.state schema accepts WidgetState objects and undefined, and rejects non-objects", () => {
+  const Props = Schema.Struct({ ...widgetProps });
+  const isProps = Schema.is(Props);
+  assert.equal(isProps({}), true);
+  assert.equal(isProps({ state: undefined }), true);
+  assert.equal(
+    isProps({
+      state: {
+        choose: {
+          action: "choose",
+          value: ["a"],
+          detail: { value: ["a"] },
+          undoable: true,
+          available: true,
+          unavailable: null,
+        },
+      },
+    }),
+    true,
+  );
+  assert.equal(isProps({ state: null }), false);
+  assert.equal(isProps({ state: "not-a-state" }), false);
+});
+
+test("declare() cleanup withdraws only keys it still owns and notifies layout for non-preview keys", async () => {
+  /** @type {(() => void)[]} */
+  const cleanups = [];
+  const Install = Mount.make(
+    "InstallDeclared",
+    { args: { label: Schema.String } },
+    (node, _initial, changes) =>
+      Effect.gen(function* () {
+        yield* Stream.runForEach(changes, ({ label }) =>
+          Effect.sync(() => {
+            cleanups.push(
+              declare(node, {
+                lfPreview: () => ({ name: label }),
+                lfWord: () => label,
+              }),
+            );
+          }),
+        );
+        return Component.noop;
+      }),
+  );
+  const View = Html.component({
+    name: "DeclaredOwnership",
+    props: Schema.Struct({ ...widgetProps, label: Schema.String }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.div.onMount(Install({ label: h.props.label })),
+  });
+  const label = signal("first");
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, View, { inputs: () => ({ label: label.value }) });
+  const el =
+    /** @type {HTMLElement & {lfPreview?: () => unknown, lfWord?: () => unknown}} */ (
+      document.createElement(tag)
+    );
+  let layouts = 0;
+  el.addEventListener("lf-layout", () => {
+    layouts += 1;
+  });
+  document.body.append(el);
+  try {
+    await settled();
+    assert.deepEqual(el.lfPreview?.(), { name: "first" });
+    assert.equal(el.lfWord?.(), "first");
+
+    // Re-declare with a new label, then run the older cleanup: replacement stays intact.
+    label.value = "second";
+    await settled();
+    assert.equal(cleanups.length, 2);
+    assert.deepEqual(el.lfPreview?.(), { name: "second" });
+    const layoutsBefore = layouts;
+    cleanups[0]();
+    assert.deepEqual(el.lfPreview?.(), { name: "second" });
+    assert.equal(el.lfWord?.(), "second");
+    assert.equal(layouts, layoutsBefore);
+
+    // Running the owning cleanup withdraws both keys and fires lf-layout for lfWord.
+    cleanups[1]();
+    assert.equal(el.lfPreview, undefined);
+    assert.equal(el.lfWord, undefined);
+    assert.equal(layouts, layoutsBefore + 1);
+  } finally {
+    el.remove();
+  }
+});
+
+test("Outputs runs safely off defineWidget in Story tests, coalesces rapid updates, and skips unchanged payloads", async () => {
+  Effect.gen(function* () {
+    const story = yield* Story.make(Held, {
+      state: /** @type {any} */ ({ decide: { a: 1, b: [2, 3] } }),
+    });
+    assert.equal(story.subscriptions.length, 1);
+    assert.match(story.subscriptions[0] ?? "", /^Outputs:\d+$/);
+    story.send(DialMessage.Set({ at: 4 }));
+    assert.equal(story.model.at, 4);
+  }).pipe(Effect.scoped, Effect.runSync);
+
+  // Rapid synchronous updates coalesce into one `change`, and redraws carrying the same
+  // large string in a fresh wrapper object preserve identity without firing `change`.
+  const big = "x".repeat(20_000);
+  const { el, said } = held();
+  document.body.append(el);
+  try {
+    await settled();
+    said.length = 0;
+    el.state = { decide: { text: big } };
+    el.at = 1;
+    el.at = 2;
+    await settled();
+    assert.equal(said.length, 1);
+    assert.deepEqual(said[0], ["none@2", { text: big }, 2]);
+    const heldDecision = el.decision;
+    // Fresh wrapper with the exact same large string: share() drops it in O(1) without `change`.
+    el.state = { decide: { text: big } };
+    await settled();
+    assert.equal(said.length, 1);
+    assert.equal(el.decision, heldDecision);
+  } finally {
+    el.remove();
   }
 });

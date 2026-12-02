@@ -28,8 +28,9 @@
      controls around the slot and exposes them to the theme as shadow parts
      (`part=` / `::part`), as lf-options.js's header says ("How it is drawn: a decorating
      widget"). A page's own stylesheets stay in the document, so a widget in a page's
-     `page/` styles what its root draws through those parts or a sheet it adopts into the
-     root.
+     `page/` styles what its root draws through those parts or `options.styles` (CSS text
+     compiled once per tag and adopted into each instance's shadow root before first
+     paint).
 
    The slotted children stay in the document's tree, and what the root draws stands in
    another, so nothing the browser keeps within one tree crosses between them: a
@@ -91,8 +92,8 @@
 
    Calls to Leaf. What the component asks of Leaf, such as recording a gesture, it
    issues as a Command of Leaf's services (widget-services.js), which the mount
-   provides for this element. A Command runs in a microtask of the task that issued
-   it, so a gesture's Command lands before the browser's next frame. The component's
+   provides for this element. A Command starts in the task that issued it, so a
+   gesture's Command lands before the browser's next frame. The component's
    events are for the page around it: each is a bubbling, composed `CustomEvent` named
    by its lowercased tag, with the event as `detail`, as `BrowserHost.defineElement`
    dispatches one.
@@ -127,12 +128,14 @@
    Declarations. A widget's keys are a scope its view states with `Keys` (below), from
    its Model, its margin entries are a contribution its view states with `Margin`
    (below), whose entries Leaf draws beside its element (module-annotations.md, "Margin
-   contributions"), and its outputs are values its view states with `Outputs` (below),
-   which its element's properties of those names give (package-data.md, "Widget
-   outputs"). It sets each other member Leaf reads off its element, such as its thread
+   contributions"), and its outputs are values its component states with `Outputs` in
+   `subscriptions` (below), which its element's properties of those names give
+   (package-data.md, "Widget outputs"). It sets each other member Leaf reads off its element, such as its thread
    outlets (`threadOutlets`), with `declare(node, declarations)` from a Mount, where
    `node` is one its view drew. `DECLARED` lists those members, and `declare` refuses
-   any other key. Each stands on the element until the root closes. A Mount on a node
+   any other key. Each stands on the element until the returned cleanup runs or the root
+   closes, and a cleanup withdraws only keys that call still owns, so an older Mount
+   closing after a replacement leaves the replacement intact. A Mount on a node
    the view drew for another widget, such as a child widget's element, declares for
    this widget. Each call says `lf-layout`, so Leaf reads them again, except
    `lfPreview`, which Leaf reads at each aim: `lf-layout` would wake every geometry
@@ -172,8 +175,11 @@
    connecting first may set one, waits for that mount. A later set draws in Effect
    UI's flush, a microtask later and before the next frame, where it gives the root
    props that differ, field by field by `Equal.equals`, from those the root holds. The
-   adapter gives the root only props with a field whose value changed, and starts a
-   draw for each of those and each member's message, but none on a failed root. Each
+   adapter gives the root only props with a field whose value is a new one
+   (`Object.is`), and starts a draw for each of those and each member's message, but
+   none on a failed root; where Effect UI finds the new field equal, as a fresh but
+   equal array an inputs reading returns, it draws nothing, and the adapter's work
+   after that draw runs for nothing. Each
    set that starts a draw dispatches a `pending-task` whose promise settles after the
    flush. Effect UI draws every set made before its flush in that one flush, and a
    later one in the next, so the adapter's work for its draws runs once, after the
@@ -285,44 +291,55 @@
      node focusable across both states (lf-activity.js, a row's target). */
 import {
   Cause,
+  Command as UiCommand,
   Component,
   Effect,
   Equal,
   Exit,
   type Html,
   Mount,
+  Option,
   Queue,
   Schema,
   Scope,
   Stream,
+  Subscription,
 } from "/vendor/effect-ui.js";
 import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { move } from "./dom/dom-move.js";
 import {
-  SameNode,
   adoptNodes,
   keepAcross,
   markInputNodes,
   mountRoot,
 } from "./readings/effect-root.js";
-import { afterCommit } from "./lib/effect-helpers.js";
+import { SameNode, afterCommit, strictRef } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
-import { leafServices, type LeafServices } from "./widget-services.js";
+import { leafServices, type LeafServices } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
 import { share } from "./base/snapshot.js";
+import { tick } from "./state/version-signal.js";
 import { drawsInto } from "./base/widget-roots.js";
 import type { Renderer } from "@effect/ui";
+import type { WidgetState } from "../types/domain.js";
 import type { ScopeOptions } from "./base/command-declaration.js";
 import type { Command } from "./dom/keyboard/bindings.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
 
+export type { WidgetState };
+
+const isWidgetState = (value: unknown): value is WidgetState =>
+  value !== null && typeof value === "object";
+
 /** The props every widget component gets: Leaf's reading of it, undefined until Leaf
  *  sets one and off a Leaf page. A component's own `props` Schema extends it. */
-export const widgetProps = { state: Schema.optional(Schema.Unknown) };
+export const widgetProps = {
+  state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
+};
 
 // What a component's Commands and Mounts may ask for: Leaf's services and the
 // `Html.Host` its mount gives it (readings/effect-root.ts).
@@ -339,6 +356,7 @@ type Inputs<Props> = Props extends unknown
 // code may set. No member is named `state`, whose setter Leaf's sets reach.
 type WidgetOptions<Props, Model, Msg> = {
   shadow?: boolean;
+  styles?: string;
   statics?: Record<string, unknown>;
   inputs: (
     element: HTMLElement,
@@ -384,8 +402,9 @@ let mounts = 0;
 // Each standing root's container, a light or shadow box, to its element, which
 // `declare` finds from a node the root drew.
 const elementOf = new WeakMap<Node, HTMLElement>();
-// The members each element's widget declared, which its root's close clears.
-const declaredOn = new WeakMap<HTMLElement, Set<string>>();
+// Each declared member on an element to the token of the call that last installed it,
+// so a Mount's cleanup withdraws only what it still owns and root close clears the rest.
+const declaredOn = new WeakMap<HTMLElement, Map<PropertyKey, symbol>>();
 
 // Whether props `a` and `b` hold the same value in each field, which Effect UI,
 // comparing them field by field with `Equal.equals` (its Renderer's "compared
@@ -662,87 +681,105 @@ export const Margin = MarginMount as unknown as <Msg>(args: {
 
 type Values = Readonly<Record<string, unknown>>;
 
+// Monotonic dep so each `subscriptions` run starts a fresh `Outputs` subscription
+// without hashing payloads; `standOutputs` drops unchanged values in O(1) per equal
+// string/subtree through `share()`.
+let nextOutputs = 0;
+
+// Internal service `defineWidget` provides so `Outputs` publishes read-only properties
+// on the widget's element without taking `host` as a prop or adding a service
+// requirement to components (Story and Scene tests provide none).
+class OutputsHost extends UiCommand.Service<OutputsHost>()("leaf/OutputsHost", {
+  success: Schema.Any,
+}) {}
+
+type HeldOutputs = {
+  outputs: Map<string, unknown>;
+  pending: Values | null;
+  owner: symbol | null;
+};
+
 // Each widget's outputs by name, which its element's properties of those names give,
 // and the values its latest draw stated, while they wait for their microtask.
-const outputsOf = new WeakMap<
-  Element,
-  { outputs: Map<string, unknown>; pending: Values | null }
->();
+const outputsOf = new WeakMap<Element, HeldOutputs>();
 
-const OutputsMount = Mount.make(
-  "Outputs",
-  { args: { values: Schema.Any.annotate({ toEquivalence: () => sameDrawn }) } },
-  (node: Element, _args, changes: Stream.Stream<{ values: Values }>) =>
-    Effect.gen(function* () {
-      const element = drawerOf(node.parentNode);
-      if (!element) return Component.noop;
-      const held = outputsOf.get(element) ?? { outputs: new Map(), pending: null };
-      outputsOf.set(element, held);
-      const stand = (values: Values) => {
-        let moved = false;
-        for (const [name, value] of Object.entries(values)) {
-          if (!held.outputs.has(name))
-            Object.defineProperty(element, name, {
-              configurable: true,
-              enumerable: true,
-              get: () => held.outputs.get(name),
-            });
-          const was = held.outputs.get(name);
-          // An equal value keeps the object readers hold, so they read nothing into it.
-          const now = share(was, value);
-          moved ||= now !== was;
-          held.outputs.set(name, now);
-        }
-        if (moved) element.dispatchEvent(new Event("change"));
-      };
-      // A draw's values stand a microtask after it commits, once every Mount it
-      // started has run, and a later draw's values stated before then stand in their
-      // place.
-      yield* Stream.runForEach(changes, ({ values }) =>
-        Effect.sync(() => {
-          // An output named as one of the element's properties, such as `id`, or as a
-          // member a Mount declares, would hide it from every reader of the element,
-          // Leaf's included.
-          for (const name of Object.keys(values))
-            if (
-              !held.outputs.has(name) &&
-              (name in element || (DECLARED as readonly string[]).includes(name))
-            )
-              throw new Error(`Outputs: the element already has a property ${name}`);
-          const queued = held.pending !== null;
-          held.pending = values;
-          if (queued) return;
-          queueMicrotask(() => {
-            const latest = held.pending;
-            held.pending = null;
-            if (latest) stand(latest);
-          });
-        }),
-      );
-      return Component.noop;
-    }),
-);
+const standOutputs = (element: Element, held: HeldOutputs, values: Values) => {
+  let moved = false;
+  for (const [name, value] of Object.entries(values)) {
+    if (!held.outputs.has(name))
+      Object.defineProperty(element, name, {
+        configurable: true,
+        enumerable: true,
+        get: () => held.outputs.get(name),
+      });
+    const was = held.outputs.get(name);
+    // An equal value keeps the object readers hold, so they read nothing into it.
+    const now = share(was, value);
+    moved ||= now !== was;
+    held.outputs.set(name, now);
+  }
+  if (moved) element.dispatchEvent(new Event("change"));
+};
 
 /** The widget's outputs (package-data.md, "Widget outputs"):
- *  `h.div.onMount(Outputs({ files }))`. Each key names an output the tag's registry
- *  entry declares, and its value is the output's complete value, or null, which the
- *  view derives from its Model and props. A widget states every output in one
- *  `Outputs` on every draw. Each named property of the element is read-only, and a
- *  microtask after a draw commits it gives that draw's value, or a later draw's that
- *  has committed meanwhile. The element then says `change` where a value differs from
- *  the one its property gave, compared by identity and then by value as `share`
- *  compares. Before the first draw has stood, the element has no such property. A
- *  name the element already has as a property, such as `id`, or one `declare` sets,
- *  fails the widget.
+ *  `subscriptions: ({ model }) => [Outputs({ files: model.files })]`. Each key names
+ *  an output the tag's registry entry declares, and its value is the output's complete
+ *  value, or null, which `subscriptions` derives from the Model and props. A widget
+ *  states every output in one `Outputs` subscription. Each named property of the
+ *  element is read-only, and a microtask after a draw commits it gives that draw's
+ *  value, or a later draw's that has committed meanwhile. The element then says
+ *  `change` where a value differs from the one its property gave, compared by identity
+ *  and then by value as `share` compares. Before the first draw has stood, the element
+ *  has no such property. A name the element already has as a property, such as `id`, or
+ *  one `declare` sets, fails the widget. Off `defineWidget`, such as in a Story or
+ *  Scene test, it asks for no service and publishes nothing.
  *
- *  Leaf promises no more than that. An output a draw leaves out keeps its last value,
- *  a root that fails leaves its outputs as its last draw stated them, and a widget back
- *  in the document gives its closed root's outputs until its new root's first draw
- *  stands.
- *
- *  A node takes one Mount, so where `Keys` or another Mount stands on a node,
- *  `Outputs` stands on another. */
-export const Outputs = (values: Values) => OutputsMount({ values });
+ *  Leaf promises no more than that. An output a later declaration leaves out keeps its
+ *  last value, a root that fails leaves its outputs as its last draw stated them, and a
+ *  widget back in the document gives its closed root's outputs until its new root's
+ *  first draw stands. */
+export const Outputs = (values: Values): Subscription.Subscription<never> =>
+  Subscription.direct("Outputs", ++nextOutputs, undefined, (context) => {
+    const host = Effect.runSyncWith(context)(Effect.serviceOption(OutputsHost));
+    if (Option.isNone(host)) return () => {};
+    const element = Effect.runSync(host.value({}) as Effect.Effect<HTMLElement>);
+    const held = outputsOf.get(element) ?? {
+      outputs: new Map(),
+      pending: null,
+      owner: null,
+    };
+    outputsOf.set(element, held);
+    const token = Symbol();
+    return {
+      // `start` runs in the subscription fiber's first microtask, and queues one more
+      // microtask so the flush rendering this state (and any synchronous disconnect
+      // teardown) settles before outputs stand and dispatch `change`.
+      start: () => {
+        // An output named as one of the element's properties, such as `id`, or as a
+        // member a Mount declares, would hide it from every reader of the element,
+        // Leaf's included.
+        for (const name of Object.keys(values))
+          if (
+            !held.outputs.has(name) &&
+            (name in element || (DECLARED as readonly string[]).includes(name))
+          )
+            throw new Error(`Outputs: the element already has a property ${name}`);
+        held.owner = token;
+        held.pending = values;
+        queueMicrotask(() => {
+          if (held.owner !== token) return;
+          const latest = held.pending;
+          held.pending = null;
+          if (latest) standOutputs(element, held, latest);
+        });
+      },
+      close: () => {
+        if (held.owner !== token) return;
+        held.owner = null;
+        held.pending = null;
+      },
+    };
+  });
 
 // The boxes the adapter puts among a light widget's children: the one its view draws
 // in and Leaf's failure box. They are told by identity, since an author's node may be
@@ -815,24 +852,33 @@ export const Outlet = Mount.make(
     }),
 );
 
-/** Holds Leaf's presentation of the page for as long as the element it is mounted on
- *  is drawn: `h.span.onMount(HoldPresentation({ host }))`, where `host` is the
- *  widget's element. It says a `pending-task` on `host` as the draw that places it starts,
- *  before that draw commits, since a Mount that starts at commit waits for the
- *  Layers the component provides, and settles it once a draw removes the element or
- *  the root closes. A view issues it while its drawing waits on work it doesn't do
- *  itself, such as a query still loading. */
-export const HoldPresentation = Mount.make(
-  "HoldPresentation",
-  { args: { host: SameNode }, beforeCommit: true },
-  (_node: Element, { host }) => {
+// Internal service `defineWidget` provides so `HoldPresentation` dispatches
+// `pending-task` on the widget's element without taking `host` as a prop or adding a
+// service requirement to components (Story and Scene tests provide none).
+class PresentationHost extends UiCommand.Service<PresentationHost>()(
+  "leaf/PresentationHost",
+  { args: { complete: Schema.Any } },
+) {}
+
+/** Holds Leaf's presentation of the page for as long as the component's
+ *  `subscriptions` returns it:
+ *  `subscriptions: ({ queries }) => [queries.colored.waiting && HoldPresentation()]`.
+ *  Pass `key` (one or more `Subscription.Dep` values) when a component holds several
+ *  independent preparations at once, such as each file a diff is rendering. It
+ *  dispatches a `pending-task` on the widget's element synchronously as the
+ *  subscription starts and settles it once the key leaves `subscriptions` or the root
+ *  closes. Off `defineWidget`, such as in a Story or Scene test, it asks for no
+ *  service and dispatches nothing. */
+export const HoldPresentation = (
+  key?: Subscription.Deps,
+): Subscription.Subscription<never> =>
+  Subscription.direct("HoldPresentation", key, undefined, (context) => {
+    const hold = Effect.runSyncWith(context)(Effect.serviceOption(PresentationHost));
+    if (Option.isNone(hold)) return () => {};
     const { promise, resolve } = Promise.withResolvers<void>();
-    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
-      Effect.andThen(Effect.never),
-      Effect.ensuring(Effect.sync(() => resolve())),
-    );
-  },
-);
+    Effect.runSync(hold.value({ complete: promise }) as Effect.Effect<void>);
+    return () => resolve();
+  });
 
 /** The child nodes the author wrote in `element`, in the order they wrote them: its
  *  own children but the box its view draws in and Leaf's failure box, with each node
@@ -862,9 +908,11 @@ export function authoredChildren(element: Element): Node[] {
   });
 }
 
-/** State `declarations` on the widget whose root drew `node`, until that root closes,
- *  and say them, so Leaf reads them again. */
-export function declare(node: Node, declarations: Declarations) {
+/** State `declarations` on the widget whose root drew `node`, until the returned
+ *  cleanup runs or that root closes, and say them, so Leaf reads them again. Each key
+ *  the cleanup withdraws is cleared only if this call still owns it, so an older Mount
+ *  closing after a replacement leaves the replacement intact. */
+export function declare(node: Node, declarations: Declarations): () => void {
   const element = drawerOf(node.parentNode);
   if (!element) throw new Error("declare: the node stands in no widget's root");
   // Every own key, symbols included, since `Object.assign` copies those too.
@@ -875,10 +923,25 @@ export function declare(node: Node, declarations: Declarations) {
   if (unread !== undefined)
     throw new TypeError(`declare: Leaf reads no ${String(unread)} off an element`);
   Object.assign(element, declarations);
-  const declared = declaredOn.get(element) ?? new Set();
-  for (const key of keys) declared.add(key as string);
+  const declared = declaredOn.get(element) ?? new Map<PropertyKey, symbol>();
+  const owner = Symbol("declare");
+  for (const key of keys) declared.set(key, owner);
   declaredOn.set(element, declared);
   if (keys.some((key) => key !== "lfPreview")) layoutChanged(element);
+  return () => {
+    const current = declaredOn.get(element);
+    if (!current) return;
+    const own = element as unknown as Record<PropertyKey, unknown>;
+    let layout = false;
+    for (const key of keys) {
+      if (current.get(key) !== owner) continue;
+      current.delete(key);
+      own[key] = undefined;
+      if (key !== "lfPreview") layout = true;
+    }
+    if (current.size === 0) declaredOn.delete(element);
+    if (layout) layoutChanged(element);
+  };
 }
 
 /** Define `tag` as a widget that draws `component`, an Effect UI HTML component whose
@@ -895,12 +958,17 @@ export function defineWidget<Props extends object, Model, Msg>(
     Html.Elements,
     unknown
   >,
-  ...[{ shadow = false, statics, inputs, properties = [], members = {} } = {}]: Options<
-    Props,
-    Model,
-    Msg
-  >
+  ...[
+    { shadow = false, styles, statics, inputs, properties = [], members = {} } = {},
+  ]: Options<Props, Model, Msg>
 ) {
+  if (styles !== undefined && !shadow)
+    throw new TypeError("defineWidget: styles requires shadow: true");
+  let sheet: CSSStyleSheet | undefined;
+  if (styles !== undefined) {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(styles);
+  }
   type InputResult =
     | { readonly ok: true; readonly value: Partial<Inputs<Props>> }
     | { readonly ok: false; readonly error: unknown };
@@ -981,7 +1049,7 @@ export function defineWidget<Props extends object, Model, Msg>(
           },
         });
     }
-    #state: unknown = undefined;
+    #state: WidgetState | undefined = undefined;
     #properties: Record<string, unknown> = {};
     // The Model the last root ended with, which `members` read while none stands.
     #ended: Model | undefined = undefined;
@@ -995,12 +1063,15 @@ export function defineWidget<Props extends object, Model, Msg>(
     // Moved by `reread`, and read with the inputs, so the watch reads them again.
     #asked = signal(0);
     #reread = () => {
-      this.#asked.value++;
+      tick(this.#asked);
     };
 
     constructor() {
       super();
-      if (shadow) this.attachShadow({ mode: "open" });
+      if (shadow) {
+        const root = this.attachShadow({ mode: "open" });
+        if (sheet) root.adoptedStyleSheets = [sheet];
+      }
       // A page may set a property before this module defines the tag, which leaves an
       // own property hiding the accessor. Each such value goes through its accessor
       // instead, which keeps it for the mount: an element upgraded in the document
@@ -1040,7 +1111,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     get state() {
       return this.#state;
     }
-    set state(value) {
+    set state(value: WidgetState | undefined) {
       if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
       this.#state = value;
       const phase = this.#phase;
@@ -1297,7 +1368,16 @@ export function defineWidget<Props extends object, Model, Msg>(
               });
               return this.shadowRoot ? h.slot : h.span;
             },
-          }).pipe(Scope.provide(scope), leafServices(this)),
+          }).pipe(
+            Scope.provide(scope),
+            leafServices(this),
+            Effect.provideService(PresentationHost, ({ complete }) =>
+              Effect.sync(() => {
+                this.dispatchEvent(new PendingTaskEvent(complete as Promise<void>));
+              }),
+            ),
+            Effect.provideService(OutputsHost, () => Effect.succeed(this)),
+          ),
         );
       } catch (error) {
         if (this.#teardown(live)) {
@@ -1323,13 +1403,14 @@ export function defineWidget<Props extends object, Model, Msg>(
       if (phase.mounted) this.#ended = phase.mounted.root.model();
       elementOf.delete(phase.container);
       phase.container.remove();
-      const own = this as unknown as Record<string, unknown>;
-      for (const key of declaredOn.get(this) ?? []) own[key] = undefined;
+      const own = this as unknown as Record<PropertyKey, unknown>;
+      for (const key of declaredOn.get(this)?.keys() ?? []) own[key] = undefined;
       declaredOn.delete(this);
       // Retire this owner before closing its scope and aborting its watch so a
       // reattachment during cleanup connects cleanly once old resources are released.
       const idle: Phase = { tag: "idle", freshState: false };
       this.#phase = idle;
+      phase.keeper.cancel();
       Effect.runFork(Scope.close(phase.scope, Exit.void));
       phase.unwatch?.();
       return this.#phase === idle;

@@ -1279,7 +1279,7 @@ function uncovered(
 }
 // Whether the boxes the chrome covers will stand over any of `box` for `item`, by the
 // rule `seenRect` cuts with, read where each comes to rest: a surface asks it before
-// giving way to a place a landing is about to show (panel/floating-panel.js, `clearFor`), and
+// giving way to a place a landing is about to show (panel/panel-keyboard-controller.ts, `clearFor`), and
 // a view still opening will cover what its drawn box doesn't reach yet. A cover's cut
 // answers, not whether anything is left, so an empty box, such as a seat with nothing
 // in it yet, is covered only where a cover stands over it.
@@ -1746,6 +1746,18 @@ function clipWalk(item         , clips           , held         , stop          
   }
   return { cuts, fixed: escaped && !containing };
 }
+const restClips = new WeakMap                           ();
+
+// Register a container's resting clip band while a height transition unveils it, so
+// read-tracking (`seenRect`) judges visibility against the resting box rather than
+// frame 0 of an opening animation.
+export function declareRestClip(el         , read                  ) {
+  restClips.set(el, read);
+  return () => {
+    if (restClips.get(el) === read) restClips.delete(el);
+  };
+}
+
 // Each box's entry from `item` out to `stop`, made from the outside in, so a box's map
 // into the window (element-axes.js, `elementMatrix`) turns the map of the box it stands
 // in, and a pass reads each box's transform once however many walks pass the box.
@@ -1760,7 +1772,7 @@ function clipEntries(item         , clips           , stop          ) {
       const matrix = elementMatrix(box, above);
       entry = {
         matrix,
-        band: shownBand(box, matrix),
+        band: restClips.get(box)?.() ?? shownBand(box, matrix),
         axes:
           box === box.ownerDocument.scrollingElement
             ? { x: true, y: true }

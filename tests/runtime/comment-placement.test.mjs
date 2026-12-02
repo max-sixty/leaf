@@ -8,6 +8,7 @@ import test from "node:test";
 
 import {
   LEAST_HEIGHT,
+  commentBoundary,
   commentPlacement,
   commentReference,
   commentSide,
@@ -559,10 +560,8 @@ test("a card keeping a line of its own grows up over it and down under it", asyn
   // What the last fit offered the card, and the height it caps no lower than.
   let room = null;
   let stood = null;
-  // A tall element 400px down, `scrolled` further by a scroll of the page. With
-  // `stoodAt`, the solve is floating.js's for the card at that height, the one it last
-  // stood at, which names itself ahead of the card's middleware (`position`).
-  const place = async (keeps, scrolled = 0, stoodAt = null) => {
+  // A tall element 400px down, `scrolled` further by a scroll of the page.
+  const place = async (keeps, scrolled = 0) => {
     const clear = block(300, 300, 400 - scrolled, 2000 - scrolled);
     const seat = card.choose({
       clear,
@@ -589,18 +588,12 @@ test("a card keeping a line of its own grows up over it and down under it", asyn
       document.body,
       {
         placement,
-        middleware: [
-          ...(stoodAt ? [{ name: "stood", fn: () => ({}) }] : []),
-          ...middleware,
-          held,
-        ],
-        platform: stoodAt
-          ? windowPlatform(() => ({ width: 320, height: stoodAt }))
-          : platform,
+        middleware: [...middleware, held],
+        platform,
         strategy: "fixed",
       },
     );
-    if (!stoodAt) card.landed(answer);
+    card.landed(answer);
     return answer.y;
   };
   // Read, it keeps its top, level with its row.
@@ -616,11 +609,6 @@ test("a card keeping a line of its own grows up over it and down under it", asyn
   // A line taken from the draft lifts the foot again.
   under = 40;
   assert.equal(await place("line"), 292 - CARD_LINE);
-  // Solved for the size it stood at, it stands where it landed, whatever is under its
-  // line now (floating.js, `position`).
-  under = 82;
-  assert.equal(await place("line", 0, 300 + 40), 292 - CARD_LINE);
-  under = 40;
   // A scroll carries its rule's top past the window's head, which holds it in. A line
   // the draft gains there may still grow it, by as much as stands under its line.
   assert.equal(await place("line", 500), boundary.top);
@@ -982,4 +970,66 @@ test("a surface stands clear of chrome across the columns it may widen into", as
   assert.equal(x, 416);
   assert.equal(offered, paneled);
   assert.equal(y + 700, paneled.bottom);
+});
+
+test("commentBoundary stays in the layout viewport across visual-viewport changes", (t) => {
+  const layout = { width: 1440, height: 900 };
+  const restoreDoc = {
+    clientWidth: Object.getOwnPropertyDescriptor(
+      document.documentElement,
+      "clientWidth",
+    ),
+    clientHeight: Object.getOwnPropertyDescriptor(
+      document.documentElement,
+      "clientHeight",
+    ),
+    bodyRect: document.body.getBoundingClientRect,
+  };
+  const restoreVisual = Object.getOwnPropertyDescriptors(window.visualViewport);
+  t.after(() => {
+    Object.defineProperty(
+      document.documentElement,
+      "clientWidth",
+      restoreDoc.clientWidth,
+    );
+    Object.defineProperty(
+      document.documentElement,
+      "clientHeight",
+      restoreDoc.clientHeight,
+    );
+    document.body.getBoundingClientRect = restoreDoc.bodyRect;
+    for (const name of ["offsetLeft", "offsetTop", "width", "height", "scale"])
+      Object.defineProperty(window.visualViewport, name, restoreVisual[name]);
+  });
+  Object.defineProperty(document.documentElement, "clientWidth", {
+    configurable: true,
+    get: () => layout.width,
+  });
+  Object.defineProperty(document.documentElement, "clientHeight", {
+    configurable: true,
+    get: () => layout.height,
+  });
+  document.body.getBoundingClientRect = () =>
+    new DOMRect(0, 0, layout.width, layout.height);
+
+  const setVisual = (values) => {
+    for (const [name, value] of Object.entries(values))
+      Object.defineProperty(window.visualViewport, name, {
+        configurable: true,
+        get: () => value,
+      });
+  };
+
+  setVisual({ offsetLeft: 0, offsetTop: 0, width: 1440, height: 900, scale: 1 });
+  const resting = commentBoundary();
+
+  // Pinch-zoom shrinks and pans the visual viewport; the boundary keeps the layout
+  // viewport so open cards and comment boxes stay where the page placed them.
+  setVisual({ offsetLeft: 120, offsetTop: 80, width: 720, height: 450, scale: 2 });
+  const pinched = commentBoundary();
+  assert.deepEqual(pinched.key, resting.key);
+  assert.deepEqual(
+    [pinched.left, pinched.top, pinched.right, pinched.bottom],
+    [resting.left, resting.top, resting.right, resting.bottom],
+  );
 });

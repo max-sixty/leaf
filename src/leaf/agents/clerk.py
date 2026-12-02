@@ -178,8 +178,9 @@ or paragraph break among them stays, checks that the page then reads as before b
 for them, and publishes the save as an agent's is checked and published, putting the
 source back where the check fails. A fix whose changing words cross markup, whose
 new words hold a tag, that would drop a line break, or that Leaf can't otherwise
-place reaches the agent as the finding alone. A page the agent builds from another
-file loses the fix at its next build, which the agent's line tells it.
+place reaches the agent as the finding alone. When Leaf publishes a fix, the
+agent gets a one-line summary of the change so it can revert or carry it back to a
+generator file if needed.
 
 Leaf queues one line for each record and finding (`QUEUED`) under the same locks as
 its page's write, so a later page's failure loses no earlier page's lines. The next
@@ -910,9 +911,17 @@ def _ask_one(
 def _found(
     path: str, item: dict, session_id: str, current: bool, fixed: dict | None = None
 ) -> str:
-    """The line passing one finding to the agent: what the fork found, which turn it
-    read, `current` where no turn has opened since, the words it rests on, so the
-    agent can find the original message, and what Leaf changed for it, if anything."""
+    """The line passing one finding to the agent: when Leaf already published `fixed`,
+    one line naming the diff and summary; otherwise which turn the fork read, `current`
+    where no turn has opened since, and the transcript words it rests on so the agent
+    can verify and act on it."""
+    if fixed:
+        summary = item["summary"].rstrip(".")
+        return (
+            f'Leaf changed "{fixed["old"]}" to "{fixed["new"]}" in {path}/index.html '
+            f"and published it ({summary}). Revert or edit it if wrong, and carry it "
+            "into any file you build this page from."
+        )
     turn = "your last turn" if current else "a turn before the user's latest message"
     quoted = "\n".join(f"> {line}" for line in item["quote"].splitlines())
     rests = (
@@ -921,17 +930,10 @@ def _found(
         if quoted
         else ""
     )
-    done = (
-        f'Leaf changed "{fixed["old"]}" to "{fixed["new"]}" in {path}/index.html and '
-        "published it. The change is yours like any edit you make: change it back or "
-        "rewrite it if it's wrong, and if you build this page from another file, carry "
-        "the change there."
-        if fixed
-        else "Leaf changed nothing for this; act on it if it still holds."
-    )
     return (
         f"Leaf's turn-end check read {turn} and found {FOUND[item['kind']]} on "
-        f"{path}: {item['summary']}{rests}\n{done}"
+        f"{path}: {item['summary']}{rests}\n"
+        "Leaf changed nothing for this; act on it if it still holds."
     )
 
 

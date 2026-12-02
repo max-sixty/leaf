@@ -8,13 +8,10 @@
  * picker (`s`). A failed thread presentation withdraws visual proxies until a valid
  * reading replaces them. Commands enter only through the constructor.
  *
- * Each group's holder is this module's node, which the shelf places, and one Effect UI
- * component (`VisualActions`) draws the group's proxies into it for as long as the
- * group stands (readings/effect-root.ts, `mountChrome`). This module is its owner: it
- * gives the component the group's targets as a prop and hears a press on one from its
- * events.
+ * Each group's holder is this module's node, which the shelf places, and its proxies
+ * are reconciled synchronously in place by target key so a target whose label changes
+ * keeps its button and focus.
  */
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { fragmentId } from "../base/anchor-coordinate.js";
 import { sameAnchor } from "../base/anchor-coordinate.js";
 import { sectionLabel } from "../readings/addressable-names.js";
@@ -46,12 +43,15 @@ import {
   targetParts,
   targetSegments,
 } from "../readings/resolved-target.js";
-import { offer, pressAttributes } from "../lib/controls.js";
+import { offer, offerAction } from "../lib/controls.js";
+import { setChildren } from "../dom/dom-children.js";
 import { keeps, keepsText } from "../lib/keeps.js";
 import { raiseError } from "../transport/errors.js";
 import { inChrome } from "../base/ui-marks.js";
-import { mountChrome } from "../readings/effect-root.js";
-
+import { chromeRoot } from "../base/chrome.js";
+import { anchorPlacement } from "../records/thread/anchor-placement.js";
+import { anchorLabel } from "../records/thread/messages.js";
+import { composerQuote } from "./composing/selection.js";
 
 
 
@@ -65,92 +65,24 @@ const missingReference = (id               ) => `§ ${id} isn't in the version s
 
 
 
-// A group's proxies: a press for each target, in the plan's order and keyed by what it
-// stands for, so a plan that keeps a target keeps its press, and the focus on it. Each
-// press carries its anchor (`lfAnchor`), which readers find it by
-// (`visualActionAnchor`), and a press on one asks its owner to comment there.
-// An anchor comes from the plan, which no one decodes, so its Schema checks its shape.
-const AnchorSchema = Schema.declare        (
-  (value)                  => typeof value === "object" && value !== null,
-);
-const VisualActionsProps = Schema.Struct({
-  targets: Schema.Array(
-    Schema.Struct({
-      key: Schema.String,
-      label: Schema.String,
-      anchor: AnchorSchema,
-    }),
-  ),
-});
-// A press names the anchor its proxy was drawn with, which stands until the next draw
-// takes the proxy away.
-const VisualActionsMessage = UiSchema.TaggedEnum({
-  PressedProxy: { anchor: AnchorSchema },
-});
-const VisualActionsEvent = UiSchema.TaggedEnum({
-  Pressed: { anchor: AnchorSchema },
-});
-const VisualActions = Html.component({
-  name: "VisualActions",
-  props: VisualActionsProps,
-  model: Schema.Struct({}),
-  message: VisualActionsMessage,
-  events: VisualActionsEvent,
-}).make({
-  init: () => ({}),
-  update: {
-    PressedProxy: ($, { anchor }) => $.emit(VisualActionsEvent.Pressed({ anchor })),
-  },
-  // A view draws one node, so the presses stand in a span of no role, which assistive
-  // technology passes through to the holder's group.
-  view: (h) =>
-    h.span.children(
-      ...h.props.targets.map(({ key, label, anchor }) =>
-        h.button
-          .key(key)
-          .attrs(pressAttributes("proxy", "lf-visual-action"))
-          .attr("tabindex", "-1")
-          .prop("lfAnchor", anchor)
-          .on("click", VisualActionsMessage.PressedProxy({ anchor }))
-          .children(`Respond to ${label}`),
-      ),
-    ),
-});
-
-
-
 
 
 
 export function createAnchorControls({
   commentOnTarget,
   openThread,
-  labelAnchor,
   invalidateThread,
-  invalidatePageGeometry,
-  placement,
-  messageReferenceRoot,
-  draftQuote,
 }
 
 
 
-
-
-
-
-
  ) {
-  // Each seat's group: the holder its proxies draw in, and their view.
+  // Each seat's group: the holder its proxies draw in, and its keyed proxy buttons.
   const visualActionGroups = new Map
 
 
    ();
-  const mountVisualActions = (holder         ) =>
-    mountChrome(VisualActions, holder, {
-      onEmit: ({ anchor }                    ) => commentOnTarget({ anchor }),
-    });
-  const anchorNotes = createAnchorNoteProjection({ openThread, labelAnchor });
+  const anchorNotes = createAnchorNoteProjection({ openThread });
   let mounted = false;
   let stopHearing                      = null;
   // Each thread the last render read, and the blocks it seated the thread's notes at.
@@ -219,9 +151,8 @@ export function createAnchorControls({
     return targetParts(current)[0] ?? targetElement(current);
   }
 
-  // A group the plan keeps draws its targets in Effect UI's flush, after the shelf has
-  // moved it, so its draw's hold on where the user is (readings/effect-root.js,
-  // `mountChrome`) covers both. A new group draws as it mounts.
+  // Reconciles each group's proxies in place keyed by target, keeping focus on a proxy
+  // whose target survives while its label updates.
   function reconcileVisualActions(groups                              ) {
     const kept = new Set();
     for (const [seat, targets] of groups) {
@@ -232,16 +163,37 @@ export function createAnchorControls({
       if (!group) {
         const holder = offer("div", "lf-visual-actions");
         holder.setAttribute("role", "group");
-        group = { holder, view: mountVisualActions(holder) };
+        group = { holder, buttons: new Map() };
         visualActionGroups.set(seat, group);
       }
-      void group.view.draw({ targets });
+      const nextButtons = new Map                             ();
+      const nodes                        = [];
+      for (const { key, label, anchor } of targets) {
+        let button = group.buttons.get(key);
+        if (!button) {
+          button = offerAction(
+            "proxy",
+            "lf-visual-action",
+            `Respond to ${label}`,
+          )                       ;
+          button.tabIndex = -1;
+          button.addEventListener("click", () =>
+            commentOnTarget({ anchor: button .lfAnchor }),
+          );
+        } else {
+          keepsText(button, `Respond to ${label}`);
+        }
+        button.lfAnchor = anchor;
+        nextButtons.set(key, button);
+        nodes.push(button);
+      }
+      group.buttons = nextButtons;
+      setChildren(group.holder, nodes);
       keeps(group.holder, "aria-label", `Responses to ${first.label}`);
       shelve(seat, group.holder, visualActionTarget);
     }
     for (const [seat, group] of visualActionGroups)
       if (!kept.has(seat)) {
-        group.view.close();
         unshelve(seat, group.holder);
         visualActionGroups.delete(seat);
       }
@@ -282,7 +234,7 @@ export function createAnchorControls({
     // Missing targets share the quote's detached meaning, but retain the message
     // link's own contour: muted ink and a dashed underline, its press refused. A live
     // one previews the place it names (place-preview.js), so it carries no title.
-    for (const anchor of messageReferenceRoot.querySelectorAll(MSG_REF)) {
+    for (const anchor of chromeRoot.querySelectorAll(MSG_REF)) {
       const href = anchor.getAttribute("href");
       if (href === null) throw new Error("A message fragment reference has no href");
       const alive = Boolean(fragmentTarget(href));
@@ -293,10 +245,10 @@ export function createAnchorControls({
   }
 
   function paintDraft({ open, anchor, about, resolved }                        ) {
-    const label = open ? labelAnchor(anchor, about) : "";
-    keepsText(draftQuote, label);
+    const label = open ? anchorLabel(anchor, about) : "";
+    keepsText(composerQuote, label);
     const located = Boolean(resolved && resolved.status !== "outdated");
-    draftQuote.classList.toggle("lf-quiet", !label || (located && !about));
+    composerQuote.classList.toggle("lf-quiet", !label || (located && !about));
   }
 
   // Where a thread's notes stand, by its placement: at each block its passage spans. A
@@ -362,7 +314,6 @@ export function createAnchorControls({
   const onLayoutInvalidated = (event       ) => {
     const target = event.target;
     if (!(target instanceof Node)) return;
-    invalidatePageGeometry();
     // Authored content asks for a thread pass: its parts can move or be replaced
     // without a publication, and a pass is what marks the new node and asks a widget
     // that seats threads for its outlets again (records/thread/surfaces.js). That is the page,
@@ -389,22 +340,23 @@ export function createAnchorControls({
     document.addEventListener("lf-layout", onLayoutInvalidated);
     // A script can move a thread with no widget to announce it, as one that draws its
     // block anew or moves its words into another block does. Placement hears it and
-    // names the threads it placed again (anchor-placement.js, `hearPlaced`), and where
+    // names the threads it placed again (records/thread/anchor-placement.js, `hearPlaced`), and where
     // one of them now seats its note elsewhere than the last render did, a
     // pass seats it there, as a widget's `lf-layout` asks. Words rewritten inside a
     // block, as a counter redrawn each frame, move no seat and ask for none. A thread
     // the last render didn't read is the anchor paint's to present (anchor-paint.js,
     // `replace`).
-    stopHearing = placement.hearPlaced(({ threads }) => {
+    stopHearing = anchorPlacement.hearPlaced(({ threads }) => {
       const moved = threads.some((id) => {
         const was = seated.get(id);
         return (
-          was && !sameSeats(was.seats, seatsOf(was.thread, placement.placedAt(id)))
+          was &&
+          !sameSeats(was.seats, seatsOf(was.thread, anchorPlacement.placedAt(id)))
         );
       });
       if (moved) queueInvalidation();
     });
-    messageReferenceRoot.addEventListener("click", onMessageReference);
+    chromeRoot.addEventListener("click", onMessageReference);
   }
 
   function destroy() {
@@ -412,7 +364,7 @@ export function createAnchorControls({
       document.removeEventListener("lf-layout", onLayoutInvalidated);
       stopHearing?.();
       stopHearing = null;
-      messageReferenceRoot.removeEventListener("click", onMessageReference);
+      chromeRoot.removeEventListener("click", onMessageReference);
     }
     mounted = false;
     anchorNotes.destroy();

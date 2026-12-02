@@ -43,14 +43,16 @@
  * until the first ready reading, which `HeldReading` then compares with it. This never
  * folds events or records a decision. */
 import {
-  Component,
   Effect,
   Html,
   HtmlSubscription,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
+  Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -257,23 +259,29 @@ function reading(model: ActivityModel, props: ActivityProps) {
   return { rows, news, label };
 }
 
+const ListRef = Html.ref("Activity.list", "ol");
+const EmptyRef = Html.ref("Activity.empty", "p");
+
 // While newer rows are pending, wait until drawing them would leave the reader's
 // place alone. The result admits whatever history is current at that point.
 const HoldRows = Mount.makeStream(
   "HoldActivityRows",
   { args: { host: ActivityProps.fields.host, current: Rows, shown: Rows } },
-  (node: HTMLElement, { host }, changes) =>
+  (_node: HTMLElement, { host }, changes) =>
     Stream.unwrap(
       Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const regions = [
+          Option.getOrNull(yield* refs.lookup(ListRef)),
+          Option.getOrNull(yield* refs.lookup(EmptyRef)),
+        ].filter((el) => el !== null);
         const wakes = yield* Queue.sliding<undefined>(1);
         const held: HeldReading<readonly ActivityRow[]> = yield* Effect.acquireRelease(
           Effect.sync(
             () =>
               new HeldReading<readonly ActivityRow[]>(
                 host,
-                () => [
-                  ...node.querySelectorAll(".lf-activity-list, .lf-activity-empty"),
-                ],
+                () => regions,
                 () => Queue.offerUnsafe(wakes, undefined),
               ),
           ),
@@ -286,22 +294,6 @@ const HoldRows = Mount.makeStream(
         ).pipe(Stream.filter(Boolean), Stream.as(ActivityMessage.ShowCurrent()));
       }),
     ),
-);
-
-// Keep the drawn presentation in the tab (`KeepInTab`), for the fresh document that
-// follows. What it keeps moves with the props as well as the Model, so a mount follows
-// it rather than an update.
-const RememberReading = Mount.make(
-  "RememberReading",
-  { args: { saved: Schema.String } },
-  (_node: HTMLElement, _args, changes) =>
-    Effect.gen(function* () {
-      const keep = yield* KeepInTab;
-      yield* Stream.runForEach(changes, ({ saved }) =>
-        keep({ name: "reading", value: saved }),
-      );
-      return Component.noop;
-    }),
 );
 
 // What a row's target previews: when its row happened, as the age at the row's end
@@ -323,11 +315,29 @@ export const Activity = Html.component({
     shown: props.initialRows ?? (props.ready ? props.current : null),
     printing: null,
   }),
-  subscriptions: () => [
-    HtmlSubscription.onMediaQuery("print", (printing) =>
-      ActivityMessage.ChangedPrinting({ printing }),
-    ),
-  ],
+  subscriptions: ({ model, props }) => {
+    const { rows, label } = reading(model, props);
+    return [
+      HtmlSubscription.onMediaQuery("print", (printing) =>
+        ActivityMessage.ChangedPrinting({ printing }),
+      ),
+      // Keep the drawn presentation in the tab (`KeepInTab`), for the fresh document that
+      // follows. What it keeps moves with props as well as the Model, so a keyed
+      // Subscription follows it without attaching a DOM-less Mount.
+      props.ready &&
+        model.printing === false &&
+        Subscription.make(
+          "remember-reading",
+          JSON.stringify({ open: model.open, shown: rows, label }),
+          (saved) =>
+            Stream.fromEffect(
+              Effect.flatMap(KeepInTab, (keep) =>
+                keep({ name: "reading", value: saved }),
+              ),
+            ).pipe(Stream.drain),
+        ),
+    ];
+  },
   update: {
     ChangedPrinting: ($, { printing }) => $.evolve({ printing }),
     ShowCurrent: ($) => $.evolve({ shown: $.props.current }),
@@ -377,7 +387,6 @@ export const Activity = Html.component({
         .children(row.label ?? "");
     };
     // A view has one root: a plain block around the notice, the list and the empty line.
-    const screen = ready && printing === false;
     const feed =
       ready && (model.shown === null || (model.open && news))
         ? h.div.onMount(
@@ -389,14 +398,7 @@ export const Activity = Html.component({
           )
         : h.div;
     return feed.children(
-      (screen
-        ? h.button.onMount(
-            RememberReading({
-              saved: JSON.stringify({ open: model.open, shown: rows, label }),
-            }),
-          )
-        : h.button
-      )
+      h.button
         .attrs(pressAttributes("inline", "lf-activity-news"))
         .attr("data-lf-carry", "notice")
         .attr("aria-expanded", model.open ? "true" : "false")
@@ -404,6 +406,7 @@ export const Activity = Html.component({
         .on("click", ActivityMessage.ClickedNotice())
         .children(label),
       h.ol
+        .ref(ListRef)
         .class("lf-activity-list")
         .attr("data-lf-scroll", "")
         .attr("data-lf-gen", "1")
@@ -444,6 +447,7 @@ export const Activity = Html.component({
           ),
         ),
       h.p
+        .ref(EmptyRef)
         .class("lf-activity-empty")
         .attr("data-lf-gen", "1")
         .attr("hidden", hidden || rows.length > 0 ? "" : undefined)

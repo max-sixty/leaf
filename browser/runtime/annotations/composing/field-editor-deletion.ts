@@ -1,0 +1,347 @@
+/* Edge Backspace and Delete commands over hidden Markdown block markers, hard breaks,
+ * and blank gaps.
+ *
+ * Keys at the edge of a line's shown words act on what the field shows there: a block,
+ * its marker and the lines around it, never the source characters the preview hides or
+ * dims beside the words one at a time, which a key would otherwise turn into words
+ * (`#Title`, `-second item`, a stray `\`). Inline markup the preview shows at the
+ * caret, as a revealed `**`, is edited as the characters it is.
+ * - Backspace at the start of a block's words takes the marker opening the block, the
+ *   innermost first: a heading's `#` (a setext heading's underline), a task's box, an
+ *   item's marker, a quote's `>` with the rest of its first paragraph's, which leaves
+ *   the quote whole (`unwrap`). With no marker left it joins the block to the one
+ *   before, after taking one at a time the blank lines the field draws as lines.
+ *   Delete at the end of a block's words does the same to the block after it, the
+ *   blank lines first. On a blank line between blocks, either key takes the line where
+ *   the blocks around it read the same without it (`keeps`).
+ * - Inside a block, a line break goes with the markup carrying it: a hard break's
+ *   backslash and the next line's markers, so Backspace after Return gives back the
+ *   words as they stood, and a file's soft break with the joint that stands for it
+ *   (`joints`). A hard break left with no words after it goes too, since it would
+ *   show as `\`.
+ * - Code, a rule, a table and an HTML block are never joined to another block, and a
+ *   fence's lines stay whole, so Backspace at the start of code keeps its fence.
+ * - A line holding nothing past its markers, as a new item does, goes whole.
+ * These rules propose each key's edits; the edit made is the first the draft reads as
+ * before under (`keeps`), and where none does the key changes nothing.
+ *
+ * Rejected: making hidden markup one of CodeMirror's atomic ranges, as a file's joints
+ * are. The preview shows a heading's `# ` and a hard break's `\` dimmed while the caret
+ * stands beside them, so no range hidden there would hold them, and CodeMirror's motion
+ * skips an atomic range, so the caret could no longer reach an item's marker to change
+ * it.
+ */
+import { isBlockPlacement } from "../../lib/markdown.js";
+import {
+  BREAKS,
+  breaksAt,
+  carried,
+  differing,
+  isCode,
+  item,
+  lastLine,
+  markerOn,
+  opened,
+  readSource,
+  type FieldReading,
+  type LineParts,
+  type Placement,
+  type StateTarget,
+} from "./field-editor-reading.js";
+import type { FieldPreview } from "./field-editor-preview.js";
+import type { ChangeSet, EditorState, Line } from "@codemirror/state";
+
+type Edit = { from: number; to?: number; insert?: string };
+
+const whole = (c: Placement) =>
+  c.token.type !== "paragraph_open" && c.token.type !== "heading_open";
+
+/** Build the Backspace and Delete edge-deletion handler (`deleteAtEdge`). */
+export function createFieldDeletion(
+  { message, reading, lineParts, hardBreakBefore, nextHolding, keeps }: FieldReading,
+  jointBefore: FieldPreview["jointBefore"],
+) {
+  // A block's opening marker goes: a heading's `#` with its closing marks, and a quote's
+  // `>` with those of each line of the block's first paragraph and of the blank line
+  // after it, so the paragraph leaves the quote whole and the blank line parts it from
+  // what stays quoted. A setext heading's underline goes with its line. A line the
+  // paragraph above would then take in as its own words (`keeps`) stands apart from it:
+  // an item's after a hard break, on a line of its own in the item above, as a rich
+  // editor keeps a line whose bullet goes in its list; any other, and an item's where
+  // no break the whole draft reads as one fits, after a blank line. Where none of these
+  // keeps the draft, as for an item's words that would read as a rule, the marker
+  // stays.
+  function unwrap(
+    state: EditorState,
+    parts: LineParts & { own: [number, number] },
+  ): Edit[][] {
+    const { line, own, block, containers } = parts;
+    const [from] = own;
+    if (from > line.to) {
+      const underline = state.doc.lineAt(from);
+      return [[{ from: underline.from - 1, to: underline.to }]];
+    }
+    const heading = block && isBlockPlacement(block, "heading_open") ? block : null;
+    const owner = containers.find((c) => markerOn(c, line)?.[0] === from);
+    const changes: Edit[] = [{ from, to: parts.words }];
+    const close =
+      heading && own === heading.markers[0] ? heading.markers[1] : undefined;
+    if (close && close[0] < close[1])
+      changes.push({ from: parts.end, to: Math.max(parts.end, close[1]) });
+    if (owner && isBlockPlacement(owner, "blockquote_open") && block) {
+      const last = lastLine(state, block);
+      for (let n = line.number + 1; n <= Math.min(last + 1, state.doc.lines); n++) {
+        const l = state.doc.line(n);
+        const mark = markerOn(owner, l);
+        if (!mark) continue;
+        if (n > last && state.sliceDoc(mark[1], l.to).trim()) break;
+        changes.push({ from: mark[0], to: mark[1] });
+      }
+    }
+    const carry = containers
+      .filter((c) => c !== owner)
+      .map(carried)
+      .join("")
+      .trimEnd();
+    const apart = [changes, [...changes, { from: line.from, insert: `${carry}\n` }]];
+    const above =
+      line.number > 1 ? lineParts(state, state.doc.line(line.number - 1)) : null;
+    if (
+      !owner ||
+      !item(owner) ||
+      above?.block?.token.type !== "paragraph_open" ||
+      hardBreakBefore(state, line) ||
+      !above.containers.some((c) => item(c) && c !== owner && c.from !== owner.from)
+    )
+      return apart;
+    const broken = BREAKS.map((mark) => [
+      ...changes,
+      { from: above.end, to: above.line.to, insert: mark },
+    ]).find((edits) => {
+      const made = state.changes(edits);
+      const read = readSource(made.apply(state.doc).toString(), state.facet(message));
+      return breaksAt(read, made.mapPos(above.line.to, 1)) && keeps(state, made);
+    });
+    return broken ? [broken, ...apart] : apart;
+  }
+
+  // Where taking `line` away starts: at the line break before it, and where that break
+  // is a hard one, at its backslash, and at the breaks of the lines above it that hold
+  // nothing else, since a hard break with no words after it shows as `\`.
+  function brokenFrom(state: EditorState, line: Line) {
+    let from = line.from - 1;
+    for (let l = line, hard = hardBreakBefore(state, l); hard;) {
+      from = hard.from;
+      l = state.doc.lineAt(hard.from);
+      const before = state.sliceDoc(
+        opened(l, lineParts(state, l).containers),
+        hard.from,
+      );
+      hard = before.trim() ? undefined : hardBreakBefore(state, l);
+    }
+    return from;
+  }
+
+  // How many blank lines between two blocks the field draws as the gap between them
+  // rather than as lines: one in a file, where the gap stands for it, and none in a
+  // message, which shows each.
+  const gapLines = (state: EditorState) => (state.facet(message) ? 0 : 1);
+
+  // Takes a line holding nothing past its markers by `change`, which removes it whole,
+  // or, where the blocks beside it would then read as one, as a paragraph and the `---`
+  // under it would, leaves it blank (`keeps`).
+  const lineGone = (line: Line, change: Edit): Edit[][] => [
+    [change],
+    [{ from: line.from, to: line.to }],
+  ];
+
+  // A heading holds one line, so words joining it from a line that ends in a hard break
+  // leave that break, which would show as `\` at the heading's end, and the lines after
+  // stand below it as a paragraph.
+  function intoHeading(state: EditorState, prior: LineParts, words: number) {
+    if (!prior.block || !isBlockPlacement(prior.block, "heading_open")) return [];
+    const line = state.doc.lineAt(words);
+    const hard = state
+      .field(reading)
+      .placed.find(
+        ({ token, from }) =>
+          token.type === "hardbreak" && from >= words && from <= line.to,
+      );
+    return hard ? [{ from: hard.from, to: line.to }] : [];
+  }
+
+  // The block ending on the line `prior` holds, joined by the words starting at `words`:
+  // they follow its last word. An item or quote line holding none goes whole instead,
+  // with the blank lines after it, and the words keep their own block. True where it is
+  // a block never joined, one whose last line is its marks, as a setext heading's
+  // underline, or source the field draws as typed, as a link's definition.
+  function joined(
+    state: EditorState,
+    prior: LineParts,
+    words: number,
+  ): Edit[][] | boolean {
+    if (prior.block)
+      return (
+        whole(prior.block) ||
+        prior.marks || [
+          [{ from: prior.end, to: words }, ...intoHeading(state, prior, words)],
+        ]
+      );
+    if (!prior.bare) return true;
+    return lineGone(prior.line, {
+      from: prior.line.from,
+      to: state.doc.lineAt(words).from,
+    });
+  }
+
+  // What Backspace at `at` takes: the edits it would make, in the order tried, of which
+  // the first the draft reads as before under is made (`keeps`), and none where none is;
+  // true where it takes nothing, and false where CodeMirror's own deletion acts.
+  function deletionBefore(state: EditorState, at: number): Edit[][] | boolean {
+    const line = state.doc.lineAt(at);
+    const parts = lineParts(state, line);
+    if (parts.bare)
+      return lineGone(line, {
+        from: line.number > 1 ? brokenFrom(state, line) : line.from,
+        to: line.to,
+      });
+    const { block, own, words } = parts;
+    // A blank line of a file goes whole where the blocks around it read as they did
+    // without it, and otherwise stays, as between a paragraph and the `---` that would
+    // make it a heading.
+    if (!block && !line.text.trim() && !state.facet(message) && line.number > 1)
+      return [[{ from: line.from - 1, to: line.to }]];
+    if (!block) return false;
+    if (!parts.first) {
+      const hard = hardBreakBefore(state, line);
+      // A hard break with no words after it ends its block and shows as `\`, so the
+      // last character after it goes with it, and the line after joins the one before.
+      if (hard && at === parts.end && [...state.sliceDoc(words, at)].length === 1)
+        return [[{ from: brokenFrom(state, line), to: at }]];
+      if (at > words) return false;
+      if (parts.code) return [[{ from: line.from - 1, to: words }]];
+      if (parts.marks) return true;
+      // A table's and an HTML block's lines show their source at the caret, which keys
+      // edit as characters.
+      if (whole(block)) return false;
+      if (hard) return [[{ from: hard.from, to: parts.markers }]];
+      return [[jointBefore(state, line) ?? { from: line.from - 1, to: parts.markers }]];
+    }
+    if (at > words) return false;
+    if (own) return unwrap(state, { ...parts, own });
+    if (whole(block)) return true;
+    const { held, between } = nextHolding(state, line, false);
+    if (!held) return false;
+    // The blank line above goes, from the end of the block before, which it joins in a
+    // message, which shows each blank line.
+    if (between > gapLines(state)) {
+      const blank = state.doc.line(line.number - 1);
+      return [
+        [{ from: held.to, to: line.from, insert: state.sliceDoc(held.to, blank.from) }],
+      ];
+    }
+    return joined(state, lineParts(state, held), words);
+  }
+
+  // What Delete at `at` takes, as `deletionBefore` says.
+  function deletionAfter(state: EditorState, at: number): Edit[][] | boolean {
+    const line = state.doc.lineAt(at);
+    const parts = lineParts(state, line);
+    const below =
+      line.number < state.doc.lines ? state.doc.line(line.number + 1) : null;
+    if (parts.bare)
+      return below !== null && lineGone(line, { from: line.from, to: below.from });
+    const { block, end } = parts;
+    // A blank line goes whole, as Backspace takes it, so the line below keeps its start
+    // rather than taking the blank line's spaces, which can make it code, or keep a `#`
+    // from opening a heading. A message shows each line, so there it goes even where the
+    // blocks beside it then join, and the edit runs from the end of the block above, so
+    // the check sees the blocks it joins.
+    if (!block && below && !line.text.trim()) {
+      const { held } = nextHolding(state, line, false);
+      return [
+        [
+          state.facet(message) && held
+            ? {
+                from: held.to,
+                to: below.from,
+                insert: state.sliceDoc(held.to, line.from),
+              }
+            : { from: line.from, to: below.from },
+        ],
+      ];
+    }
+    if (!block) return false;
+    const hard = hardBreakBefore(state, line);
+    if (
+      hard &&
+      !parts.first &&
+      at === parts.words &&
+      [...state.sliceDoc(at, end)].length === 1
+    )
+      return [[{ from: brokenFrom(state, line), to: end }]];
+    if (at < end || !below) return false;
+    if (isCode(block.token)) {
+      if (!parts.code || parts.code.last) return true;
+      return [[{ from: line.to, to: lineParts(state, below).words }]];
+    }
+    if (whole(block)) return at === line.to && line.number === lastLine(state, block);
+    if (line.number < lastLine(state, block)) {
+      const next = lineParts(state, below);
+      if (next.marks) return true;
+      const breaks = hardBreakBefore(state, below);
+      if (breaks) return [[{ from: breaks.from, to: next.markers }]];
+      return [[jointBefore(state, below) ?? { from: line.to, to: next.markers }]];
+    }
+    if (parts.marks) return true;
+    const { held, between } = nextHolding(state, line, true);
+    if (!held) return false;
+    if (between > gapLines(state))
+      return [
+        [{ from: line.to, to: held.from, insert: state.sliceDoc(below.to, held.from) }],
+      ];
+    const next = lineParts(state, held);
+    if (next.bare) return lineGone(held, { from: held.from - 1, to: held.to });
+    if (next.own) return unwrap(state, { ...next, own: next.own });
+    if (!next.block || whole(next.block)) return true;
+    return [[{ from: at, to: next.words }, ...intoHeading(state, parts, next.words)]];
+  }
+
+  // `changes` without the source each edit puts back as it was, so the field rewrites
+  // only what the key changes: an edit spans the blocks it joins for `keeps` to check
+  // them, as Backspace on a message's blank line runs from the end of the block above.
+  function narrowed(state: EditorState, changes: ChangeSet) {
+    const edits: Edit[] = [];
+    changes.iterChanges((from, to, _fromB, _toB, inserted) =>
+      edits.push(differing(state.sliceDoc(from, to), inserted.toString(), from)),
+    );
+    return state.changes(edits);
+  }
+
+  const deleteAtEdge =
+    (forward: boolean): ((view: StateTarget) => boolean) =>
+    (view) => {
+      const { state } = view;
+      const { main } = state.selection;
+      if (state.readOnly || !main.empty || state.selection.ranges.length > 1)
+        return false;
+      const taken = (forward ? deletionAfter : deletionBefore)(state, main.head);
+      if (typeof taken === "boolean") return taken;
+      const changes = taken
+        .map((edits) => state.changes(edits))
+        .find((made) => keeps(state, made));
+      if (changes)
+        view.dispatch(
+          state.update({
+            changes: narrowed(state, changes),
+            // The caret stays before the words it stood before, past a line put above them.
+            selection: { anchor: changes.mapPos(main.head, 1) },
+            scrollIntoView: true,
+            userEvent: forward ? "delete.forward" : "delete.backward",
+          }),
+        );
+      return true;
+    };
+
+  return { deleteAtEdge };
+}

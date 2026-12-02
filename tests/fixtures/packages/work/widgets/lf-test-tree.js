@@ -1,57 +1,106 @@
 /* A page-owned worktree adapter preserves the source record's stable identity
  * and provenance. Native details owns disclosure; Leaf owns datum comments. */
-import { html } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
+import { setChildLists } from "/runtime/widget-api.js";
 import { keeps } from "/runtime/lib/keeps.js";
+import { CONNECT } from "/runtime/lib/widget-events.js";
+
+const fact = (term, value) => {
+  const dt = document.createElement("dt");
+  dt.textContent = term;
+  const dd = document.createElement("dd");
+  dd.append(value);
+  return [dt, dd];
+};
+
+const heading = (title) => {
+  const h4 = document.createElement("h4");
+  h4.textContent = title;
+  return h4;
+};
+
+const block = (text) => {
+  const pre = document.createElement("pre");
+  pre.textContent = text;
+  return pre;
+};
+
 customElements.define(
   "lf-test-tree",
-  class extends LeafElement {
-    static properties = { value: { attribute: false } };
-    constructor() {
-      super();
-      this.value = null;
+  class extends HTMLElement {
+    #value = null;
+    #details = null;
+    #summary = null;
+
+    get value() {
+      return this.#value;
     }
-    render() {
-      const view = this.value;
+    set value(next) {
+      this.#value = next;
+      if (this.isConnected) this.#draw();
+    }
+
+    connectedCallback() {
+      if (!this._init) {
+        this._init = true;
+        this.#details = document.createElement("details");
+        this.#details.className = "atlas-tree";
+        this.#summary = document.createElement("summary");
+        this.#summary.textContent = "Worktree evidence";
+        this.#details.append(this.#summary);
+        this.append(this.#details);
+      }
+      const hosted = !this.dispatchEvent(
+        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
+      );
+      if (!hosted || this.#value !== null) this.#draw();
+    }
+
+    #draw() {
+      if (!this.#details || !this.#summary) return;
+      const view = this.#value;
       const present = Object.hasOwn(view ?? {}, this.id);
       const record = present ? view[this.id] : null;
-      return html`<details class="atlas-tree">
-        <summary>Worktree evidence</summary>
-        ${
-          record
-            ? html`<dl class="lf-facts">
-                  <dt>Branch</dt>
-                  <dd>${record.branch}</dd>
-                  <dt>Revision</dt>
-                  <dd>${record.base}…${record.head}</dd>
-                  <dt>Against base</dt>
-                  <dd>
-                    ↑${record.ahead} ↓${record.behind} · +${record.additions}
-                    −${record.deletions} · ${record.commits} commits
-                  </dd>
-                  <dt>Tests</dt>
-                  <dd>${record.tests}</dd>
-                  <dt>Observed</dt>
-                  <dd>
-                    <time datetime=${record.observedAt}>${record.observedAt}</time>
-                  </dd>
-                </dl>
-                <h4>Files</h4>
-                <pre>${record.files ?? "No files recorded."}</pre>
-                <h4>Diff</h4>
-                <pre>${record.diff ?? "No diff recorded."}</pre>`
-            : html`<p>No worktree snapshot.</p>`
-        }
-      </details>`;
-    }
-    updated(changed) {
-      super.updated(changed);
-      const view = this.value;
-      const present = Object.hasOwn(view ?? {}, this.id);
-      const node = this.firstElementChild;
-      keeps(node, "data-lf-datum", this.id);
-      keeps(node, "data-lf-identity", present ? this.id : null);
-      keeps(node, "data-lf-origin-path", present ? JSON.stringify([this.id]) : null);
+      if (record) {
+        const dl = document.createElement("dl");
+        dl.className = "lf-facts";
+        const time = document.createElement("time");
+        time.setAttribute("datetime", record.observedAt);
+        time.textContent = record.observedAt;
+        dl.append(
+          ...fact("Branch", record.branch),
+          ...fact("Revision", `${record.base}…${record.head}`),
+          ...fact(
+            "Against base",
+            `↑${record.ahead} ↓${record.behind} · +${record.additions} −${record.deletions} · ${record.commits} commits`,
+          ),
+          ...fact("Tests", record.tests),
+          ...fact("Observed", time),
+        );
+        setChildLists([
+          [
+            this.#details,
+            [
+              this.#summary,
+              dl,
+              heading("Files"),
+              block(record.files ?? "No files recorded."),
+              heading("Diff"),
+              block(record.diff ?? "No diff recorded."),
+            ],
+          ],
+        ]);
+      } else {
+        const empty = document.createElement("p");
+        empty.textContent = "No worktree snapshot.";
+        setChildLists([[this.#details, [this.#summary, empty]]]);
+      }
+      keeps(this.#details, "data-lf-datum", this.id);
+      keeps(this.#details, "data-lf-identity", present ? this.id : null);
+      keeps(
+        this.#details,
+        "data-lf-origin-path",
+        present ? JSON.stringify([this.id]) : null,
+      );
       this.dispatchEvent(new CustomEvent("drawn", { detail: { value: view } }));
     }
   },

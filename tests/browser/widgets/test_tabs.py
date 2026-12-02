@@ -24,6 +24,7 @@ from render_harness import (
     scroll_settled,
     sending,
     stamp_page,
+    told,
     undo,
     wait_for_revision,
 )
@@ -901,10 +902,20 @@ def test_side_tabs_distinguish_withdrawn_obligations_from_answers(browser, serve
     page = open_page(browser, live_url(url))
     marks = page.locator("#queue .lf-tab-answer")
     on_me = page.locator("#queue .lf-tab-btn .lf-tab-on-me")
-    # The user's turn ends each row's name in On Me's symbol and leaves the answer line
-    # empty; the tab's description says it in words.
+    # The user's turn ends each row's name in On Me's symbol in --lf-ok and leaves the
+    # answer line empty; the tab's description says it in words.
     expect(on_me).to_have_count(2)
     expect(on_me.nth(0)).to_be_visible()
+    assert on_me.nth(0).evaluate(
+        """el => {
+            const probe = document.createElement('span');
+            probe.style.color = 'var(--lf-ok)';
+            el.parentElement.append(probe);
+            const expected = getComputedStyle(probe).color;
+            probe.remove();
+            return getComputedStyle(el).color === expected;
+        }"""
+    )
     expect(marks.nth(0)).not_to_have_attribute("data-lf-obligations", re.compile(".*"))
     expect(page.get_by_role("tab").nth(0)).to_have_accessible_description(
         re.compile("To answer")
@@ -1868,3 +1879,132 @@ def test_authored_page_tabs_share_sidebar_tracks_beside_boxed_tabs(
                 boxed.get_by_role("tab", name="Boxed second", exact=True)
             ).to_have_attribute("aria-selected", "true")
             assert root_overflow(page) == 0
+
+
+def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
+    """A side list, its tally and Next On Me all include an anchored thread waiting on
+    the user, even without a widget or after the panel's widget is answered, and return
+    to the widget-only state once that thread is answered."""
+    source = leaf_page(
+        "Anchored On Me tabs",
+        '<lf-tally id="queue-tally" for="queue" next></lf-tally>'
+        '<lf-tabs id="queue" list="side">'
+        '<lf-tab id="prose-ask" label="Prose ask"><p id="p-ask">Check the rollout window.</p></lf-tab>'
+        '<lf-tab id="answered-plus" label="Answered plus">'
+        '<lf-group id="keep-q" label="Keep it?"><lf-options id="keep-opt">'
+        '<lf-option id="keep-yes" label="Keep">Keep</lf-option></lf-options></lf-group>'
+        '<p id="p-plus">Follow-up question.</p></lf-tab>'
+        '<lf-tab id="prose-fyi" label="Prose FYI"><p id="p-fyi">Background notes.</p></lf-tab>'
+        "</lf-tabs>",
+    )
+    events = [
+        {
+            "id": "tab-ask",
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "anchor": {"section": "p-ask"},
+            "obligation": True,
+            "text": "Does Friday work?",
+        },
+        {
+            "id": "tab-plus-ask",
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "anchor": {"section": "p-plus"},
+            "obligation": True,
+            "text": "Confirm the rollback step too?",
+        },
+        {
+            "id": "tab-fyi",
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "anchor": {"section": "p-fyi"},
+            "text": "FYI: benchmarks are green.",
+        },
+    ]
+    url = serve(source, events=events)
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "keep-opt",
+            "action": "choose",
+            "detail": {"value": ["keep-yes"]},
+            "answered": True,
+        },
+    )
+    page = open_page(browser, live_url(url))
+    tabs = page.locator("#queue .lf-tab-btn")
+    tally_words = page.locator("#queue-tally .lf-tally-words")
+    next_on_me = page.locator("#queue-tally .lf-tally-next")
+
+    expect(tally_words).to_have_text("2 left to answer")
+    expect(next_on_me).to_be_enabled()
+
+    expect(tabs.nth(0).locator(".lf-tab-on-me")).to_be_visible()
+    expect(tabs.nth(0).locator(".lf-tab-answer")).to_have_count(0)
+    expect(tabs.nth(0)).to_have_accessible_description("To answer")
+
+    expect(tabs.nth(1).locator(".lf-tab-on-me")).to_be_visible()
+    expect(tabs.nth(1).locator(".lf-tab-answer")).to_have_text("Keep")
+    expect(tabs.nth(1)).to_have_accessible_description("To answer")
+
+    expect(tabs.nth(2).locator(".lf-tab-on-me")).to_have_count(0)
+
+    # Next On Me steps to the first anchored On Me thread; clicking again steps on to
+    # the second thread in another tab, and closing + tabbing back to Next On Me wraps
+    # to the first rather than revisiting the same thread.
+    next_on_me.click()
+    expect(page.locator('[data-lf-thread="tab-ask"]')).to_be_visible()
+    next_on_me.click()
+    expect(page.locator('[data-lf-thread="tab-plus-ask"]')).to_be_visible()
+    page.keyboard.press("Escape")
+    for _ in range(12):
+        if next_on_me.evaluate("el => el === document.activeElement"):
+            break
+        page.keyboard.press("Shift+Tab")
+    expect(next_on_me).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.locator('[data-lf-thread="tab-ask"]')).to_be_visible()
+
+    append_command(
+        serve.page_dir,
+        {
+            "id": "tab-ask-reply",
+            "kind": "reply",
+            "author": "user",
+            "parent": "tab-ask",
+            "revision": 1,
+            "text": "Friday works.",
+        },
+    )
+    told(page)
+    expect(tabs.nth(0).locator(".lf-tab-on-me")).to_have_count(0)
+    expect(tabs.nth(1).locator(".lf-tab-on-me")).to_be_visible()
+    expect(tally_words).to_have_text("1 left to answer")
+
+    append_command(
+        serve.page_dir,
+        {
+            "id": "tab-plus-reply",
+            "kind": "reply",
+            "author": "user",
+            "parent": "tab-plus-ask",
+            "revision": 1,
+            "text": "Confirmed.",
+        },
+    )
+    told(page)
+    expect(tabs.nth(1).locator(".lf-tab-on-me")).to_be_hidden()
+    expect(tabs.nth(1).locator(".lf-tab-answer")).to_have_text("Keep")
+    expect(tabs.nth(1)).to_have_accessible_description("Answered")
+    expect(tally_words).to_have_text("Answered")
+    expect(next_on_me).to_be_disabled()

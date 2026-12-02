@@ -22,6 +22,7 @@
    leave the candidate sequence unresolved; authored content stays readable while
    state-dependent controls remain unavailable. */
 
+import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
 import { countTraffic } from "../transport/traffic.js";
 import { activityTransitionDue, tickClock } from "../state/presence.js";
 import {
@@ -141,6 +142,97 @@ export function beginRead() {
   return buffer();
 }
 
+export type QueuedRead = { kind: "any" } | { kind: "reading"; token: string };
+
+export type ReadSlot =
+  | { phase: "idle" }
+  | { phase: "in-flight"; queued: QueuedRead | null };
+
+export type Freshness = {
+  token: string | null;
+  crossed: { held: string | null } | null;
+};
+
+export type EarPhase =
+  | { phase: "booting" }
+  | { phase: "stopped" }
+  | {
+      phase: "listening";
+      stop: () => void;
+      freshness: Freshness;
+    };
+
+// Coalesce a read request against the single in-flight read slot. An unconditional
+// request (`observed === null`) dominates any token-specific queued read.
+export function requestRead(
+  slot: ReadSlot,
+  observed: string | null = null,
+): { slot: ReadSlot; startRead: boolean } {
+  if (slot.phase === "idle") {
+    return { slot: { phase: "in-flight", queued: null }, startRead: true };
+  }
+  const queued: QueuedRead =
+    slot.queued?.kind === "any" || observed === null
+      ? { kind: "any" }
+      : { kind: "reading", token: observed };
+  return { slot: { phase: "in-flight", queued }, startRead: false };
+}
+
+// Release the in-flight read slot and decide whether a trailing read should start.
+// Drops a token-specific queued read when the page already holds that reading.
+export function releaseReadSlot(
+  slot: ReadSlot,
+  readingInHand: string | null,
+): { slot: ReadSlot; startRead: boolean } {
+  if (slot.phase === "idle" || slot.queued === null) {
+    return { slot: { phase: "idle" }, startRead: false };
+  }
+  if (slot.queued.kind === "reading" && slot.queued.token === readingInHand) {
+    return { slot: { phase: "idle" }, startRead: false };
+  }
+  return { slot: { phase: "in-flight", queued: null }, startRead: true };
+}
+
+// Advance freshness state after a news look observes `observed` while the page holds `held`.
+export function observeNews(
+  freshness: Freshness,
+  observed: string,
+  held: string | null,
+): { freshness: Freshness; shouldRead: boolean } {
+  return {
+    freshness: {
+      token: observed,
+      crossed: observed === held ? null : { held },
+    },
+    shouldRead: observed !== freshness.token && observed !== held,
+  };
+}
+
+// Decide what the shared clock tick should run: a state read, a heartbeat, or nothing.
+export function nextTickAction({
+  readAnswered,
+  sessionActive,
+  activityDue,
+  crossed,
+  readingInHand,
+  slot,
+}: {
+  readAnswered: boolean;
+  sessionActive: boolean;
+  activityDue: boolean;
+  crossed: { held: string | null } | null;
+  readingInHand: string | null;
+  slot: ReadSlot;
+}): "read" | "heartbeat" | "none" {
+  const asks =
+    !readAnswered ||
+    (sessionActive &&
+      (activityDue || (crossed !== null && crossed.held === readingInHand)));
+  if (asks && slot.phase === "idle") return "read";
+  if (readAnswered) return "heartbeat";
+  return "none";
+}
+
 // Failed state reads and crossed freshness observations retry on the clock. Freshness names a changed reading, but
 // cannot guarantee its state read succeeded. Healthy pages read state only on change.
 export function createStateFeed({
@@ -254,30 +346,24 @@ export function createStateFeed({
     // answer with nothing in it — an unreachable server, a refused key, a layer that has
     // moved on and is reloading — still presents, since the authored page under an
     // unreachable server is a page, and saying so is the page status's job.
-    // The buffered first read is already out, so the slot starts held: a tick or a freshness
-    // answer arriving while it is still unanswered queues a trailing read behind it instead
-    // of opening a second one alongside.
-    let reading = true;
-    // What the trailing read is for: the news a look heard while the slot was held,
-    // null when a tick or a failed look asked for no reading in particular, and
-    // undefined while nothing waits.
-    let queued: string | null | undefined;
+    // The buffered first read is already out, so the slot starts in-flight: a tick or a
+    // freshness answer arriving while it is still unanswered queues a trailing read behind
+    // it instead of opening a second one alongside.
+    let slot: ReadSlot = { phase: "in-flight", queued: null };
     let applyingReads = 0;
     // Give the read slot back, and start the trailing read a tick or freshness answer
     // queued behind the read that held it, unless the answer that read just handed in
     // is the reading the look heard of. A read that began before a save can wait out
     // the save's activation and answer with its revision.
     const releaseSlot = () => {
-      reading = false;
-      const asked = queued;
-      queued = undefined;
-      if (asked === undefined || (asked !== null && asked === readingInHand())) return;
-      item();
+      const next = releaseReadSlot(slot, readingInHand());
+      slot = next.slot;
+      if (next.startRead) void askOnce().finally(releaseSlot);
     };
     // Nothing is being read or applied: what the page shows is the latest it holds.
     // The reading's own completions below ask less, since a newer read still in flight
     // would otherwise hold a return open for as long as that read takes.
-    const feedQuiet = () => !reading && !applyingReads && !stateApplying();
+    const feedQuiet = () => slot.phase === "idle" && !applyingReads && !stateApplying();
     const askOnce = async () => {
       const returned = readingReturn();
       try {
@@ -324,84 +410,105 @@ export function createStateFeed({
     };
     /** @param observed the news that asks, if a look heard it */
     const item = (observed: string | null = null) => {
-      if (reading) {
-        queued = queued === null || observed === null ? null : observed;
-        return;
-      }
-      reading = true;
-      void askOnce().finally(releaseSlot);
+      const next = requestRead(slot, observed);
+      slot = next.slot;
+      if (next.startRead) void askOnce().finally(releaseSlot);
     };
     // Each visible document asks for a cheap reading, never holding a connection
     // between looks. State still travels through the coalesced read above, and an
     // unchanged token does not replay or repaint the page. The news request is also
     // this document's visible-page lease; hidden documents cancel it and stop asking.
     const pageIsVisible = () => document.visibilityState !== "hidden";
-    let feedStarted = false;
-    let listening: AbortController | null = null;
-    let freshness: string | null = null;
-    // What the page had in hand when the last look heard the news name another
-    // reading, or null when the two agreed. The page may hold no reading yet.
-    let crossed: { held: string | null } | null = null;
-    let nextLook: ReturnType<typeof setTimeout> | undefined;
+    let ear: EarPhase = { phase: "booting" };
     const stopListening = () => {
-      clearTimeout(nextLook);
-      nextLook = undefined;
-      listening?.abort();
-      listening = null;
-      freshness = null;
-      crossed = null;
+      if (ear.phase !== "listening") return;
+      const { stop } = ear;
+      ear = { phase: "stopped" };
+      stop();
     };
     const listen = () => {
-      if (!feedStarted || !pageIsVisible() || !sessionIsActive() || listening) return;
-      const interval = new AbortController();
-      listening = interval;
-      const look = async () => {
-        let delay = LOOK_MS;
+      if (ear.phase !== "stopped" || !pageIsVisible() || !sessionIsActive()) return;
+      const state: { freshness: Freshness } = {
+        freshness: { token: null, crossed: null },
+      };
+      // Interrupting the fiber aborts any in-flight look before `admitResponse`, cancels
+      // its sleep, and skips the failure handler, so hiding the tab never mutates
+      // session state, abandons reads, or reschedules.
+      const lookOnce: Effect.Effect<number> = Effect.gen(function* () {
         const returned = readingReturn();
-        try {
-          const response = await fetch(pageUrl("api/news"), {
+        const response = yield* Effect.tryPromise((signal) =>
+          fetch(pageUrl("api/news"), {
             headers: layerHeaders(),
             signal: globalThis.AbortSignal.any([
-              interval.signal,
+              signal,
               globalThis.AbortSignal.timeout(NEWS_TIMEOUT_MS),
             ]),
-          });
-          if (listening !== interval) return;
-          if (!admitResponse(response))
-            throw new Error("news belongs to another delivery");
-          if (!response.ok) throw new Error(`news returned HTTP ${response.status}`);
-          const {
-            reading: observed,
-            pages,
-            drafts,
-          }: ServedNewsAnswer = await response.json();
-          if (listening === interval) {
-            // The machine's other pages, and the user's drafts, each followed on its own.
-            hearPages(pages);
-            hearDrafts(drafts);
-            const held = readingInHand();
-            crossed = observed === held ? null : { held };
-            if (observed !== freshness && observed !== held) item(observed);
-            else if (returned !== null && observed === runtime.reading && feedQuiet()) {
-              // There is no newer state to ask for. Still present what this tab
-              // held before the absence, then protect its new baseline again.
-              await invalidateDom();
-              await present();
-              if (feedQuiet()) completeReadingReturn(returned);
-            }
-            freshness = observed;
+          }),
+        );
+        const admitted = yield* Effect.try(() => admitResponse(response));
+        if (!admitted)
+          return yield* Effect.fail(new Error("news belongs to another delivery"));
+        if (!response.ok)
+          return yield* Effect.fail(new Error(`news returned HTTP ${response.status}`));
+        const answer = yield* Effect.tryPromise(
+          () => response.json() as Promise<ServedNewsAnswer>,
+        );
+        const needsReturnPresentation = yield* Effect.try(() => {
+          const { reading: observed, pages, drafts } = answer;
+          // The machine's other pages, and the user's drafts, each followed on its own.
+          hearPages(pages);
+          hearDrafts(drafts);
+          const held = readingInHand();
+          const next = observeNews(state.freshness, observed, held);
+          state.freshness = next.freshness;
+          if (next.shouldRead) {
+            item(observed);
+            return false;
           }
-        } catch {
-          if (listening !== interval) return;
-          abandonReads();
-          // A look that heard nothing ends the list's read still out too.
-          hearPages(undefined);
-          item();
-          delay = TICK_MS;
+          return returned !== null && observed === runtime.reading && feedQuiet();
+        });
+        if (needsReturnPresentation) {
+          // There is no newer state to ask for. Still present what this tab
+          // held before the absence, then protect its new baseline again.
+          yield* Effect.tryPromise(() => invalidateDom());
+          yield* Effect.tryPromise(() => Promise.resolve(present()));
+          yield* Effect.try(() => {
+            if (feedQuiet()) completeReadingReturn(returned);
+          });
         }
-        if (listening === interval) nextLook = setTimeout(look, delay);
+        return LOOK_MS;
+      }).pipe(
+        Effect.catch(() =>
+          Effect.sync(() => {
+            abandonReads();
+            // A look that heard nothing ends the list's read still out too.
+            hearPages(undefined);
+            item();
+            return TICK_MS;
+          }),
+        ),
+      );
+      const stop = Effect.runCallback(
+        Effect.gen(function* () {
+          while (true) {
+            const delay = yield* lookOnce;
+            yield* Effect.sleep(delay);
+          }
+        }),
+        {
+          onExit: (exit) => {
+            if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
+              reportCarried(Cause.squash(exit.cause), "news look failed");
+          },
+        },
+      );
+      ear = {
+        phase: "listening",
+        stop,
+        get freshness() {
+          return state.freshness;
+        },
       };
-      void look();
     };
     document.addEventListener("visibilitychange", () => {
       if (!pageIsVisible()) {
@@ -427,7 +534,7 @@ export function createStateFeed({
     const initialPresentation = readAndPresent();
     if (offlineInteractive) return;
     initialPresentation.finally(() => {
-      feedStarted = true;
+      ear = { phase: "stopped" };
       // One shared clock serves temporal paint, deferred work, and failed reads.
       setInterval(() => {
         if (!pageIsVisible()) return;
@@ -438,13 +545,16 @@ export function createStateFeed({
         // dropped an answer it could not adopt. Repair each on this clock rather
         // than repeating state at every look. A read in flight, or an answer handed
         // in since that look, settles it instead, and if it fails the next tick asks.
-        const asks =
-          !readAnswered ||
-          (sessionIsActive() &&
-            (activityTransitionDue(stateInHand()) ||
-              (crossed !== null && crossed.held === readingInHand())));
-        if (asks && !reading) void item();
-        else if (readAnswered) void heartbeat();
+        const action = nextTickAction({
+          readAnswered,
+          sessionActive: sessionIsActive(),
+          activityDue: activityTransitionDue(stateInHand()),
+          crossed: ear.phase === "listening" ? ear.freshness.crossed : null,
+          readingInHand: readingInHand(),
+          slot,
+        });
+        if (action === "read") void item();
+        else if (action === "heartbeat") void heartbeat();
         // A presentation that failed is retried here as the poll retried it, since
         // a quiet page may see no read to chain it onto.
         void present();

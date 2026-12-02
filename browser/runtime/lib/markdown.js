@@ -5,7 +5,7 @@
    (`tests/*markdown*_cases.json`, `tests/message_html_cases.json`) hold the two to the
    same words.
 
-   A renderer returns an HTML string, such as for Lit's `unsafeHTML`;
+   A renderer returns an HTML string;
    `inlineMarkdownFragment` and `markdownFileFragment` return a fragment and
    `paintMarkdown` writes into an element. Each is safe for any source, since it shows a
    tag as the words that spell it, except `renderAuthoredMarkdown`, which keeps raw HTML,
@@ -191,7 +191,7 @@ export function inlineMarkdownFragment(
 // parser loads leaves the element unstamped, so the next paint renders. The body reads
 // as a Markdown file (`renderMarkdown`), as the server's prepaint draws it
 // (`leaf.source.passages.markdown_markup`) and the field editing it in place reads it
-// (annotations/composing/field-editor.js, `read`).
+// (annotations/composing/field-editor-reading.js, `read`).
 export function paintMarkdown(element         , source        , links               ) {
   if (element.getAttribute("data-lf-source-words") === source) return;
   const markup = renderMarkdown(source, links, false);

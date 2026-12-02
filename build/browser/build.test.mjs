@@ -6,7 +6,6 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { parse } from "acorn";
 import { build } from "esbuild";
 import { adapt, seam } from "../vendor.mjs";
 import { buildOutputs, checkOutputs, compilerPaths } from "./build.mjs";
@@ -16,17 +15,6 @@ const outputs = await buildOutputs();
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const vendor = "browser/vendor";
 const read = (name) => outputs.get(`${vendor}/${name}`).toString();
-const exportsOf = (code) =>
-  parse(code, { ecmaVersion: "latest", sourceType: "module" })
-    .body.filter((node) => node.type === "ExportNamedDeclaration")
-    .flatMap((node) =>
-      node.specifiers.map((specifier) =>
-        specifier.exported.type === "Identifier"
-          ? specifier.exported.name
-          : specifier.exported.value,
-      ),
-    )
-    .sort();
 
 test("compiler paths discover package modules and type the framework's bundles", async (context) => {
   const scratch = await mkdtemp(path.join(tmpdir(), "leaf-compiler-paths-"));
@@ -149,14 +137,7 @@ test("locked source reproduces the complete committed output", async () => {
   const rebuilt = await buildOutputs();
   assert.deepEqual(rebuilt, outputs);
   await checkOutputs(outputs);
-  const lit = exportsOf(read("lit.js"));
-  for (const name of ["LitElement", "html", "classMap", "property", "staticHtml"])
-    assert.ok(lit.includes(name), name);
-  for (const [bundle, name] of [
-    ["lit", "lit-html"],
-    ["signals-core", "@preact/signals-core"],
-  ])
-    assert.ok(read(`${bundle}.LICENSES.txt`).includes(`===== ${name} `), name);
+  assert.ok(read("signals-core.LICENSES.txt").includes("===== @preact/signals-core "));
 });
 
 test("checking stale output refuses it without changing any bytes", async (context) => {
@@ -244,11 +225,11 @@ test("an upstream adaptation fails the build once its seam or its module moves",
 
 test("the bundle gate reads the parsed module, not its text", () => {
   for (const [source, reason] of [
-    ['import { html } from "lit";', 'imports "lit", not a local path'],
-    ['export { html } from "https://cdn.example/lit.js";', "not a local path"],
-    ['export * from "//cdn.example/lit.js";', "not a local path"],
+    ['import { Html } from "pkg";', 'imports "pkg", not a local path'],
+    ['export { Html } from "https://cdn.example/pkg.js";', "not a local path"],
+    ['export * from "//cdn.example/pkg.js";', "not a local path"],
     ['import("./late.js");', "import() loads a module at run time"],
-    ['require("lit");', "require() loads a module at run time"],
+    ['require("pkg");', "require() loads a module at run time"],
   ]) {
     assert.throws(
       () => checkModule(`const a = 1;\n${source}`, "x.js"),
@@ -260,9 +241,9 @@ test("the bundle gate reads the parsed module, not its text", () => {
       source,
     );
   }
-  checkModule('import { html } from "./lit.js";');
+  checkModule('import { Html } from "./effect-ui.js";');
   checkModule('new Function("return 1")();');
-  checkModule('import { html } from "/vendor/lit.js"; export * from "../a.js";');
+  checkModule('import { Html } from "/vendor/effect-ui.js"; export * from "../a.js";');
   // Pierre's TextMate grammars carry it as data.
   checkModule('export const grammar = { begin: "import\\\\(", end: "require(x)" };');
 });

@@ -25,7 +25,7 @@ private copy, or [explore the examples](https://leaf.page/examples/).
 
 ## Install
 
-You need [`uv`](https://docs.astral.sh/uv/) 0.9.17 or newer,
+You need [`uv`](https://docs.astral.sh/uv/),
 [`jq`](https://jqlang.github.io/jq/download/) 1.6 or newer on `PATH`, and a
 browser that can reach the machine the agent runs on. No Leaf account or
 configuration is required.
@@ -181,3 +181,7 @@ connections. Leaf's Antigravity plugin declares the same `leaf` MCP server in
   later pages.
 - [Public contracts](skills/leaf/SKILL.md): authoring, serving, and continuing a
   Leaf page.
+- [Session review](skills/leaf-session-review/SKILL.md): run `/leaf:leaf-session-review`
+  (`$leaf-session-review` in Codex, `/skill:leaf-session-review` in Pi, or ask for the
+  `leaf-session-review` skill in Antigravity) on your local
+  sessions to surface improvements to Leaf and to your own Leaf practice.

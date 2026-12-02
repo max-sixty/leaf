@@ -1,9 +1,8 @@
-/* The events with which a widget tells its host what Leaf needs to hear, by name.
+/* Compiled from widget-events.ts by build/typescript.mjs; edit that file. */ /* The events with which a widget tells its host what Leaf needs to hear, by name.
 
    Leaf reads each event from outside, and a plain page may ignore it. That the widget
-   has connected and wants what its host sets on it is `lf-connect` (`CONNECT`), a hold
-   it has on its own drawing is `lf-defer` (`DeferEvent`), and the user's hold on
-   something in it is `lf-hold` (`HOLD`). A failure is an `error` event
+   has connected and wants what its host sets on it is `lf-connect` (`CONNECT`), and the
+   user's hold on something in it is `lf-hold` (`HOLD`). A failure is an `error` event
    (failure.js), and drawing still under way a `pending-task` event
    (pending-task.js). A rearrangement inside an unchanged box is `lf-layout`
    (`LAYOUT`), which the readers that measure what a widget holds hear. And the keys an
@@ -31,26 +30,11 @@
 // element arrive, a microtask later.
 export const CONNECT = "lf-connect";
 
-// A hold an element has on its own drawing while it rewrites its nodes itself, such
-// as through a drag that moves them or an edit in place: `complete` settles as the hold
-// ends. A Leaf page counts what it set meanwhile as drawn only then, and reads the
-// document again (host/widget-controller.js), since the element changed its nodes outside
-// any draw. It keeps no revision or undo waiting, which `lf-hold` does.
-export const DEFER = "lf-defer";
-export class DeferEvent extends Event {
-  /** @param {PromiseLike<unknown>} complete */
-  constructor(complete) {
-    super(DEFER, { bubbles: true, composed: true });
-    this.complete = complete;
-  }
-}
-
 // A hold the user has on something in an element, as through a drag, a keyboard grab or
 // a scrub: a bubbling, composed event the element dispatches as the hold starts, whose
 // `complete` property is a promise it settles as the hold ends. While it stands a Leaf
 // page applies no revision and takes nothing back (dom/widget-elements.js, `dragHeld`), so
-// nothing replaces the nodes under the user's hand. It says nothing of the element's
-// drawing, which `lf-defer` holds.
+// nothing replaces the nodes under the user's hand.
 export const HOLD = "lf-hold";
 
 // ResizeObserver covers size changes. A view swap can instead keep its outer box while
@@ -60,9 +44,8 @@ export const HOLD = "lf-hold";
 // widget that seats threads for its outlets again, follows the event and no resize
 // (annotations/anchor-controls.js), so such a widget says it after any change in the data it shows.
 export const LAYOUT = "lf-layout";
-/** Say `el`'s layout changed, as Leaf says for an element it drives.
- * @param {Element} el */
-export const layoutChanged = (el) =>
+/** Say `el`'s layout changed, as Leaf says for an element it drives. */
+export const layoutChanged = (el         ) =>
   void el.dispatchEvent(new CustomEvent(LAYOUT, { bubbles: true, composed: true }));
 
 // That what pointing at an element reads, its `lfPreview`, changed: a composed
@@ -101,13 +84,14 @@ export const WALK = "lf-walk";
 // the element, it returns the `delivery` a Leaf page sets on the event, a promise of the
 // event the server admitted or of `null` where the server refused it, and `null` where
 // nothing recorded it (module-widgets.md, "`lf-action`").
-/** @param {Element} element @param {"lf-action" | "lf-undo"} type
- *  @param {Record<string, unknown>} detail
- *  @returns {Promise<unknown> | null} */
-export function sendGesture(element, type, detail) {
-  const event = /** @type {CustomEvent & {delivery?: Promise<unknown>}} */ (
-    new CustomEvent(type, { detail })
-  );
+export function sendGesture(
+  element         ,
+  type                         ,
+  detail                         ,
+)                          {
+  const event = new CustomEvent(type, { detail })
+
+   ;
   element.dispatchEvent(event);
   return event.delivery ?? null;
 }

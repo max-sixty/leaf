@@ -81,6 +81,25 @@ def test_reader_deduplicates_and_reports_loss_before_host_time_filtering(
     assert filtered[0]["through"] == 4
     # Browser wall-clock skew has no effect on host-time selection.
     assert filtered[1]["observed_at"].startswith("2099")
+    fast = read_interactions(
+        tmp_path,
+        session="tab",
+        since=interaction_time("2026-10-08T23:08:43-07:00"),
+        until=interaction_time("2026-10-08T23:08:47-07:00"),
+        types=("command",),
+        gaps=False,
+    )
+    assert [(row["type"], row["sequence"]) for row in fast] == [("command", 5)]
+    fast_dedup = read_interactions(
+        tmp_path,
+        session="tab",
+        types=("keydown",),
+        gaps=False,
+    )
+    assert [(row["type"], row["sequence"]) for row in fast_dedup] == [
+        ("keydown", 1),
+        ("keydown", 3),
+    ]
 
 
 def test_cli_queries_canonical_records_without_changing_the_log(tmp_path, monkeypatch):

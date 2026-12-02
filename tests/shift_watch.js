@@ -5,10 +5,9 @@
 // modelled in general for any markup, never for one shape Leaf ships: scrolling,
 // which layout coordinates remove, except where it carries the control a gesture was
 // made on (Scrolls a gesture makes); sticky positioning, through its scroller's travel;
-// CSS anchor positioning, through its anchor's scroll; native animation that a
+// CSS anchor positioning, through its anchor's scroll; and native animation that a
 // scroll drives or an input began (Each trusted gesture), through sampled translation
-// or reflow from size changes; and native translation that draws a layout step the page
-// took without input (Carries of a step).
+// or reflow from size changes.
 // Beside those, it credits only what that rule itself declares:
 // a gesture's rendering, the document while it parses, the page before it
 // presents or as it returns from a hidden tab, runtime regions declared with
@@ -107,12 +106,6 @@
 // that settles it until the loop settles again, so a page script's move in the task
 // after the fit is the input's too; one after the landing settles is reported.
 // Native effects it began retain their sampled displacement within their subtree.
-// An effect a ResizeObserver delivery begins in the frame its rendering first draws,
-// news still unlanded, is one it began, from that moment: a box that follows its own
-// layout starts there, after the frame's tick, as dom/box-motion.js carries a floating
-// box's parts, and a long frame can end that effect, or news land, before the next
-// tick reads it. The runtime holds news that arrives while the gesture is unresolved
-// until that frame paints (host/state-application.js), so its delivery carries no news.
 // A native size animation also credits a later box when its size change travels
 // through the layout path to that box and matches its movement, and a node inside its
 // own box, such as the label a growing button centres, by an amount between the moves
@@ -122,8 +115,7 @@
 // continues that motion where it has the cancelled effect's target and moving
 // properties, ends at the same values in its last keyframe, and starts within a pixel
 // of each translation the cancelled effect drew when cancelled. It keeps the cancelled
-// effect's beginning and owners, though news may have sealed their credit since, and a
-// carry keeps the step the cancelled carry began with (`carrySteps`). Its
+// effect's beginning and owners, though news may have sealed their credit since. Its
 // sampled translation runs on from the cancelled effect's, never through the return
 // to underlying style that no frame drew between them. One that starts or ends
 // elsewhere is new motion.
@@ -144,34 +136,8 @@
 // This proof supports unique replace effects with pure transform translation, a
 // `translate` in pixels or percentages of the border box (including a directly bound
 // inline custom property), a pixel-only stylesheet consumer of an inherited custom
-// property, or pixel
-// left/top/marginLeft/marginTop. A sticky box's animated inset is the line it sticks
-// at, not an offset, so it credits only the box's move within its containing block
-// (`stickyInsetMotion`). Scale, rotation and
+// property, or pixel left/top/marginLeft/marginTop. Scale, rotation and
 // composed effects receive no inferred translation credit.
-//
-// Carries of a step. A box that follows its own layout draws a step its layout took as
-// travel: once it reads the step, in the ResizeObserver delivery after it or where a
-// placed box's placement lands, dom/box-motion.js begins a carry that draws each part it
-// moved where the part was and slides it to where it stands, including a step news
-// made. The sensor reads as such a carry a translation begun while no input's rendering
-// is open, or once news has sealed each open one, whose last keyframe draws its target
-// where its layout puts it and whose first draws it elsewhere (`carrySteps`); it drew its underlying style until it began, and
-// the readings from before its step are kept while it moves. Its sampled translation is
-// credited only while it keeps a node between where the reading before the step drew it
-// and where the node's layout stands net of the carry (`carriesWithin`). A node first
-// read in the step or after rides a carry only as far as one draws a node read before
-// it, as a turn news adds rides the stream it joins. The step itself is judged as if
-// drawn at once: append growth's permission and a size change's reflow are asked of
-// layout net of the carry (`restingLayout`), a step is asked even where the carry draws
-// the node where it was, so no reading shows it move, and a move the step made that the
-// carry draws back stands, since the carry ends where layout puts the node. So a carry
-// may draw part of a step at once, as the step itself may draw all of it at once, but
-// it may not draw a node beyond either end of the step, nor make a step news may not
-// take pass. A translation that ends elsewhere is no carry, and a carry that draws no
-// step holds no node within one, so both fail as before. A sticky box the carry holds
-// has its inset moved against it on the same clock, so a stuck box holds its line;
-// that inset effect is credited beside the carry, as an inset is (`stickyInsetMotion`).
 //
 // Runs of motion. Movement without input is judged from the sensor's own readings,
 // which add up a slow animation's steps, rather than from Chrome's layout-shift
@@ -1407,7 +1373,6 @@
       consumers,
     });
     continueMotion(animation);
-    beginsOwned(animation, at);
     return animation;
   };
   // Reusing a native effect is a new operation when play resumes or reverse changes
@@ -1429,7 +1394,6 @@
         beganAt.set(this, { at });
         if (origin) origins.set(this, origin);
         continueMotion(this);
-        beginsOwned(this, at);
       }
       return result;
     };
@@ -1501,6 +1465,25 @@
         animation === ending && effect.getComputedTiming().progress === null;
       const origin = origins.get(animation);
       const binding = translationBindings.get(animation);
+      // A CSS transition ends at its destination keyframe rather than returning to an
+      // animate() origin; verify the destination keyframe when resolvable, and accept
+      // unresolved calc() endpoints directly on normal completion.
+      const finishedCssTransition =
+        returning &&
+        typeof CSSTransition === "function" &&
+        animation instanceof CSSTransition &&
+        endedBy.get(animation)?.how === "finished";
+      const finishedTarget = finishedCssTransition
+        ? effect.getKeyframes().at(-1)
+        : null;
+      const matchesReturn = (property, current) => {
+        if (!finishedCssTransition)
+          return sameTranslation(property, origin?.[property], current);
+        const dest = finishedTarget?.[property];
+        if (dest === undefined || animationTranslation(property, dest) === null)
+          return true;
+        return sameTranslation(property, dest, current);
+      };
       const values = Object.fromEntries(
         animationProperties(animation)
           .filter(
@@ -1512,42 +1495,11 @@
                 effect.target.style.translate === binding ||
                 returning) &&
               (!returning ||
-                sameTranslation(
-                  property,
-                  origin?.[property],
-                  animatedValue(effect.target, style, property),
-                )),
+                matchesReturn(property, animatedValue(effect.target, style, property))),
           )
           .map((property) => [property, animatedValue(effect.target, style, property)]),
       );
       const readings = animated.get(animation) ?? [];
-      // A carry, and an inset moved against one, drew its underlying style until it
-      // began, so a comparison from a reading before it credits its first step too.
-      if (
-        !readings.length &&
-        origin &&
-        (carrySteps.has(animation) || countering.has(animation))
-      )
-        readings.push({
-          at: -Infinity,
-          values: Object.fromEntries(
-            Object.keys(values)
-              .filter((property) => property in origin)
-              .map((property) => [property, origin[property]]),
-          ),
-          axes: translationAxes(effect.target),
-          scroll: null,
-          keyframes: effect.getKeyframes(),
-          consumers: inheritedBindings(animation).map((binding) => {
-            const reading = inheritedReading(animation, binding, false);
-            return (
-              reading && {
-                ...reading,
-                value: origin.consumers?.get(reading.node) ?? reading.value,
-              }
-            );
-          }),
-        });
       readings.push({
         at,
         values,
@@ -1643,15 +1595,9 @@
     );
   };
   // A replacement that continues a cancelled effect (the header's "Each trusted
-  // gesture") takes four things from it. It takes the cancelled effect's ledger up to
-  // the cut, so a comparison across the cut reads one trajectory. It takes its
-  // beginning, so `begun` gives it to the input that began the cancelled one. It takes
-  // its owners, whose credit news may have sealed since. And where the cancelled
-  // effect carried a step (`carrySteps`), a replacement that carries one too keeps that
-  // first step, since the one trajectory draws the node from where it stood before it
-  // (`beginsOwned`).
+  // gesture") takes three things from it: the cancelled effect's ledger up to the cut,
+  // its beginning, and its owners.
   const continuations = new WeakMap();
-  const continuedSteps = new WeakMap();
   const continueMotion = (replacement) => {
     if (!cuts) return;
     const target = replacement.effect?.target;
@@ -1679,8 +1625,6 @@
       ...readings,
     ]);
     beganAt.set(replacement, beganAt.get(cancelled));
-    if (carrySteps.has(cancelled))
-      continuedSteps.set(replacement, carrySteps.get(cancelled));
     // A replayed effect that an earlier one had continued begins a motion of its own,
     // so that link no longer leads anywhere (and would loop `continued`).
     continuations.delete(replacement);
@@ -2161,116 +2105,6 @@
   const renderings = [];
   const inputRenderings = new WeakMap();
   let open = null;
-  // Each frame's tick is counted, and the open rendering, like each preparation's
-  // landing, notes the frame it first draws in while news has not sealed it
-  // (`drawsIn`). A ResizeObserver delivery follows that tick in the same frame, so the
-  // effects it begins are the rendering's own as they begin (`deliveredBy`).
-  let frameCount = 0;
-  let delivering = 0;
-  const NativeResizeObserver = window.ResizeObserver;
-  window.ResizeObserver = class extends NativeResizeObserver {
-    constructor(callback) {
-      super((entries, observer) => {
-        delivering++;
-        try {
-          return callback(entries, observer);
-        } finally {
-          delivering--;
-        }
-      });
-    }
-  };
-  const deliveredBy = () =>
-    delivering > 0
-      ? [open, ...landing].filter(
-          (rendering) =>
-            rendering && !rendering.told && rendering.drawsIn === frameCount,
-        )
-      : [];
-  // A carry draws its target back to where its layout puts it: a translation whose last
-  // keyframe moves the target by nothing and whose first moves it by something.
-  const carriesBack = (animation) => {
-    const properties = animationProperties(animation);
-    if (
-      !properties.length ||
-      !properties.every((p) => ["translate", "transform"].includes(p))
-    )
-      return false;
-    const keyframes = animation.effect?.getKeyframes() ?? [];
-    const bound = translationBindings.get(animation)?.match(/var\(\s*(--[-\w]+)/)?.[1];
-    const shifts = (keyframe) =>
-      properties.map((property) => {
-        const value =
-          keyframe[property] ??
-          (property === "translate" && bound ? keyframe[bound] : null);
-        return value == null ? null : animationTranslation(property, value);
-      });
-    const still = (shift) =>
-      shift && Math.abs(shift.left) < 0.5 && Math.abs(shift.top) < 0.5;
-    return (
-      keyframes.length > 1 &&
-      shifts(keyframes.at(-1)).every(still) &&
-      shifts(keyframes[0]).some((shift) => shift && !still(shift))
-    );
-  };
-  // An effect no rendering owns, begun while no input's rendering or preparation's
-  // landing is open or once news has sealed each (`told`), that carries its target back
-  // to its layout place (`carriesBack`) draws a layout step the page took without input, as dom/box-motion.js carries what news
-  // moved, in the ResizeObserver delivery after the step or where a placed box's
-  // placement lands. An effect a rendering owned that resumes is still that rendering's.
-  // Each keeps when it began, and when the frame before the latest reading was read, the
-  // earliest reading that can already hold that step (`carriesWithin`). The ones still
-  // moving are credited each frame, within that step (`carriedMotion`).
-  const carrySteps = new WeakMap();
-  const carrying = new Set();
-  // A sticky box inside a carried part has its inset moved against the carry on the
-  // carry's clock (dom/box-motion.js, `streamContent`), so a stuck box holds its line
-  // while what holds it rides. That inset effect is credited as the carry is, while it
-  // runs, by the span `stickyInsetMotion` allows: an inset effect begun with no carry
-  // running on an ancestor of its target is not one.
-  const countering = new Set();
-  const countersCarry = (animation) => {
-    const target = animation.effect?.target;
-    const properties = animationProperties(animation);
-    return (
-      target instanceof Element &&
-      properties.length > 0 &&
-      properties.every((property) => property in STICKY_INSETS) &&
-      getComputedStyle(target).position === "sticky" &&
-      [...carrying].some((carry) => {
-        const carried = carry.effect?.target;
-        return carried !== target && carried?.contains(target) && activeMotion(carry);
-      })
-    );
-  };
-  const beginsOwned = (animation, at) => {
-    const continuedStep = continuedSteps.get(animation);
-    continuedSteps.delete(animation);
-    if (!moves(animation)) return;
-    const owners = deliveredBy();
-    for (const owner of owners) owner.own.add(animation);
-    if (owners.length) return;
-    const unowned =
-      !(open && !open.told) &&
-      ![...landing].some((rendering) => !rendering.told) &&
-      !renderings.some((rendering) => rendering.own.has(animation));
-    if (unowned && countersCarry(animation)) countering.add(animation);
-    if (unowned && carriesBack(animation)) {
-      const step = frames.at(-2)?.at ?? -Infinity;
-      carrySteps.set(animation, continuedStep ?? { began: at, step });
-      carrying.add(animation);
-      // A move the step made that waits to be judged, read where layout put it, the
-      // carry draws back where the move found it, but it ends where layout puts the
-      // node, so the move stands (`admittedMotion`).
-      const target = animation.effect.target;
-      for (const move of pendingMotion) {
-        const element =
-          move.node.nodeType === Node.TEXT_NODE ? up(move.node) : move.node;
-        if (move.after >= step && ancestryAt(element, move.after).includes(target))
-          move.hidden = true;
-      }
-    }
-  };
   // The typing rule stops reading the open rendering, which runs on.
   const unwatch = () => {
     if (open?.typing?.until === Infinity)
@@ -2374,10 +2208,7 @@
       if (open.last && settled()) end();
       else open.last = settled();
     }
-    frameCount++;
-    if (open?.first && !open.told) open.drawsIn = frameCount;
     for (const rendering of landing) {
-      if (rendering.first && !rendering.told) rendering.drawsIn = frameCount;
       if (!rendering.told)
         for (const animation of begun(rendering.start)) rendering.own.add(animation);
       if (rendering.last && settled()) landing.delete(rendering);
@@ -2399,12 +2230,6 @@
     for (const rendering of renderings)
       for (const animation of rendering.own)
         if (activeMotion(animation)) motion.push(animation);
-    for (const animation of carrying)
-      if (activeMotion(animation)) motion.push(animation);
-      else carrying.delete(animation);
-    for (const animation of countering)
-      if (activeMotion(animation)) motion.push(animation);
-      else countering.delete(animation);
     audit();
     standingMotion();
     standingTyping();
@@ -3031,7 +2856,7 @@
   // standing on its foot with it (its stand): what stands in that stand above the
   // scrollport, such as the view's name, rises with it by the same distance and no
   // more. This is the one place news may carry what is read without a gesture (the
-  // user's choices, recorded at `answersAtOnce` in `panel/floating-panel.js`, where an answer
+  // user's choices, recorded at `answersAtOnce` in `panel/panel-thread-controller.ts`, where an answer
   // the user waits for grows the panel's thread view, and in thread-preview.js's header,
   // where news lifts a margin card's head as it holds its foot or its reply box's top,
   // or rises beside its subject).
@@ -3221,27 +3046,8 @@
       ];
     });
   };
-  // Where `node` stands at `at` net of the carries drawing it then (`carrySteps`), which
-  // is where its layout put it. A declaration's permission and a size change's reflow
-  // are asked of that place, so they judge the step a carry draws, not its way there.
-  const carriesAt = (at) => {
-    const frame = frames.findLast((reading) => reading.at <= at);
-    return [
-      ...new Set([
-        ...(frame?.motion ?? []),
-        ...[...carrying].filter((animation) => carrySteps.get(animation).began <= at),
-      ]),
-    ].filter((animation) => carrySteps.has(continued(animation)));
-  };
-  const resting = (rect, node, at) => {
-    if (!rect) return rect;
-    const carries = carriesAt(at);
-    if (!carries.length) return rect;
-    const drawn = animationMotion(node, -Infinity, at, carries);
-    return drawn.left || drawn.top ? unmoved(rect, drawn) : rect;
-  };
-  const restingBox = (node, at) => resting(boxAt(node, at), node, at);
-  const restingLayout = (node, at) => resting(layoutAt(node, at), node, at);
+  const restingBox = boxAt;
+  const restingLayout = layoutAt;
   // How far the append growth `growth` carried `node` between `around`'s frames, in
   // layout pixels, where that carry is its whole move; otherwise nothing.
   const permittedAppend = (node, previousRect, currentRect, around, growth) => {
@@ -3784,15 +3590,35 @@
   // one with its containing block: its nearest positioned ancestor or a box nearer
   // still, such as a transformed one. So an absolute box moves with `box` only where a
   // positioned box at or below `box` holds it, as a diff line holds its comment button.
-  const unplacedBy = (element, box, at) => {
+  const unplacedBy = (element, box, at, axis) => {
     let placed = true;
-    for (let inner = element; inner !== box; inner = paintAt(inner, at).parent) {
+    const visited = new Set();
+    let inner = element;
+    while (inner && inner !== box) {
+      if (visited.has(inner)) return { reason: "receiver-out-of-flow", node: inner };
+      visited.add(inner);
       const style = paintAt(inner, at);
-      if (style.display === "contents") continue;
-      if (style.position === "fixed" || style.float !== "none")
+      if (style.display === "contents") {
+        inner = style.parent;
+        continue;
+      }
+      if (style.position === "fixed") {
+        // A fixed box anchored to `box` (or a descendant of `box`) on `axis` via CSS
+        // Anchor Positioning follows that anchor's animated size.
+        const anchored = axis === "left" ? style.anchorX : style.anchorY;
+        if (anchored && style.anchor && ancestryAt(style.anchor, at).includes(box)) {
+          if (style.anchor === box) return null;
+          inner = style.anchor;
+          placed = true;
+          continue;
+        }
+        return { reason: "receiver-out-of-flow", node: inner };
+      }
+      if (style.float !== "none")
         return { reason: "receiver-out-of-flow", node: inner };
       if (style.position === "absolute") placed = false;
       else if (!placed && style.position !== "static") placed = true;
+      inner = style.parent;
     }
     return placed || paintAt(box, at).position !== "static"
       ? null
@@ -3826,7 +3652,7 @@
     const reach = path.indexOf(flow);
     if (reach < 1) return reject("receiver-outside-flow", flow);
     const follower = path[reach - 1];
-    const unplaced = unplacedBy(element, follower, to);
+    const unplaced = unplacedBy(element, follower, to, axis);
     if (unplaced) return reject(unplaced.reason, unplaced.node);
     // Block-level children stack vertically in a horizontal-writing block flow,
     // whatever each lays out inside, as a grid row or a flex toolbar does. A block
@@ -3913,7 +3739,7 @@
           ? { reason: "source-carried" }
           : !between(moved, head, head + change)
             ? { reason: "receiver-movement-mismatch" }
-            : unplacedBy(element, target, to);
+            : unplacedBy(element, target, to, axis);
         if (rejection) {
           proof.rejection = { ...rejection, own };
           continue;
@@ -3929,61 +3755,6 @@
         break;
       }
     }
-  };
-  // A sticky box's inset is the line it sticks at, not an offset. While the box stands
-  // at that line, a change of the inset moves it by that change within its containing
-  // block; while it stands short of the line, not at all. So an animated inset credits
-  // the box's move within that block where the move lies between none and the inset's
-  // change. dom/box-motion.js's ride relies on this: it carries a scroller's children and
-  // moves their sticky boxes' insets against the carry, so a stuck box holds its line
-  // and one short of it rides with the content. The box's static place, which would
-  // say which of the two it is, is not readable, so another move within that span is
-  // credited too, as `sticky_scroll` credits one within a scroll's.
-  const STICKY_INSETS = {
-    top: { axis: "top", sign: 1 },
-    bottom: { axis: "top", sign: -1 },
-    left: { axis: "left", sign: 1 },
-    right: { axis: "left", sign: -1 },
-  };
-  const stickyInsetMotion = (motion, target, property, before, after, from, to) => {
-    const { axis, sign } = STICKY_INSETS[property];
-    const prior = pixels(before.values[property]),
-      next = pixels(after.values[property]);
-    const block = paintAt(target, to).parent;
-    if (prior === null || next === null || paintAt(target, from)?.parent !== block)
-      return;
-    const change = sign * (next - prior);
-    const reach = viewportTranslation(property, before, after, {
-      left: axis === "left" ? change : 0,
-      top: axis === "top" ? change : 0,
-    });
-    const was = boxAt(target, from),
-      now = boxAt(target, to),
-      blockWas = boxAt(block, from),
-      blockNow = boxAt(block, to);
-    if (!reach || !was || !now || !blockWas || !blockNow) return;
-    const within = Object.fromEntries(
-      ["left", "top"].map((side) => [
-        side,
-        now[side] - blockNow[side] - (was[side] - blockWas[side]),
-      ]),
-    );
-    if (
-      !["left", "top"].every(
-        (side) =>
-          within[side] >= Math.min(0, reach[side]) - 1 &&
-          within[side] <= Math.max(0, reach[side]) + 1,
-      )
-    )
-      return;
-    for (const side of ["left", "top"])
-      credit(motion, "sticky_inset", target, side, within[side], {
-        property,
-        before: before.values[property],
-        after: after.values[property],
-        reach,
-        block,
-      });
   };
   const animationMotion = (node, from, to, animations, boxes = new Map()) => {
     const element = node.nodeType === Node.TEXT_NODE ? up(node) : node;
@@ -4098,10 +3869,6 @@
         if (properties.has(property)) continue;
         properties.add(property);
         if (!(property in before.values) || !(property in after.values)) continue;
-        if (property in STICKY_INSETS && paintAt(target, to)?.position === "sticky") {
-          stickyInsetMotion(motion, target, property, before, after, from, to);
-          continue;
-        }
         const prior = animationTranslation(property, before.values[property]);
         const next = animationTranslation(property, after.values[property]);
         if (!prior || !next) continue;
@@ -4201,7 +3968,6 @@
           // accepted term tells an unowned effect from one whose end went unsampled.
           began: beganAt.get(animation)?.at ?? null,
           owned: renderings.some((rendering) => rendering.own.has(animation)),
-          carry: carrySteps.has(animation),
           ended: endingOf(animation),
           before: endpoint(samples.findLast((sample) => sample.at <= from)),
           after: endpoint(samples.findLast((sample) => sample.at <= to)),
@@ -4257,113 +4023,6 @@
     width: rect.width,
     height: rect.height,
   });
-  // Whether the carries of a layout step (`carrySteps`) keep `node`, at `to`, between
-  // where the reading before that step drew it and where its layout stands net of them,
-  // on each axis. The last reading before they began may already hold the step, as one
-  // the frame takes before the delivery that begins them does: then the one before it
-  // drew the node before the step. A node first read in the step or after rides them
-  // from wherever they draw it, as a turn news adds does.
-  let riding = false;
-  const carriesWithin = (node, to, carries) => {
-    const steps = carries.map((animation) => carrySteps.get(continued(animation)));
-    const began = Math.min(...steps.map(({ began }) => began));
-    const first = Math.min(
-      ...carries.map(
-        (animation) => animated.get(continued(animation))?.[1]?.at ?? Infinity,
-      ),
-    );
-    const readings = placed.get(node) ?? [];
-    let index = readings.findLastIndex((reading) => reading.at < began);
-    // A node new with the step rides a carry that draws a node read before the step,
-    // in it, by as far as it draws this one, as a turn news adds rides the stream it
-    // joins and a part inside a carried one rides it.
-    const rides = () => {
-      if (riding) return false;
-      const drawn = animationMotion(node, -Infinity, to, carries);
-      riding = true;
-      try {
-        return [...new Set([...carries, ...carrying])].some((animation) => {
-          const target = continued(animation).effect?.target;
-          const step = carrySteps.get(continued(animation));
-          if (!target || target === node || !step) return false;
-          if (!(placed.get(target) ?? []).some((reading) => reading.at < step.began))
-            return false;
-          const along = animationMotion(target, -Infinity, to, [animation]);
-          return (
-            Math.abs(along.left - drawn.left) < 1 &&
-            Math.abs(along.top - drawn.top) < 1 &&
-            carriesWithin(target, to, [animation])
-          );
-        });
-      } finally {
-        riding = false;
-      }
-    };
-    // The node's layout at `at`, read no earlier than the retained readings begin: the
-    // ledger keeps each node's last reading from before then, which still holds it.
-    const layout = (at) => layoutAt(node, Math.max(at, retainedFrom));
-    const now = layout(to);
-    if (!now || first === Infinity) return true;
-    if (index < 0) return rides();
-    // Where the node's layout stands at `at`, net of the carries.
-    const stands = (at) => {
-      const box = layout(at);
-      const drawn = animationMotion(node, began, at, carries);
-      return box && { left: box.left - drawn.left, top: box.top - drawn.top };
-    };
-    // Where the step put the node, read at the node's first reading once the carries
-    // drew. Their first sample can come from a read that reads no node, as cancelling
-    // a carry to re-time it takes one, and the ledger then still holds the node where
-    // it stood before the carries drew.
-    const drew = readings.find((reading) => reading.at >= first)?.at ?? first;
-    const landed = stands(drew),
-      last = layout(readings[index].at);
-    if (
-      landed &&
-      last &&
-      readings[index].at >= Math.min(...steps.map(({ step }) => step)) &&
-      ["left", "top"].every((axis) => Math.abs(last[axis] - landed[axis]) < 1)
-    ) {
-      // That reading holds the step, and one read first there is new with it.
-      if (index === 0) return rides();
-      index--;
-    }
-    const before = layout(readings[index].at),
-      after = stands(to);
-    return (
-      !before ||
-      !after ||
-      ["left", "top"].every(
-        (axis) =>
-          now[axis] >= Math.min(before[axis], after[axis]) - 1 &&
-          now[axis] <= Math.max(before[axis], after[axis]) + 1,
-      )
-    );
-  };
-  // The motion `animations` credit `node` from `from` to `to`, a carry of a layout step
-  // only where it keeps the node within that step (`carriesWithin`), so it draws the
-  // step's way and the step itself is judged as if drawn at once. `carried` holds the
-  // carries' part, which a step is asked for its permission net of.
-  const carriedMotion = (node, from, to, animations) => {
-    const carry = (animation) => carrySteps.has(continued(animation));
-    const motion = animationMotion(
-      node,
-      from,
-      to,
-      animations.filter((animation) => !carry(animation)),
-    );
-    motion.carried = { left: 0, top: 0 };
-    const carries = animations.filter(carry);
-    if (!carries.length) return motion;
-    const carried = animationMotion(node, from, to, carries);
-    if (!carried.terms.length || !carriesWithin(node, to, carries)) return motion;
-    motion.carried = { left: carried.left, top: carried.top };
-    motion.left += carried.left;
-    motion.top += carried.top;
-    motion.terms.push(...carried.terms);
-    motion.sizePropagation.push(...carried.sizePropagation);
-    return motion;
-  };
   // Compares each protected node read at frame `to` with its reading at the frame
   // `from` gives it, crediting `animations` across them, less the displacement
   // `permitted` holds for it, and keeps each uncredited move of a node `judged` accepts
@@ -4418,7 +4077,7 @@
           around[after].at,
           animations,
         );
-        const motion = carriedMotion(
+        const motion = animationMotion(
           node,
           around[before].at,
           around[after].at,
@@ -4440,10 +4099,6 @@
             continue;
           const shift = permitted?.get(node)?.[i] ?? { left: 0, top: 0 };
           const currentRect = unmoved(drawnRect, shift);
-          // Append growth permits a step the node's layout takes. The step is asked net
-          // of any carry drawing it, which may draw the node where it was, and the
-          // permission stands whether or not the node shows there, since a run's
-          // comparison takes away what each of its steps permitted.
           const permit = (step) => {
             if (!permits || reported(node)) return;
             const held = permits.get(node) ?? [];
@@ -4451,10 +4106,7 @@
             held[i] = { left: by.left + step.left, top: by.top + step.top };
             permits.set(node, held);
           };
-          const carrying =
-            Math.abs(motion.carried.left) >= 1 || Math.abs(motion.carried.top) >= 1;
           if (
-            !carrying &&
             !carried(previousRect, currentRect, "top", "bottom") &&
             !carried(previousRect, currentRect, "left", "right")
           )
@@ -4475,15 +4127,9 @@
             carried(previousRect, currentRect, "top", "bottom") &&
             Math.abs(layoutTop - nextTop) >= 1 &&
             Math.abs(currentRect.top - previousRect.top - scroll.top - motion.top) >= 1;
-          // What no credit explains, which a carry hiding the step leaves to be asked.
-          const unexplained =
-            Math.abs(
-              currentRect.left - previousRect.left - scroll.left - motion.left,
-            ) >= 1 ||
-            Math.abs(currentRect.top - previousRect.top - scroll.top - motion.top) >= 1;
+          if (!x && !y) continue;
           if (
             !permitted &&
-            (x || y || (carrying && unexplained)) &&
             readIn(around[before], node) &&
             readIn(around[after], node)
           ) {
@@ -4509,11 +4155,6 @@
               continue;
             }
           }
-          // A step a carry hides that nothing permitted stands once the carry ends,
-          // since a carry ends where layout puts what it draws (`carriesBack`), so it
-          // is judged at its own frame, as the step drawn at once would be.
-          const hidden = !x && !y && !permitted && carrying && unexplained;
-          if (!x && !y && !hidden) continue;
           const fromPaint = paintState(node, previousRect, around[before].at);
           const toPaint = paintState(node, drawnRect, around[after].at);
           if (
@@ -4546,10 +4187,9 @@
               node,
               fragment: i,
               previousRect,
-              currentRect: hidden ? unmoved(currentRect, motion.carried) : currentRect,
+              currentRect,
               drawnRect,
               permitted,
-              hidden,
               reported: reported(node),
               stepAt: step.at,
               stepRect: readingAt(node, step.at)?.fragments[i] ?? previousRect,
@@ -4637,9 +4277,12 @@
       return false;
     };
     // A node first read during the run, read again after it left the page or in a
-    // popover that opened again, or moved by a scroll this frame is judged from the
-    // frame that read it then.
-    const fresh = (node) => !readIn(before, node) || reopened(node, before.at);
+    // popover that opened again, newly shown (such as in a modal dialog that opened),
+    // or moved by a scroll this frame is judged from the frame that read it then.
+    const fresh = (node) =>
+      !readIn(before, node) ||
+      reopened(node, before.at) ||
+      (!paintAt(node, before.at)?.shown && Boolean(paintAt(node, after.at)?.shown));
     for (const node of after.nodes)
       if (fresh(node) || scrolls(node)) {
         arrived.set(node, after);
@@ -4733,11 +4376,9 @@
         const net =
           carried(first.previousRect, last.currentRect, "top", "bottom") ||
           carried(first.previousRect, last.currentRect, "left", "right");
-        // A node gone from the next reading stood only if Chrome painted its move. A
-        // step a carry hid stands once the carry ends (`protectedMotion`).
+        // A node gone from the next reading stood only if Chrome painted its move.
         const stable =
-          chain.some((move) => move.hidden) ||
-          (net && (current ? moved(current, first.previousRect) : entry !== null));
+          net && (current ? moved(current, first.previousRect) : entry !== null);
         const proof = stable
           ? { previousRect: first.previousRect, currentRect: last.currentRect }
           : chain.find(confirms);
@@ -4843,14 +4484,7 @@
       if (observed && frame !== -1)
         protectedMotion(observed, {
           from: () => frames[frame],
-          // A carry a delivery began after that frame's reading already draws in the
-          // paint it reports.
-          animations: [
-            ...frames[frame].motion,
-            ...[...carrying].filter(
-              (animation) => carrySteps.get(animation).began <= observed.at,
-            ),
-          ],
+          animations: frames[frame].motion,
           step: frames[frame],
         });
       const typing = rendering?.typing;
@@ -4927,8 +4561,6 @@
       through,
       ...waiting.map((entry) => entry.startTime),
       ...pendingMotion.map((move) => move.stepAt),
-      // A carry still moving is bounded by the readings from before its step.
-      ...[...carrying].map((animation) => carrySteps.get(animation).step),
       ...renderings
         .filter(
           (rendering) =>

@@ -2,8 +2,8 @@
 
    These platform and Leaf field declarations have one home for gesture routing,
    focus traversal and layout evidence. Informational ARIA groups and live regions do not
-   imply a control. The prepaint owns the text-field vocabulary because early key
-   holding needs it before modules load; this module exposes it with the other
+   imply a control. The prepaint owns the text-field vocabulary because early document-input
+   tracking needs it before modules load; this module exposes it with the other
    control selectors and installs no behavior. */
 
 // The runtime's text field (`annotations/composing/text-field.js`): every box the runtime builds
@@ -55,15 +55,16 @@ export const TAB_STOP = `a[href], button, input, select, ${TEXT_BOX}, summary, [
 // icon or a thumbnail, is how the control looks. A region is somewhere a gesture can
 // land that holds content of its own: a tab stop focus rests on, a composite widget
 // whose items are the presses, an editing surface, a drag source.
-const PRESS_SELECTORS = [
+// Directly operable native and ARIA controls — the presses a keyboard map or pointer
+// works directly. Hit-only wrappers and containers (`label`, `img[usemap]`, `scrollbar`)
+// and `<summary>` (owned separately as `details > summary` disclosures) stay in
+// `PRESS_SELECTORS` so hit-test and preview owners share one source of truth.
+const DIRECT_PRESS_SELECTORS = [
   "a[href]",
   "audio[controls]",
   "button",
-  "img[usemap]",
   "input:not([type='hidden'])",
-  "label",
   "select",
-  "summary",
   TEXT_BOX,
   "video[controls]",
   "[role='button']",
@@ -75,7 +76,6 @@ const PRESS_SELECTORS = [
   "[role='menuitemradio']",
   "[role='option']",
   "[role='radio']",
-  "[role='scrollbar']",
   "[role='searchbox']",
   "[role='separator'][tabindex]",
   "[role='slider']",
@@ -84,6 +84,13 @@ const PRESS_SELECTORS = [
   "[role='tab']",
   "[role='textbox']",
   "[role='treeitem']",
+];
+const PRESS_SELECTORS = [
+  ...DIRECT_PRESS_SELECTORS,
+  "img[usemap]",
+  "label",
+  "summary",
+  "[role='scrollbar']",
 ];
 // Reach lends a mechanical tab stop to overflowing prose. That stop does not
 // turn its content into an authored interactive region.
@@ -106,6 +113,7 @@ const REGION_SELECTORS = [
   "[role='tree']",
   "[role='treegrid']",
 ];
+export const DIRECT_PRESSES = DIRECT_PRESS_SELECTORS.join(",");
 export const PRESSES = PRESS_SELECTORS.join(",");
 // The controls that leave a scroll key to the browser, which scrolls for it pressed on
 // one (scrolling.js, `scrollsFor`): a link takes Enter alone, so Space too; a plain

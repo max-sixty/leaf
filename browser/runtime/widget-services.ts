@@ -1,17 +1,12 @@
 /* What a widget written as an Effect UI component asks of Leaf, as Command services
    (`Command.Service`): a component issues one with `$.run(X.make(args))`, and the
-   element `defineWidget` defines provides `leafServices(element)`, so the call reaches
-   the Leaf that hosts that element. A test or a story provides a fake instead
-   (`X.toLayer(fn)`), with no page.
+   element `defineWidget` defines provides the live implementation (`host/leaf-services.js`)
+   so the call reaches the Leaf that hosts that element. A test or a story provides a
+   fake instead (`X.toLayer(fn)`), with no page.
 
-   This module and the adapter load in any document (portable-api.js), so a portable
-   widget draws on a page without Leaf. So the module imports statically only what
-   portable-api.js re-exports, the library (`lib/`) and `host/mounted.js`, which
-   imports nothing, and it imports nothing dynamically. A service either speaks the
-   widget protocol, which a page without Leaf hears nothing of, or calls what portable-
-   api.js exports, or reads the application `mounted()` gives, as `mountApplication`
-   sets it, and where that is null does nothing, or fails where it asks for an
-   answer. Each runs in the task of the input that asked.
+   This module and the services it re-exports load in any document (portable-api.js),
+   so a portable widget draws on a page without Leaf: `host/leaf-services.js` says what
+   they may import and what each does there.
 
    Each service makes one of the widget protocol's calls (module-widgets.md) or
    does what a function of Leaf's does, as its entry says:
@@ -23,7 +18,7 @@
      new `state` before the Command runs to its end, so a component that draws from
      `state` maps the delivery to nothing.
    - `SendDraft` records `verb` and `detail` as `RecordAction` does, for the words
-     the draft named `draft` holds (records/drafts.js, `draft`). The action goes under
+     the draft named `draft` holds (records/draft-delivery.js, `draft`). The action goes under
      the attempt of the draft's current words, so a resend after a reload is the same
      gesture, and the draft reads empty while the action travels. It succeeds with
      `admitted` once the server admits the action, which settles those words; with
@@ -90,328 +85,24 @@
      refusal in the server's words, which wrote nothing, is a success,
      `{refused, current}`, and a failure means the save may have reached the file
      (file-api.js, `saveFile`). */
-import { Command, Effect, Schema } from "/vendor/effect-ui.js";
-import { mounted, type MountedApplication } from "./host/mounted.js";
-import { tabStore, widgetKey } from "./state/tab-store.js";
-import { ANNOUNCE, sendGesture } from "./lib/widget-events.js";
-import { exceptionError } from "./lib/exception.js";
-
-/** Where a thread a widget starts stands (`events.md`, "Anchors"). */
-type Anchor = NonNullable<Parameters<MountedApplication["startThread"]>[0]["anchor"]>;
-/** The JSON Schema a generation's response matches. */
-type GenerationSchema = Parameters<MountedApplication["generate"]>[0]["schema"];
-
-/** What became of a recorded gesture. */
-const Delivery = Schema.Literals(["admitted", "refused", "unrecorded"]);
-
-/** Why a request got no answer, in words a widget can show. */
-const Failure = Schema.instanceOf(Error);
-
-/** A file the page binds, as its server answers it. */
-const BoundFile = Schema.Struct({
-  label: Schema.String,
-  text: Schema.String,
-  revision: Schema.String,
-});
-
-export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAction", {
-  args: {
-    verb: Schema.String,
-    detail: Schema.Record(Schema.String, Schema.Unknown),
-    says: Schema.optional(Schema.String),
-    attempt: Schema.optional(Schema.String),
-  },
-  success: Delivery,
-}) {}
-
-export class SendDraft extends Command.Service<SendDraft>()("leaf/SendDraft", {
-  args: {
-    draft: Schema.String,
-    verb: Schema.String,
-    detail: Schema.Record(Schema.String, Schema.Unknown),
-    says: Schema.optional(Schema.String),
-  },
-  success: Delivery,
-}) {}
-
-export class TakeBack extends Command.Service<TakeBack>()("leaf/TakeBack", {
-  args: { verb: Schema.String, unit: Schema.optional(Schema.String) },
-  success: Delivery,
-}) {}
-
-export class OpenObligation extends Command.Service<OpenObligation>()(
-  "leaf/OpenObligation",
-  { args: { id: Schema.String } },
-) {}
-
-export class NextOnMe extends Command.Service<NextOnMe>()("leaf/NextOnMe", {
-  args: { within: Schema.instanceOf(Element) },
-}) {}
-
-export class NavigateToDatum extends Command.Service<NavigateToDatum>()(
-  "leaf/NavigateToDatum",
-  {
-    args: {
-      reference: Schema.String,
-      key: Schema.String,
-      success: Schema.String,
-      missing: Schema.String,
-      focus: Schema.optional(Schema.Boolean),
-    },
-  },
-) {}
-
-export class Announce extends Command.Service<Announce>()("leaf/Announce", {
-  args: { words: Schema.String },
-}) {}
-
-export class KeepInTab extends Command.Service<KeepInTab>()("leaf/KeepInTab", {
-  args: { name: Schema.String, value: Schema.NullOr(Schema.String) },
-}) {}
-
-export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread", {
-  args: { thread: Schema.String, part: Schema.Literals(["thread", "reply"]) },
-}) {}
-
-export class StartThread extends Command.Service<StartThread>()("leaf/StartThread", {
-  args: {
-    text: Schema.String,
-    anchor: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-  },
-  success: Delivery,
-}) {}
-
-export class ReplyInThread extends Command.Service<ReplyInThread>()(
-  "leaf/ReplyInThread",
-  {
-    args: {
-      thread: Schema.String,
-      text: Schema.String,
-      attempt: Schema.optional(Schema.String),
-    },
-    success: Delivery,
-  },
-) {}
-
-export class ResolveThread extends Command.Service<ResolveThread>()(
-  "leaf/ResolveThread",
-  { args: { thread: Schema.String, resolved: Schema.Boolean }, success: Delivery },
-) {}
-
-export class ReactToMessage extends Command.Service<ReactToMessage>()(
-  "leaf/ReactToMessage",
-  {
-    args: {
-      thread: Schema.String,
-      message: Schema.String,
-      emoji: Schema.String,
-      on: Schema.Boolean,
-    },
-    success: Delivery,
-  },
-) {}
-
-export class ShowHeld extends Command.Service<ShowHeld>()("leaf/ShowHeld", {}) {}
-
-export class Generate extends Command.Service<Generate>()("leaf/Generate", {
-  args: {
-    input: Schema.String,
-    instructions: Schema.optional(Schema.String),
-    schema: Schema.Record(Schema.String, Schema.Unknown),
-  },
-  success: Schema.Struct({
-    value: Schema.Unknown,
-    model: Schema.String,
-    usage: Schema.Struct({
-      inputTokens: Schema.NullOr(Schema.Number),
-      outputTokens: Schema.NullOr(Schema.Number),
-    }),
-    durationMs: Schema.Number,
-  }),
-  error: Failure,
-}) {}
-
-export class FetchFromConnection extends Command.Service<FetchFromConnection>()(
-  "leaf/FetchFromConnection",
-  {
-    args: { connection: Schema.String, path: Schema.String },
-    success: Schema.Struct({
-      status: Schema.Number,
-      headers: Schema.Record(Schema.String, Schema.String),
-      body: Schema.String,
-    }),
-    error: Failure,
-  },
-) {}
-
-export class ReadFile extends Command.Service<ReadFile>()("leaf/ReadFile", {
-  args: { binding: Schema.String },
-  success: BoundFile,
-  error: Failure,
-}) {}
-
-export class SaveFile extends Command.Service<SaveFile>()("leaf/SaveFile", {
-  args: { binding: Schema.String, revision: Schema.String, text: Schema.String },
-  success: Schema.Union([
-    BoundFile,
-    Schema.Struct({ refused: Schema.String, current: Schema.NullOr(BoundFile) }),
-  ]),
-  error: Failure,
-}) {}
-
-/** Send what `sent` sends, and wait for what became of it: Leaf's answer is a promise
- *  of the admitted event, or of null where the server refused it, and none where Leaf
- *  sent nothing. */
-const delivered = (sent: () => Promise<unknown> | null | undefined) =>
-  Effect.promise(async () => {
-    const answer = sent();
-    if (!answer) return "unrecorded" as const;
-    return (await answer) ? ("admitted" as const) : ("refused" as const);
-  });
-
-/** What `asked` answers of the mounted application, or why it gave no answer. Off Leaf,
- *  nothing can answer. */
-const requested = <A>(asked: (application: MountedApplication) => Promise<A>) =>
-  Effect.tryPromise({
-    try: () => {
-      const application = mounted();
-      if (!application) throw new Error("Leaf isn't serving this page.");
-      return asked(application);
-    },
-    catch: exceptionError,
-  });
-
-/** Every service a widget may ask of Leaf, which `leafServices` provides. */
-export type LeafServices =
-  | RecordAction
-  | SendDraft
-  | TakeBack
-  | OpenObligation
-  | NextOnMe
-  | NavigateToDatum
-  | Announce
-  | KeepInTab
-  | OpenThread
-  | StartThread
-  | ReplyInThread
-  | ResolveThread
-  | ReactToMessage
-  | ShowHeld
-  | Generate
-  | FetchFromConnection
-  | ReadFile
-  | SaveFile;
-
-/** Provide Leaf's services for the widget `element` to an effect, as
- *  `effect.pipe(leafServices(element))`. Each is the implementation `X.toLayer(fn)`
- *  would hold, provided as it stands: building a Layer on every mount cost each widget
- *  more than its own first draw. */
-export const leafServices =
-  (element: Element) =>
-  <A, E>(effect: Effect.Effect<A, E, LeafServices>): Effect.Effect<A, E> =>
-    effect.pipe(
-      Effect.provideService(RecordAction, (args) =>
-        delivered(() => sendGesture(element, "lf-action", stripUndefined(args))),
-      ),
-      Effect.provideService(SendDraft, ({ draft, ...action }) =>
-        Effect.promise(async () => {
-          const words = mounted()?.draft(draft);
-          if (!words) return "unrecorded" as const;
-          const sent = await words.send(
-            () => true,
-            (attempt) =>
-              sendGesture(element, "lf-action", stripUndefined({ ...action, attempt })),
-          );
-          if (sent) return "admitted" as const;
-          return words.read() ? ("refused" as const) : ("unrecorded" as const);
-        }),
-      ),
-      Effect.provideService(TakeBack, (args) =>
-        delivered(() => sendGesture(element, "lf-undo", stripUndefined(args))),
-      ),
-      Effect.provideService(OpenObligation, ({ id }) =>
-        Effect.sync(() => {
-          void mounted()?.openObligation(id);
-        }),
-      ),
-      Effect.provideService(NextOnMe, ({ within }) =>
-        Effect.sync(() => {
-          void mounted()?.nextObligation({ within });
-        }),
-      ),
-      Effect.provideService(
-        NavigateToDatum,
-        ({ reference, key, success, missing, focus = false }) =>
-          Effect.sync(() => {
-            mounted()?.navigateToDatum(element, reference, key, {
-              focus,
-              success,
-              missing,
-            });
-          }),
-      ),
-      Effect.provideService(Announce, ({ words }) =>
-        Effect.sync(() => {
-          window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: words }));
-        }),
-      ),
-      Effect.provideService(KeepInTab, ({ name, value }) =>
-        Effect.sync(() => {
-          const key = widgetKey(element, name);
-          if (key !== null) tabStore.set(key, value);
-        }),
-      ),
-      Effect.provideService(OpenThread, ({ thread, part }) =>
-        Effect.sync(() => {
-          void mounted()?.openThread(thread, { part });
-        }),
-      ),
-      Effect.provideService(StartThread, ({ text, anchor }) =>
-        delivered(
-          () =>
-            mounted()?.startThread({
-              text,
-              ...(anchor && { anchor: anchor as Anchor }),
-            })?.delivery,
-        ),
-      ),
-      Effect.provideService(ReplyInThread, ({ thread, text, attempt }) =>
-        delivered(() =>
-          mounted()?.threadActions.reply(thread, text, attempt ? { attempt } : {}),
-        ),
-      ),
-      Effect.provideService(ResolveThread, ({ thread, resolved }) =>
-        delivered(() => mounted()?.threadActions.setResolved(thread, resolved)),
-      ),
-      Effect.provideService(ReactToMessage, ({ thread, message, emoji, on }) =>
-        delivered(() =>
-          mounted()?.threadActions.setReaction(thread, message, emoji, on),
-        ),
-      ),
-      Effect.provideService(ShowHeld, () =>
-        Effect.sync(() => {
-          mounted()?.showHeldReadings(element);
-        }),
-      ),
-      Effect.provideService(Generate, ({ input, instructions, schema }) =>
-        requested((application) =>
-          application.generate({
-            input,
-            ...(instructions !== undefined && { instructions }),
-            schema: schema as GenerationSchema,
-          }),
-        ),
-      ),
-      Effect.provideService(FetchFromConnection, ({ connection, path }) =>
-        requested((application) => application.fetchConnection(connection, path)),
-      ),
-      Effect.provideService(ReadFile, ({ binding }) =>
-        requested((application) => application.readFile(binding)),
-      ),
-      Effect.provideService(SaveFile, ({ binding, revision, text }) =>
-        requested((application) => application.saveFile(binding, { revision, text })),
-      ),
-    );
-
-const stripUndefined = (args: object) =>
-  Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));
+export {
+  Announce,
+  FetchFromConnection,
+  Generate,
+  KeepInTab,
+  NavigateToDatum,
+  NextOnMe,
+  OpenObligation,
+  OpenThread,
+  ReactToMessage,
+  ReadFile,
+  RecordAction,
+  ReplyInThread,
+  ResolveThread,
+  SaveFile,
+  SendDraft,
+  ShowHeld,
+  StartThread,
+  TakeBack,
+  type LeafServices,
+} from "./host/leaf-services.js";

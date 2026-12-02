@@ -3,11 +3,9 @@
    enters its words and the cover an error about it stands on, and a second send beside
    the frame where the box offers one. One Effect UI component draws it
    (`CompositionFrame`), mounted into a seat the box's owner places where its editor
-   stood (readings/effect-root.ts, `mountChrome`). Where the owner seats Send elsewhere,
-   as a rewrite does at its message's head, a second component draws Send there
-   (`SendSeat`). The owner reads what each draws from the box's draft and the page, and
-   gives it as props; the components hear the user's presses and tell the owner, which
-   decides what each does.
+   stood (readings/effect-root.ts, `mountChrome`). The owner reads what it draws from
+   the box's draft and the page, and gives it as props; the component hears the user's
+   presses and tells the owner, which decides what each does.
 
    The editor is not drawn. It is the box's own node, a `leaf-text` holding the user's
    words, caret and undo history, which no draw may rebuild, so the frame adopts it as
@@ -36,15 +34,10 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 
-import { Adopt, SameNode } from "../../readings/effect-root.js";
-import {
-  actionPress,
-  pressAttributes,
-  selectableAttributes,
-} from "../../lib/controls.js";
-import { NOTICE_PRESS } from "../../transport/notifications.js";
+import { Adopt } from "../../readings/effect-root.js";
+import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { counted } from "../../lib/words.js";
-import { noop } from "../../lib/effect-helpers.js";
+import { SameNode, noop } from "../../lib/effect-helpers.js";
 import { restArming } from "../../lib/rest-arming.js";
 import { DeclareKeys, DeclaredKeysSchema } from "../../dom/keyboard/scopes.js";
 import {
@@ -462,23 +455,6 @@ export const CompositionFrame = Html.component({
   },
 });
 
-const SendSeatMessage = UiSchema.TaggedEnum({ PressedSend: {} });
-const SendSeatEvent = UiSchema.TaggedEnum({ RequestedSend: {} });
-
-/** Send where the box's owner seats it apart from the frame, as a rewrite does among
- *  its message's controls. */
-export const SendSeat = Html.component({
-  name: "SendSeat",
-  props: SendProps,
-  model: Schema.Struct({}),
-  message: SendSeatMessage,
-  events: SendSeatEvent,
-}).make({
-  init: () => ({}),
-  update: { PressedSend: ($) => $.emit(SendSeatEvent.RequestedSend()) },
-  view: (h) => sendPress(h, h.props, false, SendSeatMessage.PressedSend()),
-});
-
 /** Words of a box's owner's own (records/composition-input.js, `Hint`): `view` draws
  *  `data`, which is the view's to draw. */
 export const hint =    (view             , data   )       => ({
@@ -515,8 +491,7 @@ export const BoxHint = Html.component({
   name: "BoxHint",
   props: HintProps,
   model: Schema.Struct({}),
-  message: UiSchema.TaggedEnum({}),
-  events: UiSchema.TaggedEnum({}),
+  message: Schema.Never,
 }).make({
   init: () => ({}),
   update: {},
@@ -542,53 +517,6 @@ export const BoxHint = Html.component({
                 : null,
             ]
           : []),
-      );
-  },
-});
-
-// The box's own press at rest (input.js, `enters`): its word and the keys that make it.
-const RestPressProps = Schema.Struct({
-  press: Schema.NullOr(
-    Schema.Struct({ word: Schema.String, keys: Schema.Array(Schema.String) }),
-  ),
-});
-
-const RestPressMessage = UiSchema.TaggedEnum({ Pressed: {} });
-const RestPressEvent = UiSchema.TaggedEnum({ RequestedPress: {} });
-
-/** The box's own press at rest, at its placeholder's far end, in the field's `end` slot
- *  (text-field.js), as the entering word and its key are, so it stands only while the
- *  box's words do, and reads in their face. Its mousedown keeps the caret and focus
- *  where they are, and the press keeps the notice that offers it
- *  (transport/notifications.js, `NOTICE_PRESS`). A pointer presses it where it reads,
- *  and a key through the press's own command, so it takes no tab stop; a touchscreen,
- *  shown no keys, is shown no press either (input.js, `enters`). With no press, the span
- *  stands hidden out of the slot. */
-export const RestPress = Html.component({
-  name: "RestPress",
-  props: RestPressProps,
-  model: Schema.Struct({}),
-  message: RestPressMessage,
-  events: RestPressEvent,
-}).make({
-  init: () => ({}),
-  update: { Pressed: ($) => $.emit(RestPressEvent.RequestedPress()) },
-  view: (h) => {
-    const { press } = h.props;
-    if (!press) return h.span.attr("hidden", "");
-    return h.span
-      .attrs(selectableAttributes("button", "lf-compose-press", "inline"))
-      .attr("slot", "end")
-      .attr("data-lf-hint", "")
-      .attr("tabindex", "-1")
-      .attr(NOTICE_PRESS, "")
-      .on("mousedown", () => undefined, keepsFocus)
-      .on("click", RestPressMessage.Pressed())
-      .children(
-        h.span.class("lf-compose-press-word").children(press.word),
-        press.keys.length
-          ? KeySequence(h, keySequenceModel(neutralSteps(press.keys)))
-          : null,
       );
   },
 });

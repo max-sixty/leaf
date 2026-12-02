@@ -1,4 +1,4 @@
-/* CSS anchors for boxes Leaf positions against page content: margin rows, floating
+/* Compiled from css-anchors.ts by build/typescript.mjs; edit that file. */ /* CSS anchors for boxes Leaf positions against page content: margin rows, floating
  * surfaces, Copy and target paint.
  *
  * A box that follows scrolled content is anchored, through a carrier, inside frames
@@ -26,6 +26,11 @@
  * toolbar's presses. The comment box and the thread card stay over them (floating.js),
  * since they are where the user is writing.
  *
+ * The maintainer approved the user-visible sticky-header clipping behavior
+ * (`headerLevels`, `cutFrames`) that passes margin rows and Copy under sticky headers
+ * and footers. That approval covers the user-visible outcome, not the implementation; a
+ * simpler design that preserves the same behavior can replace this code.
+ *
  * Rejected: a layer a scroll-driven animation translates, which Chrome can paint a frame
  * before or after the content it carries, so a pin can land off its mark; and a script that measures and places the box again after each scroll,
  * which paints a frame behind it. One browser gap is answered where every inset is
@@ -35,7 +40,7 @@
  * scroll's layout pixels, not the smaller or larger distance the words move on screen
  * (Firefox bug 2055371, which its own transform support still has). So the margin
  * measures and places the rows that scroll carried again at that box's `scrollend`
- * (`scrollMisplacesAnchors`, margin-layout.js), and they stand on their words a frame
+ * (`scrollMisplacesAnchors`, margin-carriers.js), and they stand on their words a frame
  * after it ends. While the scroll runs, the margin's once-a-frame reading of it finds a
  * row whose words have left it and places it again (`subjectMoved`), which in Firefox,
  * whose anchors `anchorBox` measures without their transforms, keeps the row a few
@@ -57,6 +62,7 @@ import {
   scrollsContent,
   shownParts,
 } from "./geometry.js";
+
 import {
   isElement,
   isHTML,
@@ -71,14 +77,34 @@ import { inlineStyle, keeps, layoutPx } from "../lib/keeps.js";
 import { move } from "./dom-move.js";
 import { chromeRoot } from "../base/chrome.js";
 
-/** @typedef {import("../base/box.js").Box} Box
- * @typedef {{scroller: Element, name: string, getBoundingClientRect(): DOMRect}} ContentStart
- * @typedef {Element | ContentStart} Anchor
- * @typedef {{el: Element, name: string, write?: string, part?: boolean} | {el?: never, name: string, write?: never, part?: never}} AnchorReading
- * @typedef {{left: number, top: number} & ({right: number, bottom: number} | {right?: never, bottom?: never})} PaintBox
- * @typedef {{x: boolean, y: boolean}} Axes
- * @typedef {{anchor: Anchor | null, band: Box, axes: Axes, at?: Box | null, reading?: AnchorReading | null}} CutLevel
- * @typedef {{target: Element, near: boolean, nodes: Map<Element, () => void>, observer: IntersectionObserver}} AnchorView */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // Anchor names are global to their tree, so one per target element, merged with whatever
 // name the author gave the same box. The name stays for the element's life: rows come and
@@ -98,46 +124,35 @@ import { chromeRoot } from "../base/chrome.js";
 // its host too: declared again from the document, the name would leave the tree using it.
 // A widget that renders its part attribute again takes the part away, and the tree's
 // watch gives it back in the same mutation checkpoint (`keepParts`).
-/** @type {WeakMap<Element, string>} */
-const anchorNames = new WeakMap();
+const anchorNames = new WeakMap                 ();
 // Each name back to the anchor Leaf gave it, forgotten once that anchor is collected, so
 // the map holds only anchors still alive.
-/** @type {Map<string, WeakRef<Anchor>>} */
-const named = new Map();
-const collected = new FinalizationRegistry((/** @type {string} */ name) => {
+const named = new Map                         ();
+const collected = new FinalizationRegistry        ((name) => {
   if (!named.get(name)?.deref()) named.delete(name);
 });
-/** @param {string} name @param {Anchor} anchor */
-const holdName = (name, anchor) => {
+const holdName = (name        , anchor        ) => {
   if (named.get(name)?.deref() === anchor) return;
   named.set(name, new WeakRef(anchor));
   collected.register(anchor, name);
 };
 let anchorOrdinal = 0;
 const nextName = () => `--lf-a${++anchorOrdinal}`;
-/** @param {string} name */
-const partOf = (name) => name.slice(2);
-/** @param {Element} el */
-const partNamed = (el) => {
+const partOf = (name        ) => name.slice(2);
+const partNamed = (el         ) => {
   const name = anchorNames.get(el);
   return name !== undefined && el.part.contains(partOf(name));
 };
-/** @type {CSSStyleSheet | null} */
-let partRules = null;
-/** @type {Set<string>} */
-const declared = new Set();
-/** @type {WeakMap<Element, Set<string>>} */
-const given = new WeakMap(); // element → the anchor parts it was given
-/** @type {WeakSet<Node>} */
-const watchedTrees = new WeakSet();
-/** @param {Node} el */
-const restoreParts = (el) => {
+let partRules                       = null;
+const declared = new Set        ();
+const given = new WeakMap                      (); // element → the anchor parts it was given
+const watchedTrees = new WeakSet      ();
+const restoreParts = (el      ) => {
   if (!isElement(el)) return;
   for (const part of given.get(el) ?? [])
     if (!el.part.contains(part)) el.part.add(part);
 };
-/** @param {Node} root */
-function keepParts(root) {
+function keepParts(root      ) {
   if (watchedTrees.has(root)) return;
   watchedTrees.add(root);
   new MutationObserver((records) => {
@@ -145,8 +160,7 @@ function keepParts(root) {
   }).observe(root, { subtree: true, attributes: true, attributeFilter: ["part"] });
 }
 // Names `el`, or its `::before` where `pseudo` says so, through the part `name` spells.
-/** @param {Element} el @param {string} name @param {string} [pseudo] */
-function namePart(el, name, pseudo = "") {
+function namePart(el         , name        , pseudo = "") {
   if (!partRules) {
     partRules = new CSSStyleSheet();
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, partRules];
@@ -163,8 +177,7 @@ function namePart(el, name, pseudo = "") {
   keepParts(el.getRootNode());
   restoreParts(el);
 }
-/** @param {Anchor} el @param {string} [name] @returns {AnchorReading} */
-export function anchorReading(el, name) {
+export function anchorReading(el        , name         )                {
   // A content start is named where it is made (`contentStart`).
   if (!isElement(el)) return { name: el.name };
   name ??= anchorNames.get(el) ?? nextName();
@@ -183,8 +196,7 @@ export function anchorReading(el, name) {
     write: !authored || authored === "none" ? name : `${authored}, ${name}`,
   };
 }
-/** @param {ReturnType<typeof anchorReading>} reading */
-export function nameAnchor({ el, name, write, part }) {
+export function nameAnchor({ el, name, write, part }               ) {
   // Two readings of one box can both find it unnamed before either names it.
   if (write && part) {
     if (!partNamed(el)) namePart(el, name);
@@ -194,8 +206,7 @@ export function nameAnchor({ el, name, write, part }) {
 
 // Whether the document can name `el` (`anchorReading`): it stands in the document, or in
 // the first shadow tree in, where nothing names it already.
-/** @param {Element} el */
-function nameable(el) {
+function nameable(el         ) {
   const root = el.getRootNode();
   if (root === document) return true;
   if (shadowHost(root)?.getRootNode() !== document) return false;
@@ -216,11 +227,9 @@ function nameable(el) {
 // nothing to (notes/browser-support.md, "An anchor inside an SVG foreignObject in
 // Chromium"); a `display: contents` target through its first shown part. Wherever it
 // anchors, what stands against it is written as insets from the anchor's box.
-/** @param {Element} target */
-function outsideScopes(target) {
+function outsideScopes(target         ) {
   let el = target;
-  /** @type {Node | null} */
-  let at = target;
+  let at              = target;
   for (; isElement(at); at = renderedParent(at))
     if (
       at.getRootNode() === document &&
@@ -230,13 +239,16 @@ function outsideScopes(target) {
       el = renderedParent(at) ?? at;
   return el;
 }
-/** @param {Element} target */
-export function anchorElement(target) {
+export function anchorElement(target         ) {
   let el = outsideScopes(target);
-  for (let at = /** @type {Node | null} */ (el); isElement(at); at = renderedParent(at))
+  for (let at              = el; isElement(at); at = renderedParent(at))
     if (at.localName === "foreignObject") el = at;
   while (el instanceof SVGElement && el.ownerSVGElement) el = el.ownerSVGElement;
-  for (let host; !nameable(el) && (host = shadowHost(el.getRootNode()));) el = host;
+  for (
+    let host                ;
+    !nameable(el) && (host = shadowHost(el.getRootNode()));
+  )
+    el = host;
   if (el !== target) return el;
   const [part] = shownParts(target);
   return part && part !== target ? part : target;
@@ -247,8 +259,7 @@ export function anchorElement(target) {
 // reaches into the top layer, laid out after it; within one native layer, or the
 // document, the anchor comes earlier in the tree; an anchor in another native layer is
 // read as out of reach, since which layer opened first is the browser's.
-/** @param {Anchor} anchor @param {Element} box */
-export function anchorReaches(anchor, box) {
+export function anchorReaches(anchor        , box         ) {
   const holder = anchorHolder(anchor);
   const host = hostIn(holder, document);
   if (!host) return false;
@@ -265,10 +276,8 @@ export function anchorReaches(anchor, box) {
 // on `box`, or on a box `box` holds still (`carriedAnchor`), carries `node` through each:
 // `box` holds `node`, and nothing from `node` up to `box` is sticky, fixed or absolute,
 // whose spot is not the scrolls' alone, or scrolls what it holds past `node`.
-/** @param {Node} node @param {Node} box */
-export function scrollsWith(node, box) {
-  /** @type {Node | null} */
-  let at = node;
+export function scrollsWith(node      , box      ) {
+  let at              = node;
   for (; at !== box; at = renderedParent(at)) {
     if (!at) return false;
     if (
@@ -289,11 +298,9 @@ export function scrollsWith(node, box) {
 // anchor to the start of what the scroller holds (`contentStart`). Null where none of
 // these is, or where the scroller lies in the top layer or a shadow tree the document
 // cannot name it in (`anchorElement`), whose anchors a box in the chrome cannot reach.
-/** @param {Element} scroller @param {Node | null} [near] */
-export function carriedAnchor(scroller, near = null) {
+export function carriedAnchor(scroller         , near              = null) {
   if (anchorElement(scroller) !== scroller || nativeLayerHolding(scroller)) return null;
-  /** @param {Node | null | undefined} node @returns {node is Element} */
-  const carried = (node) =>
+  const carried = (node                         )                  =>
     isElement(node) &&
     !/^(br|wbr)$/.test(node.localName) &&
     anchorElement(node) === node &&
@@ -316,8 +323,7 @@ export function carriedAnchor(scroller, near = null) {
 // (`anchorElement`). Words standing directly in a box that scrolls them move with that
 // scroll, which an anchor on the box itself does not follow, so they anchor to what the
 // scroll carries beside them (`carriedAnchor`), and to the box only where nothing does.
-/** @param {Node | null} context */
-export function anchorFor(context) {
+export function anchorFor(context             ) {
   const physical = isElement(context) ? context : context?.parentElement;
   if (!physical) return null;
   const anchor = anchorElement(physical);
@@ -342,11 +348,9 @@ export function anchorFor(context) {
 // `data-lf-content-start` (marks.css) in the document, and in a shadow tree through a
 // part, as a box there is named (`namePart`), each written where it is made and again
 // where a revision rewrote it.
-/** @type {WeakMap<Element, ContentStart>} */
-const starts = new WeakMap(); // scroller → handle
+const starts = new WeakMap                       (); // scroller → handle
 const START = "data-lf-content-start";
-/** @param {Element} scroller */
-function contentStart(scroller) {
+function contentStart(scroller         ) {
   const first = scroller.firstChild;
   if (
     !first ||
@@ -400,20 +404,18 @@ function contentStart(scroller) {
 
 // The box whose scrolls carry `anchor`: the scroller a content start stands in, whose
 // own scroll carries it too, or the anchor itself.
-/** @param {Anchor} anchor */
-export const anchorHolder = (anchor) => (isElement(anchor) ? anchor : anchor.scroller);
+export const anchorHolder = (anchor        ) =>
+  isElement(anchor) ? anchor : anchor.scroller;
 
 // The anchor Leaf gave `name`, while it stands in the document; null for a name Leaf
 // didn't give.
-/** @param {string} name @returns {Anchor | null} */
-export const anchorNamed = (name) => {
+export const anchorNamed = (name        )                => {
   const anchor = named.get(name)?.deref();
   return anchor && anchorHolder(anchor).isConnected ? anchor : null;
 };
 
 // The name `el` answers to as an anchor, given it first where it has none.
-/** @param {Anchor} el */
-export const anchorName = (el) => nameAnchor(anchorReading(el));
+export const anchorName = (el        ) => nameAnchor(anchorReading(el));
 
 // Where `anchor()` reads `anchor`'s box, in client coordinates, which every inset written
 // against it is measured from: its border box as a script reads it, transforms included,
@@ -432,8 +434,7 @@ export const anchorName = (el) => nameAnchor(anchorReading(el));
 // read straight after a scroll between it and the anchor, the widened table's own
 // included, returns where the anchor stood before; and a probe in the chrome reaches
 // no anchor in a native layer.
-/** @type {boolean | undefined} */
-let dropsTransforms;
+let dropsTransforms                     ;
 // Firefox lacks transforms in `anchor()`; read once whether this engine does. The probe
 // stands in a box with layout containment, which holds its anchor and the box anchored
 // to it: in the window's containing block, Chromium restyles every anchored element on
@@ -455,8 +456,7 @@ function anchorDropsTransforms() {
   return dropsTransforms;
 }
 // Whether `style` moves its box from where layout put it.
-/** @param {CSSStyleDeclaration} style */
-const moves = (style) =>
+const moves = (style                     ) =>
   style.transform !== "none" ||
   style.translate !== "none" ||
   style.rotate !== "none" ||
@@ -470,8 +470,7 @@ const moves = (style) =>
 // each step can stray half a pixel. A static body's offsets count from the document's
 // corner, and a fixed box's from the window's. Null where a box on the way has no offset
 // to read, or a zoom scales its offsets.
-/** @param {Element} el @param {Set<Element>} moved @returns {DOMRect | null} */
-function laidOut(el, moved) {
+function laidOut(el         , moved              )                 {
   if (!moved.has(el)) return el.getBoundingClientRect();
   if (!isHTML(el) || el.currentCSSZoom !== 1) return null;
   const parent = el.offsetParent;
@@ -502,21 +501,17 @@ function laidOut(el, moved) {
 // `currentCSSZoom`, so there a zoomed box reads as scaled: it costs one pass at the
 // scroll's end, which leaves the rows where they stood. Offsets are whole pixels, so a
 // pixel's difference is rounding.
-/** @param {Element} box */
-export function scrollMisplacesAnchors(box) {
+export function scrollMisplacesAnchors(box         ) {
   if (!isHTML(box) || !box.offsetWidth) return false;
   const laid = box.offsetWidth * (box.currentCSSZoom ?? 1);
   return Math.abs(box.getBoundingClientRect().width - laid) > 1;
 }
-/** @param {Anchor} anchor */
-export function anchorBox(anchor) {
+export function anchorBox(anchor        ) {
   const box = anchor.getBoundingClientRect();
   if (!anchorDropsTransforms()) return box;
-  /** @type {Element[]} */
-  const around = [];
+  const around            = [];
   let under = 0;
-  /** @type {Node | null} */
-  let at = anchorHolder(anchor);
+  let at              = anchorHolder(anchor);
   for (; isElement(at); at = renderedParent(at)) {
     around.push(at);
     if (moves(getComputedStyle(at))) under = around.length;
@@ -530,8 +525,7 @@ export function anchorBox(anchor) {
   if (!laid) return box;
   if (html === anchor) return laid;
   const shown = html.getBoundingClientRect();
-  /** @param {number} to @param {number} from */
-  const ratio = (to, from) => (to && from ? to / from : 1);
+  const ratio = (to        , from        ) => (to && from ? to / from : 1);
   const x = ratio(laid.width, shown.width);
   const y = ratio(laid.height, shown.height);
   return new DOMRect(
@@ -547,16 +541,14 @@ export function anchorBox(anchor) {
 // that moves the anchor. With no anchor it stands where the window holds it.
 // `visibility` is its `position-visibility`: a cut box stays drawn while its anchor
 // scrolls out of view, so the frames cutting it decide what shows.
-/** @param {Pick<ElementCSSInlineStyle, "style">} node @param {Anchor | null} anchor @param {PaintBox} box @param {Box | null} [at] @param {string} [visibility] */
 export function anchorAt(
-  node,
-  anchor,
-  box,
-  at = anchor && anchorBox(anchor),
+  node                                      ,
+  anchor               ,
+  box          ,
+  at             = anchor && anchorBox(anchor),
   visibility = "always",
 ) {
-  /** @param {string} side @param {number} length */
-  const from = (side, length) =>
+  const from = (side        , length        ) =>
     anchor ? `calc(anchor(${side}, -9999px) + ${layoutPx(length)})` : layoutPx(length);
   Object.assign(node.style, {
     position: "fixed",
@@ -576,8 +568,7 @@ export function anchorAt(
 // The frame itself has no painted box. Extend its zero-size clip to the measured band
 // (and beyond an uncut axis), so only its descendants stand over page text. A huge
 // transparent frame hid those words from contrast readers even though it took no press.
-/** @param {Axes} axes @param {Box} band */
-const cutPath = ({ x, y }, band) => {
+const cutPath = ({ x, y }      , band     ) => {
   const open = 100000;
   const width = band.right - band.left;
   const height = band.bottom - band.top;
@@ -592,8 +583,7 @@ const cutPath = ({ x, y }, band) => {
 // follows scrolled content stands in these, so whether it passes under a header is
 // decided here once.
 const nowhere = { left: 0, top: 0, right: 0, bottom: 0 };
-/** @param {Element} item @param {import("./geometry.js").ClipCache} [clips] */
-export function headerLevels(item, clips = new Map()) {
+export function headerLevels(item         , clips            = new Map()) {
   return headerCuts(item, clips).map(({ box, band }) => {
     const anchor =
       box === box.ownerDocument.scrollingElement ? null : anchorElement(box);
@@ -614,10 +604,21 @@ export function headerLevels(item, clips = new Map()) {
 // `make` makes a missing one. A new outermost frame takes the old one's place. Answers
 // each level paired with its frame; the caller places the outermost and stands what
 // is cut in the last.
-/** @template {CutLevel} L @overload @param {[L, ...L[]]} levels @param {HTMLElement[]} frames @param {() => HTMLElement} make @returns {[{level: L, frame: HTMLElement}, ...{level: L, frame: HTMLElement}[]]} */
-/** @template {CutLevel} L @overload @param {L[]} levels @param {HTMLElement[]} frames @param {() => HTMLElement} make @returns {{level: L, frame: HTMLElement}[]} */
-/** @template {CutLevel} L @param {L[]} levels @param {HTMLElement[]} frames @param {() => HTMLElement} make */
-export function cutFrames(levels, frames, make) {
+
+
+
+
+
+
+
+
+
+
+export function cutFrames                    (
+  levels     ,
+  frames               ,
+  make                   ,
+) {
   const remaining = [...frames];
   const placed = levels
     .toReversed()
@@ -630,8 +631,7 @@ export function cutFrames(levels, frames, make) {
   const first = chain[0];
   const was = frames[0];
   if (first && was && first !== was && was.parentNode) move(was.parentNode, first, was);
-  /** @type {HTMLElement | null} */
-  let parent = null;
+  let parent                     = null;
   for (const frame of chain) {
     if (parent && frame.parentNode !== parent) move(parent, frame, null);
     parent = frame;
@@ -657,15 +657,14 @@ export function cutFrames(levels, frames, make) {
 // Observe the source once, shared by every control standing against it, for whether it
 // is near (geometry.js, `nearWindow`); continuous positioning remains the browser's,
 // rather than a scroll callback's.
-/** @type {Map<Element, AnchorView>} */
-const views = new Map();
-/** @type {WeakMap<Element, {target: Element, changed: () => void, view: AnchorView | null}>} */
-const viewedNodes = new WeakMap();
-/** @type {IntersectionObserver | undefined} */
-let viewObserver;
+const views = new Map                     ();
+const viewedNodes = new WeakMap
 
-/** @param {Element} node */
-export function refreshAnchorView(node) {
+
+ ();
+let viewObserver                                  ;
+
+export function refreshAnchorView(node         ) {
   const binding = viewedNodes.get(node);
   if (!binding) return;
   if (!binding.view) {
@@ -679,8 +678,7 @@ export function refreshAnchorView(node) {
   for (const notify of view.nodes.values()) notify();
 }
 
-/** @param {Element} node */
-function releaseAnchorView(node) {
+function releaseAnchorView(node         ) {
   const binding = viewedNodes.get(node);
   const view = binding?.view;
   if (!view) return;
@@ -692,8 +690,7 @@ function releaseAnchorView(node) {
   }
 }
 
-/** @param {Element} node */
-function resumeAnchorView(node) {
+function resumeAnchorView(node         ) {
   const binding = viewedNodes.get(node);
   if (!binding || binding.view || !node.isConnected || !binding.target.isConnected)
     return;
@@ -701,8 +698,7 @@ function resumeAnchorView(node) {
   binding.changed();
 }
 
-/** @param {Element} node @param {Element | null} target @param {() => void} changed */
-export function anchorView(node, target, changed) {
+export function anchorView(node         , target                , changed            ) {
   const binding = viewedNodes.get(node);
   let view = binding?.view;
   if (view?.target === target) return view.near;
@@ -716,7 +712,10 @@ export function anchorView(node, target, changed) {
       leave: releaseAnchorView,
     });
     viewObserver = nearObserver((entries) => {
-      for (const entry of entries) {
+      // One delivery can carry several entries for a target that moved in and back out
+      // between observations; only its final state in the batch matters.
+      const latest = new Map(entries.map((entry) => [entry.target, entry]));
+      for (const entry of latest.values()) {
         const view = views.get(entry.target);
         if (!view) continue;
         const near = entry.isIntersecting && entry.target.checkVisibility();

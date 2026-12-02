@@ -462,9 +462,11 @@ def schema_entry(
     notes: list[str] | tuple[str, ...] = (),
     *,
     skip: frozenset = frozenset(),
+    collapsed: bool = True,
+    gist: bool = False,
 ) -> str:
     """One declared schema: its heading, what it is, and a table of its fields."""
-    parts = [f"<h3>{heading}</h3>"]
+    parts = [f"<h2>{heading}</h2>"]
     if text := schema.get("description"):
         parts.append(f"<p>{key_prose(text)}</p>")
     label = type_label(schema)
@@ -474,12 +476,27 @@ def schema_entry(
         parts.append(f'<p class="schema-notes">{" ".join(notes)}</p>')
     rows = field_rows(schema, skip=skip)
     if rows:
-        parts.append(
+        table = (
             '<table class="schema-fields"><thead><tr><th>Field</th><th>Type</th>'
             "<th>Required</th><th>Description</th></tr></thead>"
             f"<tbody>{''.join(map(table_row, rows))}</tbody></table>"
         )
-    return f'<section class="schema-entry" id="{entry_id}">{"".join(parts)}</section>'
+        if collapsed:
+            count = len({row[0] for row in rows if len(row) > 1})
+            summary = (
+                "Rules"
+                if count == 0
+                else f"{count} {'field' if count == 1 else 'fields'}"
+            )
+            parts.append(
+                f'<details class="schema-fields-more">'
+                f"<summary>{summary}</summary>"
+                f"{table}</details>"
+            )
+        else:
+            parts.append(table)
+    classes = "schema-entry gist" if gist else "schema-entry"
+    return f'<section class="{classes}" id="{entry_id}">{"".join(parts)}</section>'
 
 
 def served_entries() -> list[str]:
@@ -489,7 +506,13 @@ def served_entries() -> list[str]:
     definitions = schema.pop("$defs")
     schema.pop("$schema", None)
     return [
-        schema_entry("served-state", "<code>GET /api/state</code>", schema),
+        schema_entry(
+            "served-state",
+            "<code>GET /api/state</code>",
+            schema,
+            collapsed=False,
+            gist=True,
+        ),
         *(
             schema_entry(f"served-{name}", f"<code>{name}</code>", definition)
             for name, definition in definitions.items()
@@ -516,7 +539,11 @@ def event_entries() -> list[str]:
         "properties": {name: records[0]["properties"][name] for name in shared},
         "required": [name for name in records[0]["required"] if name in shared],
     }
-    entries = [schema_entry("event-envelope", "Every event", envelope)]
+    entries = [
+        schema_entry(
+            "event-envelope", "Every event", envelope, collapsed=False, gist=True
+        )
+    ]
     for kind, contract in kinds.items():
         notes = [f'<a href="{EVENTS_REFERENCE}#kind-{kind}">What it means</a>.']
         if "browser" in contract:
@@ -557,6 +584,8 @@ def record_entries() -> list[str]:
             f"<code>{kind}</code>",
             schema,
             [f"Stored with <code>format</code> <code>leaf-{kind}/{since}</code>."],
+            collapsed=kind != "delivery",
+            gist=kind == "delivery",
         )
         for kind, (since, schema) in sorted(records.items())
     ]
@@ -568,6 +597,7 @@ def interaction_entries() -> list[str]:
             "interaction-batch",
             "<code>POST /api/interaction</code>",
             read_json(INTERACTION_SCHEMA),
+            collapsed=False,
         )
     ]
 

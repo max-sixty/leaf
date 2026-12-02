@@ -1,20 +1,51 @@
 /* The Leaf application this document mounted, for code that must reach it without
    loading it. `mountApplication` sets it once; a document Leaf doesn't serve never
-   does. Effect UI widgets' services (widget-services.js) and the margin entries a view
-   draws (effect-widget.js, `Margin`) read it, so a widget there loads none of the
-   application, and a call made on a Leaf page runs in the task of the input that asked
-   rather than after a module load. The render gate and the suite read it too
-   (check-api.js), for the routes under those services with every option the routes
-   take. */
-import type { ServiceRoutes } from "./application.js";
+   does. Effect UI widgets' services (widget-services.js), the margin entries a view
+   draws (effect-widget.js, `Margin`), the public facade's mounted routes
+   (widget-api.js), and the widget controller (host/widget-controller.js) read it, so
+   none of them loads the application, and a call made on a Leaf page runs in the task
+   of the input that asked rather than after a module load. The render gate and the
+   suite read it too (check-api.js), for the routes under those services with every
+   option the routes take. */
+import type { createAnchorTravel } from "../features/anchor-travel.js";
+import type { registerContribution } from "../features/contributions.js";
+import type { WireInput } from "../records/composition-input.js";
+import type { draft } from "../records/draft-delivery.js";
+import type { createCommandDispatch } from "../records/pending/dispatch.js";
+import type { CreateComment, createThreadActions } from "../records/thread/actions.js";
 import type { showHeldReadings } from "../records/thread/held-news.js";
+import type {
+  PresentationSpec,
+  ThreadPresentationHandle,
+} from "../records/thread/presentation.js";
+import type { placePageThreads } from "../records/thread/surfaces.js";
 import type { readFile, saveFile } from "./file-api.js";
 import type { fetchConnection } from "./http-api.js";
 import type { generate } from "./llm-api.js";
-import type { draft } from "../records/drafts.js";
-import type { registerContribution } from "../features/contributions.js";
 
-export type MountedApplication = ServiceRoutes & {
+type ThreadActions = ReturnType<typeof createThreadActions>;
+
+export type MountedApplication = {
+  navigateToDatum: ReturnType<typeof createAnchorTravel>["navigateToDatum"];
+  openObligation: (
+    id: string,
+  ) => Promise<boolean | undefined> | ReturnType<ThreadActions["open"]>;
+  nextObligation: (options: { within: Element; dir?: number }) => Promise<boolean>;
+  openThread: ThreadActions["open"];
+  startThread: (command: CreateComment) => ReturnType<ThreadActions["create"]>;
+  postComment: ThreadActions["create"];
+  threadActions: ThreadActions;
+  dispatchWidget: ReturnType<typeof createCommandDispatch>["dispatchWidget"];
+  invalidateDom: () => Promise<void>;
+  placePageThreads: (
+    owner: Parameters<typeof placePageThreads>[0],
+    render: Parameters<typeof placePageThreads>[1],
+  ) => ReturnType<typeof placePageThreads>;
+  registerThreadPresentation: (
+    owner: Element,
+    spec: PresentationSpec,
+  ) => ThreadPresentationHandle;
+  wireInput: WireInput;
   showHeldReadings: typeof showHeldReadings;
   generate: typeof generate;
   fetchConnection: typeof fetchConnection;
@@ -28,6 +59,12 @@ let current: MountedApplication | null = null;
 
 /** The mounted application, or null where none is. */
 export const mounted = (): MountedApplication | null => current;
+
+/** The mounted application, failing clearly when called before boot mounts it. */
+export const requireMounted = (): MountedApplication => {
+  if (!current) throw new Error("Leaf application has not been mounted");
+  return current;
+};
 
 export const setMounted = (application: MountedApplication) => {
   current = application;

@@ -18,7 +18,7 @@
      rule On Me groups its items by (records/thread/placement.js, `partOver`): the heading over
      it, or the nearest element holding it that the contract names;
    - its first few parts, in the page's order, each as the page draws it now and each a
-     line of detail the face fits to its room (preview.js, `fit`): a heading, a
+     line of detail the face fits to its room (preview-placement.js, `fit`): a heading, a
      paragraph's words, a list's first items, a table's first rows, a figure's picture
      and caption, and a code block's first lines. A heading's
      parts are those of the part it heads itself: what follows it in its container, up to
@@ -174,7 +174,7 @@ export function linkPreview(link         ) {
  * each of its parts and the conversations about it as a line of detail, each a view
  * function the face draws with its builder (`Draw`), so a face held to
  * a short room keeps the parts that fit whole and cuts the one the room ends in
- * (preview.js, `fit`), in the face's excerpt room, about the place itself, so where the
+ * (preview-placement.js, `fit`), in the face's excerpt room, about the place itself, so where the
  * page shows the place, the card stands clear of it rather than over what it previews. */
 export function placePreview(place         ) {
   const heading = place.matches(HEADING);
@@ -502,10 +502,10 @@ function conversations(place         )              {
     h.span
       .class("lf-place-foot")
       .children(
-        h.span.children(counted(about.threads, "thread")),
         about.turn
           ? h.span.class("lf-place-turn").children(...voicedNodes(h, about.turn.word))
           : null,
+        h.span.children(counted(about.threads, "thread")),
       );
 }
 

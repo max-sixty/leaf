@@ -1,4 +1,4 @@
-/* Floating UI for the page's floating surfaces: the response bar (annotations/composing/surface.js)
+/* Compiled from floating.ts by build/typescript.mjs; edit that file. */ /* Floating UI for the page's floating surfaces: the response bar (annotations/composing/surface.js)
    and the inline thread card (thread-preview.js).
 
    Each places a box beside something on the page, and each leaves the browser's
@@ -86,33 +86,60 @@ import {
 } from "../../dom/css-anchors.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
 
-/** @typedef {import("@floating-ui/dom").MiddlewareState} MiddlewareState */
-/** @typedef {import("@floating-ui/dom").ComputePositionReturn} Position */
-/** @typedef {import("@floating-ui/dom").Side} Side */
-/** @typedef {{x: number, y: number}} Point */
-/** @typedef {"page" | "window" | "region"} Plane */
-/** @typedef {import("@floating-ui/dom").VirtualElement & {
- * contextNode?: Node | null, geometry?: ReturnType<typeof floatingGeometry>
- * }} FloatingReference */
-/** @typedef {{subject: Element | null, anchor: ReturnType<typeof anchorFor>,
- * frame: ReturnType<typeof anchorFor>, plane: Plane, at: Point}} PlacementProof */
-/** @typedef {import("../../dom/box-motion.js").Held} Held */
-/** @typedef {import("../../dom/box-motion.js").Stood} Stood */
-/** @typedef {{floating: HTMLElement, subject: Element | null,
- * anchor: ReturnType<typeof anchorFor>, frame: ReturnType<typeof anchorFor>,
- * plane: Plane, tenure: object, edges: {left: "left" | "right", top: "top" | "bottom"},
- * point: {left: number, top: number}, size: {width: number, height: number}}} FloatingSelection */
 
-/** @type {Promise<typeof import("/vendor/floating-ui.esm.js")> | null} */
-let floatingUiModule = null;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+let floatingUiModule                                                              =
+  null;
 export const floatingUi = () =>
   (floatingUiModule ??= import("/vendor/floating-ui.esm.js"));
 afterPresentation(floatingUi);
 
 // Ask the solver's platform how one positioning pixel reaches the viewport. A Window
 // offset parent can still be scaled by CSS zoom; getScale(Window) cannot describe it.
-/** @param {Pick<MiddlewareState, "elements" | "platform" | "strategy">} state */
-export async function positioningScale({ elements, platform, strategy }) {
+export async function positioningScale({
+  elements,
+  platform,
+  strategy,
+}                                                             ) {
   const unit = await platform.convertOffsetParentRelativeRectToViewportRelativeRect({
     elements,
     offsetParent: await platform.getOffsetParent(elements.floating),
@@ -127,8 +154,7 @@ export async function positioningScale({ elements, platform, strategy }) {
 // that space. Nothing where a transform, filter, or containment between the box and the
 // body makes some box other than the viewport its containing block, since an anchor
 // outside that block cannot position it.
-/** @param {import("@floating-ui/dom").ReferenceElement} reference @returns {import("@floating-ui/dom").Middleware} */
-const anchorAt = (reference) => ({
+const anchorAt = (reference                  )             => ({
   name: "anchorAt",
   async fn(state) {
     const { rects, elements, platform } = state;
@@ -153,16 +179,14 @@ const anchorAt = (reference) => ({
 // A surface middleware named `hold` names the block edge to stand the box by as `edge`,
 // and one that carries an inline offset its inline edge as `inline`; an edge the
 // boundary shifted the box against outranks either.
-/** @type {import("@floating-ui/dom").Middleware} */
-const held = {
+const held             = {
   name: "held",
   fn(state) {
     const { placement, rects, middlewareData } = state;
     const [side, alignment] = placement.split("-");
-    /** @template {string} T @param {T} start @param {T} end */
-    const aligned = (start, end) => (alignment === "end" ? end : start);
-    /** @type {{x: "left" | "right", y: "top" | "bottom"}} */
-    const edges =
+    const aligned =                   (start   , end   ) =>
+      alignment === "end" ? end : start;
+    const edges                                               =
       side === "top" || side === "bottom"
         ? { x: aligned("left", "right"), y: side === "top" ? "bottom" : "top" }
         : { x: side === "left" ? "right" : "left", y: aligned("top", "bottom") };
@@ -182,18 +206,15 @@ const held = {
 // the containing block's start. It is measured by the block's own size (`100%`), which
 // layout holds to its fraction where a script reads it only to a whole pixel
 // (`clientWidth`), as a window at a zoom such as 110% leaves it.
-/** @param {number} end */
-const fromFar = (end) => `calc(100% - ${px(end)})`;
+const fromFar = (end        ) => `calc(100% - ${px(end)})`;
 
-/** @type {readonly Side[]} */
-const INSETS = ["left", "right", "top", "bottom"];
+const INSETS                  = ["left", "right", "top", "bottom"];
 
 // The mechanical owner's last written placement in viewport pixels, relative to
 // its frame, never a rectangle read back from its rendered box. Consumers can
 // distinguish a native plane change from a local child/holder displacement
 // without granting that displacement to the owner.
-/** @type {Map<HTMLElement, FloatingSelection>} */
-const stood = new Map();
+const stood = new Map                                ();
 export const floatingSelections = () => [...stood.values()];
 
 // Whether the user is in an editor a floating box holds, said on the root (header).
@@ -210,9 +231,8 @@ onCurrentLocation(readFloatingEditor);
 // A surface anchors to `context` (dom/css-anchors.js, `anchorFor`). A presenter can retain
 // this reading beside its reference rectangle before a module load: the anchor boxes
 // must describe the same geometry as that rectangle.
-/** @param {readonly (Node | null | undefined)[]} contexts */
-export function floatingGeometry(contexts) {
-  const anchors = new Map();
+export function floatingGeometry(contexts                                      ) {
+  const anchors = new Map                                             ();
   for (const context of contexts) {
     const anchor = anchorFor(context ?? null);
     if (anchor) anchors.set(anchor, anchorBox(anchor));
@@ -220,30 +240,35 @@ export function floatingGeometry(contexts) {
   return { anchors };
 }
 
-/** @param {{floating: HTMLElement, update: () => void}} options */
-export function floatingPlacement({ floating, update }) {
+export function floatingPlacement({
+  floating,
+  update,
+}
+
+
+ ) {
   let epoch = 0;
-  /** @type {Element | null} */
-  let watched = null;
-  /** @type {object | null} */
-  let observer = null;
+  let watched                 = null;
+  let observer                = null;
   let tenure = Object.freeze({});
-  /** @type {(() => void) | null} */
-  let stopWatching = null;
-  /** @type {{anchor: import("../../dom/css-anchors.js").Anchor, edgeX: "left" | "right", edgeY: "top" | "bottom", lengthX: number, lengthY: number} | null} */
-  let lastAnchorStand = null;
+  let stopWatching                      = null;
+  let lastAnchorStand
+
+
+
+
+
+           = null;
   // Writes the held edges' insets and clears the free ones.
-  /** @param {Partial<Record<Side, string>>} insets */
-  const inset = (insets) => {
+  const inset = (insets                               ) => {
     for (const edge of INSETS)
       if (insets[edge] === undefined) floating.style.removeProperty(edge);
       else floating.style.setProperty(edge, insets[edge]);
   };
   // Each held edge's inset from the same edge of the box's containing block.
-  /** @param {Position} answer */
-  const placedAt = ({ x, y, middlewareData }) => {
+  const placedAt = ({ x, y, middlewareData }          ) => {
     lastAnchorStand = null;
-    const { edges, width, height } = middlewareData.held;
+    const { edges, width, height }           = middlewareData.held;
     floating.style.removeProperty("position-anchor");
     inset({
       [edges.x]: edges.x === "left" ? px(x) : fromFar(x + width),
@@ -255,12 +280,10 @@ export function floatingPlacement({ floating, update }) {
   // placements retains the last solved spot until its owner repositions or withdraws
   // the box. Replacing a target must not send an active editor off screen between
   // the native anchor disappearing and the next asynchronous solve.
-  /** @param {import("../../dom/css-anchors.js").Anchor} anchor @param {Point} at */
   const anchoredAt =
-    (anchor, at) =>
-    /** @param {Position} answer */
-    ({ x, y, middlewareData }) => {
-      const { edges, width, height } = middlewareData.held;
+    (anchor        , at       ) =>
+    ({ x, y, middlewareData }          ) => {
+      const { edges, width, height }           = middlewareData.held;
       const lengthX = atLayoutPrecision(
         edges.x === "left" ? x - at.x : at.x - x - width,
       );
@@ -278,8 +301,7 @@ export function floatingPlacement({ floating, update }) {
         lastAnchorStand.lengthY === lengthY
       )
         return;
-      /** @param {"left" | "top"} side @param {number} length @param {string} fallback */
-      const from = (side, length, fallback) =>
+      const from = (side                , length        , fallback        ) =>
         `calc(anchor(${side}, ${fallback}) + ${px(length)})`;
       floating.style.positionAnchor = anchorName(anchor);
       inset({
@@ -295,29 +317,16 @@ export function floatingPlacement({ floating, update }) {
       };
     };
   let stand = placedAt;
-  /** @type {PlacementProof | null} */
-  let placementProof = null;
-  // What holds the box where its last placement stood it (`held`), and the size it
-  // stood at, in positioning pixels. We could consider, in future, keeping `stood` for a
-  // placement with no proof too, so `held` reads its edges rather than this copy, and
-  // having box-motion hand the placement the size it last read, so one place holds the
-  // box's old size: the two differ where a reading takes a resize no placement answers,
-  // as while the grip carries a card.
-  /** @type {Held | null} */
-  let holding = null;
-  /** @type {{width: number, height: number} | null} */
-  let stoodSize = null;
-  // Each answer's placement of the box at the size it last stood at, where the answer
-  // stands it at another (`position`).
-  /** @type {WeakMap<Position, Position>} */
-  const atStoodSize = new WeakMap();
+  let placementProof                        = null;
+  // The size the box stood at in positioning pixels, read by `resized()`.
+  let stoodSize                                           = null;
   // The scrollers around the element the box is watched against, or around the words
   // the last answer stood it beside, each of whose scrolls solves it again.
-  /** @type {{context: Node | null, stop: () => void} | null} */
-  let scrolls = null;
-  /** @param {Node | null} context
-   * @param {typeof import("@floating-ui/dom").getOverflowAncestors} overflowAncestors */
-  const hearScrolls = (context, overflowAncestors) => {
+  let scrolls                                                    = null;
+  const hearScrolls = (
+    context             ,
+    overflowAncestors                             ,
+  ) => {
     if (scrolls?.context === context) return;
     scrolls?.stop();
     const sources = context ? [...new Set(overflowAncestors(context))] : [];
@@ -334,10 +343,9 @@ export function floatingPlacement({ floating, update }) {
   // solved against rather than read off the box, which may not yet be laid out where a
   // scroll the browser carried it through has put it, or, just taken into its anchor's
   // plane, where that anchor stands.
-  /** @param {Position} answer */
-  function clientBox(answer) {
-    const { offset, scale } = answer.middlewareData.anchorAt;
-    const { width, height } = answer.middlewareData.held;
+  function clientBox(answer          ) {
+    const { offset, scale }               = answer.middlewareData.anchorAt;
+    const { width, height }           = answer.middlewareData.held;
     return offset
       ? new DOMRect(
           (answer.x - offset.x) * scale.x,
@@ -353,11 +361,17 @@ export function floatingPlacement({ floating, update }) {
     // placement. Scrolls are this placement's own: each scroller around `element`
     // solves the box again from the watch on, a box no placement has stood yet
     // included, and each placement listens around the words it stood the box beside.
-    /** @template {import("@floating-ui/dom").ReferenceElement} R
-     * @param {Element} element @param {R} reference
-     * @param {(reference: R, floating: HTMLElement, update: () => void, options: {ancestorScroll: false}) => () => void} autoUpdate
-     * @param {typeof import("@floating-ui/dom").getOverflowAncestors} overflowAncestors */
-    watch(element, reference, autoUpdate, overflowAncestors) {
+    watch                            (
+      element         ,
+      reference   ,
+      autoUpdate
+
+
+
+
+                     ,
+      overflowAncestors                             ,
+    ) {
       if (element === watched && autoUpdate === observer) return;
       stopWatching?.();
       watched = element;
@@ -373,8 +387,7 @@ export function floatingPlacement({ floating, update }) {
       // descendants supply both the visibility reading and the mutations that change it.
       // Only a changed visibility reading invalidates placement.
       let visible = visibleTargetParts(element).length > 0;
-      /** @type {boolean | null} */
-      let observesParts = null;
+      let observesParts                 = null;
       const visibility = new MutationObserver(() => {
         observeVisibility();
         const next = visibleTargetParts(element).length > 0;
@@ -403,20 +416,20 @@ export function floatingPlacement({ floating, update }) {
     },
     follows: () => placementProof?.plane === "page",
     begin: () => ++epoch,
-    /** @param {number} placement */
-    current: (placement) => placement === epoch,
+    current: (placement        ) => placement === epoch,
     // Computes the answer, in the window's positioning space, and the constraint
     // `planeOf` reads as binding it: `"page"`, `"window"`, or the box whose edge holds it
     // in, which names the region's plane. `beside` is the element the box stands beside
     // in the page's plane. `stand` then writes that answer's spot in its plane. An
     // answer a later placement superseded while it was computed is null, and writes
     // nothing.
-    /** @param {typeof import("@floating-ui/dom").computePosition} computePosition
-     * @param {FloatingReference} reference
-     * @param {Partial<import("@floating-ui/dom").ComputePositionConfig> & {middleware: import("@floating-ui/dom").Middleware[]}} options
-     * @param {(answer: Position) => "page" | "window" | Element} planeOf
-     * @param {Element} beside */
-    async position(computePosition, reference, options, planeOf, beside) {
+    async position(
+      computePosition                        ,
+      reference                   ,
+      options                                                               ,
+      planeOf                                                   ,
+      beside         ,
+    ) {
       const placement = epoch;
       const context = reference.contextNode ?? beside;
       const anchor = anchorFor(context);
@@ -439,10 +452,10 @@ export function floatingPlacement({ floating, update }) {
         middleware: [...options.middleware, held, anchorAt(measured)],
       });
       if (placement !== epoch) return null;
-      const { offset, scale } = answer.middlewareData.anchorAt;
+      const { offset, scale }               = answer.middlewareData.anchorAt;
       const wanted = planeOf(answer);
       const holder = offset && wanted instanceof Element ? wanted : null;
-      const plane =
+      const plane        =
         wanted === "page" && anchorStood && offset
           ? "page"
           : holder
@@ -459,84 +472,32 @@ export function floatingPlacement({ floating, update }) {
       keeps(floating, "data-lf-plane", plane);
       readFloatingEditor();
       hearScrolls(context, getOverflowAncestors);
-      stand = frameAnchor ? anchoredAt(frameAnchor, at) : placedAt;
+      stand = frameAnchor ? anchoredAt(frameAnchor, at ) : placedAt;
       // anchorAt proves the solver's containing block is the window. Other
       // containing blocks have no declared prediction in this selection.
       placementProof = at
         ? { subject: watched, anchor, frame: frameAnchor, plane, at }
         : null;
-      // The box changed size since it last stood: the same placement is solved for it
-      // at that size too, which its motion takes as where the box would have stood had
-      // it kept its size (dom/box-motion.js, `placed`). It is solved after the surface has
-      // read its answer (`planeOf`), from the room its middleware keeps from the last
-      // solve, and without sizing, which writes the box's size. It names itself to that
-      // middleware (`stood`), which then answers for the box as it stood.
-      const { width, height } = answer.middlewareData.held;
-      if (
-        stoodSize &&
-        (Math.abs(width - stoodSize.width) >= 0.5 ||
-          Math.abs(height - stoodSize.height) >= 0.5)
-      ) {
-        const size = stoodSize;
-        const before = await computePosition(measured, floating, {
-          ...options,
-          strategy: "fixed",
-          // Floating UI lays this over its own platform, which measures the box by it.
-          platform: /** @type {import("@floating-ui/dom").Platform} */ (
-            /** @type {unknown} */ ({ getDimensions: () => size })
-          ),
-          middleware: [
-            { name: "stood", fn: () => ({}) },
-            ...options.middleware.filter(
-              (middleware) => middleware && middleware.name !== "size",
-            ),
-            held,
-            anchorAt(measured),
-          ],
-        });
-        if (placement !== epoch) return null;
-        atStoodSize.set(answer, before);
-      }
       return answer;
     },
-    // Writes the answer's spot in its plane, and returns how far that moved the box, by
-    // the answer's own measure (`clientBox`), and, where the box changed size since it
-    // last stood, how far the edges that would have held it at that size move to where
-    // they would have stood it (`position`), measured from the same box.
-    /** @param {Position} answer @returns {Stood} */
-    stand(answer) {
-      const from = floating.getBoundingClientRect();
+    // Writes the answer's spot in its plane.
+    stand(answer          ) {
       stand(answer);
-      const to = clientBox(answer);
-      const before = atStoodSize.get(answer);
-      const kept = before?.middlewareData.anchorAt.offset && clientBox(before);
-      /** @type {Held | undefined} */
-      const keptEdges = before?.middlewareData.held.edges;
-      const moved = {
-        x: to.left - from.left,
-        y: to.top - from.top,
-        kept:
-          kept && keptEdges
-            ? {
-                edges: keptEdges,
-                x: kept[keptEdges.x] - from[keptEdges.x],
-                y: kept[keptEdges.y] - from[keptEdges.y],
-              }
-            : null,
-      };
-      const { edges, width, height } = answer.middlewareData.held;
-      holding = { ...edges };
+      const { edges, width, height }           = answer.middlewareData.held;
       stoodSize = { width, height };
       if (!placementProof) {
         stood.delete(floating);
         tenure = Object.freeze({});
-        return moved;
+        return;
       }
-      const { offset, scale } = answer.middlewareData.anchorAt;
+      const { offset, scale }                                  =
+        answer.middlewareData.anchorAt;
       const { subject, anchor, frame: frameAnchor, plane, at } = placementProof;
-      /** @param {"x" | "y"} coordinate @param {"left" | "top"} start
-       * @param {number} length */
-      const axisPoint = (coordinate, start, length) => {
+      const axisPoint = (
+        coordinate           ,
+        start                ,
+        length        ,
+      ) => {
         const fromStart = edges[coordinate] === start;
         const spot = answer[coordinate];
         const point = frameAnchor
@@ -564,7 +525,6 @@ export function floatingPlacement({ floating, update }) {
           size: Object.freeze({ width: width * scale.x, height: height * scale.y }),
         }),
       );
-      return moved;
     },
     clientBox,
     // How far the box's client rectangle stands from where its last placement stands it
@@ -584,9 +544,6 @@ export function floatingPlacement({ floating, update }) {
         y: box[edges.top] - (frame.top + point.top),
       };
     },
-    // What holds the box where its last placement stood it, as dom/box-motion.js reads it:
-    // the edges its spot is written from; null while no placement stands it.
-    held: () => holding,
     // Whether the box has changed size since its last placement stood it, read in its
     // own layout pixels, which round to whole ones. Until the placement that follows
     // the change lands, its rectangle is where the layout that resized it left it,
@@ -612,7 +569,6 @@ export function floatingPlacement({ floating, update }) {
       observer = null;
       tenure = Object.freeze({});
       placementProof = null;
-      holding = null;
       stoodSize = null;
       stood.delete(floating);
       delete floating.dataset.lfPlane;

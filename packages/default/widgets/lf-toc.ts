@@ -16,10 +16,10 @@
  * load the shared arrival pass runs after all widgets settle, so it can honor a
  * generated target that did not exist during HTML parsing.
  *
- * Its forms. The box its track gives it chooses the form (toc.css): in flow, or in a
- * track stacked above or below the body, a native disclosure; beside the body with room
- * for words, an open outline; in a document's sidebar narrowed to the map's spine, a
- * reading map. The disclosure's open state is the browser's, the reader's own choice,
+ * Its forms. The box it sits in chooses the form (toc.css): in flow when narrow or under
+ * touch, or in a sidebar track stacked above or below the body, a native disclosure;
+ * beside the body in a sidebar track with room for words, an open outline; in a reading
+ * column with room in its start gutter under a mouse, a fixed reading map. The disclosure's open state is the browser's, the reader's own choice,
  * as root AGENTS.md has open disclosures: the view writes `open` only as the
  * disclosure arrives, and the Model keeps no copy of the fold. It arrives as the reader
  * left it in this tab, else as the author's `open` says: each fold the reader makes,
@@ -66,11 +66,12 @@
  * usually stands at its scroll end, so an outline that read it marked the last section
  * as current at every scroll.
  *
- * Marks. Each row also marks where the page's open threads, its On Me items and, while
- * the changes view is on, its changes stand (toc-marks.js), and its link previews how
- * many of each its section holds. `inputs` reads them, so they draw again exactly when
- * those readings change. A row wears one mark, `data-lf-toc-mark`: `on-me` where its
- * section holds an On Me item, else `thread`. While the changes view is on,
+ * Marks. Each row also marks where the page's On Me items, its other open threads and,
+ * while the changes view is on, its changes stand (toc-marks.js), and its link previews
+ * how many of each its section holds. `inputs` reads them, so they draw again exactly
+ * when those readings change. A row wears one mark, `data-lf-toc-mark`: `on-me` where its
+ * section holds an On Me item (a widget question or an anchored thread waiting on the
+ * user), else `thread`. While the changes view is on,
  * `data-lf-toc-changed` marks a changed section. toc.css draws both on the outline's rule
  * or the map's spine; the start row's go on the outline's head too, its toggle or its
  * label, which stands where that row would where the row is left out. On the map, the
@@ -84,7 +85,9 @@ import {
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -258,6 +261,8 @@ type Size = { height: number; center: number };
  *  lens, which the scroll moves. It reports the rows it leaves off the map. */
 class MapFit {
   #rows: HTMLElement;
+  #markers: HTMLElement;
+  #lens: HTMLElement;
   #host: HTMLElement;
   #report: (offMap: readonly number[]) => void;
   #main: Element | null = null;
@@ -275,14 +280,22 @@ class MapFit {
   #listening = new AbortController();
   #following: AbortController | null = null;
 
-  constructor(rows: HTMLElement, report: (offMap: readonly number[]) => void) {
+  constructor(
+    rows: HTMLElement,
+    parts: { markers: HTMLElement; lens: HTMLElement },
+    report: (offMap: readonly number[]) => void,
+  ) {
     this.#rows = rows;
+    this.#markers = parts.markers;
+    this.#lens = parts.lens;
     this.#host = rows.closest("lf-toc") as HTMLElement;
     this.#report = report;
     const signal = this.#listening.signal;
     // Presentation replaces the startup reading in its own turn, so the map it shows
     // has the replayed page's geometry.
-    document.addEventListener("lf-presentation", () => this.#measure(), { signal });
+    document.addEventListener("lf-presentation", () => this.#measure(), {
+      signal,
+    });
     addEventListener("resize", this.#schedule, { signal });
   }
 
@@ -305,7 +318,10 @@ class MapFit {
     for (const node of new Set([args.main, this.#rows, ...args.destinations]))
       this.#sizes.observe(node);
     const signal = this.#following.signal;
-    args.main.addEventListener("toggle", this.#schedule, { capture: true, signal });
+    args.main.addEventListener("toggle", this.#schedule, {
+      capture: true,
+      signal,
+    });
     args.main.addEventListener("lf-layout", this.#schedule, { signal });
   }
 
@@ -329,7 +345,7 @@ class MapFit {
     const main = this.#main,
       scroller = this.#scroller;
     if (!main || !scroller || !this.#rows.isConnected) return;
-    const markers = this.#rows.querySelector(".lf-toc-markers") as HTMLElement;
+    const markers = this.#markers;
     const [first] = this.#destinations;
     if (!first || getComputedStyle(markers).display === "none") {
       this.#host.removeAttribute("data-lf-compact");
@@ -600,7 +616,7 @@ class MapFit {
   // and the floating panel's row over its bottom: the scroll-driven keyframes between
   // the scroll positions where the map bends.
   #standLens() {
-    const lens = this.#rows.querySelector(".lf-toc-window") as HTMLElement;
+    const lens = this.#lens;
     const scroller = this.#scroller;
     if (!scroller || !this.#measured.some(({ shown }) => shown)) {
       this.#lensMotion?.animation.cancel();
@@ -856,9 +872,15 @@ const TocMessage = UiSchema.TaggedEnum({
 // as by a script, is that choice, and the outline stands open still; as it returns,
 // that choice comes back, or the outline stays open where focus is on a link in it.
 // Each fold made while the summary shows is the reader's, which the Mount says.
+const RowsRef = Html.ref("Toc.rows", "div");
+const MarkersRef = Html.ref("Toc.markers", "div");
+const LensRef = Html.ref("Toc.lens", "span");
+
 const FollowPosture = Mount.makeStream("FollowPosture", {}, (summary: HTMLElement) =>
-  Stream.callback<boolean>((queue) =>
+  Stream.callback<boolean, never, Renderer.Refs>((queue) =>
     Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const rows = Option.getOrNull(yield* refs.lookup(RowsRef));
       let exposed: boolean | undefined;
       let chosen = false;
       const details = summary.parentElement as HTMLDetailsElement;
@@ -884,7 +906,6 @@ const FollowPosture = Mount.makeStream("FollowPosture", {}, (summary: HTMLElemen
         } else if (was) {
           // A fold from outside whose `toggle` hasn't arrived is the reader's choice too.
           if (!details.open) chosen = false;
-          const rows = details.querySelector(".lf-toc-rows");
           const focused = (summary.getRootNode() as Document | ShadowRoot)
             .activeElement;
           open = chosen || Boolean(focused && rows?.contains(focused));
@@ -916,9 +937,15 @@ const FitMap = Mount.makeStream(
     },
   },
   (rows: HTMLElement, _args, changes) =>
-    Stream.callback<readonly number[]>((queue) =>
+    Stream.callback<readonly number[], never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
-        const map = new MapFit(rows, (offMap) => Queue.offerUnsafe(queue, offMap));
+        const refs = yield* Renderer.Refs;
+        const markers = Option.getOrNull(yield* refs.lookup(MarkersRef));
+        const lens = Option.getOrNull(yield* refs.lookup(LensRef));
+        if (!markers || !lens) return;
+        const map = new MapFit(rows, { markers, lens }, (offMap) =>
+          Queue.offerUnsafe(queue, offMap),
+        );
         yield* Effect.addFinalizer(() => Effect.sync(() => map.close()));
         yield* Stream.runForEach(changes, (args) =>
           Effect.sync(() => map.follow(args)),
@@ -1059,6 +1086,7 @@ const Toc = Html.component({
                 ),
               ),
             h.div
+              .ref(RowsRef)
               .class("lf-toc-rows")
               .onMount(
                 FitMap({
@@ -1073,12 +1101,13 @@ const Toc = Html.component({
                 ),
               )
               .children(
-                h.span.class("lf-toc-window").attr("aria-hidden", "true"),
+                h.span.ref(LensRef).class("lf-toc-window").attr("aria-hidden", "true"),
                 // A section's marker on the map's spine, which stands apart from its
                 // label so the labels reveal as one layer: its depth sets its size, and
                 // its marks ring it. The markers draw by position, so a heading whose
                 // key changes keeps its marker.
                 h.div
+                  .ref(MarkersRef)
                   .class("lf-toc-markers")
                   .attr("aria-hidden", "true")
                   .children(
@@ -1130,8 +1159,8 @@ defineWidget("lf-toc", Toc, {
     const marks =
       main && sections.length
         ? sectionMarks(main, sections, {
-            threads: readThreads().threads,
-            onMe: readObligations(main).user,
+            threads: readThreads(main),
+            onMe: readObligations(main),
             changes: comparisonChanges(main),
           })
         : new Map();

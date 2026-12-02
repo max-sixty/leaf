@@ -815,21 +815,17 @@ def test_the_floating_response_bar_has_one_compact_face(browser, serve):
     assert resting["hint"] == resting["placeholder"], resting
     assert resting["key"] == resting["keycap"], resting
 
-    # The editor's frame is drawn by the moving surface. Compare that paint with
-    # the button's own border and fill, rather than the transparent editor's CSS.
+    # Compare the floating field's frame directly with the adjacent button's border and fill.
     family = r"""el => {
         const s = getComputedStyle(el);
-        const ground = el.closest('.lf-fab-bar').querySelector('.lf-fab-ground');
-        const field = el.matches('.lf-fab-input');
-        const ring = field && getComputedStyle(ground.querySelector('.lf-box-ring'));
-        const fill = field && getComputedStyle(ground.querySelector('.lf-box-fill'));
-        const inset = style => Number.parseFloat(/^inset\(([^ ]+)/.exec(style.clipPath)[1]);
+        const frame = el.matches('.lf-fab-input') ? el.closest('.lf-compose-field') : el;
+        const fs = getComputedStyle(frame);
         return {
             font: s.fontFamily,
             size: s.fontSize,
-            border: field ? inset(fill) - inset(ring) : Number.parseFloat(s.borderTopWidth),
-            ink: field ? ring.backgroundColor : s.borderTopColor,
-            face: field ? fill.backgroundColor : s.backgroundColor,
+            border: Number.parseFloat(fs.borderTopWidth),
+            ink: fs.borderTopColor,
+            face: fs.backgroundColor,
         };
     }"""
     rendered(page)
@@ -850,7 +846,9 @@ def test_the_floating_response_bar_has_one_compact_face(browser, serve):
         f"the response bar is set in the document's font: {raised['font']}"
     )
     assert (
-        page.locator(".lf-fab-ground").evaluate("el => getComputedStyle(el).filter")
+        page.locator(".lf-fab-bar .lf-compose-field").evaluate(
+            "el => getComputedStyle(el).boxShadow"
+        )
         != "none"
     ), "the field that floats over the page says nothing about its elevation"
     # The panel's press leaves once the field is entered, so the entered hint is read
@@ -1264,7 +1262,7 @@ def test_code_copy_enter_leaves_nested_links_usable(browser, serve):
     )
     expect(page.locator(".lf-chrome .lf-code-copy")).to_have_count(2)
     page.locator("#source").hover()
-    page.locator(".lf-chrome .lf-code-copy").first.get_by_role("button").hover()
+    page.locator(".lf-chrome .lf-code-copy").first.hover()
     assert (
         page.locator(".lf-chrome .lf-code-copy").evaluate_all(
             "nodes => nodes.filter(node => getComputedStyle(node).opacity === '1').length"
@@ -1310,10 +1308,11 @@ def test_code_copy_is_a_mark_whatever_its_block_s_line(browser, serve):
     )
     for index, block in enumerate(("#compact", "#tall")):
         page.locator(block).hover()
-        face = page.locator(".lf-chrome .lf-code-copy").nth(index).get_by_role("button")
+        face = page.locator(".lf-chrome .lf-code-copy").nth(index)
         expect(face).to_be_visible()
         box = face.evaluate("el => el.getBoundingClientRect().toJSON()")
-        assert (box["width"], box["height"]) == (mark, mark), block
+        # A lone Copy wears its own 1px frame + 1px padding around the mark size.
+        assert (box["width"], box["height"]) == (mark + 4, mark + 4), block
         assert (
             face.evaluate("el => parseFloat(getComputedStyle(el, '::after').height)")
             >= floor
@@ -1369,6 +1368,9 @@ def test_code_copy_reads_sources_before_positioning_many_controls(browser, serve
         assert restyled, "the chrome insertion must exercise style invalidation"
         return sum(restyled)
 
+    # The panel's leaf settling into the agent's tone restyles itself each frame, which
+    # the count would take for the chrome insertion's.
+    panel_settled(page, open=False)
     rendered(page)
     many = restyled_on_chrome_insertion()
     page.locator("main pre").evaluate_all(
@@ -1417,9 +1419,7 @@ def test_hidden_code_arrivals_do_not_read_skipped_blocks(browser, serve):
     page.keyboard.press("Tab")
     expect(page.locator("#slots details pre")).to_be_focused()
     page.keyboard.press("Enter")
-    expect(
-        page.locator(".lf-code-copy").nth(1).get_by_role("button")
-    ).to_have_accessible_name("Code copied")
+    expect(page.locator(".lf-code-copy").nth(1)).to_have_accessible_name("Code copied")
     assert page.evaluate("navigator.clipboard.readText()") == "details"
 
 
@@ -1474,7 +1474,7 @@ def test_code_copy_leaves_the_window_with_its_hidden_source(browser, serve, hold
         )
         < 100
     )
-    button = control.get_by_role("button")
+    button = control
     page.locator("#source").hover()
     button.click()
     expect(button).to_have_accessible_name("Code copied")
@@ -2437,18 +2437,19 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
         for line in lines
     )
 
-    # The same host then serves as a widget's shadow stage. Restaging retains a Lit
+    # The same host then serves as a widget's shadow stage. Restaging retains a
     # container and its editor while other nodes leave, and a passage spanning the
     # stage's children reads the stage as the host's section.
     result = page.evaluate(
         """async () => {
           const {shadowStage} = await window.__lfWidgetApi();
-          const {html, render} = await window.__lfVendorImport('lit.js');
           const host = document.querySelector('lf-diff');
           const container = document.createElement('div');
+          const label = document.createElement('p');
           const input = document.createElement('input');
           input.value = 'draft reply';
-          const paint = text => render(html`<p>${text}</p>${input}`, container);
+          container.append(label, input);
+          const paint = text => { label.textContent = text; };
           paint('Before restaging');
           const old = document.createElement('p');
           old.textContent = 'old reading';
@@ -2879,7 +2880,7 @@ def thread_a_press_opened(page):
     """The thread a press on a mark landed in, or None if none ever took focus.
 
     The preview card the press opens places itself and only then hands over focus, from
-    the placement promise `deferThreadPreviewFocus` waits on — so the thread arrives a
+    the placement promise `openPageThread` awaits — so the thread arrives a
     frame after the press rather than inside it. This states that ordering rather than
     reading across it. It answers None rather than raising, so a caller still reports
     which thread opened instead of raising over the reading.
@@ -3822,10 +3823,9 @@ def test_version_comparison_distinguishes_authored_graphics_from_button_icons(
         },
         layer_widgets={
             "lf-decoration.js": """
-                import {once} from '/runtime/lib/once.js';
                 customElements.define('lf-decoration', class extends HTMLElement {
                   connectedCallback() {
-                    if (!once(this)) return;
+                    if (this._init) return; this._init = true;
                     this.innerHTML = `
                       <p data-lf-gen>Generated caption.</p>
                       <svg id="decoration-icon" data-lf-gen viewBox="0 0 20 20"
@@ -3906,6 +3906,10 @@ def test_thread_travel_keeps_its_passage_above_the_bottom_reading_clearance(
         clear["scroll"], abs=1
     )
 
+    # On the page's only thread a press stays put, so the user puts its card away and
+    # the next press arrives at the thread anew.
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-margin-preview")).to_be_hidden()
     covered = place_bottom(clear["clear"] / 2)
     assert covered["bottom"] <= covered["viewport"]
     assert covered["bottom"] > covered["viewport"] - covered["clear"]

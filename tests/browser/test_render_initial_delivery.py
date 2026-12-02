@@ -11,6 +11,7 @@ from render_harness import (
     leaf_page,
     open_latest,
     open_page,
+    resized,
     stamp_page,
     told,
 )
@@ -37,6 +38,9 @@ def test_reading_precedes_modules_and_widgets_restore_their_view(browser, serve)
     """Reading does not wait for modules; saved disclosure and live counts follow."""
     url = live_url(serve(_source()))
     page = open_page(browser, url)
+    # A phone's width keeps the contents an in-flow disclosure; a wide column fixes
+    # it as the reading map, which has no toggle (toc.css).
+    resized(page, 390, 844)
     page.locator("#feed .lf-activity-news").click()
     expect(page.locator("#feed .lf-activity-row")).to_have_count(1)
     boot = []
@@ -169,12 +173,26 @@ def test_source_capture_precedes_authored_scripts_while_registry_loads(browser, 
         page.unroute_all(behavior="wait")
 
 
-PROGRESSIVE_WIDGET = """import { html } from '/vendor/lit.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
-customElements.define('lf-progressive-proof',class extends LeafElement {
- static lfPatch='members';
- static shadow=true;
- render(){return html`<button class="proof-control">${this.getAttribute('label')}</button><slot></slot>`;}
+PROGRESSIVE_WIDGET = """import { keepsText } from '/runtime/lib/keeps.js';
+import { CONNECT } from '/runtime/lib/widget-events.js';
+customElements.define('lf-progressive-proof', class extends HTMLElement {
+ static lfPatch = 'members';
+ static observedAttributes = ['label'];
+ #button = null;
+ connectedCallback() {
+  if (!this._init) { this._init = true;
+   const root = this.attachShadow({mode: 'open'});
+   const button = document.createElement('button');
+   button.className = 'proof-control';
+   this.#button = button;
+   root.append(button, document.createElement('slot'));
+  }
+  keepsText(this.#button, this.getAttribute('label'));
+  this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+ }
+ attributeChangedCallback() {
+  keepsText(this.#button, this.getAttribute('label'));
+ }
 });"""
 PROGRESSIVE_REGISTRY = {
     "lf-progressive-proof": {

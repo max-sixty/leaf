@@ -1,4 +1,4 @@
-/* The update of a thread's view and of Next unread as stories (`Story`, @effect/ui/testing):
+/* The update of a thread's view as a story (`Story`, @effect/ui/testing):
    what each press asks of the owner, and what the view keeps of the quote, with no
    thread or page behind them. What the owner does with each event, and the drawing
    itself, are the browser suite's (tests/browser/threads/). */
@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
-import { NextUnread, ThreadCardView } from "/runtime/records/thread/thread-view.js";
+import { ThreadCardView } from "/runtime/records/thread/thread-view.js";
 
 const props = {
   line: null,
@@ -48,7 +48,7 @@ test("what a thread's messages tell the view reaches its owner as it is", () =>
 
 test("Next unread on the head line asks the owner for the first unread reply", () =>
   story(ThreadCardView, props, (s) => {
-    s.send({ _tag: "RequestedFirstUnreadNextUnread" }).emitted({
+    s.send({ _tag: "ClickedNextUnread" }).emitted({
       _tag: "RequestedFirstUnread",
     });
   }));
@@ -70,9 +70,4 @@ test("the quote's label opens and folds the quote, and its measure says whether 
     s.send({ _tag: "ClickedQuoteLabel" });
     s.send({ _tag: "MeasuredQuote", cut: false });
     assert.deepEqual(s.model, { quoteOpen: false, quoteCut: false });
-  }));
-
-test("Next unread asks its owner for the thread's first unread reply", () =>
-  story(NextUnread, { left: true }, (s) => {
-    s.send({ _tag: "ClickedNextUnread" }).emitted({ _tag: "RequestedFirstUnread" });
   }));

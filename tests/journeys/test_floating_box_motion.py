@@ -1,5 +1,5 @@
 """How a floating box moves as the user edits its words: the margin card's reply, the
-comment box beside a passage and the floating panel's field, which dom/box-motion.js moves.
+comment box beside a passage and the floating panel's field.
 
 Each change the user makes moves what it moves one way: on each axis, from one input to
 the next, every painted part travels toward where it comes to rest, or stands. A part
@@ -44,14 +44,14 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 MOTION_FRAMES = FRAMES_SCRIPT.read_text() + browser_source("motion_frames.js")
 
-# Each box, what opens it with the caret in its field, and its parts (`motion_frames.js`).
+# Each box, what opens it with the caret in its field, and its visible frame (`motion_frames.js`).
 COMPOSERS = {
     "card": {
         "box": ".lf-margin-preview",
-        "ring": ".lf-margin-preview-ground > .lf-box-ring",
+        "ring": ".lf-margin-preview-card",
     },
-    "comment": {"box": ".lf-fab-bar", "ring": ".lf-fab-ground > .lf-box-ring"},
-    "panel": {"box": ".lf-floating-panel", "ring": ".lf-fp-ground > .lf-box-ring"},
+    "comment": {"box": ".lf-fab-bar", "ring": ".lf-fab-bar .lf-compose-field"},
+    "panel": {"box": ".lf-floating-panel", "ring": ".lf-fp-card"},
 }
 
 # How far a part may travel past the line from where it stood to where it rests, in CSS
@@ -76,8 +76,7 @@ EDITS = st.one_of(
 def at_rest(page, composer):
     """Wait until what the last input set moving in the box has stopped."""
     rendered(page)
-    box, ring = COMPOSERS[composer]["box"], COMPOSERS[composer]["ring"]
-    wait_for_probe(page, "restingIn", box, ring.removesuffix(" > .lf-box-ring"))
+    wait_for_probe(page, "restingIn", COMPOSERS[composer]["box"])
 
 
 def open_composer(page, composer):
@@ -117,7 +116,7 @@ def jerks(frames, marks):
     travels, or vibrating. `marks` holds the recorder's input count before each input, so
     a frame belongs to the input whose events it has seen. An input landing while a part
     moves starts its new motion from where that frame draws it, which may carry it on as
-    far as it was going (dom/box-motion.js), so that step is not a turn."""
+    far as it was going, so that step is not a turn."""
     found = []
     for at, start in enumerate(marks):
         end = marks[at + 1] if at + 1 < len(marks) else float("inf")
@@ -140,8 +139,7 @@ def jerks(frames, marks):
 
 def tweened_words(frames, marks):
     """Any typing input that carries words across multiple frames rather than landing
-    them in place. Only an outer box edge that leaves the words stationary may glide
-    after a key (dom/box-motion.js, browser/AGENTS.md)."""
+    them in place: typing lands in one frame with no tween (browser/AGENTS.md)."""
     found = []
     for at, start in enumerate(marks):
         end = marks[at + 1] if at + 1 < len(marks) else float("inf")
@@ -257,13 +255,9 @@ def test_every_part_of_a_floating_box_moves_one_way_per_input(engine, request, s
 def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
     composer, engine, request, serve
 ):
-    """A line a key takes away from among the words lands every word at its new place in
-    the frame the key lands, each part moving one way. The panel stands on its foot, so
-    removing a line lowers the top edge and the words before it together in one frame
-    with no tween (dom/box-motion.js). The comment box beside its passage and a card
-    stand on their top, so the words before the line stay put, the words after it rise
-    in the key's frame, and only the box's foot glides up behind them. The line
-    Shift+Enter adds first also lands in one frame. The property test never puts words
+    """A line a key takes away from among the words lands every word and every outer edge
+    at its new place in the frame the key lands, with no tween, each part moving one way.
+    The line Shift+Enter adds first also lands in one frame. The property test never puts words
     after the caret, so this one adds and takes away a line with two after it: by
     Backspace at the end of a line, where the change ends inside a line; at the start of
     the next, where it ends at a line's start; and, in the panel, from a field at its
@@ -305,13 +299,9 @@ def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
         page.evaluate(hold)
         marks.append(page.evaluate("() => lfMotionFrames.inputs()"))
         page.keyboard.press("Backspace")
-        if composer == "panel":
-            rendered(page)
-            page.wait_for_function(frames_past, arg=page.evaluate(count) + 3)
-            assert page.evaluate("() => window.__lfHeld.length") == 0
-        else:
-            page.wait_for_function("() => window.__lfHeld.length > 0")
-            page.wait_for_function(frames_past, arg=page.evaluate(count) + 3)
+        rendered(page)
+        page.wait_for_function(frames_past, arg=page.evaluate(count) + 3)
+        assert page.evaluate("() => window.__lfHeld.length") == 0
         page.evaluate(release)
         at_rest(page, composer)
         if scrolled:
@@ -407,13 +397,13 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
         field = page.locator(".lf-fp-field leaf-text").first
         field.click()
     if case == "panel-more-room":
-        write(field, "Line 1\nLine 2\nLine 3\nLine 4")
-        page.locator(".lf-fp-expand").click()
+        page.locator(".lf-fp-head-expand").click()
         page.locator(".lf-floating-panel[data-lf-expanded]").wait_for()
         at_rest(page, composer)
         field.click()
-        page.keyboard.press("ControlOrMeta+a")
-        page.keyboard.type("Short reply from More room.")
+        # A tall composer collapsing to one line while sending a one-line trimmed reply
+        # lowers the panel top without slicing the top turn under the header.
+        write(field, "Short reply from expanded view.\n\n\n\n\n\n")
     else:
         write(field, "First reply line.\nSecond reply line.\nThird reply line.")
     at_rest(page, composer)
@@ -464,6 +454,71 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
             and cut["firstMsgTop"] < cut["viewTop"] - SLACK
         ]
         assert not sliced, f"first message sliced above view top: {sliced[:5]}"
+        # Collapsing the expanded thread back to rest width while holding a wrapped
+        # draft pushes the transcript upward (both edges rising) while narrowing it:
+        # the scroller carries both its inline start edge and vertical shift so the
+        # top turn is never sliced and never drifts sideways from the outline.
+        field.click()
+        write(
+            field,
+            "A wrapped draft long enough to take an extra line once the panel narrows back to rest width.",
+        )
+        at_rest(page, composer)
+        page.evaluate("parts => lfMotionFrames.begin(parts)", COMPOSERS[composer])
+        page.wait_for_function(frames_past, arg=2)
+        collapse_mark = page.evaluate("() => lfMotionFrames.inputs()")
+        page.locator(".lf-fp-head-expand").click()
+        page.locator(".lf-floating-panel:not([data-lf-expanded])").wait_for()
+        at_rest(page, composer)
+        page.wait_for_function(frames_past, arg=page.evaluate(count) + 5)
+        collapse_frames = page.evaluate("() => lfMotionFrames.end()")
+        collapse_before = [f for f in collapse_frames if f["inputs"] <= collapse_mark]
+        collapse_after = [f for f in collapse_frames if f["inputs"] > collapse_mark]
+        assert collapse_before and collapse_after
+        assert not jerks(collapse_frames, [collapse_mark])
+        stood_left = collapse_before[-1]["parts"]["outline left"]
+        last_left = collapse_after[-1]["parts"]["outline left"]
+        assert last_left > stood_left + 5, (
+            f"collapsing expanded thread did not narrow the panel: {stood_left} -> {last_left}"
+        )
+        collapse_stood_top = collapse_before[-1]["parts"]["outline top"]
+        collapse_last_top = collapse_after[-1]["parts"]["outline top"]
+        assert collapse_last_top < collapse_stood_top - 5, (
+            f"collapsing with wrapped draft did not raise the panel top: {collapse_stood_top} -> {collapse_last_top}"
+        )
+        collapse_sliced = [
+            (idx, scroller, cut["firstMsgTop"], cut["viewTop"])
+            for idx, frame in enumerate(collapse_after)
+            for scroller, cut in frame["cuts"].items()
+            if cut["firstMsgTop"] is not None
+            and cut["firstMsgTop"] < cut["viewTop"] - SLACK
+        ]
+        assert not collapse_sliced, (
+            f"first message sliced above view top during collapse: {collapse_sliced[:5]}"
+        )
+        rest_offset = next(
+            cut["firstMsgLeft"] - collapse_after[-1]["parts"]["outline left"]
+            for cut in collapse_after[-1]["cuts"].values()
+            if cut["firstMsgLeft"] is not None
+        )
+        drifted_x = [
+            (
+                idx,
+                scroller,
+                round(cut["firstMsgLeft"] - frame["parts"]["outline left"], 1),
+                round(rest_offset, 1),
+            )
+            for idx, frame in enumerate(collapse_after)
+            for scroller, cut in frame["cuts"].items()
+            if cut["firstMsgLeft"] is not None
+            and abs(
+                (cut["firstMsgLeft"] - frame["parts"]["outline left"]) - rest_offset
+            )
+            > SLACK
+        ]
+        assert not drifted_x, (
+            f"first message drifted sideways from outline during collapse: {drifted_x[:5]}"
+        )
     if case == "panel-capped" and engine == "firefox_browser" and page.lf_errors:
         # Gecko flags the view's send ride as scroll-linked when the capped scroller
         # scrolls to the new turn in the same frame. The frame checks above verify the

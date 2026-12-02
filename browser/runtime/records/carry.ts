@@ -28,8 +28,9 @@
  * (`controlState`, `putControlState`): contenteditable markup and file-input values
  * carry none.
  * Modules restore their own stored state, such as tabs and drafts, through their own
- * lifecycles. `features/version.js` owns when capture and restoration run for each install,
- * and which records a reload's arrival restores (`installArrival`).
+ * lifecycles. `features/version.js` and `features/version-continuity.js` own when capture
+ * and restoration run for each install, and which records a reload's arrival restores
+ * (`installArrival`).
  *
  * Focus is named by identity a reload keeps (`focusKey`), which history's record of an
  * entry uses too (history.js): a page element by the id and tag above, or by its
@@ -37,7 +38,7 @@
  * its reply or a message by the message it draws, or the drawing itself; with the
  * caret. Inside a message, as on the page, a name comes first: an element by its id,
  * and a generated control by its owner's id and its key. An element nothing names is
- * named by its place among the elements like it (dom/focus.js, `likeSelector`) in the
+ * named by its place among the elements like it (dom/focus-targets.js, `likeSelector`) in the
  * nearest holder something names, light tree then shadow root, as an option's mark in
  * the option, or else in the message or the page. That place names it only where the
  * holder is drawn from the same words: a message, whose words are the log's, or the page
@@ -47,7 +48,8 @@
  * (panel/floating-panel.js, margin-projection.js, `captureCurrentLocation`).
  */
 import { setScroll } from "../dom/arrivals.js";
-import { focusDestination, likeSelector, readCaret, focused } from "../dom/focus.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { likeSelector, readCaret } from "../dom/focus-targets.js";
 import { inputs } from "../base/inputs.js";
 import {
   closestAcross,
@@ -275,7 +277,7 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
 // What records carry of the document itself, the state of its controls, which a Back
 // within one document keeps too, without where the user was in it, focus, caret and
 // scroll offsets, which belong to the entry the records were read on
-// (features/version.js, `installArrival`).
+// (features/version-continuity.js, `installArrival`).
 export const documentState = (
   records: readonly CarryRecord[] | null | undefined,
 ): CarryRecord[] =>

@@ -117,7 +117,7 @@ def test_a_link_into_the_page_previews_where_it_points(engine, request, serve):
         "One reconnect in about 40 stalls until the app is backgrounded."
     )
     expect(preview).not_to_contain_text("offline editing")
-    expect(preview.locator(".lf-place-foot")).to_have_text("2 threadsYour turn")
+    expect(preview.locator(".lf-place-foot")).to_have_text("Your turn2 threads")
     assert (
         preview.locator("[id], a, button, input, [tabindex], lf-options").count() == 0
     )

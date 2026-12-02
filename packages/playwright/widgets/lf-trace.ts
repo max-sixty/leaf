@@ -94,7 +94,6 @@ import {
   Command,
   Component,
   Effect,
-  Equivalence,
   Html,
   HtmlCommand,
   HtmlSubscription,
@@ -130,11 +129,11 @@ import {
   actionPress,
   offerAttributes,
   pressAttributes,
+  radioGroup,
 } from "/runtime/lib/controls.js";
-import { actionClass } from "/runtime/lib/control-faces.js";
-import { afterCommit } from "/runtime/lib/effect-helpers.js";
+import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { actionIcon, iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
+import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { seconds } from "/runtime/lib/time-axis.js";
 
@@ -155,8 +154,6 @@ import {
   type TimelineMarks,
 } from "./timeline.js";
 
-// The scope chooser's radios, from the default package's Web Awesome controls.
-import "/vendor/webawesome-views.js";
 import { Viewer, css as imageCss } from "/vendor/images.esm.js";
 import type { DataPlaywrightTrace } from "../../../browser/types/contract.js";
 // Dependency styles apply only inside recording widgets. Keeping them in their
@@ -807,16 +804,14 @@ const Model = Schema.Struct({
 });
 type Model = typeof Model.Type;
 
-const Itself = Schema.Unknown.pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
-const Host = Schema.declare(
+const Itself = strictRef((_value: unknown): _value is unknown => true);
+const Host = strictRef(
   (value: unknown): value is HTMLElement => value instanceof HTMLElement,
-).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
-const Delivery = Schema.declare(
+);
+const Delivery = strictRef(
   (value: unknown): value is Recording =>
     typeof value === "object" && value !== null && "archive" in value,
-).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+);
 const BookmarkSchema = Schema.Struct({
   index: Schema.Number,
   target: Schema.String,
@@ -1392,9 +1387,12 @@ const TreeRef = Html.ref("Trace.tree", "details");
 const RowRef = Html.ref("Trace.row", "li");
 const StageRef = Html.ref("Trace.stage", "div");
 const CanvasRef = Html.ref("Trace.canvas", "div");
+const SourceImgRef = Html.ref("Trace.source-img", "img");
 const ScaleRef = Html.ref("Trace.scale", "button");
 const ScaleOptionRef = Html.ref("Trace.scale-option", "button");
-const noop = () => Component.noop;
+const ImageViewportRef = Html.ref("Trace.image-viewport", "div");
+const ImageToolsRef = Html.ref("Trace.image-tools", "div");
+const MetadataRef = Html.ref("Trace.metadata", "div");
 
 type Update = Component.Update<Model, Msg, TraceEvent, Props>;
 type Issued = Command.Command<Msg | Component.Noop, LeafServices>;
@@ -1486,12 +1484,15 @@ const ViewPicture = Mount.makeStream(
     },
   },
   (figure: HTMLElement, initial, changes) =>
-    Stream.callback<Msg>((queue) =>
+    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         let args = initial;
-        const canvas = figure.querySelector<HTMLElement>(":scope > .lf-trace-canvas");
-        const source = canvas?.querySelector<HTMLImageElement>(":scope > img");
+        const canvas = Option.getOrNull(yield* refs.lookup(CanvasRef.at(initial.id)));
+        const source = Option.getOrNull(
+          yield* refs.lookup(SourceImgRef.at(initial.id)),
+        );
         if (!canvas || !source) return;
         let viewer: Viewer | null = null;
         let committed: CompletedViewer | null = null;
@@ -1801,50 +1802,52 @@ const ReviewGestures = Mount.makeStream(
   "WatchTraceReview",
   { args: { host: Itself } },
   (evidence: HTMLElement, { host }) =>
-    Stream.callback<Msg>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const send = (message: Msg) => Queue.offerUnsafe(queue, message);
-          const part = (selector: string) => evidence.querySelector(selector);
-          const stop = onUserInput((event: Event) => {
-            const path = event.composedPath();
-            const metadata = part(".lf-trace-metadata");
-            if (
-              metadata &&
-              path.includes(metadata) &&
-              (event.type === "wheel" ||
-                event.type === "pointerdown" ||
-                (event instanceof KeyboardEvent && READING_KEYS.has(event.key)))
-            )
-              send(Message.PausedForReading());
-          });
-          const lifetime = new AbortController();
-          const inspect = (event: Event) => {
-            const path = event.composedPath();
-            const metadata = part(".lf-trace-metadata");
-            const viewport = part(".lf-trace-image-viewport");
-            const tools = part(".lf-trace-image-tools");
-            if (metadata && path.includes(metadata)) send(Message.PausedForReading());
-            else if (
-              event.type === "lf-inspect" ||
-              (viewport && path.includes(viewport)) ||
-              (tools && path.includes(tools))
-            )
-              send(Message.InspectedEvidence());
-          };
-          evidence.addEventListener("click", inspect, {
-            capture: true,
-            signal: lifetime.signal,
-          });
-          if (host instanceof Element)
-            host.addEventListener("lf-inspect", inspect, { signal: lifetime.signal });
-          return () => {
-            stop();
-            lifetime.abort();
-          };
-        }),
-        (stop) => Effect.sync(stop),
-      ).pipe(Effect.andThen(Effect.never)),
+    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
+      Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const metadata = Option.getOrNull(yield* refs.lookup(MetadataRef));
+        const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
+        const tools = Option.getOrNull(yield* refs.lookup(ImageToolsRef));
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const send = (message: Msg) => Queue.offerUnsafe(queue, message);
+            const stop = onUserInput((event: Event) => {
+              const path = event.composedPath();
+              if (
+                metadata &&
+                path.includes(metadata) &&
+                (event.type === "wheel" ||
+                  event.type === "pointerdown" ||
+                  (event instanceof KeyboardEvent && READING_KEYS.has(event.key)))
+              )
+                send(Message.PausedForReading());
+            });
+            const lifetime = new AbortController();
+            const inspect = (event: Event) => {
+              const path = event.composedPath();
+              if (metadata && path.includes(metadata)) send(Message.PausedForReading());
+              else if (
+                event.type === "lf-inspect" ||
+                (viewport && path.includes(viewport)) ||
+                (tools && path.includes(tools))
+              )
+                send(Message.InspectedEvidence());
+            };
+            evidence.addEventListener("click", inspect, {
+              capture: true,
+              signal: lifetime.signal,
+            });
+            if (host instanceof Element)
+              host.addEventListener("lf-inspect", inspect, { signal: lifetime.signal });
+            return () => {
+              stop();
+              lifetime.abort();
+            };
+          }),
+          (stop) => Effect.sync(stop),
+        );
+        yield* Effect.never;
+      }),
     ),
 );
 
@@ -2015,33 +2018,6 @@ const ShowSubject = Mount.make(
     }),
 );
 
-// Web Awesome's change event carries no value. Read the group's value here so both its
-// pointer and keyboard routes send the same message.
-const ChooseScope = Mount.makeStream("ChooseTraceScope", {}, (choices: HTMLElement) =>
-  Stream.callback<Msg>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const lifetime = new AbortController();
-        choices.addEventListener(
-          "change",
-          ({ target }) => {
-            if (
-              target instanceof HTMLElement &&
-              target.localName === "wa-radio-group" &&
-              "value" in target &&
-              typeof target.value === "string"
-            )
-              Queue.offerUnsafe(queue, Message.ChoseScope({ scope: target.value }));
-          },
-          { signal: lifetime.signal },
-        );
-        return lifetime;
-      }),
-      (lifetime) => Effect.sync(() => lifetime.abort()),
-    ).pipe(Effect.andThen(Effect.never)),
-  ),
-);
-
 // The gesture behind a moment chosen from the Moments list, captured as its visit
 // starts. The travel waits for the moment's capture to stand, as a delayed completion
 // does (dom/user-intent.js), and then tells `update` whether that gesture is still the
@@ -2053,32 +2029,29 @@ const ChooseScope = Mount.makeStream("ChooseTraceScope", {}, (choices: HTMLEleme
 const HoldTravel = Mount.makeStream(
   "HoldTraceTravel",
   { args: { ready: Schema.Boolean } },
-  (mark: HTMLElement, initial, changes) =>
-    Stream.callback<Msg>((queue) =>
+  (_mark: HTMLElement, initial, changes) =>
+    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
         const mayArrive = retainUserIntent();
-        const reached = ({ ready }: typeof initial) => {
-          if (!ready) return false;
-          const viewport = mark
-            .closest(".lf-trace-body")
-            ?.querySelector(".lf-trace-image-viewport");
-          Queue.offerUnsafe(
-            queue,
-            Message.ReachedMoment({
-              stands: mayArrive(),
-              shown: !viewport || alreadyShown(viewport),
-            }),
-          );
-          return true;
-        };
-        if (reached(initial)) return;
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => {
-              reached(next);
-            }),
-          ),
+        let arrived = false;
+        const reached = ({ ready }: typeof initial) =>
+          Effect.gen(function* () {
+            if (arrived || !ready) return false;
+            arrived = true;
+            const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
+            Queue.offerUnsafe(
+              queue,
+              Message.ReachedMoment({
+                stands: mayArrive(),
+                shown: !viewport || alreadyShown(viewport),
+              }),
+            );
+            return true;
+          });
+        if (yield* reached(initial)) return;
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
+          Effect.andThen(afterCommit, Effect.asVoid(reached(next))),
         );
       }),
     ),
@@ -2094,8 +2067,8 @@ const LandOnRow = Command.make(
   ({ row }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
+      const tree = Option.getOrNull(yield* refs.lookup(TreeRef));
       const node = Option.getOrNull(yield* refs.lookup(RowRef.at(row)));
-      const tree = node?.closest("details");
       if (tree && !tree.open) tree.open = true;
       if (node) scrollIntoView(node, { block: "nearest", behavior: "smooth" });
       return Component.noop;
@@ -2103,22 +2076,6 @@ const LandOnRow = Command.make(
 );
 
 // The view ----------------------------------------------------------------------------
-
-const RadioGroup = Html.customElement({
-  tag: "wa-radio-group",
-  properties: {
-    label: Schema.String,
-    name: Schema.String,
-    size: Schema.Literal("s"),
-    orientation: Schema.Literal("horizontal"),
-    value: Schema.String,
-    disabled: Schema.Boolean,
-  },
-});
-const Radio = Html.customElement({
-  tag: "wa-radio",
-  properties: { value: Schema.String },
-});
 
 // The keys a press inside the timeline takes, which elsewhere in the recording the
 // page's scroll or the box under the user keeps.
@@ -2133,17 +2090,25 @@ const PLAY_KEYS = timelineKeys([" "]);
 const FIRST_KEYS = timelineKeys(["Home"]);
 const LAST_KEYS = timelineKeys(["End"]);
 
+// A symbol press. One the view hears itself, whose key presses it too (`rows` in
+// `draw`), sends `pressed` and is live only while it has a message to send: unavailable,
+// it wears `aria-disabled`, which its key's availability reads (bindings.js,
+// `commandAvailable`). A quoted trace's presses are `disabled` and take no part.
 const symbol = (
   h: Html.H<Msg>,
   className: string,
   label: string,
   action: string,
   disabled: boolean,
-) =>
-  actionPress(h, "symbol", className, label, { action }).attr(
+  pressed?: Msg | null,
+) => {
+  const press = actionPress(h, "symbol", className, label, { action }).attr(
     "disabled",
     disabled ? "" : undefined,
   );
+  if (pressed === undefined || disabled) return press;
+  return pressed ? press.on("click", pressed) : press.attr("aria-disabled", "true");
+};
 
 const timelineMarks = new WeakMap<
   ScopeIndex,
@@ -2371,12 +2336,13 @@ function MomentList(
           one.scope && index ? timeOf(index, one.time, one.stream) : "Unavailable";
         // The spaces between the row's parts keep its words apart in the text its
         // `aria-label` must contain, as Label in Name asks.
-        const row = h.button
+        const drawn = h.button
           .key(String(one.index))
           .attrs(pressAttributes("row", "lf-trace-bookmark"))
           .attrs({
             hidden: shown.has(one) || !one.scope ? undefined : "",
             disabled: quoted ? "" : undefined,
+            "aria-disabled": one.scope || quoted ? undefined : "true",
             "aria-label": `Moment ${one.number} · ${one.label} · ${at}`,
             "aria-current": standing.has(one.index) ? "true" : undefined,
           })
@@ -2391,6 +2357,9 @@ function MomentList(
             " ",
             h.span.class("lf-trace-moment-time lf-row-end").children(at),
           );
+        const row = one.scope
+          ? drawn.on("click", Message.PressedMoment({ index: one.index }))
+          : drawn;
         return quoted ? row : row.onMount(Keys<Msg>({ scope: momentKeys(one) }));
       }),
       h.p
@@ -2417,8 +2386,6 @@ function momentKeys(one: Moment) {
             title: `moment ${one.number}${one.label ? `, ${one.label}` : ""}`,
             travels: true,
             control: ".lf-trace-bookmark",
-            when: !!one.scope,
-            message: Message.PressedMoment({ index: one.index }),
           },
         ],
       }),
@@ -2574,7 +2541,8 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
     const pending = !standing;
     const failed = standing && !model.viewed;
     const label = index?.targets.get(idOf(index, "image", image.id))?.label ?? "";
-    const canvas = (standing ? h.div.ref(CanvasRef) : h.div)
+    const canvas = h.div
+      .ref(CanvasRef.at(image.id))
       .class("lf-trace-canvas lf-ring-overlay")
       .attrs({
         tabindex: "0",
@@ -2640,7 +2608,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
       )
       .children(
         keyed.children(
-          h.img.attrs({
+          h.img.ref(SourceImgRef.at(image.id)).attrs({
             src: scopedMediaUrl(image.url),
             alt: label,
             width: String(image.width),
@@ -2677,37 +2645,21 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
       h.div
         .attrs(offerAttributes("div", "lf-trace-choices"))
         .attr("hidden", choices.length < 2 ? "" : undefined)
-        .onMount(ChooseScope({}))
         .children(
-          RadioGroup(h)
-            .attrs(
-              offerAttributes("wa-radio-group", "lf-trace-sources lf-label-hidden"),
-            )
-            .attr("hidden", choices.length < 2 ? "" : undefined)
-            .name(`${id}-scope`)
-            .label("Recording scope")
-            .size("s")
-            .orientation("horizontal")
-            .disabled(!trace || quoted)
-            .value(model.scope ?? "")
-            .children(
-              ...choices.map(([value, label]) =>
-                Radio(h)
-                  .key(value)
-                  .attrs(
-                    offerAttributes(
-                      "wa-radio",
-                      actionClass("word", "lf-trace-source"),
-                      {
-                        pressable: true,
-                      },
-                    ),
-                  )
-                  .attr("appearance", "button")
-                  .value(value)
-                  .children(label),
-              ),
-            ),
+          radioGroup(h, {
+            className: "lf-trace-sources",
+            label: "Recording scope",
+            items: choices,
+            optionClass: "lf-trace-source",
+            value: ([value]) => value,
+            checked: ([value]) => value === (model.scope ?? ""),
+            render: (button, [value, label]) =>
+              button
+                .key(value)
+                .disabled(!trace || quoted)
+                .on("click", Message.ChoseScope({ scope: value }))
+                .children(label),
+          }).attr("hidden", choices.length < 2 ? "" : undefined),
         ),
       h.section.class("lf-trace-bookmarks").children(
         h.div.class("lf-trace-options").children(
@@ -2761,40 +2713,30 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
       keys: ["ArrowLeft"],
       title: "previous timeline point",
       control: ".lf-trace-previous",
-      when: position > 0 || view.cursorTime !== null,
-      message: Message.Stepped({ delta: -1 }),
     },
     {
       id: "trace.next",
       keys: ["ArrowRight"],
       title: "next timeline point",
       control: ".lf-trace-next",
-      when: position < items.length - 1,
-      message: Message.Stepped({ delta: 1 }),
     },
     {
       id: "trace.zoom-in",
       keys: ZOOM_IN_KEYS,
       title: "zoom the timeline in",
       control: ".lf-trace-zoom-in",
-      when: !!marks_ && view.zoom < maxZoom(marks_.duration, model.width),
-      message: Message.PressedZoom({ kind: "in" }),
     },
     {
       id: "trace.zoom-out",
       keys: ZOOM_OUT_KEYS,
       title: "zoom the timeline out",
       control: ".lf-trace-zoom-out",
-      when: view.zoom > 1,
-      message: Message.PressedZoom({ kind: "out" }),
     },
     {
       id: "trace.zoom-fit",
       keys: FIT_KEYS,
       title: "show the whole recording",
       control: ".lf-trace-zoom-fit",
-      when: view.zoom > 1,
-      message: Message.PressedZoom({ kind: "fit" }),
     },
     {
       id: "trace.previous-event",
@@ -2825,8 +2767,6 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
       keys: FIRST_KEYS,
       title: "first capture",
       control: ".lf-trace-first",
-      when: items.length > 0,
-      message: Message.PressedFirst(),
     },
     {
       id: "trace.last",
@@ -2875,6 +2815,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                           "Start",
                           "start",
                           quoted,
+                          items.length > 0 ? Message.PressedFirst() : null,
                         ),
                         actionPress(
                           h,
@@ -2900,19 +2841,16 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                           )
                           // Pause stands drawn beside Play, so the clock turning shows
                           // it at once (defaults.css, .lf-trace-play[data-lf-playing]).
-                          .children(
-                            h.svg
-                              .attrs(
-                                iconAttributes(actionIcon("pause"), "lf-action-icon"),
-                              )
-                              .prop("innerHTML", iconMarkup(actionIcon("pause"))),
-                          ),
+                          .children(actionSvg(h, "pause", "lf-action-icon")),
                         symbol(
                           h,
                           "lf-trace-transport-button lf-trace-previous",
                           "Previous capture",
                           "previous",
                           quoted,
+                          position > 0 || view.cursorTime !== null
+                            ? Message.Stepped({ delta: -1 })
+                            : null,
                         ),
                         symbol(
                           h,
@@ -2920,6 +2858,9 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                           "Next capture",
                           "next",
                           quoted,
+                          position < items.length - 1
+                            ? Message.Stepped({ delta: 1 })
+                            : null,
                         ),
                       ),
                       h.div.class("lf-trace-position-row").children(
@@ -2955,6 +2896,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                             "Zoom out",
                             "zoom-out",
                             quoted,
+                            view.zoom > 1 ? Message.PressedZoom({ kind: "out" }) : null,
                           ),
                           symbol(
                             h,
@@ -2962,6 +2904,9 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                             "Zoom in",
                             "zoom-in",
                             quoted,
+                            marks_ && view.zoom < maxZoom(marks_.duration, model.width)
+                              ? Message.PressedZoom({ kind: "in" })
+                              : null,
                           ),
                           symbol(
                             h,
@@ -2969,6 +2914,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                             "Whole recording",
                             "fit",
                             quoted,
+                            view.zoom > 1 ? Message.PressedZoom({ kind: "fit" }) : null,
                           ),
                         ),
                       h.label.class("lf-trace-pace").children(
@@ -3028,6 +2974,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                 })
                 .children(
                   h.div
+                    .ref(ImageViewportRef)
                     .class("lf-trace-image-viewport")
                     .attrs({
                       style: extent
@@ -3088,6 +3035,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                     ),
                 ),
               h.div
+                .ref(ImageToolsRef)
                 .class("lf-trace-image-tools")
                 .attr("hidden", extent ? undefined : "")
                 .children(
@@ -3115,9 +3063,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                     })
                     .children(
                       h.span.children(scaleWords),
-                      h.svg
-                        .attrs(iconAttributes("down", "lf-action-icon"))
-                        .prop("innerHTML", iconMarkup("down")),
+                      iconSvg(h, "down", "lf-action-icon"),
                     ),
                   h.div
                     .class("lf-trace-scale-options lf-popover")
@@ -3190,6 +3136,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
             ),
           controls,
           h.div
+            .ref(MetadataRef)
             .class(
               point?.action
                 ? "lf-trace-metadata"
@@ -3510,7 +3457,7 @@ export const Trace = Html.component({
       const model = settle(ctx, $.model);
       const next = { ...model, shown: id, viewed, frame: null };
       return focused
-        ? commit($, next, HtmlCommand.focus(CanvasRef, noop))
+        ? commit($, next, HtmlCommand.focus(CanvasRef.at(id), noop))
         : commit($, next);
     },
     InspectedPicture: ($, { id, view, ratio }) =>
@@ -3521,7 +3468,9 @@ export const Trace = Html.component({
       const ctx = contextOf($.props);
       const model = settle(ctx, $.model);
       const step = touch ? $.set(model) : commit($, inspectEvidence(ctx, model));
-      return step.run(HtmlCommand.focus(CanvasRef, noop));
+      return model.shown
+        ? step.run(HtmlCommand.focus(CanvasRef.at(model.shown), noop))
+        : step;
     },
     DecodedFrame: ($, { id, decoded }) =>
       !decoded

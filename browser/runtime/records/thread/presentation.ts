@@ -10,48 +10,78 @@
    commit together after every required member is ready. A mechanical
    repaint — a draft, a hover — claims the same region through `present`.
    The pass paints no other owner's region: what it decides about a thread reaches the
-   margin as readings the margin's paint follows (annotations/anchor-placement.js `placedAt`,
+   margin as readings the margin's paint follows (records/thread/anchor-placement.js `placedAt`,
    surfaces.js `claimed`), so a commit that moves one has the margin
    repainted before the pass settles, and one that moves none leaves it drawn once.
    Reply continuity begins once the margin has committed, since the route it lands on
    may be a margin card, and runs independently: its selected route may itself need
    this renderer to finish. Its caret follows the actual returned editor; its failures
    reach the page's existing asynchronous error channel. */
+import { nextRender } from "../../lib/frame-pass.js";
 import { reportPageError } from "../../transport/layer-client.js";
 import { readThreads, threadList } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
 import { holdReplyCompositions } from "./replies.js";
-import { surfaceFocusTarget } from "./surfaces.js";
+import { createPrimaryReader, type PrimaryRender } from "./primary-reader.js";
+import { renderSurfaces, surfaceFocusTarget } from "./surfaces.js";
 import { beginThreadSeats, commitThreadSeats, retainThreadSeats } from "./inline.js";
 import { applicationPresenter, PRESENTATION_DOM } from "../../state/semantic-state.js";
 import { runtime } from "../../state/context.js";
 import { draftAnchor, draftsReading } from "../drafts.js";
-import type {
-  PlacementReading,
-  Thread,
-  ThreadDraft,
-  ThreadPlacements,
-} from "./placement.js";
+import {
+  anchorPlacement,
+  type PlacementReading,
+  type ThreadDraft,
+} from "./anchor-placement.js";
 import type { Anchor } from "../../../types/domain.js";
 import type { Resume } from "../../state/semantic-state.js";
-import type { createPrimaryReader } from "./primary-reader.js";
 import type { ThreadCommands } from "./thread-card.js";
 import type { CompositionSurface } from "./surfaces.js";
-import type { createThreadDestinations } from "./destination.js";
+import type {
+  OpenPrimary,
+  PrimaryPresentation,
+  createThreadDestinations,
+} from "./destination.js";
 import type { createReadTracking } from "./read.js";
 
 type PrimaryReader = ReturnType<typeof createPrimaryReader>;
 
+export type PresentationSpec = {
+  render: PrimaryRender;
+  reveal: OpenPrimary;
+  answersAtOnce?: boolean;
+};
+type YieldingPresentationSpec = PresentationSpec & {
+  yielded: () => (() => void) | null;
+  messagesAside?: boolean;
+};
+export type ThreadPresentationHandle = Readonly<{
+  primary: boolean;
+  update: (options?: { release?: boolean }) => Promise<void>;
+  unregister: () => void;
+}>;
+export type RegisterChromeThreadPresentation = (
+  owner: Element,
+  spec: YieldingPresentationSpec,
+) => ThreadPresentationHandle;
+
+type PresentationEntry<T extends PresentationSpec = PresentationSpec> = {
+  owner: Element;
+  spec: T;
+  attached: {
+    reader: PrimaryReader;
+    detach: () => void;
+  } | null;
+};
+
 export function createThreadPresentation({
   surfaceView,
-  anchorPlacement,
   anchorPaint,
   anchorControls,
   drawingPaint,
   pageGeometry,
   readDraft,
   activeActionAnchor,
-  renderSurfaces,
   openThread,
   continueThread,
   returnToPage,
@@ -59,19 +89,12 @@ export function createThreadPresentation({
   travellingTo,
   marginCommitted,
   read,
+  onPrimaryChange,
 }: {
   surfaceView: ThreadCommands & {
     composition: CompositionSurface & {
       finishPlacement: () => unknown;
     };
-  };
-  anchorPlacement: Pick<ThreadPlacements, "placedAt" | "pendingAt"> & {
-    read: (options: {
-      threads: readonly Thread[];
-      draft: ThreadDraft;
-      actionAnchor: Anchor | null;
-      saved: readonly { context: string; anchor: Anchor }[];
-    }) => PlacementReading | null;
   };
   anchorPaint: { paint: (reading: PlacementReading) => unknown };
   anchorControls: {
@@ -82,7 +105,6 @@ export function createThreadPresentation({
   pageGeometry: { pageShifted: () => unknown };
   readDraft: () => ThreadDraft;
   activeActionAnchor: () => Anchor | null;
-  renderSurfaces: typeof import("./surfaces.js").renderSurfaces;
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   continueThread: Parameters<typeof holdReplyCompositions>[1];
   returnToPage: ReturnType<typeof createThreadDestinations>["returnToPage"];
@@ -90,8 +112,9 @@ export function createThreadPresentation({
   travellingTo: (id: string) => boolean;
   marginCommitted: () => unknown;
   read: Pick<ReturnType<typeof createReadTracking>, "begin" | "present" | "abort">;
+  onPrimaryChange?: () => void;
 }) {
-  let primary: PrimaryReader | null = null;
+  let primary: PrimaryPresentation | null = null;
 
   // The paint follows what it reads, before it waits for preparation and in the
   // continuations it resumes after (`renderReading`).
@@ -167,11 +190,11 @@ export function createThreadPresentation({
         drawingPaint.paint();
       };
       readTargets();
-      const surface = renderSurfaces(collection, anchorPlacement, surfaceView);
+      const surface = renderSurfaces(collection, surfaceView);
       surfaces = surface;
       void surface.completion.catch(() => {});
       const primaryPreparation = primary?.owner.isConnected
-        ? primary.prepare(collection, cancelled)
+        ? primary.reader.prepare(collection, cancelled)
         : null;
       const paintPrepared = (
         primaryCandidate: Awaited<ReturnType<PrimaryReader["prepare"]>>,
@@ -233,26 +256,141 @@ export function createThreadPresentation({
       // in either invalidates the proxies retained from the previous reading.
       anchorControls.withholdVisualActions();
       read.abort();
-      primary?.cancel();
+      primary?.reader.cancel();
       if (!current()) return;
       retainThreadSeats(batch);
       throw error;
     }
   }
 
-  function registerPrimary(reader: PrimaryReader) {
+  // One reader is the page's primary at a time (records/thread/destination.js). Leaf's own
+  // chrome registers one that yields (`registerChromeThreadPresentation`, which the
+  // runtime alone is handed): a reader the page's package registers
+  // takes the place while it stands, since the author's presentation outranks Leaf's
+  // defaults, and the chrome's returns when it leaves. `primary` says which holds it. The
+  // chrome's `yielded`, asked before its reader goes, returns how to hand the reader
+  // taking its place the conversation it shows, which runs once the package holds its
+  // registration, as that reader may ask it to present.
+  // A presentation that makes room for the agent's answer to the user's last turn
+  // itself says so (`answersAtOnce`), and its reader draws that answer at once.
+  const attachPresentation = (
+    owner: Element,
+    {
+      render,
+      reveal,
+      answersAtOnce = false,
+      messagesAside = false,
+    }: PresentationSpec & { messagesAside?: boolean },
+    onFailure: (() => void) | undefined = undefined,
+  ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
-    primary = reader;
+    const reader = createPrimaryReader(owner, render, surfaceView, () => present(), {
+      answersAtOnce,
+      messagesAside,
+      ...(onFailure ? { onFailure } : {}),
+    });
+    const registration: PrimaryPresentation = { owner, open: reveal, reader };
+    primary = registration;
     void present();
-    return () => {
-      if (primary !== reader) return;
-      primary = null;
-      reader.unregister();
-      void present();
+    return {
+      reader,
+      detach() {
+        if (primary !== registration) return;
+        primary = null;
+        onPrimaryChange?.();
+        reader.unregister();
+        void present();
+      },
     };
-  }
+  };
+  let yielding: PresentationEntry<YieldingPresentationSpec> | null = null;
+  let authored: PresentationEntry | null = null;
+  const restoreYielding = () => {
+    if (yielding && !yielding.attached)
+      yielding.attached = attachPresentation(yielding.owner, yielding.spec);
+  };
+  // A package's reader takes the place from the chrome's.
+  const takePlace = (entry: PresentationEntry) => {
+    const previous = yielding;
+    const displaced = previous?.attached;
+    const handOff = previous?.attached ? previous.spec.yielded() : null;
+    if (previous?.attached) {
+      previous.attached.detach();
+      previous.attached = null;
+    }
+    try {
+      entry.attached = attachPresentation(entry.owner, entry.spec, () =>
+        nextRender(() => fallBack(entry)),
+      );
+    } catch (error) {
+      if (displaced) restoreYielding();
+      throw error;
+    }
+    authored = entry;
+    if (handOff)
+      queueMicrotask(() => {
+        if (authored === entry) handOff();
+      });
+  };
+  // A package's reader whose pass failed holds nothing: its threads, and the asks in
+  // them, would stand in no surface the user can reach, and opening one would ask the
+  // failed reader again. So it gives the place back to the chrome's, whose floating
+  // panel draws them, until the package asks to draw again (`update`), when it takes
+  // the place, and the thread open in the panel, back. It gives way on the next frame,
+  // once the failed pass has rejected the `update` that asked for it, unless a later
+  // pass of its own has painted by then.
+  const fallBack = (entry: PresentationEntry) => {
+    if (authored !== entry || !entry.attached?.reader.failed) return;
+    entry.attached.detach();
+    entry.attached = null;
+    restoreYielding();
+  };
+  const presentThreads = <T extends PresentationSpec>(
+    owner: Element,
+    spec: T,
+    install: (entry: PresentationEntry<T>) => void,
+  ): ThreadPresentationHandle => {
+    const entry: PresentationEntry<T> = { owner, spec, attached: null };
+    install(entry);
+    let active = true;
+    return Object.freeze({
+      get primary() {
+        return Boolean(entry.attached);
+      },
+      update: ({ release = false } = {}) => {
+        if (active && authored === entry && !entry.attached) takePlace(entry);
+        if (release) entry.attached?.reader.release();
+        return present();
+      },
+      unregister() {
+        if (!active) return;
+        active = false;
+        entry.attached?.detach();
+        entry.attached = null;
+        const yieldingEntry: PresentationEntry | null = yielding;
+        if (yieldingEntry === entry) yielding = null;
+        if (authored === entry) {
+          authored = null;
+          restoreYielding();
+        }
+      },
+    });
+  };
+
   return {
     present,
-    registerPrimary,
+    primaryPresentation: () => primary,
+    registerThreadPresentation: (owner: Element, spec: PresentationSpec) =>
+      presentThreads(owner, spec, takePlace),
+    registerChromeThreadPresentation: (
+      owner: Element,
+      spec: YieldingPresentationSpec,
+    ) =>
+      presentThreads(owner, spec, (entry) => {
+        if (yielding)
+          throw new Error("The page already has a yielding Thread presentation");
+        yielding = entry;
+        if (!authored) entry.attached = attachPresentation(owner, spec);
+      }),
   };
 }

@@ -17,11 +17,10 @@
  * An Effect UI component (runtime/effect-widget.js) draws the document Leaf sets as
  * `value` in defineWidget's box, since the element holds no authored content. Each
  * root's fold is the browser's, as root AGENTS.md has open disclosures, and no copy of
- * it stands in the Model: the view opens a root as it arrives and writes its `open` no
- * more, and one Mount (`Folds`) reads the roots' folds where it needs them, makes the
- * widget's own folds through their nodes, and names its control Expand all while any
- * root is closed and Collapse all otherwise. A capture that keeps a root keeps its
- * node, and its fold. Leaf keeps
+ * each root's `open` stands in the Model: the view opens a root as it arrives and writes
+ * its `open` no more, while the toolbar button reads `expand` (whether any root is
+ * currently closed) and toggles all roots through `Renderer.Refs`. A capture that keeps
+ * a root keeps its node, and its fold. Leaf keeps
  * each root's fold for the tab under the root's key (`data-lf-open-key`, module-state.md, "State only this tab keeps"), so a root that
  * arrives again, after a reload, a thread view's reopen or a capture that took it
  * away, first paints folded as the reader left it.
@@ -36,11 +35,14 @@
  * value it drew (`drawn`, host/element-data.js), so Leaf stamps the rows' datum marks
  * with that value's snapshot. */
 import {
+  Command,
   Component,
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -48,8 +50,8 @@ import {
 import { Announce, NavigateToDatum } from "/runtime/widget-services.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
-import { offerActionElement } from "/runtime/lib/controls.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { actionPress } from "/runtime/lib/controls.js";
+import { afterCommit, strictRef } from "/runtime/lib/effect-helpers.js";
 
 
 
@@ -170,12 +172,58 @@ const CallDiffProps = Schema.Struct({
   diff: Schema.String,
 });
 
-const CallDiffModel = Schema.Struct({});
+const CallDiffModel = Schema.Struct({
+  // Whether any root is currently closed, so the toolbar offers Expand all vs Collapse all.
+  expand: Schema.Boolean,
+});
 
 export const CallDiffMessage = UiSchema.TaggedEnum({
+  ClickedToggleAll: {},
+  ToggledGroup: {},
+  SyncedExpand: { expand: Schema.Boolean },
   Folded: { open: Schema.Boolean },
   ClickedLocation: { key: Schema.String, text: Schema.String },
 });
+
+const GroupRef = Html.ref("CallDiff.group", "details");
+
+const groupKeys = (value                                 ) =>
+  value ? recordsOf(value).groups.map(({ root }) => root.key) : [];
+
+const lookupGroups = (keys                   ) =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const groups                       = [];
+    for (const key of keys) {
+      const group = Option.getOrNull(yield* refs.lookup(GroupRef.at(key)));
+      if (group) groups.push(group);
+    }
+    return groups;
+  });
+
+const ToggleAllGroups = Command.make(
+  "ToggleAllCallGroups",
+  { args: { keys: Schema.Array(Schema.String) } },
+  ({ keys }) =>
+    Effect.gen(function* () {
+      const all = yield* lookupGroups(keys);
+      const open = all.some((root) => !root.open);
+      for (const root of all) if (root.open !== open) root.open = open;
+      return CallDiffMessage.Folded({ open });
+    }),
+);
+
+const ReadExpand = Command.make(
+  "ReadCallGroupExpand",
+  { args: { keys: Schema.Array(Schema.String) } },
+  ({ keys }) =>
+    Effect.gen(function* () {
+      const all = yield* lookupGroups(keys);
+      return CallDiffMessage.SyncedExpand({
+        expand: all.some((root) => !root.open),
+      });
+    }),
+);
 
 // After each commit, the element says the value it drew, and whether it drew one.
 const ReportDrawn = Mount.make(
@@ -192,86 +240,52 @@ const ReportDrawn = Mount.make(
     ).pipe(Effect.as(Component.noop)),
 );
 
-// The roots' folds, which the browser holds (each root's `open`, which the view writes
-// only as the root arrives), read and made here, where the widget needs them:
-//
-// - Expand all and Collapse all: the control reads the roots' folds as it is pressed,
-//   folds every root, and says the fold it made, which the update announces. Its face,
-//   the action's symbol and the count as its name, which a view's attributes can't
-//   write (controls.js, `pressAttributes`), follows each root's fold, heard with
-//   `toggle`, and each commit, with no draw of the capture.
-// - The user on a row a capture moves into a folded root goes with it there: the mount
-//   hears each commit once its rows are patched, before defineWidget's hold puts the
-//   user back on the row by its key (effect-widget.js), and opens that root. It follows
-//   where the user is, except that a change removing or hiding their node leaves it on
-//   the node they lost.
-const Folds = Mount.makeStream(
-  "Folds",
+// Keeps the toolbar's Expand/Collapse face in sync with restored or updated root folds,
+// and opens the destination root when a new capture moves the user's focused row into a
+// folded root. Effect UI gives a mount its new args as it patches the mount's node,
+// after that node's earlier siblings and before its later ones, and a parent's after its
+// children. So the mount stands on the toolbar, ahead of the roots: it hears a capture
+// while the user's row is still in place, and opens its new root before the patch moves
+// the row there and defineWidget's hold puts the user back on it.
+const FollowFolds = Mount.makeStream(
+  "FollowFolds",
   { args: { value: Schema.NullOr(Document) } },
-  (button                   , _args, changes) =>
-    Stream.callback         ((queue) =>
+  (tools             , _args, changes) =>
+    Stream.callback                               ((queue) =>
       Effect.gen(function* () {
-        const box = button.parentElement?.parentElement;
+        const box = tools.parentElement;
         if (!box) return;
-        const roots = () => [
-          ...box.querySelectorAll                    ("details.lf-call-group"),
-        ];
-        let face                = null;
-        let expanding = false;
-        const paint = () => {
-          const all = roots();
-          const expand = all.some((root) => !root.open);
-          expanding = expand;
-          const word = all.length === 1 ? "root" : "roots";
-          const label = `${expand ? "Expand" : "Collapse"} all ${all.length} call-tree ${word}`;
-          if (label === face) return;
-          face = label;
-          offerActionElement(button, "symbol", "lf-call-toggle", label, {
-            action: expand ? "expand-all" : "collapse-all",
-          });
-        };
-        const press = () => {
-          const all = roots();
-          const open = all.some((root) => !root.open);
-          for (const root of all) if (root.open !== open) root.open = open;
-          paint();
-          Queue.offerUnsafe(queue, open);
-        };
+        const refs = yield* Renderer.Refs;
         let held                 = null;
         const stop = onCurrentLocation((at, cause) => {
           if (cause !== "drop") held = at && box.contains(at) ? at : null;
         });
-        // A root's fold can only turn the face to Expand all, and its opening only back
-        // from it, so the toggles a bulk press sets off read nothing.
-        const toggled = (event       ) => {
-          const root = event.target                      ;
-          if (root.matches?.("details.lf-call-group") && root.open === expanding)
-            paint();
-        };
-        button.addEventListener("click", press);
-        box.addEventListener("toggle", toggled, true);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            stop();
-            button.removeEventListener("click", press);
-            box.removeEventListener("toggle", toggled, true);
-          }),
-        );
-        paint();
+        yield* Effect.addFinalizer(() => Effect.sync(stop));
         yield* Effect.forkScoped(
-          Stream.runForEach(changes, () =>
-            Effect.sync(() => {
-              // The folded root that now holds the row the commit took the user from.
-              const key = held?.isConnected
-                ? null
-                : held?.closest("[data-lf-datum]")?.getAttribute("data-lf-datum");
-              const root = key
-                ? box
-                    .querySelector(`[data-lf-datum="${CSS.escape(key)}"]`)
-                    ?.closest("details")
-                : null;
-              if (root && !root.open) root.open = true;
-              paint();
+          Stream.runForEach(changes, ({ value }) =>
+            Effect.gen(function* () {
+              const key =
+                held && box.contains(held)
+                  ? held.closest("[data-lf-datum]")?.getAttribute("data-lf-datum")
+                  : null;
+              const group =
+                key && value
+                  ? recordsOf(value).groups.find(({ children }) =>
+                      children.some((record) => record.key === key),
+                    )
+                  : undefined;
+              if (group) {
+                const root = Option.getOrNull(
+                  yield* refs.lookup(GroupRef.at(group.root.key)),
+                );
+                if (root && !root.open) root.open = true;
+              }
+              yield* afterCommit;
+              const all = yield* lookupGroups(groupKeys(value));
+              Queue.offerUnsafe(
+                queue,
+                all.some((root) => !root.open),
+              );
             }),
           ),
         );
@@ -285,10 +299,15 @@ export const CallDiff = Html.component({
   model: CallDiffModel,
   message: CallDiffMessage,
 }).make({
-  init: () => ({}),
+  init: () => ({ expand: false }),
   update: {
+    ClickedToggleAll: ($) =>
+      $.run(ToggleAllGroups.make({ keys: groupKeys($.props.value) })),
+    ToggledGroup: ($) => $.run(ReadExpand.make({ keys: groupKeys($.props.value) })),
+    SyncedExpand: ($, { expand }) =>
+      $.model.expand === expand ? $ : $.evolve({ expand }),
     Folded: ($, { open }) =>
-      $.run(
+      $.evolve({ expand: !open }).run(
         Announce.make({
           words: `${open ? "Expanded" : "Collapsed"} all call-tree roots`,
         }),
@@ -304,7 +323,7 @@ export const CallDiff = Html.component({
         }),
       ),
   },
-  view: (h) => {
+  view: (h, model) => {
     const value = h.props.value ?? null;
     const frame = h.div.style({ display: "contents" }).onMount(ReportDrawn({ value }));
     if (!value)
@@ -376,6 +395,11 @@ export const CallDiff = Html.component({
         h.div
           .key("tools")
           .class("lf-call-tools")
+          .onMount(
+            FollowFolds({ value }).pipe(
+              Mount.map((expand) => CallDiffMessage.SyncedExpand({ expand })),
+            ),
+          )
           .children(
             // The counts are an account of the tree, not words the page holds, so
             // `data-lf-gen` takes them out of the version diff and makes each its own
@@ -386,12 +410,13 @@ export const CallDiff = Html.component({
               .children(
                 `${roots} changed ${rootsWord} · ${counted(rows, "added")} added · ${counted(rows, "removed")} removed · ${rows.length} items`,
               ),
-            // Its face and its press are `Folds`'.
-            h.button.onMount(
-              Folds({ value }).pipe(
-                Mount.map((open) => CallDiffMessage.Folded({ open })),
-              ),
-            ),
+            actionPress(
+              h,
+              "symbol",
+              "lf-call-toggle",
+              `${model.expand ? "Expand" : "Collapse"} all ${roots} call-tree ${rootsWord}`,
+              { action: model.expand ? "expand-all" : "collapse-all" },
+            ).on("click", CallDiffMessage.ClickedToggleAll()),
           ),
         h.div
           .key("meta")
@@ -410,12 +435,14 @@ export const CallDiff = Html.component({
             .children(locationLink(root)),
           h.details
             .key(`group:${root.key}`)
+            .ref(GroupRef.at(root.key))
             .class("lf-call-group")
             .attr("data-lf-call-group", root.key)
             .attr("data-lf-open-key", root.key)
             // Every root opens as it arrives, and Leaf restores the fold the tab
-            // kept before it paints; no draw writes `open` again (`Folds`).
+            // kept before it paints; no draw writes `open` again.
             .attr("open", "")
+            .on("toggle", CallDiffMessage.ToggledGroup())
             .children(
               h.summary
                 .class("lf-call-line lf-call-group-summary lf-disclosure-marker")

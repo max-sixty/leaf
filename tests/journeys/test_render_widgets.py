@@ -30,7 +30,6 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
-    spine_sidebar,
     stamp_page,
     told,
     undo,
@@ -434,20 +433,19 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     """A document's contents spine is a stable reading map rather than a compressed
     outline.
 
-    Under a mouse the page narrows the sidebar before its `layout-column` to the map's
-    spine, by the rule page-layout.md gives, and the prose stands where a column page's
-    would. Each section's marker stands at its place on the document's
-    scale, a moving lens shows the visible band, and late content growth redraws both.
-    Labels reveal over the body without moving the map or changing the item under the
-    pointer. Outside the narrowed sidebar, the same links open through a native
+    Under a mouse in a reading column with room in the start gutter, the map fixes itself
+    in the margin while the prose stays centred. Each section's marker stands at its place
+    on the document's scale, a moving lens shows the visible band, and late content growth
+    redraws both. Labels reveal over the body without moving the map or changing the item
+    under the pointer. Below the gutter threshold, the same links open through a native
     disclosure.
 
-    The track sticks, so once the reader scrolls the map stands still, filling its
-    track, until its sidebar ends or a footer below the sidebar comes in."""
+    Being fixed, the map stays still from the page's top to its end."""
     source = leaf_page(
         "contents map",
         """
-<div class="layout-sidebar"><aside id="route"><div class="layout-track"><lf-toc id="contents"></lf-toc></div></aside><div class="layout-column"><h1>Migration plan for the readers already in flight</h1>
+<h1>Migration plan for the readers already in flight</h1>
+<lf-toc id="contents"></lf-toc>
 <style>
   html { scroll-behavior: smooth; }
   #capacity, #limits { margin-block: 0; }
@@ -465,9 +463,9 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
 <section><h2 id="move">Move each cohort while preserving its reading position</h2><p>Shift one cohort at a time.</p></section>
 <div style="height: 640px"></div>
 <section><h2 id="verify">Verify both readings before releasing the original copy</h2><p>Compare the totals.</p></section>
-<div style="height: 380px"></div></div></div>
+<div style="height: 500px"></div>
 """,
-        head=spine_sidebar(".layout-sidebar"),
+        layout="column",
     )
     url = serve(with_one_obligation(source))
     page = open_page(browser, url)
@@ -506,26 +504,20 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     assert nav_box is not None
     assert rows_box is not None
     assert toc_box is not None
-    assert nav_box["x"] == pytest.approx(
-        page.locator("#route .layout-track").evaluate(
-            "node => node.getBoundingClientRect().left + node.clientLeft "
-            "+ parseFloat(getComputedStyle(node).paddingLeft)"
-        ),
-        abs=1,
-    )
+    assert nav_box["x"] == pytest.approx(32, abs=1), nav_box
     assert nav_box["height"] >= 650, f"the reading map used only {nav_box['height']}px"
     padding = nav.evaluate(
         "node => parseFloat(getComputedStyle(node).paddingBlockStart)"
     )
-    # The map stands in the narrowed sidebar, which keeps no column's width,
-    # and the prose stands centred in the Layout, as a column page's does.
-    placed = page.locator("#route").evaluate("""aside => {
-      const layout = aside.parentElement.getBoundingClientRect();
-      const title = aside.nextElementSibling.querySelector('h1').getBoundingClientRect();
-      return {aside: aside.offsetWidth, prose: (title.left + title.right) / 2,
-              layout: (layout.left + layout.right) / 2};
+    # The map stands fixed in the start gutter, and the prose stays centred in the window.
+    placed = page.evaluate("""() => {
+      const toc = document.getElementById('contents').getBoundingClientRect();
+      const title = document.querySelector('main h1').getBoundingClientRect();
+      return {tocWidth: toc.width, tocRight: toc.right, titleLeft: title.left,
+              prose: (title.left + title.right) / 2, layout: innerWidth / 2};
     }""")
-    assert placed["aside"] <= 64, placed
+    assert placed["tocWidth"] <= 64, placed
+    assert placed["tocRight"] <= placed["titleLeft"], placed
     assert placed["prose"] == pytest.approx(placed["layout"], abs=1), placed
     assert nav_box["y"] == pytest.approx(toc_box["y"], abs=1)
     assert nav_box["y"] + nav_box["height"] == pytest.approx(
@@ -718,16 +710,13 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
         for item, resting in zip(marker_alignment, resting_marker_centers, strict=True)
     ), f"hovering the contents map moved a marker: {marker_alignment}"
 
-    # Once its track sticks, the map stays put through the rest of its sidebar, its
-    # start in view where the sidebar ends, and fills its track less the track's focus
-    # room.
-    track = page.locator("#route > .layout-track")
-    sidebar_end = page.locator("#route").evaluate(
-        "node => node.parentElement.getBoundingClientRect().bottom "
-        "+ document.scrollingElement.scrollTop - innerHeight"
+    # Being fixed, the map stays put from the page's top through its end, filling the
+    # window less the 24px end gaps.
+    page_end = page.evaluate(
+        "() => document.scrollingElement.scrollHeight - innerHeight"
     )
     stuck = []
-    for position in (750, sidebar_end):
+    for position in (0, 750, page_end):
         page.evaluate(
             "top => document.scrollingElement.scrollTo({top, behavior: 'instant'})",
             position,
@@ -735,30 +724,10 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
         scroll_settled(page)
         box = nav.bounding_box()
         assert box is not None
-        assert box["y"] >= 0, box
-        foot = box["y"] + box["height"]
-        track_box = track.bounding_box()
-        assert track_box is not None
-        assert foot == pytest.approx(track_box["y"] + track_box["height"] - 8, abs=1)
+        assert box["y"] == pytest.approx(24, abs=1), box
+        assert box["y"] + box["height"] == pytest.approx(900 - 24, abs=1), box
         stuck.append([box[key] for key in ("x", "y", "height")])
-    assert stuck[0] == stuck[1], stuck
-
-    # A footer below the sidebar ends the room its track sticks in, so at the page's end
-    # the map stands above the footer rather than over it.
-    page.locator(".layout-sidebar").evaluate(
-        "sidebar => sidebar.insertAdjacentHTML('beforeend', "
-        "'<footer id=\"route-end\"><p>Last revised in March.</p></footer>')"
-    )
-    page.evaluate(
-        "document.scrollingElement.scrollTo({"
-        "top: document.scrollingElement.scrollHeight, behavior: 'instant'})"
-    )
-    scroll_settled(page)
-    footer_box = page.locator("#route-end").bounding_box()
-    box = nav.bounding_box()
-    assert footer_box is not None and box is not None
-    assert box["y"] + box["height"] <= footer_box["y"], (box, footer_box)
-    page.locator("#route-end").evaluate("node => node.remove()")
+    assert stuck[0] == stuck[1] == stuck[2], stuck
 
     # A wheel over the map stays in the document's native scroll chain.
     page.evaluate("document.scrollingElement.scrollTo({top: 0, behavior: 'instant'})")
@@ -768,9 +737,6 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     page.mouse.wheel(0, 260)
     page.mouse.wheel(0, 260)
     page.wait_for_function("() => document.scrollingElement.scrollTop >= 750")
-    assert (
-        page.locator("#route > .layout-track").evaluate("node => node.scrollTop") == 0
-    )
 
     # Map travel keeps the user oriented rather than teleporting. The glide runs for a
     # fixed time (dom/scrolling.js, `SCROLL_MS`), so a starved runner whose next frame comes
@@ -955,35 +921,21 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     )
     page.close()
 
-    # The page's rule narrows the sidebar under a mouse alone, so a wide touch screen,
-    # where nothing reaches into a spine by pointing, keeps a column's room for the
-    # sidebar, and the contents stand open there as an outline.
+    # The spine appears under a mouse alone, so a wide touch screen, where nothing
+    # reaches into a spine by pointing, keeps the contents in flow as a disclosure.
     context = browser.new_context(
         viewport={"width": 1400, "height": 900}, has_touch=True
     )
     coarse = open_page(browser, url, context=context)
-    expect(coarse.locator("#route > .layout-track")).to_have_css("position", "sticky")
-    expect(coarse.locator("#contents summary")).to_be_hidden()
+    expect(coarse.locator("#contents")).to_have_css("position", "static")
+    expect(coarse.locator("#contents .lf-toc-markers")).to_be_hidden()
+    expect(coarse.locator("#contents summary")).to_be_visible()
+    coarse.locator("#contents summary").tap()
     expect(
-        coarse.get_by_role("navigation", name="On this page").locator(".lf-toc-heading")
+        coarse.get_by_role("navigation", name="On this page").get_by_role(
+            "link", name="Prepare the copy", exact=False
+        )
     ).to_be_visible()
-    expect(
-        coarse.get_by_role("navigation", name="On this page").locator(".lf-toc-labels")
-    ).to_have_css("opacity", "1")
-    coarse.locator("#route > .layout-track").evaluate(
-        "node => { node.style.maxHeight = '80px'; node.scrollTop = 0; }"
-    )
-    coarse.evaluate("document.scrollingElement.scrollTo({top: 0, behavior: 'instant'})")
-    coarse_box = coarse.locator("#route > .layout-track").bounding_box()
-    assert coarse_box is not None
-    coarse.mouse.move(coarse_box["x"] + 40, coarse_box["y"] + 40)
-    coarse.mouse.wheel(0, 80)
-    coarse.wait_for_function(
-        "() => document.querySelector('#route > .layout-track').scrollTop > 0"
-    )
-    assert coarse.evaluate("document.scrollingElement.scrollTop") == 0, (
-        "the in-flow ToC stole a wheel from its own overflowing sidebar"
-    )
 
 
 def test_built_code_comparison_drives_both_candidates(browser, serve):
@@ -1315,7 +1267,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
     page = open_page(browser, serve(PLAYGROUND_PAGE), context=context)
     playground = page.locator("#card-playground")
-    expect(playground.get_by_role("group", name="Starting points")).to_be_visible()
+    expect(playground.get_by_role("group", name="Presets")).to_be_visible()
     expect(playground.get_by_role("region", name="Controls")).to_be_visible()
 
     playground.get_by_role("button", name="Dense").click()

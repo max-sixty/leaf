@@ -143,16 +143,18 @@ def output_package(path, value):
         '<lf-output-proof id="proof">Output example.</lf-output-proof>'
     )
     registry_path.write_text(json.dumps(registry))
-    module = f"""import {{ html }} from "/vendor/lit.js";
-    import {{ LeafElement }} from "/runtime/lib/leaf-element.js";
-customElements.define("lf-output-proof", class extends LeafElement {{
-  setup() {{
+    module = f"""import {{ keepsText }} from "/runtime/lib/keeps.js";
+import {{ CONNECT }} from "/runtime/lib/widget-events.js";
+customElements.define("lf-output-proof", class extends HTMLElement {{
+  connectedCallback() {{
+    this.dispatchEvent(new Event(CONNECT, {{ bubbles: true, composed: true, cancelable: true }}));
+    if (this._init) return; this._init = true;
     for (const count of [{{count: 2}}, {json.dumps(value)}, null]) {{
       this.count = count;
       this.dispatchEvent(new Event("change"));
     }}
+    keepsText(this, "Output example.");
   }}
-  render() {{ return html`Output example.`; }}
 }});
 """
     (path / "widgets/lf-output-proof.js").write_text(module)
@@ -371,10 +373,9 @@ def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
     add_test_widget(package, tag, upgrade=True)
     (package / "widgets" / f"{tag}.js").write_text(
         'import { PendingTaskEvent } from "/runtime/lib/pending-task.js";\n'
-        'import { once } from "/runtime/lib/once.js";\n'
         f'customElements.define("{tag}", class extends HTMLElement {{\n'
         "  connectedCallback() {\n"
-        "    if (!once(this)) return;\n"
+        "    if (this._init) return; this._init = true;\n"
         "    const held = Promise.withResolvers();\n"
         "    window.releaseDrawing = held.resolve;\n"
         "    const drawing = held.promise.then(() => { this.textContent = 'Drawn.'; });\n"
@@ -428,10 +429,9 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
         )
     (package / "widgets" / f"{tag}.js").write_text(
         'import { keepView, openingView, viewMembers } from "/runtime/widget-api.js";\n'
-        'import { once } from "/runtime/lib/once.js";\n'
         f'customElements.define("{tag}", class extends HTMLElement {{\n'
         "  connectedCallback() {\n"
-        "    if (!once(this)) return;\n"
+        "    if (this._init) return; this._init = true;\n"
         '    this.toggleAttribute("data-lf-page-views", true);\n'
         '    const nav = document.createElement("nav");\n'
         '    nav.setAttribute("data-lf-gen", "1");\n'

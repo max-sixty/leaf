@@ -92,7 +92,7 @@
 /* Holding ⌥ changes what a click means. The aim's mark (`[data-lf-aimed]`, surfaces.css)
    answers which item a press takes, and the hand over it that a press takes one.
    Derived at the paint from what refreshAim resolved, so cursor and mark cannot
-   disagree. The hand stands on the element under the pointer (panel/page-geometry.js), so
+   disagree. The hand stands on the element under the pointer (annotations/composing/aim.js), so
    arming and a crossing restyle only what that element holds. Between the items an item
    holds, the element under the pointer is the outer item itself, and a press there takes
    it. That is how a comment takes a large item, such as a whole article, which the
@@ -135,41 +135,11 @@ html[data-lf-draw-mode] {
 }
 /* Everything below is private to the chrome: no widget or page class can match it. */
 @scope (.lf-chrome) {
-  /* The tween a floating box's change of layout travels on (runtime/dom/box-motion.js),
-     every box's alike, which its motion reads off the box: the theme's curve
-     (`--lf-motion-ease`, tokens.css). */
+  /* The duration floating box container transitions travel on (panel, margin card, and
+     sent message entry), on the theme's curve (`--lf-motion-ease`, tokens.css). */
   :scope {
     --lf-motion-box-resize: 240ms;
     --lf-motion-hint-confirm: 160ms;
-  }
-  /* A floating box's surface (runtime/dom/box-motion.js): a layer behind the box, cut to
-     its outline grown by its shadow's reach, holding a ring and a fill inside it cut to
-     the outline, and while the box moves a ring a part of it wears. Each box's own rule
-     places the layer and colours the ring and fill. */
-  .lf-box-ground {
-    pointer-events: none;
-  }
-  .lf-box-ground,
-  .lf-box-ground > * {
-    clip-path: inset(50%);
-  }
-  .lf-box-ground > * {
-    position: absolute;
-    inset: 0;
-  }
-  .lf-box-ring {
-    background: var(--lf-box-ring);
-  }
-  .lf-box-fill {
-    background: var(--lf-box-fill);
-  }
-  @media (forced-colors: active) {
-    .lf-box-fill {
-      background: Canvas;
-    }
-    .lf-box-ring {
-      background: CanvasText;
-    }
   }
   /* The foreground (base/chrome.js) is an empty box at the document's origin, so what it
      holds positions against the window or that origin and never reads its size. */
@@ -1275,7 +1245,7 @@ html[data-lf-draw-mode] {
      or, above, its bottom, and its left or its right, or, centred, at the left the
      window gives it, so the preview goes with the element through every scroll and
      resize, and out of view with it. No preview scrolls: one
-     longer than its room shows the lines that fit (`fit`, annotations/preview.js), the last ending in
+     longer than its room shows the lines that fit (`fit`, annotations/preview-placement.js), the last ending in
      an ellipsis, or a list's count at the foot. A pointer's preview takes the pointer,
      so the pointer can cross onto it and read it there (WCAG 1.4.13, "Hoverable"),
      unless it covers another target or stands for a point inside its element, which
@@ -1402,7 +1372,7 @@ html[data-lf-draw-mode] {
   }
   /* A place's preview (annotations/place-preview.js), what a link into the page opens, in the
      excerpt room: under the place's name, its first parts as the page reads them, each a
-     line of detail the face fits to its room (`fit`, annotations/preview.js), a list's items, a
+     line of detail the face fits to its room (`fit`, annotations/preview-placement.js), a list's items, a
      table's cells and a code block's lines each cut to one, then the conversations about
      it under a rule. Its marks mix the face's own ink, so they hold on whatever ground
      the face wears. */

@@ -8,6 +8,7 @@ from click.testing import CliRunner
 from interact_support import (
     _interaction_prompt_evidence,
     append_carried_log_record,
+    append_command,
     command_findings,
     consume_pending_input,
     delivered,
@@ -763,9 +764,12 @@ def test_summary_suggestions_only_accompany_new_input(claimed, older_texts, sugg
     [batch] = payload["batches"]
     assert [event["id"] for event in batch["events"]] == [current["id"]]
     [thread] = batch["threads"]
-    assert {
-        message["id"] for message in thread["messages"] if message.get("ephemeral")
-    } == {update["id"] for update in updates}
+    # Superseded ephemeral progress lines stay out of the delivery digest; the
+    # summary hint still spans only spoken turns.
+    assert not any(message.get("ephemeral") for message in thread["messages"])
+    assert {update["id"] for update in updates}.isdisjoint(
+        {message["id"] for message in thread["messages"]}
+    )
     assert ("summary_hint" in thread) is suggested
     if suggested:
         assert thread["summary_hint"] == {
@@ -829,3 +833,76 @@ def test_agent_sees_a_real_summary_suggestion(page_dir, capsys, snapshot):
             _interaction_prompt_evidence(page_dir, {"delivery": envelope}),
         )
     )
+
+
+def test_thread_digest_drops_superseded_progress_and_summarized_messages(page_dir):
+    """A delivery's thread digest omits superseded ephemeral progress lines and
+    messages already folded into `summaries`, keeping standing progress, pinned
+    widget messages, and `whole=True` intact."""
+    publish(page_dir)
+    root = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "Open question"}
+    )
+
+    def say(author, text, **extra):
+        return append_carried_log_record(
+            page_dir,
+            {
+                "kind": "reply",
+                "author": author,
+                "parent": root["id"],
+                "text": text,
+                **extra,
+            },
+        )
+
+    widget_msg = say(
+        "agent",
+        'Pick one:\n\n<lf-options id="pick">'
+        '<lf-option id="a" label="A"><strong>A</strong></lf-option>'
+        "</lf-options>",
+    )
+    superseded = say("agent", "Working on step 1.", ephemeral=True)
+    answered = say("agent", "Step 1 done.")
+    follow_up = say("user", "What about step 2?")
+    standing = say("agent", "Working on step 2.", ephemeral=True)
+    # Action on widget inside the summarized range pins `widget_msg`.
+    append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "widget": "pick",
+            "action": "choose",
+            "detail": {"value": ["a"]},
+            "revision": 1,
+            "answered": True,
+        },
+    )
+    thread_model.cmd_summarize(
+        page_dir, root["id"], answered["id"], "Initial discussion and pick."
+    )
+    newest = say("user", "Still going?")
+
+    events = events_model.read_events(page_dir)
+    within = page_view_model.PageView(page_dir).within
+    [digest] = thread_context_model.batch_threads(events, [newest], within)
+    shown_ids = [m["id"] for m in digest["messages"]]
+
+    assert superseded["id"] not in shown_ids
+    assert root["id"] not in shown_ids
+    assert answered["id"] not in shown_ids
+    # Widget-declaring message is pinned despite being covered by the summary.
+    assert widget_msg["id"] in shown_ids
+    # Unsummarized follow-up and unreplaced standing progress stay visible.
+    assert follow_up["id"] in shown_ids
+    assert standing["id"] in shown_ids
+    # Folded non-progress messages (`root` and `answered`) count in `elided`
+    # so a reply about a folded passage still signals `leaf page state`;
+    # superseded progress lines do not.
+    assert digest["elided"]["messages"] == 2
+
+    # `whole=True` (used by summary_fork) still carries every prior message.
+    [whole] = thread_context_model.batch_threads(events, [newest], within, whole=True)
+    whole_ids = {m["id"] for m in whole["messages"]}
+    assert {root["id"], superseded["id"], answered["id"]} <= whole_ids

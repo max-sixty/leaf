@@ -2,8 +2,7 @@
  * every surface (browser/AGENTS.md, "Controls are few and quiet"). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { nameAction, offerAction, offeredAction } from "/runtime/lib/controls.js";
-import { html, render } from "/vendor/lit.js";
+import { nameAction, offerAction } from "/runtime/lib/controls.js";
 
 const symbolOf = (control) =>
   [...control.querySelectorAll(":scope > svg")].map((svg) => svg.dataset.lfIcon);
@@ -57,25 +56,6 @@ test("a press can't show a symbol without naming one of Leaf's actions", () => {
   );
   // Words stay the author's: a page's own Done may be a word.
   assert.equal(offerAction("word", "", "Done").textContent, "Done");
-});
-
-test("a template's symbol is drawn once and swaps only when its action's symbol changes", () => {
-  const box = document.createElement("div");
-  const draw = (action) =>
-    render(
-      html`<button ${offeredAction("symbol", "", undefined, { action })}></button>`,
-      box,
-    );
-  draw("resolve");
-  const button = box.querySelector("button");
-  const check = button.firstElementChild;
-  assert.deepEqual(symbolOf(button), ["check"]);
-  // Resolve and Reopen are one toggle drawn as one check: nothing is rewritten.
-  draw("reopen");
-  assert.equal(button.firstElementChild, check);
-  assert.equal(button.getAttribute("aria-label"), "Reopen");
-  draw("play");
-  assert.deepEqual(symbolOf(button), ["play"]);
 });
 
 test("a symbol whose action follows its state takes the new action's symbol and name", () => {

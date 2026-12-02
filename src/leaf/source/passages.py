@@ -265,6 +265,17 @@ def collapse(text: str) -> str:
     return COLLAPSE.sub(" ", text).strip(" ")
 
 
+def fitted(words: str, limit: int) -> str:
+    """`words` on one line, cut at a word to fit `limit` characters, ending in an
+    ellipsis where it was cut. Neither the agent nor a model can count characters,
+    and long words for a title, wait, or section excerpt break nothing, so Leaf fits
+    them rather than refusing or overflowing."""
+    line = " ".join(words.split())
+    if len(line) <= limit:
+        return line
+    return line[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+
+
 # The elements a line of words runs through (`$passages.phrasing`), as the runtime's
 # `enter` reads it. Every other element, a text block among them, and a widget unless it
 # is declared `inline`, reads its words apart from those around it: one space goes

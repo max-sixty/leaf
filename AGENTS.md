@@ -127,16 +127,22 @@ with:
   once and relies on them everywhere, so the maintainer keeps the whole set in
   view. A smaller change within one of these tasks, such as what one press of
   Escape closes, is the change's own to weigh.
-- **Growing the package interface.** Adding to the package interface, such as a
-  declaration key, one of Leaf's elements, an event, a function or a rule for using
-  them. The maintainer keeps that interface small and coherent ("Keep the package
-  interface small"). `uv run leaf-dev interface --base` lists the names a change
-  adds and removes, but not the rules. A change that leaves authors less to learn
-  and follow is the change's own to weigh, and so are a rename and one more member
-  of an existing family, such as a theme token beside its siblings. Until Lit leaves
-  the tree, a port to Effect UI, or a change to `defineWidget` that settles the form
-  ports share, adds the names it needs without waiting, and the maintainer reviews
-  them once they land (`browser/AGENTS.md`, "Renderers").
+- **Growing the package interface.** Expanding what package authors must learn and
+  follow ("Keep the package interface small"). `uv run leaf-dev interface --base`
+  lists added and removed names, not option, type, or rule changes. Changes that
+  leave authors with no more to learn and follow are the change's own to weigh:
+  shrinking the interface, narrowing a contract to drop an unused case, clarifying
+  existing behavior in prose, renaming, or adding a sibling in an existing family
+  such as a theme token. Modest additions — a new option or field on an existing
+  API, reshaping an existing rule, or a single small addition within an existing
+  kind — land without waiting on the maintainer once an independent review (Tend on
+  a pull request, or an independent reviewer when landing without one) confirms the
+  tradeoff against `packages/AGENTS.md`, "A widget's need of Leaf". Name the
+  addition and why nothing smaller covers it in the commit as a call the maintainer
+  may reverse. Substantial growth waits for the maintainer: a new kind of interface
+  (`module-authoring.md`, "The interface"), a new Leaf element, a new public module,
+  a new data contract, or a broad addition. A modest addition a reviewer declines
+  to approve also waits for the maintainer.
 - **Complicating the core.** Adding to the browser runtime or the server a
   mechanism that later changes there must reason about, such as a mode or state
   several modules read, a special case spread across owners, or a queue with
@@ -144,10 +150,10 @@ with:
   maintenance"). A fix that keeps the code's existing design, or a change that
   leaves the core simpler, is the change's own to weigh.
 
-A change the list holds lands only once the maintainer has approved it, and a
-request of theirs that named that very change approves it. Land the rest of the work
-without it where the rest stands alone, as a new control can land without its
-keyboard shortcut.
+A change the list holds lands only once the maintainer has approved it, except where
+an item lets an independent review settle it. A request from the maintainer that
+named that very change approves it. Land the rest of the work without it where the
+rest stands alone, as a new control can land without its keyboard shortcut.
 
 A choice that will come up again for each new case is better settled once.
 Propose the rule that would decide every such case, with what adopting it
@@ -286,6 +292,8 @@ and the page's packages into the page's layer.
   for commands, bindings and scopes, and for `readings/key-badges/` and `panel/page-keys/`).
 - `packages/`: the bundled packages (`packages/AGENTS.md`).
 - `skills/leaf/references/`: contracts for page authors, package authors and harnesses.
+- `skills/leaf-session-review/`: shipped local session-review skill (backed by
+  `leaf session-review` in `src/leaf/commands/session_review.py`).
 - `.claude/skills/developing-leaf/`: the maintainer workflow and vocabulary.
 - `hooks/`: each harness's registration of `leaf hook` (`hooks.json` for Claude
   Code, `codex.json` for Codex), the scripts they run, Claude Code's hooks
@@ -385,6 +393,10 @@ defects:
   includes a sentence explaining how the diff's code works, which belongs in the
   module's header; the guidance says what other code must rely on;
 - a second copy of a rule another text owns;
+- a rule that a change to Leaf's own code would make unnecessary, such as one that
+  has each caller repeat a step a shared helper could take, or avoid a trap a
+  different default would remove. The review names that change ("Fix the underlying
+  issue");
 - a sentence its reader can parse only on a second read, as with a coined term used
   without its definition, a pronoun whose antecedent sits in another clause or only in
   the diff, or a rule joined in one sentence to its mechanism and its exceptions;
@@ -405,10 +417,9 @@ install time: installing, authoring pages, writing custom packages and exporting
 need no browser build or npm.
 
 Pages run the browser runtime's modules from the install that serves them, as the
-tree holds them. Two kinds of file there are built and committed, so an edit reaches
-pages only once a build writes them (`build/AGENTS.md`): the JavaScript compiled from
-a TypeScript module, and the static copy of the floating panel's row a page shows at
-first paint. Only a prepared installation, such as the website's container, compiles
+tree holds them. The JavaScript compiled from each TypeScript module is built and
+committed, so an edit reaches pages only once a build writes it (`build/AGENTS.md`).
+Only a prepared installation, such as the website's container, compiles
 the modules into one bundle, the kernel (`build/runtime-bundle.mjs`,
 `leaf.source.runtime_selection.read_runtime`).
 
@@ -573,7 +584,11 @@ names the references declare, with the rules for using all of these. The public
 modules are those the kernel registry lists in `$public-modules` outside the library:
 Leaf's own, such as `widget-api.js` and `effect-widget.js`, and the dependencies Leaf
 serves, such as Effect UI. Another author's package has nothing else, so Leaf's
-bundled widgets use nothing else. The interface sprawls through additions that each
+bundled widgets use nothing else. The library under `browser/runtime/lib/` is no
+part of the interface. It holds web code that packages and the runtime share and
+that calls nothing of Leaf's (`browser/runtime/AGENTS.md`, "The library of shared
+web code"), so a helper there that takes a step several widgets or views repeat adds
+nothing an author has to learn. The interface sprawls through additions that each
 look reasonable alone, and every later change keeps each one working, so Leaf keeps
 it small and coherent. Its size is how much an author has to learn and follow: how
 many names and rules it holds, and how complex each one is. So one name with which
@@ -647,9 +662,13 @@ two-line selector can reach every page.
 
 Keep an addition when its benefit is concrete and no cheaper change buys the same, as
 with a fix in a primitive that every caller gains from. Otherwise make the cheaper
-change, or ask for it in review. When the fix for a review finding would add another
-branch, flag or condition, first ask whether the finding shows the change's approach
-is wrong.
+change, or ask for it in review. A review tests each claim a contract makes with a
+case of its own. Where a claim fails only on a path nothing in the tree takes, the
+change narrows the claim to exclude that path rather than handling it, unless package
+authors can take the path and a break there would pass silently into something the
+user relies on ("Leaf's role"). When the fix for a review finding would
+add another branch, flag or condition, first ask whether the finding shows the
+change's approach is wrong.
 
 ## Regular maintenance
 

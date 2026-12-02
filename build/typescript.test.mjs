@@ -108,7 +108,6 @@ test(".gitattributes and .rgignore hide compiled outputs without hiding hand-wri
     file.startsWith("browser/vendor/") ||
     /^packages\/[^/]+\/vendor\//.test(file) ||
     file.startsWith("browser/styles/vendor/") ||
-    file === "browser/runtime/panel-row.html" ||
     file === "browser/runtime/lib/syntax-languages.js" ||
     (file.endsWith(".js") &&
       existsSync(path.join(repoRoot, `${file.slice(0, -3)}.ts`)));
@@ -131,13 +130,8 @@ test(".gitattributes and .rgignore hide compiled outputs without hiding hand-wri
     (file) => !isGenerated(file) && attrs.get(file) === "true",
   );
   assert.deepEqual(falseAttr, []);
-  const shouldHide = (file) =>
-    /^packages\/[^/]+\/widgets\/[^/]+\.js$/.test(file) ||
-    file === "browser/runtime/bootstrap.js" ||
-    file === "browser/runtime/panel-row.html" ||
-    file.startsWith("browser/vendor/");
   const missedAttr = tracked.filter(
-    (file) => shouldHide(file) && attrs.get(file) !== "true",
+    (file) => isGenerated(file) && attrs.get(file) !== "true",
   );
   assert.deepEqual(missedAttr, []);
 
@@ -151,7 +145,7 @@ test(".gitattributes and .rgignore hide compiled outputs without hiding hand-wri
       (file) => !isGenerated(file) && !visible.has(file),
     );
     assert.deepEqual(falseHidden, []);
-    const missedRg = tracked.filter((file) => shouldHide(file) && visible.has(file));
+    const missedRg = tracked.filter((file) => isGenerated(file) && visible.has(file));
     assert.deepEqual(missedRg, []);
   }
 });

@@ -96,7 +96,6 @@ import {
   commandEntries,
   commandRoutes,
   commandReady,
-  placeHandedBack,
   scopeAvailable,
   live,
   routedCommand,
@@ -111,7 +110,8 @@ import {
   universalCommandReference,
 } from "./register.js";
 import { EVERYTHING, nativeActivationAt, nativeClaimAt } from "./text-entry.js";
-import { takesLetters, focused, recoveredLabelFocus } from "../focus.js";
+import { takesLetters } from "../focus-targets.js";
+import { focused, recoveredLabelFocus } from "../focus.js";
 import { invoke, scopesAt, scopesFor, scopeIdentity } from "./scopes.js";
 import { nativeModes } from "./layer-stack.js";
 import {
@@ -480,8 +480,8 @@ function unclaimedScopes(binding        ) {
 
 // ---------- the dispatcher ----------
 // One resolver decides the invocation, a command still waiting for its input, or
-// an ordinary declined key. Startup capture and real dispatch share every scope,
-// claim, contribution, and native-control check.
+// an ordinary declined key. Every surface reading and real dispatch share the same
+// scope, claim, contribution, and native-control check.
 const INPUT_PENDING = Symbol("command input pending");
 function resolveKey(ev               )                                           {
   const recovered = recoveredLabelFocus(ev);
@@ -512,8 +512,6 @@ function resolveKey(ev               )                                          
   }
   return null;
 }
-export const keyReady = (ev               ) =>
-  placeHandedBack() && resolveKey(ev) !== INPUT_PENDING;
 // What a press of `binding` would do now, resolved as the press itself would be with no
 // key behind it, or null: the one reading of whether a key works where the user is.
 // Escape's is what the platform's close request asks for (close-requests.js), and
@@ -678,7 +676,7 @@ export function invokePress({
   return true;
 }
 // A control standing in for a page command's key, as the floating panel's field-end
-// presses do (panel/floating-panel.js, `pressReading`): the command's row by its id or by one
+// presses do (panel/field-controller.ts, `pressReading`): the command's row by its id or by one
 // of its routes', made as a press of that route's key, so it acts wherever the caret
 // stands, as a menu row or a touch control does, where the key would be a letter typed.
 export function pressCommand(id        ) {

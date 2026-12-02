@@ -1,84 +1,100 @@
-import { html } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { el } from "/runtime/lib/elements.js";
 import { offer } from "/runtime/lib/controls.js";
+import { keeps, keepsText } from "/runtime/lib/keeps.js";
+import { COMMANDS, CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 
 // Only the generated controls repaint; authored evidence keeps its nodes and state.
 customElements.define(
   "lf-review-summary",
-  class extends LeafElement {
+  class extends HTMLElement {
     passButton = offer("button", "lf-btn", "Pass review");
     failButton = offer("button", "lf-btn", "Fail review");
+    #state;
+    #result = null;
 
-    createRenderRoot() {
-      const root = el("div", "review-controls");
-      this.append(root);
-      return root;
+    get state() {
+      return this.#state;
+    }
+    set state(value) {
+      this.#state = value;
+      this.#draw();
     }
 
-    setup() {
-      if (this.matches("[data-lf-exhibit] *")) return;
-      this.lfCommands = {
-        title: "Review result",
-        rows: [
-          {
-            id: "review.pass",
-            title: "Pass review",
-            keys: ["p"],
-            control: this.passButton,
-            bindingBadge: null,
-            when: () => this.state.review.available,
-            run: () => this.review("pass"),
-          },
-          {
-            id: "review.fail",
-            title: "Fail review",
-            keys: ["f"],
-            control: this.failButton,
-            bindingBadge: null,
-            when: () => this.state.review.available,
-            run: () => this.review("fail"),
-          },
-        ],
-      };
+    connectedCallback() {
+      if (!this._init) {
+        this._init = true;
+        const root = el("div", "review-controls");
+        this.#result = el("p", "review-result");
+        keeps(this.#result, "data-lf-gen", "1");
+        this.#result.toggleAttribute("data-lf-said", true);
+        root.append(this.#result);
+        if (!this.matches("[data-lf-exhibit] *")) {
+          const buttons = el("div", "review-buttons");
+          buttons.append(this.passButton, this.failButton);
+          root.append(buttons);
+          this.lfCommands = {
+            title: "Review result",
+            rows: [
+              {
+                id: "review.pass",
+                title: "Pass review",
+                keys: ["p"],
+                control: this.passButton,
+                bindingBadge: null,
+                when: () => this.state?.review.available ?? false,
+                run: () => this.review("pass"),
+              },
+              {
+                id: "review.fail",
+                title: "Fail review",
+                keys: ["f"],
+                control: this.failButton,
+                bindingBadge: null,
+                when: () => this.state?.review.available ?? false,
+                run: () => this.review("fail"),
+              },
+            ],
+          };
+        }
+        this.append(root);
+        if (this.lfCommands)
+          this.dispatchEvent(
+            new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
+          );
+      }
       this.dispatchEvent(
-        new CustomEvent("lf-commands", { bubbles: true, composed: true }),
+        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
       );
+      if (this.#state) this.#draw();
     }
 
     review(outcome) {
-      return this.record(
-        "review",
-        { outcome },
-        { says: outcome === "pass" ? "Passed review" : "Failed review" },
-      );
+      return sendGesture(this, "lf-action", {
+        verb: "review",
+        detail: { outcome },
+        says: outcome === "pass" ? "Passed review" : "Failed review",
+      });
     }
 
-    render() {
-      const outcome = this.state.review.detail?.outcome;
+    #draw() {
+      if (!this.#result || !this.#state) return;
+      const outcome = this.#state.review.detail?.outcome;
       const result =
         outcome === "pass"
           ? "Passed review"
           : outcome === "fail"
             ? "Failed review"
             : "Not reviewed";
-      return html`
-        <p
-          class="review-result"
-          data-outcome=${outcome ?? ""}
-          data-lf-gen="1"
-          data-lf-said
-        >
-          ${result}
-        </p>
-        ${
-          this.matches("[data-lf-exhibit] *")
-            ? ""
-            : html`<div class="review-buttons">
-                ${this.passButton}${this.failButton}
-              </div>`
-        }
-      `;
+      keeps(this.#result, "data-outcome", outcome ?? "");
+      keepsText(this.#result, result);
+      if (this.isConnected)
+        this.dispatchEvent(
+          new CustomEvent(COMMANDS, {
+            bubbles: true,
+            composed: true,
+            detail: { within: true },
+          }),
+        );
     }
   },
 );

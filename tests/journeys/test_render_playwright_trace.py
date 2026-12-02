@@ -43,19 +43,14 @@ def said_by_marks(scope):
     its own, so a locator can find a mark by its words. An element whose declaration
     adds nothing now (null), as a caption with no words, is no mark."""
     scope.evaluate(
-        """async (scope) => {
-          const {render} = await window.__lfVendorImport('lit.js');
+        """(scope) => {
           for (const mark of scope.querySelectorAll('*')) {
             if (typeof mark.lfPreview !== 'function') continue;
             const said = mark.lfPreview();
             if (!said) continue;
             const tip = [said.name, ...(said.detail ?? [])]
               .filter(Boolean)
-              .map((words) => {
-                const box = document.createElement('div');
-                render(words, box);
-                return box.textContent;
-              })
+              .map((words) => words instanceof Node ? words.textContent : String(words))
               .join('\\n');
             // Written only where it changed, as the page's write watch asks.
             if (mark.dataset.testTip !== tip) mark.dataset.testTip = tip;
@@ -2122,7 +2117,7 @@ def test_trace_numbered_moments_share_a_recording_zero_without_a_zero_stop(
         expect(tip).to_be_visible()
         # The flag names its count and each moment's words on a line of its own. The
         # lanes around it leave room above for its first line, so the rest is cut
-        # there, as any preview held to a room is (annotations/preview.js, `fit`), and says
+        # there, as any preview held to a room is (annotations/preview-placement.js, `fit`), and says
         # itself whole where the room allows.
         expect(tip.locator(".lf-preview-word")).to_be_visible()
         expect(tip.locator(".lf-preview-word, .lf-preview-detail")).to_have_text(
@@ -2884,7 +2879,7 @@ def test_trace_comparison_prepaint_shows_only_its_opening_recording(browser, ser
         "node => node.getBoundingClientRect().height"
     )
     assert drawn == pytest.approx(before["reserved"], abs=0.5), (drawn, before)
-    user.locator("lf-trace-compare wa-radio").filter(has_text="After").click()
+    user.locator('lf-trace-compare [role="radio"]').filter(has_text="After").click()
     wrapper = user.locator("figure:has(#paired-after)")
     expect(wrapper.locator("figcaption")).to_be_visible()
     expect(user.locator("#paired-after")).to_be_visible()
@@ -2895,7 +2890,7 @@ def test_trace_comparison_prepaint_shows_only_its_opening_recording(browser, ser
     wait_until_ready(user)
     expect(wrapper.locator("figcaption")).to_be_visible()
     expect(user.locator("#paired-before")).to_be_hidden()
-    user.locator("lf-trace-compare wa-radio").filter(has_text="Before").click()
+    user.locator('lf-trace-compare [role="radio"]').filter(has_text="Before").click()
     expect(wrapper).to_be_hidden()
 
 

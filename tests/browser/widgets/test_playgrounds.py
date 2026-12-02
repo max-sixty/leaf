@@ -9,8 +9,10 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import actions
 from render_harness import (
+    clocked,
     consume_browser_errors,
     displayed,
+    dwelt,
     holding,
     http_error_console,
     leaf_page,
@@ -23,6 +25,7 @@ from render_harness import (
     scroll_settled,
     sending,
     stamp_page,
+    tab_onto,
     undo,
     wait_for_revision,
     write,
@@ -1026,7 +1029,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
         ".lf-playground-controls-region > .lf-playground-asides"
     )
     preview = playground.locator(".lf-playground-preview-body")
-    presets = playground.get_by_role("group", name="Starting points")
+    presets = playground.get_by_role("group", name="Presets")
     actions = playground.locator(".lf-playground-actions")
     reading = """async () => {
       const leaf = await Promise.all([window.__lfWidgetApi(), window.__lfCheckApi()]).then(parts => Object.assign({}, ...parts));
@@ -1036,6 +1039,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
       const preview = playground.querySelector('.lf-playground-preview-body');
       const instruction = playground.querySelector('.lf-playground-actions');
       const region = (body) => readingRegionFor(body);
+      const railBox = playground.querySelector('.lf-playground-rail').getBoundingClientRect();
       const controlsBox = region(controls).host.getBoundingClientRect();
       const previewBox = region(preview).host.getBoundingClientRect();
       const instructionBox = region(instruction).host.getBoundingClientRect();
@@ -1050,8 +1054,8 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
           leaf.scrollerFor(body) === document.scrollingElement ? 'page' :
           leaf.scrollerFor(body) === playground.querySelector('.lf-playground-rail')
             ? 'rail' : leaf.scrollerFor(body).contains(body) ? 'ancestor' : 'unrelated'),
-        sideBySide: Math.abs(previewBox.top - controlsBox.top) < 1
-          && controlsBox.left >= previewBox.right
+        sideBySide: Math.abs(previewBox.top - railBox.top) < 1
+          && railBox.left >= previewBox.right
           && Math.abs(instructionBox.left - controlsBox.left) < 1
           && instructionBox.top >= controlsBox.bottom,
         stacked: controlsBox.bottom <= previewBox.top + 1,
@@ -1065,8 +1069,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
       };
     }"""
 
-    # Without a Controls label or a Starting points label over them, the list fits
-    # at 600px tall; 530 still runs it past the rail's foot, so it scrolls.
+    # At 530px tall the controls run past the rail's foot and scroll inside their pane.
     resized(page, 1100, 530)
     expect(actions).to_be_visible()
     bounded = page.evaluate(reading)
@@ -1085,9 +1088,9 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
         "spokenWords": True,
     }
     assert bounded["controlsSize"][1] > bounded["controlsSize"][0], bounded
-    # The band is its buttons alone; "Starting points" only names the group.
+    # The presets band shows its small-caps Presets label above its buttons.
     expect(presets).to_have_text(
-        re.compile(r"^\s*Routine release\s*Needs attention\s*$")
+        re.compile(r"^\s*Presets\s*Routine release\s*Needs attention\s*$")
     )
     # The presets band heading the controls is ruled off from them, over the generic
     # region header's unruled box.
@@ -1481,10 +1484,9 @@ PAGE_ACTIONS_PAGE = leaf_page(
 </lf-playground></lf-group>
 <script type="module">
 import {whileInterfaceConnected} from "/runtime/widget-api.js";
-import {once} from "/runtime/lib/once.js";
 customElements.define("tile-tool", class extends HTMLElement {
   connectedCallback() {
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     const button = (text) => {
       const node = document.createElement("button");
       node.type = "button";
@@ -1921,3 +1923,226 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
     round_trip(page)
     expect(choose).to_have_text("Undo choice")
     assert actions(serve.page_dir)[-1]["detail"]["values"] == values
+
+
+def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_button(
+    browser, serve
+):
+    """An authored `[popover]` inside an aside `<label>` or `<legend>` opens beside the
+    rail on hover (sweeping cleanly across siblings), pins open with Leaf's standard
+    dialog header and Close button via its inline info button, and never toggles its
+    radio when clicked inside."""
+    source = leaf_page(
+        "Option details",
+        """<lf-group id="detail-ask" label="How should panel width behave?">
+  <h2>How should panel width behave?</h2>
+  <lf-playground id="detail-playground" data-width="available">
+    <aside>
+      <fieldset id="persist">
+        <legend>
+          When leaving a thread
+          <div popover><p>Controls whether wide mode persists across navigation.</p></div>
+        </legend>
+        <label id="persist-close">
+          <input type="radio" name="persist" value="close" checked />
+          Reset on panel close
+          <div popover><p>Returns to 540px on reopen.</p></div>
+        </label>
+        <label id="persist-sticky">
+          <input type="radio" name="persist" value="sticky" />
+          Sticky for session
+          <div popover><p>Remembers wide width until you press Fit.</p></div>
+        </label>
+        <label id="persist-thread">
+          <input type="radio" name="persist" value="thread" />
+          Reset on thread switch
+        </label>
+      </fieldset>
+      <label id="compact">
+        <input type="checkbox" name="compact" />
+        Compact padding
+        <div popover><p>Tightens vertical spacing.</p></div>
+      </label>
+      <label id="theme-field">
+        Theme
+        <select name="theme">
+          <option value="light" selected>Light</option>
+          <option value="dark">Dark</option>
+        </select>
+        <div popover><p>Sets the preview colour scheme.</p></div>
+      </label>
+    </aside>
+    <p>Active: <output for="persist"></output></p>
+    <lf-playground-output>Use <output for="persist"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>""",
+    )
+    page = open_page(clocked(browser), serve(source))
+    resized(page, 1280, 800)
+    playground = page.locator("#detail-playground")
+    triggers = playground.locator(".lf-playground-detail-trigger")
+    expect(triggers).to_have_count(5)
+    expect(
+        playground.locator("#persist-thread ~ .lf-playground-detail-trigger")
+    ).to_have_count(0)
+    expect(triggers.first.locator('svg[data-lf-icon="info"]')).to_have_count(1)
+    # A <select> label uses only its label text, not its <option> labels.
+    expect(playground.get_by_role("button", name="Details: Theme")).to_have_count(1)
+
+    open_card = playground.locator(".lf-playground-detail:popover-open")
+    expect(open_card).to_have_count(0)
+
+    # Hover opens as a hint preview after Leaf's dwell with hidden Close, clear of rail.
+    page.locator("#persist-close").hover()
+    dwelt(page, "DWELL")
+    expect(open_card).to_have_count(1)
+    expect(open_card).to_have_attribute("popover", "hint")
+    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
+        "Reset on panel close"
+    )
+    expect(open_card).to_contain_text("Returns to 540px on reopen.")
+    expect(open_card.locator(".lf-playground-detail-close")).to_be_hidden()
+    card_box = open_card.bounding_box()
+    rail_box = playground.locator(".lf-playground-rail").bounding_box()
+    assert card_box["x"] + card_box["width"] <= rail_box["x"] + 1
+
+    # Moving onto the open preview card keeps it open past LINGER.
+    open_card.hover()
+    dwelt(page, "LINGER")
+    expect(open_card).to_have_count(1)
+
+    # Sweeping to a sibling inside the same <aside> swaps the open preview immediately.
+    page.locator("#persist-sticky").hover()
+    expect(open_card).to_have_count(1)
+    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
+        "Sticky for session"
+    )
+
+    # Sweeping onto an option with no detail popover closes the open preview and restores
+    # its authored `popover` attribute; leaving onto empty space closes after LINGER.
+    page.locator("#persist-thread").hover()
+    dwelt(page, "LINGER")
+    expect(open_card).to_have_count(0)
+    expect(
+        playground.locator("#persist-sticky ~ .lf-playground-detail")
+    ).to_have_attribute("popover", "")
+
+    page.locator("#persist-sticky").hover()
+    dwelt(page, "DWELL")
+    expect(open_card).to_have_count(1)
+    playground.locator(".lf-playground-stage").hover()
+    dwelt(page, "LINGER")
+    expect(open_card).to_have_count(0)
+
+    # Pinning a later option then an earlier option leaves only the new anchor active.
+    compact_trigger = playground.get_by_role("button", name="Details: Compact padding")
+    close_trigger = playground.get_by_role(
+        "button", name="Details: Reset on panel close"
+    )
+    compact_trigger.click()
+    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
+        "Compact padding"
+    )
+    close_trigger.click()
+    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
+        "Reset on panel close"
+    )
+    expect(playground.locator('[data-lf-detail-anchor="1"]')).to_have_count(1)
+    close_trigger.click()
+    expect(open_card).to_have_count(0)
+
+    # Clicking the inline info button pins the card as an auto popover with Close;
+    # clicking text inside it neither toggles the radio nor dismisses it, and hovering
+    # a sibling past DWELL does not steal the pinned card.
+    sticky_trigger = playground.get_by_role(
+        "button", name="Details: Sticky for session"
+    )
+    sticky_trigger.click()
+    expect(open_card).to_have_attribute("data-lf-pinned", "true")
+    expect(open_card).to_have_attribute("popover", "")
+    expect(sticky_trigger).to_have_attribute("aria-expanded", "true")
+    expect(open_card.locator(".lf-playground-detail-close")).to_be_visible()
+    open_card.get_by_text("Remembers wide width until you press Fit.").click()
+    expect(open_card).to_have_count(1)
+    expect(page.get_by_role("radio", name="Reset on panel close")).to_be_checked()
+    expect(page.get_by_role("radio", name="Sticky for session")).not_to_be_checked()
+    page.locator("#persist-close").hover()
+    dwelt(page, "DWELL")
+    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
+        "Sticky for session"
+    )
+
+    # Close button dismisses and returns focus to the trigger; re-pinning then clicking
+    # the info button toggles closed.
+    open_card.locator(".lf-playground-detail-close").click()
+    expect(open_card).to_have_count(0)
+    expect(sticky_trigger).to_have_attribute("aria-expanded", "false")
+    expect(sticky_trigger).to_be_focused()
+
+    sticky_trigger.click()
+    expect(open_card).to_have_count(1)
+    sticky_trigger.click()
+    expect(open_card).to_have_count(0)
+
+    # Escape dismisses a pinned card.
+    sticky_trigger.click()
+    expect(open_card).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(open_card).to_have_count(0)
+
+    # Switching from a standard tip preview (Reset) onto a surface control keeps the
+    # focus preview open; Escape dismisses it.
+    tab_onto(playground.get_by_role("button", name="Reset", exact=True))
+    expect(page.locator("#lf-preview")).to_be_visible()
+    tab_onto(page.get_by_role("radio", name="Reset on panel close"))
+    expect(open_card).to_have_count(1)
+    expect(open_card).to_have_attribute("popover", "hint")
+    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
+        "Reset on panel close"
+    )
+    page.keyboard.press("Escape")
+    expect(open_card).to_have_count(0)
+
+    # Hovering a detail option while an auto popover (Instruction) stands leaves the auto
+    # popover open, and the first Escape closes only the detail hint preview.
+    instruction = playground.locator("lf-playground-output")
+    playground.get_by_role("button", name="Show instruction").click()
+    expect(instruction).to_be_visible()
+    page.locator("#persist-close").hover()
+    dwelt(page, "DWELL")
+    expect(open_card).to_have_count(1)
+    expect(instruction).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(open_card).to_have_count(0)
+    expect(instruction).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(instruction).to_be_hidden()
+
+    # Tabbing onto a <legend> trigger previews the card, and pressing Enter transitions
+    # it cleanly to a pinned auto dialog placed immediately after the trigger so Tab
+    # reaches Close.
+    legend_trigger = playground.get_by_role(
+        "button", name="Details: When leaving a thread"
+    )
+    tab_onto(legend_trigger)
+    expect(open_card).to_have_count(1)
+    expect(open_card).to_have_attribute("popover", "hint")
+    page.keyboard.press("Enter")
+    expect(open_card).to_have_count(1)
+    expect(open_card).to_have_attribute("data-lf-pinned", "true")
+    expect(open_card).to_have_attribute("popover", "")
+    page.keyboard.press("Tab")
+    expect(open_card.locator(".lf-playground-detail-close")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(open_card).to_have_count(0)
+    expect(legend_trigger).to_be_focused()
+
+    # A quoted playground generates no detail triggers.
+    quoted = source.replace(
+        '<lf-group id="detail-ask" label="How should panel width behave?">',
+        '<lf-sample id="quoted-detail" label="Option details">',
+    ).replace("</lf-group>", "</lf-sample>")
+    page = open_page(browser, serve(quoted))
+    expect(
+        page.locator("#detail-playground .lf-playground-detail-trigger")
+    ).to_have_count(0)

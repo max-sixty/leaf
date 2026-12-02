@@ -11,6 +11,7 @@ import { HtmlScene } from "@effect/ui/html/testing";
 import { Effect, Equal, HtmlCommand } from "/vendor/effect-ui.js";
 import {
   CommandReference,
+  PlaceWalk,
   WireSearch,
   ShowTop,
 } from "/runtime/panel/page-keys/command-reference.js";
@@ -67,6 +68,7 @@ test("an opening starts on its words, with the user in the search", () =>
       query: "al",
       selectedCommandId: null,
       metaOverride: null,
+      walked: 0,
     });
     s.expectExact(ShowTop, HtmlCommand.Focus)
       .resolve(ShowTop, undefined)
@@ -78,6 +80,8 @@ test("↓ from the search chooses the first command and says it, leaving the use
     s.send({ _tag: "Stepped", step: 1, from: null });
     assert.equal(s.model.selectedCommandId, "page.next");
     assert.equal(s.model.metaOverride, "Next section · ⏎ activate");
+    // Each step is one the panel says the place of (`PlaceWalk`).
+    assert.equal(s.model.walked, 1);
     // Only the walk's reveal: focus stays in the search.
     s.expectExact(HtmlCommand.ScrollIntoView).resolve(HtmlCommand.ScrollIntoView, {
       found: true,
@@ -102,6 +106,19 @@ test("words that filter the chosen command away clear the choice", () =>
     assert.equal(s.model.selectedCommandId, null);
   }));
 
+test("clearing the search empties the query and returns focus to the search input", () =>
+  story((s) => {
+    s.send({ _tag: "Searched", query: "align" });
+    s.send({ _tag: "Stepped", step: 1, from: null }).resolve(
+      HtmlCommand.ScrollIntoView,
+      { found: true },
+    );
+    s.send({ _tag: "ClearedSearch" });
+    assert.equal(s.model.query, "");
+    assert.equal(s.model.metaOverride, null);
+    s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
+  }));
+
 test("a command that can't run from here says where it can; one that can is picked", () =>
   story((s) => {
     s.send({ _tag: "PressedCommand", id: "thread.resolve" });
@@ -113,15 +130,27 @@ test("a command that can't run from here says where it can; one that can is pick
 test("the commands shown stand first, the chosen one the results' one Tab stop", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CommandReference, props);
+    const ids = ["page.next", "thread.resolve", "page.align"];
     s.expectMount(WireSearch({ selected: null }));
-    const rows = () =>
-      s
-        .all(Locator.attr("role", "option"))
-        .map((/** @type {any} */ row) => [
-          row.attrs["data-lf-command"] ?? "empty",
-          row.attrs.hidden === undefined ? "shown" : "hidden",
+    s.expectMount(PlaceWalk({ ids, chosen: null, walked: 0 }));
+    // Each command stands in a group of its own, which the search shows or hides.
+    const rows = () => [
+      ...s.all(Locator.attr("role", "group")).map((/** @type {any} */ group) => {
+        const [row] = group.children;
+        return [
+          row.attrs["data-lf-command"],
+          group.attrs.hidden === undefined ? "shown" : "hidden",
           row.attrs.tabindex ?? null,
-        ]);
+        ];
+      }),
+      [
+        "empty",
+        s.get(Locator.className("lf-rows-empty")).attrs.hidden === undefined
+          ? "shown"
+          : "hidden",
+        null,
+      ],
+    ];
     assert.deepEqual(rows(), [
       ["page.next", "shown", "0"],
       ["thread.resolve", "shown", "-1"],
@@ -129,8 +158,14 @@ test("the commands shown stand first, the chosen one the results' one Tab stop",
       ["empty", "hidden", null],
     ]);
     // The chosen command takes the stop, and the search names it.
-    s.given({ query: "", selectedCommandId: "page.align", metaOverride: null });
+    s.given({
+      query: "",
+      selectedCommandId: "page.align",
+      metaOverride: null,
+      walked: 0,
+    });
     s.expectMount(WireSearch({ selected: "page.align" }));
+    s.expectMount(PlaceWalk({ ids, chosen: "page.align", walked: 0 }));
     assert.deepEqual(rows(), [
       ["page.next", "shown", "-1"],
       ["thread.resolve", "shown", "-1"],
@@ -139,8 +174,14 @@ test("the commands shown stand first, the chosen one the results' one Tab stop",
     ]);
     // Words that filter it away give the stop to the first command shown, and the rows
     // they hide stand after it, kept.
-    s.given({ query: "next", selectedCommandId: "page.align", metaOverride: null });
+    s.given({
+      query: "next",
+      selectedCommandId: "page.align",
+      metaOverride: null,
+      walked: 0,
+    });
     s.expectMount(WireSearch({ selected: null }));
+    s.expectMount(PlaceWalk({ ids: ["page.next"], chosen: null, walked: 0 }));
     assert.deepEqual(rows(), [
       ["page.next", "shown", "0"],
       ["thread.resolve", "hidden", "-1"],

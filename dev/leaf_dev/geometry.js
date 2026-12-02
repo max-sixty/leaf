@@ -17,10 +17,7 @@
 // its coordinates (`--lf-drawing`).
 //
 // A box's frame is the nearest box around it in the flat tree; one whose nearest box
-// is the author's stands where the author put it, and is not read.
-// A floating box's outline is the one its surface draws, a layer of rings and fills cut
-// to the box (dom/box-motion.js, `.lf-box-ground`), so a box whose border box is a
-// surface's ring is framed by that ring's fill and its rounding. Only the sides both
+// is the author's stands where the author put it, and is not read. Only the sides both
 // the frame and the box show are read: a frame edged on one side has one edge. For each,
 // and each rounded corner the box stands in, the clearance from the frame's inner edge
 // is measured, around the arc at a corner. A side the box reaches through a scroller
@@ -140,40 +137,6 @@
   ];
   const axisOf = (side) => (side === "left" || side === "right" ? "x" : "y");
   const round1 = (n) => Math.round(n * 10) / 10;
-  const near = (a, b) => Math.abs(a - b) <= 1;
-
-  // Each surface's ring and fill as they stand: the rectangle and rounding each layer
-  // is cut to (`inset(top right bottom left round r)` against the layer's own box). A
-  // collapsed cut, as a surface at rest leaves its moving ring, draws nothing.
-  const cutOf = (layer) => {
-    const m = cs(layer).clipPath.match(/^inset\(([^)]*?)(?:\s+round\s+([^)]*))?\)$/);
-    if (!m || m[1].includes("%")) return null;
-    const [t, r = t, b = t, l = r] = m[1].trim().split(/\s+/).map(parseFloat);
-    const box = layer.getBoundingClientRect();
-    const radii = (m[2] ?? "0").split("/")[0].trim().split(/\s+/).map(parseFloat);
-    const [r1, r2 = r1, r3 = r1, r4 = r2] = radii;
-    return {
-      top: box.top + t,
-      right: box.right - r,
-      bottom: box.bottom - b,
-      left: box.left + l,
-      radii: { TopLeft: r1, TopRight: r2, BottomRight: r3, BottomLeft: r4 },
-    };
-  };
-  const surfaces = [...document.querySelectorAll(".lf-box-ground")]
-    .map((ground) => {
-      const [ring, fill] = ground.children;
-      return ring && fill ? { ring: cutOf(ring), fill: cutOf(fill) } : null;
-    })
-    .filter((s) => s?.ring && s.fill);
-  const surfaceDrawing = (rect) =>
-    surfaces.find(
-      ({ ring }) =>
-        near(ring.left, rect.left) &&
-        near(ring.right, rect.right) &&
-        near(ring.top, rect.top) &&
-        near(ring.bottom, rect.bottom),
-    );
 
   const border = (s, side) => {
     const w = parseFloat(s[`border${Side[side]}Width`]) || 0;
@@ -202,8 +165,7 @@
     const ground =
       (alpha(s.backgroundColor) > 0 && differs(s.backgroundColor, groundBehind(el))) ||
       s.backgroundImage.includes("url(") ||
-      shadowEdge(s) ||
-      !!surfaceDrawing(el.getBoundingClientRect());
+      shadowEdge(s);
     const shown = {};
     let any = false;
     for (const side of SIDES) {
@@ -220,13 +182,11 @@
       : parseFloat(v) || 0;
     return Math.min(r, rect.width / 2, rect.height / 2);
   };
-  // A frame's inner edge and the rounding of each inner corner: its surface's fill
-  // where a surface draws it, else its padding box and its radii less its border.
+  // A frame's inner edge and the rounding of each inner corner: its padding box and its
+  // radii less its border.
   const inside = (frame) => {
     const fs = cs(frame);
     const fr = frame.getBoundingClientRect();
-    const drawn = surfaceDrawing(fr);
-    if (drawn) return drawn.fill;
     const radii = {};
     for (const [corner, v, h] of CORNERS)
       radii[corner] = Math.max(
@@ -303,7 +263,7 @@
     if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
       continue;
     const s = cs(el);
-    if (s.display === "inline" || el.closest(".lf-box-ground")) continue;
+    if (s.display === "inline") continue;
     if (libraryPart(el) || thumb(el) || inDrawing(el)) continue;
     if (s.position === "fixed" || lifted(el)) continue;
     const own = edges(el);

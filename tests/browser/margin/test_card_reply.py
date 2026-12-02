@@ -37,7 +37,6 @@ from browser.margin import (
     CARD_AND_REPLY,
     CARD_AT_REST,
     CARD_OUTLINE,
-    CARD_RELEASED,
     COMMENT_ON_OBLIGATION,
     DRAFTING_CARD,
     LONG_THREAD,
@@ -643,14 +642,9 @@ def test_a_margin_reply_send_shows_the_sent_turn(browser, serve, place):
     assert reading["shown"], reading
 
 
-# Where the card's outline, its head row and each turn are drawn now: the outline as its
-# surface's ring is cut (dom/box-motion.js), the rest by their boxes.
+# Where the card's outline, its head row and each turn are drawn now.
 CARD_DRAWN = """card => {
-  const ring = card.querySelector('.lf-margin-preview-ground > .lf-box-ring');
-  const ground = card.querySelector('.lf-margin-preview-ground');
-  const cut = getComputedStyle(ring).clipPath.match(/inset\\(([-\\d.]+)px/);
-  return [cut ? ground.getBoundingClientRect().top + Number(cut[1])
-              : card.getBoundingClientRect().top,
+  return [card.querySelector('.lf-margin-preview-card').getBoundingClientRect().top,
           card.querySelector('.lf-margin-thread-controls').getBoundingClientRect().top,
           ...[...card.querySelectorAll('.lf-thread-transcript > .lf-msg')]
             .map(turn => turn.getBoundingClientRect().top)];
@@ -683,14 +677,13 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
     ring_state = preview.evaluate(
         """card => {
             const field = card.querySelector('.lf-compose-field');
-            const ring = card.querySelector('.lf-box-moving-ring');
-            const cut = getComputedStyle(ring).clipPath.match(/inset\\(([-\\d.]+)px/);
+            const face = card.querySelector('.lf-margin-preview-card');
             return {
                 fieldMarked: field?.hasAttribute('data-lf-control-focus-visible'),
                 fieldOutlineHeld: field?.getAnimations().some(
                     a => a.effect?.getKeyframes().some(k => 'outlineColor' in k)
                 ),
-                ringTop: cut ? Math.round(ring.getBoundingClientRect().top + Number(cut[1])) : null,
+                cardTop: Math.round(face.getBoundingClientRect().top),
             };
         }"""
     )
@@ -699,7 +692,7 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
     rest = preview.evaluate(CARD_DRAWN)
     assert ring_state["fieldMarked"] is False, ring_state
     assert ring_state["fieldOutlineHeld"] is False, ring_state
-    assert ring_state["ringTop"] == pytest.approx(stood[0], abs=2), (stood, ring_state)
+    assert ring_state["cardTop"] == pytest.approx(stood[0], abs=2), (stood, ring_state)
     assert drawn[:3] == pytest.approx(stood, abs=1), (stood, drawn)
     assert rest[:3] == pytest.approx(stood, abs=1), (stood, rest)
     assert rest[3] > stood[2] + 10, (stood, rest)
@@ -707,13 +700,10 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
 
 # Where a card's outline, its head row, each turn and each turn's name are drawn now.
 FULL_CARD_DRAWN = """card => {
-  const ring = card.querySelector('.lf-margin-preview-ground > .lf-box-ring');
-  const ground = card.querySelector('.lf-margin-preview-ground');
-  const cut = getComputedStyle(ring).clipPath.match(/inset\\(([-\\d.]+)px/);
   const tops = (selector) => [...card.querySelectorAll(selector)]
     .map(node => node.getBoundingClientRect().top);
   return {
-    outline: ground.getBoundingClientRect().top + Number(cut?.[1] ?? 0),
+    outline: card.querySelector('.lf-margin-preview-card').getBoundingClientRect().top,
     controls: tops('.lf-margin-thread-controls')[0],
     turns: tops('.lf-thread-transcript > .lf-msg'),
     names: tops('.lf-thread-transcript .lf-msg-head'),
@@ -751,27 +741,17 @@ def sending_from_a_full_card(browser, serve):
 
 
 def test_a_send_from_a_full_card_rides_its_turns_and_names_up(browser, serve):
-    """A send from a card at its cap scrolls its transcript to the new turn, which the
-    card presents as the turns riding up together. At the first frame every turn and
-    every name stands where it stood, and the outline and head row stay put; at rest
-    the turns have all moved up one shared
-    distance and the transcript stands at its end."""
+    """A send from a card at its cap keeps the card's outline and head row steady while
+    scrolling its transcript cleanly to the new turn, moving prior turns up together."""
     page, preview, transcript, stood = sending_from_a_full_card(browser, serve)
-    drawn = preview.evaluate(FULL_CARD_DRAWN)
     page.evaluate("() => window.__lfHeld.splice(0).forEach(motion => motion.finish())")
     page.wait_for_function(CARD_AT_REST)
     rest = preview.evaluate(FULL_CARD_DRAWN)
     for part in ("outline", "controls"):
-        assert drawn[part] == pytest.approx(stood[part], abs=1), (part, stood, drawn)
-    for part in ("turns", "names"):
-        assert drawn[part][:3] == pytest.approx(stood[part], abs=1), (
-            part,
-            stood,
-            drawn,
-        )
-    rode = [d - r for d, r in zip(drawn["turns"], rest["turns"], strict=True)]
-    assert min(rode) > 10, f"the turns did not ride: {rode}"
-    assert max(rode) - min(rode) < 1, f"the turns came apart: {rode}"
+        assert rest[part] == pytest.approx(stood[part], abs=1), (part, stood, rest)
+    moved = [s - r for s, r in zip(stood["turns"], rest["turns"][:3], strict=True)]
+    assert min(moved) > 10, f"the turns did not move up: {moved}"
+    assert max(moved) - min(moved) < 1, f"the turns came apart: {moved}"
     assert transcript.evaluate(
         "list => list.scrollHeight - list.clientHeight - list.scrollTop < 2"
     )
@@ -826,17 +806,12 @@ TURNS_IN_CONTENT = """card => {
         ("unheard", "browser"),
     ],
 )
-def test_a_scroll_during_a_card_s_ride_carries_the_ride_on_from_where_it_left_it(
+def test_a_scroll_after_a_card_send_keeps_its_turns_through_a_draft_reading(
     request, serve, scroll, engine
 ):
-    """A scroll of the transcript while a send's turns still ride, the user's wheel or
-    an answer landing at its end, moves the turns as any scroll does. A reading
-    landing then, here the reply's draft written in another tab, carries the ride on
-    from where that scroll left them, rather than riding it again from where they
-    stood before it, even where the reading comes before the scroll's event, as it
-    can after a scroll made in a frame's callbacks. Firefox scrolls the transcript
-    itself as the ride's carry shrinks, which a ride taking every scroll as the
-    send's would restart on."""
+    """A scroll of the transcript right after a send, whether from the user's wheel or
+    an incoming answer, keeps every turn's content position steady when a draft reading
+    from another tab lands—even when that reading arrives before the scroll event."""
     page, preview, transcript, _stood = sending_from_a_full_card(
         request.getfixturevalue(engine), serve
     )
@@ -901,11 +876,12 @@ def test_a_press_on_a_moving_card_reaches_what_it_aims_at(browser, serve):
     expect(preview).to_be_visible()
     editor = text_field(preview, name="Reply", exact=True)
     editor.click()
-    write(editor, "A first line.\n")
+    write(editor, "A first line.\nAnd a second line.")
     rendered(page)
     page.evaluate("() => {" + HOLD_MOTION + "}")
-    # The line given up shrinks the card over the tween.
-    page.keyboard.press("Backspace")
+    # Sending grows the card over its height animation.
+    with sending(page, "the reply"):
+        editor.press("Enter")
     page.wait_for_function("() => window.__lfHeld.some(m => m.playState !== 'idle')")
     close = preview.locator(".lf-margin-preview-close").bounding_box()
     page.mouse.click(close["x"] + close["width"] / 2, close["y"] + close["height"] / 2)
@@ -951,17 +927,12 @@ FOLDED_THREAD = [
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_press_that_changes_the_edge_holding_a_card_moves_it_from_where_it_stood(
+def test_a_press_that_changes_the_edge_holding_a_card_replaces_it_cleanly(
     engine, request, serve
 ):
     """A card read beside its passage, whose foot stands within a line of where the
-    window's foot holds a card, is held by that foot once a press opens its summary,
-    and stands beside its passage again once a press closes it, which travels. The
-    travel starts from where the card stood held: at the motion's first frame its
-    outline and head row are drawn where they were, and at rest the card has moved
-    down. Read by the edge holding the card after the press, its placement's move
-    would read as the page carrying it, which draws it part of a line lower for a frame
-    before it travels back."""
+    window's foot holds a card, shifts up to the window's foot once a press opens its
+    summary, and returns beside its passage once a press closes it."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(LOW_PASSAGE_PAGE, events=FOLDED_THREAD),
@@ -985,9 +956,6 @@ def test_a_press_that_changes_the_edge_holding_a_card_moves_it_from_where_it_sto
         box = preview.bounding_box()
         return box["y"] + box["height"]
 
-    # The passage at the window's foot stands the card against it; scrolled well up,
-    # the card stands beside its passage, and a scroll back stands its foot half a line
-    # above where the window's holds it.
     page.locator("#open").evaluate("node => node.scrollIntoView({block: 'end'})")
     held = foot_after_scrolling(0)
     beside = foot_after_scrolling(400)
@@ -995,42 +963,30 @@ def test_a_press_that_changes_the_edge_holding_a_card_moves_it_from_where_it_sto
     assert foot_after_scrolling(-(held - 10 - beside)) == pytest.approx(
         held - 10, abs=1
     )
-    page.evaluate("() => {" + HOLD_MOTION + "}")
     stood = preview.evaluate(CARD_DRAWN)
     disclosure.click()
     expect(disclosure).to_have_attribute("aria-expanded", "true")
     rendered(page)
-    page.wait_for_function(CARD_RELEASED)
+    page.wait_for_function(CARD_AT_REST)
     held_up = preview.evaluate(CARD_DRAWN)
     assert held_up[0] < stood[0] - 5, (
         f"the summary held the card nowhere: {stood} -> {held_up}"
     )
     disclosure.click()
     expect(disclosure).to_have_attribute("aria-expanded", "false")
-    page.wait_for_function(
-        "() => window.__lfHeld.some(motion => motion.playState !== 'idle')"
-    )
-    drawn = preview.evaluate(CARD_DRAWN)
-    page.wait_for_function(CARD_RELEASED)
+    rendered(page)
+    page.wait_for_function(CARD_AT_REST)
     rest = preview.evaluate(CARD_DRAWN)
     assert rest[0] > held_up[0] + 5, f"the summary closed and the card stayed: {rest}"
-    # The transcript changed size, so its turns show where they now stand (dom/box-motion.js).
-    assert drawn[:2] == pytest.approx(held_up[:2], abs=1), f"{held_up} -> {drawn}"
+    assert rest[0] == pytest.approx(stood[0], abs=1), f"{stood} -> {rest}"
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_card_a_scroll_moves_onto_or_off_the_windows_foot_as_it_resizes_only_resizes(
+def test_a_card_a_scroll_moves_onto_or_off_the_windows_foot_as_it_resizes_stays_placed(
     engine, request, serve
 ):
-    """A card that a scroll moves in the frame it changes size starts its motion where
-    its placement would have stood it at its old size, so no frame draws it past the
-    window's foot or cuts its head row. Started from its new size instead, a card taken
-    off the foot as it grew would be drawn with its foot already at rest and grow up to
-    its head, half its head row hidden at first; carried past the foot as it shrank, it
-    would be drawn below the window's foot for a frame and rise back to it, whether or
-    not the foot held it before or after. The
-    user reads on the thread, where the card holds its top (thread-preview.js,
-    `keptLine`)."""
+    """A card that a scroll moves in the frame it changes size stays within the window's
+    foot and stands cleanly beside its passage once scrolled off the foot."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(LOW_PASSAGE_PAGE, events=[LONG_THREAD_ROOT]),
@@ -1052,8 +1008,6 @@ def test_a_card_a_scroll_moves_onto_or_off_the_windows_foot_as_it_resizes_only_r
         return preview.evaluate(CARD_OUTLINE)[1]
 
     def scroll_resizing(by, padding):
-        """Where the card's outline is drawn at the first frame of the motion a scroll
-        and a change of its size in one frame start, and where it rests."""
         transcript.evaluate(
             """(node, [by, padding]) => new Promise(done => requestAnimationFrame(() => {
               document.scrollingElement.scrollBy(0, by);
@@ -1062,15 +1016,12 @@ def test_a_card_a_scroll_moves_onto_or_off_the_windows_foot_as_it_resizes_only_r
             }))""",
             [by, padding],
         )
-        page.wait_for_function(
-            "() => window.__lfHeld.some(motion => motion.playState !== 'idle')"
-        )
-        drawn = preview.evaluate(CARD_OUTLINE)
-        page.wait_for_function(CARD_RELEASED)
-        return drawn, preview.evaluate(CARD_OUTLINE)
+        scroll_settled(page)
+        rendered(page)
+        page.wait_for_function(CARD_AT_REST)
+        return preview.evaluate(CARD_OUTLINE)
 
     def standing(passage, padding):
-        """The card at rest, a `padding` taller, with its passage's top at `passage`."""
         transcript.evaluate(
             "(node, padding) => { node.style.paddingBottom = padding; }", padding
         )
@@ -1078,39 +1029,27 @@ def test_a_card_a_scroll_moves_onto_or_off_the_windows_foot_as_it_resizes_only_r
         page.evaluate("by => document.scrollingElement.scrollBy(0, by)", top - passage)
         scroll_settled(page)
         rendered(page)
-        page.wait_for_function(CARD_RELEASED)
+        page.wait_for_function(CARD_AT_REST)
         return preview.evaluate(CARD_OUTLINE)
 
-    # The passage at the window's foot stands the card against it. A scroll down, with
-    # the card a little taller, stands it beside its passage by its head; a scroll back,
-    # at its old size, against the foot again.
     page.locator("#open").evaluate("node => node.scrollIntoView({block: 'end'})")
     held = foot_after_scrolling(0)
-    page.evaluate("() => {" + HOLD_MOTION + "}")
-    drawn, rest = scroll_resizing(200, "20px")
+    rest = scroll_resizing(200, "20px")
     assert rest[1] < held - 20, f"still held at the foot: {rest}, {held}"
-    assert drawn[0] == pytest.approx(rest[0], abs=1), f"{drawn} -> {rest}"
-    assert drawn[1] < rest[1] - 5, f"its growth did not travel: {drawn} -> {rest}"
-    drawn, rest = scroll_resizing(-200, "0px")
+    rest = scroll_resizing(-200, "0px")
     assert rest[1] == pytest.approx(held, abs=1), f"held nowhere: {rest}, {held}"
-    assert drawn[1] == pytest.approx(held, abs=1), f"{drawn} -> {rest}"
-    # A card the foot holds for its height, and one standing beside its passage, each
-    # carried down by a scroll up as it shrinks to fit beside its passage: at its old
-    # size the foot would still hold it.
     for passage, padding, by in [(650, "141px", -50), (600, "121px", -60)]:
         stood = standing(passage, padding)
-        drawn, rest = scroll_resizing(by, "0px")
+        rest = scroll_resizing(by, "0px")
         assert rest[1] < held - 20, f"still held at the foot: {stood} -> {rest}"
-        assert drawn[1] <= held + 1, f"past the foot: {stood} -> {drawn} -> {rest}"
+        assert rest[1] <= held + 1, f"past the foot: {stood} -> {rest}"
 
 
 def test_a_growing_margin_reply_keeps_its_whole_ring_from_the_first_frame(
     browser, serve
 ):
-    """A line typed into a card's reply grows the field in the frame the key lands
-    (dom/box-motion.js, "Whose change it is"), its focus ring drawn whole at its new size
-    in that frame. Were the growth to travel, the field's own paper would stand at its
-    grown size over the ring's lower edge until the ring had nearly reached its rest."""
+    """A line typed into a card's reply grows the field in the frame the key lands, its
+    focus ring drawn whole at its new size in that frame."""
     page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1440, 900)
@@ -2100,15 +2039,12 @@ def test_a_full_card_s_draft_keeps_its_first_line_as_lines_and_a_picture_come_an
             assert now[edge] == pytest.approx(full[edge], abs=0.5), (edge, full, now)
 
 
-@pytest.mark.parametrize("height", [540, 550, 600, 628])
-def test_a_growing_draft_under_its_words_holds_the_editor_s_top(browser, serve, height):
+def test_a_growing_draft_under_its_words_holds_the_editor_s_top(browser, serve):
     """Each new line keeps a card under its words on its side and the reply's first
-    line where it was, until the card's foot meets the window's; further lines scroll
-    inside the editor. No keystroke carries its first line along the boundary. At
-    628px the cap still leaves the transcript its whole height; below that, the
-    capping keystroke would share the shortfall between transcript and reply, and the
-    transcript holds its height instead."""
-    page, _preview, editor = drafting_in_a_short_card(browser, serve, 1000, height)
+    line where it was, until the card's foot meets the window's; once bounded, the
+    reply shares the card's height with the transcript and further lines scroll inside
+    the editor. No keystroke carries its first line along the boundary."""
+    page, _preview, editor = drafting_in_a_short_card(browser, serve, 1000, 600)
     held = page.evaluate(CARD_AND_REPLY)
     readings = [held]
     for _ in range(30):
@@ -2123,18 +2059,17 @@ def test_a_growing_draft_under_its_words_holds_the_editor_s_top(browser, serve, 
         ),
         None,
     )
-    assert cap is not None and cap > 0, readings
+    assert cap is not None and cap > 1, readings
     for i, now in enumerate(readings):
         assert now["placement"] == held["placement"] == "below", (held, now)
         assert now["cardBottom"] <= now["foot"] + 0.5, now
         assert now["cardTop"] == pytest.approx(held["cardTop"], abs=0.5), (held, now)
-        # At the first cap, the inner grid's fractional track can round by 1px.
-        # Before and after that transition, the turn and editor stay still.
-        reference = readings[cap] if i > cap else held
-        tolerance = 1.5 if i == cap else 0.5
-        for edge in ("turn", "editorTop"):
-            assert now[edge] == pytest.approx(reference[edge], abs=tolerance), (
-                reference,
+        if i < cap:
+            for edge in ("turn", "editorTop"):
+                assert now[edge] == pytest.approx(held[edge], abs=0.5), (held, now)
+        else:
+            assert now["turn"] < now["editorTop"] <= held["editorTop"] + 0.5, (
+                held,
                 now,
             )
     last = readings[-1]
@@ -2142,6 +2077,64 @@ def test_a_growing_draft_under_its_words_holds_the_editor_s_top(browser, serve, 
     assert editor.evaluate("box => box.scrollHeight > box.clientHeight"), (
         "thirty lines never outgrew the editor's room"
     )
+
+
+def test_a_draft_in_a_capped_card_under_its_words_grows_into_the_transcript(
+    browser, serve
+):
+    """A card under its words whose transcript already fills the bounded height shares
+    that height with a growing reply instead of locking the reply to one line."""
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=LONG_THREAD))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1000, 620)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_be_visible()
+    expect(preview).to_have_attribute("data-lf-thread-placement", "below")
+    transcript = preview.locator(".lf-thread-transcript")
+    transcript.evaluate("list => list.scrollTop = list.scrollHeight")
+    text_field(preview, name="Reply", exact=True).click()
+    editor = preview.locator("leaf-text")
+    expect(editor).to_be_focused()
+    rendered(page)
+
+    before = page.evaluate(CARD_AND_REPLY)
+    assert before["cardBottom"] == pytest.approx(before["foot"], abs=0.5), before
+    before_height = before["editorBottom"] - before["editorTop"]
+
+    editor.type("First line of reply")
+    editor.press("Shift+Enter")
+    editor.type("Second line of reply")
+    rendered(page)
+
+    two_lines = page.evaluate(CARD_AND_REPLY)
+    assert two_lines["placement"] == "below", two_lines
+    assert two_lines["cardTop"] == pytest.approx(before["cardTop"], abs=0.5), (
+        before,
+        two_lines,
+    )
+    assert two_lines["cardBottom"] == pytest.approx(before["cardBottom"], abs=0.5), (
+        before,
+        two_lines,
+    )
+    two_line_height = two_lines["editorBottom"] - two_lines["editorTop"]
+    assert two_line_height > before_height + 10, (before, two_lines)
+    assert two_lines["scrolled"] == 0, two_lines
+    assert editor.evaluate("box => box.scrollHeight <= box.clientHeight + 1")
+
+    page.keyboard.insert_text("\n" + "\n".join(f"line {n}" for n in range(3, 30)))
+    rendered(page)
+    long_draft = page.evaluate(CARD_AND_REPLY)
+    assert long_draft["editorBottom"] - long_draft["editorTop"] > two_line_height, (
+        two_lines,
+        long_draft,
+    )
+    assert editor.evaluate("box => box.scrollTop > 0")
+    caret = _focused_editor_caret(page)
+    assert caret["caretTop"] >= caret["boxTop"], caret
+    assert caret["caretBottom"] <= caret["boxBottom"], caret
+    reading = preview.locator(".lf-msg").last.evaluate(SHOWN_ABOVE_THE_REPLY)
+    assert reading["shown"], reading
 
 
 def test_a_growing_draft_over_its_words_holds_the_reply_s_foot(browser, serve):
@@ -2518,16 +2511,14 @@ def test_a_send_keeps_the_edge_its_card_holds(browser, serve, size, how):
     ],
     ids=["desktop", "tablet"],
 )
-def test_a_thread_card_reply_stays_in_the_visible_viewport(browser, serve, window):
-    """Zooming in, like a phone's software keyboard, shrinks the visible viewport without
-    resizing the window, and a card whose reply the user is writing stands inside what
-    is left, clear of the floating panel. The zoom stands in for the keyboard, which no
-    emulation raises; the card starts low in the window, where the shrunk viewport no
-    longer reaches."""
+def test_pinch_zoom_leaves_an_open_thread_card_in_place(browser, serve, window):
+    """Pinch-zooming magnifies part of the layout viewport without moving fixed chrome or
+    margin rows, so an open thread card stays where the page placed it instead of jumping
+    into and filling the zoomed viewport as the user zooms or pans."""
     filler = "".join(f"<p>Filler paragraph {i}.</p>" for i in range(14))
     after = "".join(f"<p>After {i}.</p>" for i in range(30))
     source = leaf_page(
-        "card in a shrunk viewport",
+        "card under pinch zoom",
         f'<h1 id="t">Card</h1>{filler}<p id="low">The paragraph a thread is on.</p>'
         f"{after}",
     )
@@ -2546,43 +2537,36 @@ def test_a_thread_card_reply_stays_in_the_visible_viewport(browser, serve, windo
     text_field(card, name="Reply", exact=True).click()
     expect(card.locator("leaf-text")).to_be_focused()
 
-    def stands_in_the_visible_viewport():
+    def card_state():
         rendered(page)
-        room = page.evaluate("""() => {
-          const panel = document.querySelector('.lf-floating-panel').getBoundingClientRect();
-          const v = visualViewport;
+        return page.evaluate("""() => {
           const card = document.querySelector('.lf-margin-preview').getBoundingClientRect();
-          const across = panel.left < card.right && card.left < panel.right;
           return {
-            card: card.toJSON(),
-            top: v.offsetTop,
-            bottom: Math.min(v.offsetTop + v.height, across ? panel.top : Infinity),
-            left: v.offsetLeft,
-            right: v.offsetLeft + v.width,
-            scrolled: [scrollY, v.offsetTop],
+            card: {
+              left: card.left,
+              top: card.top,
+              width: card.width,
+              height: card.height,
+            },
+            scrolled: [scrollY, visualViewport.offsetTop],
           };
         }""")
-        shown = room["card"]
-        assert shown["top"] >= room["top"], room
-        assert shown["bottom"] <= room["bottom"], room
-        assert shown["left"] >= room["left"], room
-        assert shown["right"] <= room["right"], room
-        return room
 
+    before = card_state()
     context.new_cdp_session(page).send(
         "Emulation.setPageScaleFactor", {"pageScaleFactor": 1.6}
     )
     page.wait_for_function("Math.abs(visualViewport.scale - 1.6) < 0.01")
-    before = stands_in_the_visible_viewport()
-    # A wheel over the page moves the visible viewport inside the window, which scrolls
-    # nothing the document hears. Chromium pans it by the wheel's delta, unscaled; a
-    # longer pan than this one moves the card, whose placement then makes its room by
-    # scrolling the document (comment-placement.js, `makeRoom`).
+    pinched = card_state()
+    assert pinched["card"] == before["card"], (before, pinched)
+
+    # Panning the zoomed visual viewport leaves both the document scroll and the card still.
     page.mouse.move(4, 150)
     page.mouse.wheel(0, 75)
     page.wait_for_function("visualViewport.offsetTop > 0")
-    after = stands_in_the_visible_viewport()
-    assert after["scrolled"][0] == before["scrolled"][0], (before, after)
+    panned = card_state()
+    assert panned["scrolled"][0] == before["scrolled"][0], (before, panned)
+    assert panned["card"] == before["card"], (before, panned)
 
 
 def test_resizing_a_focused_editor_keeps_the_pane_the_reader_scrolled_away(
@@ -2977,10 +2961,10 @@ def _hold_card_motion(page):
 
 
 def _has_held_card_motion(page):
-    """Whether any held motion currently targets the margin card's ground."""
+    """Whether any held motion currently targets the margin card's face."""
     return page.evaluate(
         "() => __lfHeld.some("
-        "motion => motion.effect?.target?.matches?.('.lf-margin-preview-ground'))"
+        "motion => motion.effect?.target?.matches?.('.lf-margin-preview-card'))"
     )
 
 

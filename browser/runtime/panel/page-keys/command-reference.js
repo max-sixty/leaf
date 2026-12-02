@@ -57,7 +57,6 @@ import {
   HtmlCommand,
   Mount,
   Option,
-  Queue,
   Renderer,
   Schema,
   Stream,
@@ -100,23 +99,19 @@ import {
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
 
-import {
-  handBack,
-  focused,
-  closeLayer,
-  openLayer,
-  openerOf,
-  currentLocationIn,
-  blurFocused,
-} from "../../dom/focus.js";
+import { handBack, closeLayer, openLayer, openerOf } from "../../dom/focus-layers.js";
+import { focused, currentLocationIn } from "../../dom/focus.js";
+import { blurFocused } from "../../dom/focus-targets.js";
 import { asSearchField } from "../../dom/control-labels.js";
 import {
   actionPress,
   offerAttributes,
   pressAttributes,
   searchFieldMarks,
+  searchFieldView,
 } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
+import { noop, strictRef } from "../../lib/effect-helpers.js";
 import { renderedOrder } from "../../lib/shadow-tree.js";
 import {
   ELEMENTS,
@@ -729,7 +724,7 @@ function projectCommandReference(catalog                  , state       ) {
 // ---------------------------------------------------------------------------
 
 // The catalog an opening captured, which no one decodes, compared as itself.
-const CatalogSchema = Schema.declare                  (
+const CatalogSchema = strictRef                  (
   (value)                            => typeof value === "object" && value !== null,
 );
 
@@ -745,6 +740,8 @@ const CommandReferenceModel = Schema.Struct({
   // What the meta line says in place of the count: the selected command, or why a
   // pressed one can't run from here.
   metaOverride: Schema.NullOr(Schema.String),
+  // How many steps ↑ and ↓ have taken, so each says where it landed (`PlaceWalk`).
+  walked: Schema.Number,
 });
 
 
@@ -760,6 +757,7 @@ const CommandReferenceMessage = UiSchema.TaggedEnum({
     close: Schema.Boolean,
   },
   Searched: { query: Schema.String },
+  ClearedSearch: {},
   // ↑ or ↓, from the command focus stands on, else from the search.
   Stepped: { step: Schema.Literals([-1, 1]), from: Schema.NullOr(Schema.String) },
   // A command's press: a click on its row, or Enter, from the row focus stands on
@@ -778,11 +776,10 @@ const CommandReferenceEvents = UiSchema.TaggedEnum({
 });
 
 
-const SearchRef = Html.ref("CommandReference.search", "wa-input");
+const SearchRef = Html.ref("CommandReference.search", "input");
 const CloseRef = Html.ref("CommandReference.close", "button");
 const ResultsRef = Html.ref("CommandReference.results", "div");
 const RowRef = Html.ref("CommandReference.row", "button");
-const WaInput = Html.customElement({ tag: "wa-input" });
 
 const SEARCH = searchFieldMarks("lf-command-reference-search", {
   name: "shortcut-search",
@@ -790,58 +787,84 @@ const SEARCH = searchFieldMarks("lf-command-reference-search", {
   placeholder: "Find a key or action…",
 });
 
-const noop = () => Component.noop;
-
-// The search: Leaf's search field (`asSearchField`), whose words reach the Model as the
-// user types. Its typing is the native editor's `input`, which carries no `detail`, the
-// one payload a custom element's handler reads, so the Mount hears it. The combobox is
-// that native editor rather than its host, so its relations to the results, which
-// stand in another tree, are element references: the results once the editor stands,
-// and the chosen command's row as each draw moves the choice, each read once its draw
+// The search: Leaf's search field (`asSearchField`), whose combobox relations to the
+// results and the chosen command's row are element references read once each draw
 // commits (`Renderer.Refs`).
-export const WireSearch = Mount.makeStream(
+export const WireSearch = Mount.make(
   "WireSearch",
   { args: { selected: Schema.NullOr(Schema.String) } },
   (
-    field                                   ,
+    search                  ,
     _args         ,
     changes                                            ,
   ) =>
-    Stream.callback                           ((queue) =>
-      Effect.gen(function* () {
-        asSearchField(field, SEARCH);
-        const typed = () =>
-          Queue.offerUnsafe(
-            queue,
-            CommandReferenceMessage.Searched({ query: field.value ?? "" }),
-          );
-        field.addEventListener("input", typed);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => field.removeEventListener("input", typed)),
-        );
-        yield* Effect.promise(() => field.updateComplete);
-        const refs = yield* Renderer.Refs;
-        const search = field.input;
-        search.setAttribute("role", "combobox");
-        search.setAttribute("aria-autocomplete", "list");
-        search.setAttribute("aria-expanded", "true");
-        search.setAttribute("aria-haspopup", "listbox");
-        const results = Option.getOrNull(yield* refs.lookup(ResultsRef));
-        if (results) search.ariaControlsElements = [results];
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, ({ selected }) =>
-            Effect.gen(function* () {
-              const row = selected
-                ? Option.getOrNull(yield* refs.lookup(RowRef.at(selected)))
-                : null;
-              if (search.ariaActiveDescendantElement !== row)
-                search.ariaActiveDescendantElement = row;
-            }),
-          ),
-        );
-      }),
-    ),
+    Effect.gen(function* () {
+      asSearchField(search);
+      const refs = yield* Renderer.Refs;
+      const results = Option.getOrNull(yield* refs.lookup(ResultsRef));
+      if (results) search.ariaControlsElements = [results];
+      yield* Stream.runForEach(changes, ({ selected }) =>
+        Effect.gen(function* () {
+          const row = selected
+            ? Option.getOrNull(yield* refs.lookup(RowRef.at(selected)))
+            : null;
+          if (search.ariaActiveDescendantElement !== row)
+            search.ariaActiveDescendantElement = row;
+        }),
+      );
+      return Component.noop;
+    }),
 );
+
+// Each step of ↑ and ↓ (`walked`) has the panel say where the chosen command stands
+// among the commands the search shows, once the draw that chose it has committed, and
+// go on saying it as the search narrows them, while that command stays chosen
+// (records/walk-position.js, `beginWalk`).
+export const PlaceWalk = Mount.make(
+  "CommandReference.walk",
+  {
+    args: {
+      ids: Schema.Array(Schema.String),
+      chosen: Schema.NullOr(Schema.String),
+      walked: Schema.Number,
+    },
+  },
+  (
+    _results             ,
+    args                                                                   ,
+    changes                            ,
+  ) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const row = (id                    ) =>
+        id === undefined
+          ? Effect.succeed(null)
+          : Effect.map(refs.lookup(RowRef.at(id)), Option.getOrNull);
+      let latest = args;
+      let placed = args.walked;
+      yield* Stream.runForEach(changes, (next) =>
+        Effect.gen(function* () {
+          latest = next;
+          if (next.walked === placed || next.chosen === null) return;
+          placed = next.walked;
+          const ends = [yield* row(next.ids[0]), yield* row(next.ids.at(-1))];
+          beginWalk(
+            "shortcut-command",
+            "Command",
+            () => listWalkPosition(latest.ids, latest.chosen),
+            { list: () => ends },
+          );
+        }),
+      );
+      return Component.noop;
+    }),
+);
+
+// The command focus stands on, by its id.
+const focusedCommand = () => {
+  const at = focused();
+  return at instanceof HTMLButtonElement ? (at.dataset.lfCommand ?? null) : null;
+};
 
 // A fresh opening shows the results from their top.
 export const ShowTop = UiCommand.make("ShowTop", {}, () =>
@@ -902,7 +925,6 @@ const EntryView = (
         .attr("data-lf-selected", String(selected))
         .attr("aria-selected", selected ? "true" : "false")
         .attr("tabindex", stop ? "0" : "-1")
-        .attr("hidden", hidden ? "" : undefined)
         .prop("lfPreview", () => {
           const detail = [
             entry.description,
@@ -917,7 +939,6 @@ const EntryView = (
         .attr("role", "option")
         .attr("data-lf-command", entry.id)
         .attr("aria-disabled", "true")
-        .attr("hidden", hidden ? "" : undefined)
         .children(...cells);
   return h.div
     .key(`entry:${entry.id}`)
@@ -955,11 +976,11 @@ export const CommandReference = Html.component({
   message: CommandReferenceMessage,
   events: CommandReferenceEvents,
 }).make({
-  init: () => ({ query: "", selectedCommandId: null, metaOverride: null }),
+  init: () => ({ query: "", selectedCommandId: null, metaOverride: null, walked: 0 }),
   update: {
     Opened: ($, { fresh, query, notice, close }) =>
       fresh
-        ? $.set({ query, selectedCommandId: null, metaOverride: notice })
+        ? $.evolve({ query, selectedCommandId: null, metaOverride: notice })
             .run(ShowTop.make({}))
             .run(
               close
@@ -974,6 +995,13 @@ export const CommandReference = Html.component({
       const { selectedCommandId } = projectCommandReference($.props.catalog, next);
       return $.set({ ...next, selectedCommandId });
     },
+    ClearedSearch: ($) => {
+      const next = { ...$.model, query: "", metaOverride: null };
+      const { selectedCommandId } = projectCommandReference($.props.catalog, next);
+      return $.set({ ...next, selectedCommandId }).run(
+        HtmlCommand.focus(SearchRef, noop),
+      );
+    },
     Stepped: ($, { step, from }) => {
       const shown = projectCommandReference($.props.catalog, $.model);
       const records = shown.visibleCommands;
@@ -985,6 +1013,7 @@ export const CommandReference = Html.component({
       const chosen = $.evolve({
         selectedCommandId: next.id,
         metaOverride: selectionMeta(next),
+        walked: $.model.walked + 1,
       });
       return (
         from ? chosen.run(HtmlCommand.focus(RowRef.at(next.id), noop)) : chosen
@@ -1050,11 +1079,24 @@ export const CommandReference = Html.component({
           .attr("id", "lf-quick-keyboard-help")
           .children("Use letters, numbers and symbols for Leaf actions."),
       ),
-      WaInput(h)
-        .ref(SearchRef)
-        .attrs(SEARCH.attributes)
-        .prop("value", model.query)
-        .onMount(WireSearch({ selected: shown.selectedCommandId })),
+      searchFieldView(h, SEARCH, {
+        value: model.query,
+        input: (field) =>
+          field
+            .ref(SearchRef)
+            .attrs({
+              role: "combobox",
+              "aria-autocomplete": "list",
+              "aria-expanded": "true",
+              "aria-haspopup": "listbox",
+            })
+            .value(model.query)
+            .on("input", ({ value: query }) =>
+              CommandReferenceMessage.Searched({ query }),
+            )
+            .onMount(WireSearch({ selected: shown.selectedCommandId })),
+        onClear: CommandReferenceMessage.ClearedSearch(),
+      }),
       h.div
         .class("lf-command-reference-meta")
         .attr("aria-live", "polite")
@@ -1065,6 +1107,13 @@ export const CommandReference = Html.component({
         .class("lf-command-reference-results")
         .attr("role", "listbox")
         .attr("aria-label", "Command reference")
+        .onMount(
+          PlaceWalk({
+            ids: shown.visibleCommands.map(({ entry }) => entry.id),
+            chosen: shown.selectedCommandId,
+            walked: model.walked,
+          }),
+        )
         .children([
           ...shown.rows.map((item) =>
             item.kind === "heading"
@@ -1099,12 +1148,6 @@ let catalog                   = EMPTY_CATALOG;
 let commandReferenceReturn                 = null;
 
 const present = () => reference?.draw({ catalog, quick: quickShortcuts() });
-// The commands the reference shows, as it drew them.
-const shownCommands = () => [
-  ...commandReferenceDialog.querySelectorAll             (
-    ".lf-command-reference-command:not([hidden])",
-  ),
-];
 
 // What the component tells: a command picked, quick shortcuts toggled, or Close.
 function heard(event       ) {
@@ -1232,52 +1275,6 @@ function showCommandReference(
   );
 }
 
-const searchInput = () =>
-  commandReferenceDialog.querySelector                                   (
-    ".lf-command-reference-search",
-  )?.input ?? null;
-
-const focusedCommandId = () => {
-  const current = focused();
-  return current?.matches(".lf-command-reference-command")
-    ? current.getAttribute("data-lf-command")
-    : null;
-};
-
-const commandReferenceCommandActive = () =>
-  commandReferenceDialog.querySelector(
-    ".lf-command-reference-command:not([hidden])",
-  ) !== null &&
-  (focused() === searchInput() || focusedCommandId() !== null);
-
-// ↑ or ↓ chooses the command after the one the user stands on, and the walk says where
-// the chosen command stands among the commands shown, once the draw has shown it.
-function moveCommandReferenceSelection(step        ) {
-  void reference
-    ?.send(CommandReferenceMessage.Stepped({ step, from: focusedCommandId() }))
-    .then(() =>
-      beginWalk(
-        "shortcut-command",
-        "Command",
-        () =>
-          listWalkPosition(
-            shownCommands().map((row) => row.dataset.lfCommand),
-            shownCommands().find((row) => row.ariaSelected === "true")?.dataset
-              .lfCommand,
-          ),
-        { list: () => [shownCommands()[0], shownCommands().at(-1)] },
-      ),
-    );
-}
-
-function activateSelectedCommand() {
-  if (!commandReferenceCommandActive()) return false;
-  void reference?.send(
-    CommandReferenceMessage.PressedCommand({ id: focusedCommandId() }),
-  );
-  return true;
-}
-
 // The opening command supplies the action chosen from this particular reference. The
 // rendered catalog retains only ids and sends one back through that injected authority.
 const openCommandReference = (
@@ -1288,10 +1285,43 @@ const openCommandReference = (
 const closeCommandReference = (restoreFocus = true) =>
   showCommandReference(false, restoreFocus, null, null);
 
+// Whether ↑, ↓ and Enter have a command to choose or press where the user stands in
+// the reference: on one of its commands, or in its search while its words show one,
+// which the catalog is ranked against once for each change of the words.
+let ranked                                                                      = null;
+const inReference = () => {
+  if (!commandReferenceDialog.open) return false;
+  if (focusedCommand() !== null) return true;
+  const at = focused();
+  if (
+    !(
+      at instanceof HTMLInputElement && at.matches(".lf-command-reference-search input")
+    )
+  )
+    return false;
+  if (ranked?.catalog !== catalog || ranked.words !== at.value)
+    ranked = {
+      catalog,
+      words: at.value,
+      shows: rankCatalog(catalog, at.value).visibleCommands.length > 0,
+    };
+  return ranked.shows;
+};
+// ↑ or ↓ chooses the command after the one the user stands on (`PlaceWalk`).
+const step = (by        ) =>
+  reference?.send(
+    CommandReferenceMessage.Stepped({ step: by, from: focusedCommand() }),
+  );
+
 // The dialog's own keys. It is a modal search context and claims the whole keyboard while
 // it stands, so its rows are the only ones the user can reach; the boundary's one route
-// through to another layer is the universal reference binding itself. None of these runs
-// from the reference, which is this dialog.
+// through to another layer is the universal reference binding itself. ↑, ↓ and Enter
+// answer in the search and on a command, where each tells the view which command the
+// user stands on, if any, and the view decides from the commands it shows. They stand
+// at their place in the page's keyboard rather than on a node the view draws, since a
+// command is an option, whose keys are typing (`takesLetters`), and a scope around it
+// would stand behind that typing. None of these runs from the reference, which is this
+// dialog.
 pageScope("command reference", {
   title: "In the command reference",
   escape: "inner",
@@ -1310,8 +1340,8 @@ pageScope("command reference", {
       // The list is built before search receives focus, so physical liveness is false at
       // that instant even though the reference always lists this instruction.
       commandReferenceWhen: () => true,
-      when: () => commandReferenceCommandActive(),
-      run: () => moveCommandReferenceSelection(1),
+      when: inReference,
+      run: () => step(1),
     },
     {
       id: "command.reference.command.previous",
@@ -1322,8 +1352,8 @@ pageScope("command reference", {
       travels: true,
       runFromCommandReference: false,
       commandReferenceWhen: () => true,
-      when: () => commandReferenceCommandActive(),
-      run: () => moveCommandReferenceSelection(-1),
+      when: inReference,
+      run: () => step(-1),
     },
     {
       id: "command.reference.command.activate",
@@ -1332,8 +1362,11 @@ pageScope("command reference", {
       title: "activate",
       runFromCommandReference: false,
       commandReferenceWhen: () => true,
-      when: () => commandReferenceCommandActive(),
-      run: () => activateSelectedCommand(),
+      when: inReference,
+      run: () =>
+        reference?.send(
+          CommandReferenceMessage.PressedCommand({ id: focusedCommand() }),
+        ),
     },
     {
       id: "command.reference.close",

@@ -49,7 +49,7 @@ test("a module names its own layer, the layers below it and what stands outside 
     'import { focused } from "../dom/focus.js";',
     'import { keeps } from "../lib/keeps.js";',
     'import { focused } from "/runtime/dom/focus.js";',
-    'import { html } from "/vendor/lit.js";',
+    'import { Html } from "/vendor/effect-ui.js";',
     'import { probe } from "/checks/probe.js";',
     'import { parse } from "acorn";',
     '/** @typedef {import("../../types/domain.js").Thread} Thread */',
@@ -88,7 +88,7 @@ const eslint = new ESLint({ cwd: fileURLToPath(new URL("../..", import.meta.url)
 test("ESLint lints every runtime module for its layer, .ts and .mjs among them, and ignores compiled .js", async () => {
   for (const file of [
     "browser/runtime/records/current-target.ts",
-    "browser/runtime/portable-api.js",
+    "browser/runtime/stray.js",
     "browser/runtime/stray.mjs",
     "browser/runtime/widget-api.ts",
   ]) {

@@ -139,13 +139,15 @@ _THREAD_DIGEST = object_schema(
             {"type": ["string", "null"]},
         ),
         "elided": described(
-            "How many messages and gestures a long thread leaves out of "
-            "`messages` and `actions`.",
+            "How many earlier messages (apart from progress lines) and gestures "
+            "the digest leaves out of `messages` and `actions`.",
             object_schema({"messages": _INTEGER, "actions": _INTEGER}),
         ),
         "messages": described(
-            "Its earlier messages (`thread_context.MESSAGE_FIELDS`), less the "
-            "batch's own events: the first and the latest of a long thread.",
+            "Its earlier messages (`thread_context.MESSAGE_FIELDS`) as the panel "
+            "draws the thread — with summaries in place of what they fold and only "
+            "the newest progress line, less the batch's own events — bounded to the "
+            "earliest and latest remaining when long.",
             {
                 "type": "array",
                 "items": object_schema(
@@ -235,7 +237,12 @@ _THREAD_DIGEST = object_schema(
             "An earlier range worth summarizing, from its first message through "
             "its last, taking in the thread's summaries in force.",
             object_schema({"from": STRING, "through": STRING}),
-        )
+        ),
+        "about": described(
+            "The target section's heading and bounded excerpt, where the thread is "
+            "anchored to a whole section.",
+            object_schema({}, {"name": STRING, "excerpt": STRING}),
+        ),
     },
 )
 _ANSWER = {
@@ -269,6 +276,10 @@ _ANSWER = {
 }
 _DELIVERED_EVENT = {
     "$ref": "leaf:event",
+    "not": {
+        "required": ["meaning"],
+        "properties": {"meaning": {"required": ["state"]}},
+    },
     **object_schema(
         {
             "subject": described(
@@ -292,7 +303,9 @@ _DELIVERED_EVENT = {
             ),
             "names": described(
                 "The name of each element in `says`, by id, in the gesture's own "
-                "document: its declared name or leading title, else its words.",
+                "document (its declared name or leading title, else its words), and "
+                "the declared name or leading title of each visible element in "
+                "`viewing`.",
                 {"type": "object", "additionalProperties": STRING},
             ),
             "was": described(
@@ -362,9 +375,10 @@ _BATCH = object_schema(
             _INTEGER,
         ),
         "threads": described(
-            "The threads the batch's events land in, each with its messages other "
-            "than the batch's own (`thread_context.batch_threads`). A `when` clause "
-            "reads an event's as its `thread`.",
+            "The threads the batch's events land in, each with its earlier messages "
+            "other than the batch's own — or only still-owed messages when the batch's "
+            "sole event in the thread is `resolve` (`thread_context.batch_threads`). "
+            "A `when` clause reads an event's as its `thread`.",
             {"type": "array", "items": _THREAD_DIGEST},
         ),
         "handling": described(
@@ -372,8 +386,9 @@ _BATCH = object_schema(
             {"type": "object", "additionalProperties": STRING},
         ),
         "events": described(
-            "In log order, each the logged record less the browser's `attempt`, with "
-            "what the delivery reads of it (`batch_data`, `handled`).",
+            "In log order, each the logged record less the browser's `attempt` "
+            "and internal `meaning.state`, with what the delivery reads of it "
+            "(`batch_data`, `handled`).",
             {"type": "array", "items": _DELIVERED_EVENT},
         ),
     },
@@ -422,7 +437,7 @@ DELIVERY = Record(
             },
         ),
     ),
-    since=64,
+    since=68,
 )
 DELIVERY_ID = re.compile(r"[0-9a-f]{16}")
 
@@ -600,6 +615,13 @@ def batch_data(
         # The browser's retry key: the log keeps it to recognise a resent post, and
         # the agent has no use for it.
         entry.pop("attempt", None)
+        # `meaning.state` holds the verb's recorded state contract (`origin`, `unit`,
+        # `record`, `creates`, `decides`, `detail`) for log projection; delivery
+        # handling clauses and agents never read it.
+        if (meaning := event.get("meaning")) is not None and "state" in meaning:
+            entry["meaning"] = {
+                key: value for key, value in meaning.items() if key != "state"
+            }
         if (answer := responses.get(event["id"])) is not None:
             entry["answer"] = answer
         if (
@@ -622,19 +644,24 @@ def batch_data(
         for todo in work.durable.log.owed
         if (waits := todo["waiting_on"])
     ]
+    digests = batch_threads(
+        events,
+        batch,
+        reader.within,
+        whole=whole,
+        beside_line=(claim := transaction.claim) is not None and lane_up(claim["id"]),
+    )
+    for digest in digests:
+        if (thread := work.durable.threads.get(digest["id"])) is not None and (
+            about := reader.thread_about(thread)
+        ):
+            digest["about"] = about
     return {
         "page": str(page_dir),
         "claim": transaction.delivery_owner,
         "through_seq": max(event["seq"] for event in batch),
         **({"held": held} if held else {}),
-        "threads": batch_threads(
-            events,
-            batch,
-            reader.within,
-            whole=whole,
-            beside_line=(claim := transaction.claim) is not None
-            and lane_up(claim["id"]),
-        ),
+        "threads": digests,
         "events": captured,
     }
 
@@ -969,19 +996,18 @@ def pickup_receipts(
     ]
 
 
-def reminded(events: list[dict], input_id: str) -> bool:
-    """Whether a prompt has named `input_id` to the agent since its newest
-    delivery: an opened pickup without its `answer.ref`, which the prompt hook
-    records as it re-presents an update already received and still owed
-    (`hook_transport.pick_up_acknowledged`), after the newest pickup that carried
-    one."""
+def reminded(events: list[dict], item_id: str, *, since_seq: int = 0) -> bool:
+    """Whether a prompt has named `item_id` to the agent since its newest progress
+    (`since_seq`, or its newest delivery with an `answer.ref` for an update): an
+    opened pickup without a ref (`hook_transport.pick_up_acknowledged`), after
+    `max(delivered, since_seq)`."""
     delivered = named = 0
-    for pickup in pickup_receipts(events, phase="opened", input_id=input_id):
-        if input_id in pickup.get("refs", {}):
+    for pickup in pickup_receipts(events, phase="opened", input_id=item_id):
+        if item_id in pickup.get("refs", {}):
             delivered = pickup["seq"]
         else:
             named = pickup["seq"]
-    return named > delivered
+    return named > max(delivered, since_seq)
 
 
 def opened_input_ids(events: list[dict]) -> set[str]:
@@ -1002,8 +1028,11 @@ def record_pickup(
     turn: str | None = None,
     failure: str | None = None,
     refs: dict[str, dict] | None = None,
+    reminder: bool = False,
 ) -> dict | None:
-    """Durably record one delivery transition for exact attention-bearing inputs.
+    """Durably record one delivery transition for exact attention-bearing inputs,
+    or (`reminder=True`) a ref-less `opened` reminder for owed updates and stalled
+    to-dos (`hook_transport.pick_up_acknowledged`).
 
     ``queued`` means Codex's durable same-task queue accepted the batch;
     ``opened``, which the page shows as Delivered, means the batch was handed into
@@ -1023,20 +1052,27 @@ def record_pickup(
     owes, each with the claim the batch was captured under (`batch_refs`), which
     the record keeps for the inputs it names, so the page's workflows can name each
     owed input's ref to the owner who can use it (`activity._receipt_bindings`). A
-    transition that carries no envelope, such as the prompt re-presenting debt an
-    earlier receipt recorded, passes none.
+    transition that carries no envelope, such as a prompt or Stop hook re-presenting
+    owed updates or stalled to-dos (`reminder=True`, skipping the user-attention
+    filter so agent-authored to-do ids share `reminded()` deduplication), passes none.
     """
     claim = page.claim
     if session is None and claim:
         session = claim["id"]
     if phase == "opened" and turn is None and claim and claim["id"] == session:
         turn = claim["turn"]
-    wanted = [event["id"] for event in events if requires_agent_attention(event)]
+    wanted = [
+        event["id"] for event in events if reminder or requires_agent_attention(event)
+    ]
     pickups = [event for event in page.events if event["kind"] == "pickup"]
+    # Match `reminded()`: a reminder is a ref-less `opened` pickup, so an earlier
+    # ref-bearing delivery in the same turn does not suppress it, while normal
+    # (non-reminder) retries deduplicate across any pickup for the same turn.
     picked = {
         (event_id, event["phase"], event["session"], event["turn"])
         for event in pickups
         for event_id in event["events"]
+        if not reminder or event_id not in event.get("refs", {})
     }
     # The newest ref recorded for each input under each claim, the one `workflows`
     # binds.
@@ -1214,8 +1250,7 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
 
     A settled thread input has already had its meaning answered, even when its
     delivery was never received. Unsettled inputs read their existing canonical
-    workflow. A reaction of the user's owes no answer, so it has no workflow and
-    wakes as other attention does (`events.users_reaction`). A completed receipt advances the cursor, so handed input is absent
+    workflow. A completed receipt advances the cursor, so handed input is absent
     from this unreceived batch, except an update still owed an answer whose owner
     holds no usable `answer.ref`, as on a page that changed hands, which
     `deliverable` hands over again (`unreferenced`). An opened record without the
@@ -1226,7 +1261,6 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
     advice rides in the batch beside such input (`deliverable`) and wakes nobody,
     even once that input has settled.
     """
-    from leaf.log.events import users_reaction
     from leaf.records.workflows import agent_inputs
 
     agents = agent_inputs(work.durable)
@@ -1234,11 +1268,7 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
     for event in batch:
         if not requires_agent_attention(event):
             continue
-        if (
-            event["kind"] in kinds_declaring("message")
-            and not users_reaction(event)
-            and event["id"] not in agents
-        ):
+        if event["kind"] in kinds_declaring("message") and event["id"] not in agents:
             continue
         pending.append(event)
     return pending

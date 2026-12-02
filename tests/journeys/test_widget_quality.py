@@ -211,10 +211,16 @@ def test_package_render_check_compares_held_and_presented_boxes(tmp_path, browse
         "lf-first-box { display: block; } #reserved { block-size: 40px; }"
     )
     (package / "widgets/lf-first-box.js").write_text("""\
-import { html } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
-customElements.define("lf-first-box", class extends LeafElement {
-  render() { return html`<div style="block-size:40px">Drawn view</div>`; }
+import { CONNECT } from "/runtime/lib/widget-events.js";
+customElements.define("lf-first-box", class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
+    if (this._init) return; this._init = true;
+    const box = document.createElement("div");
+    box.style.blockSize = "40px";
+    box.textContent = "Drawn view";
+    this.replaceChildren(box);
+  }
 });
 """)
     findings = [

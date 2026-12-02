@@ -470,7 +470,8 @@ def test_accepting_a_suggestion_settles_it_and_reaches_claude(browser, serve):
 
 
 def test_a_pointer_decision_announces_without_needing_button_focus(browser, serve):
-    """The live result is independent of browsers focusing a clicked margin entry."""
+    """The live result is independent of browsers focusing a clicked margin entry, and
+    so is where the press leaves the user: on Undo, as WebKit's unfocused click does."""
     page = open_page(browser, serve(SUGGESTION_PAGE))
     assert page.evaluate("document.activeElement === document.body")
 
@@ -478,7 +479,11 @@ def test_a_pointer_decision_announces_without_needing_button_focus(browser, serv
         "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]"
     ).evaluate("button => button.click()")
 
-    assert page.evaluate("document.activeElement === document.body")
+    expect(
+        page.locator(
+            "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=undo]"
+        )
+    ).to_be_focused()
     expect(page.locator(".lf-live")).to_have_text(
         re.compile(r"^Accepted suggested change: Refill a feeder when")
     )
@@ -506,6 +511,41 @@ def test_a_settled_deletion_keeps_undo_on_the_containing_passage(browser, serve)
     expect(page.locator(".lf-margin-receipt")).to_have_count(0)
 
 
+def test_a_deletion_decided_with_pins_hidden_reveals_the_pin_undo_moved_to(
+    browser, serve
+):
+    """With the annotation layer hidden, the user who accepts a pure deletion lands on
+    its Undo, revealed on the containing passage's pin it moved to."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "a deletion",
+                """<h1 id="h">Heater notes</h1>
+<p id="delete">The heater runs from the porch circuit.
+  <lf-suggestion id="sug-delete"><lf-old>Check the thermostat every Sunday.</lf-old></lf-suggestion></p>
+<p id="after">The porch circuit has its own breaker.</p>""",
+            )
+        ),
+    )
+    resized(page, 720, 900)
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+h")
+    expect(page.locator(".lf-chrome[data-lf-annotations-hidden]")).to_have_count(1)
+    # The walk to what waits on the user puts them on the suggestion.
+    page.keyboard.press("m")
+    expect(page.locator("#sug-delete")).to_be_focused()
+    with sending(page, "the deletion's acceptance"):
+        page.keyboard.press("1")
+    undo = page.get_by_role(
+        "button",
+        name="Undo accepting the suggested change: Check the thermostat every Sunday.",
+        exact=True,
+    )
+    expect(undo).to_be_focused()
+    expect(undo).to_be_visible()
+
+
 def test_a_settled_boxless_suggestion_keeps_its_own_margin_identity(browser, serve):
     """A `display: contents` suggestion still paints through its children; settling it
     must not re-perch Undo on the containing section and change the map target."""
@@ -525,9 +565,9 @@ def test_a_settled_boxless_suggestion_keeps_its_own_margin_identity(browser, ser
 
 
 def test_a_refused_undo_keeps_the_outcome_and_its_undo(browser, serve):
-    """Reject leaves an active Undo, never a dead circle or a second status. A refused
-    Undo restores the outcome and leaves Undo to press again, without inventing a
-    counter-decision."""
+    """Reject leaves an active Undo at the head of the row with the user on it, never a
+    dead circle or a second status. A refused Undo restores the outcome and leaves Undo
+    to press again, without inventing a counter-decision."""
     page = open_page(browser, serve(SHORT_SUGGESTION))
     row = page.locator("[data-lf-margin-for='sug']")
     reject = row.locator("[data-lf-margin-entry-key=reject]")
@@ -541,6 +581,7 @@ def test_a_refused_undo_keeps_the_outcome_and_its_undo(browser, serve):
         exact=True,
     )
     expect(undo_button).to_have_attribute("data-lf-margin-entry-primary", "")
+    expect(undo_button).to_be_focused()
     expect(row.locator("[data-lf-margin-entry-key=accept]")).to_be_hidden()
     expect(row.locator(".lf-margin-receipt")).to_have_count(0)
     expect(row).not_to_contain_text("Rejected")
@@ -587,6 +628,40 @@ def test_a_refused_undo_keeps_the_outcome_and_its_undo(browser, serve):
     assert [event["undoes"] for event in logged if event["kind"] == "undo"] == [
         decision["id"]
     ]
+
+
+def test_a_decision_from_another_tab_hands_a_user_in_the_retired_slot_to_undo(
+    browser, serve
+):
+    """A decision another tab makes hides the slot holding the control the user is on.
+    The user lands on Undo, one press from the slot."""
+    url = serve(
+        leaf_page(
+            "a control in a slot",
+            """
+<h1 id="t">Feeder</h1>
+<lf-suggestion id="sug">
+  <lf-old><p>Fill the feeder. <button id="was" type="button">Log a fill</button></p></lf-old>
+  <lf-new><p>Fill the feeder when half-empty. <button id="now" type="button">Log a check</button></p></lf-new>
+</lf-suggestion>
+""",
+        )
+    )
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    page = open_page(browser, url, context=context)
+    control = page.locator("#now")
+    control.focus()
+    other = open_page(browser, url, context=context)
+    with sending(other, "the other tab's rejection"):
+        unfolded_button(
+            other.locator(
+                "[data-lf-margin-for='sug'] [data-lf-margin-entry-key=reject]"
+            )
+        ).click()
+    expect(
+        page.locator("[data-lf-margin-for='sug'] [data-lf-margin-entry-key=undo]")
+    ).to_be_focused()
+    expect(control).to_be_hidden()
 
 
 def test_a_widget_naming_its_own_words_does_not_read_the_runtimes(browser, serve):

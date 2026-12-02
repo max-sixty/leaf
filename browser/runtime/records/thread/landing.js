@@ -21,13 +21,8 @@
    navigation gesture. */
 import { fitsWhole, scrollIntoView } from "../../readings/landing-scroll.js";
 import { seenRect } from "../../dom/geometry.js";
-import {
-  focusDestination,
-  focused,
-  followingFocus,
-  takesLetters,
-  blurFocused,
-} from "../../dom/focus.js";
+import { focusDestination, focused, followingFocus } from "../../dom/focus.js";
+import { takesLetters, blurFocused } from "../../dom/focus-targets.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import {
   THREAD,
@@ -39,7 +34,6 @@ import {
 import { pageScope } from "../../dom/keyboard/register.js";
 import { TEXT_ENTRY } from "../../dom/keyboard/text-entry.js";
 import { beginReplyAt, dismissReplyAt, replyDraftContext } from "./replies.js";
-import { copyTrigger } from "../../transport/copy-control.js";
 import { notice } from "../../transport/notifications.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { userCaret } from "../../dom/native-selection.js";
@@ -52,7 +46,6 @@ import {
   threadReplyInput,
 } from "./focus.js";
 
-export { scrollThreadIntoView } from "./reply-landing.js";
 
 
 export const threadInput = (node                ) => threadReplyInput(threadIn(node));
@@ -192,9 +185,11 @@ function messageIn(
 }
 // A message's copy control of `kind` (messages.js): `copy` or `link`.
 function messageControl(message                            , kind                 ) {
-  const control                                                             =
-    message?.querySelector(`:scope > .lf-msg-head .lf-msg-${kind}`);
-  return copyTrigger(control);
+  return (
+    message?.querySelector                   (
+      `:scope > .lf-msg-head .lf-msg-${kind}`,
+    ) ?? null
+  );
 }
 // The Copy of the message the user is in, else of the thread's latest message.
 const messageCopy = (thread                ) =>

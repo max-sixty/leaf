@@ -45,14 +45,7 @@ import {
   followingFocus,
   onCurrentLocation,
 } from "../focus.js";
-import {
-  Component,
-  Effect,
-  Equivalence,
-  Mount,
-  Schema,
-  Stream,
-} from "/vendor/effect-ui.js";
+import { Effect, Mount, Queue, Stream } from "/vendor/effect-ui.js";
 import { computed, effect, untracked } from "/vendor/signals-core.js";
 import {
   ariaShortcuts,
@@ -88,6 +81,7 @@ import { keeps } from "../../lib/keeps.js";
 import { stageOf, watchOwner } from "../arrivals.js";
 import { COMMANDS } from "../../lib/widget-events.js";
 import { reportFailure } from "../../lib/failure.js";
+import { strictRef } from "../../lib/effect-helpers.js";
 
 import type { ScopeOptions, Cell } from "../../base/command-declaration.js";
 import type { Command, CommandRoute, Scope } from "./bindings.js";
@@ -460,16 +454,21 @@ const saidOf = (
 // the press and the button is drawn available (`disabled` or `aria-disabled`, on the
 // button itself); where Leaf runs the button's press (`wireButton`, a contribution's
 // control), the press says what it made, and a press nothing takes says nothing. A
-// pointer press a view hears says nothing, and a key on a button whose view declines
-// the press while drawing it available says its row ran. Each command's words are read
-// as it starts, since its run changes them. `title` names a step the row takes in place
-// of its `run`, as a close request's `keep`.
+// pointer press a view hears is read in capture phase before the view acts (so a toggle
+// records its pre-press title) and reported once the click bubbles, unless an `invoke`
+// already recorded the gesture or a capture guard stopped it. A key on a button whose
+// view declines the press while drawing it available still says its row ran. Each
+// command's words are read as it starts, since its run changes them. `title` names a
+// step the row takes in place of its `run`, as a close request's `keep`.
+type PendingClick = { event: Event; said: Said; travels: boolean; invoked: boolean };
+let viewedClick: PendingClick | null = null;
 export function invoke(
   invocation: { id: string; row: Command; entry: { route: CommandRoute | null } },
   run: () => unknown,
   from: Element | null,
   { key, title = null }: { key?: string | undefined; title?: string | null } = {},
 ) {
+  if (viewedClick) viewedClick.invoked = true;
   const { row } = invocation;
   const outer = gesture;
   const button = pressedButton(run);
@@ -509,6 +508,81 @@ function leafPresses(control: HTMLButtonElement) {
     availabilityOwners(control).some((owner) => owner !== BUTTON_AVAILABILITY)
   );
 }
+// The live view-handled command naming `control` along `path` or among page scopes.
+// Only runs on an enabled primary click outside `invoke`, so idle renders pay nothing.
+function viewedCommand(
+  control: HTMLButtonElement,
+  path: readonly EventTarget[],
+): { id: string; row: Command; entry: { route: CommandRoute | null } } | null {
+  const seen = new Set<Scope>();
+  const scopes: Scope[] = [];
+  for (const node of path) {
+    if (!(node instanceof Element)) continue;
+    for (const scope of scopesAt(node)) {
+      if (seen.has(scope)) continue;
+      seen.add(scope);
+      scopes.push(scope);
+    }
+  }
+  for (const read of commandScopeReaders) {
+    for (const scope of read()) {
+      if (seen.has(scope)) continue;
+      seen.add(scope);
+      scopes.push(scope);
+    }
+  }
+  for (const scope of scopes) {
+    if (scope.contextual || scope.sequence || projectedOnto(control, scope)) continue;
+    if (scope.when && !scope.when()) continue;
+    for (const row of scope.rows) {
+      if (row.run || row.runKey) continue;
+      const routes = commandRoutes(row);
+      for (const entry of routes.length ? routes : [row]) {
+        if (word(entry.control ?? row.control) !== control) continue;
+        const route = entry === row ? null : entry;
+        if (commandAvailable(row, route))
+          return { id: entry.id, row, entry: { route } };
+      }
+    }
+  }
+  return null;
+}
+function captureViewedClick(event: MouseEvent) {
+  if (event.defaultPrevented || event.button !== 0 || gesture) return;
+  const path = event.composedPath();
+  const control = path.find(
+    (node): node is HTMLButtonElement => node instanceof HTMLButtonElement,
+  );
+  if (
+    !control ||
+    !control.isConnected ||
+    control.disabled ||
+    control.getAttribute("aria-disabled") === "true" ||
+    leafPresses(control)
+  )
+    return;
+  const match = viewedCommand(control, path);
+  if (!match) return;
+  viewedClick = {
+    event,
+    said: saidOf(match),
+    travels: Boolean(match.row.travels),
+    invoked: false,
+  };
+}
+function finishViewedClick(event: MouseEvent) {
+  if (!viewedClick || viewedClick.event !== event) return;
+  const pending = viewedClick;
+  viewedClick = null;
+  if (pending.invoked) return;
+  document.dispatchEvent(
+    new window.CustomEvent("lf-command-invoked", {
+      detail: { ...pending.said, binding: undefined, travels: pending.travels },
+    }),
+  );
+}
+document.addEventListener("click", captureViewedClick, { capture: true });
+document.addEventListener("click", finishViewedClick);
 // The command a press of `control` runs now: undefined where no row runs its press, and
 // null where the one that does is unavailable. A row that only presses the button asks
 // the same (`claimButton`).
@@ -671,6 +745,7 @@ function contextRows(declarations: readonly Declaration[]): Command[] {
                     title: () => titleOf(contribution),
                     description: () => descriptionOf(contribution),
                     control: contribution.control ?? row.control,
+                    target: contribution.target ?? row.target,
                     bindingBadge:
                       contribution.bindingBadge !== undefined
                         ? contribution.bindingBadge
@@ -891,40 +966,63 @@ export function keys(
   return attachScope(where, declaredScope(title, rows, options)).rows;
 }
 
-/** The keys an Effect UI view declares on a node it draws, given that node: where the
- *  scope stands, and its title and rows. */
-export type DeclaredKeys = (node: HTMLElement) => {
+/** The keys an Effect UI view declares on a node it draws, given that node and a way to
+ *  send the view its own messages: where the scope stands, its title and rows, and the
+ *  options `keys` takes. A row whose press is the view's to decide sends it a message
+ *  (`send`) and decides nothing else. */
+export type DeclaredKeys<Msg = never> = (
+  node: HTMLElement,
+  send: (message: Msg) => void,
+) => ScopeOptions & {
   at: Element;
   title: string | null;
   rows: readonly Command[];
 };
 // A function compares as itself, so an owner that makes its declaration once declares
-// it once for each node drawn for it.
-export const DeclaredKeysSchema = Schema.declare<DeclaredKeys>(
-  (value): value is DeclaredKeys => typeof value === "function",
-).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+// it once for each node drawn for it, and a view that makes it as it draws declares it
+// again on each draw.
+export const DeclaredKeysSchema = strictRef(
+  (value): value is DeclaredKeys<any> => typeof value === "function",
+);
+
+/** Stand the scope `declared` gives for `node`, and return what withdraws it. A Mount
+ *  that does other work on its node stands its keys this way, since a node takes one
+ *  Mount; any other view stands them with `DeclareKeys`. */
+export function standKeys<Msg>(
+  node: HTMLElement,
+  declared: DeclaredKeys<Msg>,
+  send: (message: Msg) => void,
+) {
+  const { at, title, rows, ...options } = declared(node, send);
+  const scope = attachScope(at, declaredScope(title, rows, options));
+  return () => {
+    if (detachScope(at, scope)) repaint();
+  };
+}
 
 // A scope an Effect UI view declares: the Mount stands the declaration its args give
 // while the view draws the node it stands on, and withdraws it as the view takes that
 // node away. The scope stands where the declaration says (`at`), which may be an element
-// that holds the node, such as one that holds another Mount.
-export const DeclareKeys = Mount.make(
+// that holds the node, such as one that holds another Mount. What a row sends reaches
+// the view that drew the node.
+const DeclareKeysMount = Mount.makeStream(
   "DeclareKeys",
   { args: { declared: DeclaredKeysSchema } },
-  (node: HTMLElement, _args, changes) => {
-    let withdraw = () => {};
-    return Stream.runForEach(changes, ({ declared }) =>
-      Effect.sync(() => {
-        withdraw();
-        const { at, title, rows } = declared(node);
-        const scope = attachScope(at, declaredScope(title, rows, undefined));
-        withdraw = () => {
-          if (detachScope(at, scope)) repaint();
-        };
-      }),
-    ).pipe(Effect.ensuring(Effect.sync(() => withdraw())), Effect.as(Component.noop));
-  },
+  (node: HTMLElement, _args, changes): Stream.Stream<unknown> =>
+    Stream.callback<unknown>((queue) => {
+      let withdraw = () => {};
+      const send = (message: unknown) => void Queue.offerUnsafe(queue, message);
+      return Stream.runForEach(changes, ({ declared }) =>
+        Effect.sync(() => {
+          withdraw();
+          withdraw = standKeys(node, declared, send);
+        }),
+      ).pipe(Effect.ensuring(Effect.sync(() => withdraw())));
+    }),
 );
+export const DeclareKeys = DeclareKeysMount as unknown as <Msg = never>(args: {
+  readonly declared: DeclaredKeys<Msg>;
+}) => Mount.Issued<Msg, never, HTMLElement>;
 
 // A package widget's keys are data on the element they apply in, `lfCommands`: the
 // scope's title, rows and options as `keys` takes them, in one object (`statedScope`).

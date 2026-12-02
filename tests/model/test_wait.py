@@ -361,7 +361,10 @@ def test_a_revival_that_does_not_hold_ends_the_wait(
         if revival == "died again":
             assert passed.outcome is None
             # Past the recheck interval, as the next pass five seconds on would be.
-            watch._check_at.clear()
+            watch._revival = {
+                k: session_model.PageRevival(v.phase, 0.0)
+                for k, v in watch._revival.items()
+            }
             passed = session_model.read_watch_pass(watch, page_dir, unexpected_delivery)
     finally:
         watch.release()
@@ -821,7 +824,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "nudge",
-        lambda harness, page, quoted: nudged.append(page) or True,
+        lambda harness, page, quoted, **_kw: nudged.append(page) or True,
     )
     monkeypatch.setenv("CLAUDE_PID", str(dead_pid))
     assert hooks_model.cmd_watch("claude-code", stop) is None

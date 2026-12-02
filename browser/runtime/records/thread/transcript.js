@@ -39,7 +39,7 @@
      user chose that an ended step goes rather than wait behind a disclosure. The face
      of the step the agent's work in hand speaks through is the working message; work
      whose words no step holds stands as a face of its own where those words were said
-     (`workingPlace`). A face arriving in a thread already drawn wears a message's
+     (`facePlaces`). A face arriving in a thread already drawn wears a message's
      arrival tint (messages.js, `arrivalTint`), as the user asked; a step that takes
      the place of the one before it, with no message between, changes the face's words
      and is no arrival. A thread reads in the order it was said, so a message the user
@@ -104,11 +104,11 @@ import { focusDestination, focused } from "../../dom/focus.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { Adopt, mountChrome } from "../../readings/effect-root.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
-import { iconAttributes, iconMarkup } from "../../lib/icon-paths.js";
+import { iconSvg } from "../../lib/icon-paths.js";
 import { setChildren } from "../../dom/dom-children.js";
 import { renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
-import { summaryRanges, workingPlace } from "./summary-ranges.js";
+import { facePlaces, summaryRanges } from "./summary-ranges.js";
 import {
   growthAfterIsSeen,
   growthIsSeen,
@@ -119,13 +119,13 @@ import { scrollThreadIntoView } from "./reply-landing.js";
 import { foldBlock, motionPlays } from "../../dom/motion.js";
 import { voicedNodes } from "../../base/voice.js";
 import { clockTime, agePreview } from "../../state/presence.js";
-import { PresentCopy, WaCopyButton } from "../../transport/copy-control.js";
+import { PresentCopy } from "../../transport/copy-control.js";
 import { strictRef } from "../../lib/effect-helpers.js";
 import { OPEN_MESSAGE_EDIT } from "./message-edit.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
 import { NOT_ANSWERED } from "./workflow.js";
-import { NewsNotice } from "./held-news.js";
+import { newsNoticeView,                 } from "./held-news.js";
 import {
   DELETED,
   MessageHandle,
@@ -508,10 +508,7 @@ export const LandOnFoldToggle = Command.make(
 // The view
 // ---------------------------------------------------------------------------
 
-const icon = (h   , name        ) =>
-  h.svg
-    .attrs(iconAttributes(name, "lf-action-icon"))
-    .prop("innerHTML", iconMarkup(name));
+const icon = (h   , name        ) => iconSvg(h, name, "lf-action-icon");
 
 // When a message or a step's face was said (messages.js, `saidWhen`), which previews its
 // clock time (`agePreview`).
@@ -535,7 +532,7 @@ const spaced =    (parts                       ) =>
     .flatMap((part, at) => (at ? [" ", part] : [part]));
 
 // What an answer leaves standing, beside its time. A to-do's word opens On <agent> at
-// the to-do's row, its card open (panel/floating-panel.js, `showTodo`), since the row says
+// the to-do's row, its card open (panel/queue-controller.ts, `showTodo`), since the row says
 // what the agent is doing about it and where it stands among the rest; its Discuss
 // leads back here. The word is underlined, as a link is (`data-lf-link`), in the
 // head's ink (`data-lf-hint`), and is a Tab stop, since only a promise still open
@@ -587,33 +584,37 @@ function controlsView(h   , row            ) {
         : null,
       row.reactions ? reactionTrigger(h, row.palette) : null,
       row.linkable
-        ? WaCopyButton(h)
+        ? actionPress(
+            h,
+            "symbol",
+            "lf-msg-control lf-msg-link",
+            "Copy link to message",
+            {
+              action: "copy-link",
+            },
+          )
             .key("link")
             .attr("tabindex", "-1")
             .onMount(
               PresentCopy({
-                className: "lf-msg-control lf-msg-link",
                 action: "copy-link",
-                label: "Copy link to message",
                 success: "Link copied",
                 error: "Unable to copy link",
-                trigger: false,
                 beforeCopy: () => messageLink(row.id),
               }),
             )
         : null,
       row.markdown
-        ? WaCopyButton(h)
+        ? actionPress(h, "symbol", "lf-msg-control lf-msg-copy", "Copy as Markdown", {
+            action: "copy",
+          })
             .key("copy")
             .attr("tabindex", "-1")
-            .value(row.markdown)
             .onMount(
               PresentCopy({
-                className: "lf-msg-control lf-msg-copy",
-                label: "Copy as Markdown",
+                value: row.markdown,
                 success: "Message copied as Markdown",
                 error: "Message not copied · select its words to copy",
-                trigger: false,
               }),
             )
         : null,
@@ -672,6 +673,7 @@ function messageView(
       ? h.span
           .key("new")
           .class("lf-msg-new lf-unread-dot")
+          .attr("data-lf-turn", row.userTurn ? "user" : undefined)
           .children(h.span.class("lf-quiet").children("New"))
       : null,
     ...spaced([
@@ -718,10 +720,9 @@ function messageView(
       meta,
       " ",
       news
-        ? NewsNotice(h, {
-            key: "news",
-            props: { news, primary: true, reflows: false, header: null },
-          })
+        ? newsNoticeView(h, { news, primary: true, reflows: false, header: null }).key(
+            "news",
+          )
         : null,
       h.span.class("lf-msg-control-room").children(controlsView(h, row)),
     );
@@ -1330,11 +1331,9 @@ export class Transcript {
     // last message said before its words. The working message speaks through the face
     // of the newest step standing there, else through a face of its own.
     const working = model.working;
-    const workingAt = working ? workingPlace(ranges, working.position) : null;
-    const standing = steps.map((step) => ({
-      step,
-      at: workingPlace(ranges, step.sequence),
-    }));
+    const place = facePlaces(ranges);
+    const workingAt = working ? place(working.position) : null;
+    const standing = steps.map((step) => ({ step, at: place(step.sequence) }));
     const host = working ? standing.findLast(({ at }) => at === workingAt) : undefined;
     const rows        = [];
     const facing = new Map                ();

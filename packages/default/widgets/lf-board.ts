@@ -91,8 +91,8 @@
  * - The view draws the label under the pointer, sized as its card was. While a pointer
  *   presses a grip, `ShowBoard` works out the slot under it from the column the browser
  *   finds there, and scrolls the board or its scroller while the pointer stands at an
- *   edge. While the user holds a card, the view issues `HoldBoard`, which says the
- *   user's hold until it is withdrawn.
+ *   edge. While the user holds a card, `subscriptions` keeps `HoldBoard` active, which
+ *   says the user's hold until it leaves.
  *
  * The drag is the platform's Pointer Events, with Leaf's `onPress` following each press
  * through its end or cancellation, as Leaf's own drags (a thread card's grip, a drawn
@@ -129,6 +129,7 @@ import {
   Queue,
   Schema,
   Stream,
+  Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -145,6 +146,7 @@ import { defineWidget, widgetProps, type DrawnRow } from "/runtime/effect-widget
 import { Announce, RecordAction } from "/runtime/widget-services.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
+import { motionTime } from "/runtime/lib/motion-timing.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
@@ -358,18 +360,14 @@ export const AnnounceGrab = Command.make(
 const takes = (choice: Choice, value: string) =>
   !value || choice.options.filter((option) => option.value === value).length === 1;
 
-const available = (props: Props) =>
-  Boolean(
-    (props.state as { move?: { available?: boolean } } | undefined)?.move?.available,
-  );
+const available = (props: Props) => Boolean(props.state?.move?.available);
 
 // The board's own move state, which positions every card it places.
 const position = (props: Props) => {
-  const state = (
-    props.state as { move?: { value: Placement; ranks?: Record<string, string> } }
-  ).move;
-  if (!state || !state.ranks) throw new Error("Board requires positional move state");
-  return { value: state.value, ranks: state.ranks };
+  const move = props.state?.move;
+  if (!move || !("ranks" in move))
+    throw new Error("Board requires positional move state");
+  return { value: move.value, ranks: move.ranks };
 };
 
 // Where a card showing a choice stands: the first column holding the value the choice
@@ -694,6 +692,7 @@ export const Board = Html.component({
         ? cancel($, false)
         : $.model,
   },
+  subscriptions: ({ model, props }) => [model.drag !== null && HoldBoard(props.host)],
   view: (h, model) => {
     const props = h.props;
     const placement = model.drag?.placement ?? placementOf(props, model.landed);
@@ -755,24 +754,25 @@ export const Board = Html.component({
             }
           : null,
     };
-    const root = h.div.style({ display: "contents" });
-    return (holding ? root.onMount(HoldBoard()) : root).children(
-      h.span.key("cards").attr("hidden", "").onMount(ShowBoard({ show })),
-      pointer
-        ? h.div
-            .key("label")
-            .attrs(offerAttributes("div", "lf-motion-preview lf-inhand"))
-            .attr("aria-hidden", "true")
-            .attr("inert", "")
-            .style({
-              left: `${pointer.at.x - pointer.hand.offset.x}px`,
-              top: `${pointer.at.y - pointer.hand.offset.y}px`,
-              width: `${pointer.hand.width}px`,
-              height: `${pointer.hand.height}px`,
-            })
-            .children(titleOf(props, pointer.card))
-        : null,
-    );
+    return h.div
+      .style({ display: "contents" })
+      .onMount(ShowBoard({ show }))
+      .children(
+        pointer
+          ? h.div
+              .key("label")
+              .attrs(offerAttributes("div", "lf-motion-preview lf-inhand"))
+              .attr("aria-hidden", "true")
+              .attr("inert", "")
+              .style({
+                left: `${pointer.at.x - pointer.hand.offset.x}px`,
+                top: `${pointer.at.y - pointer.hand.offset.y}px`,
+                width: `${pointer.hand.width}px`,
+                height: `${pointer.hand.height}px`,
+              })
+              .children(titleOf(props, pointer.card))
+          : null,
+      );
   },
 });
 
@@ -911,7 +911,7 @@ function arrange(
       const played = motion(
         card,
         [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
-        150,
+        motionTime("--lf-motion-mark", card),
       );
       if (played) movements.push(played.finished);
     }
@@ -1241,20 +1241,19 @@ const ShowBoard = Mount.makeStream(
 );
 
 // The user's hold through the gesture, settled as the card is put down or the root
-// closes, either of which withdraws the Mount: `lf-hold` keeps revisions and undo off
+// closes, either of which ends the Subscription: `lf-hold` keeps revisions and undo off
 // the cards under the hand.
-const HoldBoard = Mount.make("HoldBoard", {}, (node: HTMLElement) =>
-  Effect.gen(function* () {
+const HoldBoard = (host: unknown): Subscription.Subscription<never> =>
+  Subscription.direct("HoldBoard", undefined, undefined, () => {
+    if (!(host instanceof Element)) return () => {};
     const hold = Promise.withResolvers<void>();
-    yield* Effect.addFinalizer(() => Effect.sync(() => hold.resolve()));
-    hostOf(node).dispatchEvent(
+    host.dispatchEvent(
       Object.assign(new Event(HOLD, { bubbles: true, composed: true }), {
         complete: hold.promise,
       }),
     );
-    return Component.noop;
-  }),
-);
+    return () => hold.resolve();
+  });
 
 // How near an edge of a scroller the pointer brings it to scroll, and how far it
 // scrolls in a frame at the very edge, in px.

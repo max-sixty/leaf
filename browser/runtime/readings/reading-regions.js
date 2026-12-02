@@ -101,7 +101,10 @@ import {
   layoutBox,
   pageDocument,
 } from "./passages.js";
-import { deepFocus, onCurrentLocation, pressing } from "../dom/focus.js";
+import { deepFocus } from "../dom/focus-targets.js";
+import { onCurrentLocation } from "../dom/focus.js";
+import { onLanding } from "../dom/focus-layers.js";
+import { pressing } from "../dom/press.js";
 
 
 
@@ -363,7 +366,7 @@ export const readingRegionFor = (node                         ) => {
 let recentRegionId                = null;
 let pageRegionId                = null;
 // Chrome can focus body between pointerdown on unfocusable words and pointerup.
-// That focus belongs to the same press while it is down (dom/focus.js, `pressing`);
+// That focus belongs to the same press while it is down (dom/press.js, `pressing`);
 // pointerdown has already named its place.
 const readingInputReaders                            = new Set();
 export const onReadingInput = (read                      ) =>
@@ -402,6 +405,9 @@ for (const type of ["pointerdown", "wheel", "touchstart", "click"])
 onCurrentLocation((node) => {
   if (node) actedAt(node, true);
 });
+// A landing in the document, which publishes no current location (dom/focus-layers.js,
+// `landAtReading`), puts the user back in the region of the block it lands on.
+onLanding((at) => actedAt(at, true));
 export const recentReadingRegion = () => readingRegion(recentRegionId);
 // A region hidden from layout — a closed panel's list, a pane in a tab not shown — is not
 // where the user reads. One scrolled out of the window still is.

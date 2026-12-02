@@ -492,8 +492,8 @@ variants:
 
         ```js
         // <lf-search-steps>: one binary search over a fixed list, a step at a time.
-        import { html } from "/vendor/lit.js";
-        import { LeafElement } from "/runtime/lib/leaf-element.js";
+        import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+        import { defineWidget } from "/runtime/effect-widget.js";
 
         const ITEMS = [3, 8, 13, 21, 34, 55, 89];
         // Searching for 34. Each step leaves the bounds [lo, hi) it names.
@@ -508,42 +508,41 @@ variants:
           { lo: 4, hi: 4, says: "Index 4 holds 34: found." },
         ];
 
-        customElements.define(
-          "lf-search-steps",
-          class extends LeafElement {
-            static properties = { step: { state: true } };
+        const Message = UiSchema.TaggedEnum({ Go: { by: Schema.Number } });
 
-            setup() {
-              this.step = 0;
-            }
-
-            go(by) {
-              this.step = Math.min(STEPS.length - 1, Math.max(0, this.step + by));
-            }
-
-            render() {
-              const { lo, hi, mid, says } = STEPS[this.step];
-              const place = (index) =>
-                index === mid ? "mid" : index >= lo && index < hi ? "in" : "out";
-              return html`
-                <ol class="items">
-                  ${ITEMS.map((item, index) => html`<li class=${place(index)}>${item}</li>`)}
-                </ol>
-                <p>${says}</p>
-                <button type="button" ?disabled=${this.step === 0} @click=${() => this.go(-1)}>
-                  Back
-                </button>
-                <button
-                  type="button"
-                  ?disabled=${this.step === STEPS.length - 1}
-                  @click=${() => this.go(1)}
-                >
-                  Next
-                </button>
-              `;
-            }
+        const SearchSteps = Html.component({
+          name: "SearchSteps",
+          props: Schema.Struct({}),
+          model: Schema.Struct({ step: Schema.Number }),
+          message: Message,
+        }).make({
+          init: () => ({ step: 0 }),
+          update: {
+            Go: ($, { by }) =>
+              $.set({ step: Math.min(STEPS.length - 1, Math.max(0, $.model.step + by)) }),
           },
-        );
+          view: (h, { step }) => {
+            const { lo, hi, mid, says } = STEPS[step];
+            const place = (index) =>
+              index === mid ? "mid" : index >= lo && index < hi ? "in" : "out";
+            return h.div.style({ display: "contents" }).children(
+              h.ol
+                .class("items")
+                .children(ITEMS.map((item, index) => h.li.class(place(index)).children(String(item)))),
+              h.p.children(says),
+              h.button
+                .attrs({ type: "button", ...(step === 0 ? { disabled: "" } : {}) })
+                .on("click", Message.Go({ by: -1 }))
+                .children("Back"),
+              h.button
+                .attrs({ type: "button", ...(step === STEPS.length - 1 ? { disabled: "" } : {}) })
+                .on("click", Message.Go({ by: 1 }))
+                .children("Next"),
+            );
+          },
+        });
+
+        defineWidget("lf-search-steps", SearchSteps);
         ```
 
         Reply with the revised section, registry entry and module.

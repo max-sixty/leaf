@@ -720,20 +720,15 @@ def test_a_side_comment_at_the_window_s_foot_rises_only_as_far_as_it_must(
 
 
 # Where the side comment's outline is drawn, its top and its foot, and its first line
-# of words and its Send's foot: its surface draws the outline, a pixel outside the cut
-# of its fill (dom/box-motion.js).
+# of words and its Send's foot.
 SIDE_COMMENT_DRAWN = r"""() => {
-  const ground = document.querySelector('.lf-fab-ground');
-  const at = ground.getBoundingClientRect();
-  const [top, right = top, bottom = top] = /inset\(([^r)]*)/
-    .exec(getComputedStyle(ground.querySelector('.lf-box-fill')).clipPath)[1]
-    .trim().split(/\s+/).map(Number.parseFloat);
+  const at = document.querySelector('.lf-fab-bar .lf-compose-field').getBoundingClientRect();
   const host = document.querySelector('.lf-fab-input');
   const words = window.editorRoots.get(host).querySelector('.cm-line');
   const send = document.querySelector('.lf-fab-bar .lf-compose-submit');
   return {
-    top: at.top + top - 1,
-    foot: at.bottom - bottom + 1,
+    top: at.top,
+    foot: at.bottom,
     words: words.getBoundingClientRect().top,
     send: send.getBoundingClientRect().bottom,
   };
@@ -748,10 +743,8 @@ def from_the_edges(drawn):
 def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
     browser, serve
 ):
-    """At the window's foot, both adding and removing a line shift the comment box's top
-    edge and words in the frame the key lands with no tween (dom/box-motion.js, "Whose
-    change it is"). Where the box stands on its top instead, removing a line keeps the
-    words still and glides only the rising foot and Send."""
+    """Adding or removing a line updates the comment box's edges, words, and Send in
+    one frame with no tween, both at the window's foot and clear of it."""
     page = open_page(
         browser,
         serve(
@@ -791,19 +784,12 @@ def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
         page.keyboard.type(f"Line {lines}")
         lines += 1
         rendered(page)
-    hold = "() => { window.__lfAnimate = Element.prototype.animate;" + HOLD_MOTION + "}"
-    release = (
-        "() => { Element.prototype.animate = window.__lfAnimate;"
-        " __lfHeld.splice(0).filter(motion => motion.playState !== 'idle')"
-        ".forEach(motion => motion.finish()); }"
+    box_motions = (
+        "() => document.querySelector('.lf-fab-bar .lf-compose-field')"
+        ".getAnimations().length"
     )
-    held_ground = """() => __lfHeld.some(motion =>
-      motion.effect?.target?.matches?.('.lf-fab-ground'))"""
     stood = page.evaluate(SIDE_COMMENT_DRAWN)
-    page.evaluate(hold)
     page.keyboard.press("Shift+Enter")
-    # The line shifts the box up inside the window, which its placement does before
-    # the frame paints; the box's reading follows in that frame.
     page.wait_for_function(
         "top => document.querySelector('.lf-fab-bar')"
         ".getBoundingClientRect().top < top - 0.5",
@@ -812,17 +798,15 @@ def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
     grown = page.evaluate(SIDE_COMMENT_DRAWN)
     laid = page.locator(".lf-fab-bar .lf-compose-field").bounding_box()
-    assert not page.evaluate(held_ground)
+    assert page.evaluate(box_motions) == 0
     assert [grown["top"], grown["foot"]] == pytest.approx(
         [laid["y"], laid["y"] + laid["height"]], abs=1
     ), (laid, grown)
     assert grown["top"] < stood["top"] - 0.5, (stood, grown)
     assert from_the_edges(grown) == pytest.approx(from_the_edges(stood), abs=1), grown
-    page.evaluate(release)
     rendered(page)
     # At the window's foot, Backspace lowers the top edge and words in one frame too.
     stood = page.evaluate(SIDE_COMMENT_DRAWN)
-    page.evaluate(hold)
     page.keyboard.press("Backspace")
     page.wait_for_function(
         "top => document.querySelector('.lf-fab-bar .lf-compose-field')"
@@ -830,13 +814,12 @@ def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
         arg=stood["top"],
     )
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
-    assert not page.evaluate(held_ground)
+    assert page.evaluate(box_motions) == 0
     shrunk = page.evaluate(SIDE_COMMENT_DRAWN)
     assert from_the_edges(shrunk) == pytest.approx(from_the_edges(stood), abs=1), shrunk
-    page.evaluate(release)
     rendered(page)
     # Back on its top edge (well clear of the window's foot), Backspace keeps the words
-    # stationary and glides only the rising foot and Send.
+    # stationary and raises the foot and Send in one frame.
     passage.evaluate(
         """node => scrollBy({
           top: node.getBoundingClientRect().top - 120,
@@ -848,41 +831,23 @@ def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
     page.keyboard.press("Shift+Enter")
     rendered(page)
     stood = page.evaluate(SIDE_COMMENT_DRAWN)
-    page.evaluate(hold)
     page.keyboard.press("Backspace")
-    page.wait_for_function(held_ground)
-    for at in (0, 60, 150):
-        page.evaluate(
-            "at => __lfHeld.filter(motion => motion.playState !== 'idle')"
-            ".forEach(motion => { motion.currentTime = at; })",
-            at,
-        )
-        drawn = page.evaluate(SIDE_COMMENT_DRAWN)
-        assert drawn["words"] == pytest.approx(stood["words"], abs=1), (
-            at,
-            stood,
-            drawn,
-        )
-        assert from_the_edges(drawn) == pytest.approx(from_the_edges(stood), abs=1), (
-            at,
-            drawn,
-        )
-    page.evaluate(release)
-    rendered(page)
+    page.wait_for_function(
+        "foot => document.querySelector('.lf-fab-bar .lf-compose-field')"
+        ".getBoundingClientRect().bottom < foot - 0.5",
+        arg=stood["foot"],
+    )
+    assert page.evaluate(box_motions) == 0
     rest = page.evaluate(SIDE_COMMENT_DRAWN)
     assert rest["words"] == pytest.approx(stood["words"], abs=1)
     assert rest["foot"] < stood["foot"] - 0.5, (stood, rest)
+    assert from_the_edges(rest) == pytest.approx(from_the_edges(stood), abs=1), rest
 
 
-def test_a_ring_the_comment_box_comes_to_wear_mid_tween_waits_for_its_end(
-    browser, serve
-):
-    """The comment box wears its ring on a box laid over its field, its ::after
-    (annotation-chrome.css), which exists only while the focus paint marks the box. Focus
-    coming back to the box while a line it gave up still travels makes that ::after
-    anew, and its ring waits for the tween's end as one the box wore from its start
-    does (dom/box-motion.js): drawn at once, it would stand at the box's rest size over an
-    outline still travelling."""
+def test_a_ring_the_comment_box_wears_moves_with_it_as_lines_go(browser, serve):
+    """The comment box wears its focus ring on its own `.lf-compose-field::after`, so
+    removing a line and cycling focus keeps the ring aligned with the box with no
+    deferred ring or ghost outline."""
     page = open_page(browser, serve(LONG_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1440, 900)
@@ -895,20 +860,15 @@ def test_a_ring_the_comment_box_comes_to_wear_mid_tween_waits_for_its_end(
     ring = "node => getComputedStyle(node, '::after').outlineColor"
     worn = box.evaluate(ring)
     assert worn != "rgba(0, 0, 0, 0)", worn
-    page.evaluate("() => {" + HOLD_MOTION + "}")
     page.keyboard.press("Backspace")
     page.keyboard.press("Backspace")
-    page.wait_for_function(
-        "() => __lfHeld.some(motion => motion.effect?.target?.matches?.('.lf-fab-ground'))"
-    )
+    rendered(page)
+    assert box.evaluate(ring) == worn
     page.keyboard.press("Tab")
     expect(field).not_to_be_focused()
     assert box.evaluate("node => getComputedStyle(node, '::after').content") == "none"
     page.keyboard.press("Shift+Tab")
     expect(field).to_be_focused()
-    assert page.evaluate("() => __lfHeld.some(motion => motion.playState === 'paused')")
-    assert box.evaluate(ring) == "rgba(0, 0, 0, 0)"
-    page.evaluate("() => __lfHeld.splice(0).forEach(motion => motion.finish())")
     assert box.evaluate(ring) == worn
 
 
@@ -916,11 +876,7 @@ def test_a_ring_the_comment_box_comes_to_wear_mid_tween_waits_for_its_end(
 def test_a_key_that_changes_the_comment_box_draws_it_at_once(browser, serve, change):
     """A comment box widens with its first line's words and grows downward as it takes
     more lines, and the key that widens it or takes it a new line stands it at its new
-    size in the frame the key lands, as a textarea sized to its words does
-    (dom/box-motion.js, "Whose change it is"). A tween each key started would trail the
-    caret, and the field's cut would hide what was just typed until the tween caught up.
-    A line taken at the window's foot is
-    `test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go`."""
+    size in the frame the key lands with no tween."""
     page = open_page(
         browser,
         serve(
@@ -946,13 +902,12 @@ def test_a_key_that_changes_the_comment_box_draws_it_at_once(browser, serve, cha
                 break
         else:
             pytest.fail(f"the box never widened past {least}px")
-        edge, size, keys = "right", "width", ["m"]
+        size, keys = "width", ["m"]
     else:
         open_compact_comment(page, "The first line")
         rendered(page)
-        edge, size, keys = "bottom", "height", ["Shift+Enter", "m"]
+        size, keys = "height", ["Shift+Enter", "m"]
     was = box.bounding_box()[size]
-    page.evaluate("() => {" + HOLD_MOTION + "}")
     for key in keys:
         page.keyboard.press(key)
     page.wait_for_function(
@@ -960,29 +915,8 @@ def test_a_key_that_changes_the_comment_box_draws_it_at_once(browser, serve, cha
           .getBoundingClientRect()[size] > was + 0.5""",
         arg=[size, was],
     )
-    # A reading of the box follows its size change before the frame after it paints.
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
-    drawn = page.evaluate(
-        r"""() => {
-          const ground = document.querySelector('.lf-fab-ground');
-          const [top, right = top, bottom = top] = /inset\(([^r)]*)/
-            .exec(getComputedStyle(ground.querySelector('.lf-box-fill')).clipPath)[1]
-            .trim().split(/\s+/).map(Number.parseFloat);
-          const host = document.querySelector('.lf-fab-input');
-          const at = ground.getBoundingClientRect();
-          return {
-            right: at.right - right,
-            bottom: at.bottom - bottom,
-            cut: getComputedStyle(host).getPropertyValue('--lf-field-cut').trim(),
-          };
-        }"""
-    )
-    stands = page.evaluate(
-        "() => document.querySelector('.lf-fab-bar .lf-compose-field')"
-        ".getBoundingClientRect().toJSON()"
-    )
-    assert drawn[edge] == pytest.approx(stands[edge], abs=1.5), (drawn, stands)
-    assert drawn["cut"] in ("", "none"), drawn
+    assert box.evaluate("node => node.getAnimations().length") == 0
 
 
 def test_a_comment_near_the_bottom_grows_up_before_it_scrolls(browser, serve):
@@ -4304,12 +4238,8 @@ def test_a_phone_selection_in_a_tall_paragraph_stays_clear(iphone, serve, edge):
     assert bar["top"] >= 0 and bar["bottom"] <= geometry["height"], geometry
 
 
-def test_a_phone_comment_stays_inside_the_visual_viewport(browser, serve):
-    """A real browser zoom shrinks the visible viewport without changing layout.
-
-    A software keyboard also reduces that viewport, but this emulation does not
-    claim to reproduce the keyboard or native selection menu.
-    """
+def test_pinch_zoom_leaves_a_phone_comment_box_in_place(browser, serve):
+    """Pinch-zooming magnifies the layout viewport without moving an open comment box."""
     context = browser.new_context(
         viewport={"width": 390, "height": 844},
         is_mobile=True,
@@ -4333,24 +4263,14 @@ def test_a_phone_comment_stays_inside_the_visual_viewport(browser, serve):
     }""")
     selection_field(page).tap()
     expect(page.locator(".lf-fab-input")).to_be_focused()
+    rendered(page)
+    before = page.locator(".lf-fab-bar").bounding_box()
     session = context.new_cdp_session(page)
     session.send("Emulation.setPageScaleFactor", {"pageScaleFactor": 1.25})
     page.wait_for_function("visualViewport.scale === 1.25")
     rendered(page)
-    box = page.locator(".lf-fab-bar").bounding_box()
-    viewport = page.evaluate(
-        "({left: visualViewport.offsetLeft, top: visualViewport.offsetTop, width: visualViewport.width, height: visualViewport.height})"
-    )
-    assert box["x"] >= viewport["left"], (box, viewport)
-    assert box["x"] + box["width"] <= viewport["left"] + viewport["width"], (
-        box,
-        viewport,
-    )
-    assert box["y"] >= viewport["top"], (box, viewport)
-    assert box["y"] + box["height"] <= viewport["top"] + viewport["height"], (
-        box,
-        viewport,
-    )
+    after = page.locator(".lf-fab-bar").bounding_box()
+    assert after == before, (before, after)
 
 
 COMPOSER_ATTACHMENT_PAGE = leaf_page(

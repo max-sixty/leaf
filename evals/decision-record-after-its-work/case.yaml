@@ -34,7 +34,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/64",
+     "format": "leaf-delivery/68",
      "id": "483d8a07",
      "created_at": 1793155375.4377432,
      "acknowledge": null,
@@ -69,33 +69,6 @@ vars:
            "chart-land",
            "chart-land-merge"
           ],
-          "state": {
-           "origin": "lf-options",
-           "unit": "widget",
-           "record": {
-            "kind": "attribute",
-            "attr": "selected"
-           },
-           "creates": null,
-           "decides": false,
-           "detail": {
-            "type": "object",
-            "properties": {
-             "value": {
-              "type": "array",
-              "items": {
-               "type": "string",
-               "minLength": 1
-              },
-              "uniqueItems": true
-             }
-            },
-            "required": [
-             "value"
-            ],
-            "additionalProperties": false
-           }
-          },
           "answer": null
          },
          "attention": true,
@@ -396,7 +369,7 @@ vars:
         id: "code.wrap",
         keys: ["w"],
         title: () => (wrapped ? "unwrap lines" : "wrap lines"),
-        run: toggleWrap,
+        run: toggleWrap
       },
     ]);</code></pre>
             <p id="keys-why">
@@ -579,7 +552,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/64",
+         "format": "leaf-delivery/68",
          "id": "7b924a8e",
          "created_at": 1793137004.122991,
          "acknowledge": null,
@@ -614,33 +587,6 @@ variants:
                "diff-filter",
                "diff-filter-reach"
               ],
-              "state": {
-               "origin": "lf-options",
-               "unit": "widget",
-               "record": {
-                "kind": "attribute",
-                "attr": "selected"
-               },
-               "creates": null,
-               "decides": false,
-               "detail": {
-                "type": "object",
-                "properties": {
-                 "value": {
-                  "type": "array",
-                  "items": {
-                   "type": "string",
-                   "minLength": 1
-                  },
-                  "uniqueItems": true
-                 }
-                },
-                "required": [
-                 "value"
-                ],
-                "additionalProperties": false
-               }
-              },
               "answer": null
              },
              "attention": true,
@@ -687,33 +633,6 @@ variants:
                "transcript-folds",
                "transcript-folds-findable"
               ],
-              "state": {
-               "origin": "lf-options",
-               "unit": "widget",
-               "record": {
-                "kind": "attribute",
-                "attr": "selected"
-               },
-               "creates": null,
-               "decides": false,
-               "detail": {
-                "type": "object",
-                "properties": {
-                 "value": {
-                  "type": "array",
-                  "items": {
-                   "type": "string",
-                   "minLength": 1
-                  },
-                  "uniqueItems": true
-                 }
-                },
-                "required": [
-                 "value"
-                ],
-                "additionalProperties": false
-               }
-              },
               "answer": null
              },
              "attention": true,

@@ -1240,10 +1240,12 @@ def test_the_bound_keeps_the_message_a_carried_gesture_needs(page_dir, capsys):
     assert chose["id"] == thread["actions"][0]["id"]
 
 
-def test_a_reaction_wakes_the_agent_and_owes_no_answer(page_dir, sessionless, capsys):
+def test_a_reaction_wakes_the_agent_and_owes_a_settlement(
+    page_dir, sessionless, capsys
+):
     """A reaction is a message: on a passage or on the agent's question, it wakes the
-    agent as words do, a session between turns included, but owes no answer, and on
-    the question it answers it, which its delivery lists as `settled`."""
+    agent and carries an `answer.ref` like words do, settles the question in `settled`,
+    and can be settled quietly with `--no-reply`."""
     from leaf.agents.presence import read_work
 
     serving(page_dir, 1)
@@ -1265,7 +1267,8 @@ def test_a_reaction_wakes_the_agent_and_owes_no_answer(page_dir, sessionless, ca
     _payload, _, events = printed(capsys.readouterr().out)
     shown = {event["id"]: event for event in events}
     assert shown[cut["id"]]["emoji"] == "✂️"
-    assert "answer" not in shown[cut["id"]] and "answer" not in shown[nod["id"]]
+    assert shown[cut["id"]]["answer"]["kind"] == "reply"
+    assert shown[nod["id"]]["answer"]["kind"] == "reply"
     assert [each["id"] for each in shown[nod["id"]]["settled"]] == [
         f"message:{question['id']}"
     ]
@@ -1555,3 +1558,331 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     )
     publish(page_dir)
     assert shown([opened, reply, edit, aside]) == on_page
+
+
+def test_delivered_action_strips_internal_meaning_state(page_dir):
+    """The log stores `meaning.state` JSON Schema for admission/projection, but a
+    delivered action drops it while preserving the fields an agent acts on."""
+    publish(page_dir)
+    action = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "plan-choice",
+            "action": "choose",
+            "detail": {"value": ["flag-first"]},
+            "answered": True,
+        },
+    )
+    # The stored event still retains meaning.state for admission/replay.
+    assert "state" in action["meaning"]
+    [batch] = freeze_events(page_dir, [action])["batches"]
+    [delivered_action] = batch["events"]
+    assert "state" not in delivered_action["meaning"]
+    assert delivered_action["meaning"]["scope"] == "page"
+    assert delivered_action["meaning"]["unit"] == "plan-choice"
+    assert delivered_action["meaning"]["depends"] == ["flag-first", "plan-choice"]
+    assert "flag-first" in delivered_action["says"]
+
+
+def test_section_thread_carries_about_excerpt_and_viewing_names(page_dir):
+    """Bare section-anchored threads carry `about` (heading + <=400-char excerpt)
+    on the thread digest across opening comments, later replies, and `leaf page state`,
+    while quoted/datum/drawing anchors omit it and `viewing` comments carry titles
+    of named visible elements."""
+    long_body = " ".join(f"word{i}" for i in range(120))
+    (page_dir / "index.html").write_text(
+        f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Excerpts</title></head>
+<body>
+<section id="long-sec"><h2>Rollout Plan</h2><p>{long_body}</p></section>
+<section id="bare-sec"><p>No heading here.</p></section>
+</body></html>
+"""
+    )
+    publish(page_dir)
+    section_comment = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "long-sec"},
+            "text": "Split this into two phases.",
+        },
+    )
+    quoted_comment = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "long-sec", "quote": "word0 word1"},
+            "text": "Rename these.",
+        },
+    )
+    drawn_comment = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "long-sec"},
+            "drawing": {
+                "strokes": [[[0, 0], [10, 10]]],
+                "box": [640, 120],
+                "viewport": [1200, 900],
+                "scheme": "light",
+                "says": "Rollout Plan",
+            },
+        },
+    )
+    viewing_comment = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "viewing": ["long-sec", "bare-sec"],
+            "text": "Looks clean.",
+        },
+    )
+    [batch] = freeze_events(
+        page_dir, [section_comment, quoted_comment, drawn_comment, viewing_comment]
+    )["batches"]
+    events_by_id = {event["id"]: event for event in batch["events"]}
+    threads_by_id = {thread["id"]: thread for thread in batch["threads"]}
+
+    sec_about = threads_by_id[section_comment["id"]]["about"]
+    assert sec_about["name"] == "Rollout Plan"
+    assert sec_about["excerpt"].startswith("word0 ")
+    assert sec_about["excerpt"].endswith("…")
+    assert len(sec_about["excerpt"]) <= 400
+    assert "says" not in events_by_id[section_comment["id"]]
+
+    assert "about" not in threads_by_id[quoted_comment["id"]]
+    assert "about" not in threads_by_id[drawn_comment["id"]]
+
+    view_ev = events_by_id[viewing_comment["id"]]
+    assert "says" not in view_ev
+    assert view_ev["names"] == {"long-sec": "Rollout Plan"}
+
+    # Later replies in the same section-anchored thread still receive `about`.
+    followup = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "reply",
+            "author": "user",
+            "parent": section_comment["id"],
+            "text": "By week.",
+        },
+    )
+    [reply_batch] = freeze_events(page_dir, [followup])["batches"]
+    assert reply_batch["threads"][0]["about"] == sec_about
+
+    # `leaf page state <page> <thread>` exposes the exact same thread `about`.
+    result = CliRunner().invoke(
+        cli_model.cli, ["page", "state", str(page_dir), section_comment["id"]]
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["thread"]["about"] == sec_about
+
+
+def test_resolve_only_batch_omits_settled_history_but_keeps_owed_turns(page_dir):
+    """A delivery whose only event in a thread is `resolve` omits settled messages,
+    summaries, and widget gestures while keeping any still-owed user turn (`owed_turns`),
+    and mixed `reply` + `resolve` or `unresolve` still carry prior context."""
+    publish(page_dir)
+    root = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "plan"},
+            "text": "Should we ship dark?",
+        },
+    )
+    a_reply = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "parent": root["id"],
+            "responds": root["id"],
+            "text": "Ship dark first.",
+        },
+    )
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "thread_title",
+            "author": "agent",
+            "thread": root["id"],
+            "title": "Dark ship",
+        },
+    )
+    u_reply = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "reply",
+            "author": "user",
+            "parent": root["id"],
+            "text": "Sounds good.",
+        },
+    )
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "parent": root["id"],
+            "responds": u_reply["id"],
+            "no_reply": True,
+        },
+    )
+    resolved = append_carried_log_record(
+        page_dir,
+        {"kind": "resolve", "author": "user", "parent": root["id"]},
+    )
+
+    [resolve_batch] = freeze_events(page_dir, [resolved])["batches"]
+    [digest] = resolve_batch["threads"]
+    assert digest["id"] == root["id"]
+    assert digest["title"] == "Dark ship"
+    assert digest["resolved"] == "user"
+    assert digest["messages"] == []
+    assert digest["summaries"] == []
+    assert digest["actions"] == []
+    assert "summary_hint" not in digest
+    assert digest["elided"] == {"messages": 3, "actions": 0}
+    assert "about" in digest
+
+    # A user resolving a thread whose request the agent hasn't answered yet still
+    # carries the unanswered turn so the agent can see what it owes.
+    owed_root = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "plan"},
+            "text": "Rename the flag to rollout-v2.",
+        },
+    )
+    owed_resolved = append_carried_log_record(
+        page_dir,
+        {"kind": "resolve", "author": "user", "parent": owed_root["id"]},
+    )
+    [owed_batch] = freeze_events(page_dir, [owed_resolved])["batches"]
+    [owed_digest] = owed_batch["threads"]
+    assert [m["id"] for m in owed_digest["messages"]] == [owed_root["id"]]
+    assert owed_digest["elided"] == {"messages": 0, "actions": 0}
+
+    # An unanswered rewrite (edit) or unanswered thread-widget pick stays carried
+    # on resolve-only too, with the widget's declaring message pinned.
+    edited_root = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "plan"},
+            "text": "Keep the flag name.",
+        },
+    )
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "parent": edited_root["id"],
+            "responds": edited_root["id"],
+            "text": "Keeping it.",
+        },
+    )
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "edit",
+            "author": "user",
+            "message": edited_root["id"],
+            "text": "Rename the flag to rollout-v2.",
+        },
+    )
+    edited_resolved = append_carried_log_record(
+        page_dir,
+        {"kind": "resolve", "author": "user", "parent": edited_root["id"]},
+    )
+    [edited_batch] = freeze_events(page_dir, [edited_resolved])["batches"]
+    [edited_digest] = edited_batch["threads"]
+    assert [m["id"] for m in edited_digest["messages"]] == [edited_root["id"]]
+    assert edited_digest["elided"] == {"messages": 1, "actions": 0}
+
+    # An unanswered pick on a widget sent in the thread also stays carried on
+    # resolve-only, with the agent message declaring the widget pinned.
+    pick_root = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "plan"},
+            "text": "Which mode?",
+        },
+    )
+    pick_ask = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "parent": pick_root["id"],
+            "responds": pick_root["id"],
+            "text": (
+                "Pick one:\n\n"
+                '<lf-options id="mode-pick">'
+                '<lf-option id="mode-a" label="Mode A">Mode A</lf-option>'
+                '<lf-option id="mode-b" label="Mode B">Mode B</lf-option>'
+                "</lf-options>"
+            ),
+        },
+    )
+    pick_action = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "mode-pick",
+            "action": "choose",
+            "detail": {"value": ["mode-a"]},
+            "answered": True,
+        },
+    )
+    pick_resolved = append_carried_log_record(
+        page_dir,
+        {"kind": "resolve", "author": "user", "parent": pick_root["id"]},
+    )
+    [pick_batch] = freeze_events(page_dir, [pick_resolved])["batches"]
+    [pick_digest] = pick_batch["threads"]
+    assert [a["id"] for a in pick_digest["actions"]] == [pick_action["id"]]
+    assert [m["id"] for m in pick_digest["messages"]] == [pick_ask["id"]]
+    assert pick_digest["elided"] == {"messages": 1, "actions": 0}
+
+    # Mixed reply + resolve in one batch still carries prior history for the reply.
+    [mixed_batch] = freeze_events(page_dir, [u_reply, resolved])["batches"]
+    [mixed_digest] = mixed_batch["threads"]
+    assert [m["id"] for m in mixed_digest["messages"]] == [root["id"], a_reply["id"]]
+    assert mixed_digest["elided"] == {"messages": 0, "actions": 0}
+
+    # Reopening later carries prior history again.
+    reopened = append_carried_log_record(
+        page_dir,
+        {"kind": "unresolve", "author": "user", "parent": root["id"]},
+    )
+    [reopen_batch] = freeze_events(page_dir, [reopened])["batches"]
+    [reopen_digest] = reopen_batch["threads"]
+    assert len(reopen_digest["messages"]) == 3
+    assert reopen_digest["elided"] == {"messages": 0, "actions": 0}

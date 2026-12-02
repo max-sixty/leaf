@@ -398,18 +398,18 @@ def test_a_request_outlives_the_users_resolve_and_not_the_agents(page_dir):
     assert reading() == ("user", [], [])
 
 
-def test_a_reaction_on_a_question_answers_it_and_hands_nothing_over(page_dir):
-    """The user's reaction on the agent's question answers it as their words would,
-    and, owing no answer, leaves the thread waiting on nobody."""
+def test_a_reaction_on_a_question_answers_it_and_hands_back_to_agent(page_dir):
+    """The user's reaction on the agent's question answers it and hands the thread to
+    the agent, which `--no-reply` settles quietly without adding a visible message."""
     publish(page_dir)
     question = thread_model.cmd_comment(page_dir, "", "", "", "Forty?", obligation=True)
     browser = page_state(page_dir)["browser"]
     [before] = served_thread(browser)["threads"]
-    [owed] = served_obligations(browser)["user"]
-    assert owed["message"] == question["id"]
-    assert before["attention"] == owed["id"]
+    [asked_ob] = served_obligations(browser)["user"]
+    assert asked_ob["message"] == question["id"]
+    assert before["attention"] == asked_ob["id"]
 
-    append_carried_log_record(
+    nod = append_carried_log_record(
         page_dir,
         {
             "kind": "reply",
@@ -422,7 +422,23 @@ def test_a_reaction_on_a_question_answers_it_and_hands_nothing_over(page_dir):
     browser = page_state(page_dir)["browser"]
     [after] = served_thread(browser)["threads"]
     assert served_obligations(browser)["user"] == []
+    # Inline reaction chips stay quiet in thread attention while waiting,
+    # even though the agent still owes an answer or `--no-reply`.
     assert after["attention"] is None
+    assert [item["input"] for item in owed(state_json(page_dir))] == [nod["id"]]
+
+    settled = thread_model.post_reply(
+        page_dir,
+        {"parent": nod["id"], "responds": nod["id"]},
+        None,
+        no_reply=True,
+    )
+    assert settled is not None and settled["no_reply"] is True
+    browser = page_state(page_dir)["browser"]
+    [quiet] = served_thread(browser)["threads"]
+    assert quiet["attention"] is None
+    assert all(msg["id"] != settled["id"] for msg in quiet["msgs"])
+    assert quiet["unread"] == {}
 
 
 def test_thread_widget_workflow_contributes_to_its_thread_attention(page_dir):
@@ -1276,3 +1292,215 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
         page_dir, {"parent": asked["id"], "responds": answered["id"]}, "East noted."
     )
     assert owed(state_json(page_dir)) == []
+
+
+def test_no_reply_clears_ephemeral_progress_in_browser_thread(page_dir):
+    """Quiet `--no-reply` settlement supersedes an earlier `--ephemeral` progress line
+    in the served browser thread (`completed_by: None`), even though `browser_thread`
+    strips `turns` from its serialized output."""
+    assert revisioning_model.activate_source(page_dir).error is None
+    root = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Thanks!"},
+    )
+    step = thread_model.post_reply(
+        page_dir,
+        {"parent": root["id"], "responds": root["id"]},
+        "Checking.",
+        ephemeral=True,
+    )
+    assert step is not None
+    thread_model.post_reply(
+        page_dir,
+        {"parent": root["id"], "responds": root["id"]},
+        None,
+        no_reply=True,
+    )
+    [thread] = served_thread(page_state(page_dir)["browser"])["threads"]
+    progress = next(m for m in thread["msgs"] if m["id"] == step["id"])
+    assert "completed_by" in progress and progress["completed_by"] is None
+
+
+def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
+    """A quiet `--no-reply` settlement leaves no visible message: it can title an
+    untitled thread, never keeps a withdrawn parent alive as a ghost, stays out of
+    `<lf-history>`, cannot be named as a reply parent, and refuses an already-answered
+    reference with `no-reply-nothing-owed`."""
+    from leaf.log.gesture_words import GestureWords
+    from leaf.log.history import history as log_history
+
+    assert revisioning_model.activate_source(page_dir).error is None
+    root = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "emoji": "👍"},
+    )
+    settled = thread_model.post_reply(
+        page_dir,
+        {"parent": root["id"], "responds": root["id"]},
+        None,
+        no_reply=True,
+        title="Quick nod",
+    )
+    assert settled is not None
+
+    [thread] = served_thread(page_state(page_dir)["browser"])["threads"]
+    assert thread["title"] == "Quick nod"
+    assert [m["id"] for m in thread["msgs"]] == [root["id"]]
+
+    # Repeating `--no-reply` on an already-answered reference refuses clearly.
+    with pytest.raises(Rejected) as refused:
+        thread_model.post_reply(
+            page_dir,
+            {"parent": root["id"], "responds": root["id"]},
+            None,
+            no_reply=True,
+        )
+    assert refused.value.findings[0].code == "no-reply-nothing-owed"
+
+    # A `no_reply` id is never a valid reply parent.
+    with pytest.raises(Rejected) as bad_parent:
+        thread_model.post_reply(page_dir, {"parent": settled["id"]}, "Follow-up.")
+    assert bad_parent.value.findings[0].code == "unknown-parent"
+
+    # `<lf-history>` omits quiet settlements instead of emitting a blank reply row.
+    from leaf.log.events import build_threads
+    from leaf.log.thread_context import thread_names
+    from leaf.serving.served_state.context import read_page
+
+    events = events_model.read_events(page_dir)
+    ctx = read_page(page_dir, events)
+    reading = ctx.revision(1)
+    rows = log_history(
+        events,
+        build_threads(events, {}),
+        GestureWords(events, reading.registry, ctx.revision),
+        thread_names(events),
+        {},
+    )
+    assert settled["id"] not in {row["id"] for row in rows}
+
+    # Undoing the root after `--no-reply` removes the thread completely (no ghost).
+    append_carried_log_record(
+        page_dir, {"kind": "undo", "author": "user", "undoes": root["id"]}
+    )
+    assert served_thread(page_state(page_dir)["browser"])["threads"] == []
+
+
+def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
+    """Server-owned `thread.attention` stays None for a standalone waiting reaction
+    chip, surfaces queued attention when words share the batch, falls through to an
+    open `--todo` on the same thread, and surfaces once a reaction chip starts running."""
+    from interact_support import record_claim
+
+    assert revisioning_model.activate_source(page_dir).error is None
+    record_claim(page_dir)
+
+    # 1. Standalone waiting reaction chip -> quiet (None), then running -> surfaces.
+    t1 = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "agent", "revision": 1, "text": "Shipped it."},
+    )
+    chip1 = append_carried_log_record(
+        page_dir,
+        {"kind": "reply", "author": "user", "parent": t1["id"], "emoji": "👍"},
+    )
+    thread1 = next(
+        t
+        for t in served_thread(page_state(page_dir)["browser"])["threads"]
+        if t["id"] == t1["id"]
+    )
+    assert thread1["attention"] is None
+
+    # Starting work on the reaction chip makes its state running -> surfaces.
+    sessions_model.prompt_turn("s1")
+    thread_model.post_reply(
+        page_dir,
+        {"parent": chip1["id"], "responds": chip1["id"]},
+        "Checking follow-up.",
+        ephemeral=True,
+    )
+    thread1 = next(
+        t
+        for t in served_thread(page_state(page_dir)["browser"])["threads"]
+        if t["id"] == t1["id"]
+    )
+    assert thread1["attention"] == f"update:{chip1['id']}"
+
+    # 2. Unanswered text + reaction chip in the same batch -> NOT quiet.
+    t2 = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "agent", "revision": 1, "text": "Ready?"},
+    )
+    append_carried_log_record(
+        page_dir,
+        {"kind": "reply", "author": "user", "parent": t2["id"], "text": "One tweak."},
+    )
+    chip2 = append_carried_log_record(
+        page_dir,
+        {"kind": "reply", "author": "user", "parent": t2["id"], "emoji": "👍"},
+    )
+    thread2 = next(
+        t
+        for t in served_thread(page_state(page_dir)["browser"])["threads"]
+        if t["id"] == t2["id"]
+    )
+    assert thread2["attention"] == f"update:{chip2['id']}"
+
+    # 3. Open `--todo` + waiting reaction chip -> falls through to the `--todo`.
+    t3 = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Rebuild it."},
+    )
+    todo_reply = thread_model.post_reply(
+        page_dir,
+        {"parent": t3["id"], "responds": t3["id"]},
+        "On it.",
+        todo="Rebuild the banner",
+    )
+    assert todo_reply is not None
+    append_carried_log_record(
+        page_dir,
+        {"kind": "reply", "author": "user", "parent": todo_reply["id"], "emoji": "👍"},
+    )
+    thread3 = next(
+        t
+        for t in served_thread(page_state(page_dir)["browser"])["threads"]
+        if t["id"] == t3["id"]
+    )
+    assert thread3["attention"] == todo_reply["id"]
+
+    # 4. Owed thread-widget pick + waiting reaction chip -> NOT quiet.
+    t4 = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": 'Ship it?\n\n<lf-options id="ship-choice">'
+            '<lf-option id="ship-yes" label="Yes"><strong>Yes</strong></lf-option>'
+            '<lf-option id="ship-no" label="No"><strong>No</strong></lf-option>'
+            "</lf-options>",
+        },
+    )
+    append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "ship-choice",
+            "action": "choose",
+            "detail": {"value": ["ship-yes"]},
+            "answered": True,
+        },
+    )
+    chip4 = append_carried_log_record(
+        page_dir,
+        {"kind": "reply", "author": "user", "parent": t4["id"], "emoji": "👍"},
+    )
+    thread4 = next(
+        t
+        for t in served_thread(page_state(page_dir)["browser"])["threads"]
+        if t["id"] == t4["id"]
+    )
+    assert thread4["attention"] == f"update:{chip4['id']}"

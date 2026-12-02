@@ -1,5 +1,4 @@
-import { sampleNotice } from "../../host/sample-child.js";
-/* The page's own parts: what the user is on when it belongs to no feature,
+/* Compiled from page.ts by build/typescript.mjs; edit that file. */ /* The page's own parts: what the user is on when it belongs to no feature,
    the one press that lets go of it, and the foot of the Escape ladder.
 
    Everything else the page answers is declared by the owner that implements it and joins
@@ -12,7 +11,9 @@ import { sampleNotice } from "../../host/sample-child.js";
    one declaration that reads other owners' state — the modes, the captured target, the
    Page Map's rung — so `declareCurrentLocation` is the one export, and the boot entry calls it
    once those owners stand. */
-import { letGo, release, focused } from "../../dom/focus.js";
+import { sampleNotice } from "../../host/sample-child.js";
+import { letGo, release } from "../../dom/focus-layers.js";
+import { focused } from "../../dom/focus.js";
 import { pageQueryAll } from "../../readings/passages.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
@@ -20,7 +21,7 @@ import { heldThread } from "../../records/thread/focus.js";
 import { heldObligation } from "../../records/current-target.js";
 import { leavesBox } from "../../records/thread/landing.js";
 import { claimsEsc } from "../../dom/keyboard/scopes.js";
-import { MAC, nativePress } from "../../dom/keyboard/bindings.js";
+import { MAC, nativePress,              } from "../../dom/keyboard/bindings.js";
 import { DISCLOSE, DISCLOSURE_SELECTOR, disclosureAt } from "./disclosure.js";
 import { nativeModes } from "../../dom/keyboard/layer-stack.js";
 import { LINK } from "../../dom/keyboard/text-entry.js";
@@ -42,8 +43,12 @@ import { pageCommand, pageRung, pageScope } from "../../dom/keyboard/register.js
 // stand on. One derivation and not a copy apiece: what a scope here asks is the same pair
 // of questions of a different selector, and the day the chrome rule changes is the day a
 // second copy of it is wrong.
-/** @param {string} name @param {string} title @param {string} sel @param {readonly import("../../dom/keyboard/bindings.js").Command[]} rows */
-function currentLocationOn(name, title, sel, rows) {
+function currentLocationOn(
+  name        ,
+  title        ,
+  sel        ,
+  rows                    ,
+) {
   const at = () => {
     const el = focused();
     return Boolean(el?.matches(sel)) && !inChrome(el);
@@ -140,10 +145,8 @@ const holding = () => {
   const active = focused(document);
   return Boolean(active) && active !== document.body;
 };
-/** @type {() => HTMLElement | null} */
-let currentLocationFloor = () => null;
-/** @param {{pageState: () => unknown}} options */
-export function declareCurrentLocation({ pageState }) {
+let currentLocationFloor                           = () => null;
+export function declareCurrentLocation({ pageState }                              ) {
   currentLocationFloor = () => {
     if (!holding()) return null;
     if (nativeModes().length) return null;

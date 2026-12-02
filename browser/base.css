@@ -204,7 +204,7 @@
 /* A box that wears the focus ring for a control inside it, as its face, says so in the
  * rule that rings it: a playground's choice rings its radio and words together, a
  * joined option group's row rings its pick. A landing then shows that box with the
- * control's ring room (dom/focus.js, `ringBox`): measuring the radio left the face's ring
+ * control's ring room (dom/focus-paint.js, `ringBox`): measuring the radio left the face's ring
  * cut at its pane's foot. It does not inherit, so the control inside answers for
  * itself. */
 @property --lf-wears-ring {
@@ -213,7 +213,7 @@
   initial-value: 0;
 }
 /* A control whose focus a box around it shows, as a choice rings its radio, names that
- * box with a selector, and dom/focus.js marks the nearest box around it that matches:
+ * box with a selector, and dom/focus-paint.js marks the nearest box around it that matches:
  * `data-lf-control-focus` while the control holds focus, and
  * `data-lf-control-focus-visible` while that focus is visible. The box's rules read
  * those marks rather than asking with `:has()` where focus is, which made every focus
@@ -304,7 +304,7 @@
  * not become a containing block, and the head's room pads it, which the live body's
  * minimum (below) fills the window with only at border-box. It is the shell, the
  * inline-size container a narrow column and a widget's `100cqi` ask (`lf-shell`,
- * panel/page-layout.js). */
+ * panel/page-geometry.js). */
 body {
   position: static !important;
   box-sizing: border-box !important;
@@ -506,32 +506,6 @@ body {
   inherits: false;
   initial-value: 0px;
 }
-/* A floating box's translation and clips paint together rather than advancing
-   independently on the compositor (runtime/dom/box-motion.js). */
-@property --lf-box-carry {
-  syntax: "<length>+ | none";
-  inherits: false;
-  initial-value: none;
-}
-@property --lf-box-cut {
-  syntax: "<length>+";
-  inherits: false;
-  initial-value: 0px 0px 0px 0px;
-}
-/* How far across and down from their places a text field draws its words, and how much
-   of its box it cuts them to from each side, while an owner's tween carries them with
-   the field's edges (annotations/composing/text-field.js, runtime/dom/box-motion.js).
-   At rest both are `none`, which leaves the words untransformed and uncut. */
-@property --lf-field-carry {
-  syntax: "<length>+ | none";
-  inherits: true;
-  initial-value: none;
-}
-@property --lf-field-cut {
-  syntax: "<length>+ | none";
-  inherits: true;
-  initial-value: none;
-}
 /* `main` has no layout until the page gives it one: a Layout class (layouts.css) or the
  * page's own CSS. Leaf sets none of its geometry, nor the body's, so a page with no
  * Layout lays out as the browser lays out any page. What stays here is what Leaf's chrome
@@ -583,9 +557,9 @@ main {
   inherits: true;
   initial-value: 0px;
 }
-/* Lengths a script reads (dom/box-motion.js reads a floating box's lift to cut its
- * surface; margin-layout.js reads the rail's hang), registered so it gets resolved
- * pixels whatever units the theme writes them in. */
+/* Lengths a script reads (thread-preview.js reads a card's shadow reach to leave room
+ * around reading-region clips; margin-layout.js reads the rail's hang), registered so it
+ * gets resolved pixels whatever units the theme writes them in. */
 @property --lf-raise-1-drop {
   syntax: "<length>";
   inherits: true;

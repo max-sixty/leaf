@@ -36,13 +36,19 @@
      to its question and visible representatives. They always follow native editing,
      including on an exact editor scope. A route declares its own aliases when one row
      owns several results. No caller allocates or renumbers another widget's bindings.
-   - `control` is the visible element activating the command. `decision: true` marks a
+   - `control` is the visible element activating the command (gating availability when
+     disconnected or disabled, and delegating clicks). `target` is a visible element the
+     command acts on or enters without gating availability when absent or claiming click
+     activation (such as `comment.create`'s current reply box); a row or route declares
+     at most one of `control` and `target`, and `target` requires `run` or `runKey`.
+     `decision: true` marks a
      command that starts, advances, answers, or revises an obligation; the role does not assign
      bindings. `recommended: true` marks the answer the page advises, so a surface that
      answers the obligation away from its widget, as On Me does, can say so, and
      `commits: true` the press that commits the answer the user has composed, such as a
      group's Done, which wears the commit face there as on its widget. `bindingBadge` independently requests an inline hint: an Element lends
-     the widget's seat, null requests a corner badge, absence requests none. A route
+     the widget's seat, null requests a corner badge, absence or a cell returning
+     undefined requests none. A route
      inherits its row's seat only when its own field is undefined.
    - `when` says whether the capability exists. An owned native button derives its
      disabled state from this reading; a route may declare its own `when` for a sibling
@@ -138,7 +144,9 @@
    reference. Call `paintKeys` when a state change moves row liveness so this projection
    and the visible surfaces change together. */
 import { coarsePointer } from "../../base/pointer.js";
+import { documentHoldsKeys } from "../focus-targets.js";
 import { runtime } from "../../state/context.js";
+
 
 
 
@@ -228,13 +236,15 @@ export const spell = (binding        ) => {
 const softKeyboard = () => coarsePointer.matches;
 export const submitBindings = () =>
   softKeyboard() ? ["Mod+Enter"] : ["Enter", "Mod+Enter"];
-// Whether a surface advertises keys: a key drawn where the user has no keyboard names a
-// press they cannot make, and costs room on the smallest window there is. Every
-// runtime surface that paints a key it was not asked for — a field's send key, the
-// contextual key that enters it — asks this rather than the pointer. A map the user
-// armed from a keyboard (Go-to, the target picker) is an answer, not an advert, and
-// draws regardless.
-export const advertisesKeys = () => !coarsePointer.matches;
+// Whether a surface advertises keys: a key drawn where the user has no keyboard, or
+// while keyboard focus is outside this document (another window, another pane, or an
+// embedded frame), names a press they cannot make, and on a touch screen costs room on
+// the smallest window there is. Every runtime surface that paints a key it was not asked
+// for — a field's send key, the contextual key that enters it, a control's binding
+// badge, a menu's shortcut, a preview's chip — asks this rather than the pointer. A map
+// the user armed from a keyboard (Go-to, the target picker) is an answer, not an advert,
+// and draws whenever this document holds keyboard focus.
+export const advertisesKeys = () => !coarsePointer.matches && documentHoldsKeys();
 // Speech keeps every declared modifier explicit. A compact keycap may show Shift+t as T,
 // which is the keyboard's face, while a listener needs the physical press because many
 // speech configurations do not distinguish letter case. The maintainer chose to keep that
@@ -277,6 +287,9 @@ export const allBindings = (row         ) => [
   ]),
 ];
 export const commandRoutes = (row         ) => word(row.routes) ?? [];
+/** The visible element a command row or route names: its gating `control` or non-gating `target`. */
+export const commandElement = (row         , route                      = null) =>
+  word(route?.control ?? route?.target ?? row.control ?? row.target);
 export const commandBinding = (row         , route                      = null) =>
   route
     ? (route.binding ?? contextBindings(route)[0])
@@ -411,23 +424,13 @@ export const declaredCommandAvailable = (
   commandReady(row, route) &&
   (!row.when || row.when()) &&
   (!route?.when || route.when());
-// Unlike `when`, readiness says a command's input has not arrived yet. A queued
-// startup key keeps its place until that input can be read rather than disappearing
-// as an ordinary unavailable command would.
+// Unlike `when`, readiness says a command's input has not arrived yet, so the
+// dispatcher declines the key until that input can be read without letting an outer
+// scope's binding take its place.
 const scopeReadiness                                 = new WeakMap();
 // Terminal absence is known input too. Availability still comes from the owner's
 // `when` (widget actions require a complete reading); only unfinished input queues.
 export const savedReadingSettled = () => runtime.statePhase !== "waiting";
-// Whether the page has finished restoring the place a reload Leaf asked for handed it
-// (features/version.js, `installArrival`). Until then no key is ready, so a printed key waits
-// in the early hold (panel/page-keys/controller.js, `takeHeldKeys`): a user typing through the reload
-// meant it for the box they were writing in, which the restore brings back, not as one
-// of the page's commands.
-let handingBack = false;
-export const placeHandedBack = () => !handingBack;
-export const handingBackPlace = (pending         ) => {
-  handingBack = pending;
-};
 // A scope supplies a shared input contract without replacing its rows or their identity.
 export function declareCommandReadiness(
   rows                    ,
@@ -769,6 +772,10 @@ export function checked                              (
     named(row);
     if (row.decision && row.control == null)
       throw new Error(`leaf: ${row.id} is a Decision command with no control`);
+    if (row.control !== undefined && row.target !== undefined)
+      throw new TypeError(`leaf: ${row.id} cannot declare both control and target`);
+    if (row.target !== undefined && !row.run && !row.runKey)
+      throw new TypeError(`leaf: ${row.id} names a target without run or runKey`);
     if (row.lands !== undefined && typeof row.lands !== "function")
       throw new TypeError(`leaf: ${row.id} lands must be a function`);
     if (row.native && !row.run && !row.runKey)
@@ -796,6 +803,23 @@ export function checked                              (
       if (route.decision && route.control == null && row.control == null)
         throw new Error(
           `leaf: route ${route.id} of ${row.id} is a Decision command with no control`,
+        );
+      if (
+        (route.control !== undefined || row.control !== undefined) &&
+        (route.target !== undefined || row.target !== undefined)
+      )
+        throw new TypeError(
+          `leaf: route ${route.id} of ${row.id} cannot declare both control and target`,
+        );
+      if (
+        route.target !== undefined &&
+        !route.run &&
+        !route.runKey &&
+        !row.run &&
+        !row.runKey
+      )
+        throw new TypeError(
+          `leaf: route ${route.id} of ${row.id} names a target without run or runKey`,
         );
       if (
         (route.binding === undefined || !declared.includes(route.binding)) &&

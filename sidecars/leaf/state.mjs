@@ -8,7 +8,7 @@
  */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, renameSync, watch, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +18,15 @@ const DEFAULT_LAUNCHER = join(__dirname, "..", "..", "bin", "leaf");
 const APP_ENDPOINT_SINCE = 66;
 const APP_ENDPOINT_FORMAT = `leaf-antigravity-app/${APP_ENDPOINT_SINCE}`;
 const APP_ENDPOINT_FILE = `antigravity-app@${APP_ENDPOINT_SINCE}.json`;
+// Minimum interval between `bin/leaf page list` refreshes during active changes
+// (matching `PRESENCE_CACHE_S` and `app.js`'s `POLL_MS`), and the quiet sweep
+// interval while `fs.watch` on `rows/` and `claims/` sees no filesystem writes
+// (catching every server that stopped, cleanly or not: no server removes its own
+// row, so a stop writes nothing under `rows/` or `claims/`).
+const LIST_CACHE_MS = 2000;
+const QUIET_CACHE_MS = 10_000;
+const _listCache = new Map();
+const _stateWatchers = new Map();
 
 export function resolveStateHome(env = process.env) {
   const root = env.XDG_STATE_HOME || join(homedir(), ".local", "state");
@@ -125,15 +134,7 @@ export function partitionPages(rawPages, conversationId = "") {
   return { conversationId: conversationId || null, pages, otherPages, etag };
 }
 
-/**
- * Query Leaf's canonical `bin/leaf page list` and partition results for
- * `conversationId`. Strips Antigravity session identity variables so the read
- * runs neutral to any session.
- */
-export function readSessionPages(
-  conversationId = "",
-  { launcher = DEFAULT_LAUNCHER, env = process.env, timeout = 8000 } = {},
-) {
+function execPageList(launcher, env, timeout) {
   const childEnv = { ...env };
   for (const key of Object.keys(childEnv)) {
     if (
@@ -162,11 +163,123 @@ export function readSessionPages(
         }
         try {
           const parsed = JSON.parse(stdout);
-          resolve(partitionPages(parsed?.pages || [], conversationId));
+          resolve(Array.isArray(parsed?.pages) ? parsed.pages : []);
         } catch (parseError) {
           reject(parseError);
         }
       },
     );
   });
+}
+
+function watchStateHome(env) {
+  const home = resolveStateHome(env);
+  let record = _stateWatchers.get(home);
+  if (!record) {
+    if (_stateWatchers.size >= 16) {
+      for (const old of _stateWatchers.values()) {
+        for (const watcher of old.watchers.values()) watcher.close();
+      }
+      _stateWatchers.clear();
+    }
+    record = { version: 0, watchers: new Map() };
+    _stateWatchers.set(home, record);
+  }
+  for (const name of ["rows", "claims"]) {
+    const dir = join(home, name);
+    if (record.watchers.has(dir)) continue;
+    try {
+      const watcher = watch(dir, (_eventType, filename) => {
+        // macOS FSEvents can deliver a delayed event for the directory's own
+        // creation (`filename === name`) right after attaching.
+        if (filename === name) return;
+        record.version += 1;
+      });
+      watcher.unref?.();
+      watcher.on("error", () => {
+        watcher.close();
+        record.watchers.delete(dir);
+        record.version += 1;
+      });
+      record.watchers.set(dir, watcher);
+    } catch {
+      // Directory doesn't exist yet; stay on the short cache TTL until it does.
+    }
+  }
+  return { version: record.version, allWatched: record.watchers.size === 2 };
+}
+
+function readRawPages({ launcher, env, timeout, cacheMs, quietCacheMs, now }) {
+  if (cacheMs <= 0) {
+    return execPageList(launcher, env, timeout);
+  }
+  const cacheKey = `${launcher}\0${env.XDG_STATE_HOME || ""}`;
+  const state =
+    quietCacheMs > cacheMs ? watchStateHome(env) : { version: 0, allWatched: false };
+  const entry = _listCache.get(cacheKey);
+  const ttl =
+    state.allWatched && entry?.version === state.version ? quietCacheMs : cacheMs;
+  if (entry?.pages && now() < entry.fetchedAt + ttl) {
+    return Promise.resolve(entry.pages);
+  }
+  if (entry?.inFlight) {
+    return entry.inFlight;
+  }
+  if (_listCache.size >= 16) {
+    _listCache.clear();
+  }
+  const startVersion = state.version;
+  const inFlight = execPageList(launcher, env, timeout).then(
+    (pages) => {
+      _listCache.set(cacheKey, {
+        pages,
+        fetchedAt: now(),
+        version: startVersion,
+        inFlight: null,
+      });
+      return pages;
+    },
+    (error) => {
+      if (_listCache.get(cacheKey)?.inFlight === inFlight) {
+        _listCache.delete(cacheKey);
+      }
+      throw error;
+    },
+  );
+  _listCache.set(cacheKey, {
+    pages: null,
+    fetchedAt: 0,
+    version: startVersion,
+    inFlight,
+  });
+  return inFlight;
+}
+
+/**
+ * Query Leaf's canonical `bin/leaf page list` and partition results for
+ * `conversationId`. Strips Antigravity session identity variables so the read
+ * runs neutral to any session, coalesces concurrent polls across panes, and
+ * watches `rows/` and `claims/` so idle periods reuse one snapshot until state
+ * changes or the quiet liveness sweep expires.
+ */
+export async function readSessionPages(
+  conversationId = "",
+  {
+    launcher = DEFAULT_LAUNCHER,
+    env = process.env,
+    timeout = 8000,
+    cacheMs = LIST_CACHE_MS,
+    quietCacheMs = QUIET_CACHE_MS,
+    now = Date.now,
+  } = {},
+) {
+  const pages = await readRawPages({
+    launcher,
+    env,
+    timeout,
+    cacheMs,
+    quietCacheMs,
+    now,
+  });
+  return partitionPages(pages, conversationId);
 }

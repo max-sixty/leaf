@@ -152,7 +152,10 @@ the visual shows.
 ### Reading and acting on Threads from a widget
 
 `readThreads()` returns the `{phase, threads}` Leaf's Threads list reads, and a render
-that calls it redraws when it changes. A thread the user just started is there at once;
+that calls it redraws when it changes. `readThreads(region)` returns
+`{phase, threads, places}` for the threads whose anchor stands inside `region` (open and
+resolved alike, matching `readThreads()`), with `places` a `ReadonlyMap<string, Element>`
+mapping each returned thread's `id` to its element inside `region`. A thread the user just started is there at once;
 only `phase === "ready"` means every saved thread is. A Thread's `turns` are the
 messages a drawing of it shows, in order: its opening message and each later message
 but the user's reactions, which a message's `reactions` holds. `nameOf(thread)` returns its name in words
@@ -293,7 +296,8 @@ for that Mount's next draw. If `render` throws or names an outlet
 or a place outside the widget, that update rejects, the threads go back to Leaf's floating panel,
 and `primary` reads false until the next `update()` takes them back.
 
-`reveal(key, request)` shows the requested part in the package's layout, or returns
+`reveal(key, request)` shows the requested part in the package's layout (optionally
+returning a promise that settles once the layout is ready), or synchronously returns
 `false` to leave the part to the thread's place on the page, such as its margin card.
 Where nothing there shows it, Leaf asks again with `request.last` set, and a second
 `false` leaves the thread unopened. When the page shows the thread, in a margin card or a widget's seat, Leaf calls `reveal`
@@ -360,7 +364,7 @@ outlet you stop returning may still hold the comment box the user is typing in, 
 remove outlets only in `onCommit`, which runs once this pass's placement takes effect,
 and keep returned ones in the document while redrawing around them. A widget that must
 remove a node holding outlets at another time, such as when its data goes, first calls
-`threadSurface(element).release(node)`, before any `holdFocus`, and the comment box
+`threadSurface(element).release(node)`, and the comment box
 leaves the widget's outlets under `node` with the user still writing in it. If
 `threadOutlets` throws, Leaf returns the widget's threads to the margin until the next
 pass.

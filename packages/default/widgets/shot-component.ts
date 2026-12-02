@@ -49,12 +49,10 @@
  * reader chose another in this tab, and the reader chooses from there. The maintainer
  * chose to make it the author's setting, since each view shows a different kind of
  * change best and Slider's even split shows only one version of a change that sits in
- * one half of the frame. Web Awesome owns
- * the divider and view radios, and this module loads
- * those three controls with itself (`webawesome-views`), so every view takes the first
- * press the reader makes once the page shows. That puts them on the startup path;
- * loading them after presentation kept them off, but left the radios inert until they
- * arrived. Pixels needs only the two images, so it shows at once, and its mask
+ * one half of the frame. Web Awesome owns the comparison divider (`wa-comparison`), and
+ * `lf-shot` loads `webawesome-views` with itself so Slider takes the reader's first
+ * drag once the page shows; the view chooser itself is a native radio group
+ * (`RoveRadioGroup`). Pixels needs only the two images, so it shows at once, and its mask
  * follows. Masks are computed only once Pixels shows. The divider's exact position
  * survives switching views.
  * Replacing either capture refreshes evidence inside the retained controls and
@@ -96,11 +94,11 @@ import {
   scopedMediaUrl,
 } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
-import { actionClass } from "/runtime/lib/control-faces.js";
 import {
   actionPress,
   offerAttributes,
   pressAttributes,
+  radioGroup,
 } from "/runtime/lib/controls.js";
 import { afterCommit, listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -108,7 +106,6 @@ import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { plainPress } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { WaRadio, WaRadioGroup } from "/runtime/lib/wa-controls.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   compareImagePixels,
@@ -530,22 +527,6 @@ const Comparison = Html.customElement({
   tag: "wa-comparison",
   properties: { position: Schema.Number },
 });
-// Effect UI types standard change payloads for built-in form tags only.
-const ListenViews = Mount.makeStream(
-  "WatchShotViews",
-  { args: {} },
-  (node: HTMLElementTagNameMap["wa-radio-group"]) =>
-    listenEvents<Msg>((send, signal) => {
-      node.addEventListener(
-        "change",
-        () => {
-          const view = node.value;
-          if (isView(view)) send(Message.ViewChosen({ view }));
-        },
-        { signal },
-      );
-    }),
-);
 export function isView(view: unknown): view is typeof View.Type {
   return view === "slider" || view === "pair" || view === "pixels";
 }
@@ -825,13 +806,15 @@ export const Shot = Html.component({
       return $.set(next).run(keepInspection($.props, next));
     },
   },
+  subscriptions: ({ queries }) => [
+    (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(),
+  ],
   view: (h, model) =>
     h.keepAlive((s) => {
       const { host, optionsId } = h.props;
       const { alt } = h.props.attributes;
       const { queries } = h;
       const { error, ...shown } = evidenceOf(queries);
-      const loading = queries.capture.waiting || queries.mask.waiting;
       const source = sourceOf(shown, h.props);
       const geometry =
         model.room &&
@@ -931,9 +914,6 @@ export const Shot = Html.component({
                 .class("lf-error")
                 .attrs(generated)
                 .children(`<lf-shot> failed: ${error}`)
-            : undefined,
-          loading
-            ? h.span.attr("hidden", "").onMount(HoldPresentation({ host }))
             : undefined,
         );
     }),
@@ -1161,28 +1141,16 @@ function toolbar(
   return h.div.attrs(offer("div", "lf-shot-toolbar lf-ui")).children(
     caption(h, "before", !stacked, props.attributes.alt, end(0)),
     h.div.attrs(offer("div", "lf-shot-actions")).children(
-      WaRadioGroup(h)
-        .attrs(offer("wa-radio-group", "lf-shot-views lf-label-hidden"))
-        .attrs({
-          label: "Comparison view",
-          name: `${optionsId}-view`,
-          size: "s",
-          orientation: "horizontal",
-        })
-        .value(model.view)
-        .onMount(ListenViews({}))
-        .children(
-          View.literals.map((view) =>
-            WaRadio(h)
-              .attrs(
-                offer("wa-radio", actionClass("word", "lf-shot-view"), {
-                  pressable: true,
-                }),
-              )
-              .attrs({ appearance: "button", value: view })
-              .children(views[view]),
-          ),
-        ),
+      radioGroup(h, {
+        className: "lf-shot-views",
+        label: "Comparison view",
+        items: View.literals,
+        optionClass: "lf-shot-view",
+        value: (view) => view,
+        checked: (view) => model.view === view,
+        render: (button, view) =>
+          button.on("click", Message.ViewChosen({ view })).children(views[view]),
+      }),
       h.div
         .attrs(offer("div", "lf-shot-tools"))
         .children(

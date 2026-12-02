@@ -1,16 +1,14 @@
 // Records where a floating box's painted parts stand at every frame, for a test that
 // judges how they move (journeys/test_floating_box_motion.py). A test installs it as an init
 // script after leaf_dev's frames.js, which reads the page once each frame has drawn, so
-// the parts' translations and the surface's cuts that dom/box-motion.js animates stand as
-// their animations sample them. The test brackets its inputs with
-// `lfMotionFrames.begin({box, ring})`, the selectors of the box and of the ring its
-// surface draws, and `lfMotionFrames.end()`, which returns the frames, waiting on
-// `lfMotionFrames.count()` for the frames it needs on either side of them.
+// CSS container transitions and message entries stand as their animations sample them.
+// The test brackets its inputs with `lfMotionFrames.begin({box, ring})`, the selectors
+// of the box and of its visible frame, and `lfMotionFrames.end()`, which returns the
+// frames, waiting on `lfMotionFrames.count()` for the frames it needs on either side.
 //
-// Each part is read as the reader sees it, not as its box is laid out:
+// Each part is read as the reader sees it:
 //
-// - the box's outline, as its surface's ring is cut (dom/box-motion.js, `ground`), on
-//   each of its four edges;
+// - the box's outline, from its visible frame's bounding box, on each of its four edges;
 // - each control's box;
 // - each run of words by its first letter, in the page and in every shadow tree under
 //   the box, closed ones included, which the recorder keeps as they are attached.
@@ -62,49 +60,24 @@
     }
   }
   const letter = document.createRange();
-  // The ring a box-motion surface draws, as its cut leaves it.
-  const outline = (ring) => {
-    const box = ring.getBoundingClientRect();
-    const cut = /inset\(([^)]*?)(?: round [^)]*)?\)/.exec(
-      getComputedStyle(ring).clipPath,
-    );
-    const [top, right = top, bottom = top, left = right] = cut
-      ? cut[1].trim().split(/\s+/).map(parseFloat)
-      : [0];
-    return {
-      left: box.left + left,
-      top: box.top + top,
-      right: box.right - right,
-      bottom: box.bottom - bottom,
-    };
-  };
-  const boxCut = (element) => {
-    const raw = getComputedStyle(element).getPropertyValue("--lf-box-cut").trim();
-    if (!raw) return [0, 0, 0, 0];
-    const [top = 0, right = top, bottom = top, left = right] = raw
-      .split(/\s+/)
-      .map(parseFloat)
-      .map((value) => (Number.isFinite(value) ? value : 0));
-    return [top, right, bottom, left];
-  };
   function read(box, ring) {
     const parts = {};
     const cuts = {};
     if (ring && shown(ring)) {
-      const rect = outline(ring);
+      const rect = ring.getBoundingClientRect();
       for (const edge of ["left", "top", "right", "bottom"])
         parts[`outline ${edge}`] = { at: round(rect[edge]) };
     }
     for (const scroller of box.querySelectorAll(".lf-fp-view, .lf-thread-transcript")) {
       if (!shown(scroller)) continue;
-      const [top, , bottom] = boxCut(scroller);
       const rect = scroller.getBoundingClientRect();
       const firstMsg = scroller.querySelector(".lf-msg");
       cuts[name(scroller)] = {
-        top: round(top),
-        bottom: round(bottom),
+        top: 0,
+        bottom: 0,
         viewTop: round(rect.top),
         firstMsgTop: firstMsg ? round(firstMsg.getBoundingClientRect().top) : null,
+        firstMsgLeft: firstMsg ? round(firstMsg.getBoundingClientRect().left) : null,
       };
     }
     for (const node of nodes(box)) {

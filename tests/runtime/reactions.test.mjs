@@ -25,11 +25,13 @@ test("closing the choices hands the user to a trigger the close itself shows", (
   surface.append(trigger, palette);
   document.body.append(opener, surface);
   const reactions = createReactionController({
-    fabAnchorAt: () => ({}),
-    // Putting the bar back as the choices go takes the opener away and shows the trigger.
-    showFab: () => {
-      opener.style.display = "none";
-      trigger.style.display = "";
+    response: {
+      fabAnchorAt: () => ({}),
+      // Putting the bar back as the choices go takes the opener away and shows the trigger.
+      showFab: () => {
+        opener.style.display = "none";
+        trigger.style.display = "";
+      },
     },
   });
   const list = reactions.registerReactSurface(surface, { palette, trigger });

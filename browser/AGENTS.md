@@ -90,8 +90,12 @@ rule draws at once is drawn.
   box holds its size while they act. A thread card holds the edge it is attached by,
   and beside its subject the top of its reply box while the user writes words in it; the
   floating panel, standing on the window's foot, holds a list's foot, and a thread's
-  height while a press on its head line acts. Each box's header says how (`panel/floating-panel.js`,
-  **Opened**; `annotations/annotation-overlay/thread-preview.js`).
+  height while a press on its head line acts. Each box's header says how
+  (`panel/floating-panel.js`, **Opened**;
+  `annotations/annotation-overlay/thread-preview.js`). Where siblings inside a bounded
+  box share height, such as a scrolling view beside a growing field, cap the outer box
+  so one sibling's growth or collapse trades space with the other instead of bouncing
+  the box's opposite edge.
 - **News moves what the reader reads only in the thread they are in.** News from the
   server grows above the screen, where scroll anchoring absorbs it, or below it. In the
   thread the user is in, what it adds draws at once, as in a chat: the page scrolls
@@ -105,19 +109,18 @@ rule draws at once is drawn.
   answer the user waits for (`panel/floating-panel.js`) does. Where news grows a thread's own
   box, the panel's view or a margin card, the growth may carry the box's secondary
   controls, such as Resolve or a message's pencil, from under a pointer resting on one;
-  the words the user is writing and their Send stay (the user's choice). What news moves
-  there travels to its new place rather than jumping, as the user chose: a view that
-  scrolls glides to its end (`records/thread/thread-card.js`) and one that grows carries its
-  parts (`dom/box-motion.js`).
+  the words the user is writing and their Send stay (the user's choice). A view that
+  scrolls glides to its end (`records/thread/thread-card.js`), and a message this tab
+  sends (`[data-lf-attempt]`) enters smoothly (`@starting-style` in
+  `styles/components/response.css`).
   Check: `test_news_just_after_a_press_moves_nothing`. Owners: `records/thread/held-news.js`,
-  and `threadsListing` in `panel/floating-panel.js` for the rows of Threads.
+  and `threadsListing` in `panel/threads-controller.ts` for the rows of Threads.
 - **What the reader reads stays put through re-renders and revisions.** The browser's
   scroll anchoring holds it while content above changes height, so a render keeps the
   nodes it doesn't change, as a revision's patch, a widget whose module declares `lfPatch`
   and a message's words (`setRenderedChildren` in `dom/dom-children.js`) do. Leaf turns
   anchoring off in a box the reader reads in only while its own motion moves the box,
-  as a glide does, whose landing then places the destination (`dom/scrolling.js`), or the
-  box's content, as a ride does (`dom/box-motion.js`). A revision then restores the reader's
+  as a glide does, whose landing then places the destination (`dom/scrolling.js`). A revision then restores the reader's
   landmark (`features/version.js`). One Leaf hold, acting once, keeps what anchoring can't: the
   control under the user's hands; for a reader whose focus is scrolled away, the
   reading line where growth starts between anchoring's box and it; and a place the
@@ -142,7 +145,7 @@ rule draws at once is drawn.
   panel stands over the page too, with no room kept for it: the page lays out in the
   whole window, and the user folds the panel to its leaf where it covers what they
   read; it folds itself where focus lands on a place it alone would hide
-  (`panel/floating-panel.js`, `giveWay`). Leaf's landings and readings of what the user sees count the panel's box
+  (`panel/panel-keyboard-controller.ts`, `giveWay`). Leaf's landings and readings of what the user sees count the panel's box
   (`dom/geometry.js`, `declareCover`). Checks:
   `test_a_comment_leaves_its_block_as_the_page_wrote_it` and the shift watch. Owner:
   `annotations/annotation-overlay/margin-placement.js`.
@@ -241,7 +244,7 @@ reading.
   gesture by its attempt.
 - **A refused or undone gesture gives back what it took.** A refusal restores the
   server's state, and delivery says why in the notice seat. A refused send returns the
-  words to their box (`standGesture` in `records/drafts.js`), an undone message or rewrite
+  words to their box (`standGesture` in `records/draft-delivery.js`), an undone message or rewrite
   returns them to the draft they were written in (`giveBackWords`), and a gesture that
   moved the user, such as resolving a thread, leaves them at its place again (`records/undo.js`
   owns where undo leaves the user).
@@ -390,11 +393,17 @@ directly as in a terminal").
 - **One role, one face.** Two controls of one kind look the same, and a face used twice
   is a token or a shared rule ("Layouts, styles and controls", below, says how code
   keeps this).
-- **A mark's colour says one thing, the same on every surface.** A mark reads the
-  role for whose mark it is (`styles/tokens.css`, "Leaf's own marks"), never a hue, so
-  the user's turn, a thread, the agent's work, what is unread, what changed and what
-  is settled each look alike in the margin, the contents and the panel. Every surface
-  paints a thread's `unread` and `attention` from one value, so the leaf's dot,
+- **A mark's colour says one thing, the same on every surface, and On Me outranks
+  threads.** A mark reads the role for whose mark it is (`styles/tokens.css`, "Leaf's
+  own marks"), never a hue, so the user's turn (`--lf-ok` on margin badges, contents
+  marks, side-list tab marks, unread dots and panel/preview accents; deck waiting pips
+  stay neutral (`--lf-rule`) because `done` pips use `--lf-ok`),
+  a thread or the agent's work (`--lf-accent`), what changed (`--lf-muted`) and what is
+  settled look consistent across surfaces. On Me is a higher level than threads: where a
+  surface marks or counts what waits on the user (contents, side-list tabs and parts,
+  tallies, decks, regional walks and unread dots), an open anchored thread waiting on
+  the user elevates to On Me, and On Me leads over ordinary threads. Every surface that
+  shows unread state paints `unread` and `attention` from one value, so the leaf's dot,
   Threads, the panel, a margin entry and the Page Map change together, and marking read
   never moves the user.
 
@@ -412,29 +421,30 @@ Motion helps the eye follow a change, and costs the user time whenever they wait
   closed shadow part or `::details-content`. `--lf-motion-*` properties set every finite
   duration and curve: the theme's for the document, and a runtime surface's own sheet for
   that surface, as `floating-panel.css` does for the panel. A script reads one with
-  `runtime/lib/motion-timing.js`.
+  `runtime/lib/motion-timing.js`. Checks: `leaf-css/theme-motion`,
+  `leaf-css/reduced-motion-owner` and `architecture/motion-plays` (ESLint).
 - **How often an act repeats decides whether it moves, not what started it.** What the
   user does in runs, such as stepping through a list, a timeline or a tab strip, or
   holding a key that repeats, shows each result at once, since motion trails every
   step after the first: a tab strip's line travels for a pointer and lands at once
-  under the arrow keys, and a preview fades in only when no other stood just before.
-  Typing never tweens a text field's words or a list being filtered. Where a key moves
-  the words or rows themselves, as removing a line in a bottom-anchored box, shifting a
-  field below an edit, or narrowing a search list does, the change lands in one frame.
-  Only an outer edge that leaves all text fields' words stationary, such as a
-  top-anchored box's foot closing up behind a removed line, may glide after the key
-  (`runtime/dom/box-motion.js`; check: `tests/journeys/test_floating_box_motion.py`). Motion that shows where something came
-  from or went plays for a key as for a pointer, as a sent message rises from the field,
-  a panel view grows from its row, a resolved thread folds away and the page glides by a
-  paging key. It plays over a result already in place, as `runtime/dom/box-motion.js`
-  sets out for a floating box, and the user finds those acts fluid with it and jerky
-  without it.
+  under the arrow keys, and a preview fades in only when no other stood just before. A
+  control offered on hover or focus may fade in when revealed, and hides at once on
+  leave so sweeping across rows never trails.
+  Typing never tweens a text field's words, its box's edges, or a list being filtered:
+  typing resizes the field and its container in one frame (check:
+  `tests/journeys/test_floating_box_motion.py`). A deliberate change of a container's
+  size, such as folding the panel, More room, a view switch, a card switching threads or
+  a send, may tween its edges (`createHeightTransition` in `runtime/dom/motion.js`,
+  `styles/floating-panel.css`), and the box rests at its natural size. Motion that shows
+  where something came from or went plays for a key as for a pointer, as a sent message
+  rises into its thread, a panel view grows from its row, a resolved thread folds away and
+  the page glides by a paging key.
 - **Animations are restrained and finite, and acknowledge state changes.** The one continuous animation
   is the sheen (`@keyframes lf-sheen` in `styles/components/surfaces.css`), which marks
   agent work in progress. It stops when the work ends and is static under reduced
   motion.
 - **The panel's leaf has a personality, and the user is still evolving it.** Leaf's
-  mark answers moments with a brief gesture (`runtime/panel/floating-panel.js`, `MOTIONS`),
+  mark answers moments with a brief gesture (`runtime/panel/box-motion-controller.ts`, `MOTIONS`),
   such as a nod at the user's own key or a twirl as On Me empties, and droops while the
   agent is away. A change that adds a moment the user notices, such as a new kind of news,
   asks whether the leaf should answer it (`runtime/transport/notifications.js`, `gesture`). Each
@@ -496,7 +506,7 @@ rooted on the compound also answers once, but its root needs a class, id or
 attribute (`leaf-css/has-typed-subject`), and it reaches
 only the root's subtree, never its later siblings.
 
-No `:has()` reads where focus is, by `:focus`, `:focus-visible` or a mark `dom/focus.js`
+No `:has()` reads where focus is, by `:focus`, `:focus-visible` or a mark `dom/focus-paint.js`
 writes: each can make every focus move restyle much of the page
 (`leaf-css/no-has-focus`). A rule for focus anywhere in a box reads the box's
 `data-lf-focus-within` or `data-lf-focus-visible-within` in the box's own compound.
@@ -512,7 +522,7 @@ the container depends on it; once one does, Chromium restyles everything under t
 container when the property changes. An inherited property restyles everything the box
 holds when it changes, and so does an explicit `inherit` on each element between the
 box and its readers. A rule for one control's focus
-reads the box that control names with `--lf-focus-box` (base.css), which `dom/focus.js`
+reads the box that control names with `--lf-focus-box` (base.css), which `dom/focus-paint.js`
 marks `data-lf-control-focus` and `data-lf-control-focus-visible`.
 
 An explicit `inherit` of a property that doesn't inherit costs even when the property
@@ -565,7 +575,7 @@ what every element needs. Check: `leaf-css/selector-subject-key` (ESLint).
   the token describes a Layout rather than a box. Checks:
   `leaf-css/layout-style-isolation` and `architecture/layout-style-isolation` (ESLint).
 - **A control wears its role's face.** Code builds a control by its role, with
-  `offerAction` or `offeredAction`, and never names a face's classes, so two controls
+  `offerAction`, `pressAttributes` or `actionPress`, and never names a face's classes, so two controls
   of one kind can't look different (`runtime/lib/control-faces.js`, `ACTION_FACES`,
   lists the roles). Only the role's rules in `controls.css` draw a press's ink, ground,
   frame and lift; a difference between two presses of a role is a variant the role
@@ -637,7 +647,7 @@ it. Call an API every engine ships directly, with no fallback, and record remain
 browser gaps in `notes/browser-support.md`, whose "Recording and assessing a gap" says
 which ones Leaf's code corrects.
 
-These script answers already exist. `dom/focus.js` sets `data-lf-focus` and
+These script answers already exist. `dom/focus-paint.js` sets `data-lf-focus` and
 `data-lf-focus-within`, because native `:focus` also matches retargeted shadow hosts
 and a held label press; those attributes mark the user's current location, and rings are
 styled with `data-lf-focus-visible` and `data-lf-focus-visible-within`, which also
@@ -687,44 +697,38 @@ visible change").
 
 ## Renderers
 
-Leaf is moving everything it draws to Effect UI, so that every view is written,
-tested and maintained one way, and Lit and `LeafElement` leave the tree. Every content
-widget, Leaf's bundled widgets and other authors' alike, is its declaration, plus an
-Effect UI component defined with `defineWidget` (`runtime/effect-widget.js`) if it
-draws anything. A widget that draws nothing, such as a group that only names what it holds,
-has no module: Leaf sets on its element what its declaration states, such as its role
-and name. So the package interface holds one way to write a widget, and a new widget
-is written that way. Leaf's own elements that draw no view but act on the author's
-nodes, as `lf-suggestion` marks its slots and offers margin entries, stay plain custom
-elements on the protocol `runtime/host/element-integration.ts` states, since `Margin`
-couldn't carry what they offer without growing the package interface
-(`widgets/lf-suggestion.js` says what). Leaf's chrome, the views the runtime draws
-itself, such as the floating panel and Threads, moves too, at the boundary of a whole
-surface, since each component keeps one renderer (below). A chrome surface has no element
-of its own. Its owner mounts one root into a runtime-owned node with `mountChrome`
-(`readings/effect-root.ts`; a widget's element mounts with `mountRoot`), gives it props,
-and hears what the user did from its events, as the Page Map does
-(`panel/page-map-dialog.ts`). The surface composes its parts as Effect UI child
-components rather than separate roots. Do not slice an individual control, label or
-fragment out of an unported Lit or imperative owner into its own `mountChrome` root to
-drop a Lit import sooner. Either port the enclosing surface top-down, or draw a small
-fragment with its owner's own renderer, Lit or plain DOM, until the surface ports. Until
-the move ends, a widget with a view may still be a `LeafElement`
-(`runtime/lib/leaf-element.js`), which draws with Lit, or a plain custom element, and
-the chrome still draws with Lit. Each module's header gives its contract.
+Leaf draws its views with Effect UI, so that every view is written, tested and
+maintained one way. Every content widget, Leaf's bundled widgets and other authors'
+alike, is its declaration, plus an Effect UI component defined with `defineWidget`
+(`runtime/effect-widget.js`) if it draws anything. A widget that draws nothing, such as
+a group that only names what it holds, has no module: Leaf sets on its element what its
+declaration states, such as its role and name. So the package interface holds one way
+to write a widget, and a new widget is written that way. Leaf's own elements that draw
+no view but act on the author's nodes, as `lf-suggestion` marks its slots and offers
+margin entries, stay plain custom elements on the protocol
+`runtime/host/element-integration.ts` states, since `Margin` couldn't carry what they
+offer without growing the package interface (`widgets/lf-suggestion.js` says what).
+Leaf's chrome, the views the runtime draws itself, such as the floating panel and
+Threads, draws with Effect UI at the boundary of a whole surface, since each component
+keeps one renderer (below). A chrome surface has no element of its own. Its owner
+mounts one root into a runtime-owned node with `mountChrome` (`readings/effect-root.ts`;
+a widget's element mounts with `mountRoot`), gives it props, and hears what the user
+did from its events, as the Page Map does (`panel/page-map-dialog.ts`). The surface
+composes its parts as Effect UI child components rather than separate roots. Do not
+slice an individual control, label or fragment out of an imperative owner into its own
+`mountChrome` root. Either port the enclosing surface top-down, or draw a small
+fragment with its owner's own plain DOM renderer until the surface ports. Each module's
+header gives its contract.
 
 Each port, the change that moves one view to Effect UI, is worth making because it
 brings Leaf closer to drawing everything one way, whatever else it makes easier. It
 leaves the view no harder to work on, and follows this rule:
 
-- **A port deletes the view it replaces, and adds to the package interface only the
-  names its component needs.** It exports each module of Effect or Effect UI it needs
-  from Leaf's Effect UI bundle (`build/entries/effect-ui/entry.mjs`), and chooses each
-  name of Leaf's own by the questions in `../packages/AGENTS.md`, "A widget's need of
-  Leaf". A change to `defineWidget` that settles the form ports share chooses its names
-  the same way. The commit of either change lists each name it adds as a call the
-  maintainer may reverse. A port that removes the last use of a `widget-api.js`
-  function or protocol event takes it out of the package interface.
+- **A port deletes the view it replaces, and retires any interface name it leaves
+  unused.** It exports each module of Effect or Effect UI it needs from Leaf's
+  Effect UI bundle (`build/entries/effect-ui/entry.mjs`), and removes from the
+  package interface any `widget-api.js` function or protocol event whose last use
+  it drops.
 - **A port names in its commit what it made easier** to build, verify or maintain,
   such as logic now under a Story test (`@effect/ui/testing`). The Effect UI form
   costs lines of its own: the Schemas of the props, Model and messages, and the
@@ -809,27 +813,19 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   leaves Leaf's own marks on them, such as where focus stands (`data-lf-focus`), to
   Leaf, and a native disclosure's fold to the browser. Where what a node says depends on
   the page, such as the agent's name a receipt says, the component's owner reads that
-  and passes it as a prop, as `inputs` does for a widget. Until the chrome has ported, a
-  writer Leaf shares with chrome that Lit still draws, such as a contributed control's
-  host attributes (`features/contribution-controls.js`), is the one exception, since
-  Lit's views call it too: it runs from a Mount on the node the view drew, which starts
-  before the draw commits (`beforeCommit`) where the writer must set attributes before
-  the same draw places focus. Page Map's `PresentRow` is such a Mount, and its view
-  draws the rest of each row from props. Once the last such chrome ports, the view draws
-  the attributes that writer derives from the entry, and a Mount keeps what needs the
-  node: its registration with Leaf, which gives the control its record and its keys,
-  and the pulse of its receipt.
-- A Subscription lasts while `subscriptions` returns it, and a Mount while the view
-  issues it. So work that lasts while the Model is in some state, such as a hold on the
-  page while a drag lasts, is issued only while that state holds, and its release ends
-  the work. Such a Mount stands on a node the view draws for that state, not on the
-  node the work is about, as lf-diff's `StepHold` stands apart from the file a step
-  lands in: a draw that removed that node and drew it again would start the work again
-  while the Model still held the state.
+  and passes it as a prop, as `inputs` does for a widget. Where a writer must register
+  a node with Leaf, such as a contributed control's host registration
+  (`features/contribution-controls.js`), it runs from a Mount on the node the view
+  drew, starting before the draw commits (`beforeCommit`) where attributes must stand
+  before the same draw places focus. Page Map's `PresentRow` is such a Mount, and its
+  view draws the rest of each row from props.
 - Use the view's handler (`on`) on a node it drew when the handler has the payload
   and timing the event needs. A handler and a declared key row each send a message and
   decide nothing else, apart from filtering the event and cancelling its default, which
-  has to happen while the event is dispatched.
+  has to happen while the event is dispatched. A chrome view declares its key rows
+  with `DeclareKeys` (`runtime/dom/keyboard/scopes.js`), and for a button the view
+  draws and the row that names it, `../skills/leaf/references/module-input.md`,
+  "Command rows", says which of the two runs the press.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
   `Html.ref`, which Leaf's placement and reveal carry out
   (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal `HtmlCommand`'s
@@ -839,7 +835,7 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
 
 Give each component's generated UI one renderer from first paint through live updates.
 When changing it, move its existing generated structure and changing bindings into
-that renderer together; a Lit or Effect UI child inside a manually updated view leaves
+that renderer together; an Effect UI child inside a manually updated view leaves
 two renderers to maintain. Keep imperative rendering of generated UI only for a
 requirement its renderer cannot meet, and record that requirement beside the
 implementation. The rendering APIs and retained-node operations are in

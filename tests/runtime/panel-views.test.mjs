@@ -7,16 +7,62 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "@effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import { MenuView } from "/runtime/panel/menu-view.js";
-import { PagesList } from "/runtime/panel/pages-list.js";
+import { MenuViewEvents, MenuViewProps, menuView } from "/runtime/panel/menu-view.js";
+import { PagesListProps, pagesListView } from "/runtime/panel/pages-list.js";
 import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
-import { QueueView } from "/runtime/panel/queue-view.js";
-import { ThreadsList } from "/runtime/panel/threads-list.js";
+import {
+  QueueViewEvents,
+  QueueViewProps,
+  queueView,
+} from "/runtime/panel/queue-view.js";
+import {
+  ThreadsListEvents,
+  ThreadsListProps,
+  threadsListView,
+} from "/runtime/panel/threads-list.js";
 import { agePreview } from "/runtime/state/presence.js";
 import { THREADS_OFFLINE } from "/runtime/records/thread/state.js";
-import { PresentCopy, WaCopyButton } from "/runtime/transport/copy-control.js";
+import { WatchCopy } from "/runtime/transport/copy-control.js";
+
+const identity = (event) => event;
+const wrapView = (name, props, events, render) =>
+  Html.component({
+    name,
+    props,
+    model: Schema.Struct({}),
+    message: events,
+    events,
+  }).make({
+    init: () => ({}),
+    update: ($, event) => $.emit(event),
+    view: (h) => render(h, h.props, identity),
+  });
+
+const PagesList = Html.component({
+  name: "PagesListTestHost",
+  props: PagesListProps,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => pagesListView(h, h.props),
+});
+const MenuView = wrapView("MenuViewTestHost", MenuViewProps, MenuViewEvents, menuView);
+const ThreadsList = wrapView(
+  "ThreadsListTestHost",
+  ThreadsListProps,
+  ThreadsListEvents,
+  threadsListView,
+);
+const QueueView = wrapView(
+  "QueueViewTestHost",
+  QueueViewProps,
+  QueueViewEvents,
+  queueView,
+);
 
 /** @template C @template T @param {C} component @param {object} props @param {(s: any) => T} steps */
 const scene = (component, props, steps) =>
@@ -159,18 +205,14 @@ test("MenuView renders root status with ObserveFeedback, seated controls, copy r
         }),
       );
       s.expectMount(
-        PresentCopy({
-          className: "lf-fp-copy-item",
-          label: "",
+        WatchCopy({
+          value: "/tmp/page",
           success: "Page path copied",
           error: "Page path not copied · select it to copy",
-          trigger: true,
         }),
       );
-      const copy = s.get(Locator.tag("wa-copy-button"));
-      assert.equal(copy.props.value, "/tmp/page");
-      assert.equal(copy.props.disabled, false);
       const copyBtn = s.get(Locator.attr("data-lf-row", "copy:path"));
+      assert.equal(copyBtn.attrs.disabled, undefined);
       assert.deepEqual(copyBtn.props.lfPreview(), { detail: ["/tmp/page"] });
       assert.equal(s.get(Locator.attr("data-lf-row", "gone-row")).attrs.disabled, "");
 
@@ -180,9 +222,9 @@ test("MenuView renders root status with ObserveFeedback, seated controls, copy r
       s.emitted({ _tag: "PressedControl", key: "versions" });
       s.click(Locator.attr("data-lf-row", "group:navigate"));
       s.emitted({ _tag: "PressedGroup", name: "navigate" });
-      s.fireElement(WaCopyButton, Locator.tag("wa-copy-button"), "wa-copy", {});
+      s.mounted(WatchCopy, "copied");
       s.emitted({ _tag: "Copied" });
-      s.fireElement(WaCopyButton, Locator.tag("wa-copy-button"), "wa-error", {});
+      s.mounted(WatchCopy, "error");
       s.emitted({ _tag: "CopyRefused" });
     },
   ));
@@ -336,6 +378,19 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
     const t1 = s.get(Locator.attr("data-lf-key", "t-1"));
     assert.equal(t1.attrs["data-lf-unread"], "");
     assert.equal(t1.attrs["data-lf-turn"], "user");
+    assert.equal(
+      Locator.get(t1, Locator.attr("class", "lf-fp-news-mark lf-unread-dot")).attrs[
+        "data-lf-turn"
+      ],
+      "user",
+    );
+    const t2 = s.get(Locator.attr("data-lf-key", "t-2"));
+    assert.equal(
+      Locator.get(t2, Locator.attr("class", "lf-fp-news-mark lf-unread-dot")).attrs[
+        "data-lf-turn"
+      ],
+      undefined,
+    );
     s.expect(Locator.text("Generating thread name…")).toExist();
 
     // Resolved is folded by default: heading stands even when folded rows are omitted.

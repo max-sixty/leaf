@@ -14,7 +14,7 @@
  * unless the selection touches the construct, a table's while the selection is in the
  * table; the spaces that lead a line, and those round a cell's words, which the message
  * drops, stay hidden. A link's reference definition stays as typed (`DRAWN` in
- * field-editor.js lists what is drawn). List markers reveal their source only inside the marker: the
+ * field-editor-preview.js lists what is drawn). List markers reveal their source only inside the marker: the
  * caret after its trailing space is ready to type content, so even an empty new item
  * already shows its bullet or number. The user can move back into the marker to edit every source
  * character. Nothing is converted: the value is always the source, which is what the
@@ -25,9 +25,9 @@
  * and list items the message will hold, and Tab and Shift+Tab nest a list item and take
  * it out a level.
  * A fence is left as a code span is, by typing its marks, wherever the code's last line
- * ends, and the next words go below it (field-editor.js, `fenceBreak`). Down from the
+ * ends, and the next words go below it (field-editor-settling.js, `fenceBreak`). Down from the
  * draft's last line leaves it too, and leaves the indented code a body reads
- * (`leaveCode`).
+ * (field-editor-motion.js, `leaveCode`).
  *
  * A field that edits words where they are shown, as a draft's does over its prose, names
  * the element that shows them (`facesOf`) and draws them in that display's faces
@@ -38,10 +38,10 @@
  * it stood and as it read"). Such a display is a Markdown body, which reads as a file,
  * so the field draws a line break inside a paragraph as a space, and Return among a
  * paragraph's words writes a hard break, which the body draws as a line too
- * (field-editor.js, `joints`, `newLine`).
+ * (field-editor-preview.js, `joints`; field-editor-blocks.js, `newLine`).
  *
  * Every blank line shows. In a run of them between two blocks, the first and last lines
- * stand as the gaps around a paragraph and the rest as its lines (field-editor.js,
+ * stand as the gaps around a paragraph and the rest as its lines (field-editor-faces.js,
  * `standBlocks`). So each Return shows a line, and Return on a blank line or before a
  * paragraph's first words leaves the caret with a blank line on each side, where the
  * words typed next stand as a paragraph of their own (`newLine`). Words typed after one
@@ -173,7 +173,7 @@
  * EditContext supplies no native insertion after CodeMirror handles the press, so this
  * editing route is explicit. Shift+Enter inserts a line and continues each quote and
  * list item the caret stands in; on a line holding only their markers, it leaves the
- * innermost (`continueBlocks`, field-editor.js). A host the page marks `one-line`,
+ * innermost (`continueBlocks`, field-editor-blocks.js). A host the page marks `one-line`,
  * such as an option's title, holds one line: Shift+Enter inserts nothing, a line break
  * pasted or inserted any other way becomes a space, and its owner reserves Return. Mod+Z
  * and Mod+Shift+Z walk one history: the words' edits, and the steps an owner records
@@ -200,7 +200,8 @@ import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { moveScrollerBy } from "../../dom/scrolling.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { afterPresentation } from "../../readings/presentation.js";
-import { loadFieldEditor, readFaces } from "./field-editor.js";
+import { loadFieldEditor } from "./field-editor.js";
+import { readFaces } from "./field-editor-faces.js";
 import { inputs } from "../../base/inputs.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
@@ -219,7 +220,7 @@ sheet.replaceSync(`
      field gives it another colour, as one on a textarea does. A screenshot's style
      hides it that way where the browser can't hold its blink
      (dev/leaf_dev/browser.py, \`screenshot\`). */
-  :host { display: block; cursor: text; caret-color: currentColor; }
+  :host { display: grid; grid-template-columns: minmax(0, 1fr); cursor: text; caret-color: currentColor; }
   /* CodeMirror's provider places its defaults in lf-base. This control owns the
      unlayered editor face: the host supplies type and colour, caret colour included,
      and these are the only internal padding declarations before Markdown's explicit
@@ -232,7 +233,7 @@ sheet.replaceSync(`
      holds the empty line's place, as tall as the editor's line, and takes the focus
      that builds the editor; while the editor loads, it holds the words, wrapped as
      the editor wraps them. */
-  .lf-field-rest { box-sizing: border-box; width: 100%;
+  .lf-field-rest { box-sizing: border-box; width: 100%; align-self: start;
     min-height: 1lh; margin: 0; padding: 0; border: 0; outline: none;
     background: transparent; color: inherit; font: inherit; line-height: inherit;
     letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: break-word;
@@ -252,25 +253,10 @@ sheet.replaceSync(`
      against. Both layers share one grid cell, inside the host's padding. */
   .lf-field { display: grid; }
   .lf-field > * { grid-area: 1 / 1; min-width: 0; }
-  /* An owner moving the field's edges can carry the words from where they were with
-     them, by the host's --lf-field-carry, and cut them to the box it draws growing, by
-     --lf-field-cut (base.css): a transform and a cut that move neither the field nor
-     its layout. The field's content box cuts off what the field doesn't hold yet,
-     such as a new line and its caret, and keeps the travel from widening the host's
-     scrolling. A cut naming none is invalid, which leaves the words uncut. The clip
-     reaches 2px past that box, the caret's width at a line's end: Firefox paints the
-     caret from its offset onward and pulls it inside only a scroll container, so a
-     caret after a line that fills the box, as a trailing space can, would be
-     cut away whole. Words an owner carries past the box's edge, as a field stopping its
-     scroll carries them, need more: it sets --lf-field-reach as far as they travel, and
-     stops the host scrolling meanwhile. Chrome refuses calc() here, so the reach
-     replaces the caret's margin rather than adding to it, so the owner keeps at
-     least 2px there and at the moving content's inline clip edges. */
-  .lf-field { overflow: clip; overflow-clip-margin: var(--lf-field-reach, 2px); }
-  .lf-field > * {
-    translate: var(--lf-field-carry);
-    clip-path: inset(var(--lf-field-cut));
-  }
+  /* The field's content box clips overflow with a 2px margin for the caret at a line's
+     end: Firefox paints the caret from its offset onward and pulls it inside only a
+     scroll container, so a caret after a full line would otherwise be clipped away. */
+  .lf-field { overflow: clip; overflow-clip-margin: 2px; }
   /* The placeholder is one line that never widens the box — a response bar sizes to the
      words — and shortens with an ellipsis where the box is narrow, so it reads the same
      height whether it shows the plain words or a keyed hint. */
@@ -309,7 +295,7 @@ sheet.replaceSync(`
   .lf-md-heading { font-weight: bold; }
   .lf-md-link { color: var(--lf-accent); text-decoration: underline var(--lf-link-underline);
     text-underline-offset: var(--lf-link-underline-offset); }
-  /* A quote and a list item are boxes around their lines (field-editor.js, \`box\`), as
+  /* A quote and a list item are boxes around their lines (field-editor-preview.js, \`box\`), as
      the message's blockquote and li are, so their words stand where the message's do at
      every level of nesting. An item stands one list inset in, under the platform's own
      list marker, as in the message, so it is the same bullet or number at the same
@@ -346,7 +332,7 @@ sheet.replaceSync(`
      line (base.css), and the mark after a link that leaves the page is the page's
      own (surfaces.css). */
   .lf-md-picture { max-width: 100%; height: auto; vertical-align: middle; }
-  /* A table is a grid around its rows (field-editor.js, \`decorate\`), each row a line
+  /* A table is a grid around its rows (field-editor-preview.js, \`decorate\`), each row a line
      taking the grid's columns and each cell one of its items, so a column is as wide as
      its widest cell and the table only as wide as its columns, set and ruled as the
      sent table's cells are (reading.css, \`th, td\`), a name in one breaking where it
@@ -620,12 +606,6 @@ class LeafText extends HTMLElement {
   // is taller than a row, so a row above that ran to the edge hid it beside a short
   // last row, and a new empty line brought it back.
   //
-  // The reading answers for the words where layout puts them. A box resize that carries
-  // the words (`--lf-field-carry`), such as More room opening over a draft, runs during
-  // the field's measure pass, so the square is read where the carry draws it, beside the
-  // words it carries. Rejected: reading the words as drawn, which nothing reads again
-  // when the tween ends.
-  //
   // The key a box stands before its action is read on the same row, across the wider
   // `--lf-field-key-corner`, which holds the square.
   #cornerTaken(module: FieldEditor, view: EditorView, style: CSSStyleDeclaration) {
@@ -636,15 +616,7 @@ class LeafText extends HTMLElement {
       Number.parseFloat(style.getPropertyValue("--lf-field-key-corner")) || 0,
     );
     const { scaleX, scaleY } = view;
-    const carry = style.getPropertyValue("--lf-field-carry").trim();
-    const [dx = 0, dy = 0] =
-      carry === "none" ? [] : carry.split(/\s+/).map(Number.parseFloat);
-    const at = this.getBoundingClientRect();
-    const box = {
-      left: at.left + dx * scaleX,
-      right: at.right + dx * scaleX,
-      bottom: at.bottom + dy * scaleY,
-    };
+    const box = this.getBoundingClientRect();
     const rtl = style.direction === "rtl";
     // The span `width` wide in from the field's trailing edge.
     const span = (width: number) =>
@@ -1166,8 +1138,9 @@ class LeafText extends HTMLElement {
 
   get naturalBlockSize() {
     const host = getComputedStyle(this);
+    const content = this.#view ? this.#view.contentDOM : this.#rest;
     return (
-      parseFloat(getComputedStyle(this.#frame).blockSize) +
+      parseFloat(getComputedStyle(content).blockSize) +
       parseFloat(host.paddingBlockStart) +
       parseFloat(host.paddingBlockEnd) +
       parseFloat(host.borderBlockStartWidth) +

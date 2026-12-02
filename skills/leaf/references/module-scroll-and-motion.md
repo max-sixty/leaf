@@ -110,16 +110,19 @@ Leaf keeps the user's place in a member a widget hides and shows again later, wh
 the members are views of the page (`module-state.md`, "State only this tab keeps").
 
 A list fed by the log or the clock, such as a feed of reports, shouldn't push the text
-the user is reading. Create `new HeldReading(widget, region, changed)` with the widget
-element. Return the list's nodes from `region()` and request a redraw from `changed()`.
-Draw the value `hold(current)` returns. Pass a value that compares equal with `===` when
-the reading stays the same, such as `JSON.stringify` of the rows. When a Model already
-owns the drawn value, pass it to `hold(current, shown)`. Check whether links and
-controls are still available even when the reading holds their previous labels.
+the user is reading. Define a Mount factory once per widget with `HoldReading(args, { current, shown?, regions?, moves? })` from `/runtime/effect-widget.js` and attach it
+to the view with `Mount.map`: it emits `{ shown, pending }` as args, viewport
+visibility, or `ShowHeld` change, and passes `current` through with `pending: false`
+off Leaf. Omit `shown` to remember the last accepted value once the page's first answer
+is applied; supply `shown` when the component's Model already owns drawn state (such as
+tab-restored rows), eligible once the page's state is ready. `regions` defaults to
+`[mount]` and `moves` defaults to `shown !== current`. Keep drawing the accepted value
+from the Model while new props arrive, and keep live controls and labels accurate when
+only row order is held.
 
-A “Show new” control can issue `ShowHeld` for every reading its widget owns. On one
-reading, use `reading.show()` to release and request a redraw, or `reading.release()` if the caller
-already redraws. A Mount that creates a reading calls `dispose()` when its scope closes.
+A “Show new” control or gesture handler issues `ShowHeld.make()` from
+`/runtime/effect-widget.js` to release every `HoldReading` owned by the widget for the
+current gesture turn.
 
 ### Scrolling to a destination
 

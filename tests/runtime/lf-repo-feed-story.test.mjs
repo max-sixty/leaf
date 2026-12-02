@@ -7,6 +7,7 @@ import { OpenThread, ThreadAction } from "/runtime/threads.js";
 import {
   CollectStories,
   RepoFeed,
+  StoryAges,
 } from "../../examples/github-discoveries.page/widgets/lf-repo-feed.js";
 
 const value = {
@@ -43,11 +44,11 @@ const story = (run, kept) =>
       host: {},
       id: "repo-feed",
       value,
-      ages: {},
       exhibit: false,
       threads: { 1: "discussion" },
       ...(kept && { kept }),
     });
+    steps.shared(StoryAges, {});
     steps.resolve(steps.pending[0].command, { _tag: "LoadedMarkdown", ready: true });
     run(steps);
   }).pipe(Effect.scoped, Effect.runSync);

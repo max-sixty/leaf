@@ -488,6 +488,7 @@ def test_report_narration_and_coverage_wait_for_the_widgets_own_presentation(
           const api = await window.__lfWidgetApi();
           const {effect, signal} = await window.__lfVendorImport('signals-core.js');
           const {
+            clockValue,
             projectionRegionsPresented,
             readApplicationPresentation,
             whenApplicationRegionsPresented,
@@ -522,7 +523,7 @@ def test_report_narration_and_coverage_wait_for_the_widgets_own_presentation(
                 });
                 return;
               }
-              api.clockValue(() => window.__proofClock);
+              clockValue(() => window.__proofClock);
               window.__proofReads.push(api.readReports({kind: 'widget', id: owner.id}).reports.map(report => report.text));
             }
           });

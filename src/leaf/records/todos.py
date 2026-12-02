@@ -393,6 +393,12 @@ def todo_error(
             and (state, "start") in TODO_TRANSITIONS
         ):
             return None
+        if (
+            ended_todo := next((todo for todo in log.todos if todo["id"] == item), None)
+        ) is not None and ended_todo.get("outcome"):
+            return Finding(
+                "ended-todo", values={"todo": item, "state": ended_todo["outcome"]}
+            )
         return Finding("unowed-start", values={"item": item})
     if kind not in {"todo_status", "todo_end"}:
         return None

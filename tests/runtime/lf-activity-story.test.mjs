@@ -36,7 +36,6 @@ const kept = (open) => ({
 const props = {
   ready: true,
   current: first,
-  host: document.createElement("div"),
   targets: [],
   kept: kept(false),
 };

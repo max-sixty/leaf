@@ -15,12 +15,7 @@ import {
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  HeldReading,
-  answerWords,
-  nameOf,
-  readObligations,
-} from "/runtime/widget-api.js";
+import { answerWords, nameOf, readObligations } from "/runtime/widget-api.js";
 import {
   OpenThread,
   PrimaryReader,
@@ -28,7 +23,12 @@ import {
   ThreadPart,
   readThreads,
 } from "/runtime/threads.js";
-import { defineWidget, Navigate, ShowHeld } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  HoldReading,
+  Navigate,
+  ShowHeld,
+} from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 
 const styles = `@layer lf-base {
@@ -74,13 +74,21 @@ const Part = Schema.NullOr(Schema.Literals(["thread", "message", "reply"]));
 const QueueName = Schema.Literals(["on-user", "on-agent", "done"]);
 const Row = Schema.Struct({
   key: Schema.String,
-  label: Schema.optional(Schema.String),
+  label: Schema.String,
 });
+const Slots = Schema.Struct({
+  threads: Schema.Array(Schema.String),
+  "on-user": Schema.Array(Schema.String),
+  "on-agent": Schema.Array(Schema.String),
+  done: Schema.Array(Schema.String),
+});
+const sameSlots = Schema.toEquivalence(Slots);
 const WorkspaceMessage = UiSchema.TaggedEnum({
   ClickedLayout: { mode: Mode },
   ClickedShowLists: {},
   ClickedThread: { key: Schema.String },
   ClickedObligation: { id: Schema.String },
+  HeldSlots: { slots: Slots, pending: Schema.Boolean },
   RequestedThread: { token: Schema.Number, key: Schema.String, part: Part },
   ShownThreads: { token: Schema.Number, threads: Schema.Array(Thread) },
 });
@@ -168,7 +176,6 @@ const WorkspaceProps = Schema.Struct({
   threads: Schema.Array(Row),
   queues: Schema.Record(QueueName, Schema.Array(Row)),
   counts: Schema.String,
-  holding: Schema.Boolean,
 });
 const WorkspaceModel = Schema.Struct({
   mode: Mode,
@@ -176,7 +183,26 @@ const WorkspaceModel = Schema.Struct({
   ready: Schema.Number,
   selected: Schema.NullOr(Schema.String),
   shown: Schema.Array(Thread),
+  slotOrder: Slots,
+  holding: Schema.Boolean,
 });
+
+/** @param {typeof WorkspaceProps.Type} props */
+const slotsOf = (props) => ({
+  threads: props.threads.map(({ key }) => key),
+  "on-user": props.queues["on-user"].map(({ key }) => key),
+  "on-agent": props.queues["on-agent"].map(({ key }) => key),
+  done: props.queues.done.map(({ key }) => key),
+});
+
+const HoldSlots = HoldReading(
+  { slots: Slots },
+  {
+    current: ({ slots }) => slots,
+    regions: (mount) => [...mount.querySelectorAll(".index .group > ul")],
+    moves: (shown, current) => !sameSlots(shown, current),
+  },
+);
 
 export const ConversationWorkspace = Html.component({
   name: "ConversationWorkspace",
@@ -184,12 +210,14 @@ export const ConversationWorkspace = Html.component({
   model: WorkspaceModel,
   message: WorkspaceMessage,
 }).make({
-  init: () => ({
+  init: ({ props }) => ({
     mode: "Conversation",
     layout: 0,
     ready: 0,
     selected: null,
     shown: [],
+    slotOrder: slotsOf(props),
+    holding: false,
   }),
   update: {
     ClickedLayout: ($, { mode }) => $.evolve({ mode, layout: $.model.layout + 1 }),
@@ -197,6 +225,10 @@ export const ConversationWorkspace = Html.component({
     ClickedThread: ($, { key }) =>
       $.run(OpenThread.make({ thread: key, part: "thread" })),
     ClickedObligation: ($, { id }) => $.run(Navigate.make({ to: { obligation: id } })),
+    HeldSlots: ($, { slots, pending }) =>
+      $.model.holding === pending && sameSlots($.model.slotOrder, slots)
+        ? $
+        : $.evolve({ slotOrder: slots, holding: pending }),
     RequestedThread: ($, { token, key, part }) => {
       // Shelf already shows every conversation. Feed shows every message and the
       // selected conversation's reply box.
@@ -220,7 +252,20 @@ export const ConversationWorkspace = Html.component({
     },
   },
   view: (h, model) => {
-    const { threads, queues, counts, holding } = h.props;
+    const { counts } = h.props;
+    const { holding, slotOrder } = model;
+    // Held slots keep their positions while membership and labels follow the current reading.
+    /** @param {ReadonlyArray<string>} keys @param {ReadonlyArray<typeof Row.Type>} current */
+    const orderedRows = (keys, current) => {
+      const names = new Map(current.map((row) => [row.key, row.label]));
+      return keys.map((key) => ({ key, label: names.get(key) }));
+    };
+    const threads = orderedRows(slotOrder.threads, h.props.threads);
+    const queues = {
+      "on-user": orderedRows(slotOrder["on-user"], h.props.queues["on-user"]),
+      "on-agent": orderedRows(slotOrder["on-agent"], h.props.queues["on-agent"]),
+      done: orderedRows(slotOrder.done, h.props.queues.done),
+    };
     const outlets = readerOutlets(model.mode, model.shown, model.selected);
     const reader = h.section
       .attrs(offerAttributes("section", "reader"))
@@ -262,6 +307,13 @@ export const ConversationWorkspace = Html.component({
     return h.div
       .key("workspace")
       .attrs(offerAttributes("div", "workspace"))
+      .onMount(
+        HoldSlots({ slots: slotsOf(h.props) }).pipe(
+          Mount.map(({ shown, pending }) =>
+            WorkspaceMessage.HeldSlots({ slots: shown, pending }),
+          ),
+        ),
+      )
       .children(
         h.div
           .attrs(offerAttributes("div", "toolbar"))
@@ -355,13 +407,7 @@ export const ConversationWorkspace = Html.component({
 
 const QUEUE_LABELS = { "on-user": "On Me", "on-agent": "On Claude", done: "Done" };
 
-// Inputs are reread across connections. HeldReading follows its owner's
-// connections and releases its observers when the owner leaves.
-/** @type {WeakMap<HTMLElement, HeldReading<string>>} */
-const heldLists = new WeakMap();
-
-/** @param {HTMLElement} host @param {() => void} reread */
-function indexReading(host, reread) {
+function indexReading() {
   const { threads } = readThreads();
   const { all, user } = readObligations();
   const answered = all.filter((item) => item.answered);
@@ -375,58 +421,22 @@ function indexReading(host, reread) {
     ...labels,
   ].join(" · ");
 
-  const queues = {
-    "on-user": all.filter((item) => item.next_actor === "user"),
-    "on-agent": all.filter((item) => item.next_actor === "agent"),
-    done: all.filter((item) => item.state === "done"),
-  };
-  let held = heldLists.get(host);
-  if (!held) {
-    held = new HeldReading(
-      host,
-      () => [...(host.shadowRoot?.querySelectorAll(".index .group > ul") ?? [])],
-      reread,
-    );
-    heldLists.set(host, held);
-  }
-  const slots = {
-    threads: threads.map(({ key }) => key),
-    "on-user": queues["on-user"].map(({ id }) => id),
-    "on-agent": queues["on-agent"].map(({ id }) => id),
-    done: queues.done.map(({ id }) => id),
-  };
-  const current = JSON.stringify(slots);
-  const shown = held.hold(current);
-  /** @type {typeof slots} */
-  const order = JSON.parse(shown);
-  const threadNames = new Map(threads.map((thread) => [thread.key, nameOf(thread)]));
-  /** @param {ReadonlyArray<string>} keys @param {ReadonlyMap<string, string>} names */
-  const rows = (keys, names) =>
-    keys.map((key) => {
-      const label = names.get(key);
-      return label === undefined ? { key } : { key, label };
-    });
-  // Held slots keep their positions while membership follows the current reading.
-  /** @param {typeof QueueName.Type} name */
-  const queueRows = (name) =>
-    rows(
-      order[name],
-      new Map(queues[name].map((item) => [item.id, `Open ${nameOf(item)}`])),
-    );
+  /** @param {ReadonlyArray<{ id: string }>} items */
+  const queueRows = (items) =>
+    items.map((item) => ({ key: item.id, label: `Open ${nameOf(item)}` }));
   return {
-    threads: rows(order.threads, threadNames),
+    threads: threads.map((thread) => ({ key: thread.key, label: nameOf(thread) })),
     queues: {
-      "on-user": queueRows("on-user"),
-      "on-agent": queueRows("on-agent"),
-      done: queueRows("done"),
+      "on-user": queueRows(all.filter((item) => item.next_actor === "user")),
+      "on-agent": queueRows(all.filter((item) => item.next_actor === "agent")),
+      done: queueRows(all.filter((item) => item.state === "done")),
     },
     counts,
-    holding: shown !== current,
   };
 }
 
 defineWidget("lf-conversation-workspace", ConversationWorkspace, {
   shadow: true,
   styles,
-  inputs: (host, reread) => indexReading(host, reread),
+  inputs: () => indexReading(),
 });

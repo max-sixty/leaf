@@ -62,7 +62,6 @@ In this file:
 In [module-state.md](module-state.md):
 
 - "State only this tab keeps": `viewMembers`, `openingView`, `keepView`.
-- "Time readings": `clockValue`.
 - "Editing a bound file": `boundFile`.
 
 In [module-reading.md](module-reading.md):
@@ -89,7 +88,7 @@ In [module-input.md](module-input.md):
 In [module-scroll-and-motion.md](module-scroll-and-motion.md):
 
 - "Reading regions": `scrollerFor`, `showReadingSubject`.
-- "Holding the reader's place": `holdPlace`, `HeldReading`.
+- "Holding the reader's place": `holdPlace`.
 - "Scrolling to a destination": `scrollIntoView`, `alreadyShown`, `scrollersOf`,
   `landingInsets`, `shownWindow`.
 - "Motion": `motion`, `backgroundFlash`.

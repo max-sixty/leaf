@@ -445,8 +445,10 @@ function refusesBareText(root            ) {
   const bare = [...root.childNodes].filter(isText).find((node) => node.data.trim());
   if (!bare) return false;
   refuseShadowRoot(root);
-  // Every kept reading is asked again whether the trees over its element are read.
-  resets.move();
+  // Which trees the walk enters is what the vocabulary declares less what is refused, so
+  // a refusal forgets the whole reading as a new vocabulary does, at the next catch-up
+  // (`drainReading`) rather than inside the walk that met the text.
+  readingVocabulary = undefined;
   const refusal = bareTextRefusal(bare);
   reportPageError(refusal);
   if (!pageUpgraded())

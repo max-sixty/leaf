@@ -9,7 +9,11 @@
    block. The control passes under the sticky headers the page declares
    over its block, as the block's own words do, standing in the frames that cut every
    box following scrolled content (dom/css-anchors.js, `headerLevels`), so a block scrolled
-   under a stuck toolbar offers no control over the toolbar's.
+   under a stuck toolbar offers no control over the toolbar's. Standing in chrome, it
+   would inherit the chrome's colour scheme, so each time it shows it takes its block's
+   (`revealControl`): Copy over code a page draws dark is a dark control. A page that
+   changes a block's scheme while its control shows sees the control follow at its next
+   reveal.
    Document controls share one stable chrome child, including their clipping frames.
    Making every control a sibling of transient chrome lets a new margin measurement
    invalidate structural selectors on every block's control in a long page.
@@ -166,7 +170,11 @@ export function writeInsets(
   }
 }
 export function revealControl(control: HTMLElement, block: Element) {
-  if (cuts.has(control)) standInChrome(control, block, headerLevels(block));
+  if (cuts.has(control)) {
+    const scheme = getComputedStyle(block).colorScheme;
+    standInChrome(control, block, headerLevels(block));
+    if (control.style.colorScheme !== scheme) control.style.colorScheme = scheme;
+  }
   writeInsets(control, readInsets(block));
   refreshAnchorView(control);
 }

@@ -74,6 +74,7 @@
 import { capitalized, counted } from "../../lib/words.js";
 import { describeFailure } from "../../lib/exception.js";
 import { rememberWriting } from "../../records/draft-editors.js";
+import { alike } from "../../records/drafts.js";
 import { keys, paintKeysWithin } from "../../dom/keyboard/scopes.js";
 import type { DeclaredKeys } from "../../dom/keyboard/scopes.js";
 import { offerAction, selectableAttributes } from "../../lib/controls.js";
@@ -151,9 +152,6 @@ type WiredInput = InputField & { [INPUT_DRAFT]?: InputSync };
 
 const INPUT_DRAFT = Symbol("composition draft");
 
-// Another tab's copy of a drawing is a different object holding the same strokes.
-const sameDrawing = (a: Drawing | null, b: Drawing | null) =>
-  a === b || JSON.stringify(a) === JSON.stringify(b);
 let thumbnailVersion = 0;
 
 // A wired field's visible value omits generated image Markdown. Readers outside
@@ -390,7 +388,7 @@ export function wireInput(
   const recordMedia = () => {
     const drawn = drawing?.read() ?? null;
     const media = [...attachedMedia];
-    if (putDrawing && shelfSeen && !sameDrawing(drawn, shelfSeen.drawing)) {
+    if (putDrawing && shelfSeen && !alike(drawn, shelfSeen.drawing)) {
       const before = shelfSeen.drawing;
       ta.record(
         () => putDrawing(before),

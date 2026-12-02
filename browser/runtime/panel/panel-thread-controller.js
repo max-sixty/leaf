@@ -315,7 +315,7 @@ export function createPanelThreadController({
     const openingId = getOpening().id;
     parts.thread(thread.key, outlet, {
       [drawThreadHead]: (next) => {
-        if (setThreadHead(openingId, next)) void paint();
+        setThreadHead(openingId, next);
       },
       reply: { outlet: replyOutlet, options: replyOptionsFor(thread.key) },
       // The view stands over the row, away from the words the thread is about, so it
@@ -512,6 +512,8 @@ export function createPanelThreadController({
       clearQuery();
       refit();
       open({ view: "threads" }, { reopen: true, focus: false });
+      // Threads open on no search already leave the panel's state as it was, so the
+      // room `refit` let go of is drawn here.
       void paint();
     }
     return present({ release: true }).then(() => true);

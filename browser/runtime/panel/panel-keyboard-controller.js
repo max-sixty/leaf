@@ -186,7 +186,6 @@ export function createVersionsCommands({
 
 
 
-
 export function createPanelKeyboardController({
   host,
   opened,
@@ -208,7 +207,6 @@ export function createPanelKeyboardController({
   closeThreadSearch,
   leafOpensNow,
   refit,
-  paint,
 }                                ) {
   const menuSearching = () => getTrail().at(-1)?.view === "menu";
   const versionsShown = () => getTrail().at(-1)?.view === "versions";
@@ -237,7 +235,6 @@ export function createPanelKeyboardController({
             out: () => {
               clearQuery();
               refit();
-              void paint();
             },
           }
         : menuSearching()

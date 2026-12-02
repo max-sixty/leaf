@@ -255,6 +255,11 @@ export function tellDraft(
       }
 }
 const rawDraftRecord = (ctx        ) => draftCache.get(ctx)?.record ?? null;
+/** Whether two readings of a draft's value, such as its anchor or drawing, say the same,
+ *  as the store would hold them: another tab's write arrives as new objects alike in
+ *  content, their members in the order the same code gave them, which JSON keeps. */
+export const alike = (a         , b         ) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
 const sameDraftRecord = (left                    , right                    ) =>
   left === right ||
   (left !== null &&
@@ -263,7 +268,7 @@ const sameDraftRecord = (left                    , right                    ) =>
     left.settled === right.settled &&
     left.text === right.text &&
     left.held === right.held &&
-    JSON.stringify(left.payload) === JSON.stringify(right.payload));
+    alike(left.payload, right.payload));
 // Tell a draft's views the draft as its boxes read it (`loadDraft`). Hearing the
 // server tells the views of each draft it changes once it has written them all, so a
 // view that reads another draft as it hears its own finds the change whole, and a
@@ -853,7 +858,7 @@ const listing = new Map                     ();
 const listed = signal(Object.freeze([])                          );
 export const draftsReading = () => listed.value;
 // What a listing shows of a draft's payload: where it is, whether it suggests, what it
-// is about and its drawing. Another tab's write arrives as new objects alike in content.
+// is about and its drawing.
 const LISTED = ["anchor", "suggest", "about", "drawing"];
 export const field = (payload                          , key        ) =>
   (payload                                       )?.[key];
@@ -863,10 +868,7 @@ export const field = (payload                          , key        ) =>
 const holdsWork = (record                    ) =>
   Boolean(record?.text.trim() || field(record?.payload, "drawing"));
 const listsAlike = (was                          , now                          ) =>
-  LISTED.every((key) => {
-    const [a, b] = [field(was, key), field(now, key)];
-    return a === b || JSON.stringify(a) === JSON.stringify(b);
-  });
+  LISTED.every((key) => alike(field(was, key), field(now, key)));
 function listDraft(ctx        ) {
   const subject = draftSubject(ctx);
   if (!subject || subject.part === "page") return;

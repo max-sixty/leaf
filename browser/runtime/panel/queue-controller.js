@@ -80,6 +80,15 @@ import {
 
 
 
+
+
+
+
+
+
+
+
+
 const QUEUE_TABS = Object.freeze({ you: "user", agent: "agent" }         );
 const AGENT_LAYOUTS = Object.freeze(["list", "summary"]         );
 
@@ -402,7 +411,6 @@ export function createQueueController({
     if (prev) getOpening().seatHeights.delete(prev);
     toggleOpenItem(key);
     fitting = true;
-    void paint();
   }
 
   // The open item still drawn by the current list, or null when it has left the list.
@@ -783,36 +791,9 @@ export function createQueueController({
     return { items, carrying: nextCarrying };
   }
 
-  function deriveOnMe(lists                               ) {
+  function onMeProps(lists                               )               {
     const { items, carrying: nextCarrying } = computeOnMeSeat(lists, seated, carrying);
     const seatedKeys = new Set(items.map((item) => item.id));
-    // A record a card carries stays on that card, ended or not, and is not duplicated in
-    // Done. Each group counts what still waits in it while answered cards keep their
-    // seats, and only Done's items open as lines while Done is unfolded.
-    const held = new Set(items.flatMap((item) => nextCarrying.get(item.id) ?? []));
-    const finished = lists.done.filter(
-      (item) => !seatedKeys.has(item.id) && !held.has(item.id),
-    );
-    const doneOpen = getUnfolded().has("done:you");
-    return {
-      items,
-      carrying: nextCarrying,
-      held,
-      finished,
-      doneOpen,
-      openable: doneOpen ? finished : [],
-    };
-  }
-
-  function onMeProps(lists                               )                 {
-    const {
-      items,
-      carrying: nextCarrying,
-      held,
-      finished,
-      doneOpen,
-      openable,
-    } = deriveOnMe(lists);
     const drawing = new Set        ();
     const listOf = (item                )                 =>
       lists.you.some((current) => current === item)
@@ -822,9 +803,17 @@ export function createQueueController({
           : "done";
     const grouping = onMe.grouping();
     const says = grouping === "plan" ? null : grouping;
+    // A record a card carries stays on that card, ended or not, and is not duplicated in
+    // Done. Each group counts what still waits in it while answered cards keep their
+    // seats, and only Done's items open as lines while Done is unfolded.
+    const held = new Set(items.flatMap((item) => nextCarrying.get(item.id) ?? []));
+    const finished = lists.done.filter(
+      (item) => !seatedKeys.has(item.id) && !held.has(item.id),
+    );
     const waitsOnUser = (item                ) =>
       lists.you.some((current) => current === item);
-    const activeOpen = visibleOpenItem(openable);
+    const doneOpen = getUnfolded().has("done:you");
+    const activeOpen = visibleOpenItem(doneOpen ? finished : []);
     const groups                    = onMe
       .groups(items, grouping, held)
       .map((group) => ({
@@ -861,10 +850,14 @@ export function createQueueController({
           : [],
       });
     return {
-      kind: "list",
-      plans: [],
-      empty: items.length ? null : emptyListText("me"),
-      groups,
+      props: {
+        kind: "list",
+        plans: [],
+        empty: items.length ? null : emptyListText("me"),
+        groups,
+      },
+      seated: { items, carrying: nextCarrying },
+      clearOpenItem: getOpenItem() !== null && activeOpen === null,
     };
   }
 
@@ -880,22 +873,7 @@ export function createQueueController({
   const isLater = (item           ) => todoLane(item) === "later";
   const isOnHold = (item           ) => todoLane(item) === "on_hold";
 
-  function deriveAgentWork(lists                               ) {
-    const goals = readPlan()?.steps ?? [];
-    const named = new Set(goals.flatMap(namedIn));
-    const agent = lists.agent.filter((item) => !named.has(item.id));
-    const done = lists.done.filter((item) => !named.has(item.id));
-    const doneOpen = getUnfolded().has("done:agent");
-    return {
-      goals,
-      agent,
-      done,
-      doneOpen,
-      openable: [...agent, ...(doneOpen ? done : [])],
-    };
-  }
-
-  function workProps(lists                               )                 {
+  function workProps(lists                               )               {
     const running = (items                                        ) =>
       items.filter((item) => inHand(item.obligation));
     const stalled = (items                                        ) =>
@@ -926,19 +904,27 @@ export function createQueueController({
       );
     if (layoutOf() === "summary") {
       return {
-        kind: "summary",
-        summary: workSummaryProps(
-          running(lists.agent),
-          stalled(lists.agent),
-          upNext(lists.agent),
-          later(lists.agent),
-          onHold(lists.agent),
-          lists.done,
-        ),
+        props: {
+          kind: "summary",
+          summary: workSummaryProps(
+            running(lists.agent),
+            stalled(lists.agent),
+            upNext(lists.agent),
+            later(lists.agent),
+            onHold(lists.agent),
+            lists.done,
+          ),
+        },
+        seated: null,
+        clearOpenItem: getOpenItem() !== null,
       };
     }
-    const { goals, agent, done, doneOpen, openable } = deriveAgentWork(lists);
-    const activeOpen = visibleOpenItem(openable);
+    const goals = readPlan()?.steps ?? [];
+    const named = new Set(goals.flatMap(namedIn));
+    const agent = lists.agent.filter((item) => !named.has(item.id));
+    const done = lists.done.filter((item) => !named.has(item.id));
+    const doneOpen = getUnfolded().has("done:agent");
+    const activeOpen = visibleOpenItem([...agent, ...(doneOpen ? done : [])]);
     const groups                    = [
       { key: "running", title: "Running", items: running(agent), folds: false },
       { key: "stalled", title: "Stalled", items: stalled(agent), folds: false },
@@ -966,10 +952,14 @@ export function createQueueController({
         };
       });
     return {
-      kind: "list",
-      plans: planCardsProps(goals),
-      empty: goals.length || agent.length ? null : emptyListText(agentName()),
-      groups,
+      props: {
+        kind: "list",
+        plans: planCardsProps(goals),
+        empty: goals.length || agent.length ? null : emptyListText(agentName()),
+        groups,
+      },
+      seated: null,
+      clearOpenItem: getOpenItem() !== null && activeOpen === null,
     };
   }
 
@@ -1020,7 +1010,7 @@ export function createQueueController({
     };
   }
 
-  function queueProps()                 {
+  function queueProps()               {
     const lists = queueLists();
     return getQueueTab() === "agent" ? workProps(lists) : onMeProps(lists);
   }
@@ -1088,7 +1078,7 @@ export function createQueueController({
     fitting = true;
     const byPress = pressLed();
     const intent = retainUserIntent();
-    void paint().then(() => {
+    void whenCommitted().then(() => {
       if (getOpening() !== targetOpening || !intent()) return;
       const view = shownView();
       const line = view?.querySelector(
@@ -1098,18 +1088,12 @@ export function createQueueController({
     });
   }
 
-  function noteQueueState() {
-    if (!showingQueue()) return;
-    const lists = queueLists();
-    if (getQueueTab() === "you") {
-      const { items, carrying: nextCarrying, openable } = deriveOnMe(lists);
-      seated = items;
-      carrying = nextCarrying;
-      if (getOpenItem() && !visibleOpenItem(openable)) setOpenItem(null);
-      return;
+  function noteQueueState(reading              ) {
+    if (reading.seated) {
+      seated = reading.seated.items;
+      carrying = reading.seated.carrying;
     }
-    const openable = layoutOf() === "summary" ? [] : deriveAgentWork(lists).openable;
-    if (getOpenItem() && !visibleOpenItem(openable)) setOpenItem(null);
+    if (reading.clearOpenItem) setOpenItem(null);
   }
 
   function onTransition(

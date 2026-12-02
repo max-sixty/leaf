@@ -7,8 +7,10 @@
    passages resolve over. Its presentation ticket commits the thread surfaces
    together with the primary reader's preparation. Surface
    callbacks nominate outlets during preparation; their seats, composer and ownership
-   commit together after every required member is ready. A mechanical
-   repaint — a draft, a hover — claims the same region through `present`.
+   commit together after every required member is ready. A value the paint reads,
+   such as the comment box's draft (`readDraft`), the bar's target or the clock, claims
+   the region again as it changes; a caller that must wait for a paint before it places
+   a thread claims it through `present`.
    The pass paints no other owner's region: what it decides about a thread reaches the
    margin as readings the margin's paint follows (records/thread/anchor-placement.js `placedAt`,
    surfaces.js `claimed`), so a commit that moves one has the margin

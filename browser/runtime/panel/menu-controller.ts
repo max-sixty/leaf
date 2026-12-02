@@ -53,7 +53,7 @@ export interface MenuControllerOptions {
   getQuery: () => string;
   getOpening: () => Opening;
   getMenuLines: () => HeldMenuLines | null;
-  holdMenuLines: (summary: number, explain: number) => boolean;
+  holdMenuLines: (summary: number, explain: number) => void;
   getStatus: () => MenuStatusModel;
   observeFeedback: ObserveFeedbackFn;
   unseenErrors: () => boolean;
@@ -66,7 +66,6 @@ export interface MenuControllerOptions {
   getLeaf: () => HTMLElement;
   runPress: (press: Omit<NoticePress, "stands">) => void;
   getTop: () => PanelRoute | undefined;
-  paint: () => unknown;
   replaceErrorsRoute: (id: number | null) => void;
 }
 
@@ -97,7 +96,6 @@ export function createMenuController({
   getLeaf,
   runPress,
   getTop,
-  paint,
   replaceErrorsRoute,
 }: MenuControllerOptions) {
   // The menu offers a copy shortcut only where a copy can work
@@ -378,7 +376,7 @@ export function createMenuController({
       // everything as it is. Rejected: holding the head's height and scrolling what runs
       // past it, which still moves the words a re-wrap carries across its edge.
       case "HeldLines": {
-        if (holdMenuLines(event.summary, event.explain)) paint();
+        holdMenuLines(event.summary, event.explain);
         return;
       }
     }

@@ -82,12 +82,10 @@ import {
 import { createEngagement } from "./annotations/composing/engagement.js";
 import { publishInputHint, wireInput } from "./annotations/composing/input.js";
 import {
+  composerAbout,
+  composerDraft,
   composerOpen,
-  composerOpenSignal,
   fabBar,
-  pendingAbout,
-  pendingAnchor,
-  pendingDrawing,
 } from "./annotations/composing/selection.js";
 import { createResponseSurface } from "./annotations/composing/surface.js";
 import { createPassageSelection } from "./annotations/composing/capture.js";
@@ -246,7 +244,8 @@ function createApplication({
   createDataProjection({ invalidateDom });
 
   const presentThread = () => threadPresenter.present();
-  // A mechanical repaint — a draft, a hover, a narrowing — owes only the threads.
+  // A paint a caller waits for before it places a thread, or one for a change no state
+  // the threads read carries, such as a widget's layout, owes only the threads.
   // The presentation coordinator has already reported any paint that failed, once, for
   // the region that owns it; this observes the rejection rather than accounting for the
   // same fault a second time.
@@ -483,9 +482,11 @@ function createApplication({
     arrive: (item) => queueWalk.arriveAtItem(item),
   });
   const compositionSurface = {
+    // An open box, not a bar that only names a target or offers reactions, so a widget
+    // reading `readThreads().composing` follows the box opening and closing.
     active: () => {
-      const anchor = composerOpenSignal.value ? responseSurface.fabAnchorAt() : null;
-      return anchor ? { anchor, about: pendingAbout } : null;
+      const anchor = composerOpen() ? responseSurface.fabAnchorAt() : null;
+      return anchor ? { anchor, about: composerAbout() } : null;
     },
     node: () => fabBar,
     open: (...args                                                    ) =>
@@ -662,12 +663,7 @@ function createApplication({
     anchorControls,
     drawingPaint,
     pageGeometry,
-    readDraft: () => ({
-      open: composerOpen,
-      anchor: pendingAnchor,
-      about: pendingAbout,
-      drawing: pendingDrawing,
-    }),
+    readDraft: composerDraft,
     activeActionAnchor: () => responseSurface.fabAnchorAt(),
     // Where a thread stands now, put up for a user carried there from a box a surface
     // stopped drawing: the surface drawing it, its margin card, or the floating panel.

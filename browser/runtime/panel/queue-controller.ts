@@ -411,7 +411,6 @@ export function createQueueController({
     if (prev) getOpening().seatHeights.delete(prev);
     toggleOpenItem(key);
     fitting = true;
-    void paint();
   }
 
   // The open item still drawn by the current list, or null when it has left the list.
@@ -1079,7 +1078,7 @@ export function createQueueController({
     fitting = true;
     const byPress = pressLed();
     const intent = retainUserIntent();
-    void paint().then(() => {
+    void whenCommitted().then(() => {
       if (getOpening() !== targetOpening || !intent()) return;
       const view = shownView();
       const line = view?.querySelector(

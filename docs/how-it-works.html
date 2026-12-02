@@ -5727,16 +5727,16 @@ flowchart TD
                 <pre>
 flowchart TD
   accTitle: Prepare the page before controls arrive
-  accDescr: Before first paint reserve geometry and capture early keys. Then start the state request, load the registry, capture authored values and upgrade the page's elements.
-  Reserve["Before first paint&lt;br/&gt;Reserve space · capture keys"] --&gt; Prepare["Start state request&lt;br/&gt;Restore arrangements&lt;br/&gt;Load registry"]
+  accDescr: Before first paint reserve geometry. Then start the state request, load the registry, capture authored values and upgrade the page's elements.
+  Reserve["Before first paint&lt;br/&gt;Reserve geometry"] --&gt; Prepare["Start state request&lt;br/&gt;Restore arrangements&lt;br/&gt;Load registry"]
   Prepare --&gt; Capture["Capture authored values"]
   Capture --&gt; Upgrade["Import widget modules&lt;br/&gt;Upgrade elements"]
 </pre>
               </lf-diagram>
               <figcaption>
                 <span id="browser-startup-receipt"
-                  >Early scripts reserve element and panel geometry and provide a
-                  startup-failure notice, so late controls do not shift the page.</span
+                  >Early scripts reserve element geometry and provide a startup-failure
+                  notice, so late controls do not shift the page.</span
                 >
                 <span id="browser-startup-upgrade"
                   >Each element’s authored values are captured before its module changes

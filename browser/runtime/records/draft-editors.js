@@ -25,12 +25,10 @@ import { setScroll } from "../dom/arrivals.js";
 import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";
 import {
   DRAFT_NEWS,
-  HELD_WORDS,
   activeDraftRecord,
   currentWritingPlace,
   dropWritingPlace,
   keepWritingPlace,
-  noticeDraftKept,
 } from "./drafts.js";
 
 
@@ -211,12 +209,6 @@ document.addEventListener(
   true,
 );
 document.addEventListener("pointerup", keepWritingCaret);
-// When bootstrap's early key hold finishes handing back words typed through a reload,
-// announce "Draft kept" with Resume writing if those words aren't on screen in their box.
-document.addEventListener(HELD_WORDS, (event) => {
-  const ended = event instanceof CustomEvent ? event.detail : null;
-  if (typeof ended === "string" && !shownIn(ended)) noticeDraftKept();
-});
 
 export function registerDraftHost(prefix        , host           ) {
   // Availability can include an empty current editor. `destination().hasContent` tells

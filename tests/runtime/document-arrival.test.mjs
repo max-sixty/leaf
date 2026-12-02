@@ -60,7 +60,7 @@ test("acceptHandoff enforces revision bounds and allows pre-runtime handoffs", (
   assert.equal(acceptHandoff({ revision: Number.POSITIVE_INFINITY }, 5), null);
 });
 
-test("Leaf reload handoff on the same entry holds keys and yields focus when handed", () => {
+test("Leaf reload handoff on the same entry yields focus when handed", () => {
   const withHandedFocus = resolveDocumentArrival(
     baseInput({
       navigation: "reload",
@@ -72,7 +72,6 @@ test("Leaf reload handoff on the same entry holds keys and yields focus when han
     }),
   );
   assert.equal(withHandedFocus.handoffScope, "placed");
-  assert.equal(withHandedFocus.holdsKeysUntilSettled, true);
   assert.equal(withHandedFocus.returnsRecordFocus, false);
   assert.equal(withHandedFocus.aimsFragment, false);
   assert.deepEqual(withHandedFocus.thread, { kind: "none" });
@@ -112,7 +111,6 @@ test("Back-before-boot handoff onto another entry applies document state only", 
     }),
   );
   assert.equal(arrival.handoffScope, "document");
-  assert.equal(arrival.holdsKeysUntilSettled, false);
   assert.equal(arrival.returnsRecordFocus, true);
   assert.equal(arrival.restoresSavedView(false, 5), false);
 });
@@ -233,7 +231,6 @@ test("offline export keeps fragment aiming and thread URL arrival, disables onli
     }),
   );
   assert.equal(offlineFresh.handoffScope, "none");
-  assert.equal(offlineFresh.holdsKeysUntilSettled, false);
   assert.equal(offlineFresh.aimsFragment, true);
   assert.equal(offlineFresh.opensSavedComposer, false);
   assert.equal(offlineFresh.showsUpdatedNotice(5), false);

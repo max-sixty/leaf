@@ -415,10 +415,9 @@ install time: installing, authoring pages, writing custom packages and exporting
 need no browser build or npm.
 
 Pages run the browser runtime's modules from the install that serves them, as the
-tree holds them. Two kinds of file there are built and committed, so an edit reaches
-pages only once a build writes them (`build/AGENTS.md`): the JavaScript compiled from
-a TypeScript module, and the static copy of the floating panel's row a page shows at
-first paint. Only a prepared installation, such as the website's container, compiles
+tree holds them. The JavaScript compiled from each TypeScript module is built and
+committed, so an edit reaches pages only once a build writes it (`build/AGENTS.md`).
+Only a prepared installation, such as the website's container, compiles
 the modules into one bundle, the kernel (`build/runtime-bundle.mjs`,
 `leaf.source.runtime_selection.read_runtime`).
 

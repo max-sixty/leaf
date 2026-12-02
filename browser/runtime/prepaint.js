@@ -315,15 +315,10 @@
   // put the frame's own over it, which the page's next document drops as another
   // entry's.
   //
-  // As the user types through the reload, the key hold and the drafts edit the handoff
-  // this script read (features/version-continuity.js, `captureHandoff`), and a document that hands it on
-  // hands on their edits too.
-  //
   // It puts the user back where they were only while the document stands at the entry
   // that place was read at (`placesUser`, by the entry's key, which a replace keeps):
   // elsewhere, as after Back taken before Leaf starts, and where it holds no place, it
-  // carries what it holds of the document alone. The bootstrap's key hold and the
-  // arrival both ask (bootstrap.js, `holdEarlyKeys`; features/version-continuity.js, `installArrival`).
+  // carries what it holds of the document alone (`features/version-continuity.js`, `installArrival`).
   //
   // What a document hands on is `handingOn()`. Until its runtime installs the arrival,
   // that is what it owes of the document, none of which has reached the page yet: the
@@ -337,7 +332,6 @@
   const HANDOFF_KEY = "lf-revision-handoff";
   const entryId = () => window.navigation?.currentEntry?.id ?? null;
   const handoff
-
 
 
            = (() => {
@@ -354,9 +348,8 @@
     handoff?.entry != null && handoff.entry === window.navigation?.currentEntry?.key;
   // The control of the page's own the handoff puts focus back in, where it holds one:
   // its carried record with focus that names no generated part (records/carry.js,
-  // `captureCarry`). The key hold types the words the user types through the reload
-  // into it where it holds a caret, and the arrival leaves its focus, and its caret, to
-  // the handoff (bootstrap.js, `typeIntoField`; features/version-continuity.js, `installArrival`).
+  // `captureCarry`). The arrival leaves its focus, and its caret, to the handoff
+  // (`features/version-continuity.js`, `installArrival`).
   const handedFocus =
     handoff?.carry?.find((record) => record.focus && record.part === undefined) ?? null;
   // A changed control's state as a carry record holds it (records/carry.js, `captureCarry`).
@@ -378,7 +371,7 @@
         }),
         ...changed.map(changedState),
       ],
-      ...(inputs.count !== inputs.away && { entry: null, typing: false }),
+      ...(inputs.count !== inputs.away && { entry: null }),
     };
   };
   const handOn = (value               ) =>
@@ -579,9 +572,7 @@
 
   // The layer's constructed stylesheets (base/stylesheets.js), from the text every delivery
   // carries in its head (`delivery_sheets` in revision_delivery.py), with no request
-  // and no await. Whoever asks first builds them, once the head holds that text: a
-  // served page's bootstrap as `body` arrives, which adopts the chrome's so the panel's
-  // row it stands there paints styled (bootstrap.js), else the runtime as it loads.
+  // and no await. Built once on first request as the runtime loads.
   let sheets                                        = null;
   window.lfSheets = () => {
     if (sheets) return sheets;

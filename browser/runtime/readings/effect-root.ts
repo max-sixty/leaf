@@ -231,11 +231,10 @@ export type ChromeView<Props, Msg = never> = {
  *  `container`, an empty node the caller owns. `draw(props)` mounts `component` on its
  *  first call, which draws at once, so its nodes stand as `draw` returns, and gives the
  *  root `props` on each later one, which draws in Effect UI's flush; across a later
- *  draw the user keeps their place in `container` (`keepAcross`, with `keep`), `onCommit`
- *  runs after focus restoration once the latest draw commits (and if it starts another
- *  draw, the promise waits for it too), and its promise resolves once that work has
- *  finished. `send` gives the root a message, its
- *  draw kept the same way, and `committed` resolves once the latest draw has committed.
+ *  draw the user keeps their place in `container` (`keepAcross`, with `keep`), and its
+ *  promise resolves once that draw has committed and focus has settled. `send` gives the
+ *  root a message, its draw kept the same way, and `committed` resolves once the latest
+ *  draw has committed.
  *  `close` frees `container` at once, and the owner calls it before it drops
  *  `container`, since Effect UI keeps every container whose root is open, with all it
  *  holds, for the page's life. `onEmit` hears the root's events. A throw in it is the owner's defect,
@@ -260,15 +259,13 @@ export function mountChrome<Props, Model, Msg, Events>(
     onFailure,
     keep,
     onEmit,
-    onCommit,
   }: Pick<BrowserHost.MountOptions<Html.Elements, never, Events>, "onEmit"> & {
     onFailure?: () => void;
     keep?: Keep;
-    onCommit?: () => void;
   } = {},
 ): ChromeView<Props, Msg> {
   const scope = Scope.makeUnsafe();
-  const keeper = keepAcross(container, keep, onCommit);
+  const keeper = keepAcross(container, keep);
   let root: Renderer.Root<Model, Msg, Props> | null = null;
   return {
     draw(props: Props): Promise<void> {

@@ -342,7 +342,7 @@ def test_a_reload_keeps_focus_on_the_add_beside_an_option_being_added(
     """Focus on the press that adds an option the user is writing in, beside the box
     they wrote it in, comes back to that press after a reload, so Enter adds the option,
     as it does for a control in a comment's box: the option's box is a draft's box like
-    any other (records/drafts.js, `draftFocus`)."""
+    any other (records/draft-editors.js, `draftFocus`)."""
     page = open_page(request.getfixturevalue(engine), serve(OBLIGATION_PAGE))
     another = page.locator("#jobs .lf-another")
     field = another.locator("leaf-text")

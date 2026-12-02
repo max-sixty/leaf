@@ -18,7 +18,7 @@
  *
  * The thing is the row's way there: a widget or section is an ordinary fragment link,
  * so the browser owns that travel as it does for lf-toc, and a thread is a button
- * onto `OpenThread` (effect-widget.js), which chooses the thread's inline destination
+ * onto `OpenThread` (threads.js), which chooses the thread's inline destination
  * or Threads the same way a mark and t/T do. Links and buttons are the keyboard route:
  * each is a Tab stop and a go-to target. A row keeps its nodes, and so its focus, as
  * rows arrive around it.
@@ -61,15 +61,10 @@ import {
   anchorLabel,
   elementById,
   nameOf,
-  readThreads,
   readHistory,
 } from "/runtime/widget-api.js";
-import {
-  defineWidget,
-  KeepInTab,
-  OpenThread,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { defineWidget, KeepInTab, widgetProps } from "/runtime/effect-widget.js";
+import { OpenThread, readThreads } from "/runtime/threads.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { loadMarkdown, markdownReady, markdownWords } from "/runtime/lib/markdown.js";

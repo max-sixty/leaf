@@ -20,7 +20,7 @@
           "id": "room-block",
           "stands_in": "A bounded block (`data-bound`, a log) in the page",
           "room": "The window, as for the page's flow",
-          "cut": "The block's top once the card's top passes it with the row; its foot once the row's first line passes it; its sides once the words do. Each block around the row counts, nested ones too."
+          "cut": "The block's top or foot once the row's first line passes it; its sides once the words do. Each block around the row counts, nested ones too."
         },
         {
           "id": "room-pane",

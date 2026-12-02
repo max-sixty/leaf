@@ -48,6 +48,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from html import escape
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import click
 from playwright.sync_api import Page
@@ -510,8 +511,8 @@ def words(names, engine, base) -> None:
     scratch = out / "scratch"
     scratch.mkdir()
     pages: dict[str, dict[str, dict]] = {}
-    with launch(engine) as browser:
-        arms = choose_arms(base, scratch)
+    with launch(engine) as browser, TemporaryDirectory(dir=scratch) as built:
+        arms = choose_arms(base, Path(built))
         with (out / "readings.jsonl").open("w") as readings:
             for name in names or PAGES:
                 lines = survey_page(browser, arms, name, out, scratch)

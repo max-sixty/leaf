@@ -3718,7 +3718,7 @@
   // its other credits, and the node must move with the box (`unplacedBy`). The box's
   // alignment, which would say where in that span the node belongs, is not readable (a
   // button centres its label by no property), so another move within the span is
-  // credited too, as `sticky_inset` credits one within its span. `boxes` keeps each
+  // credited too. `boxes` keeps each
   // box's own credits for the comparison, which every node it holds, and every box
   // inside it, asks for.
   const innerReflow = (motion, node, element, from, to, animations, boxes) => {

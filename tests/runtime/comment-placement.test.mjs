@@ -1033,3 +1033,101 @@ test("commentBoundary stays in the layout viewport across visual-viewport change
     [resting.left, resting.top, resting.right, resting.bottom],
   );
 });
+
+test("commentAttachment resolves a bounded block's enclosing scroller and commentBoundary cuts only once at crosses it", async (t) => {
+  const { commentAttachment } =
+    await import("/runtime/annotations/annotation-overlay/comment-placement.js");
+  const { holdArrivingBounds } = await import("/runtime/readings/bounds.js");
+  const { carriersOf, enclosingScroller, scrollChainOf, scrollersOf } =
+    await import("/runtime/readings/scroll-containers.js");
+  const { carried } = await import("/runtime/dom/geometry.js");
+  holdArrivingBounds();
+
+  const blockEl = document.createElement("div");
+  blockEl.id = "bounded-unit-test";
+  blockEl.setAttribute("data-lf-bound", "start");
+  blockEl.style.overflowY = "auto";
+  const childEl = document.createElement("p");
+  const textNode = document.createTextNode("Quoted text inside block");
+  childEl.append(textNode);
+  blockEl.append(childEl);
+  document.body.append(blockEl);
+
+  const origDocWidth = Object.getOwnPropertyDescriptor(
+    document.documentElement,
+    "clientWidth",
+  );
+  const origDocHeight = Object.getOwnPropertyDescriptor(
+    document.documentElement,
+    "clientHeight",
+  );
+  const origBodyRect = document.body.getBoundingClientRect;
+  Object.defineProperty(document.documentElement, "clientWidth", {
+    configurable: true,
+    get: () => 1440,
+  });
+  Object.defineProperty(document.documentElement, "clientHeight", {
+    configurable: true,
+    get: () => 900,
+  });
+  document.body.getBoundingClientRect = () => new DOMRect(0, 0, 1440, 900);
+  Object.defineProperty(blockEl, "scrollHeight", {
+    configurable: true,
+    get: () => 600,
+  });
+  Object.defineProperty(blockEl, "clientHeight", {
+    configurable: true,
+    get: () => 200,
+  });
+  blockEl.getBoundingClientRect = () => new DOMRect(40, 500, 700, 200);
+  childEl.getBoundingClientRect = () => new DOMRect(40, 500, 700, 24);
+  blockEl.checkVisibility = () => true;
+  childEl.checkVisibility = () => true;
+
+  // Flush the bound hold so boundedBlockOf(blockEl) knows blockEl.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  t.after(() => {
+    blockEl.remove();
+    if (origDocWidth)
+      Object.defineProperty(document.documentElement, "clientWidth", origDocWidth);
+    if (origDocHeight)
+      Object.defineProperty(document.documentElement, "clientHeight", origDocHeight);
+    document.body.getBoundingClientRect = origBodyRect;
+  });
+
+  // Whole bounded block: scrolled by the page, never by itself.
+  assert.deepEqual([...scrollersOf(blockEl)], [document.scrollingElement]);
+  assert.deepEqual([...carriersOf(blockEl)], [document.scrollingElement]);
+  assert.equal(enclosingScroller(blockEl), document.scrollingElement);
+  assert.deepEqual([...scrollChainOf(blockEl)], [blockEl, document.scrollingElement]);
+  assert.equal(carried(blockEl, blockEl, 100), 0);
+  const onBlock = commentAttachment({ target: blockEl });
+  assert.equal(onBlock?.scroller, document.scrollingElement);
+
+  // Child, text node, and Range inside the bounded block: scrolled by the block.
+  assert.deepEqual([...scrollersOf(childEl)], [blockEl, document.scrollingElement]);
+  assert.deepEqual([...scrollersOf(textNode)], [blockEl, document.scrollingElement]);
+  const directText = document.createTextNode("Direct text in block");
+  blockEl.append(directText);
+  const directRange = document.createRange();
+  directRange.setStart(directText, 0);
+  directRange.setEnd(directText, 6);
+  assert.deepEqual([...scrollersOf(directRange)], [blockEl, document.scrollingElement]);
+  assert.deepEqual([...carriersOf(directRange)], [blockEl, document.scrollingElement]);
+  assert.equal(carried(directRange, blockEl, 100), 100);
+  const onChild = commentAttachment({ target: childEl });
+  assert.equal(onChild?.scroller, blockEl);
+  const onQuote = commentAttachment({
+    target: blockEl,
+    passage: { contextNode: textNode, attachment: new DOMRect(40, 500, 100, 20) },
+  });
+  assert.equal(onQuote?.scroller, blockEl);
+
+  // Bounded block cut: null while at.y >= block.top (even at y === 500), cuts at 500
+  // once at.y < 500.
+  const atTop = commentBoundary({ scroller: blockEl, at: { x: 40, y: 500 } });
+  assert.equal(atTop.cut, null);
+  const crossedTop = commentBoundary({ scroller: blockEl, at: { x: 40, y: 499 } });
+  assert.equal(crossedTop.cut?.top, 500);
+});

@@ -322,7 +322,7 @@ const readingStep = (box: Element, clips: ClipCache) => {
 const stepStart = (region: ReturnType<typeof userReadingRegion>) => {
   const at = focused();
   if (region && under(at, region.host) && !under(at, region.body)) {
-    const containing = scrollersOf(at).next().value;
+    const containing = scrollChainOf(at).next().value;
     if (
       containing &&
       under(containing, region.host) &&

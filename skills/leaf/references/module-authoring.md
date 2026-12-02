@@ -70,7 +70,7 @@ In [module-reading.md](module-reading.md):
 - "Reading the page": `says`, `named`, `phrasing`, `elementById`.
 - "Naming": `nameOf`, `titledElement`, `anchorLabel`.
 - "Markdown": `pageLinks`.
-- "Code": `langForPath`, `dressCode`, `copyControl`.
+- "Code": `langForPath`, `dressCode`, `PresentCopy`.
 - "Media URLs": `scopedMediaUrl`.
 - "Reading and opening obligations": `readObligations`, `answerWords`.
 - "Work hierarchies": `readWork`.

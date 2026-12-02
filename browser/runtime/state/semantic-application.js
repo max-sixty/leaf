@@ -263,6 +263,7 @@ function advance(
 
 
 
+
 // An admitted entry as the folds read it, kept by the served entry (`state/kept.js`), so a
 // widget's fold can tell the entries in force on it unchanged by identity.
 const admittedEntry = keptEach(
@@ -1508,7 +1509,7 @@ export function createSemanticApplication({
       const thread = isThreadEvent(event)
         ? { ...threadForAttempt(event, timestamp), plainText }
         : event.kind === "edit"
-          ? editForAttempt(event, timestamp)
+          ? { ...editForAttempt(event, timestamp), plainText }
           : null;
       const undoTarget =
         event.kind === "undo"

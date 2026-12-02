@@ -34,7 +34,7 @@ from selenium.webdriver.remote.webdriver import WebDriver
 from leaf.log.event_log import read_events
 from leaf.pages.render_gate.scheme import collect_page_errors
 from leaf_dev import ios_safari
-from leaf_dev.arms import Arm, own_source
+from leaf_dev.arms import Arm, arm_source
 from leaf_dev.browser import Window, load, settle, slow_cpu, tab
 from leaf_dev.main_thread import SCRIPT as MAIN_THREAD_SCRIPT
 from leaf_dev.main_thread import reading as main_thread_reading
@@ -93,14 +93,14 @@ def visits(
     caller reaches it, so a caller reads every arm only by draining it. Every tab stays
     open until the block ends.
 
-    `source` is an authored page, served from the arm (its own copy when `authored`,
-    `own_source`, with `log`'s events admitted), or a URL, opened as it is. The tab
-    opens in `window` and `scheme`, at `scale` device pixels to a CSS pixel and with
-    `motion`, unless `browser` is the simulator's Safari. After the state's input,
-    each of `steps` runs, then `run`, whose return is the reading's `result`, and once
-    the page has settled, `read(arm, visit)`. `record(page, arm)` wraps the tab's
-    visit, as a recording does; `throttle` slows Chromium's CPU from before the page
-    loads."""
+    `source` is an authored page, served from the arm (the base's own copy when
+    `authored`, `arm_source`, with `log`'s events admitted), or a URL, opened as it
+    is. The tab opens in `window` and `scheme`, at `scale` device pixels to a CSS
+    pixel and with `motion`, unless `browser` is the simulator's Safari. After the
+    state's input, each of `steps` runs, then `run`, whose return is the reading's
+    `result`, and once the page has settled, `read(arm, visit)`. `record(page, arm)`
+    wraps the tab's visit, as a recording does; `throttle` slows Chromium's CPU from
+    before the page loads."""
     ios = isinstance(browser, WebDriver)
     leaf = not isinstance(source, str)
     inputs = [*([(state.name, state.drive)] if state.drive else []), *steps]
@@ -127,7 +127,7 @@ def visits(
             if isinstance(source, str):
                 address = source
             else:
-                page_source = own_source(version, source) if authored else source
+                page_source = arm_source(arms, arm, source, authored=authored)
                 address = held.enter_context(
                     serving_source(version.directory, page_source, scratch / arm, log)
                 )

@@ -368,16 +368,19 @@ export function createAnnotationInventory({
   // passage's words stand in them, found by one pass for all of them. So a paragraph
   // holding many quoted passages costs its words and its passages, not their product.
   //
-  // A passage's key is kept, under where it starts and what it says, for as long as the
-  // target's words are unchanged (readings/passages.js, `readsElement`). So a collection reads a
-  // target again only where its words changed or a passage in it is new. Every change to
-  // the page starts a collection, a closed tab's document drawing included, and a change
-  // to one part of the page leaves a datum in another unchanged. Keyed afresh on every
-  // collection, one comment on a large text document would read that document again
-  // each time another document drew.
-  const passageKeys = keptEach((target: Element) => {
+  // The target's words, and each passage's key under where it starts and what it says,
+  // kept for as long as those words are unchanged (readings/passages.js, `readsElement`).
+  // So a collection reads a target again only where its words changed, and keys a
+  // passage only where it is new. Every change to the page starts a collection, a closed
+  // tab's document drawing included, and a change to one part of the page leaves a datum
+  // in another unchanged. Keyed afresh on every collection, one comment on a large text
+  // document would read that document again each time another document drew.
+  const targetWords = keptEach((target: Element) => {
     readsElement(target);
-    return new Map<Text, Map<string, string>>();
+    return {
+      segments: textNodesUnder(target),
+      keys: new Map<Text, Map<string, string>>(),
+    };
   });
   function passageRows(
     target: Element,
@@ -385,7 +388,7 @@ export function createAnnotationInventory({
   ): string[] {
     // Each key by the passage's first text node, then by where it starts there and what
     // it says.
-    const kept: Map<Text, Map<string, string>> = passageKeys(target);
+    const { segments, keys: kept } = targetWords(target);
     const asked = quoted.map((passage) => ({
       passage,
       node: passage[0].node,
@@ -394,7 +397,7 @@ export function createAnnotationInventory({
     const unkeyed = asked.filter(({ node, key }) => !kept.get(node)?.has(key));
     if (unkeyed.length) {
       const read = readPassageRows(
-        target,
+        segments,
         unkeyed.map(({ passage }) => passage),
       );
       unkeyed.forEach(({ node, key }, at) =>
@@ -404,7 +407,7 @@ export function createAnnotationInventory({
     return asked.map(({ node, key }) => kept.get(node)?.get(key) as string);
   }
   function readPassageRows(
-    target: Element,
+    segments: readonly Segment[],
     quoted: readonly (readonly [Segment, ...Segment[]])[],
   ): string[] {
     // How many of the target's words stand before each passage's first character, as
@@ -413,13 +416,13 @@ export function createAnnotationInventory({
     const starts = new Map<Text, Map<number, number | undefined>>();
     for (const [{ node, start }] of quoted)
       starts.set(node, (starts.get(node) ?? new Map()).set(start, undefined));
-    const text = quoteFrom(textNodesUnder(target), (node, offset, length) => {
+    const text = quoteFrom(segments, (node, offset, length) => {
       const at = starts.get(node);
       if (at?.has(offset)) at.set(offset, length);
     });
     const before = ({ node, start }: Segment) =>
       starts.get(node)?.get(start) ?? text.length;
-    const words = quoted.map((segments) => quoteFrom(segments));
+    const words = quoted.map((passage) => quoteFrom(passage));
     const places = findEach(text, words);
     return quoted.map(([first], at) => {
       const said = words[at] as string;

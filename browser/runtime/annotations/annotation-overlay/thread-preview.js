@@ -189,7 +189,8 @@ import { offerAction } from "../../lib/controls.js";
 import { keeps, keepsHidden, keepsText, layoutPx } from "../../lib/keeps.js";
 import { setChildren } from "../../dom/dom-children.js";
 import { move } from "../../dom/dom-move.js";
-import { registerReadingRegion, scrollerFor } from "../../readings/reading-regions.js";
+import { registerReadingRegion } from "../../readings/reading-regions.js";
+import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { paintKeysWithin } from "../../dom/keyboard/scopes.js";
@@ -873,7 +874,7 @@ export function createThreadPreview({
           column: null,
           direction: "ltr"         ,
           margin: null,
-          scroller: scrollerFor(cluster),
+          scroller: enclosingScroller(cluster),
         },
       };
     }
@@ -921,7 +922,7 @@ export function createThreadPreview({
     // Floating UI follows what moves what the card stands by, so a card with no room yet
     // is placed once something gives it some. Element resize is skipped on `autoUpdate`
     // because `observeFace` watches `face` directly without re-solving during a CSS
-    // height transition; a reference resize still triggers through `observeReference`.
+    // height transition; a reference resize still triggers through `cardAutoUpdate`.
     const watch = (ui                                        ) =>
       placementDriver.watch(
         element,
@@ -965,6 +966,7 @@ export function createThreadPreview({
       boundary,
       scroller,
       element: place.element,
+      context: place.contextNode,
       coarse: coarsePointer.matches,
     });
     const { side, fresh, opening } = seat;
@@ -1126,7 +1128,7 @@ export function createThreadPreview({
         // edge further out than the card paints cuts nothing, and stands at that reach,
         // so a scroll that moves it there writes nothing. Each
         // edge's cut is its own property, which the card's clip reads (annotation-chrome.css).
-        const region = boundary.cut(side === "left" || side === "right");
+        const region = boundary.cut;
         if (region) {
           const reach = shadowReach();
           const cuts = {

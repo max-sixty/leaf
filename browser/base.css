@@ -608,13 +608,6 @@ main {
   inherits: false;
   initial-value: 0px;
 }
-/* Likewise the room a box that scrolls leaves below its slot for a landing, which a box
- * that pads its scroll edge states (`--lf-landing-room`, above). */
-@property --lf-landing-room-start {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
 /* The same for a box sticking at its scroller's foot: what it stands over takes its
  * height and offset as `--lf-bottom`, and the runtime's reading of what is on screen
  * leaves that band out too (dom/geometry.js, `footerInset`). A long open thread's reply

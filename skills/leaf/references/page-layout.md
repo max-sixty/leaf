@@ -175,9 +175,8 @@ dashboard, the body can instead be an ordinary `div` with the page's own layout;
 
 The browser wraps the regions in source order when they no longer fit. Put the
 `aside` before the body when its contents should be read first on a narrow screen,
-and after it when they should follow the body. Set `--lf-aside` on the Layout to a
-length or share, such as `20rem` or `25%`, to choose its width; its contents fit that
-width. The default dashboard shares are two thirds body and one third sidebar.
+and after it when they should follow the body. The body takes two thirds of the row and
+the sidebar one third, unless the page's CSS sizes them.
 
 Beside the body, `layout-track` sticks within its sidebar and scrolls within the
 window when tall. Stacked, it flows whole with the page. The authored wrapper is the

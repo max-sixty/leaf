@@ -809,9 +809,9 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   (`runtime/panel/page-map-dialog.ts`, `Walk`). `update` keeps the target in the
   Model, or a page script sets it through one of the widget's `properties`. A newer
   target replaces one the Mount hasn't reached, and equal targets reach it as one. The
-  component's header says how a caller asks for the same target again, what a newer
-  target does to one the Mount is still acting on, and what a fresh Mount does with a
-  target already standing, as Effect UI's guidance asks
+  component's header says how a caller asks for the
+  same target again, what a newer target does to one the Mount is still acting on, and
+  what a fresh Mount does with a target already standing, as Effect UI's guidance asks
   (`node_modules/@effect/ui/CLAUDE.md`, "Who owns the state").
 - The view draws what its nodes say about the component, from its props and Model, and
   leaves Leaf's own marks on them, such as where focus stands (`data-lf-focus`), to

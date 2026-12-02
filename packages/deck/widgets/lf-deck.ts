@@ -40,7 +40,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { defineWidget, Contribute, widgetProps } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
-import { OpenObligation } from "/runtime/widget-services.js";
+import { Navigate } from "/runtime/widget-services.js";
 import {
   agentName,
   answerWords,
@@ -941,7 +941,7 @@ export const Deck = Html.component({
       const { open } = $.model;
       if (open === null) return $.run(HtmlCommand.focus(Again, noop));
       const waiting = $.props.reading?.cards[open]?.waiting;
-      if (waiting) return $.run(OpenObligation.make({ id: waiting }));
+      if (waiting) return $.run(Navigate.make({ to: { obligation: waiting } }));
       const card = $.props.cards[open];
       return card ? $.run(FocusCard.make({ card })) : $;
     },

@@ -9,11 +9,11 @@ Widgets communicate using plain HTML primitives so independent packages interope
 on and off Leaf. One widget names another by element `id` in a declared reference attribute
 (`for` by convention; "References between widgets"):
 
-| Need                                | Mechanism                                                                                                                             | `page check` verifies                                     |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Read another widget's current value | Output property + `change` event, bound by contract via `inputs` ("Widget outputs")                                                   | Target declares one output of that contract               |
-| Ask another widget to act           | HTML invoker command: `commandfor` + `command="--name"` ("Asking another widget to act")                                              | Authored button names an existing element                 |
-| Navigate the user to a part of it   | `NavigateToDatum` with key, or `#id:key` link ([module-reading.md, "Following a reference"](module-reading.md#following-a-reference)) | `refers` attribute names an element (links are unchecked) |
+| Need                                | Mechanism                                                                                                                          | `page check` verifies                                     |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Read another widget's current value | Output property + `change` event, bound by contract via `inputs` ("Widget outputs")                                                | Target declares one output of that contract               |
+| Ask another widget to act           | HTML invoker command: `commandfor` + `command="--name"` ("Asking another widget to act")                                           | Authored button names an existing element                 |
+| Navigate the user to a part of it   | `Navigate` to its datum, or `#id:key` link ([module-reading.md, "Following a reference"](module-reading.md#following-a-reference)) | `refers` attribute names an element (links are unchecked) |
 
 Use navigation when the destination belongs in the URL (Back and reload return there); use
 invoker commands when the user stays put while the target mutates its own state. Document

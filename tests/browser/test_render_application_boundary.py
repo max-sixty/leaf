@@ -1371,7 +1371,7 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
     reader = page.locator("#reader")
     expect(reader.locator('.lf-msg[data-lf-event="root"]')).to_be_visible()
     expect(reader.locator("#channel")).to_have_count(0)
-    issue(page, "OpenObligation", {"id": "widget:channel"})
+    issue(page, "Navigate", {"to": {"obligation": "widget:channel"}})
     page.wait_for_function(
         "() => document.querySelector('#reader').message === 'key-middle'"
     )
@@ -1483,7 +1483,7 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
     asked = page.evaluate(
         "() => api.readObligations().user.find(item => item.source.kind === 'widget').id"
     )
-    issue(page, "OpenObligation", {"id": asked})
+    issue(page, "Navigate", {"to": {"obligation": asked}})
     expect(workspace.locator("lf-option#email")).to_be_visible()
     assert page.evaluate(
         "document.querySelector('#workspace').contains(document.querySelector('#email'))"

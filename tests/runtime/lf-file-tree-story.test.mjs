@@ -7,7 +7,7 @@ import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { keptInTab } from "/runtime/portable-api.js";
-import { KeepInTab, NavigateToDatum } from "/runtime/widget-services.js";
+import { KeepInTab, Navigate } from "/runtime/widget-services.js";
 import {
   FileTree,
   FileTreeMessage,
@@ -31,14 +31,16 @@ test("opening a keyed file in a linked tree reveals its datum", () => {
   story({}, (s) => {
     s.send(FileTreeMessage.OpenedFile({ path: "src/main.py" }))
       .expectExact(
-        NavigateToDatum.make({
-          reference: "for",
-          key: "main",
-          success: "Opened src/main.py.",
-          missing: "src/main.py is no longer available.",
+        Navigate.make({
+          to: {
+            reference: "for",
+            datum: "main",
+            success: "Opened src/main.py.",
+            missing: "src/main.py is no longer available.",
+          },
         }),
       )
-      .resolve(NavigateToDatum, Component.noop);
+      .resolve(Navigate, Component.noop);
   });
 });
 

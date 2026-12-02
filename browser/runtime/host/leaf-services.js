@@ -57,27 +57,22 @@ export class TakeBack extends Command.Service          ()("leaf/TakeBack", {
   success: Delivery,
 }) {}
 
-export class OpenObligation extends Command.Service                ()(
-  "leaf/OpenObligation",
-  { args: { id: Schema.String } },
-) {}
+/** Where `Navigate` takes the user: one of these, told apart by its own field. */
+const Destination = Schema.Union([
+  Schema.Struct({ obligation: Schema.String }),
+  Schema.Struct({ nextOnMeIn: Schema.instanceOf(Element) }),
+  Schema.Struct({
+    datum: Schema.String,
+    reference: Schema.String,
+    success: Schema.String,
+    missing: Schema.String,
+    focus: Schema.optional(Schema.Boolean),
+  }),
+]);
 
-export class NextOnMe extends Command.Service          ()("leaf/NextOnMe", {
-  args: { within: Schema.instanceOf(Element) },
+export class Navigate extends Command.Service          ()("leaf/Navigate", {
+  args: { to: Destination },
 }) {}
-
-export class NavigateToDatum extends Command.Service                 ()(
-  "leaf/NavigateToDatum",
-  {
-    args: {
-      reference: Schema.String,
-      key: Schema.String,
-      success: Schema.String,
-      missing: Schema.String,
-      focus: Schema.optional(Schema.Boolean),
-    },
-  },
-) {}
 
 export class Announce extends Command.Service          ()("leaf/Announce", {
   args: { words: Schema.String },
@@ -196,8 +191,6 @@ export class SaveFile extends Command.Service          ()("leaf/SaveFile", {
 
 
 
-
-
 /** Where a thread a widget starts stands (`events.md`, "Anchors"). */
 
 /** The JSON Schema a generation's response matches. */
@@ -230,16 +223,6 @@ const requested =    (asked                                                 ) =>
 const staticServices = Effect.runSync(
   Layer.buildWithScope(
     Layer.mergeAll(
-      OpenObligation.toLayer(({ id }) =>
-        Effect.sync(() => {
-          void mounted()?.openObligation(id);
-        }),
-      ),
-      NextOnMe.toLayer(({ within }) =>
-        Effect.sync(() => {
-          void mounted()?.nextObligation({ within });
-        }),
-      ),
       Announce.toLayer(({ words }) =>
         Effect.sync(() => {
           window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: words }));
@@ -322,16 +305,20 @@ export const leafServices =
       Effect.provideService(TakeBack, (args) =>
         delivered(() => sendGesture(element, "lf-undo", stripUndefined(args))),
       ),
-      Effect.provideService(
-        NavigateToDatum,
-        ({ reference, key, success, missing, focus = false }) =>
-          Effect.sync(() => {
-            mounted()?.navigateToDatum(element, reference, key, {
-              focus,
-              success,
-              missing,
+      Effect.provideService(Navigate, ({ to }) =>
+        Effect.sync(() => {
+          const application = mounted();
+          if (!application) return;
+          if ("obligation" in to) void application.openObligation(to.obligation);
+          else if ("nextOnMeIn" in to)
+            void application.nextObligation({ within: to.nextOnMeIn });
+          else
+            application.navigateToDatum(element, to.reference, to.datum, {
+              focus: to.focus ?? false,
+              success: to.success,
+              missing: to.missing,
             });
-          }),
+        }),
       ),
       Effect.provideService(KeepInTab, ({ name, value }) =>
         Effect.sync(() => {

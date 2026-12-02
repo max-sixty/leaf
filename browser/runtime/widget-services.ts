@@ -30,16 +30,18 @@
      none, as once another tab sent or discarded them, or off Leaf.
    - `TakeBack` is `lf-undo`: it takes back the action in force for `verb`, or for
      one of its units, and succeeds with the delivery as `RecordAction` does.
-   - `OpenObligation` takes the user to the obligation whose id is `id` where it is
-     answered, as a row of On Me does: an update or a to-do at its row, a question
-     asked in words at its message, and any other where the On Me walk would arrive.
-     An obligation the page no longer holds opens nothing.
-   - `NextOnMe` steps to the next obligation waiting on the user within `within`, as
-     `m` steps through On Me.
-   - `NavigateToDatum` reveals the datum `key` names through the element's reference
-     attribute `reference` (features/anchor-travel.js, `navigateToDatum`), announcing
-     `success` or `missing`. Focus stays where the user is, unless `focus` takes it to the datum,
-     as a followed link takes it to its destination.
+   - `Navigate` takes the user to `to`, which is one of:
+     - `{obligation: id}`: the obligation with that id, where it is answered, as a
+       row of On Me does: an update or a to-do at its row, a question asked in words
+       at its message, and any other where the On Me walk would arrive. An obligation
+       the page no longer holds opens nothing.
+     - `{nextOnMeIn: region}`: the next obligation waiting on the user inside the
+       element `region`, as `m` steps through On Me.
+     - `{datum, reference, success, missing, focus?}`: the datum `datum` names through
+       the element's reference attribute `reference` (features/anchor-travel.js,
+       `navigateToDatum`), announcing `success` or `missing`. Focus stays where the
+       user is, unless `focus` takes it to the datum, as a followed link takes it to
+       its destination.
    - `Announce` is `lf-announce`: words a listener should hear now.
    - `KeepInTab` keeps `value` for this tab under `name`, a name of the element's own
      (state/tab-store.js, `widgetKey`), or clears it with null. The widget's inputs read
@@ -102,9 +104,7 @@ export {
   FetchFromConnection,
   Generate,
   KeepInTab,
-  NavigateToDatum,
-  NextOnMe,
-  OpenObligation,
+  Navigate,
   OpenThread,
   ReactToMessage,
   ReadFile,

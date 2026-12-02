@@ -1,6 +1,6 @@
 /* lf-file-tree: a navigator over a declared file list, supplied by a source or by
  * another widget's `files` output. Its only cross-widget operation is Leaf's declared
- * datum reveal (`NavigateToDatum`, widget-services.js); nothing the reader does in the
+ * datum reveal (`Navigate`, widget-services.js); nothing the reader does in the
  * tree enters Leaf's event log.
  *
  * An Effect UI component (runtime/effect-widget.js) draws the empty state and one
@@ -56,7 +56,7 @@ import {
   scrollIntoView,
   shadowStage,
 } from "/runtime/widget-api.js";
-import { KeepInTab, NavigateToDatum } from "/runtime/widget-services.js";
+import { KeepInTab, Navigate } from "/runtime/widget-services.js";
 import { PRESS, plainPress } from "/runtime/lib/keys.js";
 import { COMMANDS } from "/runtime/lib/widget-events.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -359,11 +359,13 @@ export const FileTree = Html.component({
         const key = $.props.value?.files.find((file) => file.path === path)?.key;
         return $.props.linked && key
           ? $.run(
-              NavigateToDatum.make({
-                reference: "for",
-                key,
-                success: `Opened ${path}.`,
-                missing: `${path} is no longer available.`,
+              Navigate.make({
+                to: {
+                  reference: "for",
+                  datum: key,
+                  success: `Opened ${path}.`,
+                  missing: `${path} is no longer available.`,
+                },
               }),
             )
           : $.model;

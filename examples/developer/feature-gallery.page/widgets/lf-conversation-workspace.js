@@ -31,7 +31,7 @@ import {
   whileConnected,
 } from "/runtime/widget-api.js";
 import {
-  OpenObligation,
+  Navigate,
   OpenThread,
   ShowHeld,
   StartThread,
@@ -310,7 +310,7 @@ export const ConversationWorkspace = Html.component({
     ClickedShowLists: ($) => $.run(ShowHeld.make()),
     ClickedThread: ($, { key }) =>
       $.run(OpenThread.make({ thread: key, part: "thread" })),
-    ClickedObligation: ($, { id }) => $.run(OpenObligation.make({ id })),
+    ClickedObligation: ($, { id }) => $.run(Navigate.make({ to: { obligation: id } })),
     RequestedThread: ($, { key, part }) => {
       // Shelf already shows every conversation. Feed shows every message and the
       // selected conversation's reply box.

@@ -374,21 +374,28 @@ def imported_sheets(source: Path, root: Path) -> list[Path]:
 
 
 def _imported_sheets(source: Path, root: Path, opened: tuple[Path, ...]) -> list[Path]:
-    from leaf.source.styles import css_stylesheet
-
     opened = (*opened, source.resolve())
     found = []
     try:
-        rules = css_stylesheet(source.read_text(encoding="utf-8"))
+        rules = _stylesheet_imports(source.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError):
         return found
-    for node in filter(_is_import, rules):
+    for node in rules:
         try:
             path, _ = _import(node, source, root, opened)
         except Refused:
             continue
         found += [path, *_imported_sheets(path, root, opened)]
     return found
+
+
+@lru_cache(maxsize=128)
+def _stylesheet_imports(css: str) -> tuple:
+    """Read-only top-level imports of the exact CSS text. Discovery reads each
+    file anew and resolves these rules against its current root and import chain."""
+    from leaf.source.styles import css_stylesheet
+
+    return tuple(filter(_is_import, css_stylesheet(css)))
 
 
 def _is_import(node) -> bool:

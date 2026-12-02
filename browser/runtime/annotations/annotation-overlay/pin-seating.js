@@ -1,0 +1,654 @@
+/* Compiled from pin-seating.ts by build/typescript.mjs; edit that file. */ /* DOM obstacle-avoidance walker and pin seating for margin rows.
+
+   Each pin stands over the page by its target, on the first seat touching it that covers
+   no words, controls or media, and where none does, over the target itself (`pinSeating`).
+   This module owns the rendered-tree walk (`coverIn`, `childIndex`) that gathers what a
+   pin must keep off, the folded-posture state (`standsFolded`), and the per-entry seating
+   step (`seatEntry`) that applies the pure folds of `margin-placement.js` against the
+   footprints already placed in the pass's shared seating order.
+
+   The maintainer approved the user-visible off-rail pin placement behavior that avoids
+   covering text, controls, and media (`coverIn`, `seatEntry`). That approval covers the
+   user-visible outcome, not the implementation; a simpler design that preserves the same
+   behavior can replace this code. */
+
+import { LENT_REACH_STOP, TAB_STOP } from "../../dom/control-selectors.js";
+import { blockControlBoxes } from "../../records/block-controls.js";
+import { contentsRects } from "../../lib/shown-box.js";
+import {
+  clippedContents,
+  clippedRect,
+  inWindow,
+  scrolledBox,
+  shownParts,
+  shownWindow,
+  stuckShift,
+} from "../../dom/geometry.js";
+import {
+  eachRenderedChild,
+  eachRenderedElement,
+  renderedParent,
+  renderedUnder,
+  skipped,
+} from "../../lib/shadow-tree.js";
+import { pageScroller } from "../../dom/scrolling.js";
+import { pageDocument } from "../../readings/passages.js";
+import { Footprints, packRow, seatRow, seatsBy } from "./margin-placement.js";
+import { overlaps, shifted, union } from "../../dom/rect.js";
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const GAP = 4;
+// Leaf's own surfaces in and over the page, which no seat reads and no row stands by: the
+// chrome, and the key hints command hints lend into a widget (`.lf-binding-seat`), which
+// take no part in its flow (surfaces.css).
+export const SURFACES = ".lf-chrome, .lf-binding-seat";
+export const EVERYWHERE = {
+  left: -Infinity,
+  top: -Infinity,
+  right: Infinity,
+  bottom: Infinity,
+};
+
+// The boxes a pin's target is drawn in: one per line for a run of text, so the room at the
+// end of the line it ends on is seen as room rather than as part of its extent.
+function partsOf(target         ) {
+  return shownParts(target)
+    .flatMap((part) => [...part.getClientRects()])
+    .filter((box) => box.width && box.height);
+}
+
+// What a pin keeps off across a band of the page (`cover`): every run of words, as far
+// as the boxes holding it show it (a word clipped to nothing for a screen reader alone,
+// as `.lf-quiet` is, covers nothing), each box that paints what no text node says (an
+// image, a drawing, a widget's shadow tree), and every control, which `controls` also
+// lists, since a pin with no clear seat may stand over words but not over a control a
+// press would then miss. A box's fill, rule or shadow is not cover: a pin over the empty
+// part of a card hides nothing. The target, and a box that holds it, are not ones to
+// avoid, since the pin stands on them. The walk leaves any subtree whose box misses the
+// band, and finds the children that meet it in an index the pass shares (`childIndex`),
+// so a long page costs each pin what lies near its target.
+//
+// Anything the keyboard can reach is a control, so a package need declare nothing, but
+// for the stop dom/reach.js lends a box so the keyboard can reach and scroll what it holds,
+// which makes nothing there a press (dom/control-selectors.js, `LENT_REACH_STOP`): a pin on
+// a code block's line stands by that line. A control the runtime stands over a block
+// from chrome, out of the walk's reach, is one too, at rest as when it shows
+// (records/block-controls.js, `blockControlBoxes`), so no pin stands on Copy.
+// Every covered box counts as the part its own scrollers show, short of the one that
+// scrolls the pin (`stop`): a pin can take no press from a control nobody can see, as a
+// pane body's options scrolled behind the pane's footer, but a control scrolled with the
+// pin counts whole, so the pane's scroll never moves the pin's seat.
+//
+// It also answers whether another block stands at a seat (`beside`): a shown box that
+// is not the target's, does not hold it, and is not a run of words, since an inline
+// box spans the empty ends of its lines and its words are cover already. A pin in a
+// neighbour's box reads as the neighbour's even over its empty padding, as a card's pin
+// in the gap between board columns reads as the next column's card (`seatsBy`). Only
+// the boxes a seat meets are read further, so the walk costs one rect per element.
+const OPAQUE = "img, svg, canvas, video, iframe, object, embed";
+const CONTROL = `:is(${TAB_STOP}):not([${LENT_REACH_STOP}])`;
+
+// Every control that paints inside a shadow host: the rendered tree beneath it, through
+// its shadow trees and whatever their slots are assigned, forwarded slots included.
+function controlsIn(host         ) {
+  const found            = [];
+  const visit = (el         ) =>
+    eachRenderedElement(el, (node) => {
+      if (node.matches(CONTROL)) found.push(node);
+      visit(node);
+    });
+  visit(host);
+  return found;
+}
+
+// The nodes `node` draws as its children (`eachRenderedChild`), which `childIndex` reads
+// once a pass for each parent a seat's walk comes down through.
+function drawnChildren(node      )         {
+  const children         = [];
+  eachRenderedChild(node, (child) => void children.push(child));
+  return children;
+}
+// What a seat's walk reads of each parent's children, once per layout pass for every pin
+// (`coverIn`): each run of words' line boxes, and each element's box, leaving out the
+// chrome and skipped content. Pins seat one after another with no write between, so the
+// boxes hold for the whole pass. A walk that read every child's box for each pin would
+// cost pins × the page; the index costs each parent's children once, and a pin a search
+// for the children its band meets. Children stand sorted by their tops, so those from the
+// first to start below the band's foot all miss it, and a tree holding the lowest bottom
+// over each run of them skips every run that ends above the band's top, however the page
+// lays them out: a tall early sibling, such as a sidebar beside the rest, costs one more
+// child per band rather than every child before the band. A child with no box, such as
+// a `display: contents` wrapper, spans what it draws (`drawnSpan`), so it meets only
+// the bands that reach that. A sticky box is read where it is
+// drawn and where it stands in its own place (`stuckShift`), and meets a band either
+// reaches: the walk reads it at its own place unless it holds the target.
+
+
+
+
+
+
+
+
+
+
+
+
+// What a boxless element draws, through each boxless descendant, as one span, or null
+// where it draws nothing: its words' line boxes and its boxed descendants', each sticky
+// one where it is drawn and where it stands in its own place, as `childIndex` reads them.
+// The caller has asked `skipped` of `node`, and a child of a box that draws none skips
+// only where that box does, so the walk below asks it of nothing: asked of a boxless
+// element, it climbs every ancestor.
+function drawnSpan(node         )             {
+  // One that displays nothing draws nothing, whatever it holds, such as a widget's
+  // controls for a layout the page isn't in.
+  if (getComputedStyle(node).display === "none") return null;
+  const parts        = [];
+  eachRenderedChild(node, (child) => {
+    if (child instanceof Text) {
+      if (!child.data.trim()) return;
+      const box = union(contentsRects(child));
+      if (box) parts.push(box);
+      return;
+    }
+    if (!(child instanceof Element) || child.matches(SURFACES)) return;
+    const box = child.getBoundingClientRect();
+    if (!box.width && !box.height) {
+      const inner = drawnSpan(child);
+      if (inner) parts.push(inner);
+      return;
+    }
+    const moved = stuckShift(child);
+    parts.push(moved.x || moved.y ? union([box, shifted(box, moved.x, moved.y)]) : box);
+  });
+  return parts.length ? union(parts) : null;
+}
+function childIndex() {
+  const read = new Map
+
+
+   ();
+  const index = (children                ) => {
+    const sized          = [];
+    let order = 0;
+    for (const node of children) {
+      order += 1;
+      if (node instanceof Text) {
+        if (!node.data.trim()) continue;
+        const lines = contentsRects(node);
+        const box = union(lines);
+        if (box) sized.push({ node, order, box, lines, span: box });
+        continue;
+      }
+      // The walk reaches what a surface holds only through the surface.
+      if (!(node instanceof Element) || node.matches(SURFACES)) continue;
+      if (skipped(node)) continue;
+      const box = node.getBoundingClientRect();
+      const moved = stuckShift(node);
+      const shift = moved.x || moved.y ? moved : null;
+      if (box.width || box.height) {
+        sized.push({
+          node,
+          order,
+          box,
+          lines: null,
+          span: shift ? union([box, shifted(box, shift.x, shift.y)]) : box,
+          shift,
+        });
+        continue;
+      }
+      // A child that draws no box, such as a `display: contents` wrapper, stands where
+      // what it draws stands, so it meets only the bands that reach that; one that draws
+      // nothing meets none.
+      const drawn = drawnSpan(node);
+      if (drawn) sized.push({ node, order, box, lines: null, span: drawn, shift });
+    }
+    sized.sort((a, b) => a.span.top - b.span.top);
+    // A binary tree over the sorted children: leaf `leaves + i` holds child i's bottom,
+    // and every other node the lowest bottom beneath it.
+    let leaves = 1;
+    while (leaves < sized.length) leaves *= 2;
+    const lowest = new Float64Array(2 * leaves).fill(-Infinity);
+    sized.forEach(({ span }, i) => (lowest[leaves + i] = span.bottom));
+    for (let node = leaves - 1; node > 0; node -= 1)
+      lowest[node] = Math.max(lowest[2 * node] , lowest[2 * node + 1] );
+    return { sized, tops: sized.map(({ span }) => span.top), lowest, leaves };
+  };
+  // The first index of an ascending list whose value is `past` a bound.
+  const firstPast = (values                   , past                            ) => {
+    let low = 0;
+    let high = values.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (past(values[middle] )) high = middle;
+      else low = middle + 1;
+    }
+    return low;
+  };
+  return (
+    parent         ,
+    children                      ,
+    band                             ,
+  ) => {
+    let held = read.get(parent);
+    if (!held) read.set(parent, (held = index(children())));
+    const { sized, tops, lowest, leaves } = held;
+    const to = firstPast(tops, (top) => top >= band.bottom);
+    const meeting          = [];
+    // The children before `to` in the run node `at` covers, [start, end), that reach
+    // below the band's top.
+    const collect = (at        , start        , end        ) => {
+      if (start >= to || lowest[at]  <= band.top) return;
+      if (end - start === 1) meeting.push(sized[start] );
+      else {
+        const middle = (start + end) >> 1;
+        collect(2 * at, start, middle);
+        collect(2 * at + 1, middle, end);
+      }
+    };
+    collect(1, 0, leaves);
+    return meeting.sort((a, b) => a.order - b.order);
+  };
+}
+
+// A box that stands still in the window as the document scrolls past it: one fixed
+// there. What it holds and what scrolls under it move apart with every scroll, so a pin
+// reads the room in the one it stands in (`coverIn`), and the window bounds the seats of
+// a pin in such a box, since no scroll brings any other into view.
+function stillBox(target         ) {
+  let at                 = target;
+  for (; at; at = renderedParent(at)) if (inWindow(at)) return at;
+  return null;
+}
+
+// `standing` is where the block controls stand (`blockControlBoxes`); `children` is the
+// pass's index of what each parent holds.
+function coverIn(
+  root         ,
+  band                             ,
+  target         ,
+  bands           ,
+  stop         ,
+  standing                    ,
+  children                               ,
+) {
+  const cover        = [];
+  const controls        = [];
+  const boxes                                           = [];
+  const meets = (box     ) => box.bottom > band.top && box.top < band.bottom;
+  // What a sticky box holds is read where it is drawn and moved to the box's own place
+  // by `by`, the sum of the shifts of the sticky boxes around it (`stuckShift`), so its
+  // room is the same at every scroll. A sticky box holding the target moves with it, and
+  // is read where it is drawn.
+  const moved = (box     , by       ) =>
+    by.x || by.y ? shifted(box, by.x, by.y) : box;
+  const visit = (parent         , held                      , by       ) => {
+    const drawn = { top: band.top - by.y, bottom: band.bottom - by.y };
+    for (const child of children(parent, held, drawn)) {
+      if (child.lines) {
+        for (const line of child.lines) {
+          if (line.bottom <= drawn.top || line.top >= drawn.bottom) continue;
+          const clipped = clippedContents(line, parent, bands, stop);
+          const shown = clipped && moved(clipped, by);
+          if (shown && shown.right - shown.left > 1 && shown.bottom - shown.top > 1)
+            cover.push(shown);
+        }
+        continue;
+      }
+      const { node, box } = child;
+      // A box standing still holds its own pins' room, not this one's.
+      if (inWindow(node)) continue;
+      const boxless = !box.width && !box.height;
+      const holds = node !== target && renderedUnder(target, node);
+      const at =
+        child.shift && !holds
+          ? { x: by.x + child.shift.x, y: by.y + child.shift.y }
+          : by;
+      if (!boxless && !holds && node !== target) boxes.push({ node, box, by: at });
+      const control = node.matches(CONTROL);
+      // A shadow tree is read whole as cover unless the pin stands on its host: the
+      // walk crosses the target's own tree, as it crosses those of the hosts holding it.
+      const sealed = node.shadowRoot !== null && node !== target;
+      if (
+        !boxless &&
+        !holds &&
+        (sealed || node.matches(OPAQUE) || control) &&
+        node.checkVisibility()
+      ) {
+        const clipped = clippedRect(box, node, bands, stop);
+        const shown = clipped && moved(clipped, at);
+        if (shown) cover.push(shown);
+        if (shown && control) controls.push(shown);
+        // A widget's own buttons stand in its shadow tree, or are slotted into it, out
+        // of the walk's reach.
+        for (const inner of node.shadowRoot ? controlsIn(node) : []) {
+          if (!inner.checkVisibility()) continue;
+          const part = clippedRect(inner.getBoundingClientRect(), inner, bands, stop);
+          if (part) controls.push(moved(part, at));
+        }
+        continue;
+      }
+      if (node instanceof SVGElement) continue;
+      // The container can draw its own box while skipping its children, including
+      // bare text which has no element to ask `skipped` of on the next step.
+      if (getComputedStyle(node).contentVisibility === "hidden") continue;
+      // A closed disclosure draws only its summary; reading the rest would force its
+      // skipped content's layout (`skipped`).
+      if (node instanceof HTMLDetailsElement && !node.open) {
+        const summary = node.querySelector(":scope > summary");
+        if (summary) visit(node, () => [summary], at);
+        continue;
+      }
+      visit(node, () => drawnChildren(node), at);
+    }
+  };
+  visit(root, () => drawnChildren(root), { x: 0, y: 0 });
+  for (const box of standing)
+    if (box.width && meets(box)) {
+      cover.push(box);
+      controls.push(box);
+    }
+  const beside = (seat     ) =>
+    boxes.some(({ node, box, by }) => {
+      if (
+        !overlaps(moved(box, by), seat) ||
+        getComputedStyle(node).display === "inline"
+      )
+        return false;
+      if (renderedUnder(node, target) || !node.checkVisibility()) return false;
+      const shown = clippedRect(box, node, bands, stop);
+      return shown !== null && overlaps(moved(shown, by), seat);
+    });
+  return { cover, controls, beside };
+}
+
+// The rows the last pass stood folded (`seatRow`). This is the one reading of it: the
+// projection presents a row folded by asking `standsFolded`, and a row's `fold.changed`
+// tells it to ask again.
+const folded = new WeakSet         ();
+export const standsFolded = (row         ) => folded.has(row);
+export function clearFolded(row         ) {
+  folded.delete(row);
+}
+
+function standFolded(row             , fold                         , on         ) {
+  if (folded.has(row) === on) return;
+  if (on) folded.add(row);
+  else folded.delete(row);
+  fold?.changed();
+}
+
+// Prepares each pin's seats and what they must keep off (`entry.pin`), which `seatEntry`
+// seats in the shared seating order, avoiding the final rows and held labels already
+// placed. A row this pass keeps from its record (`seatings`) is prepared already. The
+// walk crosses the target's own shadow tree and those of the hosts holding it, so their
+// words and controls bound its seat just as the document's do.
+//
+// A pin's seats, in the order it takes them, all touch its target (`seatRow`): just
+// outside the target's top-right corner; for a run of text or a quoted passage, whose
+// corner is its own words' rather than the block's, just after its last word, where a
+// reader finishes it (each of these two only where no other block stands level with
+// it, since a pin in a neighbour's box reads as the neighbour's, `seatsBy`); just
+// inside the corner, on the
+// target itself, or further down its right edge; then just above that inside seat,
+// which keeps the inset from the window's edge, so a target as wide as the window
+// still has room above it (a run of words' hangs off its top-right corner instead,
+// where the pin's pointed foot meets it); and last just below its bottom-right
+// corner, at the same inset, where nothing stands level with it under the target.
+// Above and below come last because a pin there can read as the neighbouring block's,
+// and above stands outside what a pane shows when the pane is scrolled to its target.
+// Below is the one seat clear beside a full-width figure or keypad that sits right
+// under a paragraph. A quoted passage's pin then tries the same seats by the block
+// holding it (`passageBlock`), so it covers words only where the block's do too. A
+// pin on a block of preformatted lines, a code block for one, has one seat instead, at
+// the right edge of what shows of the block (`preformattedBlock`), where `seatRow`
+// keeps it: a passage's level with its line, inside the block, and the block's own
+// above its top-right corner, which keeps it apart from its lines' pins and clear of
+// Copy.
+//
+// A row that can fold (its `fold.able()`, margin-projection.js) is seated at both sizes,
+// which are worked out rather than read, since only the one it stands at is drawn:
+// unfolded its face is two controls, folded one, and opened `fold.controls()`, each a
+// square the row's height, beside the gaps and the focus ring's room the row keeps.
+export function pinSeating(
+  rows                   ,
+  {
+    bands,
+    shell,
+    pinInset,
+    documentScrolls,
+  }                                                                                 ,
+) {
+  // What every pin reads alike, read once the first pin is prepared.
+  let shared                                           ;
+  const readShared = () => {
+    const shown = shownWindow({ viewport: "layout" });
+    return {
+      page: pageDocument(),
+      shown,
+      // A scrollable document can reveal seats beyond the viewport, but none above its
+      // own top. A root whose overflow prevents user scrolling cannot, so its window
+      // bounds the seats, as it does for a pin standing still in it (`stillBox`).
+      rootBounds: (documentScrolls
+        ? { top: pageScroller.getBoundingClientRect().top }
+        : shown)                                                                   ,
+      children: childIndex(),
+      // Where the block controls stand (`blockControlBoxes`).
+      standing: blockControlBoxes(),
+    };
+  };
+  for (const entry of rows) {
+    const { read } = entry;
+    if (entry.kept) continue;
+    if (read.place !== "pin") {
+      standFolded(read.row, read.options.fold, false);
+      entry.pin = null;
+      // A rail row reads the page only level with itself, for a note it would cover.
+      const around = entry.rect.bottom - entry.rect.top + GAP;
+      entry.band = { top: entry.rect.top - around, bottom: entry.rect.bottom + around };
+      continue;
+    }
+    shared ??= readShared();
+    const { page, shown, rootBounds, children, standing } = shared;
+    const { target, point, words, row, preformatted } = read;
+    const height = entry.rect.bottom - entry.rect.top;
+    const width = entry.rect.right - entry.rect.left;
+    // A pin on preformatted lines stands at the right edge of what shows of their block
+    // (`preformattedBlock`), kept there by `seatRow`: a passage's level with what shows
+    // of its first line still in view (`wordsShown`), inside the block, and the block's
+    // own above its top-right corner, outside it.
+    const line = words && read.shownWords[0];
+    const home = !preformatted
+      ? entry.rect
+      : {
+          left: preformatted.right - pinInset - width,
+          right: preformatted.right - pinInset,
+          top: line
+            ? (line.top + line.bottom - height) / 2
+            : preformatted.top - GAP - height,
+          bottom: line ? (line.top + line.bottom + height) / 2 : preformatted.top - GAP,
+        };
+    const fold = !preformatted && read.options.fold.able() ? read.options.fold : null;
+    if (!fold) standFolded(row, read.options.fold, false);
+    entry.fold = fold;
+    const dimensions = fold ? { fold, style: getComputedStyle(row) } : null;
+    const across = (count        , style                     ) =>
+      count * height +
+      (count - 1) * parseFloat(style.columnGap) +
+      parseFloat(style.paddingRight);
+    const wide = dimensions ? across(2, dimensions.style) : width;
+    // A pin level with a pointed row keeps to that row, as a pin keeps to its target;
+    // the row's boxes are read wherever it is drawn, a widget's shadow tree included,
+    // since the walk below reads the room around the target, which is the document's.
+    const parts = words ?? partsOf(point ?? target);
+    // A passage's pin falls back to its block's own seats (`passageBlock`), which cover
+    // nothing more often than the words' do, before it stands over words: the passage's
+    // highlight already says which words it is about.
+    const blockParts = read.block ? partsOf(read.block.node) : [];
+    const block = read.block &&
+      blockParts.length > 0 && {
+        parts: blockParts,
+        home: {
+          left: read.block.box.right - pinInset - width,
+          right: read.block.box.right - pinInset,
+          top: read.block.box.top,
+          bottom: read.block.box.top + height,
+        },
+      };
+    const spans = [home, ...parts, ...(block ? [block.home, ...block.parts] : [])];
+    const around = height + GAP;
+    const band = {
+      top: Math.min(...spans.map((box) => box.top)) - around,
+      bottom: Math.max(...spans.map((box) => box.bottom)) + around,
+    };
+    entry.band = band;
+    // Only what scrolls with the pin is read: on the page, all of it, what stands beside
+    // `main` included; in a pane, the pane's own content. The pane's
+    // header, standing still above it, would enter the band as the pane scrolled the
+    // target up to it, and seat the pin differently at that scroll. So a pin on the
+    // page reads nothing standing still in the window, and one in such a box reads only
+    // that box, where the window shows it (`stillBox`).
+    const stop = read.scroller;
+    const still = stillBox(target);
+    const room = coverIn(
+      still ?? (stop === pageScroller ? page : stop),
+      band,
+      target,
+      bands,
+      stop,
+      still ? [] : standing,
+      children,
+    );
+    const { cover, controls } = room;
+    const end = parts.at(-1);
+    const inline =
+      Boolean(words) ||
+      (!point &&
+        end !== undefined &&
+        target instanceof HTMLElement &&
+        getComputedStyle(target).display.startsWith("inline"));
+    const floor = Math.max(home.bottom, ...parts.map((part) => part.bottom));
+    // Only those wholly within half the scroller's height of the words, so the pin is on
+    // screen whenever its words stand mid-screen, though they are deep in a long
+    // paragraph or pane.
+    const reach = (stop === pageScroller ? innerHeight : stop.clientHeight) / 2;
+    const near = (seat     ) =>
+      seat.top >= Math.min(...parts.map((part) => part.top)) - reach &&
+      seat.bottom <= Math.max(...parts.map((part) => part.bottom)) + reach;
+    const seatsAt = (size        ) => {
+      const seats = seatsBy(parts, home, inline, Boolean(words), room, size, GAP);
+      if (!block) return seats;
+      const extra = seatsBy(block.parts, block.home, false, false, room, size, GAP);
+      return {
+        ...seats,
+        after: [
+          ...seats.after,
+          ...[...extra.before, extra.home, ...extra.after].filter(
+            (seat) => seat && near(seat),
+          ),
+        ],
+      };
+    };
+    const within                                                                  =
+      still
+        ? shown
+        : stop === pageScroller
+          ? rootBounds
+          : // A pin in a pane is seated inside all it scrolls through, so its seat is
+            // the same at every scroll.
+            scrolledBox(stop               );
+    // A board or table can clip the target across without owning its reading region.
+    // Seat only in the room it shows; otherwise the seat can leave the scroller and
+    // targetShown withholds an otherwise reachable action.
+    const clipped = clippedRect(EVERYWHERE, target, bands, stop);
+    entry.pin = {
+      held: entry.holding ?? null,
+      came: entry.came,
+      seats: preformatted ? { before: [], home, after: [] } : seatsAt(wide),
+      level: Boolean(preformatted),
+      floor,
+      // A passage's own words count twice, so a pin with no clear seat covers its
+      // neighbours' words before the ones it is about.
+      cover: words ? [...cover, ...words] : cover,
+      controls,
+      folds: dimensions && {
+        seats: seatsAt(across(1, dimensions.style)),
+        open: across(dimensions.fold.controls(), dimensions.style),
+      },
+      folded: folded.has(row),
+      bounds: {
+        left: Math.max(within.left ?? 0, clipped?.left ?? 0) + pinInset,
+        right: Math.min(within.right ?? shell, clipped?.right ?? shell) - pinInset,
+        top: Math.max(within.top, clipped?.top ?? -Infinity),
+        bottom: Math.min(within.bottom ?? Infinity, clipped?.bottom ?? Infinity),
+      },
+    };
+  }
+}
+
+// Seats `entry` among the footprints `occupied` holds, those of the rows seated before
+// it, and answers the footprint it takes. A rail row is pushed down past them; a pin
+// takes the first seat that suits it (`entry.pin`), which becomes its rect.
+export function seatEntry(entry                 , occupied            , shell        ) {
+  const { pin } = entry;
+  if (!pin) {
+    // A widened rail steps back from the shell before collision solving, so the
+    // occupied rectangle is exactly the one the stylesheet will paint.
+    entry.step = Math.min(0, shell - entry.rect.right);
+    const rect = shifted(entry.rect, entry.step, 0);
+    entry.push = packRow({ ...entry, rect }, GAP, occupied);
+    return shifted(rect, 0, entry.push);
+  }
+  const { rect, folded: on } = seatRow(pin, { gap: GAP, occupied });
+  // An open folded row is wider than its one-control seat. Keep the toggle at that
+  // seat's right edge while the options spread to its left. Whether it stands open is
+  // the face the fold presents (`fold.open()`), not the one the row wears now: a row
+  // this pass folds was drawn with its peers inline.
+  entry.visualLeft =
+    on && entry.fold?.open()
+      ? rect.right - (entry.rect.right - entry.rect.left)
+      : rect.left;
+  entry.rect = rect;
+  entry.push = 0;
+  if (entry.fold) standFolded(entry.read.row, entry.fold, on);
+  return rect;
+}

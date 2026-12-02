@@ -16,9 +16,7 @@
    element's own drawing and holds its render claim (element-integration.js). Any
    other reaches the preparation region of the nearest widget the event passed
    through, or, where it passed through none, a region of the dispatching element's.
-   Either way it holds full rendering readiness until it is in. And it says it holds
-   its own drawing with `lf-defer` (`DeferEvent`), at whose end the document-wide
-   renderers read the page again.
+   Either way it holds full rendering readiness until it is in.
 
    It records with `lf-action` and `lf-undo`, which Leaf hears on the element itself
    (`hearRecords`) and which reach `dispatch`. */
@@ -29,12 +27,11 @@ import {
   attachWidgetPresentation,
 } from "../state/semantic-state.js";
 import { immutable, undoCandidates } from "./widget-state.js";
-import { dispatchWidget, invalidateDom } from "./application.js";
+import { mounted, requireMounted } from "./mounted.js";
 import {
   descriptorStillMatches,
   widgetDescriptor,
 } from "../records/widget-descriptors.js";
-import { DEFER } from "../lib/widget-events.js";
 import { PENDING_TASK } from "../lib/pending-task.js";
 import { showFailure } from "../lib/failure.js";
 import { watchOwner } from "../dom/arrivals.js";
@@ -51,9 +48,10 @@ import { holdRendering } from "../base/rendering.js";
 // A widget Leaf drives has drawn the first sets of an arrival (element-integration.js).
 // It can first appear when thread presentation mounts message markup after the global
 // projection pass, so coordinate and provenance work runs again now that it and its
-// units exist; state application coalesces the request.
+// units exist; state application coalesces the request. Pre-mount calls are harmless:
+// no document-wide presenter exists yet, and each presents once boot mounts it.
 export function widgetMounted() {
-  invalidateDom();
+  mounted()?.invalidateDom();
 }
 
 const unavailable = (reading               ) =>
@@ -141,7 +139,7 @@ function createWidgetController(owner         ) {
     read,
     dispatch(command               ) {
       if (!descriptorStillMatches(owner, descriptor)) return null;
-      const delivery = dispatchWidget(descriptor, command);
+      const delivery = requireMounted().dispatchWidget(descriptor, command);
       if (!delivery) return null;
       return immutable({ reading: read(), delivery });
     },
@@ -203,14 +201,11 @@ const underWay
 
 
   = new WeakMap();
-const holding = new WeakMap                                    ();
 /** The drawing `element` has under way. */
 export const drawingOf = (element         ) =>
   Promise.all(underWay.get(element)?.keys() ?? []);
 /** Whether `element` has drawing under way. */
 export const isDrawing = (element         ) => Boolean(underWay.get(element)?.size);
-/** The holds standing on `element` now. */
-export const holdsOn = (element         ) => [...(holding.get(element) ?? [])];
 /** Count a drawing `element` announced on itself. */
 export function announceDrawing(element         , complete                      ) {
   let drawings = underWay.get(element);
@@ -256,9 +251,8 @@ document.addEventListener(PENDING_TASK, (event) => {
   if (owner) return void controllerOf(owner).prepare(event.complete);
   const [origin] = event.composedPath();
   if (!(origin instanceof Element)) return;
-  const held = holdsOn(origin);
   announceDrawing(origin, event.complete);
-  ownRegion(origin)?.resolve(Promise.all([drawingOf(origin), ...held]));
+  ownRegion(origin)?.resolve(drawingOf(origin));
 });
 
 // An element's own region, attached while it stands and announces drawing.
@@ -284,22 +278,6 @@ function ownRegion(origin         ) {
   return region.handle.present((reason) => showFailure(origin, reason));
 }
 
-// A hold an element has on its own drawing while it rewrites its nodes
-// (`DeferEvent`). A claim on the element's region made while it stands waits for the
-// hold to end, since the element draws nothing until then, and as it ends the
-// document-wide renderers read the page again.
-document.addEventListener(DEFER, (event) => {
-  const [origin] = event.composedPath();
-  let holds = origin instanceof Element ? holding.get(origin) : null;
-  if (!holds && origin instanceof Element) holding.set(origin, (holds = new Set()));
-  holds?.add(event.complete);
-  const ended = () => {
-    holds?.delete(event.complete);
-    void invalidateDom();
-  };
-  Promise.resolve(event.complete).then(ended, ended);
-});
-
 // What a widget records and takes back, heard on the element Leaf drives
 // (element-integration.js): an `lf-action` event whose detail is `{verb, detail, says?,
 // attempt?}`, or `lf-undo` whose detail is `{verb, unit?}`, naming the unit where the
@@ -314,7 +292,7 @@ document.addEventListener(DEFER, (event) => {
 // `detail` is the action's own detail, under the name the verb's declaration and the
 // log give it. It stays a member of its own: its fields are the package's to name, and
 // a field beside `verb`, `says` and `attempt` could take one of their names. `attempt`
-// is the id a draft minted for the words the action sends (`sendDraft`, records/drafts.js), so
+// is the id a draft minted for the words the action sends (`sendDraft`, records/draft-delivery.js), so
 // a refusal gives them back to that draft.
 //
 // The widget's reading holds the result before `dispatchEvent` returns. Leaf sets

@@ -1,4 +1,4 @@
-/* The generated child-order owner for overlay annotation controls.
+/* Compiled from margin-cluster-view.ts by build/typescript.mjs; edit that file. */ /* The generated child-order owner for overlay annotation controls.
  *
  * The margin projection supplies one frozen descriptor model before any DOM is
  * materialized. This synchronous light-DOM owner seats shared retained native
@@ -19,25 +19,38 @@ import { generatedElement } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction, offerActionElement } from "../../lib/controls.js";
 import { keeps, keepsHidden, keepsText } from "../../lib/keeps.js";
-import { holdFocus } from "../../dom/focus.js";
+import { holdFocus } from "../../dom/focus-holds.js";
 
-/** @typedef {import("../../features/contributions.js").ContributionOffer} ContributionOffer
- * @typedef {import("../../features/contributions.js").ContributionSurface} ContributionSurface
- * @typedef {import("../../features/margin-model.js").MarginEntry<ContributionOffer>} MarginEntry
- * @typedef {ReturnType<typeof import("../../features/margin-model.js").clusterProjection<ContributionOffer>>} Cluster
- * @typedef {Cluster["options"]} Options
- * @typedef {Cluster["direct"][number] | Options["items"][number]} Item
- * @typedef {ReturnType<typeof createMarginClusterViewsOwner>} Owner
- * @typedef {{owner: Owner, optionsId: string}} Configuration
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // `lf-*` is reserved for authored widgets. This is generated runtime chrome.
 const TAG = "leaf-margin-cluster";
 
-/** @typedef {MarginClusterView} MarginClusterViewElement For its tag (`runtime-globals.d.ts`). */
+/** For its tag (`runtime-globals.d.ts`). */
+
+
 class MarginClusterView extends HTMLElement {
-  /** @type {string | null} */
-  #entryKey = null;
+  #entryKey                = null;
   #marker = presentContributionEntry(
     offerActionElement(document.createElement("span"), "entry", "lf-margin-marker"),
     contributionEntry({
@@ -50,21 +63,14 @@ class MarginClusterView extends HTMLElement {
     { writesRelation: false, writesSeat: false },
   );
   #more = offerAction("entry", "lf-margin-more");
-  /** @type {HTMLElement | null} */
-  #options = null;
-  /** @type {string | null} */
-  #optionsId = null;
-  /** @type {Owner | null} */
-  #owner = null;
-  /** @type {Cluster["toggle"] | null} */
-  #toggle = null;
-  /** @type {readonly ContributionOffer[]} */
-  #offers = Object.freeze([]);
-  /** @type {ContributionSurface | null} */
-  #surface = null;
+  #options                     = null;
+  #optionsId                = null;
+  #owner               = null;
+  #toggle                           = null;
+  #offers                               = Object.freeze([]);
+  #surface                             = null;
 
-  /** @param {Configuration} configuration */
-  configure({ owner, optionsId }) {
+  configure({ owner, optionsId }               ) {
     this.#owner = owner;
     this.#optionsId = optionsId;
     this.#more.setAttribute("aria-controls", optionsId);
@@ -86,8 +92,7 @@ class MarginClusterView extends HTMLElement {
     return this.querySelector(":scope > [data-lf-margin-entry-primary]");
   }
 
-  /** @param {Cluster} model */
-  present(model) {
+  present(model         ) {
     if (!this.#owner) throw new Error("Margin presentation needs its view owner");
     const restoreFocus = holdFocus(this);
     this.lfEntry = model.entry;
@@ -168,23 +173,18 @@ class MarginClusterView extends HTMLElement {
 
 if (!customElements.get(TAG)) customElements.define(TAG, MarginClusterView);
 
-/** @param {{activateContribution: Parameters<typeof materializeContributionControls>[2], materializeReading: (item: Extract<Item, {kind: "reading"}>) => HTMLElement, openSpill: (entry: MarginEntry, spill: HTMLElement) => unknown}} dependencies */
 function createMarginClusterViewsOwner({
   activateContribution,
   materializeReading,
   openSpill,
-}) {
-  /** @type {WeakMap<import("../../features/contributions.js").ContributionSource, HTMLElement>} */
-  const contributionNotices = new WeakMap();
-  /** @type {Map<string, HTMLButtonElement>} */
-  const spills = new Map();
+}              ) {
+  const contributionNotices = new WeakMap                                 ();
+  const spills = new Map                           ();
 
-  /** @param {ContributionOffer} offered @param {ContributionSurface} surface */
-  const controlsOf = (offered, surface) =>
+  const controlsOf = (offered                   , surface                     ) =>
     materializeContributionControls(offered, surface, activateContribution);
 
-  /** @param {Item} item @returns {HTMLElement} */
-  function materializeOne(item) {
+  function materializeOne(item      )              {
     if (item.kind === "contribution") {
       const node = controlsOf(item.offered, "margin")(item.record);
       if (item.cluster) node.lfEntry = item.cluster;
@@ -202,21 +202,23 @@ function createMarginClusterViewsOwner({
     return node;
   }
 
-  /** @param {readonly Item[]} items */
-  const materialize = (items) => items.map(materializeOne);
-  /** @param {readonly ContributionOffer[]} offers @param {ContributionSurface} surface */
-  const prepare = (offers, surface) => {
+  const materialize = (items                 ) => items.map(materializeOne);
+  const prepare = (
+    offers                              ,
+    surface                     ,
+  ) => {
     for (const offered of offers) controlsOf(offered, surface);
   };
-  /** @param {readonly ContributionOffer[]} offers @param {ContributionSurface | null} surface */
-  const clearOffers = (offers, surface) => {
+  const clearOffers = (
+    offers                              ,
+    surface                            ,
+  ) => {
     if (!surface) return;
     for (const offered of offers)
       clearContributionControls(offered.source(), surface, new Set());
   };
 
-  /** @param {Options} model */
-  function materializeOptions(model) {
+  function materializeOptions(model         ) {
     const byItem = model.items.map((item) => ({ item, node: materializeOne(item) }));
     const visible = new Set(model.visible);
     for (const { item, node } of byItem) {
@@ -261,15 +263,13 @@ function createMarginClusterViewsOwner({
     materializeOptions,
     prepare,
     clearOffers,
-    retire: (/** @type {string} */ entryKey) => spills.delete(entryKey),
+    retire: (entryKey        ) => spills.delete(entryKey),
   };
 }
 
-/** @param {Parameters<typeof createMarginClusterViewsOwner>[0]} dependencies */
-export function createMarginClusterViews(dependencies) {
+export function createMarginClusterViews(dependencies              ) {
   const owner = createMarginClusterViewsOwner(dependencies);
-  /** @param {string} className @param {Omit<Configuration, "owner">} options */
-  const create = (className, options) => {
+  const create = (className        , options                              ) => {
     const view = document.createElement(TAG);
     view.className = className;
     generatedElement(view);
@@ -279,8 +279,7 @@ export function createMarginClusterViews(dependencies) {
   };
 
   return Object.freeze({
-    /** @param {MarginEntry} entry @param {Element | null} target @param {string} optionsId */
-    createPage: (entry, target, optionsId) =>
+    createPage: (entry             , target                , optionsId        ) =>
       Object.assign(create("lf-ui lf-margin-cluster", { optionsId }), {
         lfEntry: entry,
         lfTarget: target,

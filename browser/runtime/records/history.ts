@@ -7,8 +7,7 @@
  * commits it only after arrival succeeds. Failed or canceled routes add no return stop.
  *
  * Only a route the user's gesture began on the entry being left adds an entry: a
- * followed link, a walk's step, a list's row (features/anchor-travel.js,
- * `prepareNavigationStep`). A return, an arrival, a revision or news never adds one,
+ * followed link, a walk's step, a list's row (`prepareNavigationStep`). A return, an arrival, a revision or news never adds one,
  * nor does a view opened, put away or handed to another reader where the user stands,
  * which renames the entry at most (thread views, thread/address.js): each opens its
  * thread with `travel: false` or `history: false` (thread/destination.js), and so takes
@@ -39,7 +38,7 @@
  * the open view names that view's thread as `null`. Until the reader a thread opens in
  * is the tab's setting, it also holds which reader the open view was, which the URL's
  * claim passes on. Where what focus was on is gone, the user comes back to the reading
- * place beside the page's landmark (dom/focus.js, `landAtReading`); a draft's box opens
+ * place beside the page's landmark (dom/focus-layers.js, `landAtReading`); a draft's box opens
  * again by its owner's Resume writing route, its words coming from the drafts store,
  * which history never copies.
  *
@@ -66,13 +65,11 @@
  * A revision's reload is a reload, so it returns to this record too; its handoff
  * (features/version.js) adds only what history never puts back: each reading region's place,
  * the values typed, the words being written with their native editing session, the
- * comparison and the pointer. Both hold where the user was writing, and the handoff's
- * is the newer, since words typed through the reload move its caret (bootstrap.js,
- * `typeBack`). Focus on a control of the page's own is the handoff's to put back, with
+ * comparison and the pointer. Focus on a control of the page's own is the handoff's to put back, with
  * its caret where the control has one; the record's return leaves focus there and
  * returns only the selection (`returnTo`). A draft's box stays the record's: its return
  * reopens the box and puts the user in it, and the handoff's restore, which runs after,
- * moves the caret to where the handoff has it (features/version.js, `restoreEditingContinuity`).
+ * moves the caret to where the handoff has it (features/version-continuity.js, `restoreEditingContinuity`).
  * The two aren't one rule because that restore declines once another tab has rewritten
  * the draft, while the record's return, which doesn't check the draft, still puts the
  * user in the box, with the caret where the record had it. The record's thread opens where the user stands, moving
@@ -146,18 +143,19 @@ import {
   drawn,
   enteredInputCount,
   entryInputCount,
-  focusDestination,
   readCaret,
-  landAtReading,
-} from "../dom/focus.js";
+} from "../dom/focus-targets.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { landAtReading } from "../dom/focus-layers.js";
 
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 import type { NavigationKind } from "./document-arrival.js";
 import { placeOf } from "./current-target.js";
-import { closestAcross, renderedUnder, upFrom } from "../lib/shadow-tree.js";
+import { closestAcross, renderedUnder, under, upFrom } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
+import { alreadyShown } from "../readings/landing-scroll.js";
 import { unconcealedReadingRegions } from "../readings/reading-regions.js";
 import {
   capturePlace,
@@ -190,14 +188,14 @@ import {
   pageDocument,
   pageWords,
   passageIn,
-  pointAt,
   readingHolding,
   runReading,
   segmentsIn,
   spanIn,
 } from "../readings/passages.js";
+import { pointAt } from "../readings/segment-text.js";
 import { focusByKey, focusKey } from "./carry.js";
-import { draftFocus } from "./drafts.js";
+import { draftFocus } from "./draft-editors.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-paint.js";
@@ -210,6 +208,7 @@ import type { FocusKey } from "./carry.js";
 import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { ReadingPlace } from "../readings/reading-place.js";
 import type { SelectionEnd } from "../dom/native-selection.js";
+import type { Destination, NavigationStep } from "../dom/arrival-plan.js";
 import type { PageReading, Segment } from "../readings/passages.js";
 
 type HeldSelectionEnd = NonNullable<WorkingPlace["ends"]>[number];
@@ -379,7 +378,7 @@ const unnamed = <T extends object | null>(part: T, open: OpenThread | null): T =
 // block's words for a caret or a run of spaces (readings/anchor-resolution.js, `anchorForRange`),
 // found again by its words in whatever revision draws them; and each of its ends, anchor
 // end first, as how far it stands from that passage's start in the reading of the page
-// that holds it (readings/passages.js, `spanIn`, `pointAt`). The quote alone can't hold the ends:
+// that holds it (readings/passages.js, `spanIn`; readings/segment-text.js, `pointAt`). The quote alone can't hold the ends:
 // it trims the spaces at its edges and holds no caret, so a caret before a space came
 // back after it. Words selected in Leaf's own interface are no passage of the page.
 function readSelection(): EntryRecord["selection"] {
@@ -473,7 +472,7 @@ function readingIndex(reading: PageReading, node: Node, offset: number) {
 // handoff puts focus back on a control of the page's own itself (`returnsFocus`
 // false), focus and its caret are the handoff's, so the return leaves focus where the
 // handoff put it and returns the selection only where no caret is the selection
-// (features/version.js, `installArrival`).
+// (features/version-continuity.js, `installArrival`).
 async function returnTo(
   record: EntryRecord,
   intent: ReturnType<typeof retainUserIntent>,
@@ -651,7 +650,7 @@ export function reloadAt(url: URL) {
 // where the user is now, before anything moves, and write it to the entry they leave
 // only as the step is pushed, on success (`leaving`).
 let leaving: EntryRecord | null = null;
-export function prepareEntry() {
+function prepareEntry() {
   const record = readRecord();
   const sourceUrl = location.href;
   const sourceState = history.state;
@@ -666,6 +665,48 @@ export function prepareEntry() {
     } finally {
       leaving = null;
     }
+  };
+}
+
+// Travel's departure transaction, the one rule for whether a route that travels is a
+// Back step: it is where it moves the page, or lands the user on a stop they weren't
+// on, which is where its arrival puts focus on something the user's focus wasn't in
+// (records/current-target.js, "on a stop"). So every stop of a walk is a step, as each
+// followed link is, though the stop already shows: the first `t` to a thread on
+// screen, which once left Back leaving the page from the card it opened, and `m` or
+// `t` between stops the window already shows. An arrival that puts focus nowhere new,
+// as on the stop the user is on, is a step only where it moves the page. A route that
+// opens or puts away a view where the user stands doesn't travel (`travel: false`,
+// records/thread/destination.js) and takes no departure. Capture where the user is before any
+// reveal; plan answers whether the arrival moves the page, which a caller may use to
+// decide its scroll, and arrive commits only its successful handoff, after it has
+// placed focus. A step commits once, by the last plan made before it, so a route that
+// lands in two places in turn, as a thread's view and then its passage, commits after
+// the last landing it reached. Failure or newer intent leaves history untouched. A destination not
+// yet placed (a datum a widget has yet to hydrate) is somewhere else. `there` is the
+// caller's reading of already being there where it asks more than the destination's
+// own (an obligation's arrival region), built on the reading it is handed.
+export function prepareNavigationStep(url?: URL): NavigationStep {
+  // Travel lands a destination at its start or centre, alike for one taller than its
+  // room, so it is already there where that landing would move nothing.
+  const travelShown = (where: Destination) => alreadyShown(where, { block: "start" });
+  const write = prepareEntry();
+  const left = focused();
+  let moving: boolean | undefined;
+  return {
+    plan(where, { there } = {}) {
+      moving = !(where && (there ? there(travelShown) : travelShown(where)));
+      return moving;
+    },
+    commit() {
+      if (moving === undefined) return;
+      const on = focused();
+      const stayed = on === left || (left !== document.body && under(left, on));
+      if (moving || !stayed) write(url ?? window.location.href);
+      // No departure, but the entry the user stays on now names where they are.
+      else if (url) replaceEntry(url);
+      moving = undefined;
+    },
   };
 }
 
@@ -716,7 +757,7 @@ export type Restoration = {
 // starts runs under: a newer restoration, or any navigation but this document's own
 // rename, aborts it, as the platform aborts a traversal's own (`NavigateEvent.signal`),
 // and the user's own input within the entry ends it, for a route that moves no focus
-// as for one that does (`stands`; dom/focus.js, `entryInputCount`), and the intent it runs
+// as for one that does (`stands`; dom/focus-targets.js, `entryInputCount`), and the intent it runs
 // under counts that input alone. A step Back or Forward is no such input: every
 // restoration begins once the document handles its traversals (`mountHistory`), so a
 // later step is a navigation, which aborts it, and an earlier one brought the user to
@@ -725,10 +766,9 @@ export type Restoration = {
 // handoff of a reload Leaf asked for writes the record it owes, rather than a reading
 // of the page it is still putting back (`owes`, `readRecord`), the step that leaves the
 // entry among them, and the document hands on the handoff such a reload brought as it
-// came (features/version.js, `installArrival`). It settles once every piece of work it runs has
+// came (features/version-continuity.js, `installArrival`). It settles once every piece of work it runs has
 // (`run`), its fresh thread arrival and last fragment landing among them (leaf.js), so
-// a navigation finds it to abort until the last has run, and keys held for it wait
-// until then (`settled`, features/version.js `installArrival`).
+// a navigation finds it to abort until the last has run.
 let restoring: Restoration | null = null;
 function beginRestoration(
   record: EntryRecord | null,
@@ -778,7 +818,7 @@ function beginRestoration(
 // and of none for a fresh visit, whose address alone says where to go, under the arrival's
 // intent still. Its intent counts the user's inputs within that entry from the latest
 // step to it, or from the document's start, as a document arrival's does
-// (dom/user-intent.js; dom/focus.js, `enteredInputCount`).
+// (dom/user-intent.js; dom/focus-targets.js, `enteredInputCount`).
 export function beginArrival(navigation: NavigationKind = readNavigationKind()) {
   const entry = window.navigation.currentEntry;
   const record = isRestoredNavigation(navigation)
@@ -792,7 +832,7 @@ export function beginArrival(navigation: NavigationKind = readNavigationKind()) 
 export const pendingRestoration = () => restoring;
 
 // The document's arrival run as one operation: `land`, the handoff's own landing
-// (features/version.js, `installArrival`), returning to the record where it calls for it
+// (features/version-continuity.js, `installArrival`), returning to the record where it calls for it
 // (`returnToRecord`), then settled.
 export const arrive = (
   restoration: Restoration,

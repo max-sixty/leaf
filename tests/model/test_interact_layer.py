@@ -740,58 +740,6 @@ def test_init_help_names_the_source_revision_and_version_layout():
     assert "--package" in result.output
 
 
-@pytest.mark.parametrize(
-    "args",
-    [
-        ["hook", "--harness", "codex"],
-        ["hook", "--harness", "claude-code", "--if-claimed"],
-        ["hook", "--harness", "claude-code", "--watch"],
-        ["session-end"],
-        ["mcp", "--harness", "codex"],
-        ["page", "check", "page", "--render"],
-        ["thread", "reply", "page", "--for", "c1", "--text", "export"],
-    ],
-)
-def test_shim_dispatches_every_command_through_one_uv_run(tmp_path, monkeypatch, args):
-    fake_uv = tmp_path / "uv"
-    fake_uv.write_text(
-        '#!/bin/sh\nfor cli_arg in "$@"; do\n  printf "%s\\n" "$cli_arg"\ndone\n'
-    )
-    fake_uv.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
-    shim = PLUGIN_ROOT / "bin" / "leaf"
-
-    result = subprocess.run(
-        [shim, *args],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-    dispatched = result.stdout.splitlines()
-    # One dispatch shape for every command, stated whole rather than as flags
-    # that appear somewhere in it: an index named here would take the host's say
-    # away, and the project has to be the payload beside the launcher rather
-    # than whatever project the caller's directory sits in. `--no-dev` because
-    # the dev group is the suite and the repo's own scripts, neither a harness's to
-    # install. The module rather than the `leaf` console script because a long
-    # payload path turns the console script into a `/bin/sh` trampoline. `-P`
-    # because `-m` would otherwise put the caller's directory first on the module
-    # path, where a `leaf.py` would run in Leaf's place.
-    assert dispatched == [
-        "run",
-        "-q",
-        "--no-dev",
-        "--project",
-        str(PLUGIN_ROOT),
-        "python",
-        "-P",
-        "-m",
-        "leaf",
-        *args,
-    ]
-
-
 def test_the_version_and_root_flags_describe_the_payload_this_leaf_ran_out_of(
     tmp_path,
 ):
@@ -940,16 +888,14 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         and not path.resolve().is_relative_to(PLUGIN_ROOT.resolve())
     ]
     assert escaping == []
-    # A lock pins the resolution and not where it comes from, which is why one
-    # ships: `uv sync` pointed at another index asks *that* index for the pinned
-    # versions rather than fetching the files.pythonhosted.org URLs written
-    # beside them, and `--offline` installs from the cache without asking
-    # anyone. What would take the host's own index out of the loop is the
+    # `bin/leaf` uses `uv.lock` when it matches the host's configured index, and
+    # installs only `leaf` and its runtime dependencies through the host's index
+    # otherwise. What would take the host's own index out of the loop is the
     # payload naming one — in the project file, or in a `uv.toml` beside it —
     # so that is what this forbids. Read off the lines rather than a parsed
     # table because a comment is free to discuss an index where a setting is
-    # not. The loopback launcher test below drives the same claim through a real
-    # resolve against a closed port.
+    # not. The loopback launcher tests below drive the same claim through real
+    # resolves against closed and local mirror indexes.
     configured = [
         line
         for line in (PLUGIN_ROOT / "pyproject.toml").read_text().splitlines()
@@ -1008,6 +954,262 @@ def test_the_launcher_resolves_through_the_hosts_own_index(tmp_path):
     assert mirrored.returncode != 0, output
     assert "127.0.0.1:1" in output, output
     assert "pypi.org" not in output and "pythonhosted.org" not in output, output
+
+
+def _minimal_wheel(name: str, version: str, module_body: str) -> tuple[str, bytes]:
+    """Build a valid pure-Python wheel in memory for local PEP 503 mirror tests."""
+    import base64
+    import hashlib
+    import io
+    import zipfile
+
+    dist = name.replace("-", "_")
+    filename = f"{dist}-{version}-py3-none-any.whl"
+    dist_info = f"{dist}-{version}.dist-info"
+    files = {
+        f"{dist}/__init__.py": module_body.encode(),
+        f"{dist_info}/METADATA": (
+            f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
+        ).encode(),
+        f"{dist_info}/WHEEL": (
+            b"Wheel-Version: 1.0\nGenerator: leaf-test\n"
+            b"Root-Is-Purelib: true\nTag: py3-none-any\n"
+        ),
+    }
+    records = []
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for path, data in files.items():
+            zf.writestr(path, data)
+            digest = (
+                base64.urlsafe_b64encode(hashlib.sha256(data).digest())
+                .rstrip(b"=")
+                .decode()
+            )
+            records.append(f"{path},sha256={digest},{len(data)}")
+        records.append(f"{dist_info}/RECORD,,")
+        zf.writestr(f"{dist_info}/RECORD", "\n".join(records) + "\n")
+    return filename, buf.getvalue()
+
+
+@pytest.mark.parametrize("mode", ["env", "uv_toml", "delayed_mirror"])
+def test_the_launcher_installs_runtime_only_from_a_mirror_without_upload_times(
+    tmp_path, mode
+):
+    """Against a mirror omitting upload times and dev packages, `bin/leaf` installs
+    only runtime dependencies (preferring `uv.lock` pins and falling back to an
+    unpinned resolve when a mirror lacks the pin), leaves `uv.lock` untouched,
+    runs warm offline, and re-syncs when `pyproject.toml` changes."""
+    import hashlib
+    import http.server
+    import socketserver
+    import threading
+
+    w10_name, w10_bytes = _minimal_wheel("demo-dep", "1.0.0", "VERSION = '1.0.0'\n")
+    w11_name, w11_bytes = _minimal_wheel("demo-dep", "1.1.0", "VERSION = '1.1.0'\n")
+    offered = (
+        [(w11_name, w11_bytes)]
+        if mode == "delayed_mirror"
+        else [(w10_name, w10_bytes), (w11_name, w11_bytes)]
+    )
+    wheels = {name: data for name, data in offered}
+    requested: list[str] = []
+
+    class Mirror(http.server.BaseHTTPRequestHandler):
+        def _serve(self, send_body: bool):
+            if self.path in ("/simple/demo-dep/", "/simple/demo-dep"):
+                if send_body:
+                    requested.append("demo-dep")
+                links = "".join(
+                    f'<a href="/files/{name}#sha256={hashlib.sha256(data).hexdigest()}">{name}</a>'
+                    for name, data in offered
+                )
+                body = f"<!DOCTYPE html><html><body>{links}</body></html>".encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if send_body:
+                    self.wfile.write(body)
+                return
+            if self.path.startswith("/files/"):
+                name = self.path.removeprefix("/files/")
+                if name in wheels:
+                    data = wheels[name]
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    if send_body:
+                        self.wfile.write(data)
+                    return
+            if self.path.startswith("/simple/"):
+                requested.append(self.path.split("/")[2])
+            self.send_response(404)
+            self.end_headers()
+
+        def do_GET(self):
+            self._serve(True)
+
+        def do_HEAD(self):
+            self._serve(False)
+
+        def log_message(self, format: str, *args) -> None:
+            pass
+
+    project = tmp_path / "plugin"
+    (project / "bin").mkdir(parents=True)
+    shutil.copy2(PLUGIN_ROOT / "bin/leaf", project / "bin/leaf")
+    (project / "src/leaf").mkdir(parents=True)
+    (project / "src/leaf/__init__.py").write_text("")
+    (project / "src/leaf/__main__.py").write_text(
+        "import demo_dep, sys; print(demo_dep.VERSION, *sys.argv[1:])\n"
+    )
+    (project / "dev/leaf_dev").mkdir(parents=True)
+    (project / "dev/leaf_dev/__init__.py").write_text("")
+    (project / "dev/pyproject.toml").write_text(
+        '[project]\nname = "leaf-dev"\nversion = "0"\nrequires-python = ">=3.12"\n'
+        'dependencies = ["missing-workspace-dep>=1"]\n'
+        '[build-system]\nrequires = ["uv_build>=0.9"]\nbuild-backend = "uv_build"\n'
+        '[tool.uv.build-backend]\nmodule-root = ""\n'
+    )
+    pyproject_template = (
+        '[project]\nname = "leaf"\nversion = "0"\nrequires-python = ">=3.12"\n'
+        'dependencies = ["{spec}"]\n'
+        '[build-system]\nrequires = ["uv_build>=0.9"]\nbuild-backend = "uv_build"\n'
+        '[tool.uv.build-backend]\nmodule-root = "src"\nmodule-name = "leaf"\n'
+        '[dependency-groups]\ndev = ["missing-dev-dep>=1", "leaf-dev"]\n'
+        '[tool.uv]\nexclude-newer = "3 days"\n'
+        '[tool.uv.workspace]\nmembers = ["dev"]\n'
+        "[tool.uv.sources]\nleaf-dev = {{ workspace = true }}\n"
+    )
+    (project / "pyproject.toml").write_text(
+        pyproject_template.format(spec="demo-dep>=1")
+    )
+    lock_text = (
+        'version = 1\nrevision = 5\nrequires-python = ">=3.12"\n'
+        '[manifest]\nmembers = ["leaf", "leaf-dev"]\n'
+        '[[package]]\nname = "demo-dep"\nversion = "1.0.0"\n'
+        'source = { registry = "https://pypi.org/simple" }\n'
+        '[[package]]\nname = "leaf"\nversion = "0"\n'
+        'source = { editable = "." }\n'
+        'dependencies = [{ name = "demo-dep" }]\n'
+        '[package.metadata]\nrequires-dist = [{ name = "demo-dep", specifier = ">=1" }]\n'
+        '[[package]]\nname = "leaf-dev"\nversion = "0"\n'
+        'source = { editable = "dev" }\n'
+    )
+    (project / "uv.lock").write_text(lock_text)
+
+    home = tmp_path / "home"
+    home.mkdir()
+    base_env = {
+        name: value for name, value in os.environ.items() if not name.startswith("UV_")
+    }
+    base_env.update(
+        {
+            "HOME": str(home),
+            "XDG_CONFIG_HOME": str(home / ".config"),
+            "UV_CACHE_DIR": str(tmp_path / "mirror-cache"),
+            "UV_PYTHON": sys.executable,
+            "UV_PYTHON_DOWNLOADS": "never",
+            "UV_HTTP_RETRIES": "0",
+        }
+    )
+
+    with socketserver.TCPServer(("127.0.0.1", 0), Mirror) as httpd:
+        port = httpd.server_address[1]
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        mirror_url = f"http://127.0.0.1:{port}/simple"
+        env = dict(base_env)
+        if mode == "uv_toml":
+            uv_cfg = home / ".config/uv"
+            uv_cfg.mkdir(parents=True)
+            (uv_cfg / "uv.toml").write_text(
+                f'[[index]]\nurl = "{mirror_url}"\ndefault = true\n'
+            )
+        else:
+            env["UV_DEFAULT_INDEX"] = mirror_url
+
+        # Even running from inside the plugin directory must ignore its `[tool.uv]`.
+        first = subprocess.run(
+            [project / "bin/leaf", "hello"],
+            cwd=project,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        expected_version = "1.1.0" if mode == "delayed_mirror" else "1.0.0"
+        assert first.returncode == 0, first.stderr
+        assert first.stderr == ""
+        assert first.stdout.strip() == f"{expected_version} hello"
+        assert set(requested) == {"demo-dep"}
+        assert (project / "uv.lock").read_text() == lock_text
+
+        # Editing `pyproject.toml` triggers a resync on the next launch.
+        if mode == "env":
+            (project / "pyproject.toml").write_text(
+                pyproject_template.format(spec="demo-dep>=1.1")
+            )
+            resynced = subprocess.run(
+                [project / "bin/leaf", "bumped"],
+                cwd=tmp_path,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert resynced.returncode == 0, resynced.stderr
+            assert resynced.stderr == ""
+            assert resynced.stdout.strip() == "1.1.0 bumped"
+
+        httpd.shutdown()
+        thread.join(timeout=STATED_TIMEOUT)
+
+    # After syncing, warm invocations exec `.venv/bin/python` directly with no network.
+    second = subprocess.run(
+        [project / "bin/leaf", "warm"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    warm_version = "1.1.0" if mode in ("env", "delayed_mirror") else "1.0.0"
+    assert second.returncode == 0, second.stderr
+    assert second.stderr == ""
+    assert second.stdout.strip() == f"{warm_version} warm"
+
+
+def test_the_launcher_ignores_uv_project_environment(tmp_path):
+    """`UV_PROJECT_ENVIRONMENT` must not redirect `bin/leaf`'s sync away from `$root/.venv`."""
+    installed = install_payload(tmp_path / "leaf")
+    elsewhere = tmp_path / "other-venv"
+    unconfigured = {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith("UV_INDEX")
+        and name not in {"UV_DEFAULT_INDEX", "UV_FIND_LINKS", "UV_NO_INDEX"}
+    }
+    result = subprocess.run(
+        [installed / "bin" / "leaf", "--root"],
+        cwd=tmp_path,
+        env={
+            **unconfigured,
+            "UV_NO_CONFIG": "1",
+            "UV_OFFLINE": "1",
+            "UV_PROJECT_ENVIRONMENT": str(elsewhere),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert Path(result.stdout.strip()).resolve() == installed.resolve()
+    assert (installed / ".venv" / "bin" / "python").is_file()
+    assert not elsewhere.exists()
 
 
 def test_a_run_keeps_its_temporary_tree_out_of_the_candidate_payload(tmp_path):
@@ -4233,10 +4435,8 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
     listeners as each key arrives; all of them use the same register.
     The aim latch is not a binding at all: holding ⌥ arms nothing and answers no
     press, it paints what
-    a click would take, and its keyup half has no place in a table of presses. The
-    prepaint bootstrap's hold answers no press either: it keeps keys pressed before the
-    page presents and hands them to the dispatcher's owner. The sample bootstrap's
-    other listener enters its browsing context on trusted input without answering a
+    a click would take, and its keyup half has no place in a table of presses. The sample
+    bootstrap's listener enters its browsing context on trusted input without answering a
     key; the same listener handles pointer input. base/document-inputs.js records inputs
     from the document's first script. base/field-keys.js stops a field's keys at the field
     once its readers have seen them, and answers none. dom/focus.js reads keys as the end of a label press
@@ -4248,7 +4448,11 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
     a button takes a button's Enter and Space as their default action
     (role-button-press.js), on any page; the register names that press as native
     activation (dom/keyboard/text-entry.js), as it does a <button>'s, so no surface promises
-    a key it misses. Another is how every
+    a key it misses. A radio group of buttons (`radioGroup`, lib/controls.js) moves
+    between its radios on the arrow keys (roving.js), on any page; the register names
+    those arrows on `[role="radio"]` as native radio navigation
+    (dom/focus-targets.js, `controlNavigationKeys`), as it does `<input type="radio">`'s.
+    Another is how every
     drift this register replaced began — a
     `keydown` beside a display list, the two of them free to disagree about which keys the
     widget answers."""
@@ -4266,13 +4470,14 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
     assert by_file == {
         "controller.js": 4,
         "aim.js": 1,
-        "bootstrap.js": 2,
+        "bootstrap.js": 1,
         "document-inputs.js": 1,
         "focus.js": 2,
         "interaction-log.js": 1,
         "block-controls.js": 1,
         "preview.js": 1,
         "role-button-press.js": 1,
+        "roving.js": 1,
         "field-keys.js": 1,
     }, (
         f"the runtime's keydown listeners changed: {listed}. A key belongs in the "

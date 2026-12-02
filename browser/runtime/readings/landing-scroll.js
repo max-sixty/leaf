@@ -35,7 +35,7 @@
  * destination's own at its foot: what a landing can show of it at once. `fitsWhole`
  * compares it with that room. Where a landing would leave a destination (`landedBox`)
  * is read by the same arithmetic, so a surface that would stand over it there can give
- * way first (panel/floating-panel.js, `clearFor`).
+ * way first (panel/panel-keyboard-controller.ts, `clearFor`).
  *
  * Every nearest landing first asks whether the destination is already shown
  * (`alreadyShown`), so one that follows the user, a Tab's arrival, entering a reply or
@@ -89,7 +89,7 @@
  * anchoring or a clamp before the keeper restores that layout change.
  *
  * A destination the user is on is measured by the box that wears its focus ring
- * (dom/focus.js, `ringBox`), with its own margins, the ring's room: a playground's choice
+ * (dom/focus-paint.js, `ringBox`), with its own margins, the ring's room: a playground's choice
  * rings its radio and words together, and a landing that measured the radio left the
  * face's ring cut at its pane's foot. Where that box is longer than its room, the
  * destination is its own box again, so the user still sees the control. Every other
@@ -109,7 +109,9 @@
  */
 import { localScrollBy } from "../dom/element-frame.js";
 import { scrollAxes } from "../dom/element-axes.js";
-import { deepFocus, onCurrentLocation, onUserInput, ringBox } from "../dom/focus.js";
+import { deepFocus, onUserInput } from "../dom/focus-targets.js";
+import { onCurrentLocation } from "../dom/focus.js";
+import { ringBox } from "../dom/focus-paint.js";
 import {
   carried,
   clippedPlace,
@@ -368,7 +370,7 @@ const ringed = (where             ) =>
   where instanceof Element && where.matches(":focus-within, [data-lf-focus-within]");
 
 // `ringed` measures it out to its ring's room before the user is on it, for a choice of
-// where focus will land made before it arrives (margin-projection.js, `seenRows`).
+// where focus will land made before it arrives (margin-roving.js, `seenRows`).
 export function alreadyShown(
   where             ,
   {

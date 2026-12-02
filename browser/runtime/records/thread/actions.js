@@ -7,8 +7,10 @@
    defaults to the active revision; a resumed draft supplies the revision captured
    with its anchor, even after the active document has changed. */
 import { randomId } from "../../base/ids.js";
+import { runtime } from "../../state/context.js";
 import { editable } from "../../state/thread/model.js";
-import { threadNamed } from "./state.js";
+import { announce } from "../../transport/notifications.js";
+import { readThreads, threadNamed } from "./state.js";
 
 
 
@@ -18,27 +20,37 @@ import { threadNamed } from "./state.js";
 
 
 
+
+
+// A toggle needs the saved reaction in force, including proof that none stands.
+export const reactionAvailable = () => readThreads().phase === "ready";
+
+export async function sendReaction(
+  event                                                             ,
+  where        ,
+  postReaction      ,
+) {
+  const sent = await postReaction(event);
+  if (sent) announce(`${event.emoji} on ${where}`);
+  return sent;
+}
 
 export function createThreadActions({
   post,
   withdraw,
-  sendReaction,
-  currentRevision,
   open,
 }
-
-
-
-
-
-
 
 
 
  ) {
   const create = (command               ) => {
     if (!command.text && !command.drawing) return null;
-    const { revision = currentRevision(), attempt = randomId(), ...content } = command;
+    const {
+      revision = runtime.currentRevision,
+      attempt = randomId(),
+      ...content
+    } = command;
     if (revision === null) return null;
     const delivery = post({
       ...structuredClone(content),
@@ -52,7 +64,7 @@ export function createThreadActions({
     if (!text) return null;
     const thread = threadNamed(key);
     if (!thread) return null;
-    const revision = currentRevision();
+    const revision = runtime.currentRevision;
     if (revision === null) return null;
     return post({
       kind: "reply",
@@ -119,7 +131,7 @@ export function createThreadActions({
       message && message.reactions?.choices.find((item) => item.emoji === emoji);
     if (!choice || active === Boolean(choice.inForce)) return null;
     if (choice.inForce) return withdraw(choice.inForce);
-    const revision = currentRevision();
+    const revision = runtime.currentRevision;
     if (revision === null) return null;
     return sendReaction(
       {

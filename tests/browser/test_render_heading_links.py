@@ -40,7 +40,8 @@ def test_a_heading_copies_the_link_to_the_section_it_opens(browser, serve):
     page.locator("section[id] > h2").hover()
     expect(page.locator(LINK)).to_have_count(1)
     assert shown(page) == 1
-    page.locator(LINK).get_by_role("button", name="Copy link to section").click()
+    expect(page.locator(LINK)).to_have_accessible_name("Copy link to section")
+    page.locator(LINK).click()
     link = page.url.split("#")[0] + "#rates%252Flimits"
     # The page's own address, which carries no access key (bootstrap.js), and a
     # fragment that names the section.
@@ -108,7 +109,8 @@ def test_a_tap_shows_a_headings_link_and_a_second_tap_copies_it(browser, serve):
     expect(page.locator(LINK)).to_have_count(1)
     assert shown(page) == 1
     assert copied(page) == ""
-    page.locator(LINK).get_by_role("button", name="Copy link to section").tap()
+    expect(page.locator(LINK)).to_have_accessible_name("Copy link to section")
+    page.locator(LINK).tap()
     until_copied(page, page.url.split("#")[0] + "#rates%252Flimits")
 
 
@@ -169,7 +171,7 @@ def test_each_shown_link_stands_by_its_heading(browser, serve):
 
     # A press leaves focus in the link's button, which keeps it shown when the pointer
     # moves on to another heading.
-    links.nth(2).get_by_role("button").click()
+    links.nth(2).click()
     page.locator("#named").hover()
     assert standing() == ["Named", "Second"]
     page.mouse.move(2, 2)

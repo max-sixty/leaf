@@ -2,8 +2,8 @@
 
    These platform and Leaf field declarations have one home for gesture routing,
    focus traversal and layout evidence. Informational ARIA groups and live regions do not
-   imply a control. The prepaint owns the text-field vocabulary because early key
-   holding needs it before modules load; this module exposes it with the other
+   imply a control. The prepaint owns the text-field vocabulary because early document-input
+   tracking needs it before modules load; this module exposes it with the other
    control selectors and installs no behavior. */
 
 // The runtime's text field (`annotations/composing/text-field.js`): every box the runtime builds

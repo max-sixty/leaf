@@ -30,8 +30,8 @@
  * The controller owns pointer capture, stroke sampling, mode state and stroke undo.
  * A claimed stroke emits `lf-inspect` on its target before reading coordinates, so a
  * moving visual can freeze the evidence the drawing names.
- * SVG replay, anchor placement, composers, reactions, and page geometry enter through
- * explicit capabilities, and the drafts are the one record of the strokes already drawn.
+ * SVG replay, composers, and page geometry enter through explicit capabilities,
+ * and the drafts are the one record of the strokes already drawn.
  * As each stroke lifts or is taken back, the controller also reads the page's words the
  * drawing stands over into the record, for whoever reads the comment without the page.
  */
@@ -51,9 +51,15 @@ import {
   quoteFrom,
 } from "../../readings/passages.js";
 import { mayShow } from "../../readings/reading-place.js";
-import { anchoringIsReady, sectionOf } from "../../readings/anchor-resolution.js";
-import { pressIsKeyboardActivation } from "../../base/pointer.js";
-import { pressHolds, pressRecords } from "../../dom/focus.js";
+import {
+  aimTargetAt,
+  anchoringIsReady,
+  resolveAnchor,
+  sectionOf,
+} from "../../readings/anchor-resolution.js";
+import { pointerAt, pressIsKeyboardActivation } from "../../base/pointer.js";
+import { pressHolds, pressRecords } from "../../dom/press.js";
+import { repaint } from "../../dom/repaint.js";
 import { under } from "../../lib/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
 import {
@@ -71,14 +77,13 @@ import {
   MAX_DRAWING_SAYS_LENGTH,
 } from "./drawing-record.js";
 import { raiseError } from "../../transport/errors.js";
+import { announce } from "../../transport/notifications.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import type { DraftDrawing } from "../../../types/domain.js";
 import type { Box } from "../../base/box.js";
-import type { PressRecords } from "../../dom/focus.js";
+import type { PressRecords } from "../../dom/press.js";
 import type { DrawingInk } from "./drawing-record.js";
 import type { Scope } from "../../dom/keyboard/bindings.js";
-import type { resolveAnchor } from "../../readings/anchor-resolution.js";
-import type { announce } from "../../transport/notifications.js";
 
 const MIN_DISTANCE = 2;
 const MIN_GESTURE = 4;
@@ -182,12 +187,7 @@ type Stroke = {
   invalid?: boolean;
 };
 type DrawingOptions = {
-  anchors: {
-    aimTargetAt: (element: Element) => DrawingTarget | null;
-    resolveAnchor: typeof resolveAnchor;
-  };
   pageGeometry: { refreshAim: () => unknown };
-  pointer: () => { x: number; y: number };
   visibleTargets: () => readonly (DrawingTarget & {
     rect: Box & { width: number; height: number };
   })[];
@@ -197,15 +197,11 @@ type DrawingOptions = {
   draftKey: (anchor: Anchor) => string;
   openAnchoredDrawing: (anchor: Anchor, drawing: Drawing) => unknown;
   replaceDrawing: (anchor: Anchor, drawing: Drawing | null) => unknown;
-  announce: typeof announce;
   paintDrawings: () => unknown;
   shiftDrawingPaint: () => unknown;
-  repaint: () => unknown;
 };
 export function createDrawingController({
-  anchors: { aimTargetAt, resolveAnchor },
   pageGeometry: { refreshAim },
-  pointer,
   visibleTargets,
   anchoredDrawing,
   heldDrawings,
@@ -213,10 +209,8 @@ export function createDrawingController({
   draftKey,
   openAnchoredDrawing,
   replaceDrawing,
-  announce,
   paintDrawings,
   shiftDrawingPaint,
-  repaint,
 }: DrawingOptions) {
   let drawModeOn = false;
   let stroke: Stroke | null = null;
@@ -226,7 +220,7 @@ export function createDrawingController({
   // session, it outlasts Draw mode: leaving the mode does not change what was drawn last.
   let lastDrawn: { anchor: Anchor } | null = null;
   let mounted = false;
-  // The press Draw mode claimed. The claim is the press's (dom/focus.js, `pressRecords`), so
+  // The press Draw mode claimed. The claim is the press's (dom/press.js, `pressRecords`), so
   // it stands from the pointerdown through the compatibility events its release owes,
   // and goes with the press: leaving Draw mode with the pointer still down, as Escape
   // can, keeps that physical press claimed through its click; only the drawing stops.
@@ -288,7 +282,7 @@ export function createDrawingController({
   }
 
   function targetAtPointer() {
-    const atPointer = pointer();
+    const atPointer = pointerAt();
     if (atPointer.x < 0) return null;
     const at = elementFromPointAcross(atPointer.x, atPointer.y);
     if (!at || leafSurface(at)) return null;

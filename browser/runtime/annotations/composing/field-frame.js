@@ -491,8 +491,7 @@ export const BoxHint = Html.component({
   name: "BoxHint",
   props: HintProps,
   model: Schema.Struct({}),
-  message: UiSchema.TaggedEnum({}),
-  events: UiSchema.TaggedEnum({}),
+  message: Schema.Never,
 }).make({
   init: () => ({}),
   update: {},

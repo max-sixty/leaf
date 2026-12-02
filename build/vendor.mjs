@@ -831,30 +831,22 @@ const bundles = {
     },
   }),
 
-  // Split chrome controls, the controls Leaf's widgets load with themselves (`views`)
-  // and the catalogue a package's own module may import, sharing their dependency graph.
-  // All three entry points register the same components once. The catalogue remains on
-  // demand; the shared chunks are core payload because chrome also reads them. Web
-  // Awesome bundles its own internal Lit within those shared chunks.
+  // Split the comparison divider `lf-shot` loads lazily (`views`) and the optional
+  // catalogue a package's own module may import, sharing their dependency graph in
+  // `packages/default/vendor/`. Core boot loads neither. Web Awesome bundles its own
+  // internal Lit within the shared chunks.
   webawesome: async () => ({
     out: `${packageVendor("default")}/webawesome.esm.js`,
     entryPoints: {
       "webawesome.esm": input("entries/webawesome/entry.mjs"),
-      "webawesome-chrome": input("entries/webawesome/chrome.mjs"),
       "webawesome-views": input("entries/webawesome/views.mjs"),
     },
-    outdir: `${assets}/vendor`,
-    place: {
-      [`${assets}/vendor/webawesome.esm.js`]: `${packageVendor("default")}/webawesome.esm.js`,
-      [`${assets}/vendor/webawesome-views.js`]: `${packageVendor("default")}/webawesome-views.js`,
-    },
+    outdir: packageVendor("default"),
     splitting: true,
     chunkNames: "webawesome/[name]-[hash]",
     // Web Awesome 3.14.0 prepends a comment naming its docs to an element's shadow root
-    // on every `connectedCallback`, so an element the chrome keeps and connects again,
-    // as the floating panel's menu does its copy rows, grows by a node each time it
-    // shows. The element module's adaptation, listed first so it wins its chunk, keeps
-    // the one comment the first connection writes.
+    // on every `connectedCallback`, so an element that connects again grows by a node
+    // each time it shows. Keep the one comment the first connection writes.
     adapt: [
       {
         file: /webawesome\/dist\/chunks\/chunk\.AOKMSJXD\.js$/,
@@ -870,25 +862,6 @@ const bundles = {
       {
         file: /webawesome\/dist\/chunks\/chunk\.M22PYPNQ\.js$/,
         edit: patchTransitions,
-      },
-      // A radio group's arrow moves focus to the next radio in its row, which the user
-      // already sees. Leaf places focus without scrolling (dom/focus.js, `focusDestination`),
-      // and the focused-control landing margin made the native scroll move the chooser
-      // under the arrow wherever a landing had left it at the window's top edge.
-      {
-        file: /webawesome\/dist\/chunks\/chunk\.G4XPRTJE\.js$/,
-        edit: (source) =>
-          seam(
-            seam(
-              source,
-              "radios[index].focus();",
-              "radios[index].focus({ preventScroll: true });",
-              "Web Awesome radio group arrow focus",
-            ),
-            'radios[index].shadowRoot.querySelector("button").focus();',
-            'radios[index].shadowRoot.querySelector("button").focus({ preventScroll: true });',
-            "Web Awesome radio button arrow focus",
-          ),
       },
     ],
     platform: "browser",

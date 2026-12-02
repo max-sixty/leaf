@@ -1,32 +1,10 @@
-# Generated vendor bundles, styles, and first-paint shell (build/browser/build.mjs).
+# Generated vendor bundles and styles (build/browser/build.mjs).
 /browser/vendor/
 /packages/*/vendor/
 /browser/styles/vendor/
-/browser/runtime/panel-row.html
 
 # Compiled sibling TypeScript outputs (build/typescript.mjs).
 /browser/leaf.js
 /browser/widgets/*.js
 /packages/*/widgets/*.js
 /browser/runtime/**/*.js
-
-# Hand-written JS modules remaining under browser/runtime/ (remove as each moves to .ts).
-!/browser/runtime/annotations/annotation-overlay/margin-cluster-view.js
-!/browser/runtime/annotations/annotation-overlay/margin-layout.js
-!/browser/runtime/annotations/annotation-overlay/margin-placement.js
-!/browser/runtime/panel/change-walk.js
-!/browser/runtime/panel/field-readings.js
-!/browser/runtime/panel/names.js
-!/browser/runtime/panel/navigation.js
-!/browser/runtime/panel/page-about.js
-!/browser/runtime/panel/page-geometry.js
-!/browser/runtime/panel/page-keys/controller.js
-!/browser/runtime/panel/page-keys/disclosure.js
-!/browser/runtime/panel/page-keys/go-to-sequence.js
-!/browser/runtime/panel/page-keys/page.js
-!/browser/runtime/panel/page-keys/status-context.js
-!/browser/runtime/panel/page-keys/touch-controls.js
-!/browser/runtime/panel/page-status.js
-!/browser/runtime/panel/queue-title.js
-!/browser/runtime/panel/queue-walk.js
-!/browser/runtime/panel/user-view.js

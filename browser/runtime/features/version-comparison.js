@@ -1,0 +1,914 @@
+/* Compiled from version-comparison.ts by build/typescript.mjs; edit that file. */ /* Block-level version diffing, painted-source construction, change-run grouping,
+ * base document loading, and change-card redline/account formatting for version
+ * comparison (`features/version.js`).
+ *
+ * Block marks show which blocks changed; a change is a hunk of the block diff as
+ * the page shows it, its run of changed blocks and the base blocks it took out
+ * (`changeRuns`), which a reader counts and visits. A base is a stamped version,
+ * the one a Compare names.
+ *
+ * "Changes since vN": blocks (paragraphs, list items, Leaf elements) whose text
+ * isn't present in the base version are marked, each with a bar beside it, and a gap
+ * where blocks were taken out with a short one (margin-bars.js), so re-reading a
+ * revision is cheap. Block-level, and a widget that renders its own body is opaque to
+ * it. The base is any version older than the one being read, offered by its own row
+ * in the picker's menu, where the note saying what changed in words sits beside the
+ * press that marks it on the page.
+ *
+ * Both sides are sources: the base version's and this version's, each painted with
+ * the widget state it shows (`paintedSource`). What a module wrote into the page is in
+ * neither, so it can't read as a change, marked or not. A changed block then marks the
+ * live node its source node stands for (`standingFor`).
+ *
+ * Which blocks and which widgets is the registry's answer both times, so a widget added
+ * to the vocabulary diffs on the strength of its declaration: a compound member whose
+ * content model is prose is a block of the page's prose the same way a paragraph is.
+ *
+ * The change's card (margin-bars.js draws it) answers what a change replaced without
+ * travel to the other version and back, and without moving the page under the reader:
+ * it stands over the change, in the chrome, and reads text from the two sources taken
+ * at the comparison (`diffWordsOf`, a change's `removed`). The user chose it
+ * over splicing the old words into the live blocks, which moves the text under
+ * a press and cannot show a block the hunk took out, and over two columns.
+ */
+import { diffArrays } from "/vendor/jsdiff.esm.js";
+import { inChrome } from "../base/ui-marks.js";
+import { SourcePairs } from "../dom/dom-children.js";
+import { queryAllUnder } from "../dom/shadow.js";
+import { addressableWord } from "../lib/element-word.js";
+import { inlineMarkdownFragment, paintMarkdown } from "../lib/markdown.js";
+import { byRenderedOrder, under } from "../lib/shadow-tree.js";
+import { alignInlineText } from "../lib/text-alignment.js";
+
+import { counted } from "../lib/words.js";
+import { ADDRESSABLE } from "../readings/anchor-resolution.js";
+import {
+  elementById,
+  pageDocument,
+  quoteFrom,
+  textNodesUnder,
+} from "../readings/passages.js";
+import {
+  formatDeclaredMarkdown,
+  loadDeclaredMarkdown,
+  pageLinks,
+} from "../records/page-markdown.js";
+import { stageAuthoredStates } from "../records/projection/authored.js";
+import { quoted } from "../records/widget-descriptors.js";
+import { pageUrl, runtime } from "../state/context.js";
+import { TEXT_BLOCK } from "../state/kernel-facts.js";
+import { foldWidgetStates, obligationValue } from "../state/projection/model.js";
+import {
+  bindingAttributes,
+  bodyIsData,
+  registry,
+  sameRecord,
+  tagsDeclaring,
+  upgrades,
+} from "../state/registry.js";
+
+import { projectDocument, readApplication } from "../state/semantic-state.js";
+import { LayerRefused, admitReading } from "../transport/layer-client.js";
+import { authoredDocument, pairSources } from "./version-patch.js";
+
+
+
+
+/** A block a hunk took out of the base: the words it said, its element's name and its
+ * word for the reader (lib/element-word.js), and the id it had, which pairs it with the
+ * block that kept that id. */
+
+
+
+
+
+
+
+/** A change: one hunk of the block diff as the page shows it. `blocks` are its changed
+ * blocks in page order, none where it only took blocks out; `removed` the base blocks it
+ * took out; `at` where it stands, its first block, or for one that only took blocks out,
+ * the element its gap stands before, after or in, as `gap` says (`changedSince`). */
+
+
+
+
+
+
+
+
+
+
+
+// Where each block a change took out stood among the base version's blocks, so its card
+// reads it in its place (`buildChangeRedline`).
+const stoodAt = new WeakMap                 ();
+
+const diffBlockSel = () =>
+  [
+    TEXT_BLOCK,
+    "aside",
+    ...tagsDeclaring((e) => e.owners && (e.content ?? "markup") === "markup"),
+    // Preserving widgets contribute their own prose. The leaf-blocks-only rule below
+    // avoids counting nested blocks twice. One set among the words around it
+    // (`inline`), such as a gloss, is part of its paragraph's words instead, or
+    // that rule would skip the paragraph and miss a change to the words around it. A
+    // suggestion's slots stay blocks: the decision retiring one makes the suggestion
+    // opaque, and its paragraph's words would run across it.
+    ...tagsDeclaring((e) => !e.inline && e.verbatim),
+    // A pane or a named group (`reading-role`) is one part of the page, so one that
+    // holds no other block is the block of its words, such as a pane's bare header and
+    // footer beside a widget that draws its own body.
+    ...tagsDeclaring((e) => e["reading-role"] !== undefined),
+  ].join(",");
+
+// Opaque: a widget whose upgrade renders its data body or its bound data, so the text on
+// screen is the module's and can't compare; and one whose slots a decision retires,
+// which holds two versions of one passage and is already its own mark. Plus svg, drawn
+// by either. A widget that keeps its authored words (`verbatim`) compares them, whatever
+// data it takes in besides.
+const diffOpaqueSel = () =>
+  [
+    ...tagsDeclaring((e, tag) => upgrades(tag) && !e.verbatim && bodyIsData(e)),
+    // External data is absent from both authored documents. Its seat is opaque, and
+    // the authored binding and immutable selector below are the comparison key.
+    ...tagsDeclaring((e, tag) => upgrades(tag) && !e.verbatim && e.inputs),
+    ...Object.entries          (registry.$decisions)
+      .filter(([, { retires }]) => Object.keys(retires).length)
+      .map(([owner]) => owner),
+    "svg",
+  ].join(",");
+
+// A containing prose block owns its words, not an opaque child's rendered data.
+// Use the same boundary for comparison keys, stored words and inline ranges.
+// The child has its own identity and binding key in diffBlocks below.
+const comparisonTextNodes = (root         , opaque         = diffOpaqueSel()) =>
+  textNodesUnder(root, "wrote", (child) => child.matches(opaque));
+const comparisonWords = (root         , opaque         ) =>
+  quoteFrom(comparisonTextNodes(root, opaque));
+
+// The blocks of a painted source (`paintedSource`), each keyed by its authored text
+// (`wrote`), which leaves out what formatting generated, such as Markdown's media button.
+function diffBlocks(root         )                      {
+  const pairs                      = [];
+  const [blocks, opaque] = [diffBlockSel(), diffOpaqueSel()];
+  // A data body is one source value. Its formatted paragraphs are its reading,
+  // not independent source units; comparing the source also detects changed emphasis.
+  const bodies                          = root.querySelectorAll(".lf-markdown-body");
+  for (const body of bodies) {
+    const owner = body.parentElement;
+    if (!owner) throw new Error("A Markdown body must retain its containing owner");
+    if (owner.closest(opaque)) continue;
+    pairs.push([owner, `markdown:${body.dataset.lfSourceWords}`]);
+  }
+  for (const b of root.querySelectorAll(blocks)) {
+    if (b.closest(opaque) || b.closest(".lf-markdown-body")) continue;
+    if ([...b.querySelectorAll(blocks)].some((child) => !child.closest(opaque)))
+      continue; // leaf blocks only, excluding opaque children on both sides
+    const key = comparisonWords(b, opaque);
+    if (key) pairs.push([b, key]);
+  }
+  // Opaque widgets key by identity, not body, since the user reads their module's
+  // rendering rather than those words — but a widget the base didn't have still marks.
+  for (const w of root.querySelectorAll(opaque)) {
+    // parentElement, not w itself: an svg inside a widget stays its widget's.
+    if (w.parentElement?.closest(opaque)) continue;
+    const entry = registry[w.localName] ?? {};
+    // A data binding is authored semantics even though the body it fills is
+    // opaque to comparison.
+    const binding = [
+      ...new Set(
+        Object.values                  (entry.inputs ?? {}).flatMap(bindingAttributes),
+      ),
+    ]
+      .sort()
+      .map((attr) => [attr, w.getAttribute(attr)]);
+    pairs.push([w, ` ${w.tagName}#${w.id}${JSON.stringify(binding)}`]);
+  }
+  // In document order, which the comparison's ordered diff lines up.
+  return pairs.sort(([a], [b]) =>
+    a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+  );
+}
+
+/** What a comparison folds of one revision at a log boundary, as `/api/view` answers it:
+ * its document projection. */
+async function baseReading(
+  baseRevision        ,
+  throughSeq        ,
+)                            {
+  const params = new URLSearchParams({
+    revision: String(baseRevision),
+    through_seq: String(throughSeq),
+  });
+  const res = await fetch(pageUrl(`api/view?${params}`));
+  // The reading is another revision's, so only its server is held to this document's.
+  if (!admitReading(res)) throw new LayerRefused("Leaf changed while comparing");
+  if (!res.ok) throw new Error(`couldn't project revision r${baseRevision}`);
+  return await res.json();
+}
+
+// The longest run of `after` that keeps the order `before` gave the same units:
+// the units that did not move.
+function inOrder(before                   , after                   ) {
+  const width = after.length;
+  const lengths = new Uint32Array(before.length * width);
+  const at = (i        , j        ) => (j >= width ? 0 : (lengths[i * width + j] ?? 0));
+  for (let i = before.length - 1; i >= 0; i--)
+    for (let j = after.length - 1; j >= 0; j--)
+      lengths[i * width + j] =
+        before[i] === after[j]
+          ? at(i + 1, j + 1) + 1
+          : Math.max(at(i + 1, j), at(i, j + 1));
+  const kept = new Set();
+  for (let i = 0, j = 0; i < before.length && j < after.length;)
+    if (before[i] === after[j]) {
+      kept.add(before[i]);
+      i++;
+      j++;
+    } else if (at(i + 1, j) >= at(i, j + 1)) i++;
+    else j++;
+  return kept;
+}
+
+// A painted source holds the same accepted body projection as its version would
+// show: the event's exact source, never a collapsed comparison value.
+function paintBodies(
+  doc          ,
+  widgets                                                            ,
+) {
+  for (const [id, { state, specs }] of widgets)
+    for (const [verb, value] of Object.entries(state)) {
+      const spec = specs.get(verb);
+      if (spec?.record?.kind !== "body" || !("action" in value) || !value.action)
+        continue;
+      const body                                 = doc
+        .getElementById(id)
+        ?.querySelector(":scope > .lf-markdown-body");
+      if (body) {
+        if (typeof value.value !== "string")
+          throw new Error("A body record requires Markdown text");
+        paintMarkdown(body, value.value, pageLinks);
+      }
+    }
+}
+
+// A child an action in force created (`creates`) stood on the page that version
+// showed, so its painted source holds it too, as passages.py adds it to the file's
+// reading: at its owner's end, marked `data-lf-added`, its words the user's inline
+// Markdown. Without it, an option the user added before the base reads as changed since.
+function placeCreated(
+  doc          ,
+  widgets                                                            ,
+) {
+  for (const [id, { state, specs }] of widgets)
+    for (const [verb, value] of Object.entries(state)) {
+      const creates = specs.get(verb)?.creates;
+      if (!creates || !("units" in value)) continue;
+      const owner = doc.getElementById(id);
+      if (!owner) continue;
+      const { child, words } = creates;
+      for (const [unit, { detail }] of Object.entries(value.units)) {
+        if (doc.getElementById(unit)) continue;
+        const created = doc.createElement(child);
+        created.id = unit;
+        created.toggleAttribute("data-lf-added", true);
+        const text = detail[words];
+        if (typeof text !== "string")
+          throw new Error("A created child requires its declared words");
+        created.append(doc.importNode(inlineMarkdownFragment(text, pageLinks), true));
+        owner.append(created);
+      }
+    }
+}
+
+// A version's source as that version shows with `widgets`' state: a copy in a document
+// of its own, its Markdown formatted, its body records painted and the children its
+// actions created placed. `sourceOf` maps each copied element to the source element it
+// copies, read before formatting replaces a Markdown body's <pre>; what the painting
+// made has none. Formatting is synchronous: the renderer is loaded wherever a source
+// declares Markdown, for the live page at its upgrade and for a base before this. A
+// created child's words read as their source until the renderer loads, which the page
+// asks for once it has presented (text-field.js); both sources a comparison reads are
+// painted in one task, so they agree either way.
+export function paintedSource(
+  source         ,
+  widgets                                                            ,
+) {
+  const doc = document.implementation.createHTMLDocument("");
+  const root = doc.importNode(source, true);
+  const sourceOf = pairSources(root, source, new SourcePairs());
+  doc.body.replaceWith(root);
+  formatDeclaredMarkdown(root);
+  paintBodies(doc, widgets);
+  placeCreated(doc, widgets);
+  return { doc, root, sourceOf };
+}
+
+// The live node a block of this version's painted source stands for: the one its source
+// element is paired with, or else the page's element of its id, as for a child the
+// painting created or an element a script replaced with a copy. Where a module took
+// that node off the page, as a widget that redraws its words does, the nearest ancestor
+// still on it stands for the block.
+function standingFor(
+  block         ,
+  current                                  ,
+  pairs             ,
+) {
+  let at                 = block;
+  for (; at && at !== current.root; at = at.parentElement) {
+    const original = current.sourceOf.get(at);
+    const paired = original && pairs.get(original);
+    if (paired?.isConnected) return paired;
+    const named = at.id ? elementById(at.id, pageDocument()) : null;
+    if (named?.isConnected) return named;
+  }
+  return null;
+}
+
+// The ordered diff costs the page's length times the edits it finds, on the main
+// thread, so past this many edits, such as a long page rewritten whole, the comparison
+// reads a block as unchanged wherever the base holds its words, in one pass.
+const MAX_BLOCK_EDITS = 1_000;
+const heldAnywhere = (before          , after                     ) => {
+  const held = new Map                ();
+  for (const key of before) held.set(key, (held.get(key) ?? 0) + 1);
+  return after.map(([, key]) => {
+    const left = held.get(key) ?? 0;
+    if (left) held.set(key, left - 1);
+    return { value: [key], added: !left, removed: false };
+  });
+};
+
+// The nearest element holding both of two elements of one document.
+const around = (one         , other         ) => {
+  let at = one.parentElement;
+  while (at && !at.contains(other)) at = at.parentElement;
+  return at;
+};
+
+/** Base blocks a hunk took out with nothing in their place, and the element their gap
+ * stands beside, or in (`gapIn`). */
+
+
+// The content half: the live nodes standing for the blocks of `current` that changed
+// since `base` (`changed`), both painted sources, and for the unchanged blocks that
+// separate one change from the next (`kept`). An ordered diff of the two sources'
+// block keys lines their blocks up, as a diff of a file's lines does, so a short block
+// such as a table's "No" cell is unchanged only where it lines up with the base, not
+// wherever the base holds the same words. A block the diff inserts with words it
+// removed elsewhere has only moved, and stays unmarked, and the base block it came from
+// was not taken out.
+//
+// Every other base block the diff removes stands in the gap it left, in the part of the
+// page it stood in. It stands after the unchanged block before the gap where it shared
+// an element with that block that the block after the gap is outside, as the last
+// paragraph of a `details` does (`gapAfter`, keyed by the block before), and otherwise
+// before the block after the gap, which, where it is new, replaced it (`gapBefore`,
+// keyed by the block after). Where the gap ends the page, it stands after the last
+// block. Where it was the last block of an element neither of those blocks is in, such
+// as a tab whose every paragraph was removed, it stands in that element, found by its
+// id (`gapIn`, keyed by the element). The element its gap stands beside is the block,
+// or the block's ancestor inside the element the two shared, so a paragraph removed just
+// before a `details` stands before the `details` rather than before its summary (`at`).
+// A revision landing asks this of the source it replaced, to tint the blocks the
+// revision changed.
+export function changedSince(
+  base                                  ,
+  current                                  ,
+  pairs             ,
+) {
+  const baseBlocks = diffBlocks(base.root);
+  const before = baseBlocks.map(([, key]) => key);
+  const after = diffBlocks(current.root);
+  const parts =
+    diffArrays(
+      before,
+      after.map(([, key]) => key),
+      { maxEditLength: MAX_BLOCK_EDITS },
+    ) ?? heldAnywhere(before, after);
+  const removed = new Map                ();
+  for (const part of parts)
+    if (part.removed)
+      for (const key of part.value) removed.set(key, (removed.get(key) ?? 0) + 1);
+  const changed = new Set         ();
+  const kept = new Set         ();
+  const moved = new Map                ();
+  const gapBefore = new Map              ();
+  const gapAfter = new Map              ();
+  const gapIn = new Map              ();
+  /** A live block, the current source's block it stands for, and the base block it
+   * kept, null where it is new. */
+
+  // The live element `taken` stands in where it was the last block of it: the nearest
+  // element that held it and neither block beside its gap, with an id the live page
+  // still has, holding neither block there either.
+  const emptied = (taken         , beside          ) => {
+    for (let at = taken.parentElement; at; at = at.parentElement) {
+      if (beside.some(({ was }) => was && at.contains(was))) return null;
+      const same = at.id ? current.doc.getElementById(at.id) : null;
+      const live = same && standingFor(same, current, pairs);
+      if (live && !beside.some((each) => live.contains(each.live))) return live;
+    }
+    return null;
+  };
+  // The element the taken block `near` shared with the base block `by` kept, found in
+  // this version's source as many elements up from `by` as it was in the base, and its
+  // child holding `by`, beside which a gap between them stands.
+  const sharedWith = (by        , near         ) => {
+    let child = by.source;
+    const shared = by.was && around(near, by.was);
+    if (shared)
+      for (let up = by.was; up?.parentElement && up.parentElement !== shared;) {
+        up = up.parentElement;
+        child = child.parentElement ?? child;
+      }
+    return { holder: child.parentElement, child };
+  };
+  const stand = (
+    gaps                   ,
+    key         ,
+    at         ,
+    gone                     ,
+  ) => {
+    const gap = gaps.get(key);
+    if (gap) gap.gone.push(...gone);
+    else gaps.set(key, { gone, at });
+  };
+  let pending                      = [];
+  // Stand the blocks taken out since `last` in their gap, before `next`.
+  const flush = (last               , next               ) => {
+    const flanks = [last, next].filter((each) => each !== null);
+    const groups
+
+
+
+        = [];
+    for (const entry of pending) {
+      const [taken] = entry;
+      const inside = emptied(taken, flanks);
+      const behind =
+        last &&
+        (!next || (last.was && !sharedWith(last, taken).holder?.contains(next.source)));
+      const [gaps, by] = inside
+        ? [gapIn, inside]
+        : behind
+          ? [gapAfter, last]
+          : [gapBefore, next];
+      if (!by) continue;
+      const group = groups.at(-1);
+      if (group?.gaps === gaps && group.by === by) group.gone.push(entry);
+      else groups.push({ gaps, by, gone: [entry] });
+    }
+    for (const { gaps, by, gone } of groups)
+      if (by instanceof Element) stand(gaps, by, by, gone);
+      else {
+        const near = gaps === gapAfter ? gone[0] : gone.at(-1);
+        const child = near && sharedWith(by, near[0]).child;
+        stand(
+          gaps,
+          by.live,
+          (child && standingFor(child, current, pairs)) ?? by.live,
+          gone,
+        );
+      }
+    pending = [];
+  };
+  let last                = null;
+  let next = 0;
+  let gone = 0;
+  for (const part of parts) {
+    if (part.removed) {
+      pending.push(...baseBlocks.slice(gone, (gone += part.value.length)));
+      continue;
+    }
+    const from = gone;
+    if (!part.added) gone += part.value.length;
+    const sources = after.slice(next, (next += part.value.length));
+    for (const [i, key] of part.value.entries()) {
+      const source = sources[i]?.[0];
+      const block = source && standingFor(source, current, pairs);
+      if (!source || !block) continue;
+      const was = part.added ? null : (baseBlocks[from + i]?.[0] ?? null);
+      if (was) kept.add(block);
+      else if (removed.get(key)) {
+        removed.set(key, (removed.get(key) ?? 0) - 1);
+        moved.set(key, (moved.get(key) ?? 0) + 1);
+        continue;
+      } else changed.add(block);
+      const placed = { live: block, source, was };
+      flush(last, placed);
+      last = placed;
+    }
+  }
+  flush(last, null);
+  // A moved block's base copy was not taken out.
+  const takenOut = (list                     ) =>
+    list.flatMap(([block, key]) => {
+      const left = moved.get(key) ?? 0;
+      if (!left) return [block];
+      moved.set(key, left - 1);
+      return [];
+    });
+  const taken = (gaps                   ) =>
+    new Map(
+      [...gaps].map(([block, gap]) => [
+        block,
+        { at: gap.at, gone: takenOut(gap.gone) },
+      ]),
+    );
+  return {
+    changed,
+    kept,
+    gapBefore: taken(gapBefore),
+    gapAfter: taken(gapAfter),
+    gapIn: taken(gapIn),
+    order: new Map(baseBlocks.map(([block], i) => [block, i])),
+  };
+}
+
+/** The element a change that only took blocks out stands in: the one its gap is in. */
+export const gapHolder = ({ at, gap }                            ) =>
+  gap === "in" ? at : (at.parentElement ?? at);
+
+// The view a block stands in, which shows and hides as one: the nearest `details`
+// holding it, member of a widget's declared views (`views`), such as a tab, or
+// element a disclosure control names (ARIA's `aria-expanded` with `aria-controls`, or
+// the elements it reflects, `ariaControlsElements`), such as a settled options group's
+// options, which share their one control's view. The control may stand in a declared
+// shadow root, as that group's row does. Each is structure, so a change's extent
+// doesn't depend on which views were open when the comparison ran. A fold whose control
+// names nothing is no view.
+function viewOf(block         , controls                       ) {
+  for (let at = block                  ; at; at = at.parentElement) {
+    if (at.localName === "details") return at;
+    const members = registry[at.parentElement?.localName ?? ""]?.views?.members;
+    if (members && at.matches(members)) return at;
+    const control = controls.get(at);
+    if (control) return control;
+  }
+  return null;
+}
+
+
+
+// A change is a run of marked blocks in one view with no unchanged block between them
+// in rendered order, as a diff's hunk is a run of changed lines, holding the base blocks
+// its hunks took out. A reader takes such a run, such as a section rewritten whole, for
+// one edit. A hunk that only took blocks out is a change like any other, with no blocks:
+// it stands at its gap, by the unchanged block beside it (`changedSince`), so the reader
+// meets no break where a change's new side reaches zero. Each marked block keeps its own
+// bar and a gap a short one (margin-bars.js), and everything that counts or visits
+// changes reads the runs (`comparisonChanges`), so a run has one margin entry, one stop
+// of the walk and one place in a widget's count. An unchanged block inside a marked one,
+// such as a widget a changed paragraph holds, doesn't end its run. A run ends where a
+// view does, so a change hidden in a closed disclosure or another tab doesn't hold the
+// margin entry of one the reader can see. A base block that kept its id in a run's
+// blocks is that block edited, and reads there (`changeRedline`) rather than as taken
+// out.
+function changeRuns(
+  marked              ,
+  kept              ,
+  { gapBefore, gapAfter, gapIn }                                                  ,
+) {
+  const runs
+
+
+
+
+      = [];
+  let run                               = null;
+  // The view the run stands in.
+  let view                 = null;
+  const controls = new Map                  ();
+  for (const control of queryAllUnder(document, "[aria-expanded]"))
+    for (const controlled of control.ariaControlsElements ?? [])
+      controls.set(controlled, control);
+  // A gap's blocks join the run where it stands in the run's view, else stand alone.
+  const place = (
+    found                                              ,
+    gap                           ,
+  ) => {
+    if (!found?.gone.length) return;
+    const { at, gone } = found;
+    if (run && view === viewOf(gapHolder({ at, gap }), controls))
+      run.removed.push(...gone);
+    else runs.push({ blocks: [], removed: [...gone], at, gap });
+  };
+  const ordered = byRenderedOrder(
+    [...new Set([...marked, ...kept, ...gapIn.keys()])],
+    (n) => n,
+  );
+  for (const node of ordered) {
+    const found = gapBefore.get(node);
+    if (marked.has(node)) {
+      const here = viewOf(node, controls);
+      const gone = found?.gone ?? [];
+      if (run && view === here) {
+        run.blocks.push(node);
+        run.removed.push(...gone);
+      } else {
+        runs.push((run = { blocks: [node], removed: [...gone], at: node, gap: null }));
+        view = here;
+      }
+    } else {
+      place(found, "before");
+      if (!run?.blocks.some((block) => under(node, block))) run = null;
+    }
+    place(gapIn.get(node), "in");
+    place(gapAfter.get(node), "after");
+  }
+  return runs.map((each) => {
+    const ids = new Set(each.blocks.map((block) => block.id).filter(Boolean));
+    return Object.freeze({
+      ...each,
+      blocks: Object.freeze(each.blocks),
+      removed: Object.freeze(each.removed.filter(({ id }) => !id || !ids.has(id))),
+    });
+  });
+}
+
+// What changed since a base, read from its document and the server's reading of it
+// (`loadBase`) without touching the page: the blocks a comparison marks, the earlier
+// readings its cards show, and its changes (`commitDiff` puts them on the page). A
+// count of the changes reads the same answer and marks nothing (`changesSince`).
+export function diffWith(
+  doc          ,
+  baseAuthored                                        ,
+  baseDocument                              ,
+  currentVersion               ,
+) {
+  // The base version's widget state, folded as the publisher folds the current one:
+  // its authored values, staged before its Markdown was formatted, under the
+  // projection the server read for it. A report in force at the base painted there
+  // just as an action did, so what the user saw includes it. The server reads each
+  // event under the declaration it was admitted with, and the base's authored values
+  // are decoded under this document's; an entry whose verb was declared otherwise
+  // then has no value here to compare, so the fold leaves it out.
+  const baseProjection = projectDocument(baseDocument.projection);
+  const declaredAlike = ({ e, spec }                 ) => {
+    const current = baseAuthored.get(e.widget)?.specs.get(e.action);
+    return current?.unit === spec.unit && sameRecord(current.record, spec.record);
+  };
+  const baseWidgets = foldWidgetStates(baseAuthored, {
+    ...baseProjection,
+    desired: new Map(
+      [...baseProjection.desired].filter(([, entry]) => declaredAlike(entry)),
+    ),
+  });
+  const marked = new Set         ();
+  const mark = (target         ) => marked.add(target);
+  const base = paintedSource(pageDocument(doc), baseWidgets);
+  const current = paintedSource(
+    currentVersion.source,
+    readApplication().effective.widgets,
+  );
+  const { changed, kept, gapBefore, gapAfter, gapIn, order } = changedSince(
+    base,
+    current,
+    currentVersion.pairs,
+  );
+  for (const block of changed) mark(block);
+  // The state half: block keys catch words, and a pure state change — a card
+  // in a different column, a pick on a different option — has no text of its
+  // own. Compare declared state instead: the base fold above against the
+  // publisher's current one. Body records are words and the block keys above own
+  // them.
+  for (const [id, now] of readApplication().effective.widgets) {
+    const before = baseWidgets.get(id);
+    const widget = elementById(id);
+    // New to this version: the content half marks it.
+    if (!before || !widget || inChrome(widget) || quoted(widget)) continue;
+    for (const [verb, spec] of now.specs) {
+      if (!spec.record || spec.record.kind === "body" || !before.specs.has(verb))
+        continue;
+      if (spec.record.kind === "position") {
+        // The moved card itself is where the change reads: one in another
+        // container, or one out of order among those its container held at the
+        // base, the fewest cards whose moving explains the new order.
+        const oldPosition = before.state[verb],
+          newPosition = now.state[verb];
+        if (
+          !oldPosition ||
+          !newPosition ||
+          !("ranks" in oldPosition) ||
+          !("ranks" in newPosition)
+        )
+          throw new Error("A position record requires its ranked unit values");
+        const was = oldPosition.value;
+        const placed = Object.values(was).flat();
+        for (const [container, ids] of Object.entries(newPosition.value)) {
+          const stayed = was[container] ?? [];
+          const kept = inOrder(
+            stayed.filter((unit) => ids.includes(unit)),
+            ids.filter((unit) => stayed.includes(unit)),
+          );
+          for (const unit of ids) {
+            if (!placed.includes(unit) || kept.has(unit)) continue;
+            const moved = elementById(unit);
+            if (moved) mark(moved);
+          }
+        }
+        continue;
+      }
+      const { value } = obligationValue(now, verb, true);
+      if (
+        JSON.stringify(value) ===
+        JSON.stringify(obligationValue(before, verb, true).value)
+      )
+        continue;
+      // The option now picked is where a pick reads; anything else reads on its
+      // widget.
+      // An attribute record's value is the ids it picks.
+      const ids = value            ;
+      const picked =
+        spec.record.kind === "attribute" && ids.length === 1
+          ? elementById(ids[0])
+          : null;
+      mark(picked ?? widget);
+    }
+  }
+  // One pass over everything marked, after both halves, because the two halves mark
+  // for different reasons and a block reached by either is a block a user can ask
+  // about. The words are taken here rather than at the press: this is the one moment
+  // the two sources are in hand, and holding them open for a press that may never come
+  // would keep two more documents alive for the life of the comparison.
+  const opaque = diffOpaqueSel();
+  const paired = new Map                        ();
+  const words                                = new Map();
+  for (const block of marked) {
+    const pair = block.id ? base.doc.getElementById(block.id) : null;
+    if (pair) paired.set(block, order.get(pair) ?? null);
+    if (!block.matches(ADDRESSABLE) || block.closest(opaque)) continue;
+    const [was, is] = [base, current].map(({ doc }) => doc.getElementById(block.id));
+    words.set(block, {
+      was: was ? comparisonWords(was, opaque) : null,
+      is: is ? comparisonWords(is, opaque) : null,
+    });
+  }
+  // What each base block a hunk took out said, read while its source is in hand.
+  const takenOut = (blocks           ) =>
+    blocks.map((block) => {
+      const record = Object.freeze({
+        id: block.id,
+        tag: block.localName,
+        word: addressableWord(block),
+        words: block.matches(opaque) ? "" : comparisonWords(block, opaque),
+      });
+      stoodAt.set(record, order.get(block)          );
+      return record;
+    });
+  const read = (gaps                                                ) =>
+    new Map(
+      [...gaps].map(([block, { at, gone }]) => [block, { at, gone: takenOut(gone) }]),
+    );
+  const changes = changeRuns(marked, kept, {
+    gapBefore: read(gapBefore),
+    gapAfter: read(gapAfter),
+    gapIn: read(gapIn),
+  });
+  return { marked, paired, words, changes };
+}
+
+// A base's document and the server's projection of it at the log this tab has applied,
+// which `diffWith` reads. Null once `wanted` says a later press made it moot.
+export async function loadBase(base                , wanted               ) {
+  const documentRequest = authoredDocument(base.url);
+  while (true) {
+    const throughSeq = runtime.lastEventSeq;
+    if (throughSeq === null)
+      throw new Error("A comparison requires an accepted log reading");
+    const [doc, { document: baseDocument }] = await Promise.all([
+      documentRequest,
+      baseReading(base.revision, throughSeq),
+    ]);
+    if (!wanted()) return null;
+    if (runtime.lastEventSeq !== throughSeq) continue;
+    // Typed authored state reads the source, which formatting leaves alone: it formats
+    // a copy (`paintedSource`), with the renderer loaded here.
+    const baseAuthored = stageAuthoredStates(doc);
+    await loadDeclaredMarkdown(pageDocument(doc));
+    return { doc, baseDocument, baseAuthored };
+  }
+}
+
+// ---------- what a change replaced ----------
+// A marked block's two readings, where its live words are its source's: a block a module
+// writes into shows what the page shows and compares nothing.
+function blockWords(
+  target         ,
+  diffWordsOf                                       ,
+) {
+  const words = diffWordsOf.get(target);
+  return words && words.is === comparisonWords(target) ? words : null;
+}
+
+// One word for a set of blocks: theirs where they share one, else "block".
+const nounOf = (words          ) => {
+  const [first = "block", ...rest] = words.map((word) =>
+    word === "code" ? "code block" : word,
+  );
+  return rest.every((word) => word === first) ? first : "block";
+};
+
+/** What a change did, in the reader's words: "2 paragraphs replaced by 3", "1 paragraph
+ * removed", "1 item edited, 1 added". A part naming the same kind of block as the one
+ * before it leaves the noun out. */
+export function formatChangeAccount(
+  { blocks, removed }        ,
+  diffPaired                                     ,
+  diffWordsOf                                       ,
+) {
+  const added = blocks.filter((block) => !diffPaired.has(block));
+  const edited = blocks.filter((block) => {
+    const words = diffPaired.has(block) && blockWords(block, diffWordsOf);
+    return words && words.was !== words.is;
+  });
+  const changed = blocks.filter(
+    (block) => diffPaired.has(block) && !edited.includes(block),
+  );
+  const out = removed.map(({ word }) => word);
+  const into = added.map(addressableWord);
+  const parts                             = [];
+  if (edited.length)
+    parts.push([edited.length, nounOf(edited.map(addressableWord)), "edited"]);
+  if (out.length && into.length)
+    parts.push([out.length, nounOf([...out, ...into]), `replaced by ${into.length}`]);
+  else if (out.length) parts.push([out.length, nounOf(out), "removed"]);
+  else if (into.length) parts.push([into.length, nounOf(into), "added"]);
+  if (changed.length)
+    parts.push([changed.length, nounOf(changed.map(addressableWord)), "changed"]);
+  return parts
+    .map(([n, noun, verb], i) =>
+      parts[i - 1]?.[1] === noun ? `${n} ${verb}` : `${counted(n, noun)} ${verb}`,
+    )
+    .join(", ");
+}
+
+// Whether a change has words to show: a block it took out, or one whose words it edited.
+export const hasChangeWords = (
+  { blocks, removed }        ,
+  diffWordsOf                                       ,
+) =>
+  removed.length > 0 ||
+  blocks.some((block) => {
+    const words = blockWords(block, diffWordsOf);
+    return words && words.was !== words.is;
+  });
+
+// A block's kind on the card, which keeps a heading and code recognisable.
+const kindOf = (tag        ) =>
+  /^h[1-6]$/.test(tag) ? "heading" : tag === "pre" ? "code" : "text";
+
+/** What a block of a change reads on its card: the word diff of its two versions where it
+ * kept its id and changed its words; inserted where the base had no element of its id;
+ * and otherwise as the page shows it. */
+function redlineOf(
+  block         ,
+  diffPaired                                     ,
+  diffWordsOf                                       ,
+)               {
+  const kind = kindOf(block.localName);
+  const words = blockWords(block, diffWordsOf);
+  if (words?.was != null && words.is != null && words.was !== words.is)
+    return { kind, runs: alignInlineText(words.was, words.is) };
+  const text = words?.is ?? (comparisonWords(block) || addressableWord(block));
+  return { kind, runs: [{ kind: diffPaired.has(block) ? "same" : "insert", text }] };
+}
+
+/** What a change's card reads: each of its blocks as `redlineOf` reads it, and each base
+ * block it took out, struck, after the last of its blocks whose base version stood
+ * before it, so the card reads in the base's order where the two versions share it.
+ * Null where it has nothing to show, as for a pure state change, a card moved or an
+ * option picked, which reads on the page itself. */
+export function buildChangeRedline(
+  change        ,
+  base                ,
+  currentToken        ,
+  diffPaired                                     ,
+  diffWordsOf                                       ,
+)                                                                       {
+  if (!hasChangeWords(change, diffWordsOf)) return null;
+  const placeOf = (record         ) =>
+    change.blocks.findLastIndex(
+      (block) => (diffPaired.get(block) ?? Infinity) < (stoodAt.get(record)          ),
+    ) + 1;
+  const struck = (place        )                 =>
+    change.removed
+      .filter((record) => placeOf(record) === place)
+      .map(({ tag, word, words }) => ({
+        kind: kindOf(tag),
+        runs: [{ kind: "delete", text: words || word }],
+      }));
+  const blocks = [
+    ...change.blocks.flatMap((block, place) => [
+      ...struck(place),
+      redlineOf(block, diffPaired, diffWordsOf),
+    ]),
+    ...struck(change.blocks.length),
+  ];
+  return {
+    account: formatChangeAccount(change, diffPaired, diffWordsOf),
+    versions: `${base.name} → ${currentToken}`,
+    blocks,
+  };
+}

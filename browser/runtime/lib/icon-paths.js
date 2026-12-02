@@ -1,7 +1,7 @@
 /* Compiled from icon-paths.ts by build/typescript.mjs; edit that file. */ /* Leaf's icons: one table of 16px strokes (`ICONS`, keyed by icon name), the actions
    that show them (`ACTIONS`, keyed by action name, each with its symbol and the words
    its press says), and both Effect UI (`iconSvg`, `actionSvg`) and plain DOM
-   (`iconElement`, `actionElement`, `setIcon`, `showAction`) drawings of them. It has no
+   (`iconElement`, `setIcon`, `showAction`) drawings of them. It has no
    runtime imports, so a pure model such as the margin's names a symbol without pulling
    in a renderer. A press that shows a symbol names its action rather than an icon
    (`offerAction`, `actionPress`, `nameAction`, controls.js), so each action looks the
@@ -90,6 +90,11 @@ const ICONS                                      = {
   // stays with an obligation and with help (`?`).
   inbox: [
     path("M2.75 9.25h2.9l1 1.6h2.7l1-1.6h2.9M2.75 9.25 4.4 4h7.2l1.65 5.25v2.75H2.75z"),
+  ],
+  info: [
+    circle({ cx: "8", cy: "8", r: "5.25" }),
+    path("M8 7.5v3.25"),
+    circle({ cx: "8", cy: "5.25", r: ".65", ...SOLID }),
   ],
   link: [
     path(
@@ -229,6 +234,7 @@ export const ACTIONS                                                 = {
   copy: { name: "Copy", icon: "copy" },
   "copy-link": { name: "Copy link", icon: "link" },
   delete: { name: "Delete", icon: "delete" },
+  details: { name: "Details", icon: "info" },
   dictate: { name: "Dictate", icon: "microphone" },
   discard: { name: "Discard", icon: "undo" },
   edit: { name: "Edit", icon: "edit" },
@@ -298,10 +304,6 @@ const namedAction = (action        ) => {
 export const actionIcon = (action        ) => namedAction(action).icon;
 /** The name `action` says as its press's tooltip and accessible name. */
 export const actionName = (action        ) => namedAction(action).name;
-
-/** The element that draws `action`'s symbol. */
-export const actionElement = (action        , className         ) =>
-  iconElement(actionIcon(action), className);
 
 /** Effect UI `<svg>` element drawing `action`'s symbol as typed SVG nodes. */
 export const actionSvg =      (h             , action        , className        ) =>

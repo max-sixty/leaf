@@ -26,9 +26,11 @@
  *   element that wears it, so structure that isn't injected UI is built without these
  *   writers. */
 
+
 import { keeps } from "./keeps.js";
 import { actionClass } from "./control-faces.js";
 import { actionIcon, actionName, iconSvg, showAction } from "./icon-paths.js";
+import { RoveRadioGroup } from "./roving.js";
 import "./role-button-press.js";
 
 // Whether this document runs without Leaf's runtime, where a symbol's `title` is the only
@@ -177,10 +179,10 @@ export function pressAttributes(role                , cls         , label       
     throw new TypeError(`A ${role} draws its symbol: use actionPress`);
   return roleAttributes("button", role, cls, label);
 }
-// Leaf's search field as the marks a view draws on a `wa-input` of its own: its
-// attributes, and the properties `asSearchField` gives it beside the keys it keeps
-// (dom/control-labels.js). Its prompt is Leaf's words, as an empty comment box's are,
-// so it wears Leaf's face (`data-lf-voice`, base/voice.js).
+// Leaf's framed search field as the marks a view draws on a light-DOM wrapper and its
+// native `<input type="search">`. `asSearchField` keeps the keys typed into the input
+// with Leaf (dom/control-labels.js). Its prompt is Leaf's words, as an empty comment
+// box's are, so the input wears Leaf's face (`data-lf-voice`, base/voice.js).
 export const searchFieldMarks = (
   cls        ,
   {
@@ -189,25 +191,98 @@ export const searchFieldMarks = (
     placeholder = label,
   }                                                                   ,
 ) => ({
-  attributes: {
-    ...offerAttributes("wa-input", `lf-search-field lf-label-hidden ${cls}`),
-    "data-lf-voice": "leaf",
-  },
-  properties: {
+  wrapper: offerAttributes("div", `lf-search-field ${cls}`),
+  input: {
     type: "search",
-    value: "",
-    size: "s",
-    withClear: true,
-    // delegatesFocus keeps one native stop; the host declaration also lets modal
-    // traversal discover that stop without reaching into the component's shadow DOM.
-    tabIndex: 0,
+    class: "lf-search-input",
     name,
-    label,
+    "aria-label": label,
     placeholder,
     autocomplete: "off",
-    spellcheck: false,
+    spellcheck: "false",
+    "data-lf-voice": "leaf",
   },
 });
+
+// Leaf's framed search field as an Effect UI view: the light-DOM wrapper, its native
+// `<input type="search">` pre-marked from `marks`, a Clear mark hidden while empty (that
+// keeps focus in the field on mousedown), and any trailing readings or controls.
+export function searchFieldView                            (
+  h             ,
+  marks                  ,
+  {
+    value,
+    input,
+    onClear,
+    trailing = [],
+  }
+
+
+
+
+   ,
+) {
+  return h.div.attrs(marks.wrapper).children(
+    input(h.input.attrs(marks.input)),
+    actionPress(h, "mark", "lf-search-clear", "Clear entry", { action: "close" })
+      .attr("tabindex", "-1")
+      .attr("hidden", value ? undefined : "")
+      .on("mousedown", () => undefined, { preventDefault: "always" })
+      .on("click", onClear),
+    ...trailing,
+  );
+}
+// Leaf's pill radio group as an Effect UI view: a `[role="radiogroup"]` wired with
+// `RoveRadioGroup` holding word-role `<button role="radio">` options with roving
+// `tabindex` (falling back to the first option when none is checked).
+export function radioGroup                   (
+  h             ,
+  {
+    className,
+    label,
+    items,
+    optionClass,
+    value,
+    checked,
+    render,
+  }
+
+
+
+
+
+
+
+
+
+
+
+   ,
+) {
+  const anyChecked = items.some((item, index) => checked(item, index));
+  return h.div
+    .attrs(
+      offerAttributes(
+        "div",
+        className ? `lf-radio-group ${className}` : "lf-radio-group",
+      ),
+    )
+    .attrs({ role: "radiogroup", "aria-label": label })
+    .onMount(RoveRadioGroup({}))
+    .children(
+      ...items.map((item, index) => {
+        const selected = checked(item, index);
+        const tabStop = selected || (!anyChecked && index === 0);
+        const button = h.button.attrs(pressAttributes("word", optionClass)).attrs({
+          role: "radio",
+          value: value(item, index),
+          "aria-checked": selected ? "true" : "false",
+          tabindex: tabStop ? "0" : "-1",
+        });
+        return render(button, item, { index, checked: selected });
+      }),
+    );
+}
 // A symbol's or a mark's press as a view builds it: `actionPress(h, role, className,
 // label, {action})` is the view's button (`h` is its builder, `Html`'s in Effect UI)
 // wearing the role's face and showing `action`'s symbol, whose name it says unless

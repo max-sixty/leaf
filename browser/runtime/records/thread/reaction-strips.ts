@@ -22,7 +22,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { strictRef } from "../../lib/effect-helpers.js";
-import { isHTML } from "../../lib/shadow-tree.js";
 import type { createThreadActions } from "./actions.js";
 import type { MessageRow } from "./messages.js";
 
@@ -48,6 +47,7 @@ const Callback = <T extends (...args: never[]) => unknown>() =>
 // reaction (`picked`), as Effect UI hears a press before the strip does. It lets go as
 // the strip leaves.
 const TriggerRef = Html.ref("ReactionStrip.trigger", "button");
+const PaletteRef = Html.ref("ReactionStrip.palette", "span");
 const ReactionList = Mount.make(
   "ReactionList",
   {
@@ -59,10 +59,10 @@ const ReactionList = Mount.make(
   },
   (strip: HTMLElement, args, changes) =>
     Effect.gen(function* () {
-      const palette = strip.querySelector(":scope > .lf-react-palette");
       const refs = yield* Renderer.Refs;
+      const palette = Option.getOrNull(yield* refs.lookup(PaletteRef.at(args.palette)));
       const trigger = Option.getOrNull(yield* refs.lookup(TriggerRef.at(args.palette)));
-      if (!isHTML(palette, "span") || !trigger) return Component.noop;
+      if (!palette || !trigger) return Component.noop;
       let { pressed } = args;
       const registration = args.register(strip, { palette, trigger });
       const toggle = () => registration.toggle();
@@ -128,6 +128,7 @@ export const reactionStrip = <Msg>(
     )
     .children(
       h.span
+        .ref(PaletteRef.at(palette))
         .class("lf-react-palette lf-popover")
         .attr("id", palette)
         .attr("popover", "auto")

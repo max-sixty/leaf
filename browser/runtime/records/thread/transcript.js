@@ -119,7 +119,7 @@ import { scrollThreadIntoView } from "./reply-landing.js";
 import { foldBlock, motionPlays } from "../../dom/motion.js";
 import { voicedNodes } from "../../base/voice.js";
 import { clockTime, agePreview } from "../../state/presence.js";
-import { PresentCopy, WaCopyButton } from "../../transport/copy-control.js";
+import { PresentCopy } from "../../transport/copy-control.js";
 import { strictRef } from "../../lib/effect-helpers.js";
 import { OPEN_MESSAGE_EDIT } from "./message-edit.js";
 import { messageLink } from "./address.js";
@@ -584,33 +584,37 @@ function controlsView(h   , row            ) {
         : null,
       row.reactions ? reactionTrigger(h, row.palette) : null,
       row.linkable
-        ? WaCopyButton(h)
+        ? actionPress(
+            h,
+            "symbol",
+            "lf-msg-control lf-msg-link",
+            "Copy link to message",
+            {
+              action: "copy-link",
+            },
+          )
             .key("link")
             .attr("tabindex", "-1")
             .onMount(
               PresentCopy({
-                className: "lf-msg-control lf-msg-link",
                 action: "copy-link",
-                label: "Copy link to message",
                 success: "Link copied",
                 error: "Unable to copy link",
-                trigger: false,
                 beforeCopy: () => messageLink(row.id),
               }),
             )
         : null,
       row.markdown
-        ? WaCopyButton(h)
+        ? actionPress(h, "symbol", "lf-msg-control lf-msg-copy", "Copy as Markdown", {
+            action: "copy",
+          })
             .key("copy")
             .attr("tabindex", "-1")
-            .value(row.markdown)
             .onMount(
               PresentCopy({
-                className: "lf-msg-control lf-msg-copy",
-                label: "Copy as Markdown",
+                value: row.markdown,
                 success: "Message copied as Markdown",
                 error: "Message not copied · select its words to copy",
-                trigger: false,
               }),
             )
         : null,

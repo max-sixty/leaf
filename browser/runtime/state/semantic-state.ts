@@ -56,13 +56,11 @@ const documentCommits: Map<string, () => readonly PromiseLike<unknown>[]> = new 
 // and annotations measure those targets. A widget's element draws a `state` Leaf
 // sets before that set returns (host/element-integration.js), so its nodes are in before
 // the pass that follows the publication. A draw a widget makes on its own schedule,
-// its first included, is ordered against no pass; the two this file hears of present
-// the document again as they end: the drawing of an arriving widget's first sets
-// (host/element-integration.js) and an element's hold on its drawing (`lf-defer`,
-// host/widget-controller.js).
+// its first included, is ordered against no pass; the drawing of an arriving widget's
+// first sets (host/element-integration.js) presents the document again as it ends.
 // An imperative render commits in its call;
 // what the thread pass decides later, where it places and seats each thread, reaches
-// the margin as readings its paint follows (annotations/anchor-placement.js `placedAt`,
+// the margin as readings its paint follows (records/thread/anchor-placement.js `placedAt`,
 // records/thread/surfaces.js `claimed`), not as DOM it waits for. An obligation's control is a
 // widget, so one a seat mounts after this commit presents the whole document once
 // its first sets are drawn (host/widget-controller.js, `widgetMounted`), and obligations

@@ -33,8 +33,6 @@ applicationState.captureDocument({
 });
 const application = createStateApplication({
   prepareActivation: async () => null,
-  acceptData: () => false,
-  notifyDataSubscribers: () => {},
   accountPending: () => {},
 });
 let taken = 0;

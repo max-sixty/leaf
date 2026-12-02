@@ -13,8 +13,8 @@ export {};
 /** @typedef {typeof import("../runtime/state/thread/model.js").threadCounts} ThreadCounts */
 /** @typedef {typeof import("../runtime/state/thread/model.js").threadNames} ThreadNames */
 /** @typedef {typeof import("../runtime/state/projection/model.js").foldProjection} FoldProjection */
-/** @typedef {typeof import("../runtime/host/application.js").post} Post */
-/** @typedef {typeof import("../runtime/host/application.js").dispatchWidget} DispatchWidget */
+/** @typedef {ReturnType<typeof import("../runtime/host/application.js").mountApplication>["post"]} Post */
+/** @typedef {import("../runtime/host/mounted.js").MountedApplication["dispatchWidget"]} DispatchWidget */
 
 /** @template T @typedef {0 extends 1 & T ? true : false} IsAny */
 /** @type {IsAny<Event>} */
@@ -133,3 +133,47 @@ function wordingBoundary(pageStatus, statusModel, state, queues, workflowWord) {
   return [workflowIsChecked, partIsChecked];
 }
 void wordingBoundary;
+
+/** @typedef {import("./domain.js").WidgetState} WidgetState */
+
+/** @param {typeof import("/vendor/effect-ui.js").Schema} Schema
+ * @param {typeof import("/vendor/effect-ui.js").Html} Html
+ * @param {typeof import("../runtime/effect-widget.js").widgetProps} props */
+function widgetPropsBoundary(Schema, Html, props) {
+  const Props = Schema.Struct({ ...props });
+  /** @typedef {typeof Props.Type} Decoded */
+  /** @type {unknown extends Decoded["state"] ? true : false} */
+  const stateIsUnknown = false;
+  /** @type {IsAny<Decoded["state"]>} */
+  const stateIsAny = false;
+  const Probe = Html.component({
+    name: "Probe",
+    props: Props,
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => {
+      /** @type {WidgetState | undefined} */
+      const state = h.props.state;
+      /** @type {boolean | undefined} */
+      const available = state?.move?.available;
+      const move = state?.move;
+      /** @type {Readonly<Record<string, string>> | undefined} */
+      const ranks = move && "ranks" in move ? move.ranks : undefined;
+      const added = state?.add;
+      const unitText =
+        added && "units" in added ? added.units["opt-1"]?.detail.text : null;
+      const answer = state?.answer;
+      /** @type {boolean} */
+      const undoable = Boolean(answer && "action" in answer && answer.undoable);
+      // @ts-expect-error VerbState must be narrowed before reading positional ranks.
+      void state?.move?.ranks;
+      return h.span.children(String([available, ranks, unitText, undoable]));
+    },
+  });
+
+  return [Probe, stateIsUnknown, stateIsAny];
+}
+void widgetPropsBoundary;

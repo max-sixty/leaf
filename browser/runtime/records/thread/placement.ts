@@ -7,7 +7,6 @@
    whole section, the preview names the section and On Me says where that section
    stands: the preview says what a place is, On Me where it is, and they agree wherever
    a place has no name of its own. */
-import { signal } from "/vendor/signals-core.js";
 import {
   addressableLabel,
   ownNaming,
@@ -29,16 +28,28 @@ import {
   settledAway,
 } from "../../readings/passages.js";
 import { agentName } from "../../state/semantic-state.js";
-import { tick } from "../../state/version-signal.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { composedParentNode, upFrom } from "../../lib/shadow-tree.js";
+import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
+import { focusElement, type FocusDestination } from "../../dom/focus-targets.js";
+import { alreadyShown, fitsWhole } from "../../readings/landing-scroll.js";
+import {
+  targetElement,
+  targetPlace,
+  targetSegments,
+} from "../../readings/resolved-target.js";
+import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
+import { livePoint } from "../../readings/pointed-place.js";
+import type { ScrollPlacement } from "../../dom/arrival-plan.js";
 import { readThreads as readPageThreads } from "./state.js";
 import { threadAttention } from "./workflow.js";
 import { kept } from "../../state/kept.js";
-import type { threadList } from "./state.js";
-import type { CompleteUnion } from "../../../types/contract.js";
-import type { messageHolding } from "./messages.js";
-import type { Anchor, DraftDrawing } from "../../../types/domain.js";
+import { anchorPlacement, type Thread } from "./anchor-placement.js";
+export type {
+  Placement,
+  ResolvedTarget,
+  Thread,
+  ThreadPlacements,
+} from "./anchor-placement.js";
 // ---------- where a thread stands in the page's order ----------
 // The `t` walk steps through threads in the page's order, not the log's. A page is a
 // document with a beginning and an end, and the user walks the threads the way they
@@ -67,75 +78,87 @@ import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 // walk between presses and `t` would visit it twice and skip its neighbour. They all go
 // after every placed thread, in log order, rather than at some point in the middle.
 // Where a thread stands, for every reading of the page's order of threads: both walks'
-// steps (`threadPlace` in destination.js) and the order of Threads' drafts. A passage a
+// steps (`resolveThreadPlace`) and the order of Threads' drafts. A passage a
 // widget renders into a declared shadow root is placed inside that root, and the page's
 // order is read across those trees (`renderedOrder`, lib/shadow-tree.js), so threads
 // inside one widget keep their order among themselves. A place in no tree at all — an
 // element a version activation has replaced — is no place, which is the same answer an
 // anchor that resolves nowhere gets.
 export type PlacedAt = (id: string) => { place: Element | null } | null | undefined;
-/** Where anchor placement puts a thread, a saved draft or the comment being composed
- * (annotations/anchor-placement.js), as the readers it is handed to read it. */
-export type Thread = ReturnType<typeof threadList>[number];
-export type ResolvedTarget = CompleteUnion<
-  import("../../readings/resolved-target.js").ResolvedTarget & { message?: string }
->;
-export type Placement = ResolvedTarget & {
-  messageTarget: ReturnType<typeof messageHolding>;
-  point: Element | null;
-  pointRow: string | null;
-  pointWords: string | null;
-};
-type PendingPlacement = ReturnType<typeof resolveAnchor>;
-export type ThreadDraft = {
-  open: boolean;
-  anchor: Anchor | null;
-  about: string | null;
-  drawing: DraftDrawing | null;
-};
-export type PlacementReading = {
-  readings: { thread: Thread; placement: Placement }[];
-  draft: ThreadDraft & { resolved: PendingPlacement };
-  action: PendingPlacement;
-};
 const pagePlace = (place: Element | null | undefined): Element | null =>
   place?.isConnected && !leafSurface(place) && !settledAway(place) ? place : null;
 
-export type ThreadPlacements = {
-  placedAt: (id: string | null | undefined) => Placement | undefined;
-  savedAt: (context: string) => Placement | undefined;
-  pendingAt: () => PendingPlacement;
-};
 export const threadPlace = (
   t: Pick<import("../../../types/domain.js").Thread, "id" | "anchor">,
   placedAt: PlacedAt,
 ) => pagePlace(placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null));
 
-// The mounted application's incremental anchor-placement index, wired once on boot by
-// `host/application.js` (`records/` sits below `host/` in `runtimeLayers`, so it cannot
-// read `host/mounted.js` directly). Regional readings (`readThreads(region)`,
-// `readObligations(region)`) consult it so every consumer shares one quote-indexed
-// placement owner rather than re-resolving quotes or falling back to raw `anchor.section`.
-let currentPlacedAt: PlacedAt | null = null;
-const placedAtSource = signal(0);
-export function setThreadPlacedAt(placedAt: PlacedAt | null) {
-  currentPlacedAt = placedAt;
-  tick(placedAtSource);
+/** Where anchor placement puts a thread, saved comment draft, or pending composer on the
+ *  page (`records/thread/anchor-placement.js`). */
+export const placedThread = anchorPlacement.placedAt;
+export const savedDraftPlace = anchorPlacement.savedAt;
+export const pendingPlacement = anchorPlacement.pendingAt;
+
+// Travel reads the first passage segment or semantic element from canonical placement,
+// independently of whether the selected presentation paints a mark. A thread pointed
+// into its target is travelled to at the row its own margin row stands by
+// (readings/pointed-place.js), which a target taller than the window would otherwise
+// leave off screen.
+export function threadDestination(id: string) {
+  const placement = placedThread(id);
+  const start = passageStart(targetSegments(placement));
+  const where = start.length
+    ? rangeOf(start)
+    : (targetElement(placement) ?? targetPlace(placement));
+  return (
+    livePoint(targetElement(placement) ?? targetPlace(placement), placement?.point) ??
+    where
+  );
+}
+
+// Where an arrival at a thread lands: on `target`, a node of the thread's or in its
+// card, at the nearest edge, then at the thread's place unless that already shows,
+// centred, or by `block`, as `nearest` for a reader beside the page that moves the
+// page only as far as the place needs (records/thread/destination.js).
+// A part inside a place taller than its room, as a seat's thread can be inside its
+// element, skips the second landing, since landing the place would scroll the part
+// back out of view. A card stands fixed over the page by its thread's place, so an
+// arrival in it, as `m` reaching a question in an agent's answer, lands here too.
+export function threadLanding(
+  id: string,
+  target: FocusDestination | null,
+  block: "center" | "nearest" = "center",
+) {
+  const where = threadDestination(id);
+  if (!where) return null;
+  const at = target && focusElement(target);
+  const scroll: ScrollPlacement[] = [];
+  if (at) scroll.push({ at, block: "nearest" });
+  const inside =
+    at !== null && at !== where && where instanceof Element && under(at, where);
+  scroll.push({
+    at: where,
+    block,
+    when: () => !alreadyShown(where, { block }) && !(inside && !fitsWhole(where)),
+  });
+  return { where, focus: target, scroll };
 }
 
 /** Where a thread stands on the authored page: the incremental anchor-placement owner's
- *  resolved element via `threadPlace` when mounted, falling back to `resolveAnchor` +
- *  `sectionOf` only in standalone unit tests without a mounted app, excluding Leaf's
- *  own surfaces and settled-away suggestion slots. */
+ *  resolved element once tracked (falling back to `sectionOf` for detached quotes without
+ *  re-resolving), or `resolveAnchor` + `sectionOf` before `anchorPlacement.read()` has
+ *  indexed the thread, excluding Leaf's own surfaces and settled-away suggestion slots. */
 export function resolveThreadPlace(
   thread:
     | Pick<import("../../../types/domain.js").Thread, "id" | "anchor">
     | null
     | undefined,
 ): Element | null {
-  if (!thread?.anchor) return null;
-  placedAtSource.value;
-  if (currentPlacedAt) return threadPlace(thread, currentPlacedAt);
+  if (!thread) return null;
+  const placed = anchorPlacement.placedAt(thread.id);
+  if (placed?.place) return pagePlace(placed.place);
+  if (!thread.anchor) return null;
+  if (anchorPlacement.tracks(thread.id)) return pagePlace(sectionOf(thread.anchor));
   return pagePlace(resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor));
 }
 

@@ -39,12 +39,14 @@ import {
   loadDraft,
   noticeDraftKept,
   saveDraft,
-  sendMessage,
+} from "../../records/drafts.js";
+import {
+  registerDraftHost,
+  rememberWriting,
   watchDraft,
   watchDrafts,
-  rememberWriting,
-  registerDraftHost,
-} from "../../records/drafts.js";
+} from "../../records/draft-editors.js";
+import { sendMessage } from "../../records/draft-delivery.js";
 
 import { pageSelection } from "./capture.js";
 import { anchorForRange } from "../../readings/anchor-resolution.js";
@@ -57,13 +59,9 @@ import {
   hasRows,
   savedReadingSettled,
 } from "../../dom/keyboard/bindings.js";
-import {
-  onCurrentLocation,
-  takesLetters,
-  focusDestination,
-  focused,
-  closeLayer,
-} from "../../dom/focus.js";
+import { onCurrentLocation, focusDestination, focused } from "../../dom/focus.js";
+import { takesLetters } from "../../dom/focus-targets.js";
+import { closeLayer } from "../../dom/focus-layers.js";
 import { repaint } from "../../dom/repaint.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { applicationState } from "../../state/semantic-state.js";
@@ -78,6 +76,9 @@ import { textField } from "./text-field.js";
 import { raiseError } from "../../transport/errors.js";
 import { isNativeLayer, closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
+import { landSent } from "../../records/thread/landing.js";
+import { reactionAvailable } from "../../records/thread/actions.js";
+import { reactionEmoji } from "../../state/registry.js";
 import { PRESS, rowArrows } from "../../lib/keys.js";
 
 
@@ -90,8 +91,7 @@ import { PRESS, rowArrows } from "../../lib/keys.js";
 
 
 
-
-
+import { wireInput } from "./input.js";
 
 
 
@@ -225,10 +225,6 @@ fabBar.prepend(composer);
 
 
 
-
-
-
-
 export let pendingAnchor                = null;
 export let pendingAbout                  = null;
 export let pendingDrawing                      = null;
@@ -245,8 +241,6 @@ export let composerOpen = false;
 
 export function createSelectionComposer({
   setReact,
-  reactionEmoji,
-  reactionAvailable,
   designModeActive,
   openPageThread,
   anchorTravelAt,
@@ -262,9 +256,7 @@ export function createSelectionComposer({
   letGoOfFab,
   takeDownFab,
   createComment,
-  landSent,
   refreshThread,
-  wireInput,
   drawingEdits,
 }                 ) {
   const closeReactions = () => setReact(false);
@@ -839,7 +831,7 @@ export function createSelectionComposer({
             },
             // A refusal withdraws the thread the send drew and hands the words back to
             // this passage's draft, and the user who has done nothing since back to its
-            // box (records/drafts.js, `sendMessage`), as the page comment card's does, unless
+            // box (records/draft-delivery.js, `sendMessage`), as the page comment card's does, unless
             // another passage's composer stands meanwhile.
             () => {
               if (composerEpoch !== epoch || composerOpen) return;

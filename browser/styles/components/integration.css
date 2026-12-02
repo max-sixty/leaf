@@ -43,13 +43,12 @@
 :root {
   --lf-block-control-inset: calc(1px + var(--lf-clear));
 }
-.lf-mark-bar,
-.lf-code-copy {
+.lf-mark-bar {
   box-sizing: border-box;
   display: flex;
   gap: max(2px, var(--lf-aim-floor) - var(--lf-mark-size));
 }
-.lf-code-copy {
+.lf-code-copy[data-lf-bar] {
   padding: 1px;
 }
 /* Copy stands over its code without changing the block's box or scrolling its text.
@@ -116,11 +115,16 @@
   opacity: 1;
   pointer-events: auto;
 }
-/* In a toolbar of more marks, Copy is one of them, shown with its toolbar. */
+/* In a toolbar of more marks, Copy is one of them, shown with its toolbar. Keep
+   `position: relative` (controls.css, `.lf-mark-action`) so its `::after` aim-floor
+   reach stays anchored to Copy instead of covering its neighbouring marks. */
 .lf-mark-bar > .lf-code-copy {
-  position: static;
-  width: auto;
-  height: auto;
+  position: relative;
+  top: auto;
+  left: auto;
+  z-index: auto;
+  width: var(--lf-mark-size);
+  height: var(--lf-mark-size);
   padding: 0;
   opacity: 1;
   pointer-events: auto;

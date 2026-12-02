@@ -144,7 +144,7 @@
    reference. Call `paintKeys` when a state change moves row liveness so this projection
    and the visible surfaces change together. */
 import { coarsePointer } from "../../base/pointer.js";
-import { documentHoldsKeys } from "../focus.js";
+import { documentHoldsKeys } from "../focus-targets.js";
 import { runtime } from "../../state/context.js";
 
 import type {
@@ -424,23 +424,13 @@ export const declaredCommandAvailable = (
   commandReady(row, route) &&
   (!row.when || row.when()) &&
   (!route?.when || route.when());
-// Unlike `when`, readiness says a command's input has not arrived yet. A queued
-// startup key keeps its place until that input can be read rather than disappearing
-// as an ordinary unavailable command would.
+// Unlike `when`, readiness says a command's input has not arrived yet, so the
+// dispatcher declines the key until that input can be read without letting an outer
+// scope's binding take its place.
 const scopeReadiness: WeakMap<object, () => boolean> = new WeakMap();
 // Terminal absence is known input too. Availability still comes from the owner's
 // `when` (widget actions require a complete reading); only unfinished input queues.
 export const savedReadingSettled = () => runtime.statePhase !== "waiting";
-// Whether the page has finished restoring the place a reload Leaf asked for handed it
-// (features/version.js, `installArrival`). Until then no key is ready, so a printed key waits
-// in the early hold (panel/page-keys/controller.js, `takeHeldKeys`): a user typing through the reload
-// meant it for the box they were writing in, which the restore brings back, not as one
-// of the page's commands.
-let handingBack = false;
-export const placeHandedBack = () => !handingBack;
-export const handingBackPlace = (pending: boolean) => {
-  handingBack = pending;
-};
 // A scope supplies a shared input contract without replacing its rows or their identity.
 export function declareCommandReadiness(
   rows: readonly Command[],

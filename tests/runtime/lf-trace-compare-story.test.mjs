@@ -16,7 +16,6 @@ test("a comparison pairs the explicit bookmark key and identifies the source tha
     const story = yield* Story.make(TraceComparison, {
       host,
       members,
-      chooserName: "comparison-recording",
       initialSelected: 0,
       exhibit: false,
     });

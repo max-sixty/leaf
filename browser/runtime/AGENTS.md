@@ -25,8 +25,8 @@ served or exported. It marks the interactive document, restores native reading s
 and reports startup failures. Content remains readable while modules load; controls
 activate through their owning widget lifecycle. A failure removes the interactive mark
 and names the reason in `data-lf-startup-error`.
-`bootstrap.js` runs in a served page only, stands the floating panel's row from
-the first paint, holds keys pressed before upgrade and shows a startup failure.
+`bootstrap.js` runs in a served page only, marks the live document, connects
+sandboxed samples and shows a startup failure.
 
 Of the runtime, content modules import only the paths the kernel registry's
 `$public-modules` lists. `module-authoring.md` says which to use, including for a
@@ -143,7 +143,7 @@ reads (root `AGENTS.md`, "The document starts state; the log changes it"):
 | the user's unsent drafts                                                                                       | the page server's drafts (`src/leaf/serving/drafts.py`), read again when a news look names another drafts store or version than the tab holds (`records/drafts.js`, `hearDrafts`); the tab's own copy holds only words the server hasn't taken yet                                                                                                                                            |
 | what the DOM shows                                                                                             | the presentation coordinator's renderer tickets and preparation regions                                                                                                                                                                                                                                                                                                                       |
 | when a document-wide renderer paints                                                                           | the DOM dependencies `PRESENTATION_DOM` in `state/semantic-state.js` declares                                                                                                                                                                                                                                                                                                                 |
-| where each thread's passage is                                                                                 | `annotations/anchor-placement.js`, resolving its anchor in this version                                                                                                                                                                                                                                                                                                                       |
+| where each thread's passage is                                                                                 | `records/thread/anchor-placement.js`, resolving its anchor in this version                                                                                                                                                                                                                                                                                                                    |
 | the line inside a target that a comment sits by                                                                | `readings/pointed-place.js` (`placePoints`); presentation only                                                                                                                                                                                                                                                                                                                                |
 | the side and line a comment box and its thread card sit by                                                     | `annotations/annotation-overlay/comment-placement.js` (`commentSide`)                                                                                                                                                                                                                                                                                                                         |
 | whether a margin row sits in the rail or as a pin, and where                                                   | `annotations/annotation-overlay/margin-layout.js`                                                                                                                                                                                                                                                                                                                                             |
@@ -173,7 +173,7 @@ composer or menu (`features/version.js`).
 State a module keeps for one press, one open view or one connection lives in one
 record that starts when the press, view or connection starts and is dropped when it
 ends, rather than in variables the module resets by hand. A module keeps its record
-against the press through `dom/focus.js` `pressRecords`. Where that state passes
+against the press through `dom/press.js` `pressRecords`. Where that state passes
 through phases, the module keeps one record per phase. Each resource a phase opens, such
 as a watch or a scope, is a field of the record whose end releases it: the phase's own,
 or the live root's when it outlasts the phase. Ending a record then releases every field
@@ -196,7 +196,7 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | Question                                                                                              | Owner                                                                                  |
 | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | What is focused, inside open shadow trees or through a held label press                               | `dom/focus.js` `focused`, `focused(tree)` (_lint_)                                     |
-| Whether keyboard input currently reaches this document (focused, and not inside a child frame)        | `dom/focus.js` `documentHoldsKeys`, `onDocumentKeyboardFocus`                          |
+| Whether keyboard input currently reaches this document (focused, and not inside a child frame)        | `dom/focus-targets.js` `documentHoldsKeys`, `onDocumentKeyboardFocus`                  |
 | Whether the user is inside a scope, across shadow trees and slots                                     | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
 | The user's working place, read before something borrows it and handed back after                      | `records/history.js` `readPlace`, `returnPlace`                                        |
 | How the document arrived and which continuity, fragment, thread or draft route owns arrival           | `records/document-arrival.js` `readNavigationKind`, `resolveDocumentArrival`           |
@@ -215,10 +215,11 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | The nodes a node draws as its children, through the shadow roots the walk names (`rootOf`)            | `lib/shadow-tree.js` `eachRenderedChild`, `eachRenderedElement`                        |
 | The elements a selector matches at or under a root, the root first: what each pass over markup reads  | `base/elements-in.js` `elementsIn`                                                     |
 | Put the user on an element, saying what moved them                                                    | `dom/focus.js` `focusDestination(node, cause)` (_lint_)                                |
-| The ancestor box that shows a control's focus (`--lf-focus-box`)                                      | `dom/focus.js` `focusBox`                                                              |
+| The ancestor box that shows a control's focus (`--lf-focus-box`)                                      | `dom/focus-paint.js` `focusBox`                                                        |
 | Move a node, keeping the user's place in it                                                           | `dom/dom-move.js` `move(parent, node, before)` (_lint_)                                |
 | Make a list of nodes, some already placed, a parent's children                                        | `dom/dom-children.js` `setChildren`                                                    |
-| Whether a control takes typed letters                                                                 | `dom/focus.js` `typesText`, `takesLetters`                                             |
+| Whether a control takes typed letters                                                                 | `dom/focus-targets.js` `typesText`, `takesLetters`                                     |
+| Whether the user is typing (focused in text entry or IME composing), and waiting until typing ends    | `dom/focus.js` `isTyping`, `whenNotTyping`                                             |
 | Which keys the focused control keeps from Leaf's commands, a widget's typeahead included              | `dom/keyboard/text-entry.js` `nativeClaimAt`                                           |
 | Which keys move a caret, and whether a key is Select All                                              | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                  |
 | Native and ARIA press selectors (all presses, or directly operable controls without wrappers)         | `dom/control-selectors.js` `PRESSES`, `DIRECT_PRESSES`                                 |
@@ -313,7 +314,8 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | A thread's name, on every surface that names it                                                       | `records/thread/messages.js` `threadName`                                              |
 | The thread a name names: its key, its id, a message's, or this tab's attempt                          | `records/thread/state.js` `threadNamed`, `threadIdNamed`                               |
 | The open conversations about an element or the part a heading heads, and whose turn                   | `records/thread/placement.js` `conversationsAbout`                                     |
-| Where a thread stands on the authored page, and the threads inside a region with their elements       | `records/thread/placement.js` `resolveThreadPlace`, `readThreads`                      |
+| Where a thread stands on the authored page, and the threads inside a region                           | `records/thread/placement.js` `resolveThreadPlace`, `readThreads`                      |
+| Placement record of a thread, saved draft, or pending comment                                         | `records/thread/placement.js` `placedThread`, `savedDraftPlace`, `pendingPlacement`    |
 | The thread id a drawn thread carries, and the page threads drawn with an id                           | `records/thread/selectors.js` `drawnThreadId`, `drawnThreadsWithId`                    |
 | The messages drawn for a logged message id, and a drawn thread's own reply row                        | `records/thread/selectors.js` `messageWithId`, `THREAD_SAY_ROW`, `ownSayRow`           |
 | Where opening a thread puts the user: its reply, or the thread                                        | `records/thread/focus.js` `openingPart`                                                |
@@ -349,13 +351,10 @@ review, ask why that fact isn't generated.
 
 ## Startup and presentation
 
-Authored HTML paints at once, and the floating panel's row stands over it from the first
-paint: the panel's own first drawing, generated into the document
-(`build/panel-row.mjs`), which the panel takes over as it mounts. So mounting the runtime
-moves nothing. Prose, links and scrolling work
-while widgets upgrade; comments and drawing work from `data-lf-upgraded`.
-`../../skills/leaf/references/module-authoring.md`, "Startup and presentation", says how a module
-keeps work off the presentation path and how held keys replay.
+Authored HTML paints at once, and the floating panel mounts over it without moving the
+page. Prose, links and scrolling work while widgets upgrade; comments and drawing work
+from `data-lf-upgraded`. `../../skills/leaf/references/module-authoring.md`, "Startup
+and presentation", says how a module keeps work off the presentation path.
 
 `../leaf.js` boots in this order, each step relying on those before it:
 

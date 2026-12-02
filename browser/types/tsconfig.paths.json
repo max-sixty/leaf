@@ -109,9 +109,6 @@
       "/vendor/webawesome.esm.js": [
         "../../build/entries/webawesome/entry.mjs"
       ],
-      "/vendor/webawesome-chrome.js": [
-        "../../build/entries/webawesome/chrome.mjs"
-      ],
       "/vendor/webawesome-views.js": [
         "../../build/entries/webawesome/views.mjs"
       ],

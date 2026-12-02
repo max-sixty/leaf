@@ -257,6 +257,61 @@ document.querySelector('#counter').append(document.createElement('page-counter')
     assert "_leaf-revision" not in page.url
 
 
+def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
+    browser, serve
+):
+    """A forced fresh-document reload for changed executable identity defers while
+    focus is inside a composer or authored text input, lets the user finish typing,
+    and reloads once focus leaves — restoring draft, form value, and focus by id."""
+    form = (
+        '<p><label>Note <input id="note" autocomplete="off"></label> '
+        '<button id="done" type="button">Done</button></p>'
+    )
+    first = executable_revision(LIVE_V1.replace("</main>", f"{form}</main>"), "one")
+    second = executable_revision(LIVE_V2.replace("</main>", f"{form}</main>"), "two")
+    third = executable_revision(LIVE_V3.replace("</main>", f"{form}</main>"), "three")
+    page = open_page(browser, live_url(serve(first)))
+    general = page_comment(page)
+    expect(general).to_be_focused()
+    first_document = page.evaluate("performance.timeOrigin")
+
+    (serve.page_dir / "index.html").write_text(second)
+    told(page)
+    # Focused in the composer (even while empty): hard reload stays deferred.
+    assert page.evaluate("performance.timeOrigin") == first_document
+    expect(page).to_have_title("Live first")
+    page.keyboard.type("Keep these words")
+    expect(general).to_have_js_property("value", "Keep these words")
+
+    with page.expect_navigation():
+        page.keyboard.press("Escape")
+    wait_until_ready(page)
+    assert page.evaluate("performance.timeOrigin") != first_document
+    expect(page).to_have_title("Live second")
+    expect(general).to_have_js_property("value", "Keep these words")
+
+    # Focused in an authored text input: hard reload defers until focus leaves to #done.
+    note = page.locator("#note")
+    note.click()
+    page.keyboard.type("Author ")
+    second_document = page.evaluate("performance.timeOrigin")
+    (serve.page_dir / "index.html").write_text(third)
+    told(page)
+    assert page.evaluate("performance.timeOrigin") == second_document
+    expect(page).to_have_title("Live second")
+    page.keyboard.type("note")
+    expect(note).to_have_value("Author note")
+
+    with page.expect_navigation():
+        page.locator("#done").click()
+    wait_until_ready(page)
+    assert page.evaluate("performance.timeOrigin") != second_document
+    expect(page).to_have_title("Live third")
+    expect(note).to_have_value("Author note")
+    expect(page.locator("#done")).to_be_focused()
+    expect(general).to_have_js_property("value", "Keep these words")
+
+
 def test_a_stamped_url_stays_pinned_while_the_live_root_follows_a_draft(browser, serve):
     version_url = serve(LIVE_V1)
     pinned = open_page(browser, version_url)

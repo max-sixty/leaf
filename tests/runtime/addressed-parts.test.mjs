@@ -37,7 +37,8 @@ import { registry } from "/runtime/state/registry.js";
 import { visualPartProblems } from "/runtime/state/visual-parts.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { kept } from "/runtime/state/kept.js";
-import { focusDestination, handBack } from "/runtime/dom/focus.js";
+import { focusDestination } from "/runtime/dom/focus.js";
+import { handBack } from "/runtime/dom/focus-layers.js";
 
 beforeEach(() => {
   for (const tag of Object.keys(registry)) delete registry[tag];

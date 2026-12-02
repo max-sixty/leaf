@@ -964,7 +964,7 @@ DATA_PROJECTION_PAGE = leaf_page(
 )
 
 DATA_PROJECTION_MODULE = """
-import { setChildren } from '/runtime/widget-api.js';
+import { setChildLists } from '/runtime/widget-api.js';
 import { offer } from '/runtime/lib/controls.js';
 import { keeps } from '/runtime/lib/keeps.js';
 import { CONNECT } from '/runtime/lib/widget-events.js';
@@ -991,7 +991,7 @@ customElements.define('lf-feed', class extends HTMLElement {
       keeps(row, 'data-lf-origin-path', JSON.stringify([index, 'value']));
       return row;
     });
-    setChildren(this, rows);
+    setChildLists([[this, rows]]);
     this.dispatchEvent(new CustomEvent('drawn', {detail: {value}}));
   }
 });

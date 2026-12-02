@@ -10,7 +10,8 @@ import { focusDestination, focused, pressLed } from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import type { mountApplication } from "../host/application.js";
+import type { createUndo } from "../records/undo.js";
+import type { createQueueActions } from "../state/queue-api.js";
 import { capitalized, excerptWords } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { standsAt } from "../readings/user-place.js";
@@ -23,7 +24,6 @@ import {
   threadHeadingWords,
   threadName,
 } from "../records/thread/messages.js";
-import { threadNamed } from "../records/thread/state.js";
 import {
   inHand,
   todoWord,
@@ -46,7 +46,7 @@ import { agentName, documentChanged } from "../state/semantic-state.js";
 import { userChoice } from "../state/storage.js";
 import { statusContextReading } from "./page-keys/status-context.js";
 import type { AgeProps } from "./panel-helpers.js";
-import type { Opening, PanelRoute } from "./panel-routes.js";
+import { type Opening, type PanelRoute, threadByKey } from "./panel-routes.js";
 import type { PanelControlsProps } from "./panel-view.js";
 import { queueTitle } from "./queue-title.js";
 import type {
@@ -67,7 +67,8 @@ import {
   queueStop,
 } from "./queue-walk.js";
 
-type Application = NonNullable<ReturnType<typeof mountApplication>>;
+type QueueActions = ReturnType<typeof createQueueActions>;
+type Withdraw = ReturnType<typeof createUndo>["withdraw"];
 type QueueWalk = ReturnType<typeof createQueueWalk>;
 type PanelQueueItem =
   | ReturnType<typeof readQueues>["on_user"][number]
@@ -218,8 +219,8 @@ export interface QueueControllerOptions {
   controls: HTMLElement;
   stage: HTMLElement;
   obligationView: Pick<ReturnType<typeof createObligationView>, "choicesOf">;
-  queueActions: Application["queueActions"];
-  withdraw: Application["withdraw"];
+  queueActions: QueueActions;
+  withdraw: Withdraw;
   arrivesAt: QueueWalk["arrivesAt"];
   onMe: QueueWalk["onMe"];
   unfolded: ReadonlySet<string>;
@@ -265,9 +266,6 @@ export function createQueueController({
   paint,
   whenCommitted,
 }: QueueControllerOptions) {
-  const threadByKey = (key: string | null | undefined) =>
-    key ? threadNamed(key) : null;
-
   // On Me holds a card per item standing open, its answers on it, under the groups the
   // `m` walk steps through in the same order (queue-walk.js, `onMeGroups`), with what
   // left the list under Done. A card says what the item is and where it stands, then

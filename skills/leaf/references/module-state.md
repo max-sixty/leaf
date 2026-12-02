@@ -303,8 +303,9 @@ A read that must complete as a step of an operation on the user's own work is a
 Command, as the file editor's `ReadFile` is ("Editing a bound file"), and `update`
 applies its answer to the Model as it stands when the answer arrives.
 
-While a query's result is `waiting`, the view holds the page's presentation with
-`HoldPresentation` from `/runtime/effect-widget.js`, on a node it draws:
+While a query's result is `waiting`, the component holds the page's presentation with
+`HoldPresentation` from `/runtime/effect-widget.js` in `subscriptions:` (passing a key
+when a component holds several independent preparations at once):
 
 ```js
 import {
@@ -325,7 +326,7 @@ class Highlight extends Query.Service()("lf-snippet/Highlight", {
 
 const Snippet = Html.component({
   name: "Snippet",
-  props: Schema.Struct({ host: Schema.Any, source: Schema.String }),
+  props: Schema.Struct({ source: Schema.String }),
   model: Schema.Struct({}),
   message: Schema.Never,
   queries: {
@@ -334,14 +335,12 @@ const Snippet = Html.component({
 }).make({
   init: () => ({}),
   update: {},
+  subscriptions: ({ queries }) => [queries.lines.waiting && HoldPresentation()],
   view: (h) => {
     const lines = h.queries.lines;
-    const pre = lines.waiting
-      ? h.pre.onMount(HoldPresentation({ host: h.props.host }))
-      : h.pre;
     const shown =
       AsyncResult.isSuccess(lines) && !lines.waiting ? lines.value : [h.props.source];
-    return pre.children(...shown.map((line) => h.span.children(line)));
+    return h.pre.children(...shown.map((line) => h.span.children(line)));
   },
 });
 
@@ -350,7 +349,6 @@ const highlighted = Highlight.toLayer(({ source }) =>
 );
 defineWidget("lf-snippet", Component.provide(Snippet, highlighted), {
   inputs: (element) => ({
-    host: element,
     source: element.getAttribute("source") ?? "",
   }),
 });
@@ -494,12 +492,12 @@ To render generated Leaf source as an isolated working preview, use
 `mountSample(frame, {source})` from `/runtime/widget-api.js`. The [generated sample
 workflow](live-samples.md#generated-samples) covers readiness, sizing and disposal.
 
-The page must have an active Codex, Claude Code or Pi claim, and a Claude Code claimant's
-session must be running, since Leaf's plugin in it makes the call. The host reuses that
-harness's existing login and selects its model: Luna for Codex, Haiku for Claude, and the
-model the user configured for Pi. Neither Claude Code's call nor Pi has a
-structured-output mode, so each is given the schema and its answer is validated against
-it; an answer that doesn't match fails the Command.
+The page must have an active Codex, Claude Code, Pi or Antigravity claim, and a Claude
+Code claimant's session must be running, since Leaf's plugin in it makes the call. The
+host reuses that harness's existing login and selects its model: Luna for Codex, Haiku
+for Claude, Hydrogen for Antigravity, and the model the user configured for Pi. Neither
+Claude Code's call nor Pi has a structured-output mode, so each is given the schema and
+its answer is validated against it; an answer that doesn't match fails the Command.
 Credentials stay on the host; a widget cannot choose the model or supply tools. Leaf does not yet enforce a
 spending allowance: repeated calls can continue to incur charges. Usage is returned
 per call, not retained as a billing ledger. Independent generation calls run

@@ -407,7 +407,6 @@ test("superseding a blocked primary destination completes its prior navigation",
       const blocked = Promise.withResolvers();
       const router = createThreadDestinations({
         placedAt: () => null,
-        prepareNavigationStep: () => null,
       });
       let calls = 0;
       const unregister = router.register(workspace, () => {}, {
@@ -439,7 +438,6 @@ test("a thread the primary declines and nothing on the page shows is asked of it
   const router = createThreadDestinations({
     threadIdsAt: () => [],
     placedAt: () => null,
-    prepareNavigationStep: () => null,
   });
   // Declines until asked as the last resort, as the floating panel declines a thread
   // about a passage.
@@ -478,7 +476,6 @@ test("a primary reader receives request.page only once the page commits to showi
   const fallbackRouter = createThreadDestinations({
     threadIdsAt: () => [],
     placedAt: () => null,
-    prepareNavigationStep: () => null,
     preview: {
       open: () => null,
       close: () => {},
@@ -514,7 +511,6 @@ test("a primary reader receives request.page only once the page commits to showi
   const previewRouter = createThreadDestinations({
     threadIdsAt: () => [],
     placedAt: () => null,
-    prepareNavigationStep: () => null,
     preview: {
       open: () => ({ presented: presented.promise }),
       close: () => {},
@@ -567,7 +563,6 @@ test("a declining returnToPage does not abort an in-flight primary route", async
   const router = createThreadDestinations({
     threadIdsAt: () => [],
     placedAt: () => null,
-    prepareNavigationStep: () => null,
     preview: {
       open: () => null,
       close: () => {},
@@ -622,7 +617,6 @@ test("a primary reader returning a thenable waits for layout before update and d
   const router = createThreadDestinations({
     threadIdsAt: () => [],
     placedAt: () => null,
-    prepareNavigationStep: () => null,
   });
   const unregister = router.register(
     workspace,

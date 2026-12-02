@@ -9,12 +9,11 @@ names its tool (`machine.sandbox_remedy`).
 
 Both harnesses start a plugin's MCP servers with every session, whether or not it
 calls them, so every session with Leaf installed pays this process's start and keeps
-it running. Routing through `bin/leaf` (`uv run`) costs ~58 MB RSS (~28 MB of which
-is the resident `uv` parent) and ~50–110 ms to answer `tools/list` depending on load,
-compared to ~19 MB and ~24 ms on Homebrew Python (or ~93 ms on macOS system Python
-3.9) for a standalone stdlib script. The maintainer chose the single `bin/leaf`
-entrypoint over stdlib-only isolation so `leaf.base.harness` owns every harness's
-metadata, timeout, and `_meta` mapping and `bin/leaf` remains the only launcher.
+it running. `bin/leaf` syncs `.venv` whenever `pyproject.toml` or `uv.lock` changes,
+then execs `.venv/bin/python` directly, leaving no resident `uv` parent process.
+The maintainer chose the single `bin/leaf` entrypoint over stdlib-only isolation so
+`leaf.base.harness` owns every harness's metadata, timeout, and `_meta` mapping and
+`bin/leaf` remains the only launcher.
 
 The server speaks MCP's stdio transport (one JSON-RPC message per line) directly.
 Each call strips all sandbox markers (`machine.SANDBOX_REMEDIES`) and runs through
@@ -23,9 +22,8 @@ on Codex and Antigravity.
 
 Each call runs on a thread of its own, so a long command holds up no other. The server
 ends a call's process group before the harness's tool timeout so the agent reads the
-command's output and why it ended, and ends every call's group as it exits. Because
-Codex sends SIGTERM to the server's process group (holding both `uv` and Python), the
-SIGTERM handler ignores further SIGTERMs immediately so `uv`'s forwarded copy cannot
+command's output and why it ended, and ends every call's group as it exits. The
+SIGTERM handler ignores further SIGTERMs immediately so a repeated signal cannot
 interrupt the `finally` cleanup before running child groups are ended."""
 
 from __future__ import annotations
@@ -104,10 +102,12 @@ def run(
     harness: str,
 ) -> dict:
     """The tool's result for one call's `arguments`, run with `extra_env`."""
-    words, cwd = arguments["args"], arguments["cwd"]
+    if not isinstance(arguments, dict):
+        return text_result([f"arguments must be an object, not {arguments!r}"], 2)
+    words, cwd = arguments.get("args"), arguments.get("cwd")
     if not (isinstance(words, list) and all(isinstance(w, str) for w in words)):
         return text_result([f"args must be a list of strings, not {words!r}"], 2)
-    if not os.path.isabs(cwd):
+    if not (isinstance(cwd, str) and os.path.isabs(cwd)):
         return text_result([f"cwd must be an absolute directory, not {cwd!r}"], 2)
     spec = HOOK_HARNESSES[harness]
     environment = {
@@ -163,7 +163,7 @@ def call(request: dict, deadline: float, harness: str) -> None:
     meta = params.get("_meta") or {}
     try:
         result = run(
-            params["arguments"],
+            params.get("arguments"),
             session_env(harness, meta),
             deadline,
             harness=harness,

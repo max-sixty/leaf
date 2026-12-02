@@ -19,7 +19,7 @@
    A registered primary reader is asked first. Its `open(key, request)` may decline,
    returning false: Leaf's own chrome, the floating panel, declines a thread about a
    passage under the cards choice, which opens beside its passage, and takes it under
-   the panel's (panel/floating-panel.js, `reveal`). A message whose widgets the primary holds
+   the panel's (panel/panel-thread-controller.ts, `reveal`). A message whose widgets the primary holds
    goes there even where it declines (messages.js, `authoredHolders`). A part the
    primary declined uses the page's nearest drawing of its thread: the outlet a widget
    seats it in (surfaces.js, `surfaceFocusTarget`), whose Resolved disclosure opens for
@@ -115,12 +115,8 @@
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
 import { aborted } from "../../base/abort.js";
-import {
-  registerDraftHost,
-  replyContext,
-  rewriteContext,
-  threadDraft,
-} from "../drafts.js";
+import { replyContext, rewriteContext, threadDraft } from "../drafts.js";
+import { registerDraftHost } from "../draft-editors.js";
 import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
@@ -136,7 +132,8 @@ import { deleted, editable } from "../../state/thread/model.js";
 import { openMessageEditIn } from "./message-edit.js";
 import { authoredHolder } from "./messages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
-import { threadPlace as placementOf } from "./placement.js";
+import { placedThread } from "./placement.js";
+import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 
 
@@ -199,15 +196,13 @@ import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 
 
 export function createThreadDestinations({
-  placedAt,
+  placedAt = placedThread,
   threadIdsAt,
   scrollToThread,
   revealThread,
   arrive,
-  prepareNavigationStep,
   preview = null,
 }
-
 
 
 
@@ -249,12 +244,6 @@ export function createThreadDestinations({
   const placeDrawn = (id        ) => {
     const place = threadTarget(id);
     return place !== null && visibleTargetParts(place).length > 0;
-  };
-  // Where the thread stands in the page's order, as the walks sort it: its target, or
-  // the section its anchor names where the passage no longer resolves.
-  const threadPlace = (id        ) => {
-    const thread = threadNamed(id);
-    return thread ? placementOf(thread, placedAt) : null;
   };
   // The thread the user is at, the one every thread key acts on: the thread they hold,
   // else the one conversation drawn with the place they stand at, which is one place
@@ -497,7 +486,7 @@ export function createThreadDestinations({
         // passage, only where the page draws it, so a passage the view opened over comes
         // clear of it. Focus stays in the view (the header). The route's departure is
         // planned on the view, a Back step where the user lands in a thread they weren't
-        // in (features/anchor-travel.js, `prepareNavigationStep`), and planned again by where the
+        // in (records/history.js, `prepareNavigationStep`), and planned again by where the
         // passage's landing puts the passage. It commits once the last landing is
         // reached, so a thread with no passage on the page, one about the whole page or
         // one whose passage a revision removed, is a step as well.
@@ -756,7 +745,7 @@ export function createThreadDestinations({
   }
 
   // Where a thread about an element an agent sent in a message goes to its subject: the
-  // message stands in for a place on the page (annotations/anchor-placement.js), so the message's
+  // message stands in for a place on the page (records/thread/anchor-placement.js), so the message's
   // thread opens there without moving focus, as a thread ask's does (records/obligations/view.js), and
   // the user lands on the element in it. A thread whose subject stands on the page goes
   // there by opening itself, beside its words.
@@ -860,6 +849,5 @@ export function createThreadDestinations({
     threadHere,
     threadAtCurrentLocation,
     threadTarget,
-    threadPlace,
   };
 }

@@ -21,7 +21,6 @@ from render_cases_widgets import (
 from render_harness import (
     LONG_PAGE,
     consume_browser_errors,
-    example_media,
     expect_obligations_answered,
     expect_panel_offers,
     holding,
@@ -45,10 +44,9 @@ from render_harness import (
     write,
 )
 
-from browser.threads import open_panel_thread, paste_image
+from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.pages.render_gate.page_code import run_page_code
-from leaf.serving import drafts as drafts_model
 from leaf.source.render_checks import asked_again, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, open_on_me
 from leaf_dev.example_data import named_source
@@ -708,6 +706,7 @@ def test_a_value_typed_into_the_page_rides_a_reload_after_a_scroll(browser, serv
     )
     page = open_page(browser, live_url(url))
     page.locator("#who").fill("Ada")
+    page.evaluate("document.activeElement.blur()")
     page.add_init_script(HOLD_INTERFACES % json.dumps([1]))
     release = reload_with_its_answers_held(page, serve, anchored=False)
     scroll_away(page)
@@ -761,6 +760,7 @@ def test_the_options_chosen_in_a_select_ride_a_reload(browser, serve):
     page.locator("#who").fill("Ada")
     page.locator("#plan").select_option("Team")
     page.locator("#days").select_option(["Mon", "Wed"])
+    page.evaluate("document.activeElement.blur()")
     restart_under_another_runtime(page, serve)
     expect(page.locator("#who")).to_have_value("Ada")
     expect(page.locator("#plan")).to_have_value("Team")
@@ -784,6 +784,7 @@ def test_a_value_a_page_script_writes_yields_to_the_one_the_reload_carries(
     page = open_page(browser, live_url(url))
     expect(page.locator("#who")).to_have_value("initial")
     page.locator("#who").fill("Ada")
+    page.evaluate("document.activeElement.blur()")
     restart_under_another_runtime(page, serve)
     expect(page.locator("#who")).to_have_value("Ada")
 
@@ -1021,7 +1022,12 @@ def test_a_reload_before_leaf_starts_carries_on_the_values_the_user_left(
     page.locator("#who").fill("Ada")
     page.locator("#town").fill("Paris")
     page.evaluate("document.activeElement.blur()")
-    reload_before_leaf_starts(page, serve, lambda: page.locator("#who").fill("Grace"))
+
+    def leave_grace():
+        page.locator("#who").fill("Grace")
+        page.evaluate("document.activeElement.blur()")
+
+    reload_before_leaf_starts(page, serve, leave_grace)
     expect(page.locator("#town")).to_have_value("Paris")
     expect(page.locator("#who")).to_have_value("Grace")
 
@@ -1134,8 +1140,9 @@ def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
     """A reload that hands the document only the values the user typed, as startup
     recovery's does after a document that never started, hands back no place. So a key
     the user presses while the page starts ends its arrival, as on a fresh load: the
-    thread its address names, the page's first, doesn't open, so `t` walks to that
-    first thread rather than on from it to the next."""
+    thread its address names, the page's first, doesn't open on arrival, and pressing `t`
+    once the page is ready walks to that first thread rather than on from it to the
+    next."""
     url = live_url(
         serve(
             leaf_page(
@@ -1213,12 +1220,13 @@ def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
     assert len(failed) == 1, failed
     take_browser_errors(page)
     expect(page.locator("#who")).to_have_value("Grace")
-    expect(
-        page.locator(
-            f'{PANEL_THREAD}[data-lf-thread="one"], '
-            '.lf-margin-preview .lf-page-thread[data-lf-thread="one"]'
-        )
-    ).to_be_focused()
+    thread_one = page.locator(
+        f'{PANEL_THREAD}[data-lf-thread="one"], '
+        '.lf-margin-preview .lf-page-thread[data-lf-thread="one"]'
+    )
+    expect(thread_one).to_have_count(0)
+    page.keyboard.press("t")
+    expect(thread_one).to_be_focused()
 
 
 def test_a_page_that_starts_hidden_keeps_its_handoff_in_the_tab(browser, serve):
@@ -1565,12 +1573,8 @@ def reload_with_its_answers_held(page, serve, anchored=True):
     if anchored:
         wait_for_check_api(page, "(api) => api.anchoringIsReady()")
     else:
-        # The panel mounts in the task that begins the document's arrival (leaf.js), and
-        # takes over the row the document served before its runtime started
-        # (bootstrap.js, `standRow`), which carries `data-lf-served`.
-        page.wait_for_function(
-            "document.querySelector('.lf-floating-panel:not([data-lf-served])') !== null"
-        )
+        # The panel mounts in the task that begins the document's arrival (leaf.js).
+        page.wait_for_function("document.querySelector('.lf-floating-panel') !== null")
 
     def answer_held(again):
         for route in held:
@@ -1629,376 +1633,6 @@ def writing_a_reply(browser, serve, form="", filled=None):
     )
     write(reply, "Hold")
     return page, reply
-
-
-# Whether the panel's field has said "Draft kept" in this document (`PANEL_SAYS`).
-SAYS_DRAFT_KEPT = """new MutationObserver(() => {
-  const said = document.querySelector('.lf-fp-field leaf-text')?.getAttribute('placeholder');
-  if (said?.includes('Draft kept')) window.saidDraftKept = true;
-}).observe(document, { subtree: true, childList: true, attributes: true })"""
-
-
-def reply_draft(serve):
-    """The words the server holds in the draft of the reply to the thread `rows`."""
-    record = drafts_model.read_drafts(serve.page_dir)["drafts"].get("reply:rows")
-    return record and record.get("text")
-
-
-def test_keys_typed_once_the_user_moves_on_are_the_pages_again(browser, serve):
-    """Keys typed while a reload Leaf asked for puts the user back are words for the
-    reply they were writing in, until the user moves on: a scroll ends the return, and
-    the keys they type after it are the page's single-key commands, not more words
-    for the reply."""
-    page, _ = writing_a_reply(browser, serve)
-    release = reload_with_its_answers_held(page, serve)
-    page.keyboard.type(" more")
-    expect(page.locator(".lf-held-key").first).to_be_visible()
-    scroll_away(page)
-    page.keyboard.type("jjk")
-    release(False)
-    expect(page.locator(".lf-held-key")).to_have_count(0)
-    page.keyboard.press("g")
-    page.keyboard.press("i")
-    expect(page.locator("leaf-text:focus")).to_have_js_property("value", "Hold more")
-
-
-@pytest.mark.parametrize(
-    ("kind", "ending"),
-    [
-        ("text", "scroll"),
-        ("password", "scroll"),
-        ("text", "put-back"),
-        ("text", "cannot-start"),
-    ],
-    ids=["text", "password", "put-back", "cannot-start"],
-)
-def test_words_typed_through_a_reload_for_a_field_of_the_page_stay_in_it(
-    browser, serve, kind, ending
-):
-    """Words the user types on as a reload Leaf asked for comes, while writing in a
-    field of the page's own, are that field's. The reload puts the user back in the
-    field with the words after the ones it held and the caret after them, as startup
-    recovery does where the document the reload brings can't start; a scroll that ends
-    that return leaves the words in the field all the same. None reaches the drafts
-    the server keeps or the panel's field, as a password's characters must not."""
-    url = serve(
-        leaf_page(
-            "Restarted",
-            "<h1>Sign in</h1>"
-            f'<p><input id="who" type="{kind}" aria-label="Name" autocomplete="off"></p>'
-            "<script>document.getElementById('who').addEventListener('input',"
-            " (event) => { window.heard = event.target.value; })</script>",
-        )
-    )
-    page = open_page(browser, live_url(url))
-    who = page.locator("#who")
-    who.fill("ab")
-    expect(who).to_be_focused()
-    documents = {"count": 0}
-    module = []
-
-    def navigated(request):
-        if request.is_navigation_request() and request.frame == page.main_frame:
-            documents["count"] += 1
-
-    def hold(route):
-        if documents["count"] == 1 and not module:
-            module.append(route)
-        else:
-            route.continue_()
-
-    page.on("request", navigated)
-    needed = (
-        "**/runtime/base/rendering.js" if ending == "cannot-start" else "**/leaf.js"
-    )
-    page.route(needed, hold)
-    answer_as_another_runtime(page)
-    with page.expect_navigation(wait_until="commit"):
-        append_carried_log_record(
-            serve.page_dir,
-            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
-        )
-    holding(page, module, 1, "a module the arriving document needs")
-    page.wait_for_function("document.readyState !== 'loading'")
-    page.keyboard.type("cd")
-    expect(who).to_have_value("abcd")
-    if ending == "scroll":
-        scroll_away(page)
-    if ending == "cannot-start":
-        with page.expect_navigation(wait_until="commit"):
-            module.pop().abort("internetdisconnected")
-    else:
-        module.pop().continue_()
-    wait_until_ready(page)
-    page.unroute(needed)
-    page.unroute("**/api/**")
-    page.unroute("**/registry.json")
-    page.remove_listener("request", navigated)
-    if ending == "cannot-start":
-        take_browser_errors(page)
-    expect(who).to_have_value("abcd")
-    expect(panel_field(page)).not_to_have_js_property("value", "cd")
-    assert "cd" not in json.dumps(drafts_model.read_drafts(serve.page_dir)["drafts"])
-    if ending != "scroll":
-        expect(who).to_be_focused()
-        page.keyboard.type("e")
-        expect(who).to_have_value("abcde")
-
-
-@pytest.mark.parametrize(
-    ("engine", "kind", "value", "key"),
-    [
-        ("browser", "date", "2026-11-24", "1"),
-        ("firefox_browser", "date", "2026-11-24", "1"),
-        ("browser", "number", "12", "x"),
-    ],
-    ids=["date-browser", "date-firefox_browser", "number-browser"],
-)
-def test_a_key_typed_through_a_reload_leaves_a_field_with_no_caret_as_it_takes_it(
-    request, serve, engine, kind, value, key
-):
-    """A date or number field of the page's own holds no caret to type at, so a key
-    the user types through a reload Leaf asks for, while writing in it, waits to run
-    in the field once the reload puts them back, which takes it as it takes any key,
-    and the value the reload carries comes back whole rather than emptied by a
-    character the field can't hold. Firefox's number field takes a letter as it takes
-    a typed one, so only Chromium's, which refuses it, shows the difference."""
-    url = serve(
-        leaf_page(
-            "Restarted",
-            f'<h1>Form</h1><p><input id="when" type="{kind}" aria-label="When"'
-            ' autocomplete="off"></p>',
-        )
-    )
-    page = open_page(request.getfixturevalue(engine), live_url(url))
-    field = page.locator("#when")
-    field.fill(value)
-    expect(field).to_be_focused()
-    documents = {"count": 0}
-    module = []
-
-    def navigated(request):
-        if request.is_navigation_request() and request.frame == page.main_frame:
-            documents["count"] += 1
-
-    def hold(route):
-        if documents["count"] == 1 and not module:
-            module.append(route)
-        else:
-            route.continue_()
-
-    page.on("request", navigated)
-    page.route("**/leaf.js", hold)
-    answer_as_another_runtime(page)
-    with page.expect_navigation(wait_until="commit"):
-        append_carried_log_record(
-            serve.page_dir,
-            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
-        )
-    holding(page, module, 1, "the arriving document's entry module")
-    page.wait_for_function("document.readyState !== 'loading'")
-    page.keyboard.type(key)
-    module.pop().continue_()
-    wait_until_ready(page)
-    page.unroute("**/leaf.js")
-    page.unroute("**/api/**")
-    page.unroute("**/registry.json")
-    page.remove_listener("request", navigated)
-    expect(field).to_be_focused()
-    expect(field).to_have_value(value)
-
-
-def test_words_let_go_into_a_field_of_the_page_are_its_input(browser, serve):
-    """Words the user types on as a reload Leaf asked for comes, into a field of the
-    page's own, before Leaf has started and after it has put the user back in the field
-    but before the reload's return has ended, go into the field when a scroll ends that
-    return, and the page's own script, running by then, hears them as the field's input,
-    as it hears the words of a return that ends in the field."""
-    url = serve(
-        leaf_page(
-            "Restarted",
-            '<h1>Sign in</h1><p><input id="who" aria-label="Name" autocomplete="off"></p>'
-            "<script>document.getElementById('who').addEventListener('input',"
-            " (event) => { window.heard = event.target.value; });"
-            " window.listening = true</script>",
-        )
-    )
-    page = open_page(browser, live_url(url))
-    who = page.locator("#who")
-    who.fill("ab")
-    documents = {"count": 0}
-    module, answers = [], []
-
-    def navigated(request):
-        if request.is_navigation_request() and request.frame == page.main_frame:
-            documents["count"] += 1
-
-    def hold_module(route):
-        if documents["count"] == 1 and not module:
-            module.append(route)
-        else:
-            route.continue_()
-
-    def hold_answer(route):
-        if documents["count"] == 1:
-            answers.append(route)
-        else:
-            route.fallback()
-
-    page.on("request", navigated)
-    page.route("**/leaf.js", hold_module)
-    answer_as_another_runtime(page)
-    page.route("**/api/state*", hold_answer)
-    with page.expect_navigation(wait_until="commit"):
-        append_carried_log_record(
-            serve.page_dir,
-            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
-        )
-    holding(page, module, 1, "the arriving document's entry module")
-    page.wait_for_function("document.readyState !== 'loading'")
-    page.keyboard.type("c")
-    expect(who).to_have_value("abc")
-    module.pop().continue_()
-    page.wait_for_function("window.listening === true")
-    expect(who).to_be_focused()
-    page.keyboard.type("d")
-    scroll_away(page)
-    page.wait_for_function("window.heard === 'abcd'")
-    page.unroute("**/api/state*", hold_answer)
-    for route in answers:
-        route.fallback()
-    wait_until_ready(page)
-    page.unroute("**/leaf.js")
-    page.unroute("**/api/**")
-    page.unroute("**/registry.json")
-    page.remove_listener("request", navigated)
-    expect(who).to_have_value("abcd")
-
-
-def test_words_typed_through_a_reload_keep_the_replies_picture(browser, serve):
-    """A reply the user was writing holds a picture as well as words. Words they type
-    on as a reload Leaf asked for comes, then scroll before it has put them back, go
-    in after the reply's words, and the picture stays attached after them."""
-    page, reply = writing_a_reply(browser, serve)
-    paste_image(reply, (example_media() / "051bee487bfb5d13.png").read_bytes())
-    picture = "![Attached image](/media/051bee487bfb5d13.png)"
-    wait_for(
-        lambda: reply_draft(serve),
-        lambda words: words == f"Hold\n\n{picture}",
-        failure=lambda: f"the reply's draft reads {reply_draft(serve)!r}",
-    )
-    release = reload_with_its_answers_held(page, serve)
-    page.keyboard.type(" more")
-    expect(page.locator(".lf-held-key").first).to_be_visible()
-    scroll_away(page)
-    release(False)
-    wait_for(
-        lambda: reply_draft(serve),
-        lambda words: words == f"Hold more\n\n{picture}",
-        failure=lambda: f"the reply's draft reads {reply_draft(serve)!r}",
-    )
-
-
-def test_words_typed_through_a_reload_whose_page_has_a_fault_reach_the_reply(
-    browser, serve
-):
-    """A page that reports a fault of its own while a reload Leaf asked for puts the
-    user back stops holding keys but goes on, and no reload follows to take the words
-    the user typed through it: they go into the reply's draft at once."""
-    page, _ = writing_a_reply(browser, serve)
-    release = reload_with_its_answers_held(page, serve)
-    page.keyboard.type(" more")
-    expect(page.locator(".lf-held-key").first).to_be_visible()
-    page.evaluate(
-        """() => dispatchEvent(new CustomEvent("lf-startup-failed", {
-          detail: { reason: "a module staged words the page cannot read", page: true },
-        }))"""
-    )
-    expect(page.locator(".lf-held-key")).to_have_count(0)
-    release(False, presents=False)
-    wait_for(
-        lambda: reply_draft(serve),
-        lambda words: words == "Hold more",
-        failure=lambda: f"the reply's draft reads {reply_draft(serve)!r}",
-    )
-    take_browser_errors(page)
-
-
-def test_words_typed_through_a_reload_whose_page_cannot_start_reach_the_reply(
-    browser, serve
-):
-    """Words the user types on as a reload Leaf asked for comes are words for the reply
-    they were writing in, though the document the reload brings can't start: once
-    startup recovery has loaded the page again, it puts the user back in the reply
-    with the words typed there, and typing goes on after them. The panel doesn't say
-    the draft is kept, since the words never left the user's place."""
-    page, reply = writing_a_reply(browser, serve)
-    page.add_init_script(SAYS_DRAFT_KEPT)
-    documents = {"count": 0}
-    held = []
-
-    def navigated(request):
-        if request.is_navigation_request() and request.frame == page.main_frame:
-            documents["count"] += 1
-
-    def hold(route):
-        if documents["count"] == 1 and not held:
-            held.append(route)
-        else:
-            route.continue_()
-
-    page.on("request", navigated)
-    page.route("**/runtime/base/rendering.js", hold)
-    answer_as_another_runtime(page)
-    with page.expect_navigation(wait_until="commit"):
-        append_carried_log_record(
-            serve.page_dir,
-            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
-        )
-    holding(page, held, 1, "a module the arriving document needs")
-    page.wait_for_function("() => document.readyState !== 'loading'")
-    page.keyboard.type(" more")
-    expect(page.locator(".lf-held-key").first).to_be_visible()
-    with page.expect_navigation(wait_until="commit"):
-        held.pop().abort("internetdisconnected")
-    wait_until_ready(page)
-    page.unroute("**/runtime/base/rendering.js")
-    page.unroute("**/api/**")
-    page.unroute("**/registry.json")
-    page.remove_listener("request", navigated)
-    take_browser_errors(page)
-    expect(reply).to_be_focused()
-    expect(reply).to_have_js_property("value", "Hold more")
-    page.keyboard.type(" now")
-    expect(reply).to_have_js_property("value", "Hold more now")
-    assert not page.evaluate("window.saidDraftKept")
-
-
-# The user leaving the window and coming back, as switching to another application
-# does: the document loses focus, which a headless browser never lets it do, so the
-# page is told so for the length of the window's `blur`.
-LEAVE_THE_WINDOW = """() => {
-  Object.defineProperty(document, "hasFocus", { value: () => false, configurable: true });
-  dispatchEvent(new FocusEvent("blur"));
-  delete document.hasFocus;
-}"""
-
-
-def test_leaving_the_window_while_a_reload_arrives_leaves_the_return_owed(
-    browser, serve
-):
-    """A user writing a reply when Leaf reloads the page, who types on and then leaves
-    the window and comes back while the server is slow to answer the document the
-    reload brings, comes back to the reply with the words they typed: leaving the
-    window is no input within the page, as a step Back is none, so the reload still
-    owes them their place, and the keys held for it still land there."""
-    page, reply = writing_a_reply(browser, serve)
-    release = reload_with_its_answers_held(page, serve)
-    page.keyboard.type(" more")
-    page.evaluate(LEAVE_THE_WINDOW)
-    release(False)
-    expect(reply).to_be_focused()
-    expect(reply).to_have_js_property("value", "Hold more")
 
 
 def test_a_tab_reloads_into_the_runtime_its_restarted_server_runs(browser, serve):
@@ -2090,9 +1724,9 @@ def test_a_reload_into_a_revision_without_the_focused_control_lands_at_the_readi
 
 def test_words_typed_as_the_server_restarts_go_with_the_reload_unasked(browser, serve):
     """The restarted server refuses the old tab's draft writes, so the words typed as it
-    restarts wait in the tab. The reload Leaf then asks for carries them, with the
-    caret, and puts no leave prompt in front of the user, which they would have to
-    answer for a reload they never asked for (records/drafts.js, `beforeunload`)."""
+    restarts wait in the tab while the reload defers until focus leaves the composer.
+    Once focus leaves, the reload carries the draft unasked, with no leave prompt in
+    front of the user (records/drafts.js, `beforeunload`)."""
     page = open_page(browser, serve(leaf_page("Restarted", "<h1>Rehearsal</h1>")))
     # A user who meets the prompt for a reload they never asked for stays, and the
     # tab is left on the server it can no longer read.
@@ -2100,15 +1734,25 @@ def test_words_typed_as_the_server_restarts_go_with_the_reload_unasked(browser, 
     page.on("dialog", lambda dialog: (prompts.append(dialog.type), dialog.dismiss()))
     field = page.locator(".lf-fp-field leaf-text")
     write(field, "Hello")
+    original_document = page.evaluate("performance.timeOrigin")
 
-    restart_under_another_runtime(
-        page, serve, answer=lambda: page.keyboard.insert_text(" world")
-    )
-
-    assert prompts == []
+    answer_as_another_runtime(page)
+    with page.expect_response(lambda response: response.url.endswith("/api/draft")):
+        page.keyboard.insert_text(" world")
+    # While focused in the composer, the forced runtime reload stays deferred.
+    assert page.evaluate("performance.timeOrigin") == original_document
     expect(field).to_be_focused()
     expect(field).to_have_js_property("value", "Hello world")
-    assert field.evaluate("box => [box.selectionStart, box.selectionEnd]") == [11, 11]
+
+    with page.expect_navigation():
+        page.keyboard.press("Escape")
+    wait_until_ready(page)
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+
+    assert prompts == []
+    assert page.evaluate("performance.timeOrigin") != original_document
+    expect(field).to_have_js_property("value", "Hello world")
 
 
 def test_a_page_s_own_prompt_the_user_stays_at_leaves_leaf_asking_before_they_leave(
@@ -2131,17 +1775,105 @@ def test_a_page_s_own_prompt_the_user_stays_at_leaves_leaf_asking_before_they_le
     answer_as_another_runtime(page)
     # The words are stranded once the server has refused their write; until then the
     # write carries them, and leaving asks nothing.
-    with (
-        page.expect_event("dialog"),
-        page.expect_response(lambda response: response.url.endswith("/api/draft")),
-    ):
+    with page.expect_response(lambda response: response.url.endswith("/api/draft")):
         page.keyboard.insert_text(" world")
+    with page.expect_event("dialog"):
+        page.keyboard.press("Escape")
     page.evaluate('() => removeEventListener("beforeunload", window.ownPrompt)')
     # A reload of the user's own, which no Leaf code asks for.
     with page.expect_event("dialog"):
         page.evaluate("() => location.reload()")
     assert prompts == ["beforeunload", "beforeunload"]
     expect(field).to_have_js_property("value", "Hello world")
+
+
+def test_a_runtime_reload_defers_while_typing_in_an_authored_field_and_reloads_on_blur(
+    browser, serve
+):
+    """A forced runtime reload defers while focus sits in an authored text input, lets
+    the user keep typing uninterrupted, then reloads once focus leaves and restores the
+    carried value and scroll position."""
+    notes = "".join(f"<p>Paragraph {n}.</p>" for n in range(40))
+    url = serve(
+        leaf_page(
+            "Deferred runtime reload",
+            f'<h1>Deferred</h1>{notes}<p><label>Note <input id="note" autocomplete="off">'
+            f'</label></p><p id="after">After.</p>{notes}',
+        )
+    )
+    page = open_page(browser, live_url(url))
+    note = page.locator("#note")
+    note.scroll_into_view_if_needed()
+    note.click()
+    page.keyboard.type("draft ")
+    expect(note).to_be_focused()
+    scroll_before = page.evaluate("scrollY")
+    original_document = page.evaluate("performance.timeOrigin")
+
+    answer_as_another_runtime(page)
+    with page.expect_response(lambda response: response.url.endswith("/registry.json")):
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+        )
+    page.keyboard.type("kept")
+    assert page.evaluate("performance.timeOrigin") == original_document
+    expect(note).to_have_value("draft kept")
+
+    with page.expect_navigation():
+        page.locator("#after").click()
+    wait_until_ready(page)
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+
+    assert page.evaluate("performance.timeOrigin") != original_document
+    expect(note).to_have_value("draft kept")
+    assert page.evaluate("scrollY") == pytest.approx(scroll_before, abs=40)
+
+
+def test_sending_a_comment_while_a_runtime_reload_is_deferred_keeps_the_words(
+    browser, serve
+):
+    """Submitting a composer with Cmd+Enter while a forced runtime reload is deferred
+    triggers the reload without losing the submitted words: `postEvent` short-circuits
+    once a delivery reload is armed, and the reloaded document restores the unsent draft
+    in the composer rather than dropping it."""
+    url = serve(
+        leaf_page(
+            "Deferred submit",
+            '<h1>Deferred submit</h1><p id="body">The rollout paused at step two.</p>',
+        )
+    )
+    page = open_page(browser, live_url(url))
+    field = page_comment(page)
+    write(field, "Keep these words")
+    expect(field).to_be_focused()
+    original_document = page.evaluate("performance.timeOrigin")
+
+    answer_as_another_runtime(page)
+    with page.expect_response(lambda response: response.url.endswith("/registry.json")):
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+        )
+    page.keyboard.type(" across reload")
+    assert page.evaluate("performance.timeOrigin") == original_document
+    expect(field).to_have_js_property("value", "Keep these words across reload")
+
+    with page.expect_event("load"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    wait_until_ready(page)
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+
+    assert page.evaluate("performance.timeOrigin") != original_document
+    expect(page_comment(page)).to_have_js_property(
+        "value", "Keep these words across reload"
+    )
+    assert all(
+        event.get("text") != "Keep these words across reload"
+        for event in events_model.read_events(serve.page_dir)
+    )
 
 
 @pytest.mark.parametrize("view", ["threads", "queue"])
@@ -2185,109 +1917,6 @@ def test_a_reload_into_another_runtime_keeps_the_panel_s_list_open(
     focused = page.locator(f"{panel_view(view)} :focus, {panel_view(view)}:focus")
     expect(focused).to_have_count(1)
     assert focused.get_attribute("data-lf-key") == key
-
-
-# The box the user writes in (a card's reply, or a comment on a passage, which the page
-# reopens on its own as it starts), the words it already holds, the first keys the
-# reloaded page hears (a capital with its Shift, or a Space, which on another page still
-# loading scrolls it), and whether single-key commands are on.
-@pytest.mark.parametrize(
-    ("box", "held", "first", "reads", "quick"),
-    [
-        ("card", "Hold ", ["Shift+T", "he resend"], "Hold The resend", True),
-        ("card", "Hold", [" the resend"], "Hold the resend", True),
-        ("comment", "Hold", [" the resend"], "Hold the resend", True),
-        ("card", "Hold", [" the resend"], "Hold the resend", False),
-    ],
-    ids=["capital", "space", "comment", "single-keys-off"],
-)
-def test_keys_typed_through_the_reload_go_into_the_reply_it_hands_back(
-    browser, serve, box, held, first, reads, quick
-):
-    """A user typing on as the tab reloads means the keys for the box they were
-    writing in. Those the new document hears before it has handed the box back wait for
-    it and go there, a capital's Shift and a Space included, and the keys after go on
-    into it, rather than running the page's single-key commands, one of which resolves
-    the thread (dom/keyboard/bindings.js, `placeHandedBack`; bootstrap.js, `typingBack`).
-    The new document's first state answer is held while the keys are typed, so they
-    reach it before the hand-back however fast the machine is."""
-    url = serve(
-        leaf_page(
-            "Restarted",
-            '<h1>Rehearsal</h1><p id="result">The backfill copied 310 million rows.</p>',
-        )
-    )
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "comment",
-            "author": "user",
-            "revision": 1,
-            "id": "rows",
-            "text": "Which rows?",
-            "anchor": {"section": "result"},
-        },
-    )
-    page = open_page(browser, live_url(url))
-    if not quick:
-        page.evaluate("() => window.lfKeyboard.setQuick(false)")
-    if box == "card":
-        page.locator('[data-lf-margin-for="result"] .lf-margin-marker').click()
-        reply = page.locator(
-            '.lf-margin-preview .lf-page-thread[data-lf-thread="rows"] '
-            ".lf-thread-reply leaf-text"
-        )
-    else:
-        page.locator("#result").click(modifiers=["Alt"])
-        reply = page.locator(".lf-fab-input")
-    write(reply, held)
-    page.add_init_script(SAYS_DRAFT_KEPT)
-    original_document = page.evaluate("performance.timeOrigin")
-    replaced = {"document": False}
-    answers = []
-
-    def navigated(frame):
-        if frame == page.main_frame:
-            replaced["document"] = True
-
-    def state_answer(route):
-        if replaced["document"]:
-            answers.append(route)
-        else:
-            route.fallback()
-
-    answer_as_another_runtime(page)
-    page.on("framenavigated", navigated)
-    page.route("**/api/state*", state_answer)
-    with page.expect_navigation(wait_until="commit"):
-        append_carried_log_record(
-            serve.page_dir,
-            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
-        )
-    page.wait_for_function("() => document.readyState !== 'loading'")
-    for keys in first:
-        if keys.startswith("Shift+"):
-            page.keyboard.press(keys)
-        else:
-            page.keyboard.type(keys)
-    page.unroute("**/api/state*", state_answer)
-    for route in answers:
-        route.fallback()
-    wait_until_ready(page)
-    page.unroute("**/api/**")
-    page.unroute("**/registry.json")
-
-    assert page.evaluate("performance.timeOrigin") != original_document
-    expect(reply).to_be_focused()
-    expect(reply).to_have_js_property("value", reads)
-    page.keyboard.type(" now")
-    expect(reply).to_have_js_property("value", reads + " now")
-    assert not page.evaluate("window.saidDraftKept")
-    assert not [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "resolve"
-    ]
 
 
 def test_a_root_module_failure_leaves_authored_document_readable(browser, serve):

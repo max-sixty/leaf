@@ -146,7 +146,7 @@ rule draws at once is drawn.
   panel stands over the page too, with no room kept for it: the page lays out in the
   whole window, and the user folds the panel to its leaf where it covers what they
   read; it folds itself where focus lands on a place it alone would hide
-  (`panel/floating-panel.js`, `giveWay`). Leaf's landings and readings of what the user sees count the panel's box
+  (`panel/panel-keyboard-controller.ts`, `giveWay`). Leaf's landings and readings of what the user sees count the panel's box
   (`dom/geometry.js`, `declareCover`). Checks:
   `test_a_comment_leaves_its_block_as_the_page_wrote_it` and the shift watch. Owner:
   `annotations/annotation-overlay/margin-placement.js`.
@@ -245,7 +245,7 @@ reading.
   gesture by its attempt.
 - **A refused or undone gesture gives back what it took.** A refusal restores the
   server's state, and delivery says why in the notice seat. A refused send returns the
-  words to their box (`standGesture` in `records/drafts.js`), an undone message or rewrite
+  words to their box (`standGesture` in `records/draft-delivery.js`), an undone message or rewrite
   returns them to the draft they were written in (`giveBackWords`), and a gesture that
   moved the user, such as resolving a thread, leaves them at its place again (`records/undo.js`
   owns where undo leaves the user).
@@ -397,8 +397,8 @@ directly as in a terminal").
 - **A mark's colour says one thing, the same on every surface, and On Me outranks
   threads.** A mark reads the role for whose mark it is (`styles/tokens.css`, "Leaf's
   own marks"), never a hue, so the user's turn (`--lf-ok` on margin badges, contents
-  marks, unread dots and panel/preview accents; side-list tab marks stay `--lf-muted`
-  per `#6152` and deck waiting pips stay neutral (`--lf-rule`) because `done` pips use `--lf-ok`),
+  marks, side-list tab marks, unread dots and panel/preview accents; deck waiting pips
+  stay neutral (`--lf-rule`) because `done` pips use `--lf-ok`),
   a thread or the agent's work (`--lf-accent`), what changed (`--lf-muted`) and what is
   settled look consistent across surfaces. On Me is a higher level than threads: where a
   surface marks or counts what waits on the user (contents, side-list tabs and parts,
@@ -447,7 +447,7 @@ Motion helps the eye follow a change, and costs the user time whenever they wait
   agent work in progress. It stops when the work ends and is static under reduced
   motion.
 - **The panel's leaf has a personality, and the user is still evolving it.** Leaf's
-  mark answers moments with a brief gesture (`runtime/panel/floating-panel.js`, `MOTIONS`),
+  mark answers moments with a brief gesture (`runtime/panel/box-motion-controller.ts`, `MOTIONS`),
   such as a nod at the user's own key or a twirl as On Me empties, and droops while the
   agent is away. A change that adds a moment the user notices, such as a new kind of news,
   asks whether the leaf should answer it (`runtime/transport/notifications.js`, `gesture`). Each
@@ -509,7 +509,7 @@ rooted on the compound also answers once, but its root needs a class, id or
 attribute (`leaf-css/has-typed-subject`), and it reaches
 only the root's subtree, never its later siblings.
 
-No `:has()` reads where focus is, by `:focus`, `:focus-visible` or a mark `dom/focus.js`
+No `:has()` reads where focus is, by `:focus`, `:focus-visible` or a mark `dom/focus-paint.js`
 writes: each can make every focus move restyle much of the page
 (`leaf-css/no-has-focus`). A rule for focus anywhere in a box reads the box's
 `data-lf-focus-within` or `data-lf-focus-visible-within` in the box's own compound.
@@ -525,7 +525,7 @@ the container depends on it; once one does, Chromium restyles everything under t
 container when the property changes. An inherited property restyles everything the box
 holds when it changes, and so does an explicit `inherit` on each element between the
 box and its readers. A rule for one control's focus
-reads the box that control names with `--lf-focus-box` (base.css), which `dom/focus.js`
+reads the box that control names with `--lf-focus-box` (base.css), which `dom/focus-paint.js`
 marks `data-lf-control-focus` and `data-lf-control-focus-visible`.
 
 An explicit `inherit` of a property that doesn't inherit costs even when the property
@@ -650,7 +650,7 @@ it. Call an API every engine ships directly, with no fallback, and record remain
 browser gaps in `notes/browser-support.md`, whose "Recording and assessing a gap" says
 which ones Leaf's code corrects.
 
-These script answers already exist. `dom/focus.js` sets `data-lf-focus` and
+These script answers already exist. `dom/focus-paint.js` sets `data-lf-focus` and
 `data-lf-focus-within`, because native `:focus` also matches retargeted shadow hosts
 and a held label press; those attributes mark the user's current location, and rings are
 styled with `data-lf-focus-visible` and `data-lf-focus-visible-within`, which also
@@ -823,12 +823,14 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   before the same draw places focus. Page Map's `PresentRow` is such a Mount, and its
   view draws the rest of each row from props.
 - A Subscription lasts while `subscriptions` returns it, and a Mount while the view
-  issues it. So work that lasts while the Model is in some state, such as a hold on the
-  page while a drag lasts, is issued only while that state holds, and its release ends
-  the work. Such a Mount stands on a node the view draws for that state, not on the
-  node the work is about, as lf-diff's `StepHold` stands apart from the file a step
-  lands in: a draw that removed that node and drew it again would start the work again
-  while the Model still held the state.
+  issues it. DOM-less "while X, do Y" work — such as holding Leaf's presentation while
+  a query or file renders (`HoldPresentation`), retaining a gesture's intent while its
+  destination draws, or keeping a window/document listener active while a state holds —
+  belongs in keyed `subscriptions:`, not in hidden `<span>` Mounts. Reserve Mounts for
+  effects bound to a DOM node (measuring, observing, registering with Leaf, or hosting
+  a third-party widget). Instrumental timing scaffolding (such as `beforeCommit` work
+  to hold across async Layer builds) is not a core invariant of Leaf and may be relaxed
+  when a canonical Effect UI Subscription gives a simpler design.
 - Use the view's handler (`on`) on a node it drew when the handler has the payload
   and timing the event needs. A handler and a declared key row each send a message and
   decide nothing else, apart from filtering the event and cancelling its default, which

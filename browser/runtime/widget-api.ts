@@ -22,6 +22,7 @@
 import "./host/element-integration.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
+import { requireMounted, type MountedApplication } from "./host/mounted.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 export * from "./portable-api.js";
 
@@ -48,32 +49,33 @@ export { holdPlace } from "./readings/user-place.js";
 // Hearing each move of the user's current location with its cause
 // (`onCurrentLocation`), following the primary pointer's press (`onPress`), and hearing
 // a press that lands away from a surface (`onPressAway`).
-export { onCurrentLocation, onPress, onPressAway } from "./dom/focus.js";
+export { onCurrentLocation } from "./dom/focus.js";
+export { onPress, onPressAway } from "./dom/press.js";
 // The page's obligations, or those a region of it holds by the rule every count and walk
 // of them reads, with whether the region's markup asks the user something.
 export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWords } from "./records/obligations/answer.js";
 export { readWork } from "./host/work.js";
-export { placePageThreads, registerThreadPresentation } from "./host/application.js";
+export const placePageThreads: MountedApplication["placePageThreads"] = (...args) =>
+  requireMounted().placePageThreads(...args);
+export const registerThreadPresentation: MountedApplication["registerThreadPresentation"] =
+  (...args) => requireMounted().registerThreadPresentation(...args);
 export { readThreads } from "./records/thread/placement.js";
 // Holding a region's rows the log or the clock decides while their growth would be seen
 // (browser/AGENTS.md, "The page holds still under the user's aim").
 export { HeldReading } from "./records/thread/held-news.js";
-export { wireInput } from "./host/application.js";
+export const wireInput: MountedApplication["wireInput"] = (...args) =>
+  requireMounted().wireInput(...args);
 export { rowWalk } from "./records/walk-position.js";
 export { presentContributionEntry } from "./features/contribution-controls.js";
 export { pageLinks } from "./records/page-markdown.js";
 export { scopedMediaUrl } from "./records/media.js";
-export {
-  preserveReadingRegions,
-  scrollerFor,
-  showReadingSubject,
-} from "./readings/reading-regions.js";
+export { scrollerFor, showReadingSubject } from "./readings/reading-regions.js";
 export { named, phrasing, says } from "./readings/passages.js";
 export { clockValue } from "./state/presence.js";
 export { boundFile } from "./host/file-api.js";
-export { draft } from "./records/drafts.js";
+export { draft } from "./records/draft-delivery.js";
 export { backgroundFlash, motion } from "./dom/motion.js";
 // A package's routes past presentation all declare the arrival, so a widget cannot
 // defer without the page knowing: `afterPresentation` waits for presentation and

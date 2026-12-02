@@ -14,11 +14,8 @@ import { agentName, readPart } from "../state/semantic-state.js";
 import { offerActionElement } from "../lib/controls.js";
 import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
-import {
-  currentLocationIn,
-  focusDestination,
-  nativeFocusTarget,
-} from "../dom/focus.js";
+import { currentLocationIn, focusDestination } from "../dom/focus.js";
+import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { projectCommandScope, statedScope } from "../dom/keyboard/scopes.js";

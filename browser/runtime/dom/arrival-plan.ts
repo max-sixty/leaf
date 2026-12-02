@@ -6,7 +6,7 @@
    beneath both. */
 
 import type { UserIntent } from "./user-intent.js";
-import type { FocusDestination } from "./focus.js";
+import type { FocusDestination } from "./focus-targets.js";
 import type { Caret } from "../base/held-place.js";
 export type Destination = Element | Range;
 export type ScrollPlacement = {

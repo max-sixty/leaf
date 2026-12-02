@@ -11,6 +11,7 @@ import { seenRect } from "../dom/geometry.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 
+
 import { capitalized, excerptWords } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { standsAt } from "../readings/user-place.js";
@@ -23,7 +24,6 @@ import {
   threadHeadingWords,
   threadName,
 } from "../records/thread/messages.js";
-import { threadNamed } from "../records/thread/state.js";
 import {
   inHand,
   todoWord,
@@ -46,7 +46,7 @@ import { agentName, documentChanged } from "../state/semantic-state.js";
 import { userChoice } from "../state/storage.js";
 import { statusContextReading } from "./page-keys/status-context.js";
 
-
+import {                                threadByKey } from "./panel-routes.js";
 
 import { queueTitle } from "./queue-title.js";
 
@@ -66,6 +66,7 @@ import {
   ON_ME_GROUPINGS,
   queueStop,
 } from "./queue-walk.js";
+
 
 
 
@@ -265,9 +266,6 @@ export function createQueueController({
   paint,
   whenCommitted,
 }                        ) {
-  const threadByKey = (key                           ) =>
-    key ? threadNamed(key) : null;
-
   // On Me holds a card per item standing open, its answers on it, under the groups the
   // `m` walk steps through in the same order (queue-walk.js, `onMeGroups`), with what
   // left the list under Done. A card says what the item is and where it stands, then

@@ -966,7 +966,7 @@ blurs the focused element, Playwright Chromium 159.0.8154.6 (build 1255) and Web
 27.2 (build 2388) each checked the next radio and left focus on it, stepped the
 slider, and left focus on the select, while Firefox 159.0 (build 1572) did none of
 these; that page didn't scroll the controls away first. The controller withholds
-those arrows in every engine (dom/focus.js, `controlNavigationKeys`), so the arrow that
+those arrows in every engine (dom/focus-targets.js, `controlNavigationKeys`), so the arrow that
 lets go scrolls nothing. Recheck on a plain page holding two radios of one name, the
 first checked and focused, whose capturing `keydown` listener on the document blurs
 the focused element: the gap is closed in an engine when ArrowDown leaves the first
@@ -1388,7 +1388,7 @@ which the read unlocks. On 2026-11-16, 20,000 `div` rows in such a panel, shown 
 after `display: none`, took 20 ms of style and 46 ms of the layout the read forced in
 Chromium (a trace's `UpdateLayoutTree` and `Layout`), and 6.5 ms for the whole read
 with no Leaf sheets. Page search's first read inside a closed tab pays it for the
-whole panel (`readings/passages.js`, `searchableWords`). Leaf leaves it for now, since the
+whole panel (`readings/passage-search.js`, `searchableWords`). Leaf leaves it for now, since the
 container gives a narrow column and a widget's `100cqi` the shell's width. Rewriting
 the two `lf-shell` size queries would cost less than giving up the container and may
 lift it in Chromium, though not in Firefox; it is untested on a Leaf page, where the
@@ -1641,9 +1641,8 @@ or not, with `true` or `plaintext-only`. On 2026-11-18, Playwright Firefox 159.0
 (Playwright 1.65.0) kept "abcd" after two Backspaces in such a host, and "ab" in the
 same host inside `body`; HeadlessChrome 158.0.8127.18 gave "ab" in both, and a
 `textarea` after `body` gave "ab" in both engines. A text field's box before
-CodeMirror loads (`annotations/composing/text-field.js`, `#rest`) and the served row's field
-(`bootstrap.js`, `standRow`) are textareas for this, which edit the same way in
-every engine. CodeMirror deletes from the keyboard by its own commands, but
+CodeMirror loads (`annotations/composing/text-field.js`, `#rest`) is a textarea for this,
+which edits the same way in every engine. CodeMirror deletes from the keyboard by its own commands, but
 `document.execCommand("delete")` on a selection in a loaded panel editor still
 returns false and deletes nothing in Firefox; standing the chrome inside `body`
 would cure both, at the cost of the isolation it has after `body`. Recheck by

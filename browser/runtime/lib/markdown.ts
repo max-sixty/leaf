@@ -191,7 +191,7 @@ export function inlineMarkdownFragment(
 // parser loads leaves the element unstamped, so the next paint renders. The body reads
 // as a Markdown file (`renderMarkdown`), as the server's prepaint draws it
 // (`leaf.source.passages.markdown_markup`) and the field editing it in place reads it
-// (annotations/composing/field-editor.js, `read`).
+// (annotations/composing/field-editor-reading.js, `read`).
 export function paintMarkdown(element: Element, source: string, links: MarkdownLinks) {
   if (element.getAttribute("data-lf-source-words") === source) return;
   const markup = renderMarkdown(source, links, false);

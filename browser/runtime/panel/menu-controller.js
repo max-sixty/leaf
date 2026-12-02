@@ -5,8 +5,7 @@ import { pageControls } from "../base/page-controls.js";
 import { coarsePointer } from "../base/pointer.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
 import { commandSteps } from "../dom/keyboard/control-keys.js";
-import { versionPicker } from "../features/version-picker.js";
-import { versionsReading } from "../features/version.js";
+import { versionPicker, versionsReading } from "../features/version-picker.js";
 import { actionName } from "../lib/icon-paths.js";
 
 import { threadName } from "../records/thread/messages.js";
@@ -349,7 +348,7 @@ export function createMenuController({
   }
 
   // Versions (panel/versions-list.ts) as the picker reads now. It opens at the version
-  // it offers to compare with (features/version.js, `selection.offered`), else at the
+  // it offers to compare with (features/version-picker.js, `selection.offered`), else at the
   // version shown.
   function versionsProps()                    {
     const { rows, picker, selection, latest } = versionsReading();

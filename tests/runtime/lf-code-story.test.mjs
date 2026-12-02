@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "@effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { defineWidget, HoldPresentation } from "/runtime/effect-widget.js";
+import { defineWidget } from "/runtime/effect-widget.js";
 import { KeepInTab } from "/runtime/widget-services.js";
 import {
   Code,
@@ -102,9 +102,9 @@ test("an excerpt docks notes at their source numbers, in gaps, and at the foot",
   );
 });
 
-test("a block naming a language holds the page on a hidden marker until its colored lines load", () => {
+test("a block naming a language holds the page via HoldPresentation until its colored lines load", () => {
   const s = Scene.start(Code, { ...props, language: "python" });
-  s.expectMount(HoldPresentation({ host }));
+  assert.deepEqual(s.subscriptions, ["HoldPresentation"]);
   s.expect(Locator.tag("pre")).toBeAbsent();
   s.loaded("colored", [
     [
@@ -115,12 +115,12 @@ test("a block naming a language holds the page on a hidden marker until its colo
   ]);
   s.expect(Locator.attr("data-lf-syn")).toHaveText("def");
   s.expect(Locator.attr("data-lf-line", "2")).toHaveText("return 1");
-  s.expect(Locator.attr("hidden")).toBeAbsent();
+  assert.deepEqual(s.subscriptions, []);
 
   // A new source draws plain in the same block, holding the page, until its own
   // coloring loads.
   s.props({ ...props, language: "python", source: "x = 2" });
-  s.expectMount(HoldPresentation({ host }));
+  assert.deepEqual(s.subscriptions, ["HoldPresentation"]);
   s.expect(Locator.attr("data-lf-line", "1")).toHaveText("x = 2");
   s.expect(Locator.attr("data-lf-syn")).toBeAbsent();
   s.loaded("colored", [
@@ -130,25 +130,18 @@ test("a block naming a language holds the page on a hidden marker until its colo
     ],
   ]);
   s.expect(Locator.attr("data-lf-syn")).toHaveText("x");
-  s.expect(Locator.attr("hidden")).toBeAbsent();
+  assert.deepEqual(s.subscriptions, []);
 });
 
-test("a block holds the page's wait from before its first draw commits until its coloring lands, and a failed coloring lets go and fails the block", async () => {
+test("a block holds the page's wait from mount until its coloring lands, and a failed coloring lets go and fails the block", async () => {
   /** @type {Map<string, PromiseWithResolvers<any>>} */
   const colorings = new Map();
-  // The coloring's Layer builds only when the test says, so a Mount that started at
-  // commit, which waits for it, would dispatch no wait until then.
-  const built = Promise.withResolvers();
-  const coloring = ColorCode.toLayer(
-    Effect.promise(() => built.promise).pipe(
-      Effect.as(({ source }) =>
-        Effect.promise(() => {
-          const loading = Promise.withResolvers();
-          colorings.set(source, loading);
-          return loading.promise;
-        }),
-      ),
-    ),
+  const coloring = ColorCode.toLayer(({ source }) =>
+    Effect.promise(() => {
+      const loading = Promise.withResolvers();
+      colorings.set(source, loading);
+      return loading.promise;
+    }),
   );
   defineWidget("lf-code-held", Component.provide(Code, coloring), {
     inputs: (element) => ({
@@ -174,7 +167,6 @@ test("a block holds the page's wait from before its first draw commits until its
       colored: block.querySelector("[data-lf-syn]")?.textContent,
       rendered: block.classList.contains("lf-rendered"),
     }));
-    built.resolve(undefined);
     await tick();
     assert.equal(block.classList.contains("lf-rendered"), false);
     const loading = colorings.get(`${outcome} = 1`);

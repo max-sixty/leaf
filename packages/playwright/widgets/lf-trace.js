@@ -129,10 +129,9 @@ import {
   actionPress,
   offerAttributes,
   pressAttributes,
+  radioGroup,
 } from "/runtime/lib/controls.js";
-import { actionClass } from "/runtime/lib/control-faces.js";
 import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
-import { WaRadio, WaRadioGroup, watchWaRadioGroup } from "/runtime/lib/wa-controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -155,8 +154,6 @@ import {
 
 } from "./timeline.js";
 
-// The scope chooser's radios, from the default package's Web Awesome controls.
-import "/vendor/webawesome-views.js";
 import { Viewer, css as imageCss } from "/vendor/images.esm.js";
 
 // Dependency styles apply only inside recording widgets. Keeping them in their
@@ -1390,9 +1387,12 @@ const TreeRef = Html.ref("Trace.tree", "details");
 const RowRef = Html.ref("Trace.row", "li");
 const StageRef = Html.ref("Trace.stage", "div");
 const CanvasRef = Html.ref("Trace.canvas", "div");
+const SourceImgRef = Html.ref("Trace.source-img", "img");
 const ScaleRef = Html.ref("Trace.scale", "button");
 const ScaleOptionRef = Html.ref("Trace.scale-option", "button");
 const ImageViewportRef = Html.ref("Trace.image-viewport", "div");
+const ImageToolsRef = Html.ref("Trace.image-tools", "div");
+const MetadataRef = Html.ref("Trace.metadata", "div");
 
 
 
@@ -1484,12 +1484,15 @@ const ViewPicture = Mount.makeStream(
     },
   },
   (figure             , initial, changes) =>
-    Stream.callback     ((queue) =>
+    Stream.callback                           ((queue) =>
       Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
         const send = (message     ) => Queue.offerUnsafe(queue, message);
         let args = initial;
-        const canvas = figure.querySelector             (":scope > .lf-trace-canvas");
-        const source = canvas?.querySelector                  (":scope > img");
+        const canvas = Option.getOrNull(yield* refs.lookup(CanvasRef.at(initial.id)));
+        const source = Option.getOrNull(
+          yield* refs.lookup(SourceImgRef.at(initial.id)),
+        );
         if (!canvas || !source) return;
         let viewer                = null;
         let committed                         = null;
@@ -1799,50 +1802,52 @@ const ReviewGestures = Mount.makeStream(
   "WatchTraceReview",
   { args: { host: Itself } },
   (evidence             , { host }) =>
-    Stream.callback     ((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const send = (message     ) => Queue.offerUnsafe(queue, message);
-          const part = (selector        ) => evidence.querySelector(selector);
-          const stop = onUserInput((event       ) => {
-            const path = event.composedPath();
-            const metadata = part(".lf-trace-metadata");
-            if (
-              metadata &&
-              path.includes(metadata) &&
-              (event.type === "wheel" ||
-                event.type === "pointerdown" ||
-                (event instanceof KeyboardEvent && READING_KEYS.has(event.key)))
-            )
-              send(Message.PausedForReading());
-          });
-          const lifetime = new AbortController();
-          const inspect = (event       ) => {
-            const path = event.composedPath();
-            const metadata = part(".lf-trace-metadata");
-            const viewport = part(".lf-trace-image-viewport");
-            const tools = part(".lf-trace-image-tools");
-            if (metadata && path.includes(metadata)) send(Message.PausedForReading());
-            else if (
-              event.type === "lf-inspect" ||
-              (viewport && path.includes(viewport)) ||
-              (tools && path.includes(tools))
-            )
-              send(Message.InspectedEvidence());
-          };
-          evidence.addEventListener("click", inspect, {
-            capture: true,
-            signal: lifetime.signal,
-          });
-          if (host instanceof Element)
-            host.addEventListener("lf-inspect", inspect, { signal: lifetime.signal });
-          return () => {
-            stop();
-            lifetime.abort();
-          };
-        }),
-        (stop) => Effect.sync(stop),
-      ).pipe(Effect.andThen(Effect.never)),
+    Stream.callback                           ((queue) =>
+      Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const metadata = Option.getOrNull(yield* refs.lookup(MetadataRef));
+        const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
+        const tools = Option.getOrNull(yield* refs.lookup(ImageToolsRef));
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const send = (message     ) => Queue.offerUnsafe(queue, message);
+            const stop = onUserInput((event       ) => {
+              const path = event.composedPath();
+              if (
+                metadata &&
+                path.includes(metadata) &&
+                (event.type === "wheel" ||
+                  event.type === "pointerdown" ||
+                  (event instanceof KeyboardEvent && READING_KEYS.has(event.key)))
+              )
+                send(Message.PausedForReading());
+            });
+            const lifetime = new AbortController();
+            const inspect = (event       ) => {
+              const path = event.composedPath();
+              if (metadata && path.includes(metadata)) send(Message.PausedForReading());
+              else if (
+                event.type === "lf-inspect" ||
+                (viewport && path.includes(viewport)) ||
+                (tools && path.includes(tools))
+              )
+                send(Message.InspectedEvidence());
+            };
+            evidence.addEventListener("click", inspect, {
+              capture: true,
+              signal: lifetime.signal,
+            });
+            if (host instanceof Element)
+              host.addEventListener("lf-inspect", inspect, { signal: lifetime.signal });
+            return () => {
+              stop();
+              lifetime.abort();
+            };
+          }),
+          (stop) => Effect.sync(stop),
+        );
+        yield* Effect.never;
+      }),
     ),
 );
 
@@ -2013,10 +2018,6 @@ const ShowSubject = Mount.make(
     }),
 );
 
-const ChooseScope = watchWaRadioGroup("ChooseTraceScope", (scope) =>
-  Message.ChoseScope({ scope }),
-);
-
 // The gesture behind a moment chosen from the Moments list, captured as its visit
 // starts. The travel waits for the moment's capture to stand, as a delayed completion
 // does (dom/user-intent.js), and then tells `update` whether that gesture is still the
@@ -2066,8 +2067,8 @@ const LandOnRow = Command.make(
   ({ row }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
+      const tree = Option.getOrNull(yield* refs.lookup(TreeRef));
       const node = Option.getOrNull(yield* refs.lookup(RowRef.at(row)));
-      const tree = node?.closest("details");
       if (tree && !tree.open) tree.open = true;
       if (node) scrollIntoView(node, { block: "nearest", behavior: "smooth" });
       return Component.noop;
@@ -2540,7 +2541,8 @@ function draw(h             , props       , stored       ) {
     const pending = !standing;
     const failed = standing && !model.viewed;
     const label = index?.targets.get(idOf(index, "image", image.id))?.label ?? "";
-    const canvas = (standing ? h.div.ref(CanvasRef) : h.div)
+    const canvas = h.div
+      .ref(CanvasRef.at(image.id))
       .class("lf-trace-canvas lf-ring-overlay")
       .attrs({
         tabindex: "0",
@@ -2606,7 +2608,7 @@ function draw(h             , props       , stored       ) {
       )
       .children(
         keyed.children(
-          h.img.attrs({
+          h.img.ref(SourceImgRef.at(image.id)).attrs({
             src: scopedMediaUrl(image.url),
             alt: label,
             width: String(image.width),
@@ -2644,36 +2646,20 @@ function draw(h             , props       , stored       ) {
         .attrs(offerAttributes("div", "lf-trace-choices"))
         .attr("hidden", choices.length < 2 ? "" : undefined)
         .children(
-          WaRadioGroup(h)
-            .attrs(
-              offerAttributes("wa-radio-group", "lf-trace-sources lf-label-hidden"),
-            )
-            .attr("hidden", choices.length < 2 ? "" : undefined)
-            .name(`${id}-scope`)
-            .label("Recording scope")
-            .size("s")
-            .orientation("horizontal")
-            .disabled(!trace || quoted)
-            .value(model.scope ?? "")
-            .onMount(ChooseScope({}))
-            .children(
-              ...choices.map(([value, label]) =>
-                WaRadio(h)
-                  .key(value)
-                  .attrs(
-                    offerAttributes(
-                      "wa-radio",
-                      actionClass("word", "lf-trace-source"),
-                      {
-                        pressable: true,
-                      },
-                    ),
-                  )
-                  .attr("appearance", "button")
-                  .value(value)
-                  .children(label),
-              ),
-            ),
+          radioGroup(h, {
+            className: "lf-trace-sources",
+            label: "Recording scope",
+            items: choices,
+            optionClass: "lf-trace-source",
+            value: ([value]) => value,
+            checked: ([value]) => value === (model.scope ?? ""),
+            render: (button, [value, label]) =>
+              button
+                .key(value)
+                .disabled(!trace || quoted)
+                .on("click", Message.ChoseScope({ scope: value }))
+                .children(label),
+          }).attr("hidden", choices.length < 2 ? "" : undefined),
         ),
       h.section.class("lf-trace-bookmarks").children(
         h.div.class("lf-trace-options").children(
@@ -3049,6 +3035,7 @@ function draw(h             , props       , stored       ) {
                     ),
                 ),
               h.div
+                .ref(ImageToolsRef)
                 .class("lf-trace-image-tools")
                 .attr("hidden", extent ? undefined : "")
                 .children(
@@ -3149,6 +3136,7 @@ function draw(h             , props       , stored       ) {
             ),
           controls,
           h.div
+            .ref(MetadataRef)
             .class(
               point?.action
                 ? "lf-trace-metadata"
@@ -3469,7 +3457,7 @@ export const Trace = Html.component({
       const model = settle(ctx, $.model);
       const next = { ...model, shown: id, viewed, frame: null };
       return focused
-        ? commit($, next, HtmlCommand.focus(CanvasRef, noop))
+        ? commit($, next, HtmlCommand.focus(CanvasRef.at(id), noop))
         : commit($, next);
     },
     InspectedPicture: ($, { id, view, ratio }) =>
@@ -3480,7 +3468,9 @@ export const Trace = Html.component({
       const ctx = contextOf($.props);
       const model = settle(ctx, $.model);
       const step = touch ? $.set(model) : commit($, inspectEvidence(ctx, model));
-      return step.run(HtmlCommand.focus(CanvasRef, noop));
+      return model.shown
+        ? step.run(HtmlCommand.focus(CanvasRef.at(model.shown), noop))
+        : step;
     },
     DecodedFrame: ($, { id, decoded }) =>
       !decoded

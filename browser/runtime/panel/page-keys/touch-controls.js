@@ -1,4 +1,4 @@
-/* The page's commands a finger reaches, as rows of the page's controls (base/page-controls.js).
+/* Compiled from touch-controls.ts by build/typescript.mjs; edit that file. */ /* The page's commands a finger reaches, as rows of the page's controls (base/page-controls.js).
  * `touch` names a page command a finger needs a row for; the same row serves a mouse, and
  * stands in the floating panel's menu. A scope with a row marked `exit` is a stance, such
  * as page search or Draw mode: while the innermost one stands (dom/keyboard/dispatch.js,
@@ -19,27 +19,37 @@ import {
   registerPageControl,
 } from "../../base/page-controls.js";
 import { returnPlace } from "../../records/history.js";
-import { bindings, live, spell, titleOf, word } from "../../dom/keyboard/bindings.js";
+import {
+  bindings,
+  live,
+  spell,
+  titleOf,
+  word,
+
+} from "../../dom/keyboard/bindings.js";
 import { innermostStance, invokePress } from "../../dom/keyboard/dispatch.js";
 import { touchPresses } from "../../dom/keyboard/register.js";
 
 // Each press's latest reading, by the command it invokes, and how its row reads now.
-/** @typedef {ReturnType<typeof touchPresses>[number]} TouchPress
- * @typedef {{label: string, shortcut: string[], disabled: boolean}} Face
- * @typedef {{label: string, disabled: boolean, press: {id: string, row: import("../../dom/keyboard/bindings.js").Command, binding: undefined}}} StanceFace
- */
-/** @type {Map<string, {press: TouchPress, face: Face | undefined}>} */
-const presses = new Map();
 
-/** @param {TouchPress} press */
-function place(press) {
+
+
+
+
+
+
+const presses = new Map                                                       ();
+
+function place(press            ) {
   const known = presses.get(press.id);
   if (known) {
     known.press = press;
     return press.id;
   }
-  /** @type {{press: TouchPress, face: Face | undefined}} */
-  const record = { press, face: undefined };
+  const record                                                = {
+    press,
+    face: undefined,
+  };
   presses.set(press.id, record);
   const face = () => record.face;
   registerPageControl({
@@ -60,7 +70,7 @@ function place(press) {
     offered: () => Boolean(face()),
     disabled: () => face()?.disabled ?? true,
     // A command that acts on where the reader stood gets that place back before it runs.
-    press: /** @param {Parameters<typeof returnPlace>[0] | null} held */ (held) => {
+    press: (held                                          ) => {
       const current = record.press;
       if (current.row.retainCurrentLocation && held) returnPlace(held);
       if (live(current.row)) invokePress(current);
@@ -70,8 +80,7 @@ function place(press) {
 }
 
 // The way out of the stance the user is in now: its row's words and latest press.
-/** @type {StanceFace | null} */
-let stance = null;
+let stance                    = null;
 let stanceRegistered = false;
 
 function placeStanceExit() {
@@ -92,11 +101,10 @@ function placeStanceExit() {
   });
 }
 
-/** @param {StanceFace | null} a @param {StanceFace | null} b */
-const sameStance = (a, b) => a?.label === b?.label && a?.disabled === b?.disabled;
+const sameStance = (a                   , b                   ) =>
+  a?.label === b?.label && a?.disabled === b?.disabled;
 
-/** @param {Face | undefined} a @param {Face | undefined} b */
-const same = (a, b) =>
+const same = (a                  , b                  ) =>
   a?.label === b?.label &&
   a?.disabled === b?.disabled &&
   a?.shortcut.join(" ") === b?.shortcut.join(" ");
@@ -107,8 +115,7 @@ export function paintTouchControls() {
   const held = innermostStance();
   if (held) placeStanceExit();
   const title = held ? titleOf(held.exit) : "";
-  /** @type {StanceFace | null} */
-  const nextStance = held
+  const nextStance                    = held
     ? {
         label: capitalized(title),
         disabled: !live(held.exit),

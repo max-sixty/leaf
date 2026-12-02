@@ -1,4 +1,4 @@
-/* Cross-feature page geometry invalidation and native layout observers.
+/* Compiled from page-geometry.ts by build/typescript.mjs; edit that file. */ /* Cross-feature page geometry invalidation and native layout observers.
  *
  * This object owns the shared scroll, resize, `lf-layout`, and `document.body` size doors
  * plus the one response-bar placement frame. Feature state and paint enter as fixed
@@ -28,36 +28,31 @@
 import { watchScrolls } from "../dom/arrivals.js";
 import { repaint } from "../dom/repaint.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { coarsePointer } from "../base/pointer.js";
+import { coarsePointer, pointerAt } from "../base/pointer.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { keepsOnOne, keepsText } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { elementFromPointAcross, leafSurface } from "../readings/passages.js";
 import { scheduleDocumentLayout } from "../readings/content-layout.js";
+import {
+  clearAim,
+  geometryChanged,
+  labelAim,
+  paintAim,
+} from "../readings/target-paint.js";
 import { WORKS } from "../dom/control-selectors.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 
-/** @typedef {ReturnType<typeof import("../annotations/design.js").createDesignMode>} DesignMode */
-/** @param {{refreshAnchorHover?: (() => unknown) | undefined,
- * aim: {isOn: ReturnType<typeof import("../annotations/composing/aim.js").createAim>["aimIsOn"],
- * target: ReturnType<typeof import("../annotations/composing/aim.js").createAim>["aimedTarget"]},
- * pointer: typeof import("../base/pointer.js").pointerAt,
- * designMode: Pick<DesignMode, "active" | "target" | "inspectElement" | "name">,
- * pointerModeActive: () => boolean,
- * targetPaint: Pick<typeof import("../readings/target-paint.js"), "clearAim" | "geometryChanged" | "labelAim" | "paintAim">,
- * shiftDrawings: () => unknown, queueLegend: DesignMode["queueLegend"],
- * legendScrolled: DesignMode["legendScrolled"],
- * activeActionAnchor: () => import("../../types/domain.js").Anchor | null,
- * refreshActionBar: () => unknown,
- * scheduleThreadPreviewPosition?: (() => unknown) | undefined,
- * syncReactLayout: () => boolean}} dependencies */
+
+
+
+
+
 export function createPageGeometry({
   refreshAnchorHover,
   aim,
-  pointer,
   designMode,
   pointerModeActive,
-  targetPaint,
   shiftDrawings,
   queueLegend,
   legendScrolled,
@@ -65,17 +60,31 @@ export function createPageGeometry({
   refreshActionBar,
   scheduleThreadPreviewPosition,
   syncReactLayout,
-}) {
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ) {
   let actionFrame = 0;
   let widthFrame = 0;
-  /** @type {ReturnType<typeof watchScrolls> | null} */
-  let mounted = null;
+  let mounted                                         = null;
 
   function aimTarget() {
     if (aim.isOn()) return aim.target();
     // Design mode's box and name follow a hovering pointer. A finger does not hover: its
     // last tap is not where it stands, and a box left there follows every scroll.
-    const at = pointer();
+    const at = pointerAt();
     if (designMode.active() && at.x >= 0 && !coarsePointer.matches)
       return designMode.target(document.elementFromPoint(at.x, at.y));
     return null;
@@ -94,7 +103,7 @@ export function createPageGeometry({
   // pointer's moves before the aim hears them, so it asks for this one itself.
   const paintCrosshair = keepsOnOne(RUNTIME_PAINT_ATTRIBUTE.crosshair);
   function refreshCrosshair() {
-    const at = pointer();
+    const at = pointerAt();
     const under =
       pointerModeActive() && at.x >= 0 ? elementFromPointAcross(at.x, at.y) : null;
     paintCrosshair(under && !leafSurface(under) ? under : null);
@@ -103,12 +112,12 @@ export function createPageGeometry({
     refreshCrosshair();
     const target = aimTarget();
     const aimed = target?.element ?? null;
-    const at = pointer();
+    const at = pointerAt();
     const takes = aimed && !closestAcross(elementFromPointAcross(at.x, at.y), WORKS);
     paintItemHand(takes ? document.elementFromPoint(at.x, at.y) : null);
-    const shown = target && targetPaint.paintAim(target.element, target.surface);
+    const shown = target && paintAim(target.element, target.surface);
     if (!shown) {
-      targetPaint.clearAim();
+      clearAim();
       paintInspect(null);
       return;
     }
@@ -117,8 +126,7 @@ export function createPageGeometry({
 
   // The design name stands at the aim box's corner, in its planes (readings/target-paint.js,
   // `labelAim`).
-  /** @param {ReturnType<typeof aimTarget>} target */
-  function paintInspect(target) {
+  function paintInspect(target                              ) {
     const inspect = designMode.inspectElement;
     inspect.classList.toggle("lf-shown", Boolean(target));
     if (!target) return;
@@ -126,7 +134,7 @@ export function createPageGeometry({
       ? `${target.anchor.part} · ${designMode.name(target.element)}`
       : designMode.name(target.element);
     keepsText(inspect, name);
-    targetPaint.labelAim(inspect);
+    labelAim(inspect);
   }
 
   // Floating controls live in the viewport plane; when the usable reading boundary changes
@@ -155,7 +163,7 @@ export function createPageGeometry({
   function pageScrolled(skipActionPlacement = false) {
     refreshAnchorHover?.();
     refreshAim();
-    targetPaint.geometryChanged();
+    geometryChanged();
     shiftDrawings();
     legendScrolled();
     if (!skipActionPlacement && activeActionAnchor()) queueActionPlacement();
@@ -170,7 +178,7 @@ export function createPageGeometry({
   const pageShifted = () => shiftPage(false);
 
   function invalidate() {
-    targetPaint.geometryChanged();
+    geometryChanged();
   }
 
   function refreshLayout() {
@@ -229,7 +237,7 @@ export function createPageGeometry({
     actionFrame = 0;
     if (widthFrame) cancelRender(widthFrame);
     widthFrame = 0;
-    targetPaint.clearAim();
+    clearAim();
     paintInspect(null);
     paintItemHand(null);
     paintCrosshair(null);

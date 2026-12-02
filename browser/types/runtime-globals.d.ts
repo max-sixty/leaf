@@ -17,14 +17,6 @@ interface DocumentInputs {
   readonly count: number;
   readonly away: number;
   readonly entered: number;
-  holdKeys(
-    hold: {
-      holds(event: Event): boolean;
-      /** `stepped`: the input is a step Back or Forward the browser says the user
-       * took; otherwise it is an act within the entry. */
-      counted(stepped: boolean): void;
-    } | null,
-  ): void;
   /** Whether the user has changed `node` in this document (base/document-inputs.js). */
   edited(node: Element): boolean;
   observe(read: (event: Event) => void): () => boolean;
@@ -92,10 +84,6 @@ interface LeafRootState {
   styles(node: ElementCSSInlineStyle): Set<string>;
 }
 
-/** What the keys the bootstrap holds while the page loads say: Leaf's words, with each
- * key as its badge (`bootstrap.js`, `holdEarlyKeys`). */
-type HeldWords = readonly (string | { readonly key: string })[];
-
 /** A sample child's channel to the page that embeds it (`bootstrap.js`). */
 interface LeafSampleBridge {
   ready: Promise<void>;
@@ -136,13 +124,9 @@ interface Window {
     tabStore: LeafStore;
     userStore: LeafStore;
     /** The handoff the reload that loaded this document handed it (prepaint.js). */
-    readonly handoff: {
-      readonly typing?: unknown;
-      readonly draftEditing?: { readonly context: string } | null;
-    } | null;
+    readonly handoff: object | null;
     /** The carried record of the control of the page's own the handoff puts focus back
-     * in, which the key hold types the user's words into where it holds a caret
-     * (prepaint.js). */
+     * in (prepaint.js). */
     readonly handedFocus: {
       id: string;
       state?: { value?: string };
@@ -277,36 +261,6 @@ interface DocumentEventMap {
   }>;
   /** The margin has laid out its rows. */
   "lf-margin-layout": CustomEvent<null>;
-  /** The keyboard owner's call for the keys the bootstrap held while the page loaded;
-   * the bootstrap answers in the detail, where it held any (`bootstrap.js`). */
-  "lf-held-keys": CustomEvent<
-    {
-      ready(event: KeyboardEvent): boolean;
-      keep(): boolean;
-    } & (
-      | {
-          keys?: never;
-          pressed?: never;
-          pause?: never;
-          release?: never;
-        }
-      | {
-          keys: readonly KeyboardEvent[];
-          /** The first key leaves the run as the controller presses it. */
-          pressed(): void;
-          pause(): void;
-          /** Ends the take, letting go of any key the run still holds. */
-          release(): void;
-        }
-    )
-  >;
-  /** The floating panel's offer of its field to say the bootstrap's held keys in, null
-   * once none are shown, and to take the words written in the served row's field
-   * (`bootstrap.js`, `panel/floating-panel.js`). */
-  "lf-held-keys-seat": CustomEvent<{
-    show(words: HeldWords | null): void;
-    write(box: HTMLTextAreaElement): void;
-  }>;
   /** A sample child's request to scroll the page along from its frame (`host/sample.js`). */
   "lf-sample-step": CustomEvent<
     Extract<
@@ -316,8 +270,6 @@ interface DocumentEventMap {
   >;
   /** Drawing a widget has under way, by the community protocol (`lib/pending-task.js`). */
   "pending-task": import("../runtime/lib/pending-task.js").PendingTaskEvent;
-  /** A hold a widget has on its own drawing (`lib/widget-events.js`). */
-  "lf-defer": import("../runtime/lib/widget-events.js").DeferEvent;
   /** A hold the user has on something in an element, until `complete` settles
    * (`lib/widget-events.js`, `HOLD`). */
   "lf-hold": Event & { complete?: PromiseLike<unknown> };
@@ -355,7 +307,7 @@ interface CustomElementConstructor {
   /** Whether the widget's question is answered as `state` stands (`awaits`). */
   answered?: (state: import("./domain.js").WidgetState, element: Element) => unknown;
   /** How a revision reaches the widget while it stands in the page: `"members"` has
-   * Leaf edit inside its direct authored children in place (`features/version.js`,
+   * Leaf edit inside its direct authored children in place (`features/version-patch.js`,
    * `reachesMembers`). A class field's literal is typed `string`, so this is too. */
   lfPatch?: string;
 }

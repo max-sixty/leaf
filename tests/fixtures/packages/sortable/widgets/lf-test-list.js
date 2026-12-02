@@ -4,12 +4,7 @@
 import { rankAt } from "/runtime/lib/rank.js";
 import { move } from "/runtime/widget-api.js";
 import { once } from "/runtime/lib/once.js";
-import {
-  COMMANDS,
-  CONNECT,
-  DeferEvent,
-  sendGesture,
-} from "/runtime/lib/widget-events.js";
+import { COMMANDS, CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 
 const ENTRY = "lf-test-entry";
 
@@ -17,14 +12,13 @@ customElements.define(
   "lf-test-list",
   class extends HTMLElement {
     #state;
-    #hold = null;
 
     get state() {
       return this.#state;
     }
     set state(value) {
       this.#state = value;
-      if (this.isConnected && !this.#hold) this.#draw();
+      if (this.isConnected) this.#draw();
     }
 
     connectedCallback() {
@@ -54,19 +48,7 @@ customElements.define(
       this.dispatchEvent(
         new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
       );
-      if (this.#state && !this.#hold) this.#draw();
-    }
-
-    defer() {
-      if (this.#hold) throw new Error("Widget presentation is already deferred");
-      const hold = (this.#hold = Promise.withResolvers());
-      this.dispatchEvent(new DeferEvent(hold.promise));
-      return () => {
-        if (this.#hold !== hold) return;
-        this.#hold = null;
-        hold.resolve();
-        if (this.isConnected && this.#state) this.#draw();
-      };
+      if (this.#state) this.#draw();
     }
 
     get #entries() {
@@ -117,7 +99,6 @@ customElements.define(
       const entry = event.target.closest?.(ENTRY);
       if (event.button !== 0 || !entry || entry.parentElement !== this) return;
       const start = this.#entries.indexOf(entry);
-      const release = this.defer();
       entry.setPointerCapture(event.pointerId);
       const follow = (moved) => {
         const others = this.#entries.filter((el) => el !== entry);
@@ -131,7 +112,6 @@ customElements.define(
       const finish = () => {
         gesture.abort();
         if (this.#entries.indexOf(entry) !== start) this.#commit(entry);
-        release();
       };
       const { signal } = gesture;
       entry.addEventListener("pointermove", follow, { signal });

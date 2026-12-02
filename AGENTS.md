@@ -415,17 +415,17 @@ install time: installing, authoring pages, writing custom packages and exporting
 need no browser build or npm.
 
 Pages run the browser runtime's modules from the install that serves them, as the
-tree holds them. Two kinds of file there are built and committed, so an edit reaches
-pages only once a build writes them (`build/AGENTS.md`): the JavaScript compiled from
-a TypeScript module, and the static copy of the floating panel's row a page shows at
-first paint. Only a prepared installation, such as the website's container, compiles
+tree holds them. The JavaScript compiled from each TypeScript module is built and
+committed, so an edit reaches pages only once a build writes it (`build/AGENTS.md`).
+Only a prepared installation, such as the website's container, compiles
 the modules into one bundle, the kernel (`build/runtime-bundle.mjs`,
 `leaf.source.runtime_selection.read_runtime`).
 
-`bin/leaf` runs `uv run --no-dev` on the tree, which writes the tree's `.venv`, so the
-install must be writable; Leaf writes nothing else into it. A plugin update may
-replace the install's directory, so anything that must survive an update belongs in
-the page directory or the state home.
+`bin/leaf` keeps the tree's `.venv` in step with `pyproject.toml` and `uv.lock`
+through the host's own index (its header says how), so the install must be
+writable; Leaf writes nothing else into it. A plugin update may replace the
+install's directory, so anything that must survive an update belongs in the page
+directory or the state home.
 
 Each runtime dependency, including one a bundled package's script uses, states a
 minimum version and no maximum. The host supplies Chrome and `jq`; Leaf never

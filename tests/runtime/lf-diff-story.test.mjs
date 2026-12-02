@@ -64,7 +64,9 @@ const kept = (s) => {
 /** The files a story holds a rendering for, by path. @param {any} s */
 const rendering = (s) =>
   ["a.py", "b.py"].filter((path) =>
-    s.subscriptions.some((/** @type {string} */ key) => key.includes(path)),
+    s.subscriptions.some(
+      (/** @type {string} */ key) => key.startsWith("render:") && key.includes(path),
+    ),
   );
 
 test("each open file is rendered as it arrives, and a closed one as it opens", () => {
@@ -207,9 +209,11 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
       kept(s);
       assert.equal(s.model.step.path, "b.py");
       assert.equal(s.model.folds["b.py"], true);
+      assert.ok(s.subscriptions.includes(`step-hold:${s.model.step.id}`));
       // A step whose gesture the user has moved on from lands nowhere.
       s.send(DiffMessage.CheckedStep({ id: s.model.step.id, stands: false }));
       assert.equal(s.model.step, null);
+      assert.ok(!s.subscriptions.some((key) => key.startsWith("step-")));
       kept(
         s.send(
           DiffMessage.FoundStep({
@@ -295,20 +299,6 @@ test("an outlet Leaf asks for is drawn before the call answers, and goes on its 
 });
 
 test("a diff taken out and put back in a later task keeps its filter and folds", async () => {
-  // happy-dom's form internals lack the validity the filter's `wa-input` reads.
-  const attach = HTMLElement.prototype.attachInternals;
-  HTMLElement.prototype.attachInternals = function () {
-    const internals = attach.call(this);
-    return Object.assign(internals, {
-      setValidity: () => {},
-      setFormValue: () => {},
-      checkValidity: () => true,
-      reportValidity: () => true,
-      validity: { valid: true },
-      validationMessage: "",
-      willValidate: false,
-    });
-  };
   const el = /** @type {HTMLElement & {value: unknown}} */ (
     document.createElement("lf-diff")
   );
@@ -319,7 +309,7 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
     el.shadowRoot?.querySelector(`.lf-diff-file[data-lf-path="${path}"]`);
   const field = () =>
     /** @type {HTMLInputElement | null | undefined} */ (
-      el.shadowRoot?.querySelector("wa-input")
+      el.shadowRoot?.querySelector(".lf-diff-search input")
     );
   document.body.append(el);
   try {
@@ -346,7 +336,6 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
   } finally {
     el.remove();
     sessionStorage.clear();
-    HTMLElement.prototype.attachInternals = attach;
   }
 });
 
@@ -524,13 +513,11 @@ test("a draw of the diff that changes no file hands each file's component the pr
 
 test("a file drawn again for a thread on one of its lines reuses the rows of every line", () => {
   const given = {
-    host,
     source: { path: "a.py" },
     index: 0,
     rendering: drawn([1, 2, 3], null),
     error: null,
     openAtFirst: true,
-    preparing: false,
     kept: false,
     filtered: false,
     opener: true,
@@ -659,11 +646,15 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
   };
   /** The keys of the Subscriptions that draw app.py. @param {any} s */
   const drawing = (s) =>
-    s.subscriptions.filter((/** @type {string} */ key) => key.includes("app.py"));
+    s.subscriptions.filter(
+      (/** @type {string} */ key) =>
+        key.startsWith("render:") && key.includes("app.py"),
+    );
   story(
     (s) => {
       const [first] = drawing(s);
       assert.ok(first, "app.py is drawn as it arrives");
+      assert.ok(s.subscriptions.includes('HoldPresentation:"app.py"'));
       // Two reveals in one task, as for threads in two of the file's gaps.
       kept(s.send(DiffMessage.ExpandedForLine({ path: "app.py", start: 2, end: 4 })));
       kept(s.send(DiffMessage.ExpandedForLine({ path: "app.py", start: 30, end: 32 })));

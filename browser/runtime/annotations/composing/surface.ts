@@ -196,7 +196,6 @@ type ResponseOptions = Pick<
   | "openPageThread"
   | "createComment"
   | "refreshThread"
-  | "wireInput"
   | "drawingEdits"
 > & {
   rememberSelection: ReturnType<typeof createPassageSelection>["remember"];
@@ -246,7 +245,6 @@ export function createResponseSurface({
   responseHome,
   revealResponseHome = null,
   createComment,
-  wireInput,
   drawingEdits,
   createPlacement = null,
 }: ResponseOptions) {
@@ -1158,7 +1156,6 @@ export function createResponseSurface({
     takeDownFab,
     createComment,
     refreshThread,
-    wireInput,
     drawingEdits,
   });
 

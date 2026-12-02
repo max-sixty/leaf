@@ -1,8 +1,8 @@
 /* Fixed composition root for browser state, optimistic work, and presentation.
 
    Importing this module is inert. leaf.js supplies the concrete feature views once and
-   mounts the application before widget upgrade; exported functions are stable closures
-   for the public widget API and fail clearly if invoked before that boundary. */
+   mounts the application before widget upgrade; runtime owners and the public widget
+   facade reach the mounted application through host/mounted.js. */
 import { effect, untracked } from "/vendor/signals-core.js";
 import { annotationMode } from "../state/context.js";
 import {
@@ -22,7 +22,12 @@ import { readObligations } from "../records/obligations/place.js";
 import { watchPendingTraffic } from "../transport/traffic.js";
 import { createCommandDispatch } from "../records/pending/dispatch.js";
 import { widgetAnswered } from "./widget-state.js";
-import { setMounted } from "./mounted.js";
+import {
+  setMounted,
+  type PresentationSpec,
+  type ThreadPresentationHandle,
+  type YieldingPresentationSpec,
+} from "./mounted.js";
 import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
@@ -62,8 +67,6 @@ import { landInThread, landSent } from "../records/thread/landing.js";
 import { createStateApplication } from "./state-application.js";
 import { createStateFeed } from "./state-feed.js";
 import { reportCarried, reportPageError } from "../transport/layer-client.js";
-import type { PrimaryRender } from "../records/thread/primary-reader.js";
-import type { OpenPrimary } from "../records/thread/destination.js";
 import type { PageMapCommands } from "../features/annotation-inventory.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import type { ViewOutlets } from "../records/thread/thread-card.js";
@@ -79,15 +82,6 @@ import type { CreateComment } from "../records/thread/actions.js";
 
 type ThreadPresentationOptions = Parameters<typeof createThreadPresentation>[0];
 type ThreadDestinations = ReturnType<typeof createThreadDestinations>;
-type PresentationSpec = {
-  render: PrimaryRender;
-  reveal: OpenPrimary;
-  answersAtOnce?: boolean;
-};
-type YieldingSpec = PresentationSpec & {
-  yielded: () => (() => void) | null;
-  messagesAside?: boolean;
-};
 type PresentationEntry<T extends PresentationSpec = PresentationSpec> = {
   owner: Element;
   spec: T;
@@ -162,25 +156,7 @@ type ApplicationDependencies<Overlay extends MarginOverlay = MarginOverlay> = {
   createMarginProjection?: ((options: MarginProjectionOptions) => Overlay) | undefined;
 };
 
-/** The application's routes under Leaf's widget services (host/mounted.js). */
-export type ServiceRoutes = Pick<
-  ReturnType<typeof createApplication>,
-  | "navigateToDatum"
-  | "openObligation"
-  | "nextObligation"
-  | "openThread"
-  | "startThread"
-  | "postComment"
-  | "threadActions"
->;
-
-const commandDispatch = createCommandDispatch();
-
 let application: ReturnType<typeof createApplication> | null = null;
-const app = () => {
-  if (!application) throw new Error("Leaf application has not been mounted");
-  return application;
-};
 
 export function mountApplication<Overlay extends MarginOverlay>(
   dependencies: ApplicationDependencies<Overlay>,
@@ -196,6 +172,11 @@ export function mountApplication<Overlay extends MarginOverlay>(
     startThread: mounted.startThread,
     postComment: mounted.postComment,
     threadActions: mounted.threadActions,
+    dispatchWidget: mounted.dispatchWidget,
+    invalidateDom: mounted.invalidateDom,
+    placePageThreads: mounted.placePageThreads,
+    registerThreadPresentation: mounted.registerThreadPresentation,
+    wireInput: mounted.wireInput,
     showHeldReadings,
     generate,
     fetchConnection,
@@ -210,6 +191,7 @@ export function mountApplication<Overlay extends MarginOverlay>(
 function createApplication<Overlay extends MarginOverlay>(
   dependencies: ApplicationDependencies<Overlay>,
 ) {
+  const commandDispatch = createCommandDispatch();
   // A renderer's rejection reaches the coordinator after a paint may have reported it.
   setPresentationFailureReporter(reportCarried);
   const { ledger } = commandDispatch;
@@ -696,8 +678,9 @@ function createApplication<Overlay extends MarginOverlay>(
       },
     };
   };
-  let yielding: (Omit<PresentationEntry, "spec"> & { spec: YieldingSpec }) | null =
-    null;
+  let yielding:
+    | (Omit<PresentationEntry, "spec"> & { spec: YieldingPresentationSpec })
+    | null = null;
   let authored: PresentationEntry | null = null;
   const restoreYielding = () => {
     if (yielding && !yielding.attached)
@@ -743,7 +726,7 @@ function createApplication<Overlay extends MarginOverlay>(
     owner: Element,
     spec: T,
     install: (entry: PresentationEntry<T>) => void,
-  ) => {
+  ): ThreadPresentationHandle => {
     const entry: PresentationEntry<T> = { owner, spec, attached: null };
     install(entry);
     let active = true;
@@ -785,7 +768,10 @@ function createApplication<Overlay extends MarginOverlay>(
     mountRead: read.mount,
     registerThreadPresentation: (owner: Element, spec: PresentationSpec) =>
       presentThreads(owner, spec, takePlace),
-    registerChromeThreadPresentation: (owner: Element, spec: YieldingSpec) =>
+    registerChromeThreadPresentation: (
+      owner: Element,
+      spec: YieldingPresentationSpec,
+    ) =>
       presentThreads(owner, spec, (entry) => {
         if (yielding)
           throw new Error("The page already has a yielding Thread presentation");
@@ -831,28 +817,9 @@ function createApplication<Overlay extends MarginOverlay>(
     nextObligation: (
       options: Parameters<ApplicationDependencies["nextObligationWithin"]>[0],
     ) => dependencies.nextObligationWithin(options),
+    dispatchWidget: commandDispatch.dispatchWidget,
     startFeed: feed.startFeed,
     wireInput: dependencies.wireInput,
   };
   return mounted;
 }
-
-export const dispatchWidget: ReturnType<
-  typeof createCommandDispatch
->["dispatchWidget"] = commandDispatch.dispatchWidget;
-// A widget can draw before the application mounts, as one a page's own script defines
-// does. No document-wide presenter exists yet then, and each presents the document as
-// it stands when the mount registers it, so the request has nothing to reach.
-export const invalidateDom: ReturnType<
-  typeof createApplication
->["invalidateDom"] = () =>
-  application ? application.invalidateDom() : Promise.resolve();
-export const post = commandDispatch.post;
-export const placePageThreads: ReturnType<
-  typeof createApplication
->["placePageThreads"] = (...args) => app().placePageThreads(...args);
-export const registerThreadPresentation: ReturnType<
-  typeof createApplication
->["registerThreadPresentation"] = (...args) =>
-  app().registerThreadPresentation(...args);
-export const wireInput: WireInput = (...args) => app().wireInput(...args);

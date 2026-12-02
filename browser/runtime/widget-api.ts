@@ -22,6 +22,7 @@
 import "./host/element-integration.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
+import { requireMounted, type MountedApplication } from "./host/mounted.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 export * from "./portable-api.js";
 
@@ -56,12 +57,16 @@ export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWords } from "./records/obligations/answer.js";
 export { readWork } from "./host/work.js";
-export { placePageThreads, registerThreadPresentation } from "./host/application.js";
+export const placePageThreads: MountedApplication["placePageThreads"] = (...args) =>
+  requireMounted().placePageThreads(...args);
+export const registerThreadPresentation: MountedApplication["registerThreadPresentation"] =
+  (...args) => requireMounted().registerThreadPresentation(...args);
 export { readThreads } from "./records/thread/placement.js";
 // Holding a region's rows the log or the clock decides while their growth would be seen
 // (browser/AGENTS.md, "The page holds still under the user's aim").
 export { HeldReading } from "./records/thread/held-news.js";
-export { wireInput } from "./host/application.js";
+export const wireInput: MountedApplication["wireInput"] = (...args) =>
+  requireMounted().wireInput(...args);
 export { rowWalk } from "./records/walk-position.js";
 export { presentContributionEntry } from "./features/contribution-controls.js";
 export { pageLinks } from "./records/page-markdown.js";

@@ -670,19 +670,29 @@ HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 SECTIONS = frozenset({"section", "article"})
 
 
-def _text(node, root: bool = True) -> str:
-    """A node's words as a name reads them: a popover's below it, such as a gloss's
-    explanation, stand apart until shown and name nothing (readings/passages.js, `named`)."""
+def _walk_named(parser: _PassageParser, node, *, root: bool = False) -> None:
+    """Hand one parsed `Authoring.content` node to the passage reader for `named_words`:
+    skips generated elements (`data-lf-gen`) and nested popovers, matching the browser's
+    `named` reading (readings/passages.js)."""
     if isinstance(node, str):
-        return node
-    if not root and "popover" in node["attrs"]:
-        return ""
-    return "".join(_text(child, root=False) for child in node["content"])
+        parser.handle_data(node)
+        return
+    attrs = node["attrs"]
+    if "data-lf-gen" in attrs or (not root and "popover" in attrs):
+        return
+    tag = node["tag"]
+    parser.handle_starttag(tag, attrs.items())
+    for child in node["content"]:
+        _walk_named(parser, child)
+    parser.handle_endtag(tag)
 
 
-def named_words(node: dict) -> str:
-    """`node`'s words as a name reads them (`_text`), collapsed to single spaces."""
-    return collapse(_text(node))
+def named_words(node: dict, registry: dict | None = None) -> str:
+    """`node`'s words as a name reads them: collapsed as the browser's `named` reading
+    does, skipping nested popovers, `.lf-ui`, and `data-lf-gen`."""
+    parser = _PassageParser(registry)
+    _walk_named(parser, node, root=True)
+    return "".join(parser.chars)
 
 
 def _registered(node: dict, registry: dict) -> bool:
@@ -722,7 +732,7 @@ def element_name(node: dict, registry: dict) -> str:
     if _registered(node, registry):
         return (node["attrs"].get(NAME_ATTRIBUTE) or "").strip()
     caption = caption_node(node)
-    return collapse(_text(caption)) if caption else ""
+    return named_words(caption, registry) if caption else ""
 
 
 def enclosing_of(spk: dict) -> dict:

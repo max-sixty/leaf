@@ -524,6 +524,82 @@ def test_a_set_names_the_native_inputs_html_marks_with_its_attribute():
     }
 
 
+def test_native_label_naming_follows_html_association_and_skips_generated_words():
+    """Label naming follows HTML §4.10.4 and the `named` reading:
+    - tree-order first associated `<label>` wins when both `for=` and enclosing apply;
+    - an explicit `for=` overrides an enclosing control and ignores non-labelable targets;
+    - `<input type="hidden">` is skipped as non-labelable, whereas a preceding `<button>`
+      claims the enclosing `<label>` even without an `id`;
+    - adjacent elements inside `<label>` space apart as in the browser, while nested
+      `popover` and `data-lf-gen` words are excluded."""
+    from leaf.log.gesture_words import GestureWords
+
+    markup = model.leaf_page(
+        "Labels",
+        """<lf-pick-form id="opts"><form>
+  <label for="both-a">Explicit first</label>
+  <label><input type="checkbox" id="both-a" /> Enclosing second</label>
+  <label><input type="checkbox" id="both-b" /> Enclosing first</label>
+  <label for="both-b">Explicit second</label>
+  <label for="other-target"><input type="checkbox" id="unlabelled" /> Wrong target</label>
+  <label for="not-labelable">Div label</label><div id="not-labelable"></div>
+  <label><input type="hidden" name="k" value="1" /><input type="checkbox" id="after-hidden" /> After hidden</label>
+  <label><button type="button">Info</button><input type="checkbox" id="after-button" /> After button</label>
+  <label><input type="radio" name="plan" id="tight" /><strong>Free tier</strong><span>Starter plan.</span><span data-lf-gen="1">badge</span><span popover>note</span></label>
+  <input type="checkbox" id="other-target" />
+</form></lf-pick-form>""",
+    )
+    registry = model_layer("./tests/fixtures/packages/controls")
+    page = ModelPage(markup, registry=registry)
+    reading = page.reading(1, registry)
+    picked = [
+        "both-a",
+        "both-b",
+        "unlabelled",
+        "after-hidden",
+        "after-button",
+        "tight",
+        "other-target",
+    ]
+    admitted = event_contracts_model.admitted_event(
+        page,
+        [],
+        {
+            **STATED_PICK,
+            "widget": "opts",
+            "detail": {"value": picked},
+            "answered": True,
+        },
+    )
+    event = {**admitted, "id": "p1", "ts": "2026-09-19T12:01:00+00:00", "seq": 1}
+    words = GestureWords([event], registry, lambda _: reading)
+    assert words.gesture(event) == {
+        "form": "choice",
+        "chosen": [
+            "Explicit first",
+            "Enclosing first",
+            "unlabelled",
+            "After hidden",
+            "after-button",
+            "Free tier Starter plan.",
+            "Wrong target",
+        ],
+    }
+    assert words.says(event) == {
+        "both-a": "Explicit first",
+        "both-b": "Enclosing first",
+        "after-hidden": "After hidden",
+        "tight": "Free tier Starter plan.",
+        "other-target": "Wrong target",
+    }
+    assert words.element(1, "not-labelable") == {"tag": "div", "name": "", "says": ""}
+    assert words.element(1, "tight") == {
+        "tag": "input",
+        "name": "Free tier Starter plan.",
+        "says": "Free tier Starter plan.",
+    }
+
+
 def test_history_reaches_only_a_page_that_renders_it_and_keeps_a_pick_as_made():
     """The served history words a pick from the document it was made in.
 

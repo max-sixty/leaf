@@ -87,16 +87,25 @@ _LABELABLE = frozenset(
 )
 
 
+def _is_labelable(node: dict | None) -> bool:
+    """Whether `node` is an HTML §4.10.4 labelable element."""
+    return (
+        node is not None
+        and node["tag"] in _LABELABLE
+        and (
+            node["tag"] != "input"
+            or (node["attrs"].get("type") or "").lower() != "hidden"
+        )
+    )
+
+
 def _label_target(label: dict) -> str | None:
     """The id of the control `<label>` labels: its `for` attribute, else its first
     labelable descendant's `id`."""
     if "for" in label["attrs"]:
         return label["attrs"]["for"] or None
     for child in _nodes(label["content"]):
-        if child["tag"] in _LABELABLE and (
-            child["tag"] != "input"
-            or (child["attrs"].get("type") or "").lower() != "hidden"
-        ):
+        if _is_labelable(child):
             return child["attrs"].get("id") or None
     return None
 
@@ -141,7 +150,12 @@ class _Document:
                 if node["tag"] != "label":
                     continue
                 target = _label_target(node)
-                if target and target not in found and (words := named_words(node)):
+                if (
+                    target
+                    and target not in found
+                    and _is_labelable(self.nodes.get(target))
+                    and (words := named_words(node, self.registry))
+                ):
                     found[target] = words
         return found
 
@@ -215,7 +229,12 @@ class GestureWords:
         said = document.spoken.get(identity)
         if said is None or (node := document.nodes.get(identity)) is None:
             return None
-        return {"tag": node["tag"], "name": document.name(node), "says": said.words}
+        name = document.name(node)
+        says = said.words
+        if (not name or not says) and (label := document.labels.get(identity)):
+            name = name or label
+            says = says or label
+        return {"tag": node["tag"], "name": name, "says": says}
 
     def _voice(self, event: dict) -> tuple[dict, list]:
         """The gesture whose document words `event`, and the ids it names there.

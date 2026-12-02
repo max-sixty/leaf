@@ -39,7 +39,6 @@ import {
   loadDraft,
   noticeDraftKept,
   saveDraft,
-  watchDrafts,
 } from "../../records/drafts.js";
 import {
   registerDraftHost,
@@ -334,9 +333,6 @@ export function createSelectionComposer({
     if (!text && !drawing) clearDraft(ctx);
     else saveDraft(ctx, text, { ...payload, drawing });
   }
-  // News of any passage's draft, whose ink the page shows whether or not its box is up.
-  const watchHeldDrawings = (callback            ) =>
-    watchDrafts(COMPOSER_KEY, callback);
   // An empty open box is not settled, but holds nothing to reopen. The newest draft
   // with words or ink stays recoverable even when its original passage is detached.
   function pendingComposer() {
@@ -991,7 +987,6 @@ export function createSelectionComposer({
     pendingComposer,
     draftDrawing,
     heldDrawings,
-    watchHeldDrawings,
     setDraftDrawing,
     composerHolds,
     responseOptionsAreOpen,

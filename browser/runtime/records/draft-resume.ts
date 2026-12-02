@@ -25,7 +25,6 @@ import {
   tellDraft,
 } from "./drafts.js";
 import {
-  editorInput,
   editorsForContext,
   findDraftHost,
   firstEditorForContext,
@@ -47,9 +46,7 @@ function moveToPage(ctx: string) {
   const place = currentWritingPlace();
   const editor = firstEditorForContext(ctx) ?? firstEditorForContext(PAGE_DRAFT);
   const selection =
-    place?.context === ctx
-      ? place.selection
-      : readCaret(editor ? editorInput(editor) : null);
+    place?.context === ctx ? place.selection : readCaret(editor?.input ?? null);
   const moved = moveDraft(ctx, PAGE_DRAFT, text);
   if (moved === null) return false;
   const shift = text.length - words.length;
@@ -126,12 +123,12 @@ export function createWritingResume({
     if (input === undefined || !intent()) return;
     let editor: DraftEditor | undefined;
     for (const view of editorsForContext(place.context)) {
-      if (editorInput(view) === input) {
+      if (view.input === input) {
         editor = view;
         break;
       }
     }
-    const field = editor && editorInput(editor);
+    const field = editor?.input;
     // Whether the box takes words now, as its subscription says (`closed`), not its
     // painted `readOnly`, which still reads shut until the next paint after the same
     // task ends a stance, as `g i` ends Go-to's.

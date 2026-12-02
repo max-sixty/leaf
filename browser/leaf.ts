@@ -528,7 +528,6 @@ async function boot() {
     visibleTargets: targets.visibleTargets,
     anchoredDrawing: responseSurface.draftDrawing,
     heldDrawings: responseSurface.heldDrawings,
-    watchHeldDrawings: responseSurface.watchHeldDrawings,
     openAnchoredDrawing: (anchor, drawing) =>
       responseSurface.openComposer(anchor, "", { drawing }),
     replaceDrawing,

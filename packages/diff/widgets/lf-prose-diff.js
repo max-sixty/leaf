@@ -24,8 +24,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Announce } from "/runtime/widget-services.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Announce, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { dressCode, pageLinks } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";

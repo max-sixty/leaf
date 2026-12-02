@@ -1542,13 +1542,13 @@ def test_a_constrained_target_carries_its_row_through_scroll(
             assert_follows_in_every_frame(page, "#constrained-host")
 
 
-def test_a_stylesheet_in_the_head_moves_a_row_and_a_title_there_lays_out_none(
+def test_a_stylesheet_in_the_head_moves_a_row_and_the_tabs_count_title_lays_out_none(
     browser, serve
 ):
     """A stylesheet put in the head can move a target without resizing any box, and
-    the margin moves the target's row with it. A `<title>` put in and taken out there,
-    as the tab's count does each time On Me fills and empties, moves nothing, so the
-    margin lays out nothing for it."""
+    the margin moves the target's row with it. The tab's count title, which the runtime
+    puts in the head and takes out as On Me fills and empties (base/tab-title.js), is
+    Leaf's own, so the margin lays out nothing for it."""
     page = open_page(
         browser,
         serve(
@@ -1564,6 +1564,7 @@ def test_a_stylesheet_in_the_head_moves_a_row_and_a_title_there_lays_out_none(
           document.addEventListener('lf-margin-layout', () => passes++);
           const frame = () => new Promise(requestAnimationFrame);
           const title = document.createElement('title');
+          title.dataset.lfRuntime = '';
           title.textContent = '(1) a moved paragraph';
           document.head.prepend(title);
           await frame();

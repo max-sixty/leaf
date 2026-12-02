@@ -665,16 +665,19 @@ function takeFaceRecords() {
 // Leaf's own surfaces moves no seat. The marks the runtime draws on page boxes stand in
 // attributes this does not hear (base/page-paint.js); an anchor name it writes inline into a
 // box's style is heard as any other restyle. The head is watched as the body's sibling,
-// so a stylesheet put in or taken out there is heard. A `<title>` put in or taken out
-// lays out no box, so it moves no seat: the tab's count does that each time On Me
-// empties or fills (base/tab-title.js).
+// so a stylesheet put in or taken out there is heard, but not the tab's count title,
+// which the runtime puts in and takes out as On Me fills and empties (base/tab-title.js).
+// Like a change on Leaf's surfaces, it is Leaf's own: a page's CSS that matches it
+// could move a target unheard.
 function heardPage(records: MutationRecord[]) {
-  const titles = ({ type, addedNodes, removedNodes }: MutationRecord) =>
+  const countTitle = ({ type, addedNodes, removedNodes }: MutationRecord) =>
     type === "childList" &&
     [...addedNodes, ...removedNodes].every(
-      (node) => node instanceof Element && node.localName === "title",
+      (node) => node instanceof Element && node.matches("title[data-lf-runtime]"),
     );
-  const page = records.filter((record) => !onSurface(record.target) && !titles(record));
+  const page = records.filter(
+    (record) => !onSurface(record.target) && !countTitle(record),
+  );
   if (
     page.some(
       (record) =>

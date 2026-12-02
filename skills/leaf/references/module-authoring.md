@@ -61,7 +61,6 @@ In this file:
 
 In [module-state.md](module-state.md):
 
-- "State only this tab keeps": `viewMembers`, `openingView`, `keepView`.
 - "Editing a bound file": `boundFile`.
 
 In [module-reading.md](module-reading.md):

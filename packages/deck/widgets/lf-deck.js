@@ -43,22 +43,20 @@ import {
   Contribute,
   widgetProps,
   Navigate,
+  viewsOf,
 } from "/runtime/effect-widget.js";
 import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import {
   agentName,
   answerWords,
   focusDestination,
-  keepView,
   motion,
   nameOf,
   onUserInput,
-  openingView,
   placeOf,
   readObligations,
   retainUserIntent,
   scrollIntoView,
-  viewMembers,
 } from "/runtime/widget-api.js";
 import {
   actionPress,
@@ -291,7 +289,7 @@ const ShowCards = Command.make(
   ({ host, next, route }) =>
     Effect.gen(function* () {
       if (route === "opening") {
-        keepView(host, next);
+        viewsOf(host).show(next);
         if (!host.classList.contains("lf-rendered")) host.classList.add("lf-rendered");
       } else if (route === "revealed") {
         // The native reveal already switched the card and Leaf places its pins.
@@ -301,7 +299,7 @@ const ShowCards = Command.make(
         yield* refs.lookup(End);
         holdHeight(host, 0);
       } else {
-        keepView(host, next);
+        viewsOf(host).show(next);
         holdHeight(host, 0);
         layoutChanged(host);
       }
@@ -370,6 +368,7 @@ const Motion = Mount.makeStream(
 
                 const played              = [];
                 let leaving                     = null;
+                let finishExit                      = null;
                 const back = move.side === "back";
                 const now = performance.now();
                 const rapid =
@@ -388,7 +387,8 @@ const Motion = Mount.makeStream(
                   keeps(leaving, "data-lf-deck-leaving", null);
                   keeps(leaving, "inert", null);
                   leaving.style.removeProperty("--lf-deck-leave-top");
-                  if (openingView(host, null) === next) keepView(host, next);
+                  finishExit?.();
+                  finishExit = null;
                   leaving = null;
                 };
                 const release = hold(host);
@@ -429,7 +429,7 @@ const Motion = Mount.makeStream(
                   keeps(previous, "inert", "");
                   if (!back) play(previous, fade(1, 0, LEAVE_MS), LEAVE_MS);
                 }
-                keepView(host, next, leaving);
+                finishExit = viewsOf(host).show(next, leaving);
                 if (next && move.answered) keeps(next, "data-lf-deck-settling", "");
                 Queue.offerUnsafe(queue, Msg.SwitchedCard({ id: move.id }));
                 // The next draw shows the destination and releases the drag's hold.
@@ -584,21 +584,18 @@ const WatchDeck = Mount.makeStream(
     Stream.callback                 ((queue) =>
       Effect.gen(function* () {
         const send = (message                 ) => Queue.offerUnsafe(queue, message);
+        const views = viewsOf(host);
         const focus = yield* Queue.sliding         (1);
+        yield* Stream.runForEach(views.reveals, (target) =>
+          Effect.sync(() => {
+            const card = views.members.indexOf(target);
+            if (card >= 0) send(Msg.Revealed({ card }));
+          }),
+        ).pipe(Effect.forkScoped);
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             const controller = new AbortController();
             const { signal } = controller;
-            host.addEventListener(
-              "beforematch",
-              ({ target }) => {
-                if (!(target instanceof HTMLElement) || target.parentElement !== host)
-                  return;
-                const card = viewMembers(host).indexOf(target);
-                if (card >= 0) send(Msg.Revealed({ card }));
-              },
-              { signal },
-            );
             if (exhibit) return controller;
             const focusMarked = () =>
               Queue.offerUnsafe(focus, host.hasAttribute("data-lf-focus-within"));
@@ -627,7 +624,7 @@ const WatchDeck = Mount.makeStream(
                   target.closest(TOUCH_CONTROLS)
                 )
                   return;
-                const card = viewMembers(host).findIndex((one) => one.contains(target));
+                const card = views.members.findIndex((one) => one.contains(target));
                 if (card >= 0)
                   send(Msg.PressedCard({ ...pointerPosition(event), card }));
               },
@@ -658,9 +655,7 @@ const WatchDeck = Mount.makeStream(
               "lostpointercapture",
               (event) => {
                 if (
-                  !viewMembers(host).some((card) =>
-                    card.hasPointerCapture(event.pointerId),
-                  )
+                  !views.members.some((card) => card.hasPointerCapture(event.pointerId))
                 )
                   cancel(event);
               },
@@ -1160,13 +1155,14 @@ export const Deck = Html.component({
 defineWidget("lf-deck", Deck, {
   statics: { lfPatch: "members" },
   inputs: (host) => {
-    const cards = viewMembers(host).map((card) => {
+    const views = viewsOf(host);
+    const cards = views.members.map((card) => {
       if (!(card instanceof HTMLElement))
         throw new Error("A deck card must be an HTML element");
       return card;
     });
     const agent = agentName();
-    const opening = openingView(host, null);
+    const opening = views.opening(null);
     const obligations = readObligations();
     const hostObs = obligations.phase === "ready" ? readObligations(host) : null;
     return {

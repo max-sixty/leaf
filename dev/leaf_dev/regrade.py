@@ -50,7 +50,6 @@ from leaf_dev.eval_records import saved_result
 REPLAY = f"file://{Path(__file__)}:replay"
 DEFINITION = definition("regrade")
 ASPECTS = tuple(DEFINITION["pair"]["aspects"])
-FOCUS = "Find useful observations about completing the user's task."
 
 
 def replay(prompt: str, options: dict, context: dict) -> dict:
@@ -216,7 +215,7 @@ def discovery(output, context: dict) -> dict:
     comparison = saved_comparison([sample])
     prompt = DEFINITION["discovery"]["prompt"].format(
         comparison=json.dumps(comparison, indent=2),
-        focus=context["vars"].get("focus") or FOCUS,
+        focus=context["vars"].get("focus") or DEFINITION["discovery"]["default_focus"],
     )
     return graded(
         judge_pages(

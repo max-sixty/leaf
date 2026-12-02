@@ -15,13 +15,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from leaf.agents.delivery import DELIVERY, READ_BYTES, inline_context, reader_envelope
+from leaf.agents.delivery import DELIVERY, READ_BYTES, reader_envelope
 from leaf.base.harness import HARNESSES
 from leaf.base.refusals import Refused
 from leaf.base.service import is_preview
 from leaf.base.state import state_home
 from leaf.log.event_log import initialized, jsonl_line
-from leaf.log.interaction_log import interaction_time, read_interactions
+from leaf.log.interaction_log import (
+    distinct_observations,
+    interaction_time,
+    read_interactions,
+)
 from leaf.records.page_timings import (
     TIMING_OBSERVATIONS,
     distribution,
@@ -40,9 +44,13 @@ _OBS_TYPES = (
     "error",
     "offline",
     "turn_end_check",
+    "fork_asked",
     "summary_fork",
+    "thread_title_generated",
     "thread_title_failed",
+    "thread_title_skipped",
     "render_pass",
+    "hook_delivery",
 )
 _TOKEN_KEYS = (
     "input_tokens",
@@ -82,11 +90,99 @@ def _value_spread(values: list[float]) -> dict:
     return _compact_spread(spread(values, values))
 
 
-def _add_tokens(counter: Counter[str], row: dict) -> None:
-    usage = row.get("usage") or {}
-    for key in _TOKEN_KEYS:
-        if isinstance(value := usage.get(key), int):
-            counter[key] += value
+def _tokens(rows: list[dict], keys: tuple[str, ...]) -> dict:
+    """Sum only reported token counters and show how many calls supplied any."""
+    totals: Counter[str] = Counter()
+    observed = 0
+    for row in rows:
+        counts = {key: row[key] for key in keys if isinstance(row.get(key), int)}
+        if counts:
+            totals.update(counts)
+            observed += 1
+    return {"tokens": dict(totals), "usage_reported": observed}
+
+
+def _fork_reading(rows: list[dict]) -> dict:
+    return {
+        "outcomes": dict(Counter(row["outcome"] for row in rows)),
+        **_tokens([row.get("usage") or {} for row in rows], _TOKEN_KEYS),
+        "elapsed_s": _elapsed(rows),
+    }
+
+
+def _elapsed(rows: list[dict]) -> dict:
+    seconds = [row["elapsedMs"] / 1000 for row in rows if "elapsedMs" in row]
+    return _compact_spread(spread(rows, seconds))
+
+
+def _clerk_reading(pages: list[dict]) -> dict:
+    """A check runs once over all held pages. Each page records its own effects
+    with the same run id and model usage. A row without that id describes a
+    page but cannot establish another model call."""
+    runs: dict[str, list[dict]] = defaultdict(list)
+    unidentified = 0
+    page_runs = []
+    for item in pages:
+        records = item["turn_end_check"]
+        for row in records:
+            if run := row.get("run"):
+                runs[run].append(row)
+            else:
+                unidentified += 1
+        if records:
+            page_runs.append({"page": item["summary"]["page"], "records": len(records)})
+    counts: Counter[str] = Counter()
+    forks, writers, timed = [], [], []
+    for copies in runs.values():
+        counts["runs"] += 1
+        # One failed page makes the check incomplete even if it acted elsewhere.
+        if any(r.get("failed") or r.get("error") or r.get("refused") for r in copies):
+            outcome = "failed"
+        elif any(r.get("wrote") or r.get("changed") or r.get("told") for r in copies):
+            outcome = "acted"
+        elif any(r.get("dropped") for r in copies):
+            outcome = "dropped"
+        else:
+            outcome = "empty"
+        counts[outcome] += 1
+        forks.append(next((r["usage"] for r in copies if "usage" in r), {}))
+        writer = next((r["writer"] for r in copies if "writer" in r), None)
+        if writer is not None:
+            writers.append(writer.get("usage") or {})
+        timed.append(next((r for r in copies if "elapsedMs" in r), {}))
+    return {
+        "counts": dict(counts),
+        "unidentified_page_records": unidentified,
+        **_tokens(forks + writers, _TOKEN_KEYS),
+        "model_calls": len(forks) + len(writers),
+        "elapsed_s": _elapsed(timed),
+        "top_pages": sorted(page_runs, key=lambda row: -row["records"])[:3],
+    }
+
+
+def _title_reading(rows: list[dict]) -> dict:
+    outcomes: Counter[str] = Counter()
+    errors: Counter[str] = Counter()
+    failures_by_harness: Counter[str] = Counter()
+    for row in rows:
+        match row["type"]:
+            case "thread_title_generated":
+                outcome = "written" if row["written"] else "unwritten"
+            case "thread_title_skipped":
+                outcome = "skipped"
+            case "thread_title_failed":
+                outcome = "failed"
+                detail = row.get("code") or row.get("detail", "")
+                errors[f"{row['error']}: {detail}"] += 1
+                failures_by_harness[row.get("harness", "unknown")] += 1
+        outcomes[outcome] += 1
+    return {
+        "outcomes": dict(outcomes),
+        **_tokens(rows, ("inputTokens", "outputTokens")),
+        "rate_limit_refusals": sum(row.get("refusals", 0) for row in rows),
+        "failures_by_harness": dict(failures_by_harness),
+        "errors": [{"error": err, "count": n} for err, n in errors.most_common()],
+    }
 
 
 def _touched_since(page_dir: Path, since_ts: float) -> bool:
@@ -143,45 +239,37 @@ def _read_page(
     window_rows = 0
 
     counts: Counter[str] = Counter()
-    watch_endings: Counter[str] = Counter()
+    watches: list[dict] = []
     browser_errors: Counter[str] = Counter()
-    cli_runs: Counter[str] = Counter()
-    cli_refused: Counter[str] = Counter()
-    cli_durations_s: dict[str, list[float]] = defaultdict(list)
-    refusals: list[dict[str, str | None]] = []
-    clerk: Counter[str] = Counter()
-    clerk_tokens: Counter[str] = Counter()
-    clerk_s: list[float] = []
-    fork_outcomes: Counter[str] = Counter()
-    fork_why: Counter[str] = Counter()
-    fork_s: list[float] = []
-    summary_outcomes: Counter[str] = Counter()
-    summary_tokens: Counter[str] = Counter()
-    title_failures: Counter[str] = Counter()
+    commands: list[dict] = []
+    model_rows: dict[str, list[dict]] = {
+        "fork_asked": [],
+        "turn_end_check": [],
+        "fork_outcome": [],
+        "summary_fork": [],
+        "thread_title": [],
+    }
     render_s: list[float] = []
+    render_codes: Counter[str] = Counter()
+    render_outcomes: Counter[str] = Counter()
     render_findings = 0
     render_told = 0
+    hook_offers = []
 
     def note_session(
         sid: str | None,
         h_name: str | None,
         recorded_tp: str | None = None,
-        *,
-        refused: bool = False,
     ) -> None:
         if not sid:
             return
         if h_name:
             harnesses.add(h_name)
-        item = sessions.setdefault(
-            sid, {"harness": h_name, "transcript": recorded_tp, "refusals": 0}
-        )
+        item = sessions.setdefault(sid, {"harness": h_name, "transcript": recorded_tp})
         if h_name and not item["harness"]:
             item["harness"] = h_name
         if recorded_tp and not item["transcript"]:
             item["transcript"] = recorded_tp
-        if refused:
-            item["refusals"] += 1
 
     for row in rows:
         in_window = interaction_time(row["ts"]) >= since
@@ -223,38 +311,18 @@ def _read_page(
                     window_rows += 1
         elif not in_window:
             continue
-        elif rtype == "leaf_command":
+        elif rtype == "leaf_command" and row["source"] == "cli":
             window_rows += 1
             ctx = row.get("context") or {}
-            sid, h_name, refused = (
-                row.get("session"),
-                ctx.get("harness"),
-                row.get("refused"),
-            )
             note_session(
-                sid, h_name, ctx.get("transcript_path"), refused=refused is not None
+                row.get("session"), ctx.get("harness"), ctx.get("transcript_path")
             )
-            if harness is not None and h_name != harness:
+            if harness is not None and ctx.get("harness") != harness:
                 continue
-            cmd = row.get("command") or "<unknown>"
-            cli_runs[cmd] += 1
+            commands.append(row | {"page": str(page_dir)})
             counts["cli_runs"] += 1
-            if isinstance(dur := row.get("durationMs"), int | float):
-                cli_durations_s[cmd].append(float(dur) / 1000)
-            if refused is not None:
-                cli_refused[cmd] += 1
+            if "refused" in row:
                 counts["cli_refusals"] += 1
-                refusals.append(
-                    {
-                        "command": cmd,
-                        "refusal": str(refused).strip().splitlines()[0]
-                        if str(refused).strip()
-                        else "",
-                        "harness": h_name,
-                        "session": sid,
-                        "page": str(page_dir),
-                    }
-                )
         else:
             window_rows += 1
             if rtype == "error" and row.get("session") not in headless:
@@ -263,37 +331,32 @@ def _read_page(
                     browser_errors[msg[0]] += 1
             elif rtype == "offline" and row.get("session") not in headless:
                 counts["offline_events"] += 1
-            elif rtype == "watch":
-                watch_endings[str(row.get("ended") or "unknown")] += 1
-            elif rtype == "turn_end_check":
-                clerk["runs"] += 1
-                if row.get("failed") or row.get("error") or row.get("refused"):
-                    clerk["failed"] += 1
-                elif row.get("wrote") or row.get("changed") or row.get("told"):
-                    clerk["acted"] += 1
-                else:
-                    clerk["empty"] += 1
-                if isinstance(ms := row.get("elapsedMs"), int | float):
-                    clerk_s.append(float(ms) / 1000)
-                _add_tokens(clerk_tokens, row)
-                # The completion that wrote the check's asks (`clerk.written`).
-                _add_tokens(clerk_tokens, row.get("writer") or {})
-            elif rtype == "fork_outcome":
-                fork_outcomes[str(row.get("outcome") or "unknown")] += 1
-                if why := row.get("why"):
-                    fork_why[str(why)] += 1
-                if isinstance(ms := row.get("elapsedMs"), int | float):
-                    fork_s.append(float(ms) / 1000)
-            elif rtype == "summary_fork":
-                summary_outcomes[str(row.get("outcome") or "unknown")] += 1
-                _add_tokens(summary_tokens, row)
-            elif rtype == "thread_title_failed":
-                detail = row.get("code") or str(row.get("detail") or "")
-                title_failures[f"{row.get('error', 'Error')}: {detail}"] += 1
-            elif rtype == "render_pass":
+            elif rtype == "watch" and row["source"] == "cli":
+                watches.append(row)
+            elif (
+                rtype
+                in {"turn_end_check", "fork_asked", "fork_outcome", "summary_fork"}
+                and row["source"] == "cli"
+            ):
+                # These operations are Claude Code's conversation forks.
+                note_session(row.get("session"), "claude-code")
+                if harness in (None, "claude-code"):
+                    model_rows[rtype].append(row)
+            elif rtype.startswith("thread_title_") and row["source"] == "server":
+                note_session(row.get("session"), row.get("harness"))
+                if harness is None or harness == row.get("harness"):
+                    model_rows["thread_title"].append(row)
+            elif rtype == "hook_delivery" and row["source"] == "cli":
+                note_session(row["session"], row["harness"])
+                if harness is None or row["harness"] == harness:
+                    hook_offers.append(row)
+            elif rtype == "render_pass" and row["source"] == "cli":
+                codes = row.get("findingCodes", [])
+                render_codes.update(codes)
+                render_outcomes[row.get("outcome", "unknown")] += 1
                 if isinstance(ms := row.get("durationMs"), int | float):
                     render_s.append(float(ms) / 1000)
-                if isinstance(f := row.get("findings"), int) and f > 0:
+                if (row.get("outcome") == "read" and codes) or row.get("findings"):
                     render_findings += 1
                 if isinstance(t := row.get("told"), int) and t > 0:
                     render_told += 1
@@ -335,46 +398,52 @@ def _read_page(
         "sessions": sessions,
         "samples": samples,
         "unanswered": unanswered,
-        "watch_endings": watch_endings,
+        "watches": watches,
         "browser_errors": browser_errors,
-        "cli_runs": cli_runs,
-        "cli_refused": cli_refused,
-        "cli_durations_s": cli_durations_s,
-        "refusals": refusals,
-        "clerk": clerk,
-        "clerk_tokens": clerk_tokens,
-        "clerk_s": clerk_s,
-        "fork_outcomes": fork_outcomes,
-        "fork_why": fork_why,
-        "fork_s": fork_s,
-        "summary_outcomes": summary_outcomes,
-        "summary_tokens": summary_tokens,
-        "title_failures": title_failures,
+        "commands": commands,
+        **model_rows,
         "render_s": render_s,
         "render_findings": render_findings,
+        "render_codes": render_codes,
+        "render_outcomes": render_outcomes,
         "render_told": render_told,
+        "hook_offers": hook_offers,
+    }
+
+
+def _hook_offers(pages: list[dict]) -> dict:
+    """Actual hook offers, counting an attempt mirrored to several pages once.
+    Several offers of the same frozen envelope are separate attempts."""
+    by_harness = defaultdict(list)
+    for row in distinct_observations(
+        row for page in pages for row in page["hook_offers"]
+    ):
+        by_harness[row["harness"]].append(row)
+    return {
+        name: {
+            "offers": len(rows),
+            "routes": dict(Counter(row["route"] for row in rows)),
+            "pointer_reasons": dict(
+                Counter(row["reason"] for row in rows if row["route"] == "pointer")
+            ),
+            "candidate_bytes": _value_spread([row["candidateBytes"] for row in rows]),
+            "context_bytes": _value_spread([row["contextBytes"] for row in rows]),
+        }
+        for name, rows in sorted(by_harness.items())
     }
 
 
 def _scan_deliveries(
     deliveries_dir: Path,
     *,
-    pages_root: str,
+    pages_root: Path,
     since: datetime,
     until: datetime,
     preview_paths: set[str],
-    page_harnesses: dict[str, set[str]],
-    included_pages: set[str] | None,
+    included_sessions: set[str] | None,
 ) -> tuple[dict, int, int]:
-    capped = {
-        name: cls
-        for name, cls in HARNESSES.items()
-        if cls.hook_context_bytes is not None
-    }
     sizes: list[float] = []
     above_read = 0
-    above_cap: Counter[str] = Counter()
-    checked_by_harness: Counter[str] = Counter()
     elided_threads = 0
     elided_samples: list[dict] = []
     excluded = 0
@@ -405,28 +474,23 @@ def _scan_deliveries(
         if stamp < since or stamp >= until:
             continue
         batches = record["batches"]
-        batch_pages = [batch["page"] for batch in batches]
-        if batch_pages and all(
-            page in preview_paths or not page.startswith(pages_root)
-            for page in batch_pages
+        if batches and all(
+            batch["page"] in preview_paths
+            or not Path(batch["page"]).is_relative_to(pages_root)
+            for batch in batches
         ):
             excluded += 1
             continue
-        if included_pages is not None and not any(
-            page in included_pages for page in batch_pages
+        if included_sessions is not None and not any(
+            batch["claim"] in included_sessions for batch in batches
         ):
             continue
 
-        inline = inline_context(record)
-        sizes.append(float(len(inline.encode("utf-8"))))
-        owners = set().union(*(page_harnesses.get(page, ()) for page in batch_pages))
-        for name in owners:
-            if cls := capped.get(name):
-                checked_by_harness[name] += 1
-                if not cls.fits_hook_context(inline):
-                    above_cap[name] += 1
-        if len(jsonl_line(reader_envelope(record)).encode("utf-8")) + 1 > READ_BYTES:
-            above_read += 1
+        # This estimates today's CLI read of a frozen envelope. Only the hook
+        # that composed an actual offer knows what it selected and how large it was.
+        size = len(jsonl_line(reader_envelope(record)).encode("utf-8")) + 1
+        sizes.append(size)
+        above_read += size > READ_BYTES
 
         for batch in batches:
             for thread in batch["threads"]:
@@ -445,17 +509,9 @@ def _scan_deliveries(
     return (
         {
             "count": len(sizes),
-            "bytes": _value_spread(sizes),
-            "read_bytes_limit": READ_BYTES,
-            "above_read_bytes": above_read,
-            "above_harness_inline_cap": {
-                name: {
-                    "limit": capped[name].hook_context_bytes,
-                    "checked": checked_by_harness[name],
-                    "count": above_cap[name],
-                }
-                for name in sorted(checked_by_harness)
-            },
+            "current_reader_bytes": _value_spread(sizes),
+            "current_read_bytes_limit": READ_BYTES,
+            "above_current_read_bytes": above_read,
             "elided_threads": elided_threads,
             "elided_samples": elided_samples,
         },
@@ -482,12 +538,85 @@ def _sample_refusals(rows: list[dict[str, str | None]], limit: int = 5) -> list[
                 if line in seen:
                     continue
                 seen.add(line)
-                picked.append({k: v for k, v in row.items() if k != "command"})
+                picked.append(row)
                 break
             if queue:
                 remaining.append(queue)
         queues = remaining
     return picked
+
+
+def _cli_report(commands: list[dict]) -> dict:
+    by_command: dict[str, list[dict]] = defaultdict(list)
+    for row in commands:
+        by_command[row["command"]].append(row)
+
+    summaries = []
+    total_refused = 0
+    for cmd, rows in sorted(by_command.items(), key=lambda entry: -len(entry[1])):
+        refusals = [
+            {
+                "refusal": row["refused"].partition("\n")[0],
+                "harness": (row.get("context") or {}).get("harness"),
+                "session": row.get("session"),
+                "page": row["page"],
+            }
+            for row in rows
+            if "refused" in row
+        ]
+        total_refused += len(refusals)
+        summaries.append(
+            {
+                "command": cmd,
+                "runs": len(rows),
+                "refused": len(refusals),
+                "exit_codes": dict(
+                    Counter(str(row["exitCode"]) for row in rows if "exitCode" in row)
+                ),
+                "finding_codes": dict(
+                    Counter(
+                        code for row in rows for code in row.get("findingCodes", ())
+                    )
+                ),
+                "exceptions": dict(
+                    Counter(row["exception"] for row in rows if "exception" in row)
+                ),
+                "duration_s": _compact_spread(
+                    spread(
+                        rows,
+                        [
+                            row["durationMs"] / 1000
+                            for row in rows
+                            if "durationMs" in row
+                        ],
+                    )
+                ),
+                "stdout_bytes": _compact_spread(
+                    spread(
+                        rows,
+                        [row["stdoutBytes"] for row in rows if "stdoutBytes" in row],
+                    )
+                ),
+                **(
+                    {
+                        "refused_by_harness": dict(
+                            Counter(
+                                row["harness"] or "unknown" for row in refusals
+                            ).most_common()
+                        ),
+                        "refusal_samples": _sample_refusals(refusals),
+                    }
+                    if refusals
+                    else {}
+                ),
+            }
+        )
+    return {
+        "total_runs": len(commands),
+        "total_refused": total_refused,
+        "refusal_rate": round(total_refused / len(commands), 4) if commands else 0.0,
+        "by_command": summaries,
+    }
 
 
 def _sample_harness(sample: dict) -> str | None:
@@ -560,38 +689,42 @@ def review_sessions(
             continue
         kept.append(reading)
 
-    page_harnesses = {
-        item["summary"]["page"]: set(item["summary"]["harnesses"]) for item in kept
-    }
-    included_pages = set(page_harnesses)
     deliveries, excluded_deliveries, unreadable_deliveries = _scan_deliveries(
         root / "deliveries",
-        pages_root=str(pages_dir.resolve()),
+        pages_root=pages_dir.resolve(),
         since=since,
         until=until,
         preview_paths=preview_paths,
-        page_harnesses=page_harnesses,
-        included_pages=included_pages if harness is not None else None,
+        included_sessions={
+            sid
+            for page in kept
+            for sid, session in page["sessions"].items()
+            if session["harness"] == harness
+        }
+        if harness is not None
+        else None,
     )
+
+    deliveries["hook_offers"] = _hook_offers(kept)
 
     all_samples = [sample for item in kept for sample in item["samples"]]
     page_totals: Counter[str] = sum((item["counts"] for item in kept), Counter())
     engagement_counts = Counter(item["summary"]["engagement"] for item in kept)
-    watch_endings: Counter[str] = sum(
-        (item["watch_endings"] for item in kept), Counter()
+    watch_endings = Counter(
+        row["ended"]
+        for row in distinct_observations(
+            row for item in kept for row in item["watches"]
+        )
     )
     browser_errors: Counter[str] = sum(
         (item["browser_errors"] for item in kept), Counter()
     )
-    cli_runs: Counter[str] = sum((item["cli_runs"] for item in kept), Counter())
-    cli_refused: Counter[str] = sum((item["cli_refused"] for item in kept), Counter())
-    cli_durations_s: dict[str, list[float]] = defaultdict(list)
-    refusals_by_cmd: dict[str, list[dict[str, str | None]]] = defaultdict(list)
-    for item in kept:
-        for cmd, values in item["cli_durations_s"].items():
-            cli_durations_s[cmd].extend(values)
-        for refusal in item["refusals"]:
-            refusals_by_cmd[str(refusal["command"])].append(refusal)
+    commands = list(
+        distinct_observations(row for item in kept for row in item["commands"])
+    )
+    session_refusals = Counter(
+        row.get("session") for row in commands if "refused" in row
+    )
 
     sessions_index: dict[str, dict[str, Any]] = {}
     for item in kept:
@@ -603,7 +736,7 @@ def review_sessions(
                     "session": sid,
                     "harness": info["harness"],
                     "pages": set(),
-                    "refusals": 0,
+                    "refusals": session_refusals[sid],
                     "user_inputs": 0,
                     "recorded_transcript": info["transcript"],
                 },
@@ -613,7 +746,6 @@ def review_sessions(
             if info["transcript"] and not entry["recorded_transcript"]:
                 entry["recorded_transcript"] = info["transcript"]
             entry["pages"].add(page_str)
-            entry["refusals"] += info["refusals"]
         for sample in item["samples"]:
             for sid in {
                 actor.get("session")
@@ -663,26 +795,12 @@ def review_sessions(
         for item in kept
         for sample in item["unanswered"]
     ]
-    total_runs = sum(cli_runs.values())
-    total_refused = sum(cli_refused.values())
 
     samples_by_harness: dict[str, list[dict]] = defaultdict(list)
     for sample in all_samples:
         if h_name := _sample_harness(sample):
             samples_by_harness[h_name].append(sample)
 
-    clerk_top_pages = sorted(
-        (
-            {
-                "page": item["summary"]["page"],
-                "runs": item["clerk"]["runs"],
-                "input_tokens": item["clerk_tokens"]["input_tokens"],
-            }
-            for item in kept
-            if item["clerk"]["runs"]
-        ),
-        key=lambda row: (-row["input_tokens"], -row["runs"]),
-    )[:3]
     render_top_pages = sorted(
         (
             {
@@ -696,12 +814,18 @@ def review_sessions(
         ),
         key=lambda row: -row["total_s"],
     )[:3]
-    title_failures_by_harness: Counter[str] = Counter()
-    for item in kept:
-        if fail_count := sum(item["title_failures"].values()):
-            owners = item["summary"]["harnesses"]
-            label = owners[0] if len(owners) == 1 else "+".join(owners) or "unknown"
-            title_failures_by_harness[label] += fail_count
+    lines = [row for item in kept for row in item["fork_outcome"]]
+
+    def rounds(kind: str) -> set:
+        # A line fork's round is its page and newest input (forks._round).
+        return {
+            (item["summary"]["page"], row["session"], row["inputs"][-1])
+            for item in kept
+            for row in item[kind]
+            if row.get("inputs")
+        }
+
+    asked = rounds("fork_asked")
 
     return {
         "window": {
@@ -762,76 +886,28 @@ def review_sessions(
             },
             "unanswered": unanswered,
         },
-        "cli": {
-            "total_runs": total_runs,
-            "total_refused": total_refused,
-            "refusal_rate": round(total_refused / total_runs, 4) if total_runs else 0.0,
-            "by_command": [
-                {
-                    "command": cmd,
-                    "runs": runs,
-                    "refused": cli_refused[cmd],
-                    "duration_s": _value_spread(cli_durations_s[cmd]),
-                    **(
-                        {
-                            "refused_by_harness": dict(
-                                Counter(
-                                    r.get("harness") or "unknown"
-                                    for r in refusals_by_cmd[cmd]
-                                ).most_common()
-                            ),
-                            "refusal_samples": _sample_refusals(refusals_by_cmd[cmd]),
-                        }
-                        if refusals_by_cmd[cmd]
-                        else {}
-                    ),
-                }
-                for cmd, runs in cli_runs.most_common()
-            ],
-        },
+        "cli": _cli_report(commands),
         "automation": {
-            "turn_end_check": {
-                "counts": dict(sum((item["clerk"] for item in kept), Counter())),
-                "tokens": dict(sum((item["clerk_tokens"] for item in kept), Counter())),
-                "elapsed_s": _value_spread(
-                    [v for item in kept for v in item["clerk_s"]]
-                ),
-                "top_pages": clerk_top_pages,
-            },
+            "turn_end_check": _clerk_reading(kept),
             "fork_outcome": {
-                "outcomes": dict(
-                    sum(
-                        (item["fork_outcomes"] for item in kept), Counter()
-                    ).most_common()
-                ),
-                "why": dict(
-                    sum((item["fork_why"] for item in kept), Counter()).most_common()
-                ),
-                "elapsed_s": _value_spread(
-                    [v for item in kept for v in item["fork_s"]]
-                ),
+                **_fork_reading(lines),
+                "rounds_asked": len(asked),
+                "asked_without_outcome": len(asked - rounds("fork_outcome")),
+                "why": dict(Counter(row["why"] for row in lines if row.get("why"))),
             },
-            "summary_fork": {
-                "outcomes": dict(
-                    sum(
-                        (item["summary_outcomes"] for item in kept), Counter()
-                    ).most_common()
-                ),
-                "tokens": dict(
-                    sum((item["summary_tokens"] for item in kept), Counter())
-                ),
-            },
-            "thread_title_failed": {
-                "total": sum(title_failures_by_harness.values()),
-                "by_harness": dict(title_failures_by_harness.most_common()),
-                "errors": [
-                    {"error": err, "count": count}
-                    for err, count in sum(
-                        (item["title_failures"] for item in kept), Counter()
-                    ).most_common()
-                ],
-            },
+            "summary_fork": _fork_reading(
+                [row for item in kept for row in item["summary_fork"]]
+            ),
+            "thread_title": _title_reading(
+                [row for item in kept for row in item["thread_title"]]
+            ),
             "render_pass": {
+                "outcomes": dict(
+                    sum((item["render_outcomes"] for item in kept), Counter())
+                ),
+                "finding_codes": dict(
+                    sum((item["render_codes"] for item in kept), Counter())
+                ),
                 "with_findings": sum(item["render_findings"] for item in kept),
                 "told_agent": sum(item["render_told"] for item in kept),
                 "duration_s": _value_spread(

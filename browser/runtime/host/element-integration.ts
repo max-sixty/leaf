@@ -239,11 +239,14 @@ function host(element: Element) {
   let shown: WidgetReading | null = null;
   let written = false;
   let box: HTMLElement | null = null;
+  // A claim shows its failure only while its region stands and it is the region's
+  // latest (base/presentation.js), so a retired connection's or an overtaken pass's
+  // failure never shows.
   const claim = (current = connection) => {
     if (current)
-      current.ticket ??= current.region.present((reason) => {
-        if (connection === current) showFailure(element, reason);
-      });
+      current.ticket ??= current.region.present((reason) =>
+        showFailure(element, reason),
+      );
   };
   // A source's accepted reading claims the region, and its delivery draws.
   const data = new ElementData(element, () => claim());
@@ -264,14 +267,10 @@ function host(element: Element) {
     announceDrawing(element, (event as PendingTaskEvent).complete);
     // A draw the element started by itself claims its region, unless a claim already
     // stands open for a pass still to settle. Away, it waits for the return's pass.
-    if (connection && !connection.ticket) {
-      const current = connection;
-      current.region
-        .present((reason) => {
-          if (connection === current) showFailure(element, reason);
-        })
+    if (connection && !connection.ticket)
+      connection.region
+        .present((reason) => showFailure(element, reason))
         .resolve(drawingOf(element));
-    }
   });
   // One set the element is owed, made whether or not another threw. Report the pass's
   // first failure immediately so a retired or superseded `owing` pass cannot drop it.

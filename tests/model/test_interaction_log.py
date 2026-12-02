@@ -112,7 +112,7 @@ def test_cli_queries_canonical_records_without_changing_the_log(tmp_path, monkey
     )
     (tmp_path / "events.jsonl").write_text("")
     rows = client_records(
-        "tab", "/", [observation(1, "command", id="text.leave", binding="Escape")]
+        "tab", "/", [observation(1, "command", id="text.leave", binding="Échap")]
     )
     rows = append_interactions(
         tmp_path,
@@ -150,6 +150,7 @@ def test_cli_queries_canonical_records_without_changing_the_log(tmp_path, monkey
     command = commands[0]
     assert command["command"] == "page interactions"
     assert command["durationMs"] >= 0
+    assert command["stdoutBytes"] == len(result.stdout_bytes)
     all_rows = CliRunner().invoke(cli, ["page", "interactions", str(tmp_path)])
     assert all_rows.exit_code == 0, all_rows.output
     assert [json.loads(line) for line in all_rows.stdout.splitlines()] == recorded
@@ -163,6 +164,8 @@ def test_cli_queries_canonical_records_without_changing_the_log(tmp_path, monkey
     assert [row["command"] for row in commands] == ["page interactions"] * 3
     # A refused command's record says so, with the error the agent read.
     assert [row.get("refused") for row in commands] == [None, None, refusal]
+    assert [row["exitCode"] for row in commands] == [0, 0, 1]
+    assert commands[-1]["stdoutBytes"] == len(invalid.stdout_bytes) == 0
 
 
 def test_required_transport_is_validated_once_and_torn_lines_are_skipped(tmp_path):
@@ -205,21 +208,24 @@ def test_required_transport_is_validated_once_and_torn_lines_are_skipped(tmp_pat
     assert read_interactions(tmp_path, session="good") == [admitted]
 
 
-def test_command_recording_includes_output_and_excludes_help(monkeypatch):
-    """Diagnostics end after the caller has its output, and help names no work."""
-    from leaf.commands import cli as cli_model
-
-    sequence = []
-    monkeypatch.setattr(
-        cli_model, "_print_result", lambda result: sequence.append("output")
-    )
-    monkeypatch.setattr(
-        "leaf.log.interaction_log.record_command",
-        lambda command, **_: sequence.append(command),
-    )
+def test_cli_records_the_result_a_page_command_printed(page_dir, monkeypatch):
+    monkeypatch.setattr("leaf.log.interaction_log.launched", time.time)
     runner = CliRunner()
-    assert runner.invoke(cli, ["hook", "--harness", "codex"], input="{}").exit_code == 0
-    assert sequence == ["output", "hook"]
-    sequence.clear()
-    assert runner.invoke(cli, ["--help"]).exit_code == 0
-    assert sequence == ["output", ""]
+    state = runner.invoke(cli, ["page", "state", str(page_dir)])
+    assert state.exit_code == 0, state.output
+
+    (page_dir / "index.html").write_text("<p>ページ</p>")
+    check = runner.invoke(cli, ["page", "check", str(page_dir)])
+    assert json.loads(check.stdout)["status"] == check.exit_code == 1
+    help_ = runner.invoke(cli, ["page", "check", str(page_dir), "--help"])
+    assert help_.exit_code == 0
+
+    records = read_interactions(page_dir, types=("leaf_command",))
+    assert [(r["command"], r["exitCode"], r["stdoutBytes"]) for r in records[-2:]] == [
+        ("page state", 0, len(state.stdout_bytes)),
+        ("page check", 1, len(check.stdout_bytes)),
+    ]
+    assert "refused" not in records[-1]
+    assert set(records[-1]["findingCodes"]) == {
+        finding["code"] for finding in json.loads(check.stdout)["findings"]
+    }

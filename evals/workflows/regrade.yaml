@@ -140,6 +140,9 @@ pair:
     to judge the final evidence, layout, comment response and recorded decisions.
     Each live copy starts before your inspection actions.
 discovery:
+  default_focus: |-
+    Explore how the reader understands evidence, navigates, makes decisions, edits
+    and returns to the record. Where the task prescribes a decision, try making it.
   prompt: |-
     Explore this page for observations that would help improve the user's work with
     an agent. Work at the sample's recorded desktop viewport is the priority. This is discovery, separate
@@ -151,16 +154,11 @@ discovery:
     Focus:
     {focus}
 
-    Start with the required desktop view, then choose the sizes and interactions
-    that seem informative. Look for both strengths and problems in understanding
-    evidence, navigation, making decisions, editing and returning to the record.
-    Follow an interesting observation into nearby variations. Window height and
-    width, available content controls, item counts and action sequences may matter
-    together; try combinations when there is a reason. Use phone as a secondary
-    check when it seems useful or the focus asks for it.
+    Start with the required desktop view. Choose the states, interactions and
+    window sizes that reveal what the focus asks about.
 
-    The page named page is the authored final record. When page_before_decision is
-    supplied, use it to explore making the prescribed decision. Distinguish saved
+    The page named page is the authored final record. Its decision controls can be
+    explored on page_before_decision when supplied. Distinguish saved
     state from your exploratory changes. Use ordinary page controls to vary content;
     don't edit source or manufacture defects by altering the DOM. A changed request
     needs new authoring runs, not a claim about these saved samples. You can propose
@@ -169,7 +167,7 @@ discovery:
     Support observations with the page and state, CSS viewport size, repeatable steps
     and screenshots or traces you actually inspected. Each evidence entry is an exact
     file path, absolute or relative to the supplied evidence directory. For a problem, try to simplify
-    its trigger and explain the consequence for the task. Useful positive behavior
+    its trigger and explain what the reader experiences. Useful positive behavior
     and unresolved questions are observations too. Distinguish observed behavior
     from an explanation you have not established. Stop when further exploration is
     unlikely to add a materially different observation; no fixed matrix is owed.

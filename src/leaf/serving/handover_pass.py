@@ -77,7 +77,7 @@ from leaf.agents.wake import wake_page
 from leaf.base.findings import Finding
 from leaf.base.harness import detached_environment
 from leaf.log.event_log import read_events
-from leaf.log.interaction_log import append_interactions
+from leaf.log.interaction_log import note
 from leaf.records.activity import source_handed_over
 from leaf.records.event_contracts import append_admitted
 from leaf.records.render_reading import read_reading, write_reading
@@ -171,22 +171,34 @@ def cmd_read(page_dir: Path, check: Callable) -> None:
 
 def _read_and_tell(page_dir: Path, check: Callable) -> None:
     started = time.monotonic()
-    _, read = check(page_dir, render=True, screens=False)
-    found = _finished(read[2]) if read is not None else None
+    report, read = check(page_dir, render=True, screens=False)
     told = []
-    if read is not None and found is not None:
+    if read is None:
+        outcome = "source-refused"
+        codes = [finding["code"] for finding in report["findings"]]
+    elif (found := _finished(read[2])) is None:
+        outcome = "unread"
+        codes = [finding.code for finding in read[2].findings()]
+    else:
+        outcome = "read"
+        codes = [finding["code"] for finding in found[0]]
         told = _tell(page_dir, read[0], read[1], *found)
-    append_interactions(
+    _note_pass(page_dir, started, outcome, codes, told)
+
+
+def _note_pass(
+    page_dir: Path, started: float, outcome: str, codes: list[str], told: list[dict]
+) -> None:
+    """What the pass observed, including checks that produced no page reading."""
+    note(
         page_dir,
-        [
-            {
-                "source": "cli",
-                "type": "render_pass",
-                "durationMs": round((time.monotonic() - started) * 1000),
-                "findings": None if found is None else len(found[0]),
-                "told": len(told),
-            }
-        ],
+        {
+            "type": "render_pass",
+            "outcome": outcome,
+            "durationMs": round((time.monotonic() - started) * 1000),
+            "findingCodes": codes,
+            "told": len(told),
+        },
     )
 
 
@@ -299,6 +311,7 @@ class HandoverPass:
         the claimant's command diagnostics don't count its seconds as the agent's. A
         child ended by its alarm told nothing, so this tells the agent that the version
         couldn't be read."""
+        started = time.monotonic()
         ended = subprocess.run(
             [sys.executable, "-P", "-m", "leaf", "page", "_read", str(self.page_dir)],
             stdin=subprocess.DEVNULL,
@@ -308,4 +321,7 @@ class HandoverPass:
         ).returncode
         if ended == -signal.SIGALRM:
             overran = Finding("reading-overran", values={"seconds": DEADLINE_S})
-            _tell(self.page_dir, digest, None, [overran.json()], {})
+            told = _tell(self.page_dir, digest, None, [overran.json()], {})
+            _note_pass(self.page_dir, started, "timed-out", [overran.code], told)
+        elif ended:
+            _note_pass(self.page_dir, started, "failed", [], [])

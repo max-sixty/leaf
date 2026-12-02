@@ -58,12 +58,9 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   holds the acknowledgement cursor, the greatest `through` among its `receipt` events,
   so a cursor lives and ends with its log ([session-lifetime.md](session-lifetime.md)).
 
-- `observations.jsonl` — a private, best-effort diagnostic trace: browser observations,
-  server requests and thread-title requests, each `leaf` command's duration, and
-  developer run context. It never enters page state or acknowledgement and is never
-  served. `interaction_log.py` owns admission and reading, `browser/runtime/transport/interaction-log.js`
-  what a tab sends and sheds, `interaction-batch.schema.json` a browser batch, and
-  `leaf-dev logs response-times` the timing query over it.
+- `observations.jsonl` — the page's private, best-effort diagnostic trace
+  ([Recording outcomes](#recording-outcomes)). It is never served and never enters
+  page state or acknowledgement.
 
 - `user-views.json` — replaceable observations of the user's browser views, and when a
   document last showed the page (`user_views.py`). They are context for the author, not
@@ -172,3 +169,34 @@ because one envelope can hold batches from several pages and must resolve the sa
 every harness. Once written, a delivery never changes (`delivery.py`); Codex's mutable
 delivery records are separate, and archiving them leaves the delivery
 `leaf delivery read <id>` addresses in place.
+
+## Recording outcomes
+
+Record a fact at the boundary that learns it. If it changes what the page owes,
+shows or delivers on replay, it belongs in the admitted event log. If a later
+review needs to know what happened during execution, put a structured observation
+in the page's private trace. Keep the producer's result, reason codes, units and
+the identifiers needed to join it to the work. A later query can aggregate these
+facts without parsing messages or re-running today's decision on yesterday's input.
+
+| Question                                                               | Evidence                                                                                                                                                                                                        |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What did the user decide, and when did the agent pick it up or answer? | The admitted events and their references. `page_timings.py` joins the milestones.                                                                                                                               |
+| What did the tab do or see?                                            | Browser observations with a tab identity, sequence and monotonic time. The HTTP request row gives the server's status, elapsed time and codes for a final event refusal.                                        |
+| What context did Leaf offer the agent?                                 | The frozen delivery holds its contents. The hook records the route and size of each offer. The page-scoped CLI records the bytes it wrote. The harness transcript is evidence of what entered the conversation. |
+| What did a background operation accomplish and cost?                   | The component that completes a watch, render pass, title request or fork records its outcome and the timing or usage it measured.                                                                               |
+| What did the website collect?                                          | The hosted service has a separate disclosure boundary. [Worker diagnostics](../../worker/README.md#diagnostics) describes its structural logs and aggregate product events.                                     |
+
+A run spanning pages can leave evidence on every participating page. Identical
+observations share an `observation` id and timestamp. Where a run has different
+effects on each page, keep its run id beside each page's own result. Count the
+run once when totaling costs. A hook can drop an observation if another writer
+holds the trace lock at its deadline-sensitive handoff. Unobserved output, time
+or token usage stays unknown. A time, distribution or total computed from the logs belongs in the
+query that needs it.
+
+`interaction_log.py` writes and reads the trace. `leaf page interactions` reads
+one page, `leaf-dev logs` answers timing and usage questions, and
+`leaf session-review` surveys the local state home. A snapshot such as
+`user-views.json` answers what is current. Its latest value cannot establish
+what was true at an earlier instant.

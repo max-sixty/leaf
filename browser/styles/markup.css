@@ -7,19 +7,3 @@
 @import "./components/reading.css";
 @import "./components/element-marks.css";
 @import "./vendor/page-controls.css";
-
-/* The platform reserves room for its arrow even when a page sets its own padding.
-   A background chevron shares that padding with the label. */
-@container style(--lf-reading-face: 1) {
-  :where(
-    select:not([data-lf-offer], .lf-chrome *, [multiple]):is(
-        :not([size]),
-        [size="0"],
-        [size="1"]
-      )
-  ) {
-    appearance: auto;
-    background-image: none;
-    padding-inline-end: var(--wa-form-control-padding-inline);
-  }
-}

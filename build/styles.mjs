@@ -134,12 +134,6 @@ export async function styleOutputs() {
   return outputs;
 }
 
-/** Values in the library's rules that Leaf sets otherwise. A select's chevron is drawn
- * in the library's cool grey, which its blend against the field's ground turned violet
- * on Leaf's warm grounds; a neutral grey blends to a neutral grey in either scheme. A
- * value the library no longer writes fails the build. */
-const LEAF_SETS = { "rgb(180 180 200)": "rgb(180 180 180)" };
-
 /** Regions of a sheet, each with its rules rewritten onto the faces that take them,
  * once for each projection. Web Awesome ships its styles for native controls only in
  * `native.css`, which restyles every element of a kind in the document, so Leaf takes
@@ -192,11 +186,6 @@ async function regions(source, projections) {
     for (const [name, select] of Object.entries(faces))
       projected += `\n/* Region "${name}" */\n${region(text, from, name, select, drops)}\n`;
     out += within.reduceRight((rules, at) => `\n${at} {${rules}}\n`, projected);
-  }
-  for (const [from, to] of Object.entries(LEAF_SETS)) {
-    if (!out.includes(from))
-      throw new Error(`No ${from} in the regions taken from ${source}`);
-    out = out.replaceAll(from, to);
   }
   return out;
 

@@ -73,7 +73,7 @@ and pickup says the rest, such as a hook refusing a page a newer Leaf re-vendore
 
 import statistics
 from bisect import bisect_right
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from functools import cache
 from pathlib import Path
@@ -506,7 +506,7 @@ def distribution(rows: list[dict], milestone: str) -> dict:
     )
 
 
-def spread(rows: list[dict], observed: list[float]) -> dict:
+def spread(rows: Sequence[object], observed: list[float]) -> dict:
     """Observed seconds of `rows`, with missing and invalid-clock evidence counted.
 
     Percentiles use the standard library's inclusive interpolation. Negative

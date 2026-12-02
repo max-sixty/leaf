@@ -22,20 +22,12 @@ from leaf.commands.session_review import review_sessions
 
 def _write_jsonl(path: Path, rows: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        "".join(json.dumps(row) + "\n" for row in rows),
-        encoding="utf-8",
-    )
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
 
 
-def _touch_page(
-    page_dir: Path, title: str, events: list[dict], obs: list[dict]
-) -> None:
+def _touch_page(page_dir: Path, events: list[dict], obs: list[dict]) -> None:
     page_dir.mkdir(parents=True, exist_ok=True)
-    (page_dir / "index.html").write_text(
-        f"<!doctype html><title>{title}</title><body><p>hi</p></body>",
-        encoding="utf-8",
-    )
+    (page_dir / "index.html").write_text("<!doctype html><p>hi</p>", encoding="utf-8")
     _write_jsonl(page_dir / "events.jsonl", events)
     if obs:
         _write_jsonl(page_dir / "observations.jsonl", obs)
@@ -56,12 +48,9 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     transcript.parent.mkdir(parents=True, exist_ok=True)
     transcript.write_text('{"type":"user"}\n', encoding="utf-8")
 
-    # 1. Active engaged page with an out-of-window historical event, timings,
-    #    drawing comment, refusals, clerk runs (empty/acted/error), and errors.
     engaged = pages_dir / "engaged-page"
     _touch_page(
         engaged,
-        "Engaged Page",
         events=[
             {
                 "id": "m0",
@@ -70,7 +59,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                 "kind": "comment",
                 "author": "user",
                 "attention": True,
-                "text": "Old comment before window",
+                "text": "Old comment",
             },
             {
                 "id": "r0",
@@ -91,7 +80,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                 "kind": "comment",
                 "author": "user",
                 "attention": True,
-                "text": "Please change this",
+                "text": "Change this",
                 "about": "design",
                 "drawing": {"file": "media/sketch.png"},
             },
@@ -162,18 +151,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                 "command": "task start",
                 "durationMs": 42.0,
                 "session": sid,
-                "refused": "'a1b2c3d4' is neither an open to-do of yours",
-                "context": {"harness": "claude-code"},
-            },
-            {
-                "source": "cli",
-                "ts": "2026-12-01T10:01:45+00:00",
-                "started": "2026-12-01T10:01:44+00:00",
-                "type": "leaf_command",
-                "command": "task start",
-                "durationMs": 38.0,
-                "session": sid,
-                "refused": "'deadbeef' is neither an open to-do of yours",
+                "refused": "'a1b2c3d4' is not an open to-do",
                 "context": {"harness": "claude-code"},
             },
             {
@@ -214,10 +192,8 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
         ],
     )
 
-    # 2. Read-only page (1 human browser session with multiple scroll events).
     _touch_page(
         pages_dir / "read-only-page",
-        "Read Only",
         events=[],
         obs=[
             {
@@ -237,21 +213,11 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                 "ts": "2026-12-01T11:00:05+00:00",
                 "type": "wheel",
             },
-            {
-                "source": "client",
-                "session": "tab-read",
-                "page": "/",
-                "sequence": 3,
-                "ts": "2026-12-01T11:00:06+00:00",
-                "type": "wheel",
-            },
         ],
     )
 
-    # 3. Unopened page (only headless browser visit).
     _touch_page(
         pages_dir / "unopened-page",
-        "Unopened",
         events=[],
         obs=[
             {
@@ -276,9 +242,8 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
         ],
     )
 
-    # 4. Preview page written via Leaf's canonical PREVIEW record (excluded).
     preview = pages_dir / "preview-page"
-    _touch_page(preview, "Preview", events=[], obs=[])
+    _touch_page(preview, events=[], obs=[])
     PREVIEW.write(
         preview / PREVIEW_FILE,
         {
@@ -290,10 +255,6 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
         },
     )
 
-    # 5. Deliveries written via Leaf's canonical DELIVERY record:
-    #    - d1: in-window, real page, elided thread, > ClaudeCode hook cap
-    #    - d2: in-window, preview-only (excluded)
-    #    - d3: after `until` cutoff (excluded by window bound)
     deliveries_dir.mkdir(parents=True, exist_ok=True)
     assert ClaudeCodeHarness.hook_context_bytes is not None
     big_text = "x" * (ClaudeCodeHarness.hook_context_bytes + 500)
@@ -388,39 +349,43 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     assert report["exclusions"]["headless_browser_sessions"] == 1
     assert report["exclusions"]["excluded_deliveries"] == 1
     assert report["pages"]["active"] == 3
-    assert report["pages"]["engaged"] == 1
-    assert report["pages"]["read_only"] == 1
-    assert report["pages"]["unopened"] == 1
+    assert (
+        report["pages"]["engaged"],
+        report["pages"]["read_only"],
+        report["pages"]["unopened"],
+    ) == (1, 1, 1)
     assert report["pages"]["totals"]["undos"] == 1
     assert report["pages"]["totals"]["design_comments"] == 1
     assert report["pages"]["totals"]["drawings"] == 1
     assert report["pages"]["totals"]["detached_reanchors"] == 1
     assert report["pages"]["totals"]["page_errors"] == 1
     assert report["pages"]["watch_endings"] == {"woke": 1}
-    assert report["candidates"]["read_only_pages"][0]["human_visits"] == 1
 
-    # Timings delegated to page_timings (90s pickup -> slow pickup sample).
+    by_slug = {Path(p["page"]).name: p for p in report["pages"]["list"]}
+    assert by_slug["read-only-page"]["human_visits"] == 1
+    assert by_slug["engaged-page"]["max_opened_s"] == 90.0
+
     assert report["timings"]["inputs"] == 1
-    assert report["timings"]["opened"]["p50_s"] == 90.0
-    assert report["timings"]["answered"]["p50_s"] == 120.0
-    assert len(report["timings"]["slow_pickups"]) == 1
+    assert report["timings"]["opened_s"]["p50"] == 90.0
+    assert report["timings"]["answered_s"]["p50"] == 120.0
 
-    # Refusals grouped across distinct hex IDs.
-    assert report["cli"]["total_runs"] == 3
-    assert report["cli"]["total_refused"] == 2
-    assert len(report["cli"]["refusal_groups"]) == 1
-    assert report["cli"]["refusal_groups"][0]["count"] == 2
-    assert "'<id>'" in report["cli"]["refusal_groups"][0]["refusal"]
+    assert report["cli"]["total_runs"] == 2
+    assert report["cli"]["total_refused"] == 1
+    by_cmd = {row["command"]: row for row in report["cli"]["by_command"]}
+    assert by_cmd["task start"]["refused"] == 1
+    assert (
+        by_cmd["task start"]["refusals"][0]["refusal"]
+        == "'a1b2c3d4' is not an open to-do"
+    )
 
-    # Clerk outcomes derived from clerk.py's actual fields (including error).
-    assert report["automation"]["turn_end_check"]["outcomes"] == {
+    assert report["automation"]["turn_end_check"]["counts"] == {
+        "runs": 3,
         "empty": 1,
         "acted": 1,
         "failed": 1,
     }
     assert report["automation"]["turn_end_check"]["tokens"]["input_tokens"] == 11000
 
-    # Deliveries: only d1 in [since, until), measured via canonical helpers.
     expected_bytes = len(inline_context(real_delivery).encode("utf-8"))
     assert report["deliveries"]["count"] == 1
     assert report["deliveries"]["read_bytes_limit"] == READ_BYTES
@@ -429,36 +394,32 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     assert report["deliveries"]["above_harness_inline_cap"]["claude-code"]["count"] == 1
     assert report["deliveries"]["elided_threads"] == 1
 
-    # Only in-window session linked (old_sid from November stays out).
-    assert report["sessions_total"] == 1
+    assert len(report["sessions"]) == 1
     sess = report["sessions"][0]
     assert sess["session"] == sid
     assert sess["harness"] == "claude-code"
     assert sess["user_inputs"] == 1
-    assert sess["refusals"] == 2
+    assert sess["refusals"] == 1
     assert sess["transcript_path"] == str(transcript)
     assert sess["transcript_bytes"] == transcript.stat().st_size
 
-    # Harness filter isolates all counters (no cross-harness leakage).
     filtered = review_sessions(
         since=since, until=until, harness="codex", state_dir=state_dir
     )
     assert filtered["pages"]["active"] == 0
     assert filtered["pages"]["watch_endings"] == {}
-    assert filtered["automation"]["turn_end_check"]["total"] == 0
+    assert filtered["automation"]["turn_end_check"]["counts"] == {}
     assert filtered["deliveries"]["count"] == 0
     assert filtered["exclusions"]["headless_browser_sessions"] == 0
-    assert filtered["sessions_total"] == 0
+    assert filtered["sessions"] == []
 
 
 def test_harness_transcript_paths(tmp_path: Path, monkeypatch):
-    # Antigravity via ANTIGRAVITY_APP_DATA_DIR
     agy_dir = tmp_path / "agy"
-    agy_sid = "agy-conv-1"
     agy_log = (
         agy_dir
         / "brain"
-        / agy_sid
+        / "agy-conv-1"
         / ".system_generated"
         / "logs"
         / "transcript_full.jsonl"
@@ -466,9 +427,8 @@ def test_harness_transcript_paths(tmp_path: Path, monkeypatch):
     agy_log.parent.mkdir(parents=True, exist_ok=True)
     agy_log.write_text("{}\n", encoding="utf-8")
     monkeypatch.setenv("ANTIGRAVITY_APP_DATA_DIR", str(agy_dir))
-    assert AntigravityHarness.transcript_path(agy_sid) == agy_log
+    assert AntigravityHarness.transcript_path("agy-conv-1") == agy_log
 
-    # Codex via CODEX_HOME rollout file
     codex_dir = tmp_path / "codex"
     codex_sid = "019a0000-0000-7000-8000-000000000001"
     rollout = (
@@ -479,37 +439,26 @@ def test_harness_transcript_paths(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("CODEX_HOME", str(codex_dir))
     assert CodexHarness.transcript_path(codex_sid) == rollout
 
-    # Pi via PI_CODING_AGENT_DIR
     pi_dir = tmp_path / "pi"
-    pi_sid = "pi-sess-1"
-    pi_log = pi_dir / "sessions" / "proj" / f"2026-12-01_{pi_sid}.jsonl"
+    pi_log = pi_dir / "sessions" / "proj" / "2026-12-01_pi-sess-1.jsonl"
     pi_log.parent.mkdir(parents=True, exist_ok=True)
     pi_log.write_text("{}\n", encoding="utf-8")
     monkeypatch.setenv("PI_CODING_AGENT_DIR", str(pi_dir))
-    assert PiHarness.transcript_path(pi_sid) == pi_log
+    assert PiHarness.transcript_path("pi-sess-1") == pi_log
 
 
 def test_session_review_cli_and_unreadable_page(tmp_path: Path, monkeypatch):
     state_dir = tmp_path / "state"
     bad_page = state_dir / "pages" / "unreadable"
-    _touch_page(bad_page, "Secret", events=[], obs=[])
+    _touch_page(bad_page, events=[], obs=[])
     os.chmod(bad_page / "events.jsonl", 0o000)
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr("leaf.commands.session_review.state_home", lambda: state_dir)
     try:
-        runner = CliRunner()
-        res = runner.invoke(
+        res = CliRunner().invoke(
             cli,
-            [
-                "session-review",
-                "--since",
-                "2026-01-01",
-                "--until",
-                "2099-01-01",
-            ],
+            ["session-review", "--since", "2026-01-01", "--until", "2099-01-01"],
         )
         assert res.exit_code == 0, res.output
-        payload = json.loads(res.output)
-        assert payload["exclusions"]["unreadable_pages"] == 1
+        assert json.loads(res.output)["exclusions"]["unreadable_pages"] == 1
     finally:
         os.chmod(bad_page / "events.jsonl", 0o600)

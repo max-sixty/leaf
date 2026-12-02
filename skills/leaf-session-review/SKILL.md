@@ -24,10 +24,11 @@ leaf session-review --days 14
 - Pass `--since YYYY-MM-DD` (or another `--days N`) for a specific window, and
   `--harness <name>` to narrow to one harness.
 - The command reads only Leaf's own state home (`pages/` and `deliveries/`) and returns
-  one JSON summary: page engagement, response timings, grouped CLI refusals, background
-  automation yield and token cost, delivery sizes and thread elisions, browser errors,
-  candidate pages, and linked harness sessions with local `transcript_path` and
-  `transcript_bytes`.
+  one JSON summary: per-page engagement and event counts (`pages.list`), response
+  timings (`timings`), CLI counts and raw refusals by command (`cli.by_command`),
+  background automation yield and token cost (`automation`), delivery sizes and thread
+  elisions (`deliveries`), browser errors, and linked harness sessions with local
+  `transcript_path` and `transcript_bytes`.
 - Check `exclusions`: if `unreadable_pages` or `unreadable_deliveries` is non-zero (for
   example because a sandbox blocked `~/.local/state/leaf`), report what could not be
   read rather than treating missing data as zero incidents.
@@ -58,10 +59,10 @@ Focus on outcomes that tests and narrow evals cannot see:
   (or vice versa), reading and decision load, harness config gaps, and personal
   instructions that collide with Leaf.
 
-Read **contrasts**, not only failures: compare `high_friction_pages` against
-`high_flow_pages` to see what makes smooth multi-round collaboration click, and
-distinguish `read_only_pages` (opened and read by a human) from genuinely
-`unopened_pages` (zero lifetime visits or actions).
+Read **contrasts**, not only failures: from `pages.list`, compare pages with high
+refusals, errors, undos, or slow pickups against smooth multi-round pages to see what
+makes collaboration click, and distinguish `read_only` pages (opened and read by a
+human) from genuinely `unopened` pages (zero lifetime visits or actions).
 
 Two practical notes when opening raw logs:
 

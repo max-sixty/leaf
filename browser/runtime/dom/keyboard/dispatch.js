@@ -86,6 +86,7 @@
 import {
   answers,
   bindings,
+  characterBindingOf,
   commandRun,
   parsed,
   bindingEnabledFor,
@@ -554,7 +555,31 @@ export function answerCloseRequest() {
 // runs nothing, and no row further out takes its place.
 export function dispatchKey(ev               , waiting          = false) {
   const matched = resolveKey(ev);
-  if (!matched || matched === INPUT_PENDING) return false;
+  if (matched === INPUT_PENDING) return false;
+  if (!matched) {
+    if (waiting || !quickShortcuts()) return false;
+    const binding = characterBindingOf(ev);
+    if (!binding) return false;
+    const nearer = shadow();
+    for (const scope of stack()) {
+      if (
+        !nearer.takes(binding) &&
+        scope.onMiss &&
+        (!scope.claims || scope.claims(binding))
+      ) {
+        if (ev.repeat) {
+          ev.preventDefault();
+          return true;
+        }
+        if (scope.onMiss(binding)) {
+          ev.preventDefault();
+          return true;
+        }
+      }
+      nearer.past(scope);
+    }
+    return false;
+  }
   if (Boolean(word(matched.row.waits)) !== waiting) return false;
   // Repeats are consumed even for a command that runs once. A native row performs
   // its own half before leaving the browser's half of the same press intact.

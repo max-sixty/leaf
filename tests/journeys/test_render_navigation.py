@@ -1536,7 +1536,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     page.keyboard.press("d")
     expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")
     expect(page.locator(".lf-live")).to_have_text(
-        "No hint d. The current hints are unchanged."
+        "No g h d shortcut. The current hints are unchanged."
     )
     assert page.evaluate("() => document.scrollingElement.scrollTop") == before
     resized(page, 1200, 800)

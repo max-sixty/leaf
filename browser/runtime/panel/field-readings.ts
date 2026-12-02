@@ -84,6 +84,7 @@ import {
   wordsText,
   COMMENT_HINT,
   type Said,
+  type WordPart,
   type Words,
 } from "../base/voice.js";
 import { noticeWords } from "../transport/notifications.js";
@@ -284,7 +285,7 @@ export function readField(f: FieldFacts) {
 function endOf(
   reading: FieldReading,
   f: FieldFacts,
-  words: readonly (string | Said)[],
+  words: readonly WordPart[],
 ): BoxPress | string | null {
   const kind = reading.end;
   if (kind === "none") return null;

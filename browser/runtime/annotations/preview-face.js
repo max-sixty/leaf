@@ -89,6 +89,8 @@ const PreviewFaceProps = Schema.Struct({
 
 const isRun = (words      )                            => Array.isArray(words);
 const isSaid = (words        )                => "voice" in words && "text" in words;
+const isKeyPart = (words        )                   =>
+  "keys" in words && Array.isArray(words.keys);
 function drawn(h   , words      )                              {
   if (!words) return [];
   if (isRun(words)) return words.flatMap((word) => drawn(h, word));
@@ -96,6 +98,8 @@ function drawn(h   , words      )                              {
   if (isNode(words)) return [h.span.onMount(Adopt({ nodes: [words] }))];
   try {
     if (typeof words === "function") return [words(h)].flat();
+    if (isKeyPart(words))
+      return [KeySequence(h, keySequenceModel(neutralSteps(words.keys)))];
     if (isSaid(words)) return voicedNodes(h, words);
     throw new TypeError(`leaf: a preview's word is of no kind: ${String(words)}`);
   } catch (error) {

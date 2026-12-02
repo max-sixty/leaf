@@ -1763,13 +1763,64 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
     expect(page.locator(".lf-fp-mode")).to_have_text("Go to · hyperlinks")
     page.keyboard.press("x")
     expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
-        "placeholder", re.compile(r"No hint x")
+        "placeholder", re.compile(r"No g h x shortcut")
     )
+    expect(
+        page.locator(
+            ".lf-fp-field .lf-compose-placeholder-words .lf-binding-sequence kbd"
+        )
+    ).to_have_text(["g", "h", "x"])
+    page.keyboard.press("Shift+Z")
+    expect(page.locator(".lf-fp-mode")).to_have_text("Go to · hyperlinks")
+    expect(
+        page.locator(
+            ".lf-fp-field .lf-compose-placeholder-words .lf-binding-sequence kbd"
+        )
+    ).to_have_text(["g", "h", "Z"])
     page.keyboard.press("Escape")
     expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
-        "placeholder", re.compile(r"No hint x")
+        "placeholder", re.compile(r"No g h Z shortcut")
     )
     page.keyboard.press("Escape")
+
+    # An unavailable Go-to destination (`g u` with no unread messages) or unbound chord
+    # (`g Z`) disarms Go-to without firing an unrelated page command and briefly shows
+    # the missing shortcut in the panel using standard keycaps, unfolded and folded alike
+    # (including when focus sits on a non-body control).
+    page.evaluate(
+        "() => document.scrollingElement.scrollTo({top: 400, behavior: 'instant'})"
+    )
+    scroll_settled(page)
+    page.locator("#l15").focus()
+    scroll_settled(page)
+    before_scroll = page.evaluate("() => document.scrollingElement.scrollTop")
+    assert before_scroll > 0
+    page.keyboard.press("g")
+    page.keyboard.press("u")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    assert page.evaluate("() => document.scrollingElement.scrollTop") == before_scroll
+    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
+        "placeholder", re.compile(r"No g u shortcut")
+    )
+    expect(
+        page.locator(
+            ".lf-fp-field .lf-compose-placeholder-words .lf-binding-sequence kbd"
+        )
+    ).to_have_text(["g", "u"])
+
+    page.keyboard.press(".")
+    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+Z")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(page.locator(".lf-fp-peek")).to_have_attribute("data-lf-shown", "")
+    expect(page.locator(".lf-fp-peek .lf-binding-sequence kbd")).to_have_text(
+        ["g", "Z"]
+    )
+    page.keyboard.press(".")
+    expect(page.locator(".lf-floating-panel")).not_to_have_attribute(
+        "data-lf-rest", "mark"
+    )
 
     # Target picker shares `createHintSession`, so taking a target confirms its chip too.
     page.evaluate(

@@ -21,7 +21,7 @@ import {
   keySequenceModel,
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
-import type { Said } from "../base/voice.js";
+import type { KeyPart, Said } from "../base/voice.js";
 import type { Line, List, Presses, Words } from "../base/preview-declaration.js";
 
 /** What the face draws of a reading: its name, the presses its chips spell, its lines
@@ -89,6 +89,8 @@ type H = Html.H<never>;
 
 const isRun = (words: Line): words is readonly Words[] => Array.isArray(words);
 const isSaid = (words: object): words is Said => "voice" in words && "text" in words;
+const isKeyPart = (words: object): words is KeyPart =>
+  "keys" in words && Array.isArray(words.keys);
 function drawn(h: H, words: Line): View.Children<never, never> {
   if (!words) return [];
   if (isRun(words)) return words.flatMap((word) => drawn(h, word));
@@ -96,6 +98,8 @@ function drawn(h: H, words: Line): View.Children<never, never> {
   if (isNode(words)) return [h.span.onMount(Adopt({ nodes: [words] }))];
   try {
     if (typeof words === "function") return [words(h)].flat();
+    if (isKeyPart(words))
+      return [KeySequence(h, keySequenceModel(neutralSteps(words.keys)))];
     if (isSaid(words)) return voicedNodes(h, words);
     throw new TypeError(`leaf: a preview's word is of no kind: ${String(words)}`);
   } catch (error) {

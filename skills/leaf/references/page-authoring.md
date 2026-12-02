@@ -341,9 +341,9 @@ it working when you reformat it. Quote source verbatim when quoting it.
 Data in a language Leaf colours, such as JSON a tool returned, goes in a code block
 named for its language, even beside plain samples, with its values exact, `…` included,
 and laid out so the reader can pick out each field and compare values down a column.
-A code block wraps lines longer than the column's 80 or so characters, which breaks the
-indentation the reader follows. Give a block with longer lines `data-width="wide"`
-(`page-layout.md`, "Bounds and widths").
+Under the reading face, a code block widens automatically up to `--lf-wide` for long
+lines (`page-layout.md`, "Bounds and widths"); give a block that needs more than that
+`data-width="available"`.
 
 Show Markdown you quote, such as a rule from a doc, a pull request's description or a
 prompt an agent receives, in a text document that previews it, with its exact Markdown

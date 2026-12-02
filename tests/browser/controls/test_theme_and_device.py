@@ -378,6 +378,93 @@ def test_a_code_block_wraps_its_lines_whatever_holds_it(browser, serve, subtests
             assert root_overflow(page) <= 0
 
 
+def test_a_code_block_grows_up_to_wide_for_long_lines(browser, serve):
+    """Under the reading face, a `<pre>` standing in the column or an unframed flow
+    keeps the column's width when its lines fit, grows to fit longer lines up to
+    `--lf-wide` (~112 columns) where the window has room, and wraps past that without
+    overflowing the page. Framed callouts, bounded scrollers, display formulas, and
+    narrow viewports keep their boxes; an authored `data-width="available"` stays in
+    charge."""
+    medium = "If the event asks for work, first post one line in its thread saying what you will do, before any"
+    very_long = medium + " " + medium
+    source = leaf_page(
+        "Auto-wide code blocks",
+        f"""<h1>Auto-wide code blocks</h1>
+<pre id="short"><code>leaf page check my-page</code></pre>
+<pre id="medium"><code>{medium}</code></pre>
+<section id="sec"><details id="det" open><summary>Detail</summary><pre id="nested"><code>{medium}</code></pre></details></section>
+<pre id="very-long"><code>{very_long}</code></pre>
+<pre id="available" data-width="available"><code>{very_long}</code></pre>
+<section id="callout" class="lf-callout"><p>Callout</p><pre id="in-callout"><code>{medium}</code></pre></section>
+<section id="bounded" data-bound="start"><pre id="in-bounded"><code>{medium}</code></pre></section>
+<pre id="formula"><code class="language-math">\\sum_{{i=1}}^{{n}} x_i = S</code></pre>""",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1440, 900)
+    page.locator("#formula code[data-lf-formula='display']").wait_for(state="attached")
+    info = page.evaluate(
+        """() => {
+        const read = (id) => {
+          const el = document.getElementById(id);
+          const rect = el.getBoundingClientRect();
+          const line = el.querySelector("[data-lf-pre-line]");
+          const lh = parseFloat(getComputedStyle(el).lineHeight);
+          return {
+            w: Math.round(rect.width),
+            right: Math.round(rect.right),
+            rows: line ? Math.round(line.getBoundingClientRect().height / lh) : 1,
+          };
+        };
+        const col = Math.round(document.querySelector("main > h1").getBoundingClientRect().width);
+        const wide = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--lf-wide"));
+        const callout = document.getElementById("callout");
+        const cs = getComputedStyle(callout);
+        return {
+          col,
+          wide: Math.round(wide),
+          secW: Math.round(document.getElementById("sec").getBoundingClientRect().width),
+          calloutRight: Math.round(callout.getBoundingClientRect().right),
+          calloutPadStart: parseFloat(cs.paddingInlineStart),
+          boundedRight: Math.round(document.getElementById("bounded").getBoundingClientRect().right),
+          short: read("short"),
+          medium: read("medium"),
+          nested: read("nested"),
+          veryLong: read("very-long"),
+          available: read("available"),
+          inCallout: read("in-callout"),
+          inBounded: read("in-bounded"),
+          formula: read("formula"),
+        };
+    }"""
+    )
+    assert info["short"]["w"] == info["col"], info
+    assert info["col"] < info["medium"]["w"] <= info["wide"], info
+    assert info["medium"]["rows"] == 1, info
+    assert info["nested"]["w"] == info["medium"]["w"] and info["nested"]["rows"] == 1, (
+        info
+    )
+    assert info["secW"] == info["col"], info
+    assert abs(info["veryLong"]["w"] - info["wide"]) <= 2, info
+    assert info["veryLong"]["rows"] > 1, info
+    assert info["available"]["w"] > info["wide"], info
+    assert info["inCallout"]["right"] <= info["calloutRight"], info
+    assert info["calloutPadStart"] >= 15, info
+    assert info["inBounded"]["right"] <= info["boundedRight"], info
+    assert info["formula"]["w"] == info["col"], info
+    assert root_overflow(page) <= 0
+    assert evaluate_probe(page, "geometryReading", [])["misplaced"] == []
+
+    resized(page, 390, 844)
+    narrow = page.evaluate(
+        """() => ({
+          col: Math.round(document.querySelector("main > h1").getBoundingClientRect().width),
+          medium: Math.round(document.getElementById("medium").getBoundingClientRect().width),
+        })"""
+    )
+    assert narrow["medium"] == narrow["col"], narrow
+    assert root_overflow(page) <= 0
+
+
 def test_a_list_shows_the_markers_its_markup_asks_for(browser, serve):
     """A list in the reading face keeps the markers its markup asks for (reading.css,
     `ul`): an `ol` whose `type` is "A" or "i" shows letters or numerals, which prose

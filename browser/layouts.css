@@ -606,6 +606,29 @@
         }
       }
       @media screen {
+        /* A code block under the reading face grows past the column to fit its longest
+         * line, up to --lf-wide (~112 columns) where the window has room, while blocks
+         * whose lines fit keep the column's width and its margin rail. Framed boxes
+         * (`--lf-block-frame: 1`, such as a callout) and bounded scrollers
+         * (`[data-lf-bound]`) keep their children inside them; display formulas keep
+         * `contain: inline-size` and scroll in the column (`formulas.ts`); and an
+         * authored `data-width` (`data-lf-space`) stays in charge. */
+        @container style(--lf-reading-face: 1) and (not style(--lf-block-frame: 1)) {
+          &:not([data-lf-bound]) > pre:not([data-lf-space]) {
+            box-sizing: border-box;
+            inline-size: max-content;
+            min-inline-size: 100%;
+            max-inline-size: min(var(--lf-wide), 100% + var(--lf-free-end));
+            --lf-breakout: 1;
+          }
+          &:not([data-lf-bound])
+            > pre:not([data-lf-space]):has(> code[data-lf-formula="display"]) {
+            inline-size: auto;
+            min-inline-size: auto;
+            max-inline-size: 100%;
+            --lf-breakout: 0;
+          }
+        }
         > [data-lf-space="wide"] {
           inline-size: min(var(--lf-wide), 100% + var(--lf-free-end));
           max-inline-size: none;

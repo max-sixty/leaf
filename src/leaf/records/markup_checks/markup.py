@@ -6,6 +6,7 @@ from collections import Counter
 from leaf.base.findings import Finding, element_at
 from leaf.base.schema import ASSETS
 from leaf.source.passages import markdown_dialect
+from leaf.source.registry.contract import body_is_data
 from leaf.source.structure import (
     AUTHORED_ALLOCATIONS,
     SECTION_TAGS,
@@ -133,12 +134,59 @@ def markdown_advice(parser: SourceDocument) -> list[Finding]:
     return [Finding("literal-markdown", values={"elements": elements})]
 
 
+def _language_classes(node: dict) -> list[str]:
+    return [
+        name.removeprefix("language-")
+        for name in (node["attrs"].get("class") or "").split()
+        if name.startswith("language-") and name != "language-"
+    ]
+
+
+def markdown_in_pre_advice(parser: SourceDocument, registry: dict) -> list[Finding]:
+    """Each standalone `<pre>` on a page declared as Markdown (`language-markdown`
+    or an alias `COLOURED_LANGUAGES` maps to `markdown`), outside widgets whose
+    body is data (such as a text document that previews Markdown). Page-only
+    advice, so thread messages with fenced Markdown stay clear, and non-refusing
+    because Markdown syntax and prompts with literal tags legitimately stay in
+    `<pre>`."""
+    elements = []
+
+    def visit(node: dict, parent_tag: str | None) -> None:
+        tag = node["tag"]
+        if tag == "template":
+            return
+        if tag == "pre":
+            in_data_widget = bool(
+                parent_tag and body_is_data(registry.get(parent_tag, {}))
+            )
+            classes = (node["attrs"].get("class") or "").split()
+            if not in_data_widget and "lf-terminal" not in classes:
+                langs = _language_classes(node)
+                for child in node["content"]:
+                    if isinstance(child, dict) and child["tag"] == "code":
+                        langs.extend(_language_classes(child))
+                if any(COLOURED_LANGUAGES.get(name) == "markdown" for name in langs):
+                    elements.append({"tag": "pre", "line": node["line"]})
+            return
+        for child in node["content"]:
+            if isinstance(child, dict):
+                visit(child, tag)
+
+    for node in parser.authoring.content:
+        if isinstance(node, dict):
+            visit(node, None)
+    if not elements:
+        return []
+    return [Finding("markdown-in-pre", values={"elements": elements})]
+
+
 def markup_advice(parser) -> list[Finding]:
     """The advice any authored markup takes that reads only the markup
     (`instances.markup_findings`): a class naming a language Leaf doesn't colour
-    (`language_advice`), and Markdown an HTML element shows as typed
-    (`markdown_advice`). Which blocks a comment can aim at (`unpointable_blocks`) and
-    where an allocation holds (`instances.inert_allocation_advice`) are a page's
+    (`language_advice`) and Markdown an HTML element shows as typed
+    (`markdown_advice`). Which blocks a comment can aim at (`unpointable_blocks`),
+    where an allocation holds (`instances.inert_allocation_advice`), and raw
+    Markdown in a standalone `<pre>` (`markdown_in_pre_advice`) are a page's
     alone."""
     return [*language_advice(parser), *markdown_advice(parser)]
 

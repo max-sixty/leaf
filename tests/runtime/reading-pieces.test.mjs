@@ -1219,6 +1219,44 @@ test("a stage carried into an undeclared stage reads what that stage's slot forw
   assert.equal(elementReading(heading), says(heading));
 });
 
+// A stage refused for bare text stops being a tree the walk enters, so what was kept of
+// it goes: words read in it are read afresh, and the page's elements no longer list it.
+test("a stage refused for bare text keeps nothing read in it", (t) => {
+  t.mock.method(console, "error", () => {});
+  freshVocabulary(true);
+  document.body.innerHTML = `<main>${datum("held", '<lf-staged id="outer"></lf-staged>')}</main>`;
+  const inner = document.createElement("lf-staged");
+  const top = shadowStage(by("outer"), [
+    inner,
+    ...fresh('<b id="staged">In the stage</b>').childNodes,
+  ]);
+  shadowStage(inner, [
+    ...fresh("<section><h2><slot></slot></h2></section>").childNodes,
+  ]);
+  inner.append(...fresh('<slot name="a">fallback</slot>').childNodes);
+  by("outer").append(
+    ...fresh(
+      '<span id="first" slot="a">first</span><span slot="b">second</span>' +
+        '<b id="light">Its own words</b>',
+    ).childNodes,
+  );
+  const heading = /** @type {Element} */ (inner.shadowRoot?.querySelector("h2"));
+  const bold = () => readingElements(["b"]).map(({ id }) => id);
+  assert.equal(elementReading(heading), "first");
+  assert.deepEqual(bold(), ["staged"]);
+  top.append("bare");
+  // Read before any walk meets the text, then by one that does.
+  bold();
+  says(by("outer"));
+  by("first").slot = "b";
+  assert.equal(
+    elementReading(heading),
+    says(heading),
+    "words read in the refused stage",
+  );
+  assert.deepEqual(bold(), ["light"], "the page's elements");
+});
+
 // A message is one piece: a change anywhere in it forgets its reading, in its chrome
 // too, and while the card holding it is out of the chrome.
 test("a message's reading follows a change anywhere in it", () => {

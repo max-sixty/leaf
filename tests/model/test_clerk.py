@@ -738,7 +738,7 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
     failed = clerk_model.written("s1", {"basis": step["basis"], "failed": "api-error"})
     assert (failed["wrote"], failed["told"], clerk_model.queued("s1")) == ([], [], [])
     [note] = read_interactions(claimed, types=("turn_end_check",))
-    assert note["failed"] == "the asks' threads weren't written: api-error"
+    assert note["failed"] == "Leaf applied nothing from this report: api-error"
     assert "writer" in note
     done = clerk_model.written(
         "s1", {"basis": step["basis"], "text": "I can't write that."}

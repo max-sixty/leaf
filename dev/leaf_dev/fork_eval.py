@@ -789,8 +789,11 @@ def complete(asked: dict, work: Path) -> tuple[dict, float]:
         "usage": usage,
         "elapsed_ms": result.get("duration_ms"),
     }
-    if result.get("subtype") == "success":
-        report["text"] = result.get("result")
+    if result.get("subtype") == "success" and result.get("result"):
+        report["text"] = result["result"]
+    elif result.get("subtype") == "success":
+        # As `$.model.complete` reports a reply with no text.
+        report["failed"] = "empty-reply"
     else:
         report["failed"] = (
             result.get("subtype") or f"claude exited {ran.returncode}: {ran.stderr}"

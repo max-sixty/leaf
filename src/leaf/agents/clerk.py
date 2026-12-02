@@ -125,9 +125,9 @@ settles it, and their reply reaches the agent as any reply does. Where Leaf refu
 message (`check_markup`), or the writer gives none, the writer has no next attempt, so
 Leaf asks nothing and hands the agent the message or the notes and why, as a line the
 agent owes, and the agent asks. A writer call that fails applies none of the answer,
-findings included, and only the check's note says why, as when the fork fails: the
-module reports a Leaf step that failed the same way, so applying on such a report
-could apply the answer twice. An ask
+findings included, and only the check's note says why, as when the fork fails. The
+module's report after a Leaf step fails also has no text, so applying on such a
+report could apply the answer twice. An ask
 that asks an earlier question again, such as a step the user took that didn't work
 or a choice they closed without picking, names it, and Leaf asks it in its thread
 (`thread.ask_again`), a question first asked in words under its own id, as the
@@ -987,7 +987,7 @@ def written(session_id: str, payload: dict) -> dict:
     answer, run = held["answer"], held["run"]
     wrote = run_facts(payload)
     if payload.get("text") is None:
-        failed = f"the asks' threads weren't written: {payload.get('failed')}"
+        failed = f"Leaf applied nothing from this report: {payload.get('failed')}"
         for page_dir in owned_pages(session_id):
             path = str(page_dir)
             mine = {

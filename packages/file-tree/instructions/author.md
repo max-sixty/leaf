@@ -18,10 +18,14 @@ desktop, scrolling the patch keeps the files and decision in view. This uses
     grid-template-columns: minmax(10rem, 1fr) minmax(0, 4fr) minmax(13rem, 1.5fr);
   }
   @media (width >= 720px) and (height >= 480px) {
-    #back-to-files { display: none; }
+    #back-to-files {
+      display: none;
+    }
   }
   @media (width < 720px) {
-    #review-panes { grid-template-columns: minmax(0, 1fr); }
+    #review-panes {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>
 <main id="patch-review" class="layout-workspace density-working">
@@ -31,7 +35,11 @@ desktop, scrolling the patch keeps the files and decision in view. This uses
   </header>
   <div id="review-panes">
     <lf-pane id="files" label="Changed files">
-      <lf-file-tree id="changed-files" for="patch" aria-label="Changed files"></lf-file-tree>
+      <lf-file-tree
+        id="changed-files"
+        for="patch"
+        aria-label="Changed files"
+      ></lf-file-tree>
     </lf-pane>
     <lf-pane id="selected-file" label="Patch">
       <lf-diff id="patch" source="review-patch" view="file"></lf-diff>

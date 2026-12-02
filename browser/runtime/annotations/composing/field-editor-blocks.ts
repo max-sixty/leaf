@@ -331,7 +331,8 @@ export function createFieldBlocks(
   // markup, so the markup stays with its words, and Undo puts the caret back where it
   // stood. So it does where the caret stands at the start or end of a construct's words
   // among others, as before a code span's first letter, and inside code or a picture,
-  // which no break may enter, it acts at the nearer end.
+  // which no break may enter, it acts at the nearer end. A heading splits after a
+  // link or picture when the caret is inside it.
   function newLine(view: StateTarget): boolean {
     const { state } = view;
     if (state.readOnly) return false;
@@ -452,6 +453,26 @@ export function createFieldBlocks(
       const shownAfter = shown.some(
         ([a, b]) => b > to && /\S/.test(state.sliceDoc(Math.max(a, to), b)),
       );
+      const parting = words?.token.type === "heading_open";
+      // Split after a heading's link or picture when the caret is inside it.
+      // Escapes in a label and the length of a destination don't move that edge.
+      const indivisible = parting
+        ? inline.find(
+            ({ token, from: a, to: b }) =>
+              a < from &&
+              from < b &&
+              (token.type === "link_open" || token.type === "image"),
+          )
+        : undefined;
+      const constructs = inline.flatMap((c) => constructsOf(state, c));
+      if (indivisible) {
+        // Keep the formatting around the link or image with it.
+        const end = Math.max(
+          indivisible.to,
+          ...constructs.filter(([a, b]) => a < from && from < b).map(([, b]) => b),
+        );
+        return actAt(end);
+      }
       let edge =
         before && !shownBefore && shownAfter
           ? Math.min(...inline.map(({ from: a }) => a))
@@ -461,10 +482,8 @@ export function createFieldBlocks(
       // Among words on both sides, at the start of a construct's words or among the
       // markup opening them, the break goes before the construct, and at their end
       // after it, the innermost first. A heading's break parts it into two blocks,
-      // which no construct spans, so there, as inside code or a picture anywhere, a break
-      // among its words goes to the end they stand nearer.
-      const constructs = inline.flatMap((c) => constructsOf(state, c));
-      const parting = words?.token.type === "heading_open";
+      // which no construct spans. For other constructs there, and inside code or a
+      // picture elsewhere, a break among the words goes to the nearer end.
       for (let moved = edge === from; moved;) {
         moved = false;
         for (const [start, end, a, b, sealed] of constructs) {

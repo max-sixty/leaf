@@ -11,30 +11,20 @@
 import { placedMarkdownTokens } from "../../lib/markdown.js";
 import {
   LEAF,
-  carried,
-  container,
+  carriedLine,
   firstMark,
-  holding,
   isCode,
   item,
-  opened,
   type FieldReading,
+  type LineParts,
 } from "./field-editor-reading.js";
-import type { ChangeSpec, EditorState, Text } from "@codemirror/state";
+import type { ChangeSet, ChangeSpec, EditorState, Text } from "@codemirror/state";
 import type * as CodeMirror from "/vendor/codemirror.esm.js";
 
 /** Build the input-settling transaction filter for typed and pasted text. */
 export function createFieldSettling(
-  { EditorState, isolateHistory }: typeof CodeMirror,
-  {
-    message,
-    reading,
-    lineParts,
-    hardBreakBefore,
-    beginBelow,
-    codeAt,
-    escapedWhere,
-  }: FieldReading,
+  { ChangeSet, EditorState, isolateHistory }: typeof CodeMirror,
+  { message, reading, lineParts, hardBreakBefore, codeAt, escapedWhere }: FieldReading,
 ) {
   // Where words put at `at`, on a line of a body that held none past its markers, need a
   // line break before or after them to stand as blocks of their own, as Return on a
@@ -42,33 +32,33 @@ export function createFieldSettling(
   // block beside them, above or below, as a paragraph's words, a heading's underline or
   // an item's lazy line. On a line a hard break opens they continue its paragraph
   // instead, with where in them a backslash goes to keep them in it, as Return keeps
-  // words after its break. Null where they need none of these, or the field reads as a
+  // words after its break. No edits where they need none of these, or the field reads as a
   // message, whose lines stand alone.
-  /** @param doc the words with them put */
-  function gapAround(state: EditorState, at: number, put: string, doc: Text) {
-    if (state.facet(message)) return null;
-    const line = state.doc.lineAt(at);
-    const begin = beginBelow(state, at);
-    if (begin === null) return null;
-    const { placed } = state.field(reading);
-    const holds = state
-      .sliceDoc(opened(line, placed.filter(container)), line.to)
-      .trim();
+  /** @param doc the draft with the text and its continuation prefixes inserted */
+  function gapAround(
+    state: EditorState,
+    { line, block, markers, words }: LineParts,
+    put: string,
+    doc: Text,
+    { from: at, to: end }: { from: number; to: number },
+    begin: string,
+  ): ChangeSpec[] {
+    if (state.facet(message)) return [];
     // Words on a line a hard break opens continue its paragraph, the first mark of the
     // line's words escaped where it would open a block there, as a space after `1.`
     // would. A table's head row aside, a line opens a block by the marks, digits and
     // spaces it starts with, so only text put among them, or just after them, can make
     // it open one, and a line of words starting with no mark opens none.
-    if (hardBreakBefore(state, line)) {
-      const { words } = lineParts(state, line);
+    const broken = hardBreakBefore(state, line);
+    if (broken) {
       const start = Math.min(words, at);
       const shown = doc.sliceString(start, doc.lineAt(start).to);
       const lead = shown.length - shown.replace(/^[ \t\d!-/:-@[-`{-~]+/, "").length;
       if (!put.includes("\n") && (at > start + lead || firstMark(shown) === null))
-        return { before: "", after: "", escape: null };
+        return [];
       const made = escapedWhere(
         state,
-        state.changes({ from: at, insert: put }),
+        state.changes({ from: at, insert: doc.sliceString(at, end) }),
         start,
         put,
         (read) =>
@@ -77,10 +67,10 @@ export function createFieldSettling(
               token.type === "paragraph_open" && p < line.from && at < q,
           ),
       );
-      if (made) return { before: "", after: "", escape: made.escape };
+      if (made)
+        return made.escape === null ? [] : [{ from: made.escape, insert: "\\" }];
     }
-    if (holds || !/\S/.test(put)) return null;
-    const { block } = lineParts(state, line);
+    if (state.sliceDoc(markers, line.to).trim() || !/\S/.test(put)) return [];
     const leaves = (source: string) =>
       placedMarkdownTokens(source, false).filter(({ token }) => LEAF.test(token.type));
     const read = leaves(doc.toString());
@@ -93,21 +83,30 @@ export function createFieldSettling(
       block !== undefined &&
       isCode(block.token) &&
       read.some((c) => isCode(c.token) && c.from <= at && at < c.to);
-    const above = !held && read.some(({ from, to }) => from < line.from && to > at);
+    const above =
+      broken !== undefined ||
+      (!held && read.some(({ from, to }) => from < line.from && to > at));
     const before = above ? begin : "";
-    const source = doc.sliceString(0, at) + before + doc.sliceString(at);
-    const end = at + before.length + put.length;
-    const last = source.indexOf("\n", end);
-    const lineEnd = last === -1 ? source.length : last;
-    const below = (above ? leaves(source) : read).some(
-      ({ from, to }) => line.from <= from && from < end && to > lineEnd + 1,
+    // A paste that opens a block ends the preceding paragraph. Its break's
+    // backslash would become visible at that paragraph's end.
+    const slash =
+      broken && state.sliceDoc(broken.from, broken.from + 1) === "\\"
+        ? { from: broken.from, to: broken.from + 1 }
+        : null;
+    const changes = [
+      ...(slash ? [slash] : []),
+      ...(before ? [{ from: at, insert: before }] : []),
+    ];
+    const apart = ChangeSet.of(changes, doc.length);
+    const parted = apart.apply(doc);
+    const past = apart.mapPos(end, 1);
+    const startOfLine = apart.mapPos(line.from, -1);
+    const endOfPasteLine = parted.lineAt(past).to;
+    const below = (above ? leaves(parted.toString()) : read).some(
+      ({ from, to }) => startOfLine <= from && from < past && to > endOfPasteLine + 1,
     );
-    if (!above && !below) return null;
-    return {
-      before,
-      after: below ? begin.replace(/[ \t]+$/, "") : "",
-      escape: null,
-    };
+    if (below) changes.push({ from: end, insert: begin.replace(/[ \t]+$/, "") });
+    return changes;
   }
 
   // Where a line break goes so that text put at the caret leaves a fence's marks as
@@ -149,36 +148,59 @@ export function createFieldSettling(
     pasted: boolean,
     at: number,
     doc: Text,
-  ): ChangeSpec[] {
+  ) {
     const { from: start, empty } = state.selection.main;
-    const begin = beginBelow(state, start);
-    const code = codeAt(state, start) !== null || /^ {0,3}(`{3,}|~{3,})/m.test(put);
-    const { placed } = state.field(reading);
-    const holders = placed
-      .filter(container)
-      .filter(holding(placed, state.doc.lineAt(start)));
-    const lines =
-      pasted && begin && begin !== "\n"
-        ? [...put.matchAll(/\n/g)].map(({ index }) => ({
-            from: at + index,
-            to: at + index + 1,
-            insert:
+    const line = lineParts(state, state.doc.lineAt(start));
+    const { block, containers, markers } = line;
+    const begin = start < markers ? null : carriedLine(containers);
+    const code = (block && isCode(block.token)) || /^ {0,3}(`{3,}|~{3,})/m.test(put);
+    const indent =
+      block?.token.type === "code_block" && line.code && start >= line.code.words
+        ? state.sliceDoc(markers, line.code.words)
+        : "";
+    const lines = ChangeSet.of(
+      pasted && begin
+        ? [...put.matchAll(/\n/g)].flatMap(({ index }) => {
+            const insert =
               !code &&
-              item(holders.at(-1)) &&
+              item(containers.at(-1)) &&
               /^[ \t]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/.test(put.slice(index + 1))
-                ? `\n${holders.slice(0, -1).map(carried).join("")}`
-                : begin,
-          }))
+                ? carriedLine(containers.slice(0, -1))
+                : begin + indent;
+            return insert === "\n"
+              ? []
+              : [
+                  {
+                    from: at + index,
+                    to: at + index + 1,
+                    insert,
+                  },
+                ];
+          })
+        : [],
+      doc.length,
+    );
+    const gap =
+      empty && begin
+        ? gapAround(
+            state,
+            line,
+            put,
+            lines.apply(doc),
+            {
+              from: at,
+              to: lines.mapPos(at + put.length, 1),
+            },
+            begin,
+          )
         : [];
-    const gap = empty ? gapAround(state, start, put, doc) : null;
     const from = fenceBreak(state, put, pasted);
-    return [
-      ...(gap?.before ? [{ from: at, insert: gap.before }] : []),
-      ...(gap?.escape != null ? [{ from: gap.escape, insert: "\\" }] : []),
-      ...(from === null ? [] : [{ from, insert: begin ?? "\n" }]),
-      ...lines,
-      ...(gap?.after ? [{ from: at + put.length, insert: gap.after }] : []),
-    ];
+    return lines.compose(
+      ChangeSet.of(
+        [...gap, ...(from === null ? [] : [{ from, insert: begin ?? "\n" }])],
+        lines.newLength,
+      ),
+    );
   }
 
   const filter = (oneLine: () => boolean) =>
@@ -202,8 +224,8 @@ export function createFieldSettling(
         }
       });
       if (!put) return tr;
-      const settle = (changes: ChangeSpec[]) =>
-        changes.length
+      const settle = (changes: ChangeSet) =>
+        !changes.empty
           ? [
               {
                 changes,

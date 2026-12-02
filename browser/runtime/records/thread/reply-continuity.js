@@ -8,7 +8,8 @@
    presentation changes itself are measured at its boundary, so their own height change
    does not become passive space: a message rewrite the user has open, and a message
    leaving the thread, as a reply the log refuses does, which gives its room back as it
-   folds away (transcript.js).
+   folds away (transcript.js), and the reply row itself, whose words may rewrap as a
+   paint redraws the card around them, and whose own height moves nothing above it.
 
    The editor holds no room of its own. Words a refused send hands back, and a draft
    typed in another tab, grow it as typing does, in a card as in the floating panel
@@ -69,8 +70,8 @@ export class ReplyContinuity {
     this.#row = this.#rowOf();
     this.#presenting = [];
     if (!this.#visible()) return null;
-    this.#presenting = own
-      .filter((node) => node.isConnected)
+    this.#presenting = [...own, this.#row]
+      .filter((node)                  => node?.isConnected === true)
       .map((node) => ({ node, height: room(node) }));
     return { extent: parseFloat(getComputedStyle(this.#owner).blockSize) };
   }

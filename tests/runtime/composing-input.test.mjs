@@ -5,11 +5,13 @@
  * reading waits a task (`drawn`). */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Atom } from "/vendor/effect-ui.js";
 import {
   coveredBox,
   publishInputHint,
   syncInput,
   wireInput,
+  writesInWith,
 } from "/runtime/annotations/composing/input.js";
 import { raiseError } from "/runtime/transport/errors.js";
 import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
@@ -440,4 +442,35 @@ test("ephemeral wired boxes leave no mounted registry nodes behind once removed"
   }
   await drawn();
   assert.equal(documentRuntime.registry.getNodes().size, baseline);
+});
+
+test("writesInWith ignores unrelated focus moves elsewhere on the page", async (t) => {
+  const { input } = composer(t);
+  const otherA = document.createElement("button");
+  const otherB = document.createElement("button");
+  document.body.append(otherA, otherB);
+  t.after(() => {
+    otherA.remove();
+    otherB.remove();
+  });
+  await drawn();
+
+  let notifications = 0;
+  const derived = Atom.make((get) => writesInWith(get, input));
+  const stop = documentRuntime.registry.subscribe(derived, () => {
+    notifications += 1;
+  });
+  t.after(stop);
+
+  focusDestination(otherA, "move");
+  focusDestination(otherB, "move");
+  assert.equal(notifications, 0);
+
+  focusDestination(input, "move");
+  assert.equal(notifications, 1);
+  assert.equal(documentRuntime.registry.get(derived), true);
+
+  focusDestination(otherA, "move");
+  assert.equal(notifications, 2);
+  assert.equal(documentRuntime.registry.get(derived), false);
 });

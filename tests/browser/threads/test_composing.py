@@ -120,7 +120,10 @@ def test_a_refused_reply_folds_away_and_its_words_return_whole(browser, serve, s
             route.continue_()
 
     page.route("**/api/event", hold)
-    words = "Hold the release for the capacity numbers."
+    # Words that take a second line in the reply box as typed and rewrap to one as the
+    # card redraws around them, so the reply row's own height changes inside the
+    # send's and the refusal's paints, and must not stand as room above the reply.
+    words = "Hold the release for capacity numbers."
     write(box, words)
     page.keyboard.press("Enter")
     holding(page, held, 1, "the reply")

@@ -21,11 +21,11 @@
  * leaf as a ✕. No other row stands in the panel's row: what a gesture does next, a
  * finger does on what the gesture acts on (dom/keyboard/AGENTS.md, "Touch routes").
  *
- * Each field may be a value or a function read when the rows are read, so a paint that
- * reads them follows their state atoms.
+ * Each field may be a value or a function `(get: AtomRead) => T` read when the rows are
+ * read, so an Effect atom reading them follows their state atoms.
  * A row whose answer moves outside the page's readings, such as a stance's way out, says
  * so with `pageControlsChanged`, which publishes that invalidation as a state atom. */
-import { createStateAtom } from "./state-atom.js";
+import {                createStateAtom, readAtom } from "./state-atom.js";
 import { afterScript } from "./rendering.js";
 
 
@@ -66,9 +66,12 @@ const rows                                                  = new Map();
 let sequence = 0;
 const revision = createStateAtom(0);
 
+
+
 const read =                                                                    (
-  value               ,
-)    => (typeof value === "function" ? value() : value);
+  value                     ,
+  get          ,
+)    => (typeof value === "function" ? value(get) : value);
 
 
 
@@ -99,34 +102,46 @@ export function registerPageControl(row             ) {
   pageControlsChanged();
 }
 
-/** The rows offered now, in rank order, each read as it reads now. A row's group is
- * read when asked, since the panel takes these rows on each paint to find its way out
- * and only a menu asks for the group, which can force a layout. */
-export function pageControls() {
-  revision.read();
+/** The rows offered now, in rank order, each read through `get`. A row's group is read
+ * only when `includeGroup` is true, since only a menu asks for the group, which can
+ * force a layout; `exitOnly` evaluates only stance exit rows so resting stances do not
+ * subscribe to menu-only row inputs. */
+export function readPageControls(
+  get          ,
+  {
+    includeGroup = false,
+    exitOnly = false,
+  }                                                 = {},
+) {
+  get(revision.atom);
   return [...rows.values()]
+    .filter((row) => !exitOnly || Boolean(row.exit))
     .sort((a, b) => a.rank - b.rank || a.sequence - b.sequence)
-    .filter((row) => read(row.offered) ?? true)
+    .filter((row) => read(row.offered, get) ?? true)
     .map((row) =>
       Object.freeze({
         key: row.key,
-        label: read(row.label),
-        value: read(row.value) ?? "",
-        title: read(row.title) ?? "",
+        label: read(row.label, get),
+        value: read(row.value, get) ?? "",
+        title: read(row.title, get) ?? "",
         command: row.command ?? null,
-        shortcut: read(row.shortcut) ?? EMPTY,
-        get group() {
-          return read(row.group);
-        },
-        copies: read(row.copies) ?? "",
-        urgent: read(row.urgent) ?? null,
+        shortcut: read(row.shortcut, get) ?? EMPTY,
+        group: includeGroup ? read(row.group, get) : null,
+        copies: read(row.copies, get) ?? "",
+        urgent: read(row.urgent, get) ?? null,
         exit: Boolean(row.exit),
-        action: read(row.action) ?? null,
-        disabled: Boolean(read(row.disabled)),
+        action: read(row.action, get) ?? null,
+        disabled: Boolean(read(row.disabled, get)),
         press: row.press ?? null,
       }),
     );
 }
+
+/** One-shot read of the offered page controls outside an Effect derivation. */
+export const pageControls = (options
+
+
+ ) => readPageControls(readAtom, options);
 
 /** Say that a row's answer moved outside the page's readings. Several in one script are
  * heard once, when it ends. */

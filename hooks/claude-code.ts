@@ -453,8 +453,8 @@ async function carry(
 
 /** Run `instruction`, report what it came to, and carry what Leaf answers with, whose
  * line goes to the debug log, since the user meets none of this but as the agent's.
- * Where Leaf's step fails, the module reports the instruction once more as failed
- * (`carrier.py`). */
+ * Where Leaf's step fails, the module reports the instruction once more as failed,
+ * marked as Leaf's own failure (`carrier.py`). */
 async function runInstruction(
   $: EngineInterface,
   session: string,
@@ -477,6 +477,7 @@ async function runInstruction(
       do: kind,
       basis,
       failed: `Leaf's step failed: ${error}`,
+      step_failed: true,
     }).catch(() => undefined);
     return;
   }

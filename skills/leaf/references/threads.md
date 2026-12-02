@@ -259,7 +259,9 @@ question holds"). In the titles, as in your text, “I” means you and “you�
 
 ```bash
 leaf thread reply <answer.ref> <<'EOF'
-Which store should own sessions? I'd keep the account store, which already expires them.
+Which store should own sessions?
+
+I'd keep the account store, which already expires them.
 
 <lf-options id="session-store">
 <lf-option id="session-store-account" label="Keep the account store" recommended><strong>Keep the account store</strong></lf-option>

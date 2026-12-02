@@ -2,9 +2,9 @@
 packages:
   - .
 verifyDepsBeforeRun: error
-# A zero-minute wait disables pnpm's one-day default. Restore 4320 for three days.
-# minimumReleaseAge: 4320
-minimumReleaseAge: 0
+minimumReleaseAge: 4320
+minimumReleaseAgeExclude:
+  - effect
 allowBuilds:
   "@anthropic-ai/claude-code": true
   esbuild: true

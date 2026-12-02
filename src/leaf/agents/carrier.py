@@ -40,7 +40,10 @@ as a main-loop turn the model answered ends, or the instruction's `done` (its id
 `do` and `basis` with what came of it. The answer may list instructions to run next
 (`do`) and a line for Claude Code's debug log (`log`); the module reads nothing else
 of it. Where the step that takes an instruction's result fails, the module reports it
-once more with `failed`, so whatever waits on it moves on.
+once more with `failed`, so whatever waits on it moves on. That report also carries
+`step_failed`, which tells it from a failed call: a step that acts on a failed call,
+as the turn-end check's writer step applies the fork's findings, applies nothing on
+that report, since its first run may have applied part of the answer.
 Turn ends report one at a time: the report, the instructions its answer lists and
 their reports all finish before the next, and turns that end meanwhile report once
 after. The pages follower lists instructions too (`hooks.cmd_pages`), the module's way
@@ -69,6 +72,12 @@ def fork(instruction: str, prompt: str, basis: dict) -> dict:
         "request": {"prompt": prompt},
         "basis": basis,
     }
+
+
+def complete(instruction: str, request: dict, basis: dict) -> dict:
+    """The instruction `instruction` to make the completion `request`, whose report
+    comes back with `basis`."""
+    return {"id": instruction, "do": "complete", "request": request, "basis": basis}
 
 
 def run_facts(payload: dict) -> dict:

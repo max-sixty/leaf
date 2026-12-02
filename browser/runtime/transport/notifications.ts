@@ -144,6 +144,7 @@ const noticePresentation = createStateAtom<
   }),
 );
 
+export const noticeReadingAtom = noticePresentation.atom;
 export const noticeReading = noticePresentation.read;
 
 type GestureBeat = Readonly<{ moment: Moment | null; beat: number }>;

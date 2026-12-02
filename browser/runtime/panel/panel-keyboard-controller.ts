@@ -63,7 +63,7 @@ export function isLatestVersionOffered(): boolean {
 }
 
 // The version the user stands on in Versions: the row holding focus, else the one
-// Versions opened at (`versionsList`).
+// Versions opened at (versions-list.js, `versionsListView`).
 const standingVersionIn = (view: HTMLElement | null) => {
   const on = view && currentLocationIn(view) ? focused() : null;
   return (

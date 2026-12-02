@@ -33,7 +33,7 @@ def cmd_create(
     any other element of the page by its id, or `page` for the page as a whole, with
     what its work waits on (`waiting_on`, `todos`) where given; the record. A thread
     attachment supplies discussion context without making a reply complete the task.
-    A long title or wait is fitted (`thread.agent_title`, `thread.fitted`)."""
+    A long title or wait is fitted (`thread.agent_title`, `passages.fitted`)."""
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
         named = (
@@ -109,7 +109,7 @@ def cmd_start(page_dir: Path, item: str, text: str) -> dict:
 @contract_writer
 def cmd_wait(page_dir: Path, todo: str, waiting_on: str) -> dict:
     """Park an open or started `todo` in `waiting_on`, clearing any active start on
-    it (`todos`); the record. A long wait is fitted (`thread.fitted`)."""
+    it (`todos`); the record. A long wait is fitted (`passages.fitted`)."""
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
         record, _ = append_admitted(

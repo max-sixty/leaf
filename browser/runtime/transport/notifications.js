@@ -45,7 +45,7 @@
 
    The moments the panel's leaf answers with a gesture (`Moment`) pass through here too
    (`gesture`), each with its ordinal, so the leaf plays once for each, a repeat
-   included (panel/floating-panel.js, `GESTURES`). A notice of the user's own command is
+   included (panel/box-motion-controller.js, `GESTURES`). A notice of the user's own command is
    one; each other moment's producer gives it, news as it arrives rather than when its
    notice shows. */
 import { el } from "../lib/elements.js";

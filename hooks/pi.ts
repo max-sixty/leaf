@@ -53,9 +53,10 @@ import { WatchOwner } from "./watch.ts";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LEAF = path.join(ROOT, "bin", "leaf");
 // The prompt and Stop hooks' timeout (`HOOK_TIMEOUT_S` in `harnesses/base.py`, which a test
-// holds this to), SessionEnd's (`hooks.json`), and the report step's (`claude-code.ts`).
+// holds this to) and SessionEnd's (`hooks.json`).
 const HOOK_TIMEOUT_MS = 20_000;
 const SESSION_END_TIMEOUT_MS = 3_000;
+// The report step's timeout, as `claude-code.ts`'s `tellLeaf` sets it.
 const FORK_TIMEOUT_MS = 60_000;
 const CUSTOM_TYPE = "leaf";
 // A shell command that runs `leaf`, matching `hooks/claude-code.ts`.

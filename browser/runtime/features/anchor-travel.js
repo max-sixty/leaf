@@ -559,14 +559,6 @@ export function createAnchorTravel({
     return arrived;
   }
 
-  // Reading-region membership also covers fixed chrome, but its viewport position does
-  // not move with that region, so a fixed boundary ends the scrollers that move it
-  // (`scrollersOf`); a scroller inside that boundary still owns its ordinary descendants.
-
-  // Hydration may outlive its gesture. After it settles, validate the retained intent
-  // and synchronously repaint before reading placement. The second refresh after reveal
-  // handles outlets or fallback placement whose geometry appears only when opened.
-
   // The threads a travel is taking the user to, each with the intents that may still
   // land it. Drawing a thread's part can take it off the margin entry or card the user
   // stands on, and the thread pass then carries them to where it stands (records/thread/focus.js,

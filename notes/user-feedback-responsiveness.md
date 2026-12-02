@@ -56,7 +56,7 @@ sent/queued/opened/active/stale/settled evidence; real gestures for local result
 agent traces for claim ordering. `leaf-dev journey run` is the vertical test: it times a
 real request on any harness from the page's own log, and on each harness target also
 times the comments of its later steps and attributes each reply's time to Leaf, the
-harness and the model (`dev/leaf_dev/reply_phases.py`). Each run
+harness and the model (`src/leaf/records/reply_phases.py`). Each run
 keeps its sample in `$XDG_STATE_HOME/leaf-dev/journey.jsonl` on its machine.
 
 ## Latency targets and readings
@@ -180,7 +180,7 @@ hook wakes it, or **working** on the user's own turn, during a 25 s shell comman
 where the harness takes it at that command's tool boundary. Each reply is timed on
 the page server's clock from the comment's admission to the reply's. That time is
 the benchmark, and the harness's record of the session attributes it to where it
-went, each moment once (`dev/leaf_dev/reply_phases.py`):
+went, each moment once (`src/leaf/records/reply_phases.py`):
 
 - **Leaf's share**: delivery, until the harness puts the comment in the agent's
   context; the time each `leaf` command records in the page it acts on

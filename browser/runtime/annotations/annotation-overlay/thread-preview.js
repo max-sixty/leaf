@@ -965,6 +965,7 @@ export function createThreadPreview({
       boundary,
       scroller,
       element: place.element,
+      context: place.contextNode,
       coarse: coarsePointer.matches,
     });
     const { side, fresh, opening } = seat;
@@ -1126,7 +1127,7 @@ export function createThreadPreview({
         // edge further out than the card paints cuts nothing, and stands at that reach,
         // so a scroll that moves it there writes nothing. Each
         // edge's cut is its own property, which the card's clip reads (annotation-chrome.css).
-        const region = boundary.cut(side === "left" || side === "right");
+        const region = boundary.cut;
         if (region) {
           const reach = shadowReach();
           const cuts = {

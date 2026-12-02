@@ -565,11 +565,12 @@ export function createFloatingResponsePlacement({
       boundary,
       scroller: boundary.scroller,
       element: place.element,
+      context: place.contextNode,
       coarse: coarsePointer.matches,
     });
     if (
       response.rests &&
-      (!railStandsBeside(place.element) ||
+      (!railStandsBeside(place.contextNode) ||
         seat.side !== "right" ||
         !place.clear ||
         place.clear.right < railEdge() - 1)

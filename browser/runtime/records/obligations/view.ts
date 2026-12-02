@@ -37,8 +37,7 @@ import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { decisionControls, nativePress } from "../../dom/keyboard/bindings.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
-import { scrollerFor } from "../../readings/reading-regions.js";
-import { scrollersOf } from "../../readings/scroll-containers.js";
+import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
 import { whereGlidesLand } from "../../dom/scrolling.js";
 import { decisionFor, registry, tagsDeclaring } from "../../state/registry.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
@@ -532,7 +531,7 @@ export function createObligationView({
       return {
         target,
         source,
-        box: scrollerFor(target),
+        box: enclosingScroller(target),
         region: arrivalRegion(source, inGroup ? context : null, target),
         landing: null,
       };

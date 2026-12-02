@@ -74,10 +74,10 @@ import {
   skipper,
   composedParentNode,
   renderedParent,
-  upFrom,
+  renderedUnder,
   closestAcross,
 } from "../../lib/shadow-tree.js";
-import { scrollerFor } from "../../readings/reading-regions.js";
+import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { boundedBlockOf } from "../../readings/bounds.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { hearScrollsIn, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
@@ -92,6 +92,7 @@ import {
 import { clamp, overlaps, shifted, union } from "../../dom/rect.js";
 import {
   passageBoxes,
+  rangeContext,
   targetRange,
   targetSegments,
 } from "../../readings/resolved-target.js";
@@ -381,7 +382,7 @@ export const flowOf = (scroller         ) => {
   const blocks            = [];
   for (let block                ; (block = boundedBlockOf(scroller));) {
     blocks.push(scroller);
-    scroller = scrollerFor(upFrom(block));
+    scroller = enclosingScroller(block);
   }
   return { blocks, flow: scroller };
 };
@@ -392,8 +393,8 @@ const railBeside = (scroller         ) => flowOf(scroller).flow === pageScroller
 // Whether the rail stands beside `target`, so its rows stand in the rail rather than
 // as pins: the margin layer is mounted, the rail stands, and `target` flows in the
 // column it lies beside.
-export const railStandsBeside = (target         ) =>
-  Boolean(layer) && railStands(marginColumn()) && railBeside(scrollerFor(target));
+export const railStandsBeside = (target      ) =>
+  Boolean(layer) && railStands(marginColumn()) && railBeside(enclosingScroller(target));
 // The column's edge the rail hangs off: the right of `main`'s prose. What stands right
 // of a box ending short of it stands over the column, not in the rail's margin.
 export const railEdge = () => proseRect(marginColumn()).right;
@@ -470,7 +471,8 @@ export function marginSpot(
       const { left, right } = row.getBoundingClientRect();
       return { left, right };
     }
-  if (!layer || !railStandsBeside(target)) return null;
+  if (!layer || !railStandsBeside(point ?? (passage ? rangeContext(passage) : target)))
+    return null;
   const hang =
     parseFloat(
       getComputedStyle(document.documentElement).getPropertyValue("--lf-rail-hang"),
@@ -955,6 +957,7 @@ function setStyle(row         , property        , value               ) {
 // answer brings seats it by the first line that still shows.
 const targetShown = (
   target         ,
+  scroller         ,
   extent            ,
   stands
 
@@ -963,13 +966,18 @@ const targetShown = (
 
           ,
   bands           ,
-) => shownWithin(targetView(target, bands), extent, stands);
+) => shownWithin(targetView(target, scroller, bands), extent, stands);
 // What the target's scrollers leave of the window across it, or null where no part of it
 // is drawn there (`targetShown`), read once for a row and asked again of its seat.
-function targetView(target         , bands           ) {
+// When the row's subject is scrolled by a reading region inside `target` (such as a
+// captured document's listing), clip to that region's band as `pinSeating` does, without
+// tightening against non-region clips inside `target`.
+function targetView(target         , scroller         , bands           ) {
   const shown = (part         ) =>
     clippedRect(part.getBoundingClientRect(), part, bands, pageScroller);
   if (!visibleTargetParts(target).some(shown)) return null;
+  if (scroller !== pageScroller && renderedUnder(scroller, target))
+    return clippedContents(EVERYWHERE, scroller, bands, pageScroller);
   return clippedRect(EVERYWHERE, target, bands, pageScroller);
 }
 function shownWithin(
@@ -1076,10 +1084,11 @@ function scheduleStirReading() {
       // after a scroll, which is not where it is painted.
       const now = withheld ? null : standsNow(row);
       const stands = now && (row.dataset.lfPlace === "pin" ? now : { top: now.top });
+      const scroller = enclosingScroller(point ?? start ?? target);
       const extent = start
         ? union(wordsShown(words, start, bands, pageScroller))
         : shownExtent(target);
-      if (targetShown(target, extent, stands, bands) === withheld) {
+      if (targetShown(target, scroller, extent, stands, bands) === withheld) {
         scheduleMarginLayout();
         return;
       }
@@ -1300,11 +1309,12 @@ function readRows(layer       , context             ) {
     const words = quotedBoxes(options);
     const passageNode = words.length ? wordsStart(options) : null;
     observeGeometry(point ?? target);
+    const at = point ?? passageNode ?? target;
     present.push({
       row,
-      at: point ?? passageNode ?? target,
+      at,
     });
-    const scroller = scrollerFor(target);
+    const scroller = enclosingScroller(at);
     const rootLane = scroller === pageScroller;
     const box = anchor.getBoundingClientRect();
     const whole = shownExtent(target);
@@ -1337,7 +1347,7 @@ function readRows(layer       , context             ) {
       railInner,
       half: size / 2,
     });
-    const view = targetView(target, bands);
+    const view = targetView(target, scroller, bands);
     const shown = shownWithin(view, extent, place === "pin" ? null : { top });
     reads.push({
       row,

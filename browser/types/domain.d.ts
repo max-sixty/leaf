@@ -259,7 +259,7 @@ type PositionVerbState = Immutable<
 /** Any verb's reading in `WidgetState`. */
 type VerbState = ActionVerbState | UnitVerbState | PositionVerbState;
 /** A widget's reading as the `state` property Leaf sets on an element it drives
- * (host/widget-controller.js, `widgetState`): each declared verb's folded state, whether
+ * (state/widget-reading.js, `widgetState`): each declared verb's folded state, whether
  * the user may act on it now and the reason they may not, and whether Undo would take
  * back the action in force, on each unit of a verb that holds a state for each. */
 export type WidgetState = Immutable<Partial<Record<string, VerbState>>>;

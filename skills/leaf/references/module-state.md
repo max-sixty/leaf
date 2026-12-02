@@ -93,10 +93,13 @@ For recorded verbs, `detail` matches the record kind payload
 ([package-data.md, "User state"](package-data.md#user-state)); recordless verbs carry their
 declared `detail` schema.
 
-Widgets with `awaits` can define two statics in `defineWidget`'s `options.statics`:
+Widgets with `awaits` can define two statics in `defineWidget`'s `options.statics`. Leaf
+calls each with the widget's authored markup and its `state` in the page's reading at
+the time of the call. A static reads only these, never drawn DOM or the element's
+`state` property, which can trail that reading.
 
-- `static answerWords(value, element)`: returns short text for the On lists from
-  `answer.value` and authored markup only (never drawn DOM).
+- `static answerWords(value, element, state)`: returns short text for the On lists from
+  `answer.value`, such as the names of the options it picks.
 - `static answered(state, element)`: returns boolean completion, called by Leaf after each
   action or undo and logged with the gesture so On Me updates immediately:
 

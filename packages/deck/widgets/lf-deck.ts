@@ -95,6 +95,8 @@ const ObligationsById = Schema.declare<ObligationsById>(
 const RecapEntry = Schema.Struct({
   name: Schema.String,
   href: Schema.NullOr(Schema.String),
+  words: Schema.String,
+  voice: Schema.optional(Schema.Literal("leaf")),
 });
 const CardReading = Schema.Struct({
   held: Held,
@@ -108,13 +110,12 @@ const Reading = Schema.NullOr(
     cards: Schema.Array(CardReading),
     byId: Schema.optional(ObligationsById),
     count: Schema.String,
-    agent: Schema.String,
   }),
 );
 type CardReading = typeof CardReading.Type;
 type Reading = typeof Reading.Type;
 
-function readCard(card: HTMLElement): CardReading {
+function readCard(card: HTMLElement, agent: string): CardReading {
   const { all, user } = readObligations(card);
   const { open, total } = tally(all, user);
   const waitingIds = user.map((item) => item.id);
@@ -135,9 +136,19 @@ function readCard(card: HTMLElement): CardReading {
     held: all,
     waiting,
     waitingIds,
-    recap,
+    recap: recap && { ...recap, ...recapWords(all, waiting, agent) },
     mark: waiting ? "waiting" : !total ? "" : open ? "agent" : "done",
   };
+}
+
+// What the end frame says of a card: what still waits, or the answers given, worded
+// here in `inputs` from the reading that holds them (`answerWords`).
+function recapWords(held: Held, waiting: string | undefined, agent: string) {
+  if (waiting) return { words: "Still waiting", voice: "leaf" } as const;
+  if (held.some((item) => item.state !== "done"))
+    return { words: `Waiting on ${agent}`, voice: "leaf" } as const;
+  const words = held.map(answerWords).filter(Boolean).join("; ");
+  return words ? { words } : ({ words: "Answered", voice: "leaf" } as const);
 }
 
 const answersOf = (held: Held) =>
@@ -186,14 +197,6 @@ function cardSettled(
   if (!waitedIds.length || card.waiting) return false;
   if (card.held.some((item) => item.state !== "done")) return false;
   return waitedIds.every((id) => isAnswered(id, card, reading));
-}
-
-function recapWords({ held, waiting }: CardReading, agent: string) {
-  if (waiting) return { words: "Still waiting", voice: "leaf" };
-  if (held.some((item) => item.state !== "done"))
-    return { words: `Waiting on ${agent}`, voice: "leaf" };
-  const words = held.map(answerWords).filter(Boolean).join("; ");
-  return words ? { words } : { words: "Answered", voice: "leaf" };
 }
 
 function after(open: number, length: number, reading: Reading, stepping: boolean) {
@@ -1086,13 +1089,12 @@ export const Deck = Html.component({
         ? reading.cards.flatMap((card, index) => {
             const entry = card.recap;
             if (!entry) return [];
-            const { words, voice } = recapWords(card, reading.agent);
             return [
               h.li
                 .key(String(index))
                 .children(
                   h.a.attr("href", entry.href ?? undefined).children(entry.name),
-                  h.span.attr("data-lf-voice", voice).children(words),
+                  h.span.attr("data-lf-voice", entry.voice).children(entry.words),
                 ),
             ];
           })
@@ -1173,9 +1175,8 @@ defineWidget("lf-deck", Deck, {
       opening: opening instanceof HTMLElement ? cards.indexOf(opening) : -1,
       reading: hostObs
         ? {
-            cards: cards.map(readCard),
+            cards: cards.map((card) => readCard(card, agent)),
             byId: obligations.byId,
-            agent,
             count: tallyWords(tally(hostObs.all, hostObs.user), agent),
           }
         : null,

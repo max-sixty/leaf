@@ -13,11 +13,14 @@ from render_harness import (
     leaf_page,
     open_page,
     round_trip,
+    sending,
     undo,
     wait_for_check_api,
+    write,
 )
 
 from leaf.log import event_log as events_model
+from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -254,6 +257,77 @@ def test_an_answer_from_another_window_moves_the_card_on_here_too(browser, serve
     answering = open_page(browser, url)
     answer(answering, "store-no")
     open_card(watching, "beta-ask")
+
+
+# Every text the end frame's answer column has held, each replaced one included, so a
+# word that stood for one draw is caught even where the next draw replaced it before
+# the observer ran.
+RECAP_SAID = """() => {
+  const said = (window.recapSaid = []);
+  const end = document.querySelector("lf-deck .lf-deck-end");
+  const column = () => end.querySelectorAll(".lf-deck-recap > li > span");
+  new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === "characterData") said.push(record.oldValue);
+      for (const node of record.removedNodes) said.push(node.textContent);
+    }
+    for (const span of column()) said.push(span.textContent);
+  }).observe(end, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    characterDataOldValue: true,
+  });
+}"""
+
+
+def test_an_option_added_in_another_window_reads_in_the_recap_from_its_first_draw(
+    browser, serve
+):
+    """An answer another window gives by adding an option of its own reads in the end
+    frame by that option's words, never as a bare Answered while the option reaches
+    this window."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "Deck of one",
+                '<h1>Before the release</h1><lf-deck id="deck">'
+                + card("store", "Keep Redis?")
+                + "</lf-deck>",
+            )
+        )
+    )
+    watching = open_page(browser, url)
+    open_card(watching, "store-ask")
+    forward(watching, "Later")
+    said = watching.locator("lf-deck .lf-deck-recap > li > span")
+    expect(said).to_have_text("Still waiting")
+    watching.evaluate(RECAP_SAID)
+    # This window reads the option and the pick of it in one reading, as it does
+    # whenever both are in the log by the time it asks.
+    held = []
+    watching.route("**/api/state*", lambda route: held.append(route))
+
+    answering = open_page(browser, url)
+    field = text_field(
+        answering.locator("#store-choice .lf-another"),
+        name="Another option",
+        exact=True,
+    )
+    write(field, "Keep it a month")
+    with sending(answering, "the added option"):
+        field.press("Enter")
+    assert [
+        event["action"]
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("widget") == "store-choice"
+    ] == ["add", "choose"]
+    holding(watching, held, 1, "this window's read of the answer")
+    watching.unroute("**/api/state*")
+    for route in held:
+        route.continue_()
+    expect(said).to_have_text("Keep it a month")
+    assert "Answered" not in watching.evaluate("() => window.recapSaid")
 
 
 def test_an_answer_read_back_late_moves_the_card_and_not_the_page(browser, serve):

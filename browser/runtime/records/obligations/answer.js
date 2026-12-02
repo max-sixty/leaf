@@ -1,10 +1,10 @@
 /* Compiled from answer.ts by build/typescript.mjs; edit that file. */ /* Display wording for an obligation's canonical answer. This is presentation only:
    membership, typed values and completion come from the application publication.
-   A widget family formats answerWords(value, element); prose uses its typed text or token.
-   The element is the widget's authored markup wherever it stands: on the page, or in the
-   message an agent sent it in, which keeps it while no drawing of the message shows it
-   (records/thread/selectors.js, `messageHolding`), so a choice made in a thread reads the same
-   once the thread is put away. */
+   A widget family formats answerWords(value, element, state); prose uses its typed text
+   or token. The element is the widget's authored markup wherever it stands: on the page,
+   or in the message an agent sent it in, which keeps it while no drawing of the message
+   shows it (records/thread/selectors.js, `messageHolding`), so a choice made in a thread
+   reads the same once the thread is put away. */
 import { capitalized, labelWords } from "../../lib/words.js";
 import { widgetWord } from "../../lib/element-word.js";
 import { addressableAt } from "../thread/messages.js";
@@ -13,6 +13,8 @@ import { answeredInWords } from "./model.js";
 import { leafSays } from "../../base/voice.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
+import { currentWidgetState } from "../../state/widget-reading.js";
+
 
 
 
@@ -32,20 +34,29 @@ export function obligationWord(item                      ) {
   return capitalized(widgetWord(item.source.tag, addressableAt(item.source.id)));
 }
 
-/** A widget class's static `name` and the authored markup Leaf hands it: the widget's
- * element wherever it stands, on the page or in the message that sent it. A class
- * reads only that markup, never what its module draws. `answerWords` and the widget's
- * word on its question (`widgetAnswered`, host/widget-state.js) are read this way. */
+/** A widget class's static `name` and what Leaf hands it: the widget's element wherever
+ * it stands, on the page or in the message that sent it, and its `state` as the
+ * application's reading holds it at the call (`currentWidgetState`), so a caller that
+ * words an answer as it reads it, as `inputs` beside `readObligations` does, words it
+ * from one reading. A class reads only these, never what its module draws or the
+ * `state` property of its element, which trails that reading until the element's own
+ * update follows it. `answerWords` and the widget's word on its question
+ * (`widgetAnswered`, host/widget-state.js) are read this way. */
 export function widgetStatic                                      (
   tag        ,
   id        ,
   name   ,
-)                                                                                     {
+)
+
+
+
+         {
   const call = customElements.get(tag)?.[name];
   return typeof call === "function"
     ? {
         call: call                                            ,
         element: addressableAt(id),
+        state: currentWidgetState(id),
       }
     : null;
 }
@@ -58,7 +69,9 @@ export function answerWords(item                  ) {
   if (!hasObligationSource(item, "widget")) return "";
   const formatter = widgetStatic(item.source.tag, item.source.id, "answerWords");
   return labelWords(
-    formatter?.element ? formatter.call(item.answer.value, formatter.element) : "",
+    formatter?.element
+      ? formatter.call(item.answer.value, formatter.element, formatter.state)
+      : "",
   );
 }
 

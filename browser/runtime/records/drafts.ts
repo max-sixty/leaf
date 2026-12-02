@@ -297,10 +297,10 @@ const bothWords = (theirs: string = "", mine: string = "") =>
 // which the log may already hold. So where the server's words don't already hold
 // them, the draft becomes both (`bothWords`), with this document's payload if it has
 // one, else the server's: a new generation written over the server's, which every tab
-// then hears, shown here with the caret at its end. Words alone decide whether to
-// write one. A payload such as the selection composer's, which records when it was
-// last touched, differs between tabs whatever they hold, so letting it decide would
-// have two tabs write over each other without end.
+// then hears. Words alone decide whether to write one. A payload such as the selection
+// composer's, which records when it was last touched, differs between tabs whatever
+// they hold, so letting it decide would have two tabs write over each other without
+// end.
 function adopt(
   ctx: string,
   record: DraftRecord | null,

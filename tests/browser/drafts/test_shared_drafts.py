@@ -613,6 +613,36 @@ def test_unsaved_words_join_another_tab_s_later_words_in_every_tab(
     assert stored_draft_text(local, SEAT_DRAFT) == both
 
 
+def test_words_another_tab_writes_leave_the_caret_where_it_stood(
+    browser, serve, one_user
+):
+    """Words another tab writes into the draft a box shows arrive around the user's
+    caret: the selection keeps its place in the words it stood among, as SOUL.md keeps
+    the editing position through changes around it, and words added at its edge stay
+    outside it. One over words another tab replaced stands as a caret after what
+    replaced them, where the next key types beside them."""
+    page = open_page(browser, seated_reply_page(serve), context=one_user)
+    box = seat_reply(page).locator("leaf-text")
+    write(box, "Fit the bracket.")
+    wait_for(
+        lambda: stored_draft_text(page, SEAT_DRAFT),
+        lambda text: text == "Fit the bracket.",
+        failure="the server never took the box's words",
+    )
+    box.evaluate("box => box.setSelectionRange(8, 16)")
+    write_draft_elsewhere(page, SEAT_DRAFT, "Fit the bracket. Then the cable.")
+    expect(box).to_have_js_property("value", "Fit the bracket. Then the cable.")
+    assert box.evaluate("box => [box.selectionStart, box.selectionEnd]") == [8, 16]
+    expect(box).to_be_focused()
+
+    box.evaluate("box => box.setSelectionRange(4, 15)")
+    write_draft_elsewhere(page, SEAT_DRAFT, "Fit a clamp. Then the cable.")
+    expect(box).to_have_js_property("value", "Fit a clamp. Then the cable.")
+    assert box.evaluate("box => [box.selectionStart, box.selectionEnd]") == [11, 11]
+    page.keyboard.type("s")
+    expect(box).to_have_js_property("value", "Fit a clamps. Then the cable.")
+
+
 def test_a_stale_tab_sends_what_it_shows_and_the_newer_words_stay_a_draft(
     browser, serve, one_user
 ):

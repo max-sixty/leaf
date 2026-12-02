@@ -17,15 +17,22 @@ from interact_support import (
     append_carried_log_record,
     inlined,
     serving,
+    stamp,
+    wait_for,
 )
 
+from leaf.agents import thread_titles as thread_titles_model
 from leaf.base import harness as harness_model
 from leaf.base import service as service_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses import pi as pi_model
+from leaf.base.json_block import json_block
 from leaf.base.refusals import Refused
 from leaf.commands import session as session_model
+from leaf.log import event_log as events_model
+from leaf.log.interaction_log import read_interactions
 from leaf.records import transaction as transaction_model
+from leaf.serving import event_endpoint as endpoint_model
 
 DRIVER = Path(__file__).parents[1].joinpath("pi_driver.mjs")
 
@@ -46,19 +53,28 @@ def test_the_watch_owner_serializes_host_endings(spawn):
 class Pi:
     """One driven Pi process and the session its extension serves."""
 
-    def __init__(self, spawn, session: str, mode: str):
+    def __init__(
+        self,
+        spawn,
+        session: str,
+        mode: str,
+        config: dict | None = None,
+    ):
         self.session = session
         self.ended = False
+        argv = ["node", str(DRIVER), session, mode]
+        if config is not None:
+            argv.append(json.dumps(config))
         self.process = spawn(
-            ["node", str(DRIVER), session, mode],
+            argv,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
         )
-        # Handler results and sent messages interleave on the driver's stdout,
-        # since a watch can wake while a handler runs.
+        # Handler results, sent messages and completions interleave on stdout.
         self.answers = queue.Queue()
         self.sent = queue.Queue()
+        self.completions = queue.Queue()
         self.closed_watches = 0
         threading.Thread(target=self.route, daemon=True).start()
         self.pid = self.read()["pid"]
@@ -69,7 +85,12 @@ class Pi:
             if record.get("type") == "leaf_watch_closed":
                 self.closed_watches += record["code"] == 0
                 continue
-            (self.sent if "sent" in record else self.answers).put(record)
+            if "sent" in record:
+                self.sent.put(record)
+            elif "completed" in record:
+                self.completions.put(record["completed"])
+            else:
+                self.answers.put(record)
 
     def read(self) -> dict:
         """The driver's next answer to a line sent to it."""
@@ -92,6 +113,8 @@ class Pi:
         reason: str = "",
         aborted: bool = False,
         message: dict | None = None,
+        tool_name: str | None = None,
+        input: dict | None = None,
     ) -> object:
         """Run one Pi event through the extension, and return what its handlers
         returned."""
@@ -102,6 +125,8 @@ class Pi:
                 "reason": reason,
                 "aborted": aborted,
                 "message": message,
+                "toolName": tool_name,
+                "input": input,
             }
         )
         assert answer["event"] == event, answer
@@ -216,3 +241,86 @@ def test_a_pi_session_without_the_leaf_extension_is_refused(
     with pytest.raises(Refused, match="extension"):
         transaction_model.claim_page(page_dir)
     assert service_model.page_claim(page_dir) is None
+
+
+def test_a_comment_on_a_pi_page_is_titled_by_a_completion_in_the_extension(
+    page_dir, monkeypatch, spawn, sessionless
+):
+    """Once a Pi session claims a page through a `leaf` shell command, Leaf's
+    extension starts the pages follower, runs each completion on the session's
+    active model via `ctx.modelRegistry.streamSimple` and hands the reply back
+    through `--fork`. A 429 refusal reports its HTTP status so `thread_titles`
+    retries and names the thread."""
+    monkeypatch.setattr(thread_titles_model, "RETRY_INTERVAL", 0.1)
+    driven = Pi(
+        spawn,
+        "pi-title",
+        "tui",
+        {"completeReply": '{"title": " Export speed "}', "completeRefusals": 1},
+    )
+    try:
+        # Session starts with no pages; claiming one during a bash tool call
+        # starts the follower via `tool_result`.
+        driven.emit("session_start", idle=True, reason="startup")
+        monkeypatch.setenv("PI_SESSION_ID", driven.session)
+        monkeypatch.setenv("LEAF_PI_PID", str(driven.pid))
+        transaction_model.claim_page(page_dir)
+        serving(page_dir, 1)
+        assert stamp(page_dir, "first").exit_code == 0
+        driven.emit(
+            "tool_result",
+            tool_name="bash",
+            input={"command": f"leaf server start {page_dir}"},
+        )
+
+        status, body = endpoint_model.accept_event(
+            page_dir,
+            {
+                "kind": "comment",
+                "revision": 1,
+                "text": "Why does the export take a minute?",
+            },
+        )
+        assert status == 200, body
+
+        refused = driven.completions.get(timeout=STATED_TIMEOUT)
+        assert refused["model"] == "openai-codex/gpt-6.1-sol"
+        assert refused["disableContinuation"] is True
+        assert refused["systemPrompt"].startswith(
+            thread_titles_model.INSTRUCTIONS + "\n\n"
+        )
+        assert json_block(thread_titles_model.OUTPUT_SCHEMA) in refused["systemPrompt"]
+        assert "Why does the export take a minute?" in refused["messages"][0]["content"]
+        retried = driven.completions.get(timeout=STATED_TIMEOUT)
+        assert retried["systemPrompt"] == refused["systemPrompt"]
+
+        [title] = wait_for(
+            lambda: [
+                event
+                for event in events_model.read_events(page_dir)
+                if event["kind"] == "thread_title"
+            ],
+            bool,
+            failure=lambda: f"no title: {read_interactions(page_dir)}",
+        )
+        assert (title["thread"], title["title"], title["agent"], title["session"]) == (
+            body["event"]["id"],
+            "Export speed",
+            "Pi",
+            "pi-title",
+        )
+        [logged] = wait_for(
+            lambda: read_interactions(page_dir, types=("thread_title_generated",)),
+            bool,
+            failure="the title was never recorded",
+        )
+        assert (
+            logged["model"],
+            logged["costUsd"],
+            logged["inputTokens"],
+            logged["outputTokens"],
+            logged["refusals"],
+        ) == ("openai-codex/gpt-6.1-sol", 0.00048, 210, 7, 1)
+        assert logged["apiDurationMs"] >= 0
+    finally:
+        driven.quit()

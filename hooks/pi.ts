@@ -34,7 +34,12 @@
  * received has a completed receipt cursor, so Escape is not undone by that input.
  *
  * The session's shell-tool commands find the launcher on PATH,
- * and Pi's process as LEAF_PI_PID, which is the session's lifetime. Hook
+ * and Pi's process as LEAF_PI_PID, which is the session's lifetime. While the
+ * session holds a page, the extension also runs Leaf's pages follower
+ * (`bin/leaf hook --harness pi --if-claimed --pages`) to carry stateless model
+ * completions Leaf's page servers ask of the session (`src/leaf/agents/completions.py`),
+ * running each on the session's active model via `ctx.modelRegistry.streamSimple`
+ * with thinking off and reporting the result back through `--fork`. Hook
  * failures are silent, as `hooks.json` makes them: Leaf's state is its own to
  * report, and a Pi session is never held up by it beyond the hook's timeout.
  */
@@ -48,16 +53,38 @@ import { WatchOwner } from "./watch.ts";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LEAF = path.join(ROOT, "bin", "leaf");
 // The prompt and Stop hooks' timeout (`HOOK_TIMEOUT_S` in `harnesses/base.py`, which a test
-// holds this to), and SessionEnd's (`hooks.json`).
+// holds this to), SessionEnd's (`hooks.json`), and the report step's (`claude-code.ts`).
 const HOOK_TIMEOUT_MS = 20_000;
 const SESSION_END_TIMEOUT_MS = 3_000;
+const FORK_TIMEOUT_MS = 60_000;
 const CUSTOM_TYPE = "leaf";
+// A shell command that runs `leaf`, matching `hooks/claude-code.ts`.
+const LEAF_COMMAND = /(^|[\s;&|(/"'])leaf["']?(\s|$)/;
 
 type Payload = {
   hook_event_name: string;
   session_id: string;
   stop_hook_active?: boolean;
   ended_at?: number;
+  [key: string]: unknown;
+};
+
+type Instruction = {
+  id: string;
+  do: string;
+  basis: unknown;
+  request?: unknown;
+};
+
+type CompletionRequest = {
+  system: string;
+  prompt: string;
+  timeoutMs: number;
+};
+
+type Listing = {
+  pages: unknown[];
+  do: Instruction[];
 };
 
 /** Run the launcher with `payload` on stdin, and resolve its stdout, or "" on
@@ -100,7 +127,13 @@ async function hook(payload: Payload): Promise<string | undefined> {
 export default function leaf(pi: ExtensionAPI) {
   let session = "";
   let hasUI = false;
+  let currentCtx: ExtensionContext | undefined;
   const watch = new WatchOwner();
+  let follower: { stop: () => void; done: Promise<number | null> } | undefined;
+  let followAgain = false;
+  let shuttingDown = false;
+  let sessionAbort = new AbortController();
+  const begun = new Set<string>();
   // Whether a run is going, from `agent_start` until it settles.
   let running = false;
   // Whether the Stop hook has already kept this turn going (`stop_hook_active`).
@@ -116,6 +149,167 @@ export default function leaf(pi: ExtensionAPI) {
     content,
     display: true,
   });
+
+  /** Report a completion's outcome back to Leaf (`hooks.cmd_fork`). */
+  async function tellLeaf(payload: Record<string, unknown>) {
+    await run(
+      ["hook", "--harness", "pi", "--if-claimed", "--fork"],
+      { hook_event_name: "Fork", session_id: session, ...payload },
+      FORK_TIMEOUT_MS,
+    ).done;
+  }
+
+  /** Run one tool-free completion on the session's active model (`completions.py`),
+   * leaving `reasoning` unset so `streamSimple` uses thinking off (or the model's
+   * lowest level) and routes virtual models. */
+  async function complete(
+    request: CompletionRequest,
+  ): Promise<Record<string, unknown>> {
+    const started = performance.now();
+    let httpStatus: number | undefined;
+    try {
+      const model = currentCtx?.model;
+      if (!currentCtx || !model) {
+        return { failed: "no active model in the Pi session", elapsed_ms: 0 };
+      }
+      const signal = AbortSignal.any([
+        sessionAbort.signal,
+        AbortSignal.timeout(request.timeoutMs),
+      ]);
+      const answer = await currentCtx.modelRegistry
+        .streamSimple(
+          model,
+          {
+            systemPrompt: request.system,
+            messages: [
+              { role: "user", content: request.prompt, timestamp: Date.now() },
+            ],
+          },
+          {
+            signal,
+            timeoutMs: request.timeoutMs,
+            disableContinuation: true,
+            onResponse: (response) => {
+              httpStatus = response.status;
+            },
+          },
+        )
+        .result();
+      const elapsed_ms = Math.round(performance.now() - started);
+      if (answer.stopReason !== "stop") {
+        return {
+          failed: answer.stopReason,
+          ...(httpStatus !== undefined && httpStatus >= 400
+            ? { status: httpStatus }
+            : {}),
+          ...(answer.errorMessage ? { error: answer.errorMessage } : {}),
+          usage: answer.usage,
+          elapsed_ms,
+        };
+      }
+      const text = answer.content
+        .filter((part) => part.type === "text")
+        .map((part) => part.text)
+        .join("");
+      return {
+        text,
+        model: `${answer.provider}/${answer.model}`,
+        usage: answer.usage,
+        elapsed_ms,
+      };
+    } catch (error) {
+      return {
+        failed: String(error),
+        ...(httpStatus !== undefined && httpStatus >= 400
+          ? { status: httpStatus }
+          : {}),
+        elapsed_ms: Math.round(performance.now() - started),
+      };
+    }
+  }
+
+  async function runInstruction(instruction: Instruction) {
+    const { id, do: kind, basis } = instruction;
+    const result =
+      kind === "complete"
+        ? await complete(instruction.request as CompletionRequest)
+        : { failed: `the Pi extension runs no "${kind}"` };
+    // Don't report aborted in-flight calls on shutdown or `/reload`: on reload
+    // the fresh extension instance picks up the pending completion, and on exit
+    // no detached `--fork` child should outlive `session_shutdown`.
+    if (shuttingDown || sessionAbort.signal.aborted) return;
+    await tellLeaf({ done: id, do: kind, basis, ...result });
+  }
+
+  function carry(instructions: Instruction[] = []) {
+    if (shuttingDown) return;
+    for (const instruction of instructions) {
+      if (begun.has(instruction.id)) continue;
+      begun.add(instruction.id);
+      void runInstruction(instruction);
+    }
+  }
+
+  /** Start the session's completion follower (`hooks.cmd_pages`), or once the
+   * running one exits. Exits immediately when the session holds no page. */
+  function follow() {
+    if (shuttingDown || !session) return;
+    if (follower) {
+      followAgain = true;
+      return;
+    }
+    followAgain = false;
+    const child: ChildProcess = spawn(
+      LEAF,
+      ["hook", "--harness", "pi", "--if-claimed", "--pages"],
+      { stdio: ["pipe", "pipe", "ignore"] },
+    );
+    let line = "";
+    let settled = false;
+    let finish!: (code: number | null) => void;
+    const done = new Promise<number | null>((resolve) => {
+      finish = (code) => {
+        if (settled) return;
+        settled = true;
+        resolve(code);
+      };
+    });
+    const current = { stop: () => child.kill("SIGTERM"), done };
+    follower = current;
+    child.stdout?.on("data", (chunk: Buffer | string) => {
+      const lines = (line + String(chunk)).split("\n");
+      line = lines.pop() ?? "";
+      const last = lines.at(-1);
+      if (last === undefined || shuttingDown || follower !== current) return;
+      try {
+        const listed: Listing = JSON.parse(last);
+        carry(listed.do);
+      } catch {
+        // Ignore malformed output; the next snapshot carries every pending request.
+      }
+    });
+    child.on("error", () => finish(null));
+    child.on("close", (code) => finish(code));
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(JSON.stringify({ hook_event_name: "Pages", session_id: session }));
+    void done.then((code) => {
+      if (follower !== current) return;
+      follower = undefined;
+      // EX_TEMPFAIL (75): restart from the tree as it now stands (`hooks.cmd_pages`).
+      const renewed = code === 75;
+      if (!shuttingDown && (followAgain || renewed)) follow();
+    });
+  }
+
+  async function stopFollower() {
+    shuttingDown = true;
+    followAgain = false;
+    const current = follower;
+    if (!current) return;
+    current.stop();
+    await current.done;
+    if (follower === current) follower = undefined;
+  }
 
   /** Pi owns availability, process termination and its notification wake. The
    * watch owner serializes replacement and rejects stale completion. */
@@ -152,6 +346,9 @@ export default function leaf(pi: ExtensionAPI) {
   pi.on("session_start", (_event, ctx) => {
     session = ctx.sessionManager.getSessionId();
     hasUI = ctx.hasUI;
+    currentCtx = ctx;
+    shuttingDown = false;
+    sessionAbort = new AbortController();
     process.env.LEAF_PI_PID = String(process.pid);
     // Whether a watch follows each run, which Leaf's Stop hook reads
     // (`PiHarness.watches_between_turns`).
@@ -165,10 +362,14 @@ export default function leaf(pi: ExtensionAPI) {
         .filter((entry) => entry !== bin),
     ].join(path.delimiter);
     void ensureWatch(false);
+    follow();
   });
 
   pi.on("session_shutdown", async (event) => {
-    await watch.close();
+    shuttingDown = true;
+    currentCtx = undefined;
+    sessionAbort.abort();
+    await Promise.all([watch.close(), stopFollower()]);
     if (event.reason !== "reload") {
       await run(
         ["session-end"],
@@ -178,7 +379,20 @@ export default function leaf(pi: ExtensionAPI) {
     }
   });
 
-  pi.on("agent_start", async () => {
+  pi.on("tool_result", (event, ctx) => {
+    currentCtx = ctx;
+    if (
+      event.toolName === "bash" &&
+      typeof event.input.command === "string" &&
+      LEAF_COMMAND.test(event.input.command)
+    ) {
+      follow();
+    }
+  });
+
+  pi.on("agent_start", async (_event, ctx) => {
+    currentCtx = ctx;
+    follow();
     const first = !running;
     running = true;
     settledByStop = false;
@@ -251,12 +465,14 @@ export default function leaf(pi: ExtensionAPI) {
     };
   });
 
-  pi.on("agent_settled", async () => {
+  pi.on("agent_settled", async (_event, ctx) => {
+    currentCtx = ctx;
     const interrupted = running && !settledByStop;
     running = false;
     // The queued handoff is gone. The new watch finds input this run never
     // received; its receipt cursor keeps handed input for the next prompt.
     handOff = false;
+    follow();
     await ensureWatch(interrupted);
   });
 }

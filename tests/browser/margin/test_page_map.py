@@ -568,7 +568,7 @@ def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, 
             connected: current.isConnected,
             actions,
             firstWord: words[0],
-            query: document.querySelector('.lf-page-map-search').value,
+            query: document.querySelector('.lf-page-map-search input').value,
             scroll: document.querySelector('.lf-page-map-list').scrollTop,
             expectedScroll: window.lfRetainedMapScroll,
           };
@@ -722,6 +722,14 @@ def test_the_page_map_search_filters_in_place_and_walks_its_rows(
                 > 0
             )
             assert close.bounding_box() == before["close"]
+            search.fill("Map note 12")
+            page.keyboard.press("ArrowDown")
+            expect(
+                dialog.locator("button.lf-page-map-action:visible").first
+            ).to_be_focused()
+            search_field.get_by_role("button", name="Clear entry").click()
+            expect(search).to_have_value("")
+            expect(search).to_be_focused()
             close.click()
             expect(dialog).to_be_hidden()
 

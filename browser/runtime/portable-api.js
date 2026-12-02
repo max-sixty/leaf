@@ -30,11 +30,10 @@ export { threadSurface } from "./records/thread/surface-handles.js";
 export { asSearchField } from "./dom/control-labels.js";
 
 export { focusDestination } from "./dom/focus.js";
-export { holdFocus } from "./dom/focus-holds.js";
 export { onUserInput } from "./dom/focus-targets.js";
 export { retainUserIntent } from "./dom/user-intent.js";
 export { scrollIntoView } from "./readings/landing-scroll.js";
 export { scrollersOf } from "./readings/scroll-containers.js";
 export { move } from "./dom/dom-move.js";
-export { setChildLists, setChildren, setRenderedChildren } from "./dom/dom-children.js";
+export { setChildLists, setRenderedChildren } from "./dom/dom-children.js";
 export { langForPath } from "./base/language-paths.js";

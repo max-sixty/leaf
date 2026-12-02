@@ -53,7 +53,7 @@ In this file:
 - "Connection lifetimes": `whileConnected` (connection-scoped listeners outside a Mount).
 - "Startup and presentation": `afterPresentation`, `whenNear`, `growthIsSeen`,
   `whileInterfaceConnected`.
-- "Retained nodes": `setChildren`, `setChildLists`, `move`, `setRenderedChildren`.
+- "Retained nodes": `setChildLists`, `move`, `setRenderedChildren`.
 - "Shadow stages and styles": `shadowStage`.
 - "Scheduling paints": `frameFor`.
 - "Contained examples and scoped appearance": `mountSample`, `wear`.
@@ -79,7 +79,7 @@ In [module-reading.md](module-reading.md):
 In [module-input.md](module-input.md):
 
 - "Walks": `rowWalk`.
-- "Focus and layers": `focusDestination`, `holdFocus`, `placeOf`, `onCurrentLocation`,
+- "Focus and layers": `focusDestination`, `placeOf`, `onCurrentLocation`,
   `onPress`, `onPressAway`.
 - "Delayed work": `retainUserIntent`.
 - "Pointer presses": `aimedAt`, `onUserInput`.
@@ -200,7 +200,7 @@ Even with `lfPatch`, Leaf replaces:
 
 - Nested widgets unless they also declare `lfPatch`.
 - Any element missing authored nodes (including whitespace between children, which
-  `setChildren` strips; "Retained nodes").
+  `setChildLists` strips; "Retained nodes").
 - The widget itself when its own attributes change, or—if it declares `content: members`
   or `views`—when direct children are added, removed, reordered, or have attribute
   changes. Widgets with `content` `data`, `markdown`, or `empty` are always replaced.
@@ -272,15 +272,14 @@ sibling reorders; use a keep-alive child when moving a node between parents
 To place nodes a module retains (such as authored members ordered from a Mount's
 `changes`), use:
 
-- `setChildren(parent, nodes)` — sets `nodes` as the only children, reordering in place
-  and stripping other nodes (including whitespace).
 - `move(parent, node, before)` — moves one node.
-- `setChildLists([[parent, nodes], …])` — moves nodes across parents in one pass, outer
+- `setChildLists([[parent, nodes], …])` — sets each parent's children in place (stripping
+  other nodes, including whitespace) and moves nodes across parents in one pass, outer
   parents first.
 - `setRenderedChildren(parent, nodes)` — for module-owned subtrees, patches changed text
   only and preserves text selection.
 
-These helpers preserve focus across reorders without `holdFocus` (unlike plain `append`
+These helpers preserve focus across reorders (unlike plain `append`
 or `insertBefore`). Moving a focused editable still collapses native selection;
 [`effect-widget.ts`](../../../browser/runtime/effect-widget.ts) restores a focused Leaf
 editor's selection when the widget moves.

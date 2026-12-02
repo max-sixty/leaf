@@ -10,7 +10,8 @@ import { focusDestination, focused, pressLed } from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import type { mountApplication } from "../host/application.js";
+import type { createUndo } from "../records/undo.js";
+import type { createQueueActions } from "../state/queue-api.js";
 import { capitalized, excerptWords } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { standsAt } from "../readings/user-place.js";
@@ -66,7 +67,8 @@ import {
   queueStop,
 } from "./queue-walk.js";
 
-type Application = NonNullable<ReturnType<typeof mountApplication>>;
+type QueueActions = ReturnType<typeof createQueueActions>;
+type Withdraw = ReturnType<typeof createUndo>["withdraw"];
 type QueueWalk = ReturnType<typeof createQueueWalk>;
 type PanelQueueItem =
   | ReturnType<typeof readQueues>["on_user"][number]
@@ -217,8 +219,8 @@ export interface QueueControllerOptions {
   controls: HTMLElement;
   stage: HTMLElement;
   obligationView: Pick<ReturnType<typeof createObligationView>, "choicesOf">;
-  queueActions: Application["queueActions"];
-  withdraw: Application["withdraw"];
+  queueActions: QueueActions;
+  withdraw: Withdraw;
   arrivesAt: QueueWalk["arrivesAt"];
   onMe: QueueWalk["onMe"];
   unfolded: ReadonlySet<string>;

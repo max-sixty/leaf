@@ -275,14 +275,12 @@ def answering(browser) -> Generator[tuple[User, Callable]]:
     follow."""
 
     def isolated_environment(place: Isolation) -> dict[str, str]:
-        env = environment(
+        return environment(
             XDG_STATE_HOME=str(place.state),
             PI_CODING_AGENT_DIR=str(pi_home(place.root / "pi-home")),
             PI_SKIP_VERSION_CHECK="1",
             PI_TELEMETRY="0",
         )
-        # The page server titles a thread through the `pi` on PATH.
-        return {**env, "PATH": f"{PI.parent}{os.pathsep}{env['PATH']}"}
 
     with isolated("pi", isolated_environment) as place:
         prepare(ROOT, place.state, place.page)

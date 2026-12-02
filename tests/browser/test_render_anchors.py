@@ -1264,7 +1264,7 @@ def test_code_copy_enter_leaves_nested_links_usable(browser, serve):
     )
     expect(page.locator(".lf-chrome .lf-code-copy")).to_have_count(2)
     page.locator("#source").hover()
-    page.locator(".lf-chrome .lf-code-copy").first.get_by_role("button").hover()
+    page.locator(".lf-chrome .lf-code-copy").first.hover()
     assert (
         page.locator(".lf-chrome .lf-code-copy").evaluate_all(
             "nodes => nodes.filter(node => getComputedStyle(node).opacity === '1').length"
@@ -1310,10 +1310,11 @@ def test_code_copy_is_a_mark_whatever_its_block_s_line(browser, serve):
     )
     for index, block in enumerate(("#compact", "#tall")):
         page.locator(block).hover()
-        face = page.locator(".lf-chrome .lf-code-copy").nth(index).get_by_role("button")
+        face = page.locator(".lf-chrome .lf-code-copy").nth(index)
         expect(face).to_be_visible()
         box = face.evaluate("el => el.getBoundingClientRect().toJSON()")
-        assert (box["width"], box["height"]) == (mark, mark), block
+        # A lone Copy wears its own 1px frame + 1px padding around the mark size.
+        assert (box["width"], box["height"]) == (mark + 4, mark + 4), block
         assert (
             face.evaluate("el => parseFloat(getComputedStyle(el, '::after').height)")
             >= floor
@@ -1420,9 +1421,7 @@ def test_hidden_code_arrivals_do_not_read_skipped_blocks(browser, serve):
     page.keyboard.press("Tab")
     expect(page.locator("#slots details pre")).to_be_focused()
     page.keyboard.press("Enter")
-    expect(
-        page.locator(".lf-code-copy").nth(1).get_by_role("button")
-    ).to_have_accessible_name("Code copied")
+    expect(page.locator(".lf-code-copy").nth(1)).to_have_accessible_name("Code copied")
     assert page.evaluate("navigator.clipboard.readText()") == "details"
 
 
@@ -1477,7 +1476,7 @@ def test_code_copy_leaves_the_window_with_its_hidden_source(browser, serve, hold
         )
         < 100
     )
-    button = control.get_by_role("button")
+    button = control
     page.locator("#source").hover()
     button.click()
     expect(button).to_have_accessible_name("Code copied")

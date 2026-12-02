@@ -222,7 +222,6 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
-
 export function createResponseSurface({
   rememberSelection,
   threadHere,
@@ -246,7 +245,6 @@ export function createResponseSurface({
   responseHome,
   revealResponseHome = null,
   createComment,
-  wireInput,
   drawingEdits,
   createPlacement = null,
 }                 ) {
@@ -1158,7 +1156,6 @@ export function createResponseSurface({
     takeDownFab,
     createComment,
     refreshThread,
-    wireInput,
     drawingEdits,
   });
 

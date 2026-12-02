@@ -13,8 +13,8 @@ export {};
 /** @typedef {typeof import("../runtime/state/thread/model.js").threadCounts} ThreadCounts */
 /** @typedef {typeof import("../runtime/state/thread/model.js").threadNames} ThreadNames */
 /** @typedef {typeof import("../runtime/state/projection/model.js").foldProjection} FoldProjection */
-/** @typedef {typeof import("../runtime/host/application.js").post} Post */
-/** @typedef {typeof import("../runtime/host/application.js").dispatchWidget} DispatchWidget */
+/** @typedef {ReturnType<typeof import("../runtime/host/application.js").mountApplication>["post"]} Post */
+/** @typedef {import("../runtime/host/mounted.js").MountedApplication["dispatchWidget"]} DispatchWidget */
 
 /** @template T @typedef {0 extends 1 & T ? true : false} IsAny */
 /** @type {IsAny<Event>} */

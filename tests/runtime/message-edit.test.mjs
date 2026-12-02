@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as editing from "/runtime/records/thread/message-edit.js";
-import { createCompositionInputs } from "/runtime/annotations/composing/input.js";
+import { wireInput } from "/runtime/annotations/composing/input.js";
 import {
   clearDraft,
   loadDraft,
@@ -17,9 +17,6 @@ import { servedState } from "../served.mjs";
 import "/runtime/records/thread/landing.js";
 
 applicationState.setPhase("ready");
-const { wireInput } = createCompositionInputs({
-  inputHint: () => null,
-});
 
 // A reading whose undo list holds `attempts`, newest first, each the user's to take
 // back, as another tab's gestures reach this one. Each gesture keeps the place in the

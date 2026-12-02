@@ -11,6 +11,7 @@ import { seenRect } from "../dom/geometry.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 
+
 import { capitalized, excerptWords } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { standsAt } from "../readings/user-place.js";
@@ -65,6 +66,7 @@ import {
   ON_ME_GROUPINGS,
   queueStop,
 } from "./queue-walk.js";
+
 
 
 

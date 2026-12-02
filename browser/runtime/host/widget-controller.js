@@ -27,7 +27,7 @@ import {
   attachWidgetPresentation,
 } from "../state/semantic-state.js";
 import { immutable, undoCandidates } from "./widget-state.js";
-import { dispatchWidget, invalidateDom } from "./application.js";
+import { mounted, requireMounted } from "./mounted.js";
 import {
   descriptorStillMatches,
   widgetDescriptor,
@@ -48,9 +48,10 @@ import { holdRendering } from "../base/rendering.js";
 // A widget Leaf drives has drawn the first sets of an arrival (element-integration.js).
 // It can first appear when thread presentation mounts message markup after the global
 // projection pass, so coordinate and provenance work runs again now that it and its
-// units exist; state application coalesces the request.
+// units exist; state application coalesces the request. Pre-mount calls are harmless:
+// no document-wide presenter exists yet, and each presents once boot mounts it.
 export function widgetMounted() {
-  invalidateDom();
+  mounted()?.invalidateDom();
 }
 
 const unavailable = (reading               ) =>
@@ -138,7 +139,7 @@ function createWidgetController(owner         ) {
     read,
     dispatch(command               ) {
       if (!descriptorStillMatches(owner, descriptor)) return null;
-      const delivery = dispatchWidget(descriptor, command);
+      const delivery = requireMounted().dispatchWidget(descriptor, command);
       if (!delivery) return null;
       return immutable({ reading: read(), delivery });
     },

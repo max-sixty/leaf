@@ -4,7 +4,7 @@ import { effect, signal } from "/vendor/signals-core.js";
 import {
   readReports,
   readWork,
-  setChildren,
+  setChildLists,
   whileConnected,
 } from "/runtime/widget-api.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
@@ -84,7 +84,7 @@ customElements.define(
       if (quiet) children.push(gapCold, this.#coldSpan);
       keeps(this.#age, "datetime", heard);
       children.push(gapHeard, this.#heardSpan);
-      setChildren(this.line, children);
+      setChildLists([[this.line, children]]);
     }
   },
 );

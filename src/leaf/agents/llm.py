@@ -4,7 +4,7 @@ The page's active claimant selects the host's inference transport; credentials s
 with that transport. Callers supply only input, instructions and a required JSON
 Schema, never a model, executable, tools or provider parameters. The host can select
 its cheap model: Luna for Codex, Haiku for Claude, Hydrogen for Antigravity; Pi runs
-the model its user configured.
+the session's active model through its extension.
 
 Results return to the caller without collecting data or writing page state. Leaf
 makes one harness request and adds no retries. The harness owns its own transport

@@ -20,7 +20,8 @@ A source-bound patch:
 <lf-diff id="review-patch" source="review-patch" collapsed></lf-diff>
 ```
 
-Set the source to one JSON string:
+After writing `<lf-diff source="review-patch">` into `index.html` (so the source name
+is declared on the page), set the source to one JSON string:
 
 ```bash
 wt step diff | jq -Rs . | leaf data set <page> review-patch

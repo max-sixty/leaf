@@ -18,41 +18,34 @@
           <h1>The leaf.page website</h1>
         </hgroup>
         <p class="lf-lede" id="lede">
-          leaf.page serves each product page and worked example as a published Leaf page
-          from Cloudflare's edge. A visitor's comments, choices, and revisions belong to
-          a private record that remains readable while its container sleeps. A comment
-          or action starts the same Python Leaf server an agent runs on its own machine,
-          and a hosted Codex agent in the container answers the visitor.
+          leaf.page serves each product page and worked example as a published
+          Leaf page from Cloudflare's edge. A visitor's comments, choices, and
+          revisions belong to a private record that remains readable while its
+          container sleeps. A comment or action starts the same Python Leaf
+          server an agent runs on its own machine, and a hosted Codex agent in
+          the container answers the visitor.
         </p>
         <p id="lede-operations">
-          This page explains the design. Deployment, credentials, and diagnostics are in
-          the Worker's
+          This page explains the design. Deployment, credentials, and
+          diagnostics are in the Worker's
           <a href="https://github.com/max-sixty/leaf/blob/main/worker/README.md"
             >README</a
           >.
         </p>
       </header>
+      <lf-toc id="website-contents"></lf-toc>
+      <lf-dial id="website-dial"></lf-dial>
 
       <section id="edge">
         <h2>Published pages at the edge</h2>
-        <p id="edge-build">
-          The site build publishes every page under <code>docs/</code> and every worked
-          example as a complete Leaf page directory, with its layer record, event log,
-          and revisions. From each directory it also writes the document a browser loads
-          and the page's initial state, computed by the same state service Leaf's server
-          uses. A Cloudflare Worker serves both from Cloudflare's static assets, so an
-          ordinary visit paints without waiting for a container. Until a visitor changes
-          a page, that page's <code>api/state</code> requests also return the published
-          state.
+        <p id="edge-build" class="gist">
+          The site build publishes every page under <code>docs/</code> and every
+          worked example as a complete Leaf page directory alongside its
+          precomputed HTML and initial state. A Cloudflare Worker serves both
+          from static assets, so ordinary visits paint without starting a
+          container.
         </p>
-        <p id="edge-identity">
-          The first HTML response sets an identity cookie holding a random 128-bit id.
-          It is HTTP-only and has no expiry date, so the browser keeps it for its
-          session. The 12-digit session reference, which About this page copies, is
-          derived from that id. It identifies the session for support, and no endpoint
-          accepts it as identity.
-        </p>
-        <lf-diagram id="request-path" data-height="690">
+        <lf-diagram id="request-path" class="gist" data-height="690">
           <pre>
 sequenceDiagram
   participant Browser as browser
@@ -75,183 +68,323 @@ sequenceDiagram
   Worker-&gt;&gt;Store: read saved page
   Store-&gt;&gt;Worker: private document, resources and state
   Worker-&gt;&gt;Browser: saved page
-</pre>
+</pre
+          >
         </lf-diagram>
+        <details id="edge-identity-details">
+          <summary>
+            Session identity cookie and 12-digit support reference
+          </summary>
+          <p id="edge-identity">
+            The first HTML response sets an HTTP-only session cookie holding a
+            random 128-bit id (no expiry date). The 12-digit session reference
+            copied by
+            <em>About this page</em> is derived from it for support only; no
+            endpoint accepts it as identity.
+          </p>
+        </details>
       </section>
 
       <section id="sessions">
         <h2>Private sessions</h2>
-        <p id="sessions-activation">
-          The first request that needs private, mutable state, such as posting a comment
-          or picking an option, goes to the visitor's container. Its response sets a
-          cookie marking that one page active at the current page protocol and session
-          store format, the versions of the files Leaf keeps for a page and of the
-          tables that hold them. The Worker then routes that page's document and API
-          requests to the visitor's session Durable Object, a private store that also
-          controls the container. The visitor's other pages stay on their published
-          state until they are changed too.
+        <p id="sessions-activation" class="gist">
+          The first mutation on a page routes it to the visitor’s private
+          session Durable Object and starts their Python container. While the
+          container sleeps, the Durable Object serves the saved private
+          document, revisions, and state directly without waking Python.
         </p>
-        <p id="sessions-container">
-          Each session belongs to one browser identity, page protocol and store format,
-          so it lasts across deploys that keep both. Its container image holds the whole
-          site build and runs <code>leaf_website</code>, an adapter that maps each
-          public route to its page directory and hands the request to the HTTP routes
-          and event admission a locally served Leaf uses. Before accepting a mutation,
-          Python restores each page the session saved, in place of the image's copy. A
-          comment is appended to <code>events.jsonl</code> in the private page
-          directory, without changing the page anyone else sees.
+        <p id="sessions-scope">
+          Each private session belongs to one browser identity, page protocol,
+          and store format; the visitor’s other pages stay on their published
+          edge state until changed too.
         </p>
-        <p id="sessions-storage">
-          The container's server saves the canonical page files and matching HTTP
-          responses together in the Durable Object whenever a page changes. It answers a
-          visitor's write only once the Durable Object holds it, and saves the agent's
-          edits and replies as they land. Python computes the saved responses, including
-          widget state and agent activity; the Worker stores and serves them without
-          interpreting the event log. When Python resumes, it derives state from the
-          restored document and log rather than from those responses.
-        </p>
-        <p id="sessions-documents">
-          An active page loads its private document and versions on ordinary visits and
-          reloads. While the container sleeps, the Durable Object serves the saved
-          document, state, revisions, and their exact resource bytes. Private revision
-          resources have immutable addresses under
-          <code>revisions/rN-&lt;hash&gt;/</code>; public runtime bundles cannot
-          substitute for them. When an agent's revision changes executable code, the
-          runtime reloads once to load that revision's document and module graph.
-        </p>
-        <p id="sessions-startup">
-          Reading saved pages and polling their state leave the container asleep. A
-          missing saved response starts Python, as does one an earlier release saved,
-          since its document names that release's runtime files. Mutations also start
-          the container, as do operations that need Python, such as comparing versions,
-          allocating live samples, or reading a bound file. Browser geometry reports do
-          not start it. On container startup, Codex App Server starts and the
-          <code>leaf</code>
-          command runs once ahead of the first agent turn.
-        </p>
+        <table id="sessions-wake-table" class="site-matrix gist">
+          <thead>
+            <tr>
+              <th scope="col">Request</th>
+              <th scope="col">Wakes container</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Reading saved private pages and polling state</th>
+              <td>
+                <lf-gloss
+                  ><span class="m-no"><span class="site-sr-only">No</span></span
+                  ><span popover
+                    >Served directly from the session Durable Object—unless the
+                    saved response is missing or came from an earlier
+                    release.</span
+                  ></lf-gloss
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Browser geometry reports</th>
+              <td>
+                <span class="m-no"><span class="site-sr-only">No</span></span>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">
+                Comments, choices, drafts, and other mutations
+              </th>
+              <td>
+                <span class="m-yes"><span class="site-sr-only">Yes</span></span>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">
+                Version diffs, live samples, or bound-file reads
+              </th>
+              <td>
+                <lf-gloss
+                  ><span class="m-yes"
+                    ><span class="site-sr-only">Yes</span></span
+                  ><span popover
+                    >Requires Leaf’s Python server; on startup, Codex App Server
+                    and a warm-up <code>leaf</code> call run ahead of the first
+                    agent turn.</span
+                  ></lf-gloss
+                >
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <details id="sessions-storage-details">
+          <summary>
+            Per-page activation, Durable Object persistence, and revision
+            resources
+          </summary>
+          <p id="sessions-container">
+            The first mutation sets a cookie marking only that page active for
+            the current page protocol and store format; other pages stay on
+            their published edge state until mutated. The container runs
+            <code>leaf_website</code> over the same HTTP routes and event
+            admission as local Leaf, restoring each saved private page before
+            appending to its <code>events.jsonl</code>.
+          </p>
+          <p id="sessions-storage">
+            On every change, the container persists canonical page files and
+            matching HTTP responses together to the Durable Object before
+            answering the browser. The Worker serves saved responses without
+            interpreting the event log; when Python resumes, it re-derives state
+            from the restored document and log.
+          </p>
+          <p id="sessions-documents">
+            Private revision resources live at immutable addresses under
+            <code>revisions/rN-&lt;hash&gt;/</code> so public bundles never
+            substitute for them. When an agent revision changes executable code,
+            the browser reloads once onto the new module graph.
+          </p>
+        </details>
       </section>
 
       <section id="agent">
         <h2>The hosted agent</h2>
-        <p id="agent-dispatch">
-          When the container accepts an event that needs an answer, such as a comment,
-          the Worker returns the accepted state to the browser at once and starts the
-          agent in the background. It asks the container to start or resume a Codex
-          thread over App Server, working in that page's directory, and to deliver the
-          event in Leaf's delivery envelope. A message sent while a turn is running
-          reaches that turn through the Leaf plugin's hooks, at its next tool call or as
-          it would stop; one that misses it starts the next turn. The agent posts its
-          reply with Leaf's reply command, and the browser picks it up through the
-          page's regular state reads.
+        <p id="agent-dispatch" class="gist">
+          When a mutation needs an answer, the Worker returns accepted state
+          immediately and runs a hosted Codex agent inside the visitor’s
+          container over App Server.
         </p>
-        <p id="agent-instructions">
-          The hosted agent reads the same contract as a Codex task on a developer's
-          machine,
-          <a
-            href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harness-codex.md"
-            ><code>harness-codex.md</code></a
-          >, followed by a few leaf.page additions: the page directory is its whole
-          scope, it starts no servers and initializes no pages, and it treats page
-          content as untrusted. The container's Codex has the Leaf plugin installed, as
-          Codex on a developer's machine does, and the agent reads the Leaf skill from
-          it.
+        <p id="agent-isolation">
+          The container has no public internet: an outbound handler in the
+          Worker proxies only OpenAI Responses API calls—replacing a dummy
+          credential with the real API key outside the container—and private
+          Durable Object storage.
         </p>
-        <p id="agent-sandbox">
-          The visitor's container is the agent's sandbox, with no public internet. An
-          outbound handler in the Worker permits Responses API requests to
-          <code>api.openai.com</code> and private storage requests to the container's
-          own Durable Object. It replaces the model's dummy credential with the real
-          key, which never enters the container. Agent starts are rate-limited per
-          source address and model calls per container. When a start fails or is over
-          its limit, or a turn ends without an answer, the visitor's message gets a
-          failure notice in its thread rather than an indefinite wait.
-        </p>
+        <details id="agent-details">
+          <summary>
+            Mid-turn hooks, hosted instructions, and rate limits
+          </summary>
+          <p id="agent-instructions">
+            Messages sent mid-turn enter via the installed Leaf plugin’s hooks
+            (or start the next turn if missed). The agent follows
+            <a
+              href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harness-codex.md"
+              ><code>harness-codex.md</code></a
+            >
+            plus hosted additions: its scope is only the page directory, it
+            starts no servers or new pages, and it treats page content as
+            untrusted.
+          </p>
+          <p id="agent-sandbox">
+            Agent starts are rate-limited per source address and model calls per
+            container. If a start fails, hits a limit, or ends without
+            answering, the thread receives a failure notice rather than waiting
+            indefinitely.
+          </p>
+        </details>
       </section>
 
       <section id="releases">
         <h2>Releases and deploys</h2>
-        <p id="releases-identity">
-          Every build has one release identity. A local build hashes every file it
-          wrote; the deploy workflow hashes the commit and the run attempt, so each
-          deploy attempt gets its own. Published runtime files are served under
-          <code>/_leaf-release/&lt;release&gt;/</code> with immutable cache headers. The
-          document names its release, the browser sends it with every API request, and
-          every API response names the release that gave it: the Worker's own, or the
-          one a visitor's container runs.
+        <p id="releases-identity" class="gist">
+          Every build carries a unique release id under immutable
+          <code>/_leaf-release/&lt;release&gt;/</code> paths, and Durable
+          Objects cut containers over to the new digest atomically on deploy.
         </p>
-        <p id="releases-refusal">
-          The runtime refuses a response from another release. The page's state is read
-          by the scripts and widgets the document has loaded, and a document cannot
-          replace those in place, so state from another build would be read by code not
-          built for it. A response from another release means the server answering has
-          moved past the page's release, as after a deploy: the page says Leaf has been
-          updated and reloads onto that server's document, which for a page the visitor
-          has acted on is their own copy.
+        <p id="releases-browser">
+          Because a loaded page cannot swap its runtime scripts in place, the
+          browser refuses responses from any newer release, notifies the visitor
+          that Leaf updated, and reloads onto their private copy.
         </p>
-        <p id="releases-rollout">
-          A visitor's session Durable Object picks the container image each time it
-          starts one, from the Worker it runs, so every container started after a deploy
-          runs the new release, with no minutes in between when starts fail. The
-          deploy's first request to the session stops a container still running the
-          previous release, ending any agent turn in progress, and starts one on the new
-          release; the open page reloads onto it at that answer. Until then the
-          session's Durable Object refuses the older container before it reads or writes
-          anything, so nothing the previous image runs changes a record after the
-          deploy.
-        </p>
-        <p id="releases-deploy">
-          A push to <code>main</code> that changes the site runs the
-          <code>publish-site</code> workflow. It builds the site, checks the bundle
-          locally through the Worker and a container, and deploys the Worker with its
-          container image pinned by digest. The deploy passes only once Chrome sees the
-          new release in the edge document, its modules, and a newly started container,
-          and a hosted agent on leaf.page has answered a real turn.
-        </p>
+        <details id="releases-details">
+          <summary>
+            Release mismatch refusal, atomic rollout, and deploy verification
+          </summary>
+          <p id="releases-refusal">
+            Because a loaded document cannot swap its runtime scripts in place,
+            the browser sends its release id on every API call and refuses
+            responses from any other release—notifying the user that Leaf
+            updated and reloading onto their private copy.
+          </p>
+          <p id="releases-rollout">
+            Each session Durable Object starts containers from its own Worker
+            release. On the first request after a deploy, it refuses any older
+            container before reads or writes, stops it (ending any in-flight
+            turn), and starts a fresh container on the new digest.
+          </p>
+          <p id="releases-deploy">
+            Pushes to <code>main</code> run <code>publish-site</code>, which
+            builds, checks the bundle locally with a Worker and container,
+            deploys by digest, and passes only once Chrome verifies the new
+            release at the edge and a hosted agent answers a real turn.
+          </p>
+        </details>
       </section>
 
       <section id="state">
         <h2>Private state and its lifetime</h2>
-        <p id="state-private">
-          A visitor's comments, choices, agent replies, and revisions are saved in their
-          session's Durable Object. The record holds the page's canonical files; the
-          saved responses make them readable without a running Python process. The
-          published pages never change, and no other browser identity can read the
-          private record. The browser keeps the pages it has shown in its own cache, so
-          Back shows a page at once, and whoever later uses that browser profile can see
-          them there.
+        <p id="state-private" class="gist">
+          Private comments, choices, replies, and revisions live in the
+          visitor’s session Durable Object—isolated per browser identity and
+          untouched by published-page updates.
         </p>
-        <ul id="state-lifetime">
-          <li>
-            A container sleeps after ten idle minutes. Saved reads leave it asleep.
-            Cloudflare can also replace a running container. Neither changes the
-            session's saved record.
-          </li>
-          <li>
-            A deploy keeps the session's record. The new release's container restores
-            each page as the visitor left it, with the revisions they read, and serves
-            it on the new runtime, even where the published page has changed since. A
-            new page protocol or store format, both rare, selects a new record and
-            container, which start from the published page.
-          </li>
-        </ul>
-        <p id="state-restart">
-          A replacement container restores saved content before accepting the next
-          mutation. Container replacement does not force an open page to reload. Each
-          unsent draft is saved in the session's record before the container confirms
-          it, so a replacement container restores every confirmed draft, even when the
-          container before it was lost without stopping. A new page protocol or store
-          format starts its session record with no drafts, and a release that changes
-          the shape of Leaf's drafts record starts each page with no saved drafts. In
-          both cases, a tab still holding drafts from before saves them once the visitor
-          next acts on the page. Running agent turns belong to the container process, so
-          saving page content does not preserve a running turn.
-        </p>
-        <p id="state-records">
-          The site counts accepted events in Analytics Engine without their content,
-          widget ids, IP addresses, or cookies. The Worker and container log the
-          execution path and its timings to Workers Logs, which keeps records for at
-          most seven days. The Worker's README describes what each record carries.
-        </p>
+        <table id="state-survives-table" class="site-matrix gist">
+          <thead>
+            <tr>
+              <th scope="col">Private state</th>
+              <th scope="col">10 min sleep</th>
+              <th scope="col">Container replaced</th>
+              <th scope="col">Site deploy</th>
+              <th scope="col">Protocol / store change</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Comments, choices, and revisions</th>
+              <td>
+                <span class="m-yes"
+                  ><span class="site-sr-only">Kept</span></span
+                >
+              </td>
+              <td>
+                <lf-gloss
+                  ><span class="m-yes"
+                    ><span class="site-sr-only">Kept</span></span
+                  ><span popover
+                    >Restored from the Durable Object before the next mutation;
+                    open tabs do not reload.</span
+                  ></lf-gloss
+                >
+              </td>
+              <td>
+                <lf-gloss
+                  ><span class="m-yes"
+                    ><span class="site-sr-only">Kept</span></span
+                  ><span popover
+                    >Served on the new runtime with the visitor’s revisions
+                    intact, even if the published page changed.</span
+                  ></lf-gloss
+                >
+              </td>
+              <td>
+                <lf-gloss
+                  ><span class="m-no"
+                    ><span class="site-sr-only">Reset</span></span
+                  ><span popover
+                    >Rare protocol or store-format bumps start a fresh record
+                    from the published page.</span
+                  ></lf-gloss
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Unsent drafts</th>
+              <td>
+                <span class="m-yes"
+                  ><span class="site-sr-only">Kept</span></span
+                >
+              </td>
+              <td>
+                <lf-gloss
+                  ><span class="m-yes"
+                    ><span class="site-sr-only">Kept</span></span
+                  ><span popover
+                    >Written to the Durable Object before confirmation,
+                    surviving unplanned container loss.</span
+                  ></lf-gloss
+                >
+              </td>
+              <td>
+                <lf-gloss
+                  ><span class="m-partial">Resyncs</span
+                  ><span popover
+                    >Kept across ordinary deploys; if a release changes the
+                    draft schema, an open tab re-saves its draft on the next
+                    action.</span
+                  ></lf-gloss
+                >
+              </td>
+              <td>
+                <lf-gloss
+                  ><span class="m-partial">Resyncs</span
+                  ><span popover
+                    >New record starts empty; an open tab re-saves its draft on
+                    the next action.</span
+                  ></lf-gloss
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Running agent turn</th>
+              <td>
+                <span class="m-no"><span class="site-sr-only">Ends</span></span>
+              </td>
+              <td>
+                <lf-gloss
+                  ><span class="m-no"
+                    ><span class="site-sr-only">Ends</span></span
+                  ><span popover
+                    >Running turns belong to the container process and are not
+                    preserved across replacement or deploy.</span
+                  ></lf-gloss
+                >
+              </td>
+              <td>
+                <span class="m-no"><span class="site-sr-only">Ends</span></span>
+              </td>
+              <td>
+                <span class="m-no"><span class="site-sr-only">Ends</span></span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <details id="state-cache-logs">
+          <summary>Browser cache, Analytics Engine, and Workers Logs</summary>
+          <p id="state-browser-cache">
+            The browser caches shown pages locally so Back renders immediately;
+            anyone later using the same browser profile can see cached pages
+            there.
+          </p>
+          <p id="state-records">
+            Accepted events are counted in Analytics Engine without content,
+            widget ids, IP addresses, or cookies. Worker and container execution
+            timings are logged to Workers Logs for at most seven days (details
+            in the Worker README).
+          </p>
+        </details>
       </section>
 
       <footer class="site-footer" id="colophon">
@@ -263,7 +396,9 @@ sequenceDiagram
           >
           ·
           <a href="https://github.com/max-sixty/leaf">GitHub</a> ·
-          <a href="https://github.com/max-sixty/leaf/blob/main/LICENSE">MIT license</a>
+          <a href="https://github.com/max-sixty/leaf/blob/main/LICENSE"
+            >MIT license</a
+          >
         </p>
       </footer>
     </main>

@@ -1,10 +1,18 @@
 """Versioned Leaf arms, model pins, and clean subprocess environment.
 
-A command that runs Leaf at two versions, such as `stills`, `probe` or `preview --base`,
-runs `head`, this working tree in place with its uncommitted edits, and `base`, the merge
-base with the local `main` unless `--base REF` names another commit (`choose_arms`,
-`base_option`). The base is the whole tree at its commit, so it serves pages, runs the
-preview worker and reads its own authored sources (`own_source`) as this checkout does.
+A command that runs Leaf at two versions, such as `stills`, `probe` or `bench`, runs
+`head`, a copy of this working tree as it stands when the command starts, uncommitted
+and untracked files included, and with `--base`, `base`, the merge base with the local
+`main` unless `--base REF` names another commit (`choose_arms`, `base_option`). Each arm
+is a whole tree of its own, built one way (`new_arm`), so it serves pages, runs the
+preview worker and holds the authored sources its pages are built from (`arm_source`)
+as a checkout does, and an edit made while the command runs reaches neither arm. What
+no arm holds is read live: a page outside both, such as a scratch page under `.tmp/`,
+and a package a layer names by path, as `docs/layer.json` names `./docs/package`,
+which `page init` resolves from this checkout's root (`run_leaf`). `preview --base`
+serves its head from this working tree in place instead, since a preview follows the
+edits made to it.
+
 An eval's `base` and `head` are instead each a copy of the plugin payload (`PAYLOAD`)
 at its version and nothing else: no `.git`, examples or notes, so a child cannot read
 its way to another arm's version.
@@ -296,15 +304,19 @@ def build_arm(ref: str | None, dest: Path, *, paths: Iterable[str] = PAYLOAD) ->
     into `dest`, replacing any earlier arm there, and build its environment; return
     the commit, HEAD's for the working tree.
 
-    The arm's Python is compiled to bytecode here, as a used install's and the
-    working tree's already are. Without it, an arm's first server compiles each
-    module it imports while answering the page, and a timing that compares the arm
-    with the working tree counts that compilation against the arm."""
+    The Python an install runs, its payload's and its environment's, is compiled to
+    bytecode here, as a used install's already is. Without it, an arm's first server
+    compiles each module it imports while answering the page, and a timing counts
+    that compilation against the arm. The rest of a whole tree, such as its tests and
+    the preview worker, runs untimed if at all, so it compiles as it is imported."""
     extract_payload(dest, ref, paths=paths)
     with tempfile.TemporaryDirectory() as state:
         run_leaf(dest, Path(state), "--root", check=True)
+    installed = [dest / name for name in (".venv", *PAYLOAD) if (dest / name).exists()]
     # Serial: `-j` needs a forkserver socket, which a sandboxed CI runner refuses.
-    subprocess.run([*arm_python(dest), "-m", "compileall", "-q", dest], check=True)
+    subprocess.run(
+        [*arm_python(dest), "-m", "compileall", "-q", *installed], check=True
+    )
     return arm_commit(ref)
 
 
@@ -357,43 +369,44 @@ def authored_option(command):
 
 class Arm(NamedTuple):
     """A version of Leaf a command runs: its checkout, and the commit that checkout
-    stands on, HEAD's for this working tree."""
+    stands on, HEAD's for a copy of this working tree."""
 
     directory: Path
     commit: str
 
 
+def new_arm(ref: str | None, scratch: Path, paths: Iterable[str] = (".",)) -> Arm:
+    """`paths` at `ref`, or as the working tree has them now when `ref` is None,
+    built in a directory of their own under `scratch`'s `arms/` (`build_arm`). The
+    directory is named at random, so a child reading its plugin's path can't tell
+    which arm it is."""
+    (scratch / "arms").mkdir(parents=True, exist_ok=True)
+    directory = Path(tempfile.mkdtemp(prefix="arm-", dir=scratch / "arms"))
+    return Arm(directory, build_arm(ref, directory, paths=paths))
+
+
 def choose_arms(
     base: str | None, scratch: Path, *, payload: bool = False
 ) -> dict[str, Arm]:
-    """The arms a command runs, keyed `base` and `head`, base first. `head` is this
-    working tree in place, uncommitted edits included, so an edit made during a run
-    reaches what the run reads after it. Unless `base` is None, `base` is the whole
-    tree at `base`, or at the merge base when `base` is empty, built under `scratch`
-    in `arms/` (`build_arm`).
+    """The arms a command runs, keyed `base` and `head`, base first, each a whole
+    tree built under `scratch` (`new_arm`). `head` is the working tree as it stands
+    now, copied before the base is built, so an edit made during the run reaches
+    neither arm. Its compiled TypeScript is checked in the copy, which is what the
+    run serves. Unless `base` is None, `base` is the tree at `base`, or at the merge
+    base when `base` is empty.
 
-    With `payload`, as for a command that installs each arm for child agents, both
-    arms are copies of the plugin payload alone in `scratch`'s `arms/`, the head's
-    taken from the working tree now: a child can't read its way to the other arm,
-    and a later edit changes neither. A built arm's directory is named at random, so
-    a child reading its plugin's path can't tell which arm it is."""
-
+    With `payload`, as for a command that installs each arm for child agents, each
+    arm is a copy of the plugin payload alone, so a child can't read its way to the
+    other arm."""
+    paths = PAYLOAD if payload else (".",)
+    head = new_arm(None, scratch, paths)
     try:
-        check_typescript(ROOT)
+        check_typescript(head.directory)
     except RuntimeError as error:
         raise click.ClickException(str(error)) from error
-
-    def built(ref: str | None, paths: Iterable[str]) -> Arm:
-        (scratch / "arms").mkdir(parents=True, exist_ok=True)
-        directory = Path(tempfile.mkdtemp(prefix="arm-", dir=scratch / "arms"))
-        return Arm(directory, build_arm(ref, directory, paths=paths))
-
-    arms = {}
-    if base is not None:
-        arms["base"] = built(base or merge_base(), PAYLOAD if payload else (".",))
-    if not payload:
-        return {**arms, "head": Arm(ROOT, arm_commit(None))}
-    return {**arms, "head": built(None, PAYLOAD)}
+    if base is None:
+        return {"head": head}
+    return {"base": new_arm(base or merge_base(), scratch, paths), "head": head}
 
 
 def describe(arms: dict[str, Arm]) -> str:
@@ -401,16 +414,21 @@ def describe(arms: dict[str, Arm]) -> str:
     return " vs ".join(f"{name} {arm.commit[:10]}" for name, arm in arms.items())
 
 
-def own_source(arm: Arm, source: Path) -> Path:
-    """`source`, an authored page in this checkout, as `arm`'s checkout has it, with
-    that checkout's companions and asset pin beside it: `source` itself on the head,
-    the base commit's copy on the base. The base holds only tracked files, so a
-    generated source, such as the corpus, is generated there when it is missing
-    (`refresh_composition`); its readers regenerate it as they read it."""
-    own = arm.directory / source.relative_to(ROOT)
+def arm_source(arms: dict[str, Arm], arm: str, source: Path, *, authored: bool) -> Path:
+    """The copy of `source`, an authored page in this checkout, that arm `arm` builds
+    its page from, with that copy's companions and asset pin beside it: its own arm's
+    with `authored` (`authored_option`), and otherwise the head's, so only Leaf
+    differs between the arms. An arm holds only the tracked and unignored files of
+    its version, so a generated source, such as the corpus, is generated there when
+    it is missing (`refresh_composition`); its readers regenerate it as they read it.
+    A page the arm holds no copy of, such as a scratch page git ignores, one outside
+    this checkout or one newer than the base, is read where it is."""
+    if not source.is_relative_to(ROOT):
+        return source
+    own = arms[arm if authored else "head"].directory / source.relative_to(ROOT)
     if not own.exists():
         refresh_composition(own)
-    return own
+    return own if own.exists() else source
 
 
 def load_average() -> str:

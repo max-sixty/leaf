@@ -4,11 +4,11 @@
         --js "document.activeElement.getBoundingClientRect().toJSON()" --base
 
 SOURCE is a page name (`leaf_dev.example_data.named_source`) or an authored `.html`
-path, built fresh with the checkout's own launcher, so the working tree runs,
-uncommitted edits included. `--state NAME` opens a state of `leaf_dev.states` instead:
-its page, in its window, brought there by its input before any `--do` step. `--base`
-adds the same page on an arm at the merge base with `main`, or at the ref it names
-(`leaf_dev.arms.choose_arms`).
+path, built fresh by a copy of this working tree taken as the probe starts,
+uncommitted edits included, so an edit made while it runs doesn't reach it. `--state
+NAME` opens a state of `leaf_dev.states` instead: its page, in its window, brought
+there by its input before any `--do` step. `--base` adds the same page on an arm at
+the merge base with `main`, or at the ref it names (`leaf_dev.arms.choose_arms`).
 
 Each arm runs through `leaf_dev.visits`, the loop `leaf-dev stills` runs too. An arm
 that fails prints the stage and error, with its traceback under `.tmp/probe/`, and
@@ -229,12 +229,12 @@ def probe(
     or --journey returns.
 
     SOURCE is an example or fixture name, an authored .html path built fresh
-    from this working tree, or any http(s) URL. A path takes its companions from
+    from a copy of this working tree taken as the probe starts, or any http(s) URL. A path takes its companions from
     beside it (examples/AGENTS.md, "Companions"), so a copy of an example that
     imports /page/theme.css needs its STEM.page/ copied too. Its /media/ files come from
     a media/ beside it, so a page directory's index.html builds as it stands, a fresh
     copy without the page's log. --base builds the base's
-    page from this working tree's source too, so only Leaf differs between the arms;
+    page from the head's copy of the source too, so only Leaf differs between the arms;
     --authored builds it from the base's own copy, to show an edit to the page.
 
     --state NAME opens one of the states `leaf-dev stills` compares
@@ -266,8 +266,8 @@ def probe(
     history: --state plan-card-held-news or hub-seat-held-news, or a --journey
     that writes as states.py's held_news does.
 
-    Prints one JSON line per arm, `base` before `head` (this working tree), each with
-    its commit: startup phases and resources; native layout shifts
+    Prints one JSON line per arm, `base` before `head` (this working tree's copy),
+    each with its commit: startup phases and resources; native layout shifts
     through the journey, including recent input and affected node rectangles;
     long animation frames during startup and input steps, with script
     entry points and forced layout; `result`, what --js or --journey returned when

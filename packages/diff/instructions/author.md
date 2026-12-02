@@ -1,5 +1,5 @@
-Select this package to show a patch with commentable lines, the call-tree diff of a
-change, or a set of worktree snapshots.
+Select this package to show a patch with commentable lines, a rendered Markdown prose
+diff, the call-tree diff of a change, or a set of worktree snapshots.
 
 ## A patch review
 
@@ -58,6 +58,24 @@ git show HEAD:README.md | jq -Rs '{name: "README.md", text: .}' | leaf data set 
 ```
 
 Run it again after a commit to compare against the new version.
+
+## Rendered prose diffs
+
+For Markdown documents whose line-based Git diff is noisy from hard-wrapping or table
+re-padding, use `lf-prose-diff` with the same `text-document` inputs (`before` plus
+`after` or `for`):
+
+```html
+<lf-prose-diff
+  id="readme-prose"
+  before="readme-before"
+  after="readme-after"
+></lf-prose-diff>
+```
+
+It renders both texts as Markdown, aligns headings, paragraphs, lists, and tables
+without shifting columns, folds long unchanged stretches into disclosures, and leaves
+the prose directly commentable in the reading theme.
 
 ## Worktree snapshots
 

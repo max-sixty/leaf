@@ -1181,7 +1181,7 @@ def test_the_key_docs_hold_to_the_keys_their_schema_admits(fact, admitted):
     assert all(isinstance(text, str) and text for text in members.values())
 
 
-@pytest.mark.parametrize("fact", ["$passages", "$names", "$marks", "$native-members"])
+@pytest.mark.parametrize("fact", ["$passages", "$names", "$marks"])
 def test_the_kernel_facts_are_not_a_layer_extension(page_dir, tmp_path, fact):
     """Python reads the running Leaf's kernel facts and the browser a copy generated
     from them, so a layer's change to one, even taking a member out, would reach

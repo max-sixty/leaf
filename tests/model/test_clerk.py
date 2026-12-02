@@ -377,7 +377,7 @@ def test_a_question_asked_again_with_listable_answers_is_a_choice_in_its_thread(
     )["wrote"]
     assert (again["kind"], again["parent"]) == ("reply", first["id"])
     assert "obligation" not in again
-    state = cmd_page_state(claimed)
+    state = cmd_page_state(claimed, include_settled=True)
     assert {t["id"]: t["resolved"] for t in state["threads"]}[first["id"]] is None
     records = {o["message"]: o for o in state["obligations"]}
     assert records[first["id"]]["answered"]

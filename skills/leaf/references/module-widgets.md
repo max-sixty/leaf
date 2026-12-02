@@ -93,22 +93,16 @@ a shadow root.
   with `{verb}` (or `{verb, unit}` for a per-part verb) while `undoable` is true.
   [`effect-widget.js`](../../../browser/runtime/effect-widget.js), "Services", documents their
   `admitted`, `refused`, and `unrecorded` results.
-- **`record.property`.** A widget that holds state in a property records without
-  `RecordAction`. On a `value` record, declare `{ "attr": "value", "property": "value" }`
-  (plus `"event"` if not `change`) and expose the property in `options.members` (`get`
-  reads the Model; `set` returns the message updating it). On an `attribute` record,
-  declare `{ "kind": "attribute", "attr": "checked", "property": "checked" }` (plus
-  optional `"event"`): the property is each member's, reading true while the member is in
-  the set, as a checkbox's or radio's `checked` does. Members are elements with an `id`
-  inside the widget whose nearest ancestor recording that attribute is the widget—any Leaf
-  element, plus native elements HTML marks with the attribute (`checked` on checkboxes and
-  radios). Leaf writes the recorded state to the property (only on members that read
-  otherwise for a set), records `{value}` when it hears the event on the widget, ignores
-  events fired during its own set or with no change, and restores the recorded state when
-  unavailable or refused. Leaf does not disable the element, so check the verb's
-  `available` in `state` if you want to prevent transient edits. Undo uses Leaf's own
-  wording (`module-state.md`, "Reading and recording state"). For a `value` record, the
-  tag may also declare the property as an output (`package-data.md`, "Widget outputs").
+- **`record.property`.** A widget that holds a string value in a property records without
+  `RecordAction`. Declare `{ "attr": "value", "property": "value" }` (plus `"event"` if
+  not `change`) on the verb's `record`, and expose the property in `options.members`
+  (`get` reads the Model; `set` returns the message updating it). Leaf writes the
+  recorded string (or `""` when unset) to the property, records `{value}` when the
+  component emits the event, ignores events fired during its own set or with no value
+  change, and restores the recorded value when unavailable or refused. Leaf does not
+  disable the element, so check the verb's `available` in `state` if you want to prevent transient
+  edits. Undo uses Leaf's own wording (`module-state.md`, "Reading and recording state").
+  The tag may also declare the property as an output (`package-data.md`, "Widget outputs").
 - **A third-party component.** Keep a third-party component on its own tag (so its styles
   and children match) and render it inside `view` via `Html.customElement`, setting its
   properties from `state` and Model and mapping its events to messages. The page writes

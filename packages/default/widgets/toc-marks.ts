@@ -36,6 +36,7 @@
  * Each item costs a binary search over the rows, comparing positions in the document. */
 import { hostIn, under } from "/runtime/lib/shadow-tree.js";
 import { counted } from "/runtime/lib/words.js";
+import { makeSearchIndex, rangeStartNode, type SearchIndex } from "./search-counts.js";
 
 type SectionMarks = {
   threads: number;
@@ -90,13 +91,7 @@ function createSectionIndex(scope: Element, sections: readonly MarkedSection[]) 
   return { indexAt, nodeIndex };
 }
 
-export type SectionSearchMatcher = {
-  count(matches: readonly StaticRange[]): readonly number[];
-  countFrom(
-    matches: readonly StaticRange[],
-    previous: readonly number[],
-    from: number,
-  ): readonly number[];
+export type SectionSearchMatcher = SearchIndex & {
   sectionOf(match: StaticRange): number;
 };
 
@@ -107,9 +102,8 @@ export function createSectionSearchMatcher(
 ): SectionSearchMatcher {
   if (!sections.length) {
     return {
+      ...makeSearchIndex(0, () => -1),
       sectionOf: () => -1,
-      count: () => [],
-      countFrom: () => [],
     };
   }
   const { nodeIndex } = createSectionIndex(scope, sections);
@@ -117,24 +111,9 @@ export function createSectionSearchMatcher(
     const node = rangeStartNode(match);
     return under(node, scope) ? nodeIndex(node) : -1;
   };
-  const countFrom = (
-    matches: readonly StaticRange[],
-    previous: readonly number[],
-    from: number,
-  ): readonly number[] => {
-    const counts = previous.slice();
-    for (let i = from; i < matches.length; i++) {
-      const index = sectionOf(matches[i]!);
-      if (index >= 0) counts[index] = (counts[index] ?? 0) + 1;
-    }
-    return counts;
-  };
   return {
+    ...makeSearchIndex(sections.length, sectionOf),
     sectionOf,
-    count(matches: readonly StaticRange[]): readonly number[] {
-      return countFrom(matches, new Array<number>(sections.length).fill(0), 0);
-    },
-    countFrom,
   };
 }
 
@@ -202,13 +181,6 @@ export function marksWords(marks: SectionMarks | undefined) {
   ]
     .filter(Boolean)
     .join(" · ");
-}
-
-function rangeStartNode(range: StaticRange): Node {
-  const { startContainer, startOffset } = range;
-  if (startContainer.nodeType === Node.ELEMENT_NODE)
-    return startContainer.childNodes[startOffset] ?? startContainer;
-  return startContainer;
 }
 
 // Whether `node` stands after `at` in the page, inside it included.

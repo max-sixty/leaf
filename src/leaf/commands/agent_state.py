@@ -4,9 +4,13 @@ select from.
 The reading uses one transaction and holds the two lists the active view serves
 (`served_state.queues`): On Me (`on_user`) holds the open obligations on the user, the
 updates handed back to them among them; On <agent>
-(`on_agent`) holds the updates the agent owes an answer and its to-dos. The obligation
-inventory (`obligations`) holds every record, the agent's to-dos and finished ones
-included, each saying where it stands (`standing`).
+(`on_agent`) holds the updates the agent owes an answer and its to-dos. `page_state`
+returns the complete obligation inventory (`obligations`), the agent's to-dos and
+finished ones included, each saying where it stands (`standing`), for internal callers
+such as `turn_end_facts`. Whole-page CLI reads (`cmd_page_state`) compact that
+projection by default unless `include_settled=True` (`--all`), omitting finished
+obligations, settled resolved threads, and older stale browser views while reporting
+their counts under `omitted`.
 `activity.obligations` names each answer the agent owes: its update's record `id` and,
 as `answer`, the operation that answers it with the reference its delivery gave, so an
 agent recovers what it owes without the delivery. `source` states whether a document
@@ -33,6 +37,7 @@ from leaf.base.files import revision_path
 from leaf.base.refusals import Refused
 from leaf.base.schema import DATA_DIR
 from leaf.base.server import running_server
+from leaf.base.standing import is_open
 from leaf.log.construction import constructed_content
 from leaf.log.projection import (
     AuthoredOrders,
@@ -92,12 +97,20 @@ def cmd_page_state(
     *,
     after: int | None = None,
     limit: int | None = None,
+    include_settled: bool = False,
 ) -> dict:
     """The agent-side state from one transaction-consistent snapshot: the page's,
     or the part `target` names — a thread with a page of its history, or a
-    widget. Paging with no thread named is refused before the page is read."""
+    widget. Whole-page state omits finished obligations, resolved threads, and
+    stale browser sessions unless `include_settled` is set (`--all`), reporting
+    their counts under `omitted`. Paging with no thread named, or `--all` with a
+    target, is refused before the page is read."""
     if target is None and (after is not None or limit is not None):
         raise Refused("--after and --limit page a thread; name one as ID")
+    if target is not None and include_settled:
+        raise Refused(
+            "--all applies only to whole-page state; omit it when naming a thread or widget"
+        )
     with PageTransaction(page_dir) as page:
         activation = activate_source(page_dir, transaction=page)
         return page_state(
@@ -107,6 +120,7 @@ def cmd_page_state(
             target=target,
             after=after,
             limit=limit,
+            include_settled=include_settled,
         )
 
 
@@ -378,6 +392,49 @@ def _widget_state(state: dict, page_dir: Path, widget: str, enclosing: dict) -> 
     }
 
 
+def _compact_whole_page(state: dict) -> dict:
+    """Drop settled obligations, resolved threads with no open obligations, and
+    stale browser tabs from bare `leaf page state`, keeping `omitted` counts so
+    callers know when `--all` or a thread id has more."""
+    obligations = state["obligations"]
+    open_obligations = [item for item in obligations if is_open(item)]
+    done_obligations = len(obligations) - len(open_obligations)
+    open_obligation_threads = {
+        item["thread"] for item in open_obligations if item.get("thread") is not None
+    }
+
+    threads = state["threads"]
+    open_threads = [
+        thread
+        for thread in threads
+        if thread["resolved"] is None or thread["id"] in open_obligation_threads
+    ]
+    resolved_threads = len(threads) - len(open_threads)
+
+    user_views = state["user_views"]
+    sessions = user_views["sessions"]
+    fresh_sessions = [entry for entry in sessions if entry["freshness"] == "fresh"]
+    kept_sessions = fresh_sessions if fresh_sessions else sessions[:1]
+    stale_user_views = len(sessions) - len(kept_sessions)
+
+    omitted = {
+        key: count
+        for key, count in (
+            ("done_obligations", done_obligations),
+            ("resolved_threads", resolved_threads),
+            ("stale_user_views", stale_user_views),
+        )
+        if count
+    }
+    return {
+        **state,
+        "obligations": open_obligations,
+        "threads": open_threads,
+        "user_views": {**user_views, "sessions": kept_sessions},
+        **({"omitted": omitted} if omitted else {}),
+    }
+
+
 def page_state(
     page_dir: Path,
     events: list,
@@ -386,6 +443,7 @@ def page_state(
     target: str | None = None,
     after: int | None = None,
     limit: int | None = None,
+    include_settled: bool = True,
 ) -> dict:
     """Where the page stands, as one JSON object — the agent-facing projection
     beside the browser projection in /api/state. A session picking a page up needs
@@ -654,4 +712,6 @@ def page_state(
                 item for item in state["obligations"] if item["thread"] == thread_id
             ],
         }
+    elif not include_settled:
+        state = _compact_whole_page(state)
     return state

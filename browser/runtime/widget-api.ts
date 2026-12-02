@@ -22,7 +22,8 @@
 import "./host/element-integration.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
-import { requireMounted, type MountedApplication } from "./host/mounted.js";
+import { mounted, requireMounted, type MountedApplication } from "./host/mounted.js";
+import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 export * from "./portable-api.js";
 
@@ -45,7 +46,12 @@ export { growthIsSeen, landingInsets, shownWindow } from "./dom/geometry.js";
 export { alreadyShown } from "./readings/landing-scroll.js";
 // Holding what the reader reads across one change the browser's scroll anchoring
 // can't keep still, such as one hiding what it anchors.
-export { holdPlace } from "./readings/user-place.js";
+export function holdPlace(
+  column: Element,
+  standIn?: (node: Element) => Element | null | undefined,
+) {
+  return holdReadingPlace(column, standIn, mounted()?.flushMarginLayout);
+}
 // Hearing each move of the user's current location with its cause
 // (`onCurrentLocation`), following the primary pointer's press (`onPress`), and hearing
 // a press that lands away from a surface (`onPressAway`).

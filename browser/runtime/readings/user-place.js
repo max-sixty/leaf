@@ -300,9 +300,11 @@ export function holdPlaceOf(node                                    ) {
 // began above the window: the change may have taken what lay between its top and the
 // reader. `standIn` is asked of the element that held the words, or, for words a
 // widget drew in its own tree, of what stands for them in `column`'s tree, the widget.
+// The host can flush its layout in `beforeRestore` once the hold has a place to return to.
 export function holdPlace(
   column         ,
   standIn                                                ,
+  beforeRestore             ,
 ) {
   const reading = readingAt(column);
   const holder = reading && placeHolder(reading);
@@ -315,16 +317,20 @@ export function holdPlace(
   const around                                  = [];
   for (let box = holder                  ; box; box = upFrom(box))
     if (stillDrawn(box)) around.push({ box, top: edgeAt(box, "top") });
+  const restore = (target                 , top        ) => {
+    beforeRestore?.();
+    return returnPlace(target, top);
+  };
   return () => {
     const left = around.findIndex(({ box }) => stillDrawn(box));
-    if (left === 0 && kept()) return returnPlace(reading, read);
+    if (left === 0 && kept()) return restore(reading, read);
     // The outermost box the change hid, where it hid one, and the nearest it left.
     const hid = around[left - 1];
     const stays = around[left];
     const named = standIn?.(asked);
     if (named?.isConnected)
-      return returnPlace(named, hid && hid.top >= shown ? hid.top : read);
-    return stays && stays.top >= shown ? returnPlace(stays.box, stays.top) : false;
+      return restore(named, hid && hid.top >= shown ? hid.top : read);
+    return stays && stays.top >= shown ? restore(stays.box, stays.top) : false;
   };
 }
 

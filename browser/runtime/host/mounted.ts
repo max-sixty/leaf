@@ -71,6 +71,7 @@ export type MountedApplication = {
   threadActions: ThreadActions;
   dispatchWidget: ReturnType<typeof createCommandDispatch>["dispatchWidget"];
   invalidateDom: () => Promise<void>;
+  flushMarginLayout: (() => void) | undefined;
   placePageThreads: (
     owner: Parameters<typeof placePageThreads>[0],
     render: Parameters<typeof placePageThreads>[1],

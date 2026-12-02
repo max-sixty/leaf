@@ -1092,6 +1092,7 @@ function createApplication({
     releaseThreadSeats,
     dispatchWidget: commandDispatch.dispatchWidget,
     invalidateDom,
+    flushMarginLayout: overlay?.flushLayout,
     placePageThreads,
     registerThreadPresentation: threadPresenter.registerThreadPresentation,
     wireInput,

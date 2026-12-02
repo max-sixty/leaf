@@ -2,12 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import {
-  KeepInTab,
-  OpenThread,
-  ShowHeld,
-  StartThread,
-} from "/runtime/widget-services.js";
+import { KeepInTab, ShowHeld } from "/runtime/widget-services.js";
+import { OpenThread, ThreadAction } from "/runtime/threads.js";
 import {
   CollectStories,
   RepoFeed,
@@ -106,10 +102,13 @@ test("discussing a story opens its existing discussion or starts a thread on its
       .resolve(OpenThread, undefined);
     s.send({ _tag: "ClickedDiscuss", id: "2" })
       .expectExact(
-        StartThread.make({
-          text: "How does “Release 2” in owner/repo connect to my work?\n\nhttps://github.com/owner/repo/releases/2",
-          anchor: { section: "repo-feed", datum: "2" },
+        ThreadAction.make({
+          action: {
+            kind: "start",
+            text: "How does “Release 2” in owner/repo connect to my work?\n\nhttps://github.com/owner/repo/releases/2",
+            anchor: { section: "repo-feed", datum: "2" },
+          },
         }),
       )
-      .resolve(StartThread, "admitted");
+      .resolve(ThreadAction, "admitted");
   }));

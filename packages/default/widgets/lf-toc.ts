@@ -106,10 +106,10 @@ import {
   named,
   nameOf,
   readObligations,
-  readThreads,
   scrollerFor,
   titledElement,
 } from "/runtime/widget-api.js";
+import { readThreads } from "/runtime/threads.js";
 import { defineWidget } from "/runtime/effect-widget.js";
 import { KeepInTab, PageSearch } from "/runtime/widget-services.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";

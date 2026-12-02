@@ -22,7 +22,7 @@ import {
   widgetProps,
   type DrawnKeys,
 } from "/runtime/effect-widget.js";
-import { OpenThread } from "/runtime/widget-services.js";
+import { OpenThread } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 
 // The title of the keys a mark and its group answer.

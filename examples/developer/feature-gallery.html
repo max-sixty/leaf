@@ -1176,7 +1176,9 @@ Write a **different invitation** here. Try a few lines to see the editor grow.</
             </ul>
             <section id="bg-thread-api">
               <hgroup>
-                <p class="bg-feature-elements">lf-conversation-workspace</p>
+                <p class="bg-feature-elements">
+                  lf-conversation-workspace · lf-thread-inbox
+                </p>
                 <h3>Package conversation readers</h3>
               </hgroup>
               <p id="bg-thread-api-guide">
@@ -1238,6 +1240,43 @@ Write a **different invitation** here. Try a few lines to see the editor grow.</
                   <lf-conversation-workspace
                     id="conversation-workspace"
                   ></lf-conversation-workspace>
+                </template>
+              </lf-sample>
+              <p id="bg-thread-inbox-guide">
+                A widget can also render and act on threads headlessly through
+                <code>/runtime/threads.js</code> (<code>readThreads</code>,
+                <code>OpenThread</code>, and all five <code>ThreadAction</code> verbs)
+                without claiming Leaf's primary reader or seating Leaf's cards.
+              </p>
+              <script id="bg-thread-inbox-history" type="application/json">
+                [
+                  {
+                    "id": "inbox-root",
+                    "kind": "comment",
+                    "author": "user",
+                    "text": "Should we ship the cache change before the release cut?"
+                  },
+                  {
+                    "id": "inbox-reply",
+                    "kind": "reply",
+                    "author": "agent",
+                    "parent": "inbox-root",
+                    "text": "Benchmarks are flat and tests pass; ready to include."
+                  }
+                ]
+              </script>
+              <lf-sample
+                id="bg-thread-inbox-sample"
+                label="headless thread inbox"
+                window
+              >
+                <template
+                  id="bg-thread-inbox-page"
+                  data-sample
+                  data-sample-events="bg-thread-inbox-history"
+                >
+                  <h1>Release check-in</h1>
+                  <lf-thread-inbox id="thread-inbox"></lf-thread-inbox>
                 </template>
               </lf-sample>
             </section>

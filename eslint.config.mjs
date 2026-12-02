@@ -436,6 +436,7 @@ const runtimeLayers = [
       "validation.js",
       "widget-api.js",
       "effect-widget.js",
+      "threads.js",
       "portable-api.js",
       "stage-integration.js",
       "age.js",

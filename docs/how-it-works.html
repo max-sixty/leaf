@@ -623,7 +623,7 @@ leaf thread create ./review --title "Revised policy" --obligation --text "Does t
                 </p>
                 <pre
                   id="decision-commands"
-                ><code class="language-bash">leaf task start ./review &lt;event-id&gt; --text "Recording the chosen queue policy"
+                ><code class="language-bash">leaf task status ./review &lt;event-id&gt; running --text "Recording the chosen queue policy"
 leaf page state ./review
 # Add selected to the picked option in ./review/index.html; check and review.
 leaf page stamp ./review --text "Queue policy: drop the oldest record"</code></pre>
@@ -817,20 +817,20 @@ leaf page stamp ./review --text "Queue policy: drop the oldest record"</code></p
                   results start another agent turn.
                 </p>
                 <p id="widget-completion">
-                  <code>leaf task start</code> names the update or to-do the agent is
-                  handling in this turn, and a reply or stamped decision answers the
-                  update. Work that outlasts the turn, or that no update asked for, gets
-                  a to-do, which stays open across replies, revisions and sessions until
-                  the agent ends it. The agent opens it on a thread, a widget that takes
-                  to-dos, or the whole page, and starts it with the id
-                  <code>leaf task create</code> prints:
+                  <code>leaf task status ... running</code> names the update or to-do
+                  the agent is handling in this turn, and a reply or stamped decision
+                  answers the update. Work that outlasts the turn, or that no update
+                  asked for, gets a to-do, which stays open across replies, revisions
+                  and sessions until the agent ends it. The agent opens it on a thread,
+                  a widget that takes to-dos, or the whole page, and starts it with the
+                  id <code>leaf task create</code> prints:
                 </p>
                 <pre
                   id="widget-completion-command"
                 ><code class="language-bash">leaf task create ./review page --title "Check the importer policy"
-leaf task start ./review &lt;todo-id&gt; --text "Checking the importer under load"
+leaf task status ./review &lt;todo-id&gt; running --text "Checking the importer under load"
 # Run the check and put its result on the page.
-leaf task end ./review &lt;todo-id&gt; done --text "The load check is recorded on the page"</code></pre>
+leaf task status ./review &lt;todo-id&gt; done --text "The load check is recorded on the page"</code></pre>
                 <p id="todo-completion">
                   A to-do ends as <code>done</code>, <code>failed</code>, or
                   <code>dropped</code>, with a note saying where its result is or why
@@ -1096,8 +1096,8 @@ flowchart TD
                       plan.
                     </td>
                     <td>
-                      <code>leaf task create</code><br /><code>leaf task start</code>
-                      <br /><code>leaf task end</code> <br /><code>leaf task plan</code>
+                      <code>leaf task create</code><br /><code>leaf task status</code>
+                      <br /><code>leaf task plan</code>
                     </td>
                   </tr>
                   <tr>
@@ -3446,8 +3446,8 @@ flowchart TD
                     <lf-gloss class="note-cue"
                       >How<span popover
                         >Via a progress message in the thread,
-                        <code>leaf task start</code>, a widget to-do, or a Claude Code
-                        line fork.</span
+                        <code>leaf task status ... running</code>, a widget to-do, or a
+                        Claude Code line fork.</span
                       ></lf-gloss
                     >
                   </td>
@@ -3703,9 +3703,10 @@ flowchart TD
               multi-select choice offers as its own control. A question in a thread is
               answered by the user’s reply there, in words or a reaction such as 👍. The
               agent ends its to-dos with
-              <code>leaf task end</code>, and ends a thread question the user answered
-              elsewhere, such as in chat, by resolving its thread. Done history records
-              the outcome, including withdrawn obligations and failed or dropped to-dos.
+              <code>leaf task status ... done|failed|dropped</code>, and ends a thread
+              question the user answered elsewhere, such as in chat, by resolving its
+              thread. Done history records the outcome, including withdrawn obligations
+              and failed or dropped to-dos.
             </p>
 
             <p id="progress-lists-thread">
@@ -3737,7 +3738,7 @@ flowchart TD
                   <td>Dim thread line + panel status + item label</td>
                   <td>
                     <code>leaf thread reply --ephemeral</code> /
-                    <code>leaf task start</code>
+                    <code>leaf task status ... running</code>
                   </td>
                 </tr>
                 <tr>
@@ -3809,7 +3810,11 @@ flowchart TD
                   dim thread message replaced by the next message there.
                 </li>
                 <li id="updates-written-working">
-                  <strong><code>leaf task start … &lt;id&gt; --text "…"</code></strong>
+                  <strong
+                    ><code
+                      >leaf task status … &lt;id&gt; running --text "…"</code
+                    ></strong
+                  >
                   Names the current operation beside the thread or widget and in All
                   pages until answered or ended.
                 </li>
@@ -4513,7 +4518,7 @@ flowchart TD
               <h3>The main thread gives a message to a fork</h3>
               <p id="take-steps">
                 When delegating, the main thread records the work with
-                <code>leaf task start</code> and spawns a background
+                <code>leaf task status ... running</code> and spawns a background
                 <code>fork</code> subagent via Claude Code’s Agent tool (inheriting the
                 cached transcript, model, and tools). The fork answers directly with
                 <code>leaf thread reply</code> using the delivery’s
@@ -4531,7 +4536,7 @@ flowchart TD
                     <pre>
 sequenceDiagram
   accTitle: The main thread gives a message to a fork, which answers it
-  accDescr: Leaf's Python is the page server and the leaf hook processes; the hooks module, the line fork, the main thread and its fork subagent run in Claude Code. The user writes, and two things run side by side. For the line, leaf hook finds a round awaiting a line and asks the hooks module to report the thread, and the module reports it with the tool calls the main thread is running; leaf hook answers with a fork to make and its prompt, the module makes the line fork with $.model.fork, which answers with the working line, and the module hands that answer to leaf hook, which posts the line. For the delivery, leaf hook gives the main thread the message at its next tool call, or at the prompt of a turn the watch wakes. The main thread starts the message with leaf task start and spawns a fork subagent with the Agent tool, which answers with leaf thread reply. As the fork's run ends, Claude Code tells the main thread. The user's next message goes the same way: a new line fork writes a line while leaf hook gives the message to the main thread, which starts it and passes it on to the fork with SendMessage. The fork answers, and Claude Code tells the main thread as its run ends.
+  accDescr: Leaf's Python is the page server and the leaf hook processes; the hooks module, the line fork, the main thread and its fork subagent run in Claude Code. The user writes, and two things run side by side. For the line, leaf hook finds a round awaiting a line and asks the hooks module to report the thread, and the module reports it with the tool calls the main thread is running; leaf hook answers with a fork to make and its prompt, the module makes the line fork with $.model.fork, which answers with the working line, and the module hands that answer to leaf hook, which posts the line. For the delivery, leaf hook gives the main thread the message at its next tool call, or at the prompt of a turn the watch wakes. The main thread starts the message with leaf task status and spawns a fork subagent with the Agent tool, which answers with leaf thread reply. As the fork's run ends, Claude Code tells the main thread. The user's next message goes the same way: a new line fork writes a line while leaf hook gives the message to the main thread, which starts it and passes it on to the fork with SendMessage. The fork answers, and Claude Code tells the main thread as its run ends.
   participant U as User
   box Leaf's Python
     participant S as Page server
@@ -4556,7 +4561,7 @@ sequenceDiagram
   and the delivery
     H-&gt;&gt;M: the message
   end
-  M-&gt;&gt;U: a start, by leaf task start
+  M-&gt;&gt;U: a start, by leaf task status
   M-&gt;&gt;F: Agent, fork type
   F-&gt;&gt;U: the answer, by leaf thread reply
   F--&gt;&gt;M: run ended
@@ -4921,7 +4926,7 @@ flowchart TD
               </summary>
               <p id="anatomy-take-spawn">
                 At 31.1 s the main thread starts the message with
-                <code>leaf task start</code> and the line
+                <code>leaf task status ... running</code> and the line
                 <q class="said from-model"
                   >A background fork is reading the cards to pick the one a release
                   manager would ask about first</q

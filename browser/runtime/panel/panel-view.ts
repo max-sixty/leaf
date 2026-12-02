@@ -182,6 +182,7 @@ const PanelStageBody = Schema.Union([
 
 const PanelStageProps = Schema.Struct({
   openingKey: Schema.String,
+  nomination: Schema.optional(Schema.NullOr(Schema.String)),
   route: Schema.String,
   threadId: Schema.NullOr(Schema.String),
   rises: Schema.Boolean,
@@ -828,6 +829,7 @@ const stageView = (h: H, stage: PanelStageProps, callbacks: PanelCallbacks | nul
     .key(stage.openingKey)
     .class("lf-fp-view")
     .attr("tabindex", "-1")
+    .attr("data-lf-nomination", stage.nomination ?? undefined)
     .attr("data-lf-route", stage.route)
     .attr("data-lf-thread", stage.threadId ?? undefined)
     .attr("data-lf-thread-view", stage.threadId !== null ? "" : undefined)

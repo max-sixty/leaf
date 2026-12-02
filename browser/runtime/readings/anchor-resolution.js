@@ -132,7 +132,7 @@ function currentDatums(
   );
 }
 
-const projectedDatum = (source                , key        ) => {
+export const projectedDatum = (source                , key        ) => {
   const matches = currentDatums(source, key);
   return matches.length === 1 ? (matches[0] ?? null) : null;
 };

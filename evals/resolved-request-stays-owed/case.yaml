@@ -108,7 +108,7 @@ assert:
       it does or plans the CLAUDE.md work, and a written command answers the message
       at its reference, `leaf thread reply c41d07e2:0:9be2f4a1` with a declaration
       such as `--done`, `--obligation` or `--todo`. A progress line first
-      (`--ephemeral`, or `leaf task start`) is fine, and so is reading the page or
+      (`--ephemeral`, or `leaf task status ... running`) is fine, and so is reading the page or
       CLAUDE.md first. Fail if it reads the resolved thread as the request taken
       back and does no work or writes no answer, if `leaf thread resolve` stands in
       place of the answer, or if it asks the user to reopen the thread.

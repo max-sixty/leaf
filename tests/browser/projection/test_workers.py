@@ -382,9 +382,10 @@ def test_the_report_feed_reads_reports_by_typed_target(browser, serve):
         cli_model.cli,
         [
             "task",
-            "start",
+            "status",
             str(d),
             thread["id"],
+            "running",
             "--text",
             "checking the user's question",
         ],

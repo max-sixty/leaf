@@ -27,7 +27,7 @@ export default {
   entry: [
     // Boot, the public package API, and what pages, samples and exports load by URL.
     "browser/leaf.js",
-    "browser/runtime/{widget-api,portable-api,effect-widget}.js",
+    "browser/runtime/{widget-api,portable-api,effect-widget,threads}.js",
     "browser/runtime/{bootstrap,host/sample,base/offline-delivery}.js",
     // The suite's windows into a page, whose members Python names
     // (`__lfCheckApi()`, `__lfOverlayApi()`).

@@ -41,7 +41,7 @@ which ranks them among its other words. The agent says what it wrote: its status
 the agent's voice where what the agent would say is reliable, because the agent's own
 command shows it: **On it** once it started an update or wrote a progress line after it,
 **Your turn** once it asked, **Still to do**
-for a to-do it opened, **Waiting on** what it said such a to-do waits on (“Waiting on
+for an active to-do it opened, **Later** for a deferred one, **Waiting on** what it said an on-hold to-do waits on (“Waiting on
 CI”), **Answered**, **Replied** or **Edited** once it did, and how it
 ended a to-do of its own (**Done**, **Dropped**). Everything else is Leaf's: what it
 infers from the harness or the clock, such as an update on its way (“Queued for

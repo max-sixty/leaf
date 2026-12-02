@@ -59,6 +59,7 @@ import {
 import { sendMessage } from "../draft-delivery.js";
 import { sendLanding } from "./reply-landing.js";
 import { drawn, readCaret, blurFocused } from "../../dom/focus-targets.js";
+import { markTransferring } from "../../dom/focus-holds.js";
 import { currentLocationIn, onCurrentLocation } from "../../dom/focus.js";
 import { onPressAway } from "../../dom/press.js";
 import { threadKey } from "../../state/thread/model.js";
@@ -368,6 +369,7 @@ function parkRow(row                ) {
   if (!park) {
     park = el("div", "lf-reply-park");
     park.hidden = true;
+    markTransferring(park);
   }
   if (!park.isConnected) move(chromeRoot, park, chromeForeground);
   move(park, row, null);

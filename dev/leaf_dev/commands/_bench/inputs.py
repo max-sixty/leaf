@@ -929,7 +929,13 @@ def name_status(tab: Tab) -> Goals:
 
 def agent_status(tab: Tab) -> float:
     return tab.bench.written(
-        "task", "start", tab.bench.directory, tab.bench.task, "--text", tab.words
+        "task",
+        "status",
+        tab.bench.directory,
+        tab.bench.task,
+        "running",
+        "--text",
+        tab.words,
     )
 
 

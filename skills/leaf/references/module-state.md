@@ -56,8 +56,9 @@ Users undo with ⌘Z / Ctrl+Z or the Leaf menu. Signal async widget rendering wi
 - **Single-active-member views (`views`, `module-authoring.md`, "First paint")**:
   Call `viewsOf(holder)` from `/runtime/effect-widget.js` to obtain a holder-scoped view
   handle:
-  - `views.members` returns the current direct, registry-matched authored children without
-    touching DOM.
+  - `views.members` is a live getter returning the current direct, registry-matched
+    authored children without touching DOM (read it in `inputs`, which `defineWidget`
+    re-runs when child elements change on a revision, rather than caching a snapshot).
   - `views.opening(fallback?)` returns the member the fragment or the tab's saved view
     names (the fragment first, the tab first on a reload), else `fallback` (first member
     by default; pass `null` to get `null` when neither fragment nor tab names one).
@@ -69,7 +70,9 @@ Users undo with ⌘Z / Ctrl+Z or the Leaf menu. Signal async widget rendering wi
   - `views.reveals` is an Effect `Stream` emitting the owning direct member after Leaf's
     authoritative capture listener accepts an external reveal (Find, fragment, travel, or
     Back/Forward). Map this stream in a Mount to update active indicators without writing
-    a `beforematch` listener yourself.
+    a `beforematch` listener yourself, and do not call `views.show(member)` from a reveal
+    handler—Leaf has already switched the view, and replaying `show()` on a page-views
+    holder adds spurious history entries.
 
   Always switch views through `views.show` rather than toggling `hidden` directly so Leaf
   records reading position before hiding. Leaf then maintains:

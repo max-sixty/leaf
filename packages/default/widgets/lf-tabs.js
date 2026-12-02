@@ -400,7 +400,7 @@ export const OpenPanel = Command.make(
         // itself. hidden="until-found" skips only what a panel holds, not the panel,
         // and a scrolling panel takes a native stop without tabindex, so closed panels
         // are taken out of the tab order.
-        viewsOf(host).show(open);
+        if (how !== "reveal") viewsOf(host).show(open);
         rove(panels, open);
         // Switching again ends the highlight a reveal started.
         for (const motion of left?.firstElementChild?.getAnimations() ?? [])
@@ -837,7 +837,7 @@ export const TrackStrip = Mount.makeStream(
         ).pipe(Effect.forkScoped);
         yield* Stream.runForEach(viewsOf(host).reveals, (panel) =>
           Effect.sync(() => {
-            if (panels.includes(panel))
+            if (panels.includes(panel) && viewsOf(host).opening(null) === panel)
               Queue.offerUnsafe(queue, TabsMessage.RevealedPanel({ id: panel.id }));
           }),
         ).pipe(Effect.forkScoped);

@@ -53,14 +53,16 @@ const ShowRecording = Command.make(
       members: Schema.Array(Member),
       selected: Schema.optional(Member),
       previous: Schema.optional(Recording),
+      fromReveal: Schema.optional(Schema.Boolean),
     },
   },
-  ({ host, members, selected, previous }) =>
+  ({ host, members, selected, previous, fromReveal }) =>
     Effect.sync(() => {
       const inspection = previous?.inspectionView ?? null;
       // Reveal first, so a layout read never sees an empty workspace and
-      // clamps scrolling to its shorter end.
-      viewsOf(host).show(selected?.view ?? null);
+      // clamps scrolling to its shorter end. Skip `show()` when handling an
+      // external reveal: Leaf's capture listener already switched the view.
+      if (!fromReveal) viewsOf(host).show(selected?.view ?? null);
       for (const { recording } of members) {
         if (recording !== selected?.recording) recording.playing = false;
         keeps(recording, "aria-label", recording.getAttribute("label"));
@@ -90,7 +92,10 @@ const Observe = Mount.makeStream(
   { args: { host: Host } },
   (header                , { host }) =>
     Stream.merge(
-      viewsOf(host).reveals.pipe(Stream.map((view) => Message.RevealedView({ view }))),
+      viewsOf(host).reveals.pipe(
+        Stream.filter((view) => viewsOf(host).opening(null) === view),
+        Stream.map((view) => Message.RevealedView({ view })),
+      ),
       listenEvents                     ((send, signal) => {
         host.addEventListener(
           "lf-trace-moment",
@@ -166,6 +171,7 @@ export const TraceComparison = Html.component({
           host,
           members,
           selected: members[index],
+          fromReveal: true,
         }),
       );
     },

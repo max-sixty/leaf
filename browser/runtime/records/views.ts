@@ -61,6 +61,12 @@ import { registry } from "../state/registry.js";
 import { pageScroller } from "../dom/scrolling.js";
 import { tabStore } from "../state/tab-store.js";
 import { reveal } from "../dom/widget-elements.js";
+import {
+  activeViewExit,
+  emitViewReveal,
+  ensureShadowViewReveal,
+  subscribeViewReveal,
+} from "../host/mounted.js";
 
 const PAGE_VIEWS = "data-lf-page-views";
 const PLACE_KEY = "lf-view-place:";
@@ -69,11 +75,6 @@ const PLACE_KEY = "lf-view-place:";
 // leaves. A holder absent from it has shown nothing through here, so its first member
 // is an arrival rather than a switch.
 const shown = new WeakMap<Element, Element | null>();
-// Active exit transition token per holder: bumped or cleared on every `show` or
-// accepted reveal so a superseded exit cleanup never overwrites a newer active view.
-const activeExit = new WeakMap<Element, symbol>();
-// Listeners subscribed through `viewsOf(holder).reveals`.
-const revealListeners = new WeakMap<Element, Set<(member: Element) => void>>();
 
 // Reading members or the opening choice changes no DOM.
 const memberSelector = (holder: Element) => registry[holder.localName]?.views?.members;
@@ -100,34 +101,32 @@ export type ViewsHost = {
 
 /** Runtime host backing `viewsOf(holder)` (`effect-widget.js`). */
 export const viewsHost: ViewsHost = {
-  members: viewMembers,
-  opening: openingView,
+  members(holder) {
+    ensureShadowViewReveal(holder);
+    return viewMembers(holder);
+  },
+  opening(holder, fallback = undefined) {
+    ensureShadowViewReveal(holder);
+    return openingView(holder, fallback);
+  },
   show(holder, member, leaving = null) {
+    ensureShadowViewReveal(holder);
     markViews(holder);
     return show(holder, member, leaving, false);
   },
   onReveal(holder, listener) {
-    let listeners = revealListeners.get(holder);
-    if (!listeners) revealListeners.set(holder, (listeners = new Set()));
-    listeners.add(listener);
-    return () => {
-      const current = revealListeners.get(holder);
-      if (!current) return;
-      current.delete(listener);
-      if (current.size === 0) revealListeners.delete(holder);
-    };
+    ensureShadowViewReveal(holder);
+    return subscribeViewReveal(holder, listener);
   },
 };
 
 // The prepaint hands each member the browser or Leaf reveals to this module as the
-// member's `beforematch` reaches the document, before any bubble listener hears it.
-// Capture the outgoing reading place, commit visibility, invalidate any pending exit
-// cleanup, and then emit the owning direct member to `viewsOf(holder).reveals`.
+// member's `beforematch` reaches the document (or shadow root), before any bubble
+// listener hears it. Capture the outgoing reading place, commit visibility, invalidate
+// any pending exit cleanup, and then emit the owning direct member to `viewsOf(holder).reveals`.
 window.lfViews.reveal = (holder, member) => {
   show(holder, member, null, true);
-  const listeners = revealListeners.get(holder);
-  if (!listeners) return;
-  for (const listener of [...listeners]) listener(member);
+  emitViewReveal(holder, member);
 };
 
 function show(
@@ -139,8 +138,8 @@ function show(
   const previous = shown.get(holder);
   const switched = member !== null && previous !== undefined && member !== previous;
   const token = leaving !== null && leaving !== member ? Symbol("view-exit") : null;
-  if (token) activeExit.set(holder, token);
-  else activeExit.delete(holder);
+  if (token) activeViewExit.set(holder, token);
+  else activeViewExit.delete(holder);
   if (member && holder.hasAttribute(PAGE_VIEWS))
     name(member, switched && !revealed, revealed);
   // The member left, where it and the one shown are views with places, each kept by
@@ -159,9 +158,14 @@ function show(
   else swap();
   if (!token) return () => {};
   return () => {
-    if (activeExit.get(holder) !== token) return;
-    activeExit.delete(holder);
-    window.lfViews.keep(holder, member, null);
+    if (activeViewExit.get(holder) !== token) return;
+    activeViewExit.delete(holder);
+    const current = viewMembers(holder);
+    // If `member` left membership while `leaving` exited, fall back to the opening
+    // choice rather than committing a detached node that hides every remaining member.
+    const next = member && !current.includes(member) ? openingView(holder) : member;
+    window.lfViews.keep(holder, next, null);
+    shown.set(holder, next);
   };
 }
 

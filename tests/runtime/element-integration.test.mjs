@@ -10,10 +10,21 @@
    suite's (tests/browser/test_plain_elements.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hostDeclaredElements } from "/runtime/host/element-integration.js";
+import { effect } from "/vendor/signals-core.js";
+import {
+  followStateAgain,
+  hostDeclaredElements,
+  stateAgain,
+} from "/runtime/host/element-integration.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { applicationState, readApplication } from "/runtime/state/semantic-state.js";
+import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
+import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
 import { widgetState } from "/runtime/state/widget-reading.js";
 import { failureOf, placesFailure } from "/runtime/lib/failure.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
+import { CONNECT } from "/runtime/lib/widget-events.js";
+import { setMounted } from "/runtime/host/mounted.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import { readApplicationPresentation } from "/runtime/state/semantic-state.js";
 
@@ -748,5 +759,669 @@ test("moving a hosted defineWidget whose inputs failed on connect into its requi
   } finally {
     element.remove();
     ready.remove();
+  }
+});
+
+test("disconnecting hosted data-bound elements releases their registry nodes", async () => {
+  const { tag, accept, element: make } = bound();
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      set value(next) {
+        this._value = next;
+      }
+      get value() {
+        return this._value;
+      }
+    },
+  );
+  await accept("leak0", { builds: "zero" });
+  // Prime one cycle so module-level atoms (`deliveries`, `dataRead`) are already mounted.
+  const warmup = make();
+  document.body.append(warmup);
+  await settled();
+  warmup.remove();
+  await settled();
+  await settled();
+  const baseline = documentRuntime.registry.getNodes().size;
+
+  const elements = Array.from({ length: 6 }, () => make());
+  try {
+    document.body.append(...elements);
+    await settled();
+    assert.ok(
+      documentRuntime.registry.getNodes().size > baseline,
+      "mounted elements register reactive draw nodes",
+    );
+    await accept("leak1", { builds: "one" });
+    for (const el of elements) assert.equal(revision(el.value), "one");
+  } finally {
+    for (const el of elements) el.remove();
+  }
+  await settled();
+  await settled();
+  assert.equal(
+    documentRuntime.registry.getNodes().size,
+    baseline,
+    "disconnecting releases every per-element draw and data node",
+  );
+});
+
+test("re-entrant stateAgain inside a queued state setter still flushes synchronously", async () => {
+  const tag = `lf-plain-reentrant-${++tags}`;
+  adoptRegistry({
+    $layer: { generation: tag },
+    [tag]: {
+      verbs: { pick: { unit: "widget", record: { kind: "value", attr: "pick" } } },
+    },
+  });
+  const order = [];
+  let triggerSecond = null;
+  const first = document.createElement(tag);
+  first.id = "first";
+  const second = document.createElement(tag);
+  second.id = "second";
+  document.body.append(first, second);
+  const { descriptors } = stageWidgetDescriptors(document.body);
+  applicationState.identify(1);
+  applicationState.captureDocument({
+    ...readApplication().document,
+    authored: stageAuthoredStates(document.body),
+    descriptors,
+  });
+  hostDeclaredElements();
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      set state(next) {
+        this._state = next;
+        order.push(this.id);
+        if (this.id === "first" && triggerSecond) {
+          const ask = triggerSecond;
+          triggerSecond = null;
+          ask();
+        }
+      }
+      get state() {
+        return this._state;
+      }
+    },
+  );
+  await settled();
+  try {
+    const askFirst = stateAgain(first);
+    const askSecond = stateAgain(second);
+    assert.ok(askFirst && askSecond);
+    order.length = 0;
+    triggerSecond = askSecond;
+    askFirst();
+    assert.deepEqual(
+      order,
+      ["first", "second"],
+      "re-entrant stateAgain flushes synchronously within the same batch",
+    );
+  } finally {
+    first.remove();
+    second.remove();
+  }
+});
+
+// Widgets of a fresh tag the page captured, standing in the body with the reading the
+// application holds for each, on a page that is ready and has a host to send to. The
+// tag's declaration is `{verbs}`, and may bind inputs too.
+let captures = 0;
+function captureWidgets(tag, declaration, ...elements) {
+  const { verbs } = declaration;
+  const $states = {
+    [tag]: Object.fromEntries(
+      Object.entries(verbs).map(([verb, definition]) => [
+        verb,
+        { writer: "user", definition },
+      ]),
+    ),
+  };
+  adoptRegistry({
+    $layer: { generation: `capture-${++captures}` },
+    [tag]: declaration,
+    $states,
+  });
+  document.body.append(...elements);
+  const { document: captured } = readApplication();
+  applicationState.identify(1);
+  applicationState.captureDocument({
+    ...captured,
+    authored: stageAuthoredStates(document.body),
+    descriptors: stageWidgetDescriptors(document.body).descriptors,
+    registry: { ...captured.registry, $states },
+  });
+  applicationState.setPhase("ready");
+  applicationState.setHostAvailable(true);
+  hostDeclaredElements();
+}
+const PICK = {
+  verbs: { pick: { unit: "widget", record: { kind: "value", attr: "pick" } } },
+};
+const connectEvent = () =>
+  new Event(CONNECT, { bubbles: true, composed: true, cancelable: true });
+
+test("a setter that moves what another of its element's inputs reads leaves that input set to the new value", async () => {
+  const producerTag = `lf-plain-producer-${++tags}`;
+  const tag = `lf-plain-${tags}`;
+  adoptRegistry({
+    [producerTag]: { outputs: { rows: { contract: "rows" } } },
+    [tag]: {
+      inputs: {
+        first: { reference: "first", contract: "rows", property: "first" },
+        second: { reference: "second", contract: "rows", property: "second" },
+      },
+    },
+  });
+  hostDeclaredElements();
+  customElements.define(producerTag, class extends HTMLElement {});
+  const producer = document.createElement(producerTag);
+  producer.id = `producer-${tags}`;
+  producer.rows = "old";
+  document.body.append(producer);
+  const seconds = [];
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      connectedCallback() {
+        this.dispatchEvent(connectEvent());
+      }
+      // Its answer to the old value is to have the producer hold a new one.
+      set first(value) {
+        if (value !== "old") return;
+        producer.rows = "new";
+        producer.dispatchEvent(new Event("change"));
+      }
+      set second(value) {
+        seconds.push(value);
+      }
+    },
+  );
+  const element = document.createElement(tag);
+  element.setAttribute("first", producer.id);
+  element.setAttribute("second", producer.id);
+  try {
+    document.body.append(element);
+    await settled();
+    assert.deepEqual(seconds, ["new"], "the second input is set only the new value");
+  } finally {
+    element.remove();
+    producer.remove();
+  }
+});
+
+test("a reading a widget's state setter moves on its first pass is the one its recorded property ends at", async () => {
+  const tag = `lf-plain-pick-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `pick-${tags}`;
+  element.setAttribute("pick", "a");
+  const verb = {
+    unit: "widget",
+    record: { kind: "value", attr: "pick", property: "pick" },
+  };
+  captureWidgets(tag, { verbs: { pick: verb } }, element);
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      // Its answer to its first state moves the reading, as a gesture it sent from the
+      // setter would.
+      set state(next) {
+        this._state = next;
+        if (next.pick.value !== "a") return;
+        element.setAttribute("pick", "b");
+        applicationState.captureDocument({
+          ...readApplication().document,
+          authored: stageAuthoredStates(document.body),
+        });
+      }
+      get state() {
+        return this._state;
+      }
+    },
+  );
+  try {
+    await settled();
+    assert.equal(element.state.pick.value, "b");
+    assert.equal(element.pick, "b", "the recorded property holds the reading's value");
+  } finally {
+    element.remove();
+  }
+});
+
+test("a reader following a widget's requests to draw again still hears them once the widget has left and returned", async () => {
+  const tag = `lf-plain-moved-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `moved-${tags}`;
+  captureWidgets(tag, PICK, element);
+  customElements.define(tag, class extends HTMLElement {});
+  await settled();
+  let heard = 0;
+  const stop = effect(() => {
+    followStateAgain(element);
+    heard++;
+  });
+  try {
+    element.remove();
+    await settled();
+    const away = heard;
+    stateAgain(element)();
+    document.body.append(element);
+    await settled();
+    assert.ok(
+      heard > away,
+      "a request made while away reaches the reader as it returns",
+    );
+    const before = heard;
+    stateAgain(element)();
+    assert.equal(heard, before + 1, "the reader reads again as the request is made");
+  } finally {
+    stop();
+    element.remove();
+  }
+});
+
+test("an explicit lf-connect after a widget's id changed tells it its verbs are unavailable", async () => {
+  const tag = `lf-plain-renamed-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `renamed-${tags}`;
+  element.setAttribute("pick", "apples");
+  captureWidgets(tag, PICK, element);
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      set state(next) {
+        this._state = next;
+      }
+      get state() {
+        return this._state;
+      }
+    },
+  );
+  try {
+    await settled();
+    assert.equal(element.state.pick.available, true);
+    element.id = `renamed-elsewhere-${tags}`;
+    element.dispatchEvent(connectEvent());
+    assert.equal(element.state.pick.available, false);
+  } finally {
+    element.remove();
+  }
+});
+
+test("a widget a parent's set renames and reconnects keeps the state its reconnection set", async () => {
+  const tag = `lf-plain-nested-${++tags}`;
+  const parent = document.createElement(tag);
+  parent.id = `parent-${tags}`;
+  const child = parent.appendChild(document.createElement(tag));
+  child.id = `child-${tags}`;
+  for (const element of [parent, child]) element.setAttribute("pick", "a");
+  captureWidgets(tag, PICK, parent);
+  const renamed = `renamed-${tags}`;
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      // The parent's draw of the new reading renames its child, which says `lf-connect`
+      // again, while the child's own pass for that reading is still owed.
+      set state(next) {
+        this._state = next;
+        if (this !== parent || next.pick.value !== "b" || child.id === renamed) return;
+        child.id = renamed;
+        child.dispatchEvent(connectEvent());
+      }
+      get state() {
+        return this._state;
+      }
+    },
+  );
+  try {
+    await settled();
+    for (const element of [parent, child]) element.setAttribute("pick", "b");
+    applicationState.captureDocument({
+      ...readApplication().document,
+      authored: stageAuthoredStates(document.body),
+    });
+    await settled();
+    assert.equal(
+      child.state.pick.available,
+      false,
+      "the renamed child stays unavailable",
+    );
+  } finally {
+    parent.remove();
+  }
+});
+
+test("an input setter that renames its widget and reconnects it leaves the state the reconnection set", async () => {
+  const producerTag = `lf-plain-producer-${++tags}`;
+  const tag = `lf-plain-input-renamed-${tags}`;
+  adoptRegistry({ [producerTag]: { outputs: { rows: { contract: "rows" } } } });
+  customElements.define(producerTag, class extends HTMLElement {});
+  const producer = document.createElement(producerTag);
+  producer.id = `producer-${tags}`;
+  producer.rows = "rows";
+  const element = document.createElement(tag);
+  element.id = `input-named-${tags}`;
+  element.setAttribute("pick", "a");
+  element.setAttribute("for", producer.id);
+  captureWidgets(
+    tag,
+    {
+      ...PICK,
+      inputs: { rows: { reference: "for", contract: "rows", property: "rows" } },
+    },
+    producer,
+    element,
+  );
+  const renamed = `input-renamed-${tags}`;
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      // Its answer to its first rows is to stand under another id and say so.
+      set rows(_value) {
+        if (this.id === renamed) return;
+        this.id = renamed;
+        this.dispatchEvent(connectEvent());
+      }
+      set state(next) {
+        this._state = next;
+      }
+      get state() {
+        return this._state;
+      }
+    },
+  );
+  try {
+    await settled();
+    assert.equal(element.state.pick.available, false);
+  } finally {
+    element.remove();
+    producer.remove();
+  }
+});
+
+test("a widget whose state setter has it leave is set nothing more once Leaf sees it go", async () => {
+  const tag = `lf-plain-leaving-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `leaving-${tags}`;
+  const sibling = document.createElement(tag);
+  sibling.id = `staying-${tags}`;
+  for (const widget of [element, sibling]) widget.setAttribute("pick", "a");
+  const verb = {
+    unit: "widget",
+    record: { kind: "value", attr: "pick", property: "pick" },
+  };
+  captureWidgets(tag, { verbs: { pick: verb } }, element, sibling);
+  const picks = [];
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      // The widget leaves, and a sibling's `lf-connect` has Leaf read the page's
+      // mutations, so Leaf sees it go before the setter returns.
+      set state(_next) {
+        if (this !== element || !this.isConnected) return;
+        this.remove();
+        sibling.dispatchEvent(connectEvent());
+      }
+      set pick(value) {
+        if (this === element) picks.push({ value, connected: this.isConnected });
+      }
+    },
+  );
+  try {
+    await settled();
+    assert.deepEqual(
+      picks,
+      [],
+      "the recorded property is not set on the element that left",
+    );
+  } finally {
+    element.remove();
+    sibling.remove();
+  }
+});
+
+test("an input whose producer's getter has the widget leave is set when the widget returns, not while it is away", async () => {
+  const producerTag = `lf-plain-producer-${++tags}`;
+  const tag = `lf-plain-${tags}`;
+  adoptRegistry({
+    [producerTag]: { outputs: { rows: { contract: "rows" } } },
+    [tag]: {
+      inputs: {
+        first: { reference: "first", contract: "rows", property: "first" },
+        second: { reference: "second", contract: "rows", property: "second" },
+      },
+    },
+  });
+  hostDeclaredElements();
+  customElements.define(
+    producerTag,
+    class extends HTMLElement {
+      get rows() {
+        this.onRead?.();
+        return this.held;
+      }
+      set rows(value) {
+        this.held = value;
+      }
+    },
+  );
+  const [first, second] = ["first", "second"].map((name) => {
+    const producer = document.createElement(producerTag);
+    producer.id = `${name}-producer-${tags}`;
+    return producer;
+  });
+  first.rows = "old";
+  second.rows = "initial";
+  document.body.append(first, second);
+  const seconds = [];
+  let element = null;
+  let sibling = null;
+  let moved = false;
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      connectedCallback() {
+        this.dispatchEvent(connectEvent());
+      }
+      // Its answer to the first rows is to have the second producer hold new ones,
+      // which that producer hands over only after having the widget leave, where a
+      // sibling's `lf-connect` has Leaf see it go.
+      set first(value) {
+        if (this !== element || value !== "old" || moved) return;
+        moved = true;
+        second.rows = "second";
+        second.onRead = () => {
+          second.onRead = null;
+          element.remove();
+          sibling.dispatchEvent(connectEvent());
+        };
+        second.dispatchEvent(new Event("change"));
+      }
+      set second(value) {
+        if (this === element) seconds.push({ value, connected: this.isConnected });
+      }
+    },
+  );
+  sibling = document.createElement(tag);
+  element = document.createElement(tag);
+  element.setAttribute("first", first.id);
+  element.setAttribute("second", second.id);
+  try {
+    document.body.append(sibling, element);
+    await settled();
+    assert.deepEqual(seconds, []);
+    document.body.append(element);
+    await settled();
+    assert.deepEqual(seconds, [{ value: "second", connected: true }]);
+  } finally {
+    element.remove();
+    sibling.remove();
+    first.remove();
+    second.remove();
+  }
+});
+
+test("a widget whose recorded property's getter has it leave is not set that property once Leaf sees it go", async () => {
+  const tag = `lf-plain-leaving-getter-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `leaving-getter-${tags}`;
+  const sibling = document.createElement(tag);
+  sibling.id = `staying-getter-${tags}`;
+  for (const widget of [element, sibling]) widget.setAttribute("pick", "a");
+  const verb = {
+    unit: "widget",
+    record: { kind: "value", attr: "pick", property: "pick" },
+  };
+  captureWidgets(tag, { verbs: { pick: verb } }, element, sibling);
+  const picks = [];
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      // Reading the property has the widget leave, and a sibling's `lf-connect` has
+      // Leaf see it go before the getter returns.
+      get pick() {
+        if (this === element && this.isConnected) {
+          this.remove();
+          sibling.dispatchEvent(connectEvent());
+        }
+        return this.held;
+      }
+      set pick(value) {
+        this.held = value;
+        if (this === element) picks.push({ value, connected: this.isConnected });
+      }
+    },
+  );
+  try {
+    await settled();
+    assert.deepEqual(
+      picks,
+      [],
+      "the recorded property is not set on the element that left",
+    );
+  } finally {
+    element.remove();
+    sibling.remove();
+  }
+});
+
+test("a widget whose first state setter moves it, and so reconnects it, is announced as mounted once", async () => {
+  const tag = `lf-plain-moved-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `moved-${tags}`;
+  element.setAttribute("pick", "a");
+  const from = document.createElement("div");
+  const to = document.createElement("div");
+  from.append(element);
+  captureWidgets(tag, PICK, from, to);
+  let mounts = 0;
+  setMounted(
+    /** @type {import("/runtime/host/mounted.js").MountedApplication} */ (
+      /** @type {unknown} */ ({ invalidateDom: () => void (mounts += 1) })
+    ),
+  );
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      connectedCallback() {
+        this.dispatchEvent(connectEvent());
+      }
+      // Its first state moves it to the other container, where it says `lf-connect`
+      // again as it connects there.
+      set state(_next) {
+        if (this.parentElement === from) to.append(this);
+      }
+    },
+  );
+  try {
+    await settled();
+    await settled();
+    assert.equal(element.parentElement, to);
+    assert.equal(mounts, 1);
+  } finally {
+    element.remove();
+    from.remove();
+    to.remove();
+    setMounted(/** @type {any} */ (null));
+  }
+});
+
+test("a producer's getter that has the widget leave and then throws reports its failure", async () => {
+  const producerTag = `lf-plain-producer-${++tags}`;
+  const tag = `lf-plain-${tags}`;
+  adoptRegistry({
+    [producerTag]: { outputs: { rows: { contract: "rows" } } },
+    [tag]: {
+      inputs: {
+        first: { reference: "first", contract: "rows", property: "first" },
+        second: { reference: "second", contract: "rows", property: "second" },
+      },
+    },
+  });
+  hostDeclaredElements();
+  customElements.define(
+    producerTag,
+    class extends HTMLElement {
+      get rows() {
+        this.onRead?.();
+        return this.held;
+      }
+      set rows(value) {
+        this.held = value;
+      }
+    },
+  );
+  const [first, second] = ["first", "second"].map((name) => {
+    const producer = document.createElement(producerTag);
+    producer.id = `${name}-producer-${tags}`;
+    return producer;
+  });
+  first.rows = "old";
+  second.rows = "initial";
+  document.body.append(first, second);
+  let element = null;
+  let sibling = null;
+  let moved = false;
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      connectedCallback() {
+        this.dispatchEvent(connectEvent());
+      }
+      // Its answer to the first rows is to have the second producer hold new ones,
+      // which that producer fails to hand over once it has had the widget leave, where
+      // a sibling's `lf-connect` has Leaf see it go.
+      set first(value) {
+        if (this !== element || value !== "old" || moved) return;
+        moved = true;
+        second.rows = "second";
+        second.onRead = () => {
+          second.onRead = null;
+          element.remove();
+          sibling.dispatchEvent(connectEvent());
+          throw new Error("cannot hand over rows");
+        };
+        second.dispatchEvent(new Event("change"));
+      }
+    },
+  );
+  sibling = document.createElement(tag);
+  element = document.createElement(tag);
+  element.setAttribute("first", first.id);
+  element.setAttribute("second", second.id);
+  try {
+    const failures = await reported(async () => {
+      document.body.append(sibling, element);
+      await settled();
+    });
+    assert.deepEqual(failures, [[element, "cannot hand over rows"]]);
+  } finally {
+    element.remove();
+    sibling.remove();
+    first.remove();
+    second.remove();
   }
 });

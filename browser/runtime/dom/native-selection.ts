@@ -129,6 +129,33 @@ function letterAt(node: Node, offset: number) {
   return letter;
 }
 
+// Whether the page may hold a selection. `holdSelection` reads the selection only while
+// this is true, since where the page holds none, Chromium recalculates style and lays
+// the page out for any read of it: `rangeCount`, its ends and `getComposedRanges`
+// alike, and `isCollapsed` and `direction` whatever it holds. A widget's first paint
+// places the author's children, which already stand in the document, so reading the
+// selection there would lay the page out once per widget as the page starts.
+//
+// `selectionchange` arrives in a task after the one that made the selection, and a
+// task between the two can already see it, as a task a press posts sees the press's
+// caret. So `mayHold` turns true as each input that can make the user's selection
+// starts: a press, a key, or `selectstart`, which a long press fires in the later task
+// that makes its selection. It also turns true when Leaf writes a selection
+// (`selectEnds`) and at every `selectionchange`. A read that finds no selection turns
+// it false, except in the task of an input that has yet to make its selection. The
+// platform makes that selection after the input's handlers have run, and a placement
+// in those handlers comes before it. A selection that a page's script or an assistive
+// technology makes is therefore held only from its `selectionchange` on.
+let mayHold = true;
+let inputMaking = false;
+const inputMayMake = () => {
+  mayHold = inputMaking = true;
+  setTimeout(() => (inputMaking = false));
+};
+for (const type of ["pointerdown", "keydown", "selectstart"])
+  addEventListener(type, inputMayMake, { capture: true, passive: true });
+document.addEventListener("selectionchange", () => (mayHold = true));
+
 // Native page selections share one endpoint writer, including their provenance.
 // Native selectionchange arrives asynchronously, so its endpoints say whether it is
 // still the programmatic write or a later user adjustment (including touch handles).
@@ -143,6 +170,7 @@ export function selectEnds(anchor: SelectionEnd, focus: SelectionEnd) {
   const selection = getSelection();
   if (!selection) return;
   selection.setBaseAndExtent(...anchor, ...focus);
+  mayHold = true;
   writtenBackward = selection.direction === "backward";
   writtenSelection = selectionEnds(selection);
 }
@@ -169,18 +197,17 @@ export const selectionEnds = (selection: Selection) => {
 // ends go back through `selectEnds` once both stand again. Firefox reports a mouse
 // selection inside an open shadow stage on `getSelection()`, and Chromium reports one
 // `selectEnds` wrote there, so connected shadow-stage nodes stay in `moving`; an
-// editor's own shadow tree keeps its caret through `connectedMoveCallback`.
+// editor's own shadow tree keeps its caret through `connectedMoveCallback`. Only a
+// connected node can hold an end, and the selection is read only where the page may
+// hold one (`mayHold`).
 export function holdSelection(placed: Iterable<Node>): (() => void) | null {
-  // Only a connected node can hold an end of the page selection.
-  // Where the page holds no selection, Chromium recalculates style and lays the page out
-  // for any read of it, `rangeCount` included (and for `isCollapsed` whatever it holds),
-  // so a placement of nodes not yet in the document, as a renderer's first paint makes,
-  // does not read it: a first paint per widget would otherwise lay out the whole page
-  // once per widget.
   const moving = new Set([...placed].filter((node) => node.isConnected));
-  if (!moving.size) return null;
+  if (!moving.size || !mayHold) return null;
   const selection = getSelection();
-  if (!selection?.rangeCount) return null;
+  if (!selection?.rangeCount) {
+    mayHold = inputMaking;
+    return null;
+  }
   const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
   if (!anchorNode || !focusNode) return null;
   const inside = (node: Node) => {

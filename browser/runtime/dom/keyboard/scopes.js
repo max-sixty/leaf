@@ -46,10 +46,10 @@ import {
   onCurrentLocation,
 } from "../focus.js";
 import {
-  Component,
   Effect,
   Equivalence,
   Mount,
+  Queue,
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
@@ -972,40 +972,63 @@ export function keys(
   return attachScope(where, declaredScope(title, rows, options)).rows;
 }
 
-/** The keys an Effect UI view declares on a node it draws, given that node: where the
- *  scope stands, and its title and rows. */
+/** The keys an Effect UI view declares on a node it draws, given that node and a way to
+ *  send the view its own messages: where the scope stands, its title and rows, and the
+ *  options `keys` takes. A row whose press is the view's to decide sends it a message
+ *  (`send`) and decides nothing else. */
+
+
+
 
 
 
 
 
 // A function compares as itself, so an owner that makes its declaration once declares
-// it once for each node drawn for it.
-export const DeclaredKeysSchema = Schema.declare              (
-  (value)                        => typeof value === "function",
+// it once for each node drawn for it, and a view that makes it as it draws declares it
+// again on each draw.
+export const DeclaredKeysSchema = Schema.declare                   (
+  (value)                             => typeof value === "function",
 ).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+
+/** Stand the scope `declared` gives for `node`, and return what withdraws it. A Mount
+ *  that does other work on its node stands its keys this way, since a node takes one
+ *  Mount; any other view stands them with `DeclareKeys`. */
+export function standKeys     (
+  node             ,
+  declared                   ,
+  send                        ,
+) {
+  const { at, title, rows, ...options } = declared(node, send);
+  const scope = attachScope(at, declaredScope(title, rows, options));
+  return () => {
+    if (detachScope(at, scope)) repaint();
+  };
+}
 
 // A scope an Effect UI view declares: the Mount stands the declaration its args give
 // while the view draws the node it stands on, and withdraws it as the view takes that
 // node away. The scope stands where the declaration says (`at`), which may be an element
-// that holds the node, such as one that holds another Mount.
-export const DeclareKeys = Mount.make(
+// that holds the node, such as one that holds another Mount. What a row sends reaches
+// the view that drew the node.
+const DeclareKeysMount = Mount.makeStream(
   "DeclareKeys",
   { args: { declared: DeclaredKeysSchema } },
-  (node             , _args, changes) => {
-    let withdraw = () => {};
-    return Stream.runForEach(changes, ({ declared }) =>
-      Effect.sync(() => {
-        withdraw();
-        const { at, title, rows } = declared(node);
-        const scope = attachScope(at, declaredScope(title, rows, undefined));
-        withdraw = () => {
-          if (detachScope(at, scope)) repaint();
-        };
-      }),
-    ).pipe(Effect.ensuring(Effect.sync(() => withdraw())), Effect.as(Component.noop));
-  },
+  (node             , _args, changes)                         =>
+    Stream.callback         ((queue) => {
+      let withdraw = () => {};
+      const send = (message         ) => void Queue.offerUnsafe(queue, message);
+      return Stream.runForEach(changes, ({ declared }) =>
+        Effect.sync(() => {
+          withdraw();
+          withdraw = standKeys(node, declared, send);
+        }),
+      ).pipe(Effect.ensuring(Effect.sync(() => withdraw())));
+    }),
 );
+export const DeclareKeys = DeclareKeysMount
+
+                                           ;
 
 // A package widget's keys are data on the element they apply in, `lfCommands`: the
 // scope's title, rows and options as `keys` takes them, in one object (`statedScope`).

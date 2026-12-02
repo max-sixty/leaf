@@ -72,6 +72,7 @@
 // mounted into the editor's placeholder slot, while the box's press at rest is a
 // plain-DOM element slotted into the editor's far end (`slot="end"`).
 import { capitalized, counted } from "../../lib/words.js";
+import { createStateAtom } from "../../base/state-atom.js";
 import { describeFailure } from "../../lib/exception.js";
 import { rememberWriting } from "../../records/draft-editors.js";
 import { keys, paintKeysWithin } from "../../dom/keyboard/scopes.js";
@@ -208,6 +209,8 @@ export const standsAtItsBox = (error: RaisedError) => {
 // Publish those two values; each field reads them with its other reactive inputs.
 const hintedBox: Signal<Element | null> = signal(null);
 const hintLabel = signal("");
+const dictationRevision = createStateAtom(0);
+export const dictationRevisionAtom = dictationRevision.atom;
 // A box's press stands only while a key of its would make it
 // (dom/keyboard/control-keys.js, `commandKeysNow`), which the dispatcher decides from
 // focus and the keys' liveness rather than from anything a box reads, so this frame
@@ -760,7 +763,11 @@ export function wireInput(
     queueMicrotask(repaint);
   };
   const refresh = () => {
-    dictating.value = dictationPhase() !== "idle";
+    const nextDictating = dictationPhase() !== "idle";
+    if (dictating.peek() !== nextDictating) {
+      dictating.value = nextDictating;
+      dictationRevision.set(dictationRevision.peek() + 1);
+    }
     if (dictationPhase() === "idle") {
       stopDictationRevision?.();
       stopDictationRevision = null;

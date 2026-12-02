@@ -104,8 +104,8 @@ import { randomId } from "../base/ids.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
 import { readNavigationKind } from "./document-arrival.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { notice } from "../transport/notifications.js";
-import { signal } from "/vendor/signals-core.js";
 
 
 
@@ -845,8 +845,9 @@ export const draftContexts = () => [...draftCache.keys()];
 // keystroke in a draft already listed costs one comparison and repaints nothing; a
 // view reads the draft's words where it draws them (`loadDraft`).
 const listing = new Map                     ();
-const listed = signal(Object.freeze([])                          );
-export const draftsReading = () => listed.value;
+const listed = createStateAtom                        (Object.freeze([]));
+export const draftsAtom = listed.atom;
+export const draftsReading = listed.read;
 // What a listing shows of a draft's payload: where it is, whether it suggests, what it
 // is about and its drawing. Another tab's write arrives as new objects alike in content.
 const LISTED = ["anchor", "suggest", "about", "drawing"];
@@ -892,7 +893,7 @@ function listDraft(ctx        ) {
           },
     );
   else listing.delete(ctx);
-  listed.value = Object.freeze([...listing.values()]);
+  listed.set(Object.freeze([...listing.values()]));
 }
 // Where on the page a listed draft is about, as an anchor: a comment's. A reply or
 // rewrite has none of its own; it stands where its thread does.

@@ -2,8 +2,10 @@
    pure folds publish synchronously, and the presenters that paint it. DOM nodes and
    network promises stay out of the root, in the modules that own them. Importing this
    module mounts no view and starts no delivery. */
+import { Atom } from "/vendor/effect-ui.js";
 import { batch, computed, effect, signal, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "../base/effect-runtime.js";
+import { createStateAtom } from "../base/state-atom.js";
 import {
   createPresentationCoordinator,
   createPresentationPipeline,
@@ -60,8 +62,9 @@ export const readPart =    (derive                                              
   selectPart(derive).read;
 // What the page calls its agent: the name the server's answer gives, or "the agent"
 // before one has arrived. Every surface naming the agent's side reads it here.
-const agent = readPart((root) => root.authoritative?.agent ?? null);
-export const agentName = () => agent() || "the agent";
+const agentPart = selectPart((root) => root.authoritative?.agent ?? null);
+export const agentAtom = agentPart.atom;
+export const agentName = () => agentPart.read() || "the agent";
 // Whether a session holds the page's claim, by the server's reading: false before one
 // has arrived.
 export const pageClaimed = readPart(
@@ -227,16 +230,22 @@ export const applicationPresenter =    ({
 // a reactive render that reads one follows it and repaints when the nodes it drew from
 // change, as the floating panel's quote does when a datum's label does. The regions
 // it calls hear it after they have claimed, which owes them nothing more.
-const documentChanges = signal(0);
-export const documentChanged = () => documentChanges.value;
+const documentChanges = createStateAtom(0);
+export const documentChangesAtom = documentChanges.atom;
+export const documentChanged = documentChanges.read;
 
-/** Claim every document-wide region before native signal notifications run. */
-export const presentDocument = () =>
+/** Claim every document-wide region before native signal and Effect Atom notifications run. */
+export const presentDocument = () => {
+  let passed                ;
   batch(() => {
-    tick(documentChanges);
-    for (const present of documentPresenters) void present();
-    return pipeline.passed();
+    Atom.batch(() => {
+      documentChanges.set(documentChanges.peek() + 1);
+      for (const present of documentPresenters) void present();
+      passed = pipeline.passed();
+    });
   });
+  return passed;
+};
 
 // The page has caught up with the root it is reading: every presenter the current
 // publications collected has painted, including the ones their painting collected. This

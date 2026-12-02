@@ -2,7 +2,7 @@
    delivered it, the interactive export's payload, and read-only views of the semantic
    root. Accepted facts are never installed here independently of application
    publication. */
-import { readPart } from "./semantic-state.js";
+import { readPart, selectPart } from "./semantic-state.js";
 
 
 
@@ -122,25 +122,49 @@ export const runtimeResource = (path        ) => {
   return resource + located.hash;
 };
 
-// Each part the getters below read, through its own selection (`readPart`).
+// Each part the getters below read, through its own selection (`selectPart` / `readPart`).
+const activePart = selectPart((root) => root.authoritative?.active ?? null);
+const browserPart = selectPart((root) => root.authoritative?.browser ?? null);
+const revisionPart = selectPart((root) => root.document.revision);
+const livePart = selectPart((root) => root.document.live);
+const stampPart = selectPart((root) => root.document.stamp ?? null);
+const statePart = selectPart((root) => root.authoritative);
+const versionsPart = selectPart((root) => root.authoritative?.versions ?? []);
+const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
+const unresolvedPart = selectPart((root) => root.unresolved);
+const revisionLabelsPart = selectPart((root) => root.authoritative?.revision_labels);
+
+export const runtimeAtoms = Object.freeze({
+  active: activePart.atom,
+  browser: browserPart.atom,
+  revision: revisionPart.atom,
+  live: livePart.atom,
+  stamp: stampPart.atom,
+  state: statePart.atom,
+  versions: versionsPart.atom,
+  undo: undoPart.atom,
+  unresolved: unresolvedPart.atom,
+  revisionLabels: revisionLabelsPart.atom,
+});
+
 const part = {
-  active: readPart((root) => root.authoritative?.active ?? null),
-  browser: readPart((root) => root.authoritative?.browser ?? null),
-  revision: readPart((root) => root.document.revision),
-  live: readPart((root) => root.document.live),
-  stamp: readPart((root) => root.document.stamp ?? null),
+  active: activePart.read,
+  browser: browserPart.read,
+  revision: revisionPart.read,
+  live: livePart.read,
+  stamp: stampPart.read,
   data: readPart((root) => root.data),
   seq: readPart((root) => root.authoritative?.browser.basis.through_seq ?? null),
   reading: readPart((root) => root.authoritative?.reading ?? null),
-  state: readPart((root) => root.authoritative),
+  state: statePart.read,
   phase: readPart((root) => root.phase),
-  versions: readPart((root) => root.authoritative?.versions ?? []),
+  versions: versionsPart.read,
   seen: readPart((root) => root.authoritative?.seen ?? null),
   workflows: readPart((root) => root.effective.workflows),
   view: readPart((root) => root.effective.view),
-  undo: readPart((root) => root.effective.view?.undo ?? []),
+  undo: undoPart.read,
   events: readPart((root) => root.authoritative?.events ?? []),
-  revisionLabels: readPart((root) => root.authoritative?.revision_labels),
+  revisionLabels: revisionLabelsPart.read,
 };
 
 // Whether a host capability, such as a bound file, a connection or the model, can

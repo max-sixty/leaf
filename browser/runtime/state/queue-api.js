@@ -7,15 +7,19 @@
    row cannot revive an old route. An obligation is answered only through its source,
    so no list action answers one. Navigation is supplied once by the existing queue
    walk. */
-import { readPart } from "./semantic-state.js";
+import { selectPart } from "./semantic-state.js";
 
-export const readQueues = readPart((root) => root.effective.queues);
+const queuesPart = selectPart((root) => root.effective.queues);
+export const queuesAtom = queuesPart.atom;
+export const readQueues = queuesPart.read;
 // What waits on the user, as the panel's badge and the tab's title count it: one reading.
 export const onUserCount = () => {
   const queues = readQueues();
   return queues.phase === "ready" ? queues.on_user.length : 0;
 };
-export const readPlan = readPart((root) => root.effective.plan);
+const planPart = selectPart((root) => root.effective.plan);
+export const planAtom = planPart.atom;
+export const readPlan = planPart.read;
 
 
 export function createQueueActions({

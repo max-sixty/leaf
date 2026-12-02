@@ -42,6 +42,7 @@ const applicationState = [
   "base/snapshot.js",
   "base/presentation.js",
   "base/effect-runtime.js",
+  "base/state-atom.js",
   "state/obligations/source.js",
   "state/pending/model.js",
   "state/projection/model.js",
@@ -80,7 +81,6 @@ const exactClosures = {
   "records/pending/state.js": applicationState,
   "dom/keyboard/dispatch.js": [
     ...applicationState,
-    "base/state-atom.js",
     "state/context.js",
     "dom/focus.js",
     "dom/focus-holds.js",

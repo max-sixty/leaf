@@ -16,10 +16,12 @@
  * This owner never fetches a document, chooses a version, or decides what a
  * comparison means. `versionsOffered` controls the destination and the Versions row.
  */
-import { signal } from "/vendor/signals-core.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { createStateAtom, untrackedRead } from "../base/state-atom.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { repaint } from "../dom/repaint.js";
-import { LIVE_ROOT, revisionLabel, runtime } from "../state/context.js";
+import { LIVE_ROOT, revisionLabel, runtime, runtimeAtoms } from "../state/context.js";
 import { holdingError } from "../transport/errors.js";
 import type { ServedReading, ServedState } from "../../types/contract.js";
 
@@ -109,10 +111,15 @@ let readComparisonSelection: () => {
   base: null,
   on: false,
 });
+const boundComparisonAtom = Atom.make<Atom.Atom<unknown> | null>(null).pipe(
+  Atom.keepAlive,
+);
 export const bindComparisonSelection = (
   read: () => { base: ComparisonBase | null; on: boolean },
+  atom: Atom.Atom<unknown>,
 ) => {
   readComparisonSelection = read;
+  documentRuntime.registry.set(boundComparisonAtom, atom);
 };
 
 // The version picker: a press that says which version this is, and a menu that says
@@ -166,14 +173,14 @@ const shownBehind = (active: NonNullable<typeof runtime.active>) =>
       : `v${runtime.currentStamp} of ${active.version}`;
 
 // The version the user last saw, as their arrival found it (host/since-seen.js, `sawLast`).
-const lastSeen = signal<StampedVersion | null>(null);
+const lastSeen = createStateAtom<StampedVersion | null>(null);
 export const sawLast = (version: StampedVersion | null) => {
-  lastSeen.value = version;
+  lastSeen.set(version);
 };
 // The version the user last saw while the page being read is newer than it, which
 // Versions names "last seen" and offers first, or null.
 const seenBase = () => {
-  const seen = lastSeen.value;
+  const seen = lastSeen.read();
   return seen && comparable(seen.revision) ? seen : null;
 };
 // What a version's name says it is after its number, as in "v3 (latest version, last
@@ -280,8 +287,7 @@ export const offeredVersion = () =>
 // they are (transport/errors.js), held while the page shows the last one that passed; Versions
 // says what the check found.
 const holdFailedSave = holdingError();
-export function paintPicker() {
-  const model = pickerModel(runtime.state);
+export function paintPicker(model = pickerModel(runtime.state)) {
   holdFailedSave(
     model.latest.failed
       ? "Latest edit not shown: it failed its check (see Versions)"
@@ -293,6 +299,22 @@ export function paintPicker() {
 // The picker's reading for another presentation of the same versions, the floating
 // panel's Versions view, derived where it is read so that paint follows its inputs.
 export const versionsReading = () => pickerModel(runtime.state);
+export const versionsAtom: Atom.Atom<ReturnType<typeof pickerModel>> = Atom.make(
+  (get) => {
+    const state = get(runtimeAtoms.state);
+    get(runtimeAtoms.active);
+    get(runtimeAtoms.browser);
+    get(runtimeAtoms.revision);
+    get(runtimeAtoms.live);
+    get(runtimeAtoms.stamp);
+    get(runtimeAtoms.versions);
+    get(runtimeAtoms.revisionLabels);
+    get(lastSeen.atom);
+    const bound = get(boundComparisonAtom);
+    if (bound) get(bound);
+    return untrackedRead(() => pickerModel(state));
+  },
+);
 
 // Whether Versions stands open, as the floating panel says (`createVersionController`).
 let versionsStand = () => false;

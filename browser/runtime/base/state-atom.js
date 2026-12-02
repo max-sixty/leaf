@@ -18,6 +18,11 @@ import { Atom,                   } from "/vendor/effect-ui.js";
 import { batch, signal, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "./effect-runtime.js";
 
+/** Run `read` outside any enclosing Preact tracking context so pulling a derived
+ *  Effect Atom that still delegates to legacy Preact readers cannot leak Preact
+ *  dependencies across graphs. */
+export const untrackedRead                          = untracked;
+
 
 
 

@@ -169,9 +169,8 @@ import {
   scrollToEnd,
   scrollLimit,
 } from "../../dom/scrolling.js";
-import { Atom } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
-import { documentRuntime } from "../../base/effect-runtime.js";
+import { createStateAtom } from "../../base/state-atom.js";
 import { tick } from "../../state/version-signal.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { createHeightTransition } from "../../dom/motion.js";
@@ -338,14 +337,10 @@ export function createThreadPreview({
   onClose: (selection: Selection | null) => void;
 }) {
   let previewSession: Session | null = null;
-  const shownThread = Atom.make<string | null>(null).pipe(Atom.keepAlive);
-  const shownThreadAtom: Atom.Atom<string | null> = Atom.make((get) =>
-    get(shownThread),
-  );
+  const shownThread = createStateAtom<string | null>(null);
+  const shownThreadAtom = shownThread.atom;
   const syncShownThread = () => {
-    const next = previewSession?.item.thread.id ?? null;
-    if (documentRuntime.registry.get(shownThread) !== next)
-      documentRuntime.registry.set(shownThread, next);
+    shownThread.set(previewSession?.item.thread.id ?? null);
   };
   // The entry the card hangs from changes as the card opens, closes or moves to another
   // entry, which a row asking whether the user is on that entry reads through this

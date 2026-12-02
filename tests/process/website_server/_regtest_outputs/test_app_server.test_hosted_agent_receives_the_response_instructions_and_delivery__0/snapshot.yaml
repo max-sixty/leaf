@@ -43,16 +43,18 @@ turn/start:
       it is the user''s (a decision, something to try or review before deciding,
       or an answer or permission) \u2014 puts the reply on On Me even where the
       decision itself is already there. When your answer asks a question with listable
-      choices, put them in your reply instead of `--obligation`, in `<lf-options
-      id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice (`references/threads.md`,
-      \"Ask for a pick\"). `--todo \"<what you owe>\"` when it is yours beyond this
-      turn, with `--waiting-on \"<what>\"` if blocked externally. `--done` when
-      nobody has a next move. `--no-reply` (no text) to settle quietly when no message
-      is needed, as for \ud83d\udc4d or \"thanks!\".","h3":"Replies render as Markdown
-      in a narrow card; keep points in short paragraphs or list items and fence
-      code or markup. The thread already reaches its own passage or section, so
-      describe changes there in words and link only sections elsewhere as `[name](#section-id)`.
-      Where an answer rests on a source, quote the whole passage it turns on, conditions
-      included (collapse long passages in `<details>`)."},"events":[{"attention":true,"kind":"comment","author":"user","text":"Use
+      choices, put them in your reply instead of `--obligation`, in a widget that
+      asks, such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">`
+      per choice: the user answers with a press, and the choice waits on them by
+      itself (`references/threads.md`, \"Ask for a pick\"). `--todo \"<what you
+      owe>\"` when it is yours beyond this turn, with `--waiting-on \"<what>\"`
+      if blocked externally. `--done` when nobody has a next move. `--no-reply`
+      (no text) to settle quietly when no message is needed, as for \ud83d\udc4d
+      or \"thanks!\".","h3":"Replies render as Markdown in a narrow card; keep points
+      in short paragraphs or list items and fence code or markup. The thread already
+      reaches its own passage or section, so describe changes there in words and
+      link only sections elsewhere as `[name](#section-id)`. Where an answer rests
+      on a source, quote the whole passage it turns on, conditions included (collapse
+      long passages in `<details>`)."},"events":[{"attention":true,"kind":"comment","author":"user","text":"Use
       backfill first.","revision":1,"id":"user-event","ts":"2026-09-22T10:00:00-07:00","seq":1,"subject":{"kind":"thread","id":"user-event"},"threads":["user-event"],"handling":["h1","h2","h3"],"answer":{"kind":"reply","parent":"user-event","responds":"user-event","ref":"00000001:0:user-event"}}]}]}'
   turnTrigger: leaf

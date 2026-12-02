@@ -1395,9 +1395,9 @@ const movesWalk = (record                ) =>
 const namesSettlement = (record                ) => {
   const { target } = record;
   if (record.attributeName !== "id" || !isElement(target)) return false;
-  const settled = settlements();
-  return (
-    settled.has(target.id) || (record.oldValue !== null && settled.has(record.oldValue))
+  const named = [target.id, record.oldValue];
+  return [settlements(), readingHolders].some((settled) =>
+    named.some((id) => id !== null && settled?.has(id)),
   );
 };
 // Whether an attribute record moves a marker the walk reads at its target, wherever the
@@ -1408,11 +1408,10 @@ const markerMoves = (record                ) => {
   const { target } = record;
   if (!isElement(target) || renames(record)) return false;
   if (record.attributeName === "class") {
-    const was = record.oldValue ?? "";
-    const chromeChanged =
-      /(^|\s)lf-ui(\s|$)/.test(was) !== target.classList.contains("lf-ui");
+    const was = (record.oldValue ?? "").split(/[\t\n\f\r ]+/);
+    const chromeChanged = was.includes("lf-ui") !== target.classList.contains("lf-ui");
     const renderedChanged =
-      /(^|\s)lf-rendered(\s|$)/.test(was) !== target.classList.contains(RENDERED);
+      was.includes(RENDERED) !== target.classList.contains(RENDERED);
     if (!chromeChanged && !(renderedChanged && target.querySelector(":scope > pre")))
       return false;
   }
@@ -1632,23 +1631,27 @@ function forgetPartsBeneath(nodes                   ) {
     forgetPart(node);
     if (isStretch(node)) forgetStretch(node);
   };
+  nodes.forEach(forgetRoot);
+  const reached = overOneOf(nodes, (at) => {
+    const host = shadowHost(at);
+    return host ? (declaredRoot(host) === at ? host : null) : at.parentNode;
+  });
   const tops = new Set      ();
   for (let at of nodes) {
-    forgetRoot(at);
+    if (reached(at)) continue;
     for (let host; (host = shadowHost(at.getRootNode())) && holdsSlot(at);)
       forgetRoot((at = host));
     tops.add(at);
   }
-  const reached = overOneOf(tops, (at) => {
-    const host = shadowHost(at);
-    return host ? (declaredRoot(host) === at ? host : null) : at.parentNode;
-  });
   for (const top of tops) {
     if (!isElement(top) && !isShadowRoot(top)) continue;
     if (isElement(top) && !top.firstElementChild && !declaredRoot(top)) continue;
-    if (reached(top)) continue;
-    for (const tree of treesUnder(top, declaredRoot))
-      for (const element of tree.querySelectorAll("*")) forgetRoot(element);
+    // `treesUnder` asks each element under `top`, in its tree and each declared tree
+    // under it, for the root it holds, so each is forgotten as it is asked.
+    treesUnder(top, (element) => {
+      forgetRoot(element);
+      return declaredRoot(element);
+    });
   }
 }
 // Asks whether one of `nodes` stands over a node, climbing by `up`: each node a climb

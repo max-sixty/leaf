@@ -1073,7 +1073,7 @@ test("hearing a paragraph put in the frame costs the same however many parts are
 // too, and while the card holding it is out of the chrome.
 // A decision on a suggestion retires its slots wherever an element bears its holder's
 // id, on the page and in a declared tree, and the readings of the words around each
-// follow it.
+// follow it, as they do when the holder takes another id as the decision is undone.
 test("a decision retires its slots in every holder bearing its id", () => {
   Object.assign(registry, {
     "lf-suggestion": { inline: true },
@@ -1101,9 +1101,8 @@ test("a decision retires its slots in every holder bearing its id", () => {
       descriptors: new Map(),
       authored,
     });
-  for (const outcome of [null, "accept", "reject", null]) {
-    readEverything();
-    const detail = outcome ? { outcome } : {};
+  /** @param {string | null} outcome */
+  const decide = (outcome) =>
     capture(
       new Map([
         [
@@ -1112,14 +1111,26 @@ test("a decision retires its slots in every holder bearing its id", () => {
             tag: "lf-suggestion",
             specs: new Map(),
             positions: {},
-            state: { decide: { action: "decide", value: null, detail } },
+            state: {
+              decide: {
+                action: "decide",
+                value: null,
+                detail: outcome ? { outcome } : {},
+              },
+            },
           },
         ],
       ]),
     );
+  for (const outcome of [null, "accept", "reject", null, "accept"]) {
+    readEverything();
+    decide(outcome);
     assertWords(`decided ${outcome}`);
   }
+  readEverything();
+  by("s").id = "renamed";
   capture(new Map());
+  assertWords("the page's holder renamed as the decision is undone");
   delete registry.$decisions;
 });
 

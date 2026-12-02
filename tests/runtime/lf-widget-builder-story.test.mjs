@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
 import { Generate } from "/runtime/effect-widget.js";
 import { WidgetBuilder } from "../../examples/dynamic-widgets.page/widgets/lf-widget-builder.js";

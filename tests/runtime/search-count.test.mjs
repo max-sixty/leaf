@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Effect } from "/vendor/effect-ui.js";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { PageMatchCount } from "/runtime/panel/panel-view.js";
 import { EMPTY_PAGE_SEARCH, PageSearch } from "/runtime/state/page-search.js";
 

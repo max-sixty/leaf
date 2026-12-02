@@ -12,7 +12,7 @@
    draws nothing, as a declaration that throws shows nothing, so the rest of the reading
    still draws, where a throw in the view would end the face and its preview. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import type { View } from "@effect/ui";
+import type { View } from "effect/ui";
 import { voicedNodes } from "../base/voice.js";
 import { Adopt } from "../readings/effect-root.js";
 import { isNode } from "../lib/shadow-tree.js";

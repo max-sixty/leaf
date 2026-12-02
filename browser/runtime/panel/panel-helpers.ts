@@ -13,7 +13,7 @@
      subscribed).
    - `BandedGroups`: draws keyed `.lf-rows-group` sections with sticky count bands and
      optional foldable disclosure headings (`.lf-fp-settled`). */
-import type { View } from "@effect/ui";
+import type { View } from "effect/ui";
 import {
   Component,
   Effect,

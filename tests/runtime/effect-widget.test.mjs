@@ -4,7 +4,7 @@
    an `lf-action`, are the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import {
   Command,
   Component,
@@ -1137,7 +1137,7 @@ test("a revision that adds or reorders the authored members leaves the drawing b
 });
 
 // A widget that draws the items `state.shelves` names, each list on a shelf of its
-// own, each item a field keyed by its name. With `kept`, each item is a keep-alive
+// own, each item a field keyed by its name. With `kept`, each item is a bound
 // child, which Effect UI moves between shelves with its nodes.
 const ShelfItem = Html.component({
   name: "ShelfItem",
@@ -1154,6 +1154,15 @@ const Shelves = Html.component({
   props: Schema.Struct({ ...widgetProps }),
   model: Schema.Struct({}),
   message: Schema.Never,
+  children: ({ props }) => {
+    const state = /** @type {{ shelves: string[][], kept?: boolean }} */ (props.state);
+    return {
+      items: Component.childMany(ShelfItem, {
+        keys: state.kept ? state.shelves.flat() : [],
+        props: (name) => ({ name }),
+      }),
+    };
+  },
 }).make({
   init: () => ({}),
   update: {},
@@ -1163,11 +1172,7 @@ const Shelves = Html.component({
     );
     const items = (/** @type {string[]} */ list) =>
       kept
-        ? h.keepAlive(
-            ({ key, props }) =>
-              /** @type {any} */ (props).state.shelves.flat().includes(key),
-            (s) => list.map((name) => ShelfItem(s, { key: name, props: { name } })),
-          )
+        ? list.map((name) => h.children.items(name))
         : list.map((name) => h.input.key(name).attr("data-lf-datum", name));
     return h.div.children(
       shelves.map((list, shelf) =>
@@ -1427,7 +1432,7 @@ test("a new state that empties the list leaves the user on the widget, not the b
   }
 });
 
-test("a keep-alive item a new state moves to another shelf keeps its node and the words in it", async () => {
+test("a bound item a new state moves to another shelf keeps its node and the words in it", async () => {
   const { el, pending, item } = shelves({ shelves: [["moved"], []], kept: true });
   const before = /** @type {HTMLInputElement} */ (item("moved"));
   before.value = "unsent";

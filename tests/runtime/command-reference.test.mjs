@@ -102,6 +102,19 @@ test("words that filter the chosen command away clear the choice", () =>
     assert.equal(s.model.selectedCommandId, null);
   }));
 
+test("clearing the search empties the query and returns focus to the search input", () =>
+  story((s) => {
+    s.send({ _tag: "Searched", query: "align" });
+    s.send({ _tag: "Stepped", step: 1, from: null }).resolve(
+      HtmlCommand.ScrollIntoView,
+      { found: true },
+    );
+    s.send({ _tag: "ClearedSearch" });
+    assert.equal(s.model.query, "");
+    assert.equal(s.model.metaOverride, null);
+    s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
+  }));
+
 test("a command that can't run from here says where it can; one that can is picked", () =>
   story((s) => {
     s.send({ _tag: "PressedCommand", id: "thread.resolve" });

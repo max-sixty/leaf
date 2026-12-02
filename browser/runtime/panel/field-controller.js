@@ -6,9 +6,9 @@
 import { annotationsHidden } from "../annotations/annotation-layer.js";
 import { hint } from "../annotations/composing/field-frame.js";
 import {
-
   draftOf,
   standsAtItsBox,
+  wireInput,
   writesIn,
 } from "../annotations/composing/input.js";
 import { textField } from "../annotations/composing/text-field.js";
@@ -190,11 +190,9 @@ const leadNodes                  = (h, lead) => voicedNodes(h, lead);
 
 
 
-
 export function createFieldController({
   host,
   field,
-  wireInput,
   threadActions,
   observeFeedback,
   getStatus,

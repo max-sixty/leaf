@@ -4,8 +4,8 @@
  *
  * Page shortcut code skips a key typed into a text field by asking whether the focused
  * element, or the event's target, is an input, a textarea or editable. A `leaf-text`
- * and a `wa-input` hide their editors in shadow roots, so the page sees only a host
- * that is none of those, and a slide deck's own `b` blacked the deck out mid-comment.
+ * hides its editor in a shadow root, so the page sees only a host that is none of
+ * those, and a slide deck's own `b` blacked the deck out mid-comment.
  * A page's checks are written for its own fields in any case, not for Leaf's. So
  * `keepFieldKeys` stops each keydown, keypress and keyup at the field's host as it
  * bubbles out, once the field's own handling has run and Leaf's key dispatcher has

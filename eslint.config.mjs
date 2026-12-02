@@ -986,7 +986,7 @@ const scrollEndsRule = {
 // a sibling, or whether something contains it): a node that may stand elsewhere already.
 // The option names the files that may still call the platform's movers.
 const MOVE_MESSAGE =
-  "Place a node that may already stand somewhere with move(parent, node, before) or setChildren (runtime/dom/dom-move.js, dom/dom-children.js; widget-api.js in a package): a plain insertion blurs it and drops its caret.";
+  "Place a node that may already stand somewhere with move(parent, node, before), setChildren (runtime/dom/dom-move.js, dom/dom-children.js), or setChildLists (widget-api.js in a package): a plain insertion blurs it and drops its caret.";
 const MADE = new Set([
   "createElement",
   "createElementNS",
@@ -2000,6 +2000,9 @@ export default [
           // A held release stands in for the browser's own press, so it focuses the
           // target as that press does, ringless; dom/focus.js reads it as the press's.
           "browser/runtime/annotations/preview.js",
+          // A roving radio group's arrow key stands in for native radio arrow navigation,
+          // moving user focus without scrolling the chooser; `lib/` loads without Leaf.
+          "browser/runtime/lib/roving.js",
         ],
       ],
       "architecture/native-layers": [

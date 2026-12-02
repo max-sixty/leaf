@@ -342,28 +342,18 @@
     --lf-ring-at: 0px;
     --lf-wears-ring: 1;
   }
-  .lf-fp-search-surface > :is(wa-input, input) {
+  .lf-fp-search-surface > input {
     flex: 1;
     min-width: 0;
-  }
-  /* The unified query and scope wear the ring (`--lf-wears-ring`), so the
-     native control's base gives its own focus outline to that surface. */
-  .lf-fp-search-surface wa-input::part(base) {
-    padding: 0;
-    border: 0;
-    outline: none;
-    box-shadow: none;
-    background: none;
-  }
-  .lf-fp-search-surface wa-input::part(input),
-  .lf-fp-search {
+    height: auto;
     border: 0;
     background: none;
     padding: calc((var(--lf-line) - 1lh) / 2) 6px;
     font: var(--lf-font-ui);
     color: var(--lf-ink);
   }
-  .lf-fp-search:focus-visible {
+  .lf-fp-search-surface > input:focus-visible,
+  .lf-fp-search-surface > input[data-lf-focus-visible] {
     outline: none;
   }
   /* The search's scope, a chip, and its steps after it stand clear of the field's
@@ -1392,26 +1382,6 @@
     grid-area: 1 / 3;
     justify-self: center;
     margin-inline-end: 0;
-  }
-  /* A row that copies is the copy control's face, as wide as the menu's other rows,
-     with its copy icon ending it where a value would. The control lays its face out in
-     an inline flex box of its own, which a percentage cannot reach across, so the face
-     takes the control's width as a container's; and the host is only the face's box, so
-     its own words would give it an empty line under the face. The control draws the
-     shadow tree that shows its face a frame after it joins, so the host keeps a row's
-     height (controls.css, `.lf-row`) meanwhile: the menu takes the room it opens with
-     at once (panel/floating-panel.js, `holdRoom`), and a row arriving late would stand under
-     the tabs. */
-  .lf-fp-copy-item {
-    display: block;
-    container-type: inline-size;
-    min-height: max(30px, var(--lf-aim-floor));
-    font-size: 0;
-    line-height: 0;
-  }
-  .lf-fp-copy-item > .lf-fp-item {
-    width: 100cqi;
-    font: var(--lf-font-compact);
   }
   .lf-fp-copy-icon {
     color: var(--lf-muted);

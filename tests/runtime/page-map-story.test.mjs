@@ -62,3 +62,10 @@ test("Down in the search puts the user on the row it names", () =>
       ["HtmlCommand.scrollIntoView", "PageMap.row[thread]"],
     ]);
   }));
+
+test("clearing the search empties the query and returns focus to the search input", () =>
+  story((s) => {
+    s.send({ _tag: "Searched", query: "plan" }).send({ _tag: "ClearedSearch" });
+    assert.deepEqual(s.model, { query: "" });
+    assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
+  }));

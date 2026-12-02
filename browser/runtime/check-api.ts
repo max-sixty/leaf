@@ -101,9 +101,11 @@ export {
 export { draftHasContent, draftsWaiting } from "./records/drafts.js";
 export { captureDraftEditing } from "./records/draft-editors.js";
 export { focused, onCurrentLocation } from "./dom/focus.js";
+export { holdFocus } from "./dom/focus-holds.js";
 export { handBack, releaseFocus } from "./dom/focus-layers.js";
 export { ringBox } from "./dom/focus-paint.js";
 export { takesLetters, tabStops } from "./dom/focus-targets.js";
+export { setChildren } from "./dom/dom-children.js";
 export { selectionAnchor } from "./annotations/composing/capture.js";
 // A range's owner's word of where the pointer rests, as a passage mark's is.
 export { PREVIEW_TIMERS, pointRange } from "./annotations/preview.js";

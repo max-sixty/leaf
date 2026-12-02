@@ -159,15 +159,12 @@ for (const name of new Set(
 export default {
   forbidden: [
     {
-      name: "application-behind-widget-api",
+      name: "application-from-boot-only",
       comment:
-        "Only the public widget boundary may import the runtime application " +
-        "composition root.",
+        "Only the boot entry may import the runtime application composition root; " +
+        "runtime owners and the public widget boundary reach it through host/mounted.js.",
       severity: "error",
-      from: {
-        path: owners,
-        pathNot: isOneOf(["widget-api.js", "host/widget-controller.js"]),
-      },
+      from: { path: owners },
       to: { path: isModule("host/application.js") },
     },
     {

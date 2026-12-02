@@ -15,7 +15,7 @@ import {
   RefetchSource,
   SelectReport,
 } from "/runtime/panel/page-inspection.js";
-import { PresentCopy, WaCopyButton } from "/runtime/transport/copy-control.js";
+import { PresentCopy, WatchCopy } from "/runtime/transport/copy-control.js";
 
 const view = {
   revision: 3,
@@ -47,22 +47,22 @@ const source = {
 const status = HtmlLocator.role("status");
 const retry = HtmlLocator.role("button", { name: "Retry source inspection" });
 const texts = Locator.tag("pre");
-const copyButtons = Locator.tag("wa-copy-button");
-const reportCopy = Locator.inside(Locator.attr("class", "lf-dialog-head"), copyButtons);
-/** The copy control a text's copy button is made, by the text's name. @param {string} label */
-const presented = (label) =>
+const reportCopy = HtmlLocator.role("button", { name: "Copy diagnostics" });
+/** The copy control a text's copy button is made, by the text's name and value.
+ * @param {string} label
+ * @param {string} value
+ */
+const presented = (label, value) =>
   PresentCopy({
-    label: `Copy ${label}`,
+    value,
     success: `${capitalized(label)} copied`,
     error: `${capitalized(label)} not copied · select the text to copy`,
-    trigger: false,
   });
-const link = presented("Link");
-const reportCopied = PresentCopy({
-  label: "Copy diagnostics",
+const link = presented("Link", "http://localhost/page?t=x");
+const reportCopied = WatchCopy({
+  from: "lf-inspection-report",
   success: "Diagnostics copied",
   error: "Diagnostics not copied. Select the report text to copy it manually.",
-  trigger: true,
 });
 
 /** @param {any} s */
@@ -79,14 +79,14 @@ const report = (s) =>
 // the source is read.
 /** @param {any} s */
 const copies = (s) => {
-  const [head, ...blocks] = s.all(copyButtons);
-  s.all(texts).forEach((/** @type {any} */ text, /** @type {number} */ at) => {
-    assert.equal(blocks[at]?.props?.value, Locator.textOf(text));
-    s.expectMount(presented(text.attrs["aria-label"]));
+  s.all(texts).forEach((/** @type {any} */ text) => {
+    const label = text.attrs["aria-label"];
+    s.expect(HtmlLocator.role("button", { name: `Copy ${label}` })).toExist();
+    s.expectMount(presented(label, Locator.textOf(text)));
   });
   const whole = s.get(Locator.attr("aria-label", "Structured diagnostics"));
-  assert.equal(head?.attrs?.from, whole.attrs.id);
-  assert.equal(head?.props?.disabled, false);
+  assert.equal(whole.attrs.id, "lf-inspection-report");
+  assert.equal(s.get(reportCopy).props?.disabled, false);
   return s.expectMount(reportCopied);
 };
 
@@ -173,7 +173,7 @@ test("a refused copy of the report says so beside it, and offers the report to s
     s.expectMount(link);
     s.loaded("source", source);
     copies(s);
-    s.fireElement(WaCopyButton, reportCopy, "wa-error", {});
+    s.mounted(WatchCopy, "error");
     s.expect(
       Locator.text(
         "Diagnostics not copied. Select the report text to copy it manually.",
@@ -181,7 +181,7 @@ test("a refused copy of the report says so beside it, and offers the report to s
     ).toExist();
     s.click(HtmlLocator.role("button", { name: "Select report text" }));
     s.expectExact(SelectReport).resolve(SelectReport, undefined);
-    s.fireElement(WaCopyButton, reportCopy, "wa-copy", {});
+    s.mounted(WatchCopy, "copied");
     s.expect(Locator.text("Diagnostics copied")).toExist();
     s.expect(HtmlLocator.role("button", { name: "Select report text" })).toBeAbsent();
   });

@@ -120,8 +120,9 @@
           margin-inline: auto;
         }
       }
-      /* The survival table in State: a mark per cell, centred under its column. */
-      #data-survives-table :is(th, td):not(:first-child) {
+      /* The survival and harness tables: a mark per cell, centred under its column. */
+      #data-survives-table :is(th, td):not(:first-child),
+      #harness-support-table :is(th, td):not(:first-child) {
         text-align: center;
       }
       #data-survives-table .kept {
@@ -129,9 +130,11 @@
       }
       #harness-matrix .kept {
         color: var(--lf-ok-ink);
+        font-weight: 600;
       }
       #harness-matrix .partial {
         color: var(--lf-warn-ink);
+        font-weight: 600;
       }
       #data-survives-table .lost,
       #harness-matrix .lost {
@@ -142,15 +145,15 @@
         color: var(--lf-muted);
         font-weight: 600;
       }
-      #harness-support-table :is(th, td) {
-        vertical-align: top;
+      #harness-support-table thead th:not(:first-child) {
+        white-space: nowrap;
       }
-      #harness-support-table td {
-        min-width: 10.5rem;
+      #harness-support-table .limit {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
       }
-      #harness-support-table .mark {
-        font-weight: 600;
-        margin-inline-end: 0.3em;
+      #harness-support-table td lf-gloss {
+        padding-inline: 0.25em;
       }
 
       /* A flag keeps its spelling on one line. */
@@ -1702,23 +1705,23 @@ sequenceDiagram
           <section id="harness-matrix">
             <h2>Capability matrix</h2>
             <p id="harness-matrix-lede">
-              Each capability cell marks whether the harness supports it (<span
+              Each cell marks whether the harness supports the capability (<span
                 class="kept"
                 >✓</span
-              >), supports it on some surfaces or with a constraint (<span
-                class="partial"
-                >◐</span
-              >), or does not support it (<span class="lost">—</span>), followed by the
-              mechanism Leaf uses. Limit rows state the value directly.
+              >), supports it with a constraint (<span class="partial">◐</span>), or
+              does not (<span class="lost">—</span>). Underlined entries open a note on
+              hover, focus, or tap.
             </p>
-            <table id="harness-support-table" data-width="wide">
+            <table id="harness-support-table">
               <thead>
                 <tr>
                   <th scope="col">Capability</th>
                   <th scope="col" data-harness="claude-code">Claude Code</th>
                   <th scope="col" data-harness="codex">Codex</th>
                   <th scope="col" data-harness="antigravity">Antigravity</th>
-                  <th scope="col" data-harness="pi">Pi (experimental)</th>
+                  <th scope="col" data-harness="pi">
+                    <lf-gloss>Pi<span popover>Experimental trial.</span></lf-gloss>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -1727,210 +1730,153 @@ sequenceDiagram
                 </tr>
                 <tr id="harness-row-mid-turn">
                   <th scope="row">Mid-turn delivery</th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>PostToolBatch</code> hook
-                  </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>PostToolUse</code> hook
-                  </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>PreInvocation</code> hook
-                  </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>turn_end</code> extension hook
-                  </td>
+                  <td class="kept">✓</td>
+                  <td class="kept">✓</td>
+                  <td class="kept">✓</td>
+                  <td class="kept">✓</td>
                 </tr>
                 <tr id="harness-row-stop">
                   <th scope="row">Turn-end obligation check</th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>Stop</code> hook (<code>additionalContext</code>)
-                  </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>Stop</code> hook (<code>block</code>)
-                  </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>Stop</code> hook (<code>continue</code>)
-                  </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>agent_before_settle</code> (<code>continue</code>)
-                  </td>
+                  <td class="kept">✓</td>
+                  <td class="kept">✓</td>
+                  <td class="kept">✓</td>
+                  <td class="kept">✓</td>
                 </tr>
                 <tr id="harness-row-wake">
                   <th scope="row">Idle wakes</th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    Background <code>Stop</code> watch; peer socket and
-                    <code class="nowrap">--bg --resume</code> fallback
+                  <td class="kept">✓</td>
+                  <td class="kept">✓</td>
+                  <td class="partial">
+                    <lf-gloss
+                      >◐<span popover
+                        >Desktop app and unsandboxed CLI; unavailable in sandboxed CLI
+                        alone.</span
+                      ></lf-gloss
+                    >
                   </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    Detached adapter (desktop IPC or <code>codex queue</code>)
-                  </td>
-                  <td>
-                    <span class="mark partial" aria-hidden="true">◐</span>
-                    <code>agentapi send-message</code> (desktop app and unsandboxed CLI;
-                    unavailable in sandboxed CLI alone)
-                  </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    Extension watch (TUI and RPC)
-                  </td>
+                  <td class="kept">✓</td>
                 </tr>
                 <tr id="harness-row-receipt">
                   <th scope="row">Automatic inline receipt</th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    Confirmed from transcript
+                  <td class="kept">✓</td>
+                  <td class="partial">
+                    <lf-gloss
+                      >◐<span popover
+                        >Automatic on desktop tool output; hooks and queued pointers use
+                        <code>leaf delivery ack</code>.</span
+                      ></lf-gloss
+                    >
                   </td>
-                  <td>
-                    <span class="mark partial" aria-hidden="true">◐</span>
-                    Auto on desktop tool output;
-                    <code>leaf delivery ack</code> for hooks and queued pointers
-                  </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    Confirmed on hook return
-                  </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    Confirmed on hook return
-                  </td>
+                  <td class="kept">✓</td>
+                  <td class="kept">✓</td>
                 </tr>
                 <tr id="harness-row-context-cap">
                   <th scope="row">Inline hook context cap</th>
-                  <td>9,990 bytes, then pointer</td>
-                  <td>10,000 bytes, then pointer</td>
-                  <td>48,000 bytes, then pointer</td>
-                  <td>Unlimited (in-process extension)</td>
+                  <td class="limit">9,990 B</td>
+                  <td class="limit">10,000 B</td>
+                  <td class="limit">48,000 B</td>
+                  <td class="limit">Unlimited</td>
                 </tr>
                 <tr id="harness-row-status">
                   <th scope="row">Live turn status and title</th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    Session registry (<code>busy</code>, <code>waiting</code>,
-                    <code>idle</code>, <code>shell</code>, and name)
+                  <td class="kept">✓</td>
+                  <td class="partial">
+                    <lf-gloss
+                      >◐<span popover
+                        >Title from session index; turn state from hooks and
+                        transcript.</span
+                      ></lf-gloss
+                    >
                   </td>
-                  <td>
-                    <span class="mark partial" aria-hidden="true">◐</span>
-                    Thread name from session index; turn state from hooks and transcript
+                  <td class="partial">
+                    <lf-gloss
+                      >◐<span popover
+                        >Desktop app only; unavailable in <code>agy</code> CLI.</span
+                      ></lf-gloss
+                    >
                   </td>
-                  <td>
-                    <span class="mark partial" aria-hidden="true">◐</span>
-                    Desktop App via <code>ConversationService</code> (<code>busy</code>,
-                    <code>idle</code>, and title); unavailable in <code>agy</code> CLI
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    Turn state from hooks only; no title
-                  </td>
+                  <td class="lost">—</td>
                 </tr>
                 <tr id="harness-row-compact">
                   <th scope="row">Post-compaction skill reload</th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>SessionStart</code> (<code>compact</code>) hook
-                  </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>SessionStart</code> (<code>compact</code>) hook
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    No compaction hook event
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    None
-                  </td>
+                  <td class="kept">✓</td>
+                  <td class="kept">✓</td>
+                  <td class="lost">—</td>
+                  <td class="lost">—</td>
                 </tr>
                 <tr>
                   <th scope="colgroup" colspan="5">Sandbox and responsiveness</th>
                 </tr>
                 <tr id="harness-row-sandbox">
                   <th scope="row">Sandbox access for <code>leaf</code></th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    Localhost proxy bridge started by <code>PreToolUse</code>
+                  <td class="kept">✓</td>
+                  <td class="kept">✓</td>
+                  <td class="kept">✓</td>
+                  <td class="lost">
+                    <lf-gloss
+                      >n/a<span popover>Pi has no built-in sandbox.</span></lf-gloss
+                    >
                   </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>leaf</code> MCP server <code>run</code> tool
-                  </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>leaf</code> MCP server <code>run</code> tool
-                  </td>
-                  <td>Not needed (no built-in sandbox)</td>
                 </tr>
                 <tr id="harness-row-command-cap">
                   <th scope="row">Long-command protection</th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    Hooks module caps foreground shell commands at 90 s
+                  <td class="kept">
+                    <lf-gloss
+                      >✓<span popover
+                        >Hooks module caps foreground shell commands at 90 s.</span
+                      ></lf-gloss
+                    >
                   </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    Skill guidance only
+                  <td class="lost">—</td>
+                  <td class="kept">
+                    <lf-gloss
+                      >✓<span popover
+                        >Native 10 s auto-background cap on shell commands.</span
+                      ></lf-gloss
+                    >
                   </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    Native 10 s <code>run_command</code> auto-background cap
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    Skill guidance only
-                  </td>
+                  <td class="lost">—</td>
                 </tr>
                 <tr>
                   <th scope="colgroup" colspan="5">In-session interface</th>
                 </tr>
                 <tr id="harness-row-ui">
                   <th scope="row">Live pages UI in harness</th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    Status band above prompt (hooks module)
+                  <td class="kept">
+                    <lf-gloss
+                      >✓<span popover>Status band above the prompt.</span></lf-gloss
+                    >
                   </td>
-                  <td>
-                    <span class="mark partial" aria-hidden="true">◐</span>
-                    <code>open_in_codex</code> browser pane (desktop app; none in CLI)
+                  <td class="partial">
+                    <lf-gloss
+                      >◐<span popover
+                        >Browser pane in the desktop app; none in the CLI.</span
+                      ></lf-gloss
+                    >
                   </td>
-                  <td>
-                    <span class="mark partial" aria-hidden="true">◐</span>
-                    Embedded live page in Desktop App sidecar
-                    (<code>sidecar://leaf/leaf/</code>); none in <code>agy</code> CLI
+                  <td class="partial">
+                    <lf-gloss
+                      >◐<span popover
+                        >Embedded live page in the Desktop App sidecar; none in
+                        <code>agy</code> CLI.</span
+                      ></lf-gloss
+                    >
                   </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    None
-                  </td>
+                  <td class="lost">—</td>
                 </tr>
                 <tr id="harness-row-quiet">
                   <th scope="row">Quiet wake rows</th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    Hooks module hides watch wakes and dims nudges
+                  <td class="kept">✓</td>
+                  <td class="partial">
+                    <lf-gloss
+                      >◐<span popover
+                        >Hidden tool output in the desktop app; visible user message on
+                        <code>codex queue</code>.</span
+                      ></lf-gloss
+                    >
                   </td>
-                  <td>
-                    <span class="mark partial" aria-hidden="true">◐</span>
-                    Hidden <code>leaf_delivery</code> tool output in desktop app; user
-                    message on <code>codex queue</code>
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    <code>agentapi</code> wakes appear as system messages
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    Extension notification message
-                  </td>
+                  <td class="lost">—</td>
+                  <td class="lost">—</td>
                 </tr>
                 <tr>
                   <th scope="colgroup" colspan="5">
@@ -1939,101 +1885,45 @@ sequenceDiagram
                 </tr>
                 <tr id="harness-row-inference">
                   <th scope="row">Thread titles and widget <code>/api/llm</code></th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    Session client (<code>$.model.complete</code>, Haiku)
-                  </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    Private App Server (<code>outputSchema</code>)
-                  </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>agy -p --json-schema</code> (cheap Gemini model)
-                  </td>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>pi --print --no-tools</code> (configured model)
+                  <td class="kept">✓</td>
+                  <td class="kept">✓</td>
+                  <td class="kept">✓</td>
+                  <td class="kept">
+                    <lf-gloss
+                      >✓<span popover
+                        >Uses the session’s active model rather than a dedicated cheap
+                        model.</span
+                      ></lf-gloss
+                    >
                   </td>
                 </tr>
                 <tr id="harness-row-line-fork">
                   <th scope="row">Line fork (fast working line)</th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>$.model.fork</code> (prompt-cached, no tools)
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    No plugin fork API
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    No plugin fork API
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    Not implemented
-                  </td>
+                  <td class="kept">✓</td>
+                  <td class="lost">—</td>
+                  <td class="lost">—</td>
+                  <td class="lost">—</td>
                 </tr>
                 <tr id="harness-row-summary-fork">
                   <th scope="row">Summary fork (auto-fold long threads)</th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>$.model.fork</code> beside line fork
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    Agent summarizes from delivery’s
-                    <a href="#summaries">summary hint</a>
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    Agent summarizes from delivery’s
-                    <a href="#summaries">summary hint</a>
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    Agent summarizes from delivery’s
-                    <a href="#summaries">summary hint</a>
-                  </td>
+                  <td class="kept">✓</td>
+                  <td class="lost">—</td>
+                  <td class="lost">—</td>
+                  <td class="lost">—</td>
                 </tr>
                 <tr id="harness-row-clerk">
                   <th scope="row">Turn-end check (experimental)</th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>$.model.fork</code> after answered turns
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    No plugin fork API
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    No plugin fork API
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    Not implemented
-                  </td>
+                  <td class="kept">✓</td>
+                  <td class="lost">—</td>
+                  <td class="lost">—</td>
+                  <td class="lost">—</td>
                 </tr>
                 <tr id="harness-row-fork-subagent">
                   <th scope="row">Parallel fork subagent</th>
-                  <td>
-                    <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>Agent</code> tool (<code>fork</code> type, shared session id)
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    No conversation-fork subagent
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    Fresh subagents only (separate conversation id)
-                  </td>
-                  <td>
-                    <span class="mark lost" aria-hidden="true">—</span>
-                    No fork subagent
-                  </td>
+                  <td class="kept">✓</td>
+                  <td class="lost">—</td>
+                  <td class="lost">—</td>
+                  <td class="lost">—</td>
                 </tr>
               </tbody>
             </table>
@@ -2124,11 +2014,11 @@ sequenceDiagram
               Leaf makes two kinds of side model calls: stateless structured completions
               and prompt-cached conversation forks. Stateless completions power
               automatic thread titles and widget <code>/api/llm</code> requests on every
-              harness, using each harness’s own login and cheap model:
-              <code>$.model.complete</code> on Claude Code’s live session client, a
-              private ephemeral App Server thread on Codex,
-              <code>agy -p --json-schema</code> on Antigravity, and
-              <code>pi --print --no-tools</code> on Pi.
+              harness, using each harness’s own login (and cheap model where the harness
+              selects one): <code>$.model.complete</code> on Claude Code’s live session
+              client, <code>ctx.modelRegistry.streamSimple</code> on Pi’s live session
+              client (on the session’s active model), a private ephemeral App Server
+              thread on Codex, and <code>agy -p --json-schema</code> on Antigravity.
             </p>
             <p id="harness-forks-summary">
               Conversation forks—the <a href="#forks">line fork</a> that posts a working
@@ -4200,12 +4090,13 @@ EOF</code></pre>
               The agent's reply can take minutes, so when the user opens an untitled
               thread, Leaf also asks the harness's model for a title at once, in a
               separate request: in Claude Code, Leaf's plugin asks Haiku from inside the
-              session, on the session's own login; in Codex, an App Server request; in
-              Pi, a print-mode run of the model the user configured. The request holds
-              only the thread's passage and first message, nothing from the agent's
-              conversation, and runs in parallel with the agent's work. Leaf uses the
-              first title it receives. Until the title arrives, the thread reads
-              “Generating thread name…” wherever it is named. A thread no title is
+              session, on the session's own login; in Pi, Leaf's extension asks the
+              session's active model from inside the session; in Codex, an App Server
+              request; in Antigravity, an <code>agy -p</code> request on Hydrogen. The
+              request holds only the thread's passage and first message, nothing from
+              the agent's conversation, and runs in parallel with the agent's work. Leaf
+              uses the first title it receives. Until the title arrives, the thread
+              reads “Generating thread name…” wherever it is named. A thread no title is
               coming to, as on a page no session holds, goes by its opening words in
               lists, and reads “Untitled” over its card and its view in the panel, where
               those words open the first message just below.

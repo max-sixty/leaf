@@ -50,7 +50,7 @@ import {
   watchNear,
   writeInsets,
 } from "./block-controls.js";
-import { copyControl, pressCopy } from "../transport/copy-control.js";
+import { copyControl } from "../transport/copy-control.js";
 import { anchorReading, headerLevels, nameAnchor } from "../dom/css-anchors.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
 import { inlineStyle, keeps, keepsHidden, layoutPx } from "../lib/keeps.js";
@@ -121,7 +121,7 @@ function makeLink(heading: Element): HeadingLink {
     action: "copy-link",
     role: "symbol",
   });
-  control.tabIndex = -1;
+  keeps(control, "tabindex", -1);
   const link = {
     heading,
     control,
@@ -135,7 +135,7 @@ function makeLink(heading: Element): HeadingLink {
     (event) => {
       const address = headingAddress(heading);
       if (address && !pressedElsewhere(event, control)) {
-        control.value = fragmentUrl(address);
+        keeps(control, "value", fragmentUrl(address));
         return;
       }
       event.preventDefault();
@@ -318,7 +318,7 @@ export function watchHeadingLinks() {
         touch: false,
         run: async () => {
           const link = stand(headingOn(focused()));
-          if (link) await pressCopy(link.control);
+          if (link) link.control.click();
         },
       },
     ],

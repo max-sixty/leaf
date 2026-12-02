@@ -2172,7 +2172,9 @@ function catchUpReading() {
  * and words, so it is kept while the piece of its document's reading the element stands
  * in stands (`readingDocument`, `readingPart`, `readingStretch`), and made afresh each
  * time where no document reads the element: chrome, a node since detached, a node of a
- * parsed revision. A reading of the words under it reads them by walking down from it
+ * parsed revision, a node in a shadow tree no document's walk enters (`declaredRoot`),
+ * whose slots the watcher doesn't follow. A reading of the words under it reads them by
+ * walking down from it
  * (`textNodesUnder`), which reads the version of each piece it enters, so it stands
  * while those pieces stand too. A kept reading is answered before asking where the
  * element stands: it was kept only while its document read the element, and anything
@@ -2185,10 +2187,20 @@ export function readsElement(element: Element) {
     element.isConnected && element.ownerDocument === document
       ? readingDocument(element)
       : null;
-  if (!scope || !readsIn(scope)(element)) return unkept();
+  if (!scope || !inDeclaredTrees(element) || !readsIn(scope)(element)) return unkept();
   if (scope !== pageDocument()) return void pieceVersion(scope).read();
   const piece = readingPart(element) ?? readingStretch(element);
   (piece ? pieceVersion(piece) : frameVersion).read();
+}
+// Whether every shadow tree `node` stands in is one the walk enters.
+function inDeclaredTrees(node: Node) {
+  for (
+    let root = node.getRootNode();
+    isShadowRoot(root);
+    root = root.host.getRootNode()
+  )
+    if (declaredRoot(root.host) !== root) return false;
+  return true;
 }
 /** Says that the reading being made (state/kept.js) is derived from the reading of the
  * document `scope` (`authoredScope`), so it is kept while that reading stands and an

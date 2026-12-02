@@ -1178,6 +1178,31 @@ test("hearing a batch of nodes nested in a datum costs what the batch holds", ()
   assert.ok(large <= 4 * small + 8, `${small} listed for 32 nested, ${large} for 128`);
 });
 
+// A declared tree's slot can show what a slot of an undeclared tree shows, which no walk
+// of the page reads, so the words of an element standing in such a tree are read afresh.
+test("words a slot forwards from an undeclared stage follow a change there", () => {
+  freshVocabulary(true);
+  document.body.innerHTML = '<main><lf-w id="shell"></lf-w></main>';
+  const inner = document.createElement("lf-staged");
+  shadowStage(by("shell"), [inner]);
+  shadowStage(inner, [...fresh('<h2><slot name="forwarded"></slot></h2>').childNodes]);
+  inner.append(...fresh('<slot name="a" slot="forwarded">fallback</slot>').childNodes);
+  by("shell").append(
+    ...fresh('<p id="first" slot="a">first</p><p slot="b">second</p>').childNodes,
+  );
+  const heading = /** @type {Element} */ (inner.shadowRoot?.querySelector("h2"));
+  assert.equal(elementReading(heading), "first");
+  by("first").slot = "b";
+  assert.equal(
+    elementReading(heading),
+    says(heading),
+    "a light child given another slot",
+  );
+  const relay = /** @type {HTMLSlotElement} */ (inner.querySelector("slot"));
+  relay.name = "b";
+  assert.equal(elementReading(heading), says(heading), "the forwarding slot renamed");
+});
+
 // A message is one piece: a change anywhere in it forgets its reading, in its chrome
 // too, and while the card holding it is out of the chrome.
 test("a message's reading follows a change anywhere in it", () => {

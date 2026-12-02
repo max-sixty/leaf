@@ -1,12 +1,11 @@
 /* The class idioms an author writes into a page, each declared in registry.json under
- * an `lf-` name: a tag, a callout, a lede, a list of facts, a metric, a panel, a
- * terminal session and a column of quantities. Leaf draws them on every page, whatever
- * theme the page takes, and on a page that takes none, as it draws a drawing
- * (drawing.css). The user chose this. Left with the `reading` theme, an idiom drew as
- * plain text on a page without that theme, and a theme that replaced `reading` would
- * have to copy these rules. Leaf's own lists of facts, such as About's counts and a
- * capture's details, take the facts idiom's layout, so a reader learns where a value
- * stands once, and their surface's type and spacing (base.css).
+ * an `lf-` name: a tag, a callout, a lede, a list of facts, and a metric. Leaf draws
+ * them on every page, whatever theme the page takes, and on a page that takes none, as
+ * it draws a drawing (drawing.css). The user chose this. Left with the `reading` theme,
+ * an idiom drew as plain text on a page without that theme, and a theme that replaced
+ * `reading` would have to copy these rules. Leaf's own lists of facts, such as About's
+ * counts and a capture's details, take the facts idiom's layout, so a reader learns
+ * where a value stands once, and their surface's type and spacing (base.css).
  *
  * Every rule reads the theme's tokens, so an idiom follows the page's palette, faces
  * and density. A theme restyles one through those tokens, or with rules of its own.
@@ -18,8 +17,7 @@
  * Every other rule of the tier, whether a component's or a package's `defaults.css`,
  * outranks an idiom's whatever its weight, so a rule that dresses an idiom's element
  * weighs only what its purpose needs; a theme's `theme.css` doesn't. An idiom outranks
- * the face, so a numeric cell stands right where the face sets every cell at its
- * start.
+ * the face, so `dl.lf-facts dt` styles its terms over the face's defaults.
  * At the tier's own rank, an idiom would give way only to a rule in a later sheet at
  * least as heavy as Leaf's selector, such as `dl.lf-facts dt`.
  *
@@ -28,11 +26,10 @@
  * own `.warn` elsewhere keeps its author's look
  * (`leaf-css/kernel-no-coined-class`).
  *
- * The idioms set apart three kinds of words. What the page labels, such as a tag, a
+ * The idioms set apart two kinds of words. What the page labels, such as a tag, a
  * fact's label or a metric's caption, is apparatus, set in the UI sans at small sizes so
  * it reads as machinery around the argument, with figures of one width, so a count
- * rewritten in place moves nothing after it. What it shows is mono, as a terminal
- * session is. What it says keeps the body's face. */
+ * rewritten in place moves nothing after it. What it says keeps the body's face. */
 @layer lf-idioms {
   /* The compact face a small label rides in, set in the chip tokens (tokens.css) that
    * every layer's chips read, so a band of chips and an inline tag stand the same height.
@@ -97,43 +94,10 @@
     }
   }
 
-  /* A terminal session, a command and what it printed. The command is a `<b>`, which the
-     browser already sets bold, so the eye finds each one in its output. A cut is the
-     code's muted ink rather than a sloped line, and the one thing to notice takes the
-     tint lf-code gives a line to notice, under the code's own ink, which the browser's
-     yellow and black ignore. The user's wash is the draft comment's (--lf-mark-pending),
-     so a mark in it would read as a passage the user is pointing at. Copying the block
-     copies what is selected, output included; taking only the commands would need a
-     script that rewrites the clipboard, or output the selection cannot reach, which would
-     also keep a comment from pointing at it. */
-  pre.lf-terminal i {
-    font-style: normal;
-    color: var(--lf-code-muted);
-  }
-  pre.lf-terminal mark {
-    background: var(--lf-hi-tint);
-    color: inherit;
-  }
-
-  /* A panel groups one working region by its heading and spacing. The content owns any
-     frame it needs; a table or log does not need a second card around it. Its name takes
-     the label font (elements.css, `.lf-label`). */
-  section.lf-panel {
-    margin: 18px 0;
-    --lf-block-frame: trim;
-  }
-  section.lf-panel > :is(h2, h3):first-child {
-    margin: 0 0 10px;
-    font: var(--lf-font-heading);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--lf-muted);
-  }
-
   /* A status a tag or a callout carries, in the three tones every status on the page is
      drawn in ($tones). The tint is the whole of the marking and the ink its text, so a
      tone never needs a word of its own to be read, and never stands in for one. A
-     callout's prose stays in the body's ink; its title takes the tone. */
+     callout's prose stays in the body's ink. */
   .lf-tag.ok,
   .lf-callout.ok {
     --lf-tone-tint: var(--lf-ok-tint);
@@ -155,9 +119,6 @@
   }
   .lf-callout:is(.ok, .warn, .danger) {
     --lf-ground: var(--lf-tone-tint);
-  }
-  .lf-callout:is(.ok, .warn, .danger) > strong:first-child {
-    color: var(--lf-tone-ink);
   }
 
   /* A list of facts, each label beside its value. The labels take a column as wide as
@@ -227,15 +188,5 @@
   }
   dl.lf-metric dd small {
     font: 500 var(--lf-t-6) / 1.3 var(--lf-sans);
-  }
-
-  /* A column of quantities lines up on its last digit — the comparison a table of
-     numbers is there for, and one tabular figures alone don't make. Said per cell,
-     heading included, because which column holds quantities is the author's to
-     declare: "60" and "60 sessions" are one shape and two different things, and a
-     pass that read the text would be guessing at the difference. */
-  th.lf-numeric,
-  td.lf-numeric {
-    text-align: right;
   }
 }

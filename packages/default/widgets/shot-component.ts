@@ -7,9 +7,7 @@
  * box. The region is the author's to state rather than
  * the comparison's to find: the comparison runs after presentation, so a region it
  * found would resize a shot the reader already sees, and its bounds would take in
- * whatever else moved, such as every row below one that grew. Four attributes rather
- * than one list let the stylesheet hold the cropped frame's room before this module
- * draws (shot.css), since `attr()` reads one number from an attribute.
+ * whatever else moved, such as every row below one that grew.
  * Fit keeps both frames in the allocated box and never enlarges a capture
  * past 100%, because stretching a capture blurs it. A capture narrower than the box
  * sits at its own size; how large to capture is the author's call. Actual size pans
@@ -447,21 +445,34 @@ const WatchLayout = Mount.make(
       view: View,
       scale: Scale,
       full: Schema.Boolean,
+      rendered: Schema.Boolean,
     },
   },
-  (_root: HTMLElement, { host }, changes) =>
-    // Room measurements follow Leaf's own layout. Only the shot's intrinsic size,
-    // crop or inspection controls can change these args.
-    changes.pipe(
-      Stream.drop(1),
-      Stream.runForEach(() =>
-        Effect.andThen(
+  (_root: HTMLElement, { host, rendered }, changes) =>
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          host.classList.toggle("lf-rendered", rendered);
+          return () => host.classList.toggle("lf-rendered", false);
+        }),
+        (release) => Effect.sync(release),
+      );
+      let first = true;
+      // Room measurements follow Leaf's own layout. Only the shot's intrinsic size,
+      // crop or inspection controls can change these args.
+      yield* Stream.runForEach(changes, (next) => {
+        host.classList.toggle("lf-rendered", next.rendered);
+        if (first) {
+          first = false;
+          return Effect.void;
+        }
+        return Effect.andThen(
           afterCommit,
           Effect.sync(() => layoutChanged(host)),
-        ),
-      ),
-      Effect.as(Component.noop),
-    ),
+        );
+      });
+      return Component.noop;
+    }),
 );
 
 const ShotSurface = Mount.makeStream(
@@ -630,8 +641,6 @@ const ShotProps = Schema.Struct({
   opening: View,
   saved: Schema.NullOr(Inspection),
   optionsId: Schema.String,
-  reservedWidth: Schema.Number,
-  reservedHeight: Schema.Number,
 });
 const ShotModel = Schema.Struct({
   room: Schema.NullOr(Room),
@@ -677,8 +686,8 @@ function metadataOf(shown: Evidence, props: Props) {
 function sourceOf(shown: Evidence, props: Props) {
   const { focus, pixelRatio = 1 } = metadataOf(shown, props);
   return {
-    sourceWidth: (shown.capture?.width ?? props.reservedWidth) / pixelRatio,
-    sourceHeight: (shown.capture?.height ?? props.reservedHeight) / pixelRatio,
+    sourceWidth: (shown.capture?.width ?? 0) / pixelRatio,
+    sourceHeight: (shown.capture?.height ?? 0) / pixelRatio,
     focus,
   };
 }
@@ -877,6 +886,7 @@ export const Shot = Html.component({
             view: model.view,
             scale: model.scale,
             full: model.full,
+            rendered: Boolean((shown.capture && geometry) || error),
           }),
         )
         .children(

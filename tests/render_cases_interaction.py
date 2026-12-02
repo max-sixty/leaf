@@ -105,25 +105,25 @@ STACKED_OPTIONS_PAGE = leaf_page(
   battery.</lf-option>
 </lf-options></lf-group>
 <div id="pair" class="layout-tiles">
-  <section id="cv-cedar" class="lf-panel"><strong>Cedar</strong>
+  <section id="cv-cedar"><strong>Cedar</strong>
     <dl class="lf-facts"><dt>Seal</dt><dd>never</dd></dl>
     <p>Weathers silver; no sealant, no schedule.</p></section>
-  <section id="cv-pine" class="lf-panel"><strong>Pine</strong>
+  <section id="cv-pine"><strong>Pine</strong>
     <dl class="lf-facts"><dt>Seal</dt><dd>yearly</dd></dl>
     <p>Cheaper up front; seal it every autumn.</p></section>
 </div>
 <div id="terse-pair" class="layout-tiles">
-  <section id="cv-oiled" class="lf-panel"><strong>Oiled</strong> Darker, and a spring job.</section>
-  <section id="cv-bare" class="lf-panel"><strong>Bare</strong> Silver by June.</section>
+  <section id="cv-oiled"><strong>Oiled</strong> Darker, and a spring job.</section>
+  <section id="cv-bare"><strong>Bare</strong> Silver by June.</section>
 </div>
 <div id="spread" class="layout-tiles">
-  <section id="cv-oak" class="lf-panel"><strong>Oak</strong> Heavy.</section>
-  <section id="cv-ash" class="lf-panel"><strong>Ash</strong> Pale, and it moves in damp, so a board
+  <section id="cv-oak"><strong>Oak</strong> Heavy.</section>
+  <section id="cv-ash"><strong>Ash</strong> Pale, and it moves in damp, so a board
     laid in March stands proud of the one beside it by June and the fixings work
     loose over the winter after that.</section>
-  <section id="cv-elm" class="lf-panel"><strong>Elm</strong> Scarce.</section>
-  <section id="cv-yew" class="lf-panel"><strong>Yew</strong> Slow.</section>
-  <section id="cv-fir" class="lf-panel"><strong>Fir</strong> Cheap, and it rots at the ground.</section>
+  <section id="cv-elm"><strong>Elm</strong> Scarce.</section>
+  <section id="cv-yew"><strong>Yew</strong> Slow.</section>
+  <section id="cv-fir"><strong>Fir</strong> Cheap, and it rots at the ground.</section>
 </div>
 """,
 )
@@ -379,9 +379,9 @@ REBUILT_INLINE_PAGE = leaf_page(
     """
 <h1 id="h">Session store</h1>
 <div id="cmp-stores" class="layout-tiles">
-  <section id="v-service" class="lf-panel"><lf-suggestion id="sug-store"><lf-old>Redis</lf-old><lf-new>Valkey</lf-new></lf-suggestion
+  <section id="v-service"><lf-suggestion id="sug-store"><lf-old>Redis</lf-old><lf-new>Valkey</lf-new></lf-suggestion
     >, one hop from the app</section>
-  <section id="v-cookie" class="lf-panel">A signed cookie, with nothing to run</section>
+  <section id="v-cookie">A signed cookie, with nothing to run</section>
 </div>
 """,
 )
@@ -1482,21 +1482,19 @@ def package_workspace(serve, *, before_reader="", primary=True, control_reader=F
     module = (companion / "widgets/lf-conversation-workspace.js").read_text()
     if control_reader:
         module = (
-            module.replace(
-                "  registerThreadPresentation,",
-                "  registerThreadPresentation as register,",
-            )
-            + """
-function registerThreadPresentation(owner, spec) {
+            """const __controlApp = (await window.__lfCheckApi()).mounted();
+const __registerPresentation = __controlApp.registerThreadPresentation;
+__controlApp.registerThreadPresentation = (owner, spec) => {
   const reader = { render: spec.render, presentation: null };
   window.packageReader = reader;
-  reader.presentation = register(owner, {
+  reader.presentation = __registerPresentation(owner, {
     ...spec,
     render: (...args) => reader.render(...args),
   });
   return reader.presentation;
-}
+};
 """
+            + module
         )
     url = serve(
         leaf_page(

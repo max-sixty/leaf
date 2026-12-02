@@ -6,6 +6,7 @@ import json
 import re
 
 import pytest
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
 from render_cases_layout import MARK
@@ -2506,12 +2507,29 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     expect(
         fresh.locator('#patch [data-lf-datum=\'["app.py","both",25,25]\']')
     ).to_be_visible()
-    expect(
-        fresh.locator('#patch [data-lf-thread-datum=\'["app.py","both",25,25]\']')
-    ).to_contain_text("Note on expanded line 25")
+    seat = fresh.locator('#patch [data-lf-thread-datum=\'["app.py","both",25,25]\']')
+    expect(seat).to_contain_text("Note on expanded line 25")
     expect(
         fresh.locator('#patch [data-lf-datum=\'["app.py","both",2,2]\']')
     ).to_have_count(0)
+    # Resolving that thread remotely while the user is typing in its reply box keeps the
+    # auto-expanded line, its inline seat, and the focused reply editor intact.
+    reply = seat.locator("leaf-text").first
+    reply.click()
+    write(reply, "Still typing on line 25")
+    thread_id = seat.locator(".lf-page-thread").first.get_attribute("data-lf-thread")
+    assert thread_id
+    append_carried_log_record(
+        serve.page_dir,
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": thread_id},
+    )
+    told(fresh)
+    expect(
+        fresh.locator('#patch [data-lf-datum=\'["app.py","both",25,25]\']')
+    ).to_be_visible()
+    expect(seat).to_be_visible()
+    expect(reply).to_be_focused()
+    expect(reply).to_have_js_property("value", "Still typing on line 25")
     revealed = fresh.evaluate("""async () => {
       const d = document.querySelector('#patch');
       await d.lfRevealDatum('["app.py","both",2,2]');

@@ -554,7 +554,6 @@ def test_an_export_without_scripts_keeps_text_layout_and_alt_text(
     assert page.locator("#poster").get_attribute("alt") == "First frame: two routes"
     assert page.locator("#poster").get_attribute("src") is None
     assert page.locator("video").get_attribute("src") is None
-    assert page.locator("#poster").get_attribute("data-lf-media-width") == "320"
     assert page.locator("html").get_attribute("data-author") == "record"
     assert page.locator("body").get_attribute("class") == "authored"
     assert page.locator("script[src]").count() == 0
@@ -911,3 +910,67 @@ def test_an_export_s_preview_takes_escape_before_the_dialog_around_it(
     expect(dialog).to_have_attribute("open", "")
     page.keyboard.press("Escape")
     expect(dialog).not_to_have_attribute("open", "")
+
+
+def test_an_interactive_export_gates_thread_actions_and_comment_affordances(
+    browser, serve, tmp_path
+):
+    """An interactive export mounts Leaf offline without a host.
+
+    Widgets using `/runtime/threads.js` see `commentable === false` (so a diff draws no
+    Comment buttons) and `ThreadAction` returns `"unrecorded"` before optimistic enqueue
+    (so starting a conversation keeps the draft and shows no provisional thread)."""
+    from render_harness import ROOT
+
+    companion = ROOT / "examples/developer/feature-gallery.page"
+    registry = {
+        "lf-conversation-workspace": json.loads(
+            (companion / "registry.json").read_text()
+        )["lf-conversation-workspace"]
+    }
+    patch = (
+        "diff --git a/app.py b/app.py\n"
+        "--- a/app.py\n"
+        "+++ b/app.py\n"
+        "@@ -1 +1 @@\n"
+        "-old = 1\n"
+        "+new = 2\n"
+    )
+    serve(
+        leaf_page(
+            "Offline threads",
+            f'<h1>Offline threads</h1><lf-diff id="patch"><pre>{patch}</pre></lf-diff>'
+            '<lf-conversation-workspace id="workspace"></lf-conversation-workspace>',
+        ),
+        layer_registry=registry,
+        layer_widgets={
+            "lf-conversation-workspace.js": (
+                companion / "widgets/lf-conversation-workspace.js"
+            ).read_text(),
+        },
+    )
+    exported = tmp_path / "offline-threads.html"
+    result = CliRunner().invoke(
+        cli_model.cli,
+        ["page", "export", str(serve.page_dir), "--out", str(exported), "--runtime"],
+        env={"LEAF_BROWSER_EXECUTABLE": str(tmp_path / "missing-browser")},
+    )
+    assert result.exit_code == 0, result.output
+
+    page = browser.new_page()
+    page.goto(exported.as_uri(), wait_until="load")
+    expect(page.locator("body")).to_have_attribute(
+        "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
+    )
+    expect(
+        page.locator('lf-diff [data-lf-datum=\'["app.py","new",1]\']')
+    ).to_be_visible()
+    expect(page.locator("lf-diff button[aria-label^='Comment on']")).to_have_count(0)
+
+    workspace = page.locator("#workspace")
+    box = workspace.get_by_role("textbox", name="New conversation")
+    write(box, "Offline thought")
+    workspace.get_by_role("button", name="Start conversation").click()
+    rendered(page)
+    expect(workspace.locator(".thread-row")).to_have_count(0)
+    expect(box).to_have_value("Offline thought")

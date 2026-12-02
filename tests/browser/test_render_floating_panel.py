@@ -4220,10 +4220,10 @@ def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
         "steps"
     ][1:]
     page_dir = str(serve.page_dir)
-    leaf("task", "end", page_dir, reading["item"], "done", "--text", "Notes in #old")
-    leaf("task", "end", page_dir, asking["item"], "dropped", "--text", "Not needed")
+    leaf("task", "status", page_dir, reading["item"], "done", "--text", "Notes in #old")
+    leaf("task", "status", page_dir, asking["item"], "dropped", "--text", "Not needed")
     tidied = "Tidied in " + "https://example.com/changelog/" * 4
-    leaf("task", "end", page_dir, tidying["item"], "done", "--text", tidied)
+    leaf("task", "status", page_dir, tidying["item"], "done", "--text", tidied)
     page = floating(browser, url)
     page.locator(".lf-fp-leaf").click()
     view = page.locator(panel_view("queue"))
@@ -4288,14 +4288,20 @@ def test_only_an_open_thread_says_new_in_threads(browser, serve):
     expect(resolved).not_to_have_attribute("data-lf-unread", "")
 
 
-def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(browser, serve):
-    """On Claude is the agent's work list: what it has in hand, what is queued behind
-    that, what waits on something the agent named, and what it finished, a line each
-    with its stage and how long it has stood there, and under the work in hand, what its running step wrote. The chooser at its foot shows the same work as a summary instead, a choice
-    the browser keeps across a reload."""
+def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
+    browser, serve, monkeypatch
+):
+    """On Claude is the agent's work list: what it has running, what stalled, what is
+    up next, what is deferred to later, what is on hold, and what it finished, a line
+    each with its stage and how long it has stood there, and under the running work,
+    what its running step wrote. The chooser at its foot shows the same work as a
+    summary instead, a choice the browser keeps across a reload."""
+    from leaf.base import sessions as sessions_model
+
     url = serve(LONG_PAGE)
     page_dir = serve.page_dir
-    record_claim(page_dir)
+    claim = record_claim(page_dir)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", claim["id"])
 
     def task(*args):
         done = CliRunner().invoke(cli_model.cli, ["task", *args])
@@ -4305,22 +4311,44 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(browser, se
     drafting = task(
         "create", str(page_dir), "page", "--title", "Draft the release note"
     )
+    stalled = task("create", str(page_dir), "page", "--title", "Replay the trace")
     task("create", str(page_dir), "page", "--title", "Check the rollout")
     task(
         "create",
         str(page_dir),
         "page",
         "--title",
+        "Polish the docs",
+        "--later",
+    )
+    task(
+        "create",
+        str(page_dir),
+        "page",
+        "--title",
         "Merge the release",
-        "--waiting-on",
+        "--on-hold",
         "its review",
     )
     tidied = task("create", str(page_dir), "page", "--title", "Tidy the wording")
-    task("end", str(page_dir), tidied["id"], "done")
+    task("status", str(page_dir), tidied["id"], "done")
+    # Start `stalled` in a previous closed turn so it lands in the `Stalled` band,
+    # then open a fresh turn for `drafting` so it lands in `Running`.
     task(
-        "start",
+        "status",
+        str(page_dir),
+        stalled["id"],
+        "running",
+        "--text",
+        "Replaying the trace",
+    )
+    sessions_model.close_session_turn(claim["id"])
+    sessions_model.open_session_turn(claim["id"])
+    task(
+        "status",
         str(page_dir),
         drafting["id"],
+        "running",
         "--text",
         "Drafting the note's first line",
     )
@@ -4333,9 +4361,11 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(browser, se
         view.locator(".lf-fp-on-list > .lf-rows-group > .lf-rows-head")
     ).to_have_text(
         [
-            re.compile(r"^\s*In hand\s*1\s*$"),
+            re.compile(r"^\s*Running\s*1\s*$"),
+            re.compile(r"^\s*Stalled\s*1\s*$"),
             re.compile(r"^\s*Up next\s*1\s*$"),
-            re.compile(r"^\s*Waiting\s*1\s*$"),
+            re.compile(r"^\s*Later\s*1\s*$"),
+            re.compile(r"^\s*On hold\s*1\s*$"),
             re.compile(r"^\s*Done\s*1\s*$"),
         ]
     )
@@ -4343,7 +4373,9 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(browser, se
     expect(lines.locator(".lf-fp-label")).to_have_text(
         [
             "Draft the release note",
+            "Replay the trace",
             "Check the rollout",
+            "Polish the docs",
             "Merge the release",
             "Tidy the wording",
         ]
@@ -4351,15 +4383,17 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(browser, se
     expect(lines.locator(".lf-fp-on-says > .lf-fp-value")).to_have_text(
         [
             re.compile(r"^On it \S+$"),
+            re.compile(r"^Stopped \S+$"),
             re.compile(r"^Still to do \S+$"),
+            re.compile(r"^Later \S+$"),
             re.compile(r"^Waiting on its review \S+$"),
             re.compile(r"^Done \S+$"),
         ]
     )
-    # Only the work in hand says what its running step wrote, under its name, and its
+    # Started work (running or stalled) says what its step wrote under its name, and its
     # card opened shows that line rather than a second copy.
     expect(lines.locator(".lf-fp-running")).to_have_text(
-        ["Drafting the note's first line"]
+        ["Drafting the note's first line", "Replaying the trace"]
     )
     lines.first.click()
     expect(view.locator(".lf-fp-on-item[data-lf-open] .lf-fp-running")).to_have_text(
@@ -4374,7 +4408,7 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(browser, se
     # Leaf says the summary, and the agent's own words, its line and a to-do's title,
     # stand in its own face within it.
     expect(summary).to_contain_text(
-        "Working on 1; 1 up next, 1 waiting. Now: Drafting the note's first line."
+        "Working on 1; 1 stalled, 1 up next, 1 later, 1 on hold. Now: Drafting the note's first line."
     )
     expect(summary).to_contain_text("Last done: Tidy the wording")
     # Its age is a time, which says when to a pointer, as every age the panel shows:

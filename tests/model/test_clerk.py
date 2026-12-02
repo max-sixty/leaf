@@ -569,7 +569,7 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     page shows under way."""
     hook(capsys, "UserPromptSubmit")
     todo = tasks_model.cmd_create(claimed, "page", "Revise the plan")
-    tasks_model.cmd_start(claimed, todo["id"], "revising the plan")
+    tasks_model.cmd_status(claimed, todo["id"], "running", "revising the plan")
     prompt = asked()["prompt"]
     assert clerk_model.REFERENCE.read_text().strip() in prompt
     # The asks follow the guidance the agent reads, each paragraph sent whole.

@@ -542,7 +542,7 @@ def build_plan_resume(run: Run, page: Path) -> None:
     # The latency table, refreshed in the stamped version, is the step already done.
     refreshed = json.loads(planned.stdout.splitlines()[-1])["steps"][1]["item"]
     run.leaf(
-        "task", "end", str(page), refreshed, "done", "--text", inputs["refreshed"],
+        "task", "status", str(page), refreshed, "done", "--text", inputs["refreshed"],
         check=True,
     )  # fmt: skip
     admit(run, page, {

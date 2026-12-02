@@ -89,5 +89,5 @@ Unlike a worker that reports to you, the fork answers the message itself, with i
 `answer.ref`. A later message in that thread can go to the same fork with
 SendMessage, or to a new fork, each with its `answer.ref`. Start each message you
 give a fork, as `conversation-loop.md`, "Long-running work", says for any worker's
-update: `leaf task start <page> <message> --text "<what the fork is doing>"`. The
+update: `leaf task status <page> <message> running --text "<what the fork is doing>"`. The
 working line Leaf posts in the thread doesn't start it.

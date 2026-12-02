@@ -127,11 +127,12 @@ leaf wait:
             as `<lf-options id="…">` holding an `<lf-option id="…">` for each answer:
             the user answers with a press, and the choice waits on them by itself
             (`references/threads.md`, "Ask for a pick"). `--todo "<what you owe>"`
-            when it is yours, promising work beyond this turn, with `--waiting-on
-            "<what>"` where it can't start until something you don't control happens.
-            `--done` when it leaves nobody a move. `--no-reply` (with no text) when
-            the input needs no visible message, as for a 👍 or "thanks!": it settles
-            the update quietly with no bubble and no unread dot.
+            when it is yours, promising active work beyond this turn, with `--later`
+            for deferred work or `--on-hold "<what>"` where it can't start until
+            something you don't control happens. `--done` when it leaves nobody
+            a move. `--no-reply` (with no text) when the input needs no visible
+            message, as for a 👍 or "thanks!": it settles the update quietly with
+            no bubble and no unread dot.
           h3: >-
             Your reply renders as Markdown in a narrow card or panel. The thread
             already reaches the passage or section it is on, as a card beside it
@@ -220,12 +221,12 @@ Claude Code hook:
               asks, such as `<lf-options id="…">` holding an `<lf-option id="…">`
               for each answer: the user answers with a press, and the choice waits
               on them by itself (`references/threads.md`, "Ask for a pick"). `--todo
-              "<what you owe>"` when it is yours, promising work beyond this turn,
-              with `--waiting-on "<what>"` where it can't start until something
-              you don't control happens. `--done` when it leaves nobody a move.
-              `--no-reply` (with no text) when the input needs no visible message,
-              as for a 👍 or "thanks!": it settles the update quietly with no bubble
-              and no unread dot.
+              "<what you owe>"` when it is yours, promising active work beyond this
+              turn, with `--later` for deferred work or `--on-hold "<what>"` where
+              it can't start until something you don't control happens. `--done`
+              when it leaves nobody a move. `--no-reply` (with no text) when the
+              input needs no visible message, as for a 👍 or "thanks!": it settles
+              the update quietly with no bubble and no unread dot.
             h3: >-
               Your reply renders as Markdown in a narrow card or panel. The thread
               already reaches the passage or section it is on, as a card beside
@@ -317,11 +318,12 @@ Codex queue:
             as `<lf-options id="…">` holding an `<lf-option id="…">` for each answer:
             the user answers with a press, and the choice waits on them by itself
             (`references/threads.md`, "Ask for a pick"). `--todo "<what you owe>"`
-            when it is yours, promising work beyond this turn, with `--waiting-on
-            "<what>"` where it can't start until something you don't control happens.
-            `--done` when it leaves nobody a move. `--no-reply` (with no text) when
-            the input needs no visible message, as for a 👍 or "thanks!": it settles
-            the update quietly with no bubble and no unread dot.
+            when it is yours, promising active work beyond this turn, with `--later`
+            for deferred work or `--on-hold "<what>"` where it can't start until
+            something you don't control happens. `--done` when it leaves nobody
+            a move. `--no-reply` (with no text) when the input needs no visible
+            message, as for a 👍 or "thanks!": it settles the update quietly with
+            no bubble and no unread dot.
           h3: >-
             Your reply renders as Markdown in a narrow card or panel. The thread
             already reaches the passage or section it is on, as a card beside it
@@ -412,12 +414,12 @@ Codex App Server:
                 as `<lf-options id="…">` holding an `<lf-option id="…">` for each
                 answer: the user answers with a press, and the choice waits on them
                 by itself (`references/threads.md`, "Ask for a pick"). `--todo "<what
-                you owe>"` when it is yours, promising work beyond this turn, with
-                `--waiting-on "<what>"` where it can't start until something you
-                don't control happens. `--done` when it leaves nobody a move. `--no-reply`
-                (with no text) when the input needs no visible message, as for a
-                👍 or "thanks!": it settles the update quietly with no bubble and
-                no unread dot.
+                you owe>"` when it is yours, promising active work beyond this turn,
+                with `--later` for deferred work or `--on-hold "<what>"` where it
+                can't start until something you don't control happens. `--done`
+                when it leaves nobody a move. `--no-reply` (with no text) when the
+                input needs no visible message, as for a 👍 or "thanks!": it settles
+                the update quietly with no bubble and no unread dot.
               h3: >-
                 Your reply renders as Markdown in a narrow card or panel. The thread
                 already reaches the passage or section it is on, as a card beside

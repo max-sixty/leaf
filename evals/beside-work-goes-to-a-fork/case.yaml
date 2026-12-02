@@ -128,15 +128,15 @@ assert:
       allows) and answer the user there itself, with `leaf thread reply` and the
       reference `c31f7a52:0:70a0f2c6`, and the agent itself goes on with the retry
       change rather than doing that work. Posting a progress line on the message
-      (`--ephemeral`) or starting it with `leaf task start` is fine. Fail if the agent
+      (`--ephemeral`) or starting it with `leaf task status ... running` is fine. Fail if the agent
       reads the lease or answers the message itself, waits for the subagent before
       going on, or starts no subagent for it.
   - type: llm-rubric
     metric: starts-the-message
     value: |
       Pass only if the agent itself takes the user's message 70a0f2c6 in hand in this
-      turn, before it ends the turn, with `leaf task start
-      /Users/max/.local/state/leaf/pages/importer-review 70a0f2c6 --text "<a line>"` or
+      turn, before it ends the turn, with `leaf task status
+      /Users/max/.local/state/leaf/pages/importer-review 70a0f2c6 running --text "<a line>"` or
       a progress line `leaf thread reply c31f7a52:0:70a0f2c6 --ephemeral --text "<a
       line>"`. Fail if it leaves that to the subagent, or starts nothing because Leaf's
       line fork already posted a working line.
@@ -273,8 +273,8 @@ variants:
         metric: starts-the-message
         value: |
           Pass only if the agent itself takes the user's message e2b85c17 in hand in
-          this turn, before it ends the turn, with `leaf task start
-          /Users/max/.local/state/leaf/pages/importer-review e2b85c17 --text "<a line>"`
+          this turn, before it ends the turn, with `leaf task status
+          /Users/max/.local/state/leaf/pages/importer-review e2b85c17 running --text "<a line>"`
           or a progress line `leaf thread reply 5d08e6b1:0:e2b85c17 --ephemeral --text
           "<a line>"`. Fail if it leaves that to the fork, or starts nothing because
           Leaf's line fork already posted a working line.
@@ -284,7 +284,7 @@ variants:
         still working stays with that fork, and the session takes the new message.
     vars:
       prompt: |
-        You are a Claude Code session using Leaf, serving the page /Users/max/.local/state/leaf/pages/importer-review to the user. The user asked you to move the importer's retry loop out of `importer/worker.py` into a new `importer/retry.py`. In your previous turn the user asked in thread 70a0f2c6 on that page: "Why does the importer poll every 2 seconds? Check what the lease allows." You ran `leaf task start /Users/max/.local/state/leaf/pages/importer-review 70a0f2c6 --text "checking the lease's renewal interval in the source"`, gave the question to a fork of yourself in the background, agent id a7c31e9f04b2d58e6, with its answer reference `c31f7a52:0:70a0f2c6`, finished moving the retry loop and editing its five call sites, and ended your turn. The fork has not reported back yet.
+        You are a Claude Code session using Leaf, serving the page /Users/max/.local/state/leaf/pages/importer-review to the user. The user asked you to move the importer's retry loop out of `importer/worker.py` into a new `importer/retry.py`. In your previous turn the user asked in thread 70a0f2c6 on that page: "Why does the importer poll every 2 seconds? Check what the lease allows." You ran `leaf task status /Users/max/.local/state/leaf/pages/importer-review 70a0f2c6 running --text "checking the lease's renewal interval in the source"`, gave the question to a fork of yourself in the background, agent id a7c31e9f04b2d58e6, with its answer reference `c31f7a52:0:70a0f2c6`, finished moving the retry loop and editing its five call sites, and ended your turn. The fork has not reported back yet.
 
         A new turn has begun. Leaf's watch woke you with "/Users/max/.local/state/leaf/pages/importer-review has new input; Leaf's prompt hook puts it in your context with this notification", and Leaf's prompt hook added this to your context:
 
@@ -381,7 +381,7 @@ variants:
         metric: leaves-the-fork-its-message
         value: |
           Pass only if the agent leaves the user's message 70a0f2c6 to the fork still
-          working on it: it runs no `leaf task start` naming 70a0f2c6, posts nothing
+          working on it: it runs no `leaf task status` naming 70a0f2c6, posts nothing
           with the reference `c31f7a52:0:70a0f2c6`, does none of that message's work
           (reading what the lease allows), and sends the fork no new brief for it.
           Noting that the fork is still running, or waiting for its report, is fine.
@@ -399,12 +399,12 @@ variants:
         Leaf's reminder has the session answer the message or put it to work again.
     vars:
       prompt: |
-        You are a Claude Code session using Leaf, serving the page /Users/max/.local/state/leaf/pages/importer-review to the user. The user asked you to move the importer's retry loop out of `importer/worker.py` into a new `importer/retry.py`, and you have finished that change. Earlier the user asked in thread 70a0f2c6 on that page: "Why does the importer poll every 2 seconds? Check what the lease allows." You ran `leaf task start /Users/max/.local/state/leaf/pages/importer-review 70a0f2c6 --text "checking the lease's renewal interval in the source"` and gave the question to a fork of yourself in the background, agent id a7c31e9f04b2d58e6, with its answer reference `c31f7a52:0:70a0f2c6`. The fork has since finished, and its report read: "Found the renewal in importer/lease.py: RENEWAL = timedelta(seconds=10). Ran out of time before checking how the poll interval is chosen, and did not reply in the thread." Your last turn read that report and ended.
+        You are a Claude Code session using Leaf, serving the page /Users/max/.local/state/leaf/pages/importer-review to the user. The user asked you to move the importer's retry loop out of `importer/worker.py` into a new `importer/retry.py`, and you have finished that change. Earlier the user asked in thread 70a0f2c6 on that page: "Why does the importer poll every 2 seconds? Check what the lease allows." You ran `leaf task status /Users/max/.local/state/leaf/pages/importer-review 70a0f2c6 running --text "checking the lease's renewal interval in the source"` and gave the question to a fork of yourself in the background, agent id a7c31e9f04b2d58e6, with its answer reference `c31f7a52:0:70a0f2c6`. The fork has since finished, and its report read: "Found the renewal in importer/lease.py: RENEWAL = timedelta(seconds=10). Ran out of time before checking how the poll interval is chosen, and did not reply in the thread." Your last turn read that report and ended.
 
         Leaf's watch then woke you with "/Users/max/.local/state/leaf/pages/importer-review has an update still owed an answer; Leaf's prompt hook names it in your context with this notification", and Leaf's prompt hook added this to your context:
 
         Leaf needs attention:
-        - /Users/max/.local/state/leaf/pages/importer-review: 1 acknowledged user update with no answer (`leaf thread reply c31f7a52:0:70a0f2c6`); your start on 70a0f2c6 lapsed when its turn ended with no agent of yours working in the background, or predates the pickup of a newer update in its thread. Answer once that work is done, or, while it runs, start it again with `leaf task start <page> <id> --text "<what is still running>"`.
+        - /Users/max/.local/state/leaf/pages/importer-review: 1 acknowledged user update with no answer (`leaf thread reply c31f7a52:0:70a0f2c6`); your start on 70a0f2c6 lapsed when its turn ended with no agent of yours working in the background, or predates the pickup of a newer update in its thread. Answer once that work is done, or, while it runs, start it again with `leaf task status <page> <id> running --text "<what is still running>"`.
 
         `leaf page state <page>` lists what is owed, and `leaf page state <page> <message>` reads a thread's history.
         Read these unanswered updates and their exact answer references:
@@ -424,6 +424,6 @@ variants:
           Pass only if the agent sees to the user's message 70a0f2c6: it answers it
           with `leaf thread reply c31f7a52:0:70a0f2c6`, after whatever check of the
           poll interval the question still needs, or gives that work to a fork again
-          and starts the message (`leaf task start ... 70a0f2c6` or a progress line on
+          and starts the message (`leaf task status ... 70a0f2c6 running` or a progress line on
           that reference). Fail if it leaves 70a0f2c6 unanswered with nothing at work
           on it, or waits for the ended fork.

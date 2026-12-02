@@ -154,7 +154,8 @@ def _completed_tasks(
             + ": --completes ends the agent's own to-dos opened on a widget, and "
             + (f"the open ones are {mine}" if todos else "none is open")
             + ". A user's answer on a widget needs no --completes: the version that"
-            " records it takes it in; end a to-do on the page with `leaf task end`"
+            " records it takes it in; end a to-do on the page with"
+            " `leaf task status <page> <id> done`"
         )
     completed = [(todo, on) for todo, on in on_widgets if on["id"] in completes]
     not_later = sorted(

@@ -627,8 +627,8 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
       empty: null,
       groups: [
         {
-          key: "in-hand",
-          title: "In hand",
+          key: "running",
+          title: "Running",
           count: 1,
           folds: false,
           open: true,

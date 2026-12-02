@@ -2248,7 +2248,15 @@ _TEXT = {
         _NAMES,
         lambda at, v: (
             f"{v['item']!r} is neither an open to-do of yours nor an update you owe an"
-            " answer to; start the id a delivered update or `leaf task create` gave you"
+            " answer to; pass the id a delivered update or `leaf task create` gave you"
+        ),
+    ),
+    "update-status": _refuses(
+        _NAMES,
+        lambda at, v: (
+            f"{v['item']!r} is a user update you owe an answer to, not a to-do; answer"
+            " it with `leaf thread reply` or `leaf page stamp`, or mark it running with"
+            f' `leaf task status <page> {v["item"]} running --text "<what you are doing>"`'
         ),
     ),
     "obligation-end": _refuses(
@@ -2471,7 +2479,7 @@ _TEXT = {
     "promised-todo": lambda at, v: (
         f"event {v['event']!r} was already answered by {v['todo']!r}, whose to-do"
         f" {v['title']!r} is still open, so this reply answers nothing new;"
-        f' `leaf task end {v["page"]} {v["todo"]} done --text "<where the result is>"`'
+        f' `leaf task status {v["page"]} {v["todo"]} done --text "<where the result is>"`'
         " ends the to-do"
     ),
     "owed-response": lambda at, v: (

@@ -141,7 +141,8 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
     def start(item, line):
         started = CliRunner().invoke(
-            cli_model.cli, ["task", "start", str(d), item, "--text", line]
+            cli_model.cli,
+            ["task", "status", str(d), item, "running", "--text", line],
         )
         assert started.exit_code == 0, started.output
         told(page)

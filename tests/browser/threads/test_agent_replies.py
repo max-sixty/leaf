@@ -633,7 +633,7 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
     )
     expect(head.locator(".lf-msg-leaves")).to_have_text("On it")
 
-    tasks_model.cmd_end(serve.page_dir, promise["id"], "done", "Rebuilt in v4")
+    tasks_model.cmd_status(serve.page_dir, promise["id"], "done", "Rebuilt in v4")
     told(page)
     expect(head.locator(".lf-msg-leaves")).to_have_count(0)
 

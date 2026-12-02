@@ -35,7 +35,7 @@ from leaf.base.harness import detached_environment, session_harness
 from leaf.base.sessions import session_record
 from leaf.commands.hook_transport import read_plans
 from leaf.commands.session import cmd_waiting
-from leaf.commands.tasks import cmd_start
+from leaf.commands.tasks import cmd_status
 from leaf.log.interaction_log import read_interactions
 from leaf.log.projection import AuthoredOrders, folded_positions
 from leaf.pages.hosting import claim_and_start, cmd_stop
@@ -378,7 +378,7 @@ def record(
     comment_id = next(
         event["id"] for event in waiter.receive() if event["kind"] == "comment"
     )
-    cmd_start(page_dir, comment_id, "answering the backfill question")
+    cmd_status(page_dir, comment_id, "running", "answering the backfill question")
     wait_for_title(page_dir)
     # The floating panel's empty field says what the agent is doing, once any passing
     # notice has had its seat.

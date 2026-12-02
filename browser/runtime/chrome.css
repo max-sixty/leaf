@@ -92,7 +92,7 @@
 /* Holding ⌥ changes what a click means. The aim's mark (`[data-lf-aimed]`, surfaces.css)
    answers which item a press takes, and the hand over it that a press takes one.
    Derived at the paint from what refreshAim resolved, so cursor and mark cannot
-   disagree. The hand stands on the element under the pointer (panel/page-geometry.js), so
+   disagree. The hand stands on the element under the pointer (annotations/composing/aim.js), so
    arming and a crossing restyle only what that element holds. Between the items an item
    holds, the element under the pointer is the outer item itself, and a press there takes
    it. That is how a comment takes a large item, such as a whole article, which the

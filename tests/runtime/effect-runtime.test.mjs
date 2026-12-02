@@ -8,6 +8,11 @@ import {
   documentRuntime,
 } from "/runtime/base/effect-runtime.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
+import {
+  EMPTY_PAGE_SEARCH,
+  PageSearch,
+  publishPageSearch,
+} from "/runtime/state/page-search.js";
 
 test("createDocumentRuntime starts fibers synchronously, routes defects centrally, and cancels all fibers on close", async () => {
   const runtime = createDocumentRuntime();
@@ -130,4 +135,81 @@ test("mountChrome provides the document AtomRegistry so UiAtom.share readers fol
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(host.textContent, "42");
+});
+
+test("PageSearch is a read-only UiAtom that publishes match ranges per document without DOM equality walks", async (t) => {
+  assert.equal(Atom.isWritable(PageSearch.atom), false);
+  assert.equal("set" in PageSearch, false);
+
+  const Reader = Html.component({
+    name: "TestSearchReader",
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { search: PageSearch },
+  }).make({
+    init: () => null,
+    update: ($) => $,
+    view: (h) => {
+      const { open, query, active, matches } = h.reads.search;
+      return h.span.children(
+        open ? `${query}:${active + 1}/${matches.length}` : "closed",
+      );
+    },
+  });
+
+  const host = document.createElement("div");
+  const p = document.createElement("p");
+  p.textContent = "alpha beta";
+  document.body.append(host, p);
+  const view = mountChrome(Reader, host);
+  t.after(() => {
+    publishPageSearch(EMPTY_PAGE_SEARCH);
+    view.close();
+    host.remove();
+    p.remove();
+  });
+
+  await view.draw({});
+  assert.equal(host.textContent, "closed");
+
+  const text = /** @type {Text} */ (p.firstChild);
+  const range = {
+    startContainer: text,
+    startOffset: 0,
+    endContainer: text,
+    endOffset: 5,
+    collapsed: false,
+  };
+  publishPageSearch({
+    open: true,
+    query: "alpha",
+    finding: false,
+    active: 0,
+    matches: /** @type {any} */ ([range]),
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(host.textContent, "alpha:1/1");
+
+  // Publishing into an isolated document leaves this document's registry untouched.
+  const other = document.implementation.createHTMLDocument("other");
+  publishPageSearch(
+    {
+      open: true,
+      query: "other",
+      finding: false,
+      active: 0,
+      matches: /** @type {any} */ ([range]),
+    },
+    other,
+  );
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(host.textContent, "alpha:1/1");
+
+  publishPageSearch(EMPTY_PAGE_SEARCH);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(host.textContent, "closed");
 });

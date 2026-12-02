@@ -10,11 +10,14 @@ package's stylesheet sets its look.
 The header of [`/runtime/effect-widget.js`](../../../browser/runtime/effect-widget.js)
 documents `defineWidget`, and
 [`/runtime/widget-services.js`](../../../browser/runtime/widget-services.js) documents
-Leaf's Command services. Leaf drives a widget from outside:
+Leaf's Command services and shared read-only `UiAtom`s. Leaf drives a widget from
+outside:
 
-- **Props in**: Leaf sets `state` (from `widgetProps`) and bound `options.properties`,
-  and `options.inputs(element, reread, signal)` reads attributes, authored children, and
-  signal-backed page readings into props.
+- **Props and shared Atoms in**: Leaf sets `state` (from `widgetProps`) and bound
+  `options.properties`, `options.inputs(element, reread, signal)` reads attributes,
+  authored children, and signal-backed page readings into props, and shared read-only
+  Effect UI Atoms from `widget-services.js` (such as `PageSearch`) are listed in the
+  component's `reads` directly or composed into a derived `UiAtom.family`.
 - **Pure component**: `init`, `update`, and `view` read only props, Model, messages, and
   query results—never a DOM node, renderer, or cache. Pass authored nodes from
   `options.inputs` only as handles for a Command, a Mount, or `.prop()` (such as

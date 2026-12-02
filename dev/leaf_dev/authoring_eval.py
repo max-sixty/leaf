@@ -24,13 +24,12 @@ import hashlib
 import json
 import shutil
 import subprocess
-import sys
 import time
 from pathlib import Path
 
 from leaf.pages.render_gate import command as render_command_model
 from leaf.serving.media import media_name
-from leaf_dev.arms import environment, instruction_context, run_leaf
+from leaf_dev.arms import arm_python, environment, instruction_context, run_leaf
 from leaf_dev.arrangement_eval import Run, capture_phase, is_leaf, preference
 from leaf_dev.browser import shell_executable
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, stage_task_files
@@ -124,12 +123,8 @@ def check_log(trace: list[dict]) -> list[dict]:
     return log
 
 
-def bound_sources(page: Path, state: Path) -> dict:
-    """What each of `page`'s sources holds, judged against the page's layer. A child
-    process reads it under the run's state home `state`, where the run installed its
-    packages (`metadata.installed`), so a layer that selects one of them composes.
-    Read in this process, such a page's layer names a package this machine lacks. A
-    read that fails raises with what the child wrote to stderr."""
+def bound_sources(payload: Path, page: Path, state: Path) -> dict:
+    """Read the page with the runtime that wrote it and the state that holds its packages."""
     code = (
         "import json, sys\n"
         "from pathlib import Path\n"
@@ -139,7 +134,7 @@ def bound_sources(page: Path, state: Path) -> dict:
         'print(json.dumps(read_data(page, load_registry(page))["sources"]))\n'
     )
     result = subprocess.run(
-        [sys.executable, "-c", code, str(page)],
+        [*arm_python(payload), "-c", code, str(page)],
         env=environment(XDG_STATE_HOME=str(state)),
         capture_output=True,
         text=True,
@@ -271,7 +266,9 @@ def execute(
             # doesn't hold, so a rubric can read a patch or a code view as the
             # reader sees it.
             sources = (
-                bound_sources(page, state) if page_valid and is_leaf(condition) else {}
+                bound_sources(payload, page, state)
+                if page_valid and is_leaf(condition)
+                else {}
             )
             page_data = {
                 source: reading.get("value", reading.get("error"))

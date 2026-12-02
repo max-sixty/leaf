@@ -27,12 +27,14 @@ import {
   markerOn,
   opened,
   readLists,
+  readSource,
   shownSpan,
   trailingIndentation,
   type ContainerPlacement,
   type FieldReading,
   type ItemPlacement,
   type ListItem,
+  type LineParts,
   type PlacedTokens,
   type Placement,
   type StateTarget,
@@ -310,6 +312,85 @@ export function createFieldBlocks(
     return true;
   }
 
+  // Use the ordinary code newline, including its indentation and container prefixes.
+  // If the split exposes a closer, widen the delimiters in that same edit.
+  function splitFence(
+    view: StateTarget,
+    { block, code, markers, containers }: LineParts,
+  ) {
+    if (!code || !block || !isBlockPlacement(block, "fence")) return false;
+    const [opening, closing] = block.markers;
+    const { state } = view;
+    const { from, to } = state.selection.main;
+    if (!opening || !closing || from < markers) return false;
+
+    const [open] = opening;
+    const [close, closeEnd] = closing;
+    const closingLine = state.doc.lineAt(close).from;
+    if (to > closingLine) return false;
+    const { markup } = block.token;
+    const runWidth = (text: string) => {
+      const run = /^[ \t]*(`+|~+)[ \t]*$/.exec(text)?.[1];
+      return run?.startsWith(markup) ? run.length : 0;
+    };
+    const target: StateTarget = {
+      state,
+      dispatch(tr) {
+        const { changes, newDoc } = tr;
+        const left = newDoc.sliceString(markers, newDoc.lineAt(markers).to);
+        const line = newDoc.lineAt(tr.newSelection.main.head).text;
+        const prefix = containers.map(carried).join("");
+        const right =
+          to < closingLine && line.startsWith(prefix) ? line.slice(prefix.length) : "";
+        const indent = right.slice(0, indentation(right));
+        const rightWidth =
+          columns(prefix + indent) - columns(prefix) < 4 ? runWidth(right) : 0;
+        if (!runWidth(left) && !rightWidth) return view.dispatch(tr);
+        const mappedClose = changes.mapPos(close, 1);
+        const early = readSource(newDoc.toString(), false).find(
+          ({ token, markers }) => token.type === "fence" && markers?.[0]?.[0] === open,
+        )?.markers?.[1];
+        if (!early || early[0] >= mappedClose) return view.dispatch(tr);
+
+        // The parser supplies the first closer's width. The other split line
+        // can require a wider fence if its marks follow the carried prefix.
+        const width =
+          Math.max(newDoc.sliceString(...early).trimEnd().length, rightWidth) + 1;
+        const mark = markup.charAt(0);
+        const closingWidth = state.sliceDoc(close, closeEnd).trimEnd().length;
+        view.dispatch(
+          state.update(tr, {
+            changes: [
+              {
+                from: open + markup.length,
+                insert: mark.repeat(width - markup.length),
+              },
+              {
+                from: mappedClose + closingWidth,
+                insert: mark.repeat(Math.max(0, width - closingWidth)),
+              },
+            ],
+            sequential: true,
+            annotations: isolateHistory.of("full"),
+          }),
+        );
+      },
+    };
+    // A selection ending at the closing line leaves that line's own prefix in place.
+    if (to === closingLine) {
+      target.dispatch(
+        state.update(state.replaceSelection(state.lineBreak), {
+          scrollIntoView: true,
+          userEvent: "input",
+        }),
+      );
+      return true;
+    }
+    return (
+      (containers.length > 0 && continueBlocks(target, true)) || insertNewline(target)
+    );
+  }
+
   // Return in a field that reads as a file begins a line the body shows too, carrying
   // the markers of the containers the caret's line stands in. Among a paragraph's words
   // it writes a hard break, whose backslash the preview hides, in place of any joint the
@@ -355,6 +436,7 @@ export function createFieldBlocks(
       });
     const parts = lineParts(state, state.doc.lineAt(from));
     const { block } = parts;
+    if (splitFence(view, parts)) return true;
     // On a line holding no words after a hard break, the break ends its paragraph and a
     // new one begins, as Return after a paragraph's last words does: a hard break with
     // no words after it would show as `\`.

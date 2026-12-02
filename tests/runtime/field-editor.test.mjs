@@ -236,6 +236,100 @@ test("a fence is left by typing its marks, or by Down from the draft's last line
   }
 });
 
+test("Return in a rendered draft keeps literal fence marks and the caret in the code", async () => {
+  const longRun = "~".repeat(120);
+  const literalQuote = `> ${longRun} `;
+  for (const [key, before, after] of [
+    [
+      "Enter",
+      "  ```js\n  Close with |```\n  **literal**\n  ```\n\nAfter",
+      "  ````js\n  Close with \n  |```\n  **literal**\n  ````\n\nAfter",
+    ],
+    [
+      "Shift-Enter",
+      "> - ~~~sh\n>   ~~~~|after\n>   **literal**\n>   ~~~~~~  \n\nAfter",
+      "> - ~~~~~sh\n>   ~~~~\n>   |after\n>   **literal**\n>   ~~~~~~  \n\nAfter",
+    ],
+    [
+      "Enter",
+      `~~~js\n${literalQuote}|~~~\n**literal**\n~~~\n\nAfter`,
+      `~~~~js\n${literalQuote}\n|~~~\n**literal**\n~~~~\n\nAfter`,
+    ],
+    [
+      "Shift-Enter",
+      "~~~js\n~~~~ |~~~~~~\n**literal**\n~~~\n\nAfter",
+      "~~~~~~~js\n~~~~ \n|~~~~~~\n**literal**\n~~~~~~~\n\nAfter",
+    ],
+    [
+      "Enter",
+      `> ~~~js\n>     ${longRun} |~~~\n> **literal**\n> ~~~\n\nAfter`,
+      `> ~~~~js\n>     ${longRun} \n> |~~~\n> **literal**\n> ~~~~\n\nAfter`,
+    ],
+    [
+      "Shift-Enter",
+      `> ~~~js\n> ~~~ |\t  ${longRun}\n> **literal**\n> ~~~\n\nAfter`,
+      `> ~~~~js\n> ~~~ \n> |\t  ${longRun}\n> **literal**\n> ~~~~\n\nAfter`,
+    ],
+    [
+      "Shift-Enter",
+      "> ~~~js\n> ~~~~ |\t~~~~~~\n> **literal**\n> ~~~\n\nAfter",
+      "> ~~~~~~~js\n> ~~~~ \n> |\t~~~~~~\n> **literal**\n> ~~~~~~~\n\nAfter",
+    ],
+  ]) {
+    const source = before.replace("|", "");
+    const caret = before.indexOf("|");
+    const field = await draftField(source, caret, false);
+    const snapshot = () => [
+      field.view.state.doc.toString(),
+      field.view.state.selection.main.head,
+    ];
+    assert.equal(field.press(key), true);
+    const [edited, head] = snapshot();
+    assert.equal(
+      renderMarkdown(edited, {}, false),
+      renderMarkdown(after.replace("|", ""), {}, false),
+      key,
+    );
+    assert.ok(edited.length <= after.length + 8, key);
+    const line = field.view.state.doc.lineAt(head);
+    const markedLine = after.split("\n").find((text) => text.includes("|"));
+    assert.equal(line.text, markedLine.replace("|", ""), key);
+    assert.equal(head - line.from, markedLine.indexOf("|"), key);
+    assert.equal(field.press("Mod-z"), true);
+    assert.deepEqual(snapshot(), [source, caret], key);
+    assert.equal(field.press("Mod-y"), true);
+    assert.deepEqual(snapshot(), [edited, head], key);
+  }
+});
+
+test("Return before an untouched closing line keeps its own prefix", async () => {
+  for (const [key, opening, prefix] of [
+    ["Enter", "", ""],
+    ["Shift-Enter", "> - ", ">   "],
+  ]) {
+    const source = `${opening}~~~js\n${prefix}~~~suffix\n${prefix}~~~\n\nAfter`;
+    const from = source.indexOf("suffix");
+    const to = source.indexOf("\n", from) + 1;
+    const field = await draftField(source, from, false);
+    field.view.dispatch({ selection: { anchor: from, head: to } });
+    assert.equal(field.press(key), true);
+
+    const safe = `${opening}~~~~js\n${prefix}~~~\n${prefix}~~~~\n\nAfter`;
+    const { doc, selection } = field.view.state;
+    assert.equal(
+      renderMarkdown(doc.toString(), {}, false),
+      renderMarkdown(safe, {}, false),
+    );
+    const closer = doc.lineAt(selection.main.head);
+    assert.equal(selection.main.head, closer.from);
+    assert.equal(closer.text.slice(0, closer.text.indexOf("~")), prefix);
+    assert.equal(field.press("Mod-z"), true);
+    assert.equal(field.view.state.doc.toString(), source);
+    assert.equal(field.view.state.selection.main.from, from);
+    assert.equal(field.view.state.selection.main.to, to);
+  }
+});
+
 test("Down leaves the indented code a body reads", async () => {
   assert.equal(await loadMarkdown(), true);
   for (const [source, expected] of [

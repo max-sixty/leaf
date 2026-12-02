@@ -22,6 +22,7 @@ import sys
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
@@ -66,7 +67,7 @@ from leaf.base.service import (
     refuse_held,
     same_claim,
 )
-from leaf.log.event_log import jsonl_line
+from leaf.log.event_log import write_json_line
 from leaf.records.transaction import PageTransaction
 from leaf.serving.server_lifetime import (
     exit_serving,
@@ -454,7 +455,12 @@ class TemporaryPageServer:
         self.close()
 
 
-def cmd_serve_temporary(page_dir: Path, host: str | None = None) -> None:
+def cmd_serve_temporary(
+    page_dir: Path,
+    host: str | None = None,
+    *,
+    write: Callable[[dict], object] = write_json_line,
+) -> None:
     """Run the process-owned page server used by browser automation, which binds
     loopback only and so refuses a `host`.
 
@@ -466,10 +472,7 @@ def cmd_serve_temporary(page_dir: Path, host: str | None = None) -> None:
         raise Refused("a temporary server is loopback-only; omit --host")
     exited = caller_exited()
     server = TemporaryPageServer(page_dir)
-    print(
-        json.dumps(with_held({"url": server.url, "lifetime": "temporary"})),
-        flush=True,
-    )
+    write(with_held({"url": server.url, "lifetime": "temporary"}))
 
     def stop_with_caller() -> None:
         while not exited():
@@ -531,14 +534,6 @@ def _serve_claim(
     if revive and service and service["lifetime"] == "session" and not claimed:
         raise Refused("this session no longer owns the service; not reviving")
     return claimed
-
-
-def _announce_server(page_dir: Path, url: str) -> bool:
-    """Print a committed foreground server's reading (`started_server`), with what
-    the command noted (`findings.with_held`), before it serves, since the command
-    returns only when the server stops."""
-    print(jsonl_line(with_held(started_server(page_dir, url))), flush=True)
-    return True
 
 
 def check_reuse_flags(
@@ -674,6 +669,7 @@ def cmd_serve(
     handshake: Handshake | None = None,
     acquire: bool = False,
     prepared_claim: dict | None = None,
+    write: Callable[[dict], object] = write_json_line,
 ) -> None:
     """Prepare a serving resource for `harness`, the session its starter acts
     for, then publish it and ownership on acceptance.
@@ -785,7 +781,8 @@ def cmd_serve(
                 )
             else:
                 commit()
-                announced = _announce_server(page_dir, url)
+                write(with_held(started_server(page_dir, url)))
+                announced = True
         if httpd is None or not announced:
             return
         threading.Thread(target=rows.run, daemon=True).start()

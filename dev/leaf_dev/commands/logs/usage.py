@@ -40,7 +40,11 @@ from pathlib import Path
 import click
 
 from leaf.base.state import state_home
-from leaf.log.interaction_log import interaction_time, read_interactions
+from leaf.log.interaction_log import (
+    distinct_observations,
+    interaction_time,
+    read_interactions,
+)
 from leaf.source.registry.contract import is_element_name
 from leaf.source.registry.storage import layer_packages
 from leaf_dev.docs import registries
@@ -107,7 +111,7 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
     layered = 0
     ran: dict[str, Counter[str]] = defaultdict(Counter)
     ran_on: dict[str, set[str]] = defaultdict(set)
-    cli_runs: Counter[str] = Counter()
+    cli_rows: list[dict] = []
     cli_pages: dict[str, set[str]] = defaultdict(set)
     people = set()
     for page in pages:
@@ -132,13 +136,14 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
             if row["type"] == "session_start" and "Headless" in row.get("userAgent", "")
         }
         for row in rows:
-            if row["type"] == "leaf_command":
-                cli_runs[row["command"]] += 1
+            if row["type"] == "leaf_command" and row["source"] == "cli":
+                cli_rows.append(row)
                 cli_pages[row["command"]].add(page.name)
             elif row["type"] == "command" and row["session"] not in headless:
                 ran[row["id"]][row["session"]] += 1
                 ran_on[row["id"]].add(page.name)
                 people.add(row["session"])
+    cli_runs = Counter(row["command"] for row in distinct_observations(cli_rows))
     family = families(list(ran))
     grouped: dict[str, Counter[str]] = defaultdict(Counter)
     grouped_on: dict[str, set[str]] = defaultdict(set)

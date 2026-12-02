@@ -28,10 +28,14 @@ leaf session-review --days 14
   file or pipe through `jq` so long output is not truncated.
 - The command reads only Leaf's own state home (`pages/` and `deliveries/`) and returns
   one JSON summary: per-page engagement and event counts (`pages.list`), response
-  timings (`timings`), CLI counts and raw refusals by command (`cli.by_command`),
-  background automation yield and token cost (`automation`), delivery sizes and thread
-  elisions (`deliveries`), browser errors, and linked harness sessions with local
+  timings (`timings`), command exit statuses, findings and measured stdout bytes (`cli.by_command`),
+  background automation yield and token cost (`automation`), actual inline or pointer offers by harness
+  (`deliveries.hook_offers`), frozen envelopes and their thread elisions (`deliveries`), browser errors, and linked harness sessions with local
   `transcript_path` and `transcript_bytes`.
+- Use `stdout_bytes.observed` to see how many command runs supplied a byte count.
+  A hook offer records what Leaf selected. Use the transcript to check what reached
+  the model. The frozen envelope's current-reader size estimates what a read would
+  cost with the Leaf running the survey.
 - Check `exclusions`: if `unreadable_pages` or `unreadable_deliveries` is non-zero (for
   example because a sandbox blocked `~/.local/state/leaf`), report what could not be
   read rather than treating missing data as zero incidents.

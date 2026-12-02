@@ -611,7 +611,9 @@ def test_a_title_request_that_outlives_its_session_writes_no_title(claimed):
         answered.wait(timeout=STATED_TIMEOUT)
         return {"title": "Intro"}
 
-    thread_titles.name_admitted_thread(generate, claimed, comment["id"], "s1")
+    thread_titles.name_admitted_thread(
+        generate, claimed, comment["id"], "s1", "claude-code"
+    )
     sessions_model.end_harness_instance("s1")
     answered.set()
     for worker in threading.enumerate():
@@ -620,6 +622,7 @@ def test_a_title_request_that_outlives_its_session_writes_no_title(claimed):
 
     [logged] = title_records(claimed)
     assert (logged["type"], logged["written"]) == ("thread_title_generated", False)
+    assert (logged["session"], logged["harness"]) == ("s1", "claude-code")
     kinds = [e["kind"] for e in events_model.read_events(claimed)]
     assert "thread_title" not in kinds
 

@@ -137,7 +137,6 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from leaf.agents.clerk import heard, queued
 from leaf.agents.delivery import (
@@ -167,10 +166,8 @@ from leaf.base.sessions import (
     take_status_check,
 )
 from leaf.base.state import flocked
+from leaf.log.interaction_log import note_pages
 from leaf.records.transaction import PageTransaction, owned_pages
-
-if TYPE_CHECKING:
-    from leaf.agents.codex import PreparedDelivery
 
 
 def status_reminders(plans: list["PagePlan"]) -> list[str]:
@@ -565,17 +562,87 @@ def pointer_opening(delivery: dict) -> str:
 ATTENTION_OPENING = "Leaf needs attention:"
 
 
-def _format_offer(
-    harness: Harness, offered: "PreparedDelivery", trailing: list[str]
+def _delivery_message(
+    harness: Harness,
+    event: str,
+    sid: str,
+    delivery: dict,
+    trailing: list[str],
+    *,
+    expected: dict | None,
+    deadline: float,
+    offered_pointer: str | None = None,
 ) -> str:
-    """Compose a `"record"` delivery offer with trailing lines (`attention` or
-    `renewals`), checking `Harness.fits_hook_context` on the whole output so
-    appended lines never push an inline JSON envelope past the harness's spill
-    limit."""
-    inline = "\n".join([json_block(reader_envelope(offered.payload)), *trailing])
-    if harness.fits_hook_context(inline):
-        return inline
-    return "\n".join([offered.prompt, *trailing])
+    """Choose the hook's delivery and record the offer in its pages. The candidate
+    includes all trailing lines the cap applies to. Its size and the actual route
+    belong to this attempt, even if the harness later drops the hook output."""
+    batches = delivery["batches"]
+    body = (
+        json_block(reader_envelope(delivery))
+        if offered_pointer is not None
+        else inline_context(delivery)
+    )
+    candidate = "\n".join([body, *trailing])
+    message = candidate
+    reason = None
+    omitted: list[str] = []
+    if not harness.fits_hook_context(candidate):
+        reason = "context_limit"
+    elif offered_pointer is None:
+        # An inline batch must be opened while the hook can still return.
+        if time.monotonic() >= deadline:
+            reason = "deadline"
+        else:
+            recorded = receive_held(
+                delivery,
+                sid,
+                expected,
+                deadline=deadline,
+                confirm=harness.delivery_receipt == "on_return",
+            )
+            if not recorded:
+                reason = "no_batches_opened"
+            elif len(recorded) < len(batches):
+                opened = {batch["page"] for batch in recorded}
+                omitted = [
+                    batch["page"] for batch in batches if batch["page"] not in opened
+                ]
+                message = "\n".join(
+                    [inline_context({**delivery, "batches": recorded}), *trailing]
+                )
+    if reason:
+        if offered_pointer is None:
+            assert expected is not None
+            note_pointed(
+                sid,
+                expected["turn"],
+                expected["turn_opened"],
+                {batch["page"]: batch["through_seq"] for batch in batches},
+                deadline=deadline,
+            )
+            offered_pointer = "\n\n".join(
+                [pointer_opening(delivery), delivery_pointer_prompt(delivery["id"])]
+            )
+        message = "\n".join([offered_pointer, *trailing])
+    note_pages(
+        (Path(batch["page"]) for batch in batches),
+        {
+            "type": "hook_delivery",
+            "session": sid,
+            "harness": harness.name,
+            "hook": event,
+            "delivery": delivery["id"],
+            "turn": expected["turn"] if expected else None,
+            "route": "pointer" if reason else "inline",
+            "candidateBytes": len(candidate.encode()),
+            "contextBytes": len(message.encode()),
+            "limitBytes": harness.hook_context_bytes,
+            **({"reason": reason} if reason else {}),
+            **({"omittedPages": omitted} if omitted else {}),
+        },
+        wait=False,  # A busy trace cannot hold the hook past its deadline.
+    )
+    return message
 
 
 def carry_turn(
@@ -611,7 +678,16 @@ def carry_turn(
             else []
         )
         message = (
-            _format_offer(harness, offered, renewals)
+            _delivery_message(
+                harness,
+                event,
+                sid,
+                offered.payload,
+                renewals,
+                expected=expected,
+                deadline=deadline,
+                offered_pointer=offered.prompt,
+            )
             if offered is not None
             else "\n".join(renewals)
         )
@@ -730,52 +806,18 @@ def carry_turn(
             ]
         )
     attention = [*attention, *renewals, *told]
-    if offered is not None:
-        message = _format_offer(harness, offered, attention)
-    elif batches:
-        delivery = freeze_delivery(batches)
-        assert expected is not None
-
-        def inline(batches: list[dict]) -> str:
-            return "\n".join(
-                [inline_context({**delivery, "batches": batches}), *attention]
-            )
-
-        # Record only input the model will see whole, while the hook can still
-        # exit before its timeout. A refused batch stays pending.
-        recorded = (
-            receive_held(
-                delivery,
-                sid,
-                expected,
-                deadline=deadline,
-                confirm=harness.delivery_receipt == "on_return",
-            )
-            if harness.fits_hook_context(inline(delivery["batches"]))
-            and time.monotonic() < deadline
-            else []
+    if batches:
+        assert event is not None
+        message = _delivery_message(
+            harness,
+            event,
+            sid,
+            offered.payload if offered is not None else freeze_delivery(batches),
+            attention,
+            expected=expected,
+            deadline=deadline,
+            offered_pointer=offered.prompt if offered is not None else None,
         )
-        if recorded:
-            message = inline(recorded)
-        else:
-            if expected:
-                note_pointed(
-                    sid,
-                    expected["turn"],
-                    expected["turn_opened"],
-                    {
-                        batch["page"]: batch["through_seq"]
-                        for batch in delivery["batches"]
-                    },
-                    deadline=deadline,
-                )
-            message = "\n".join(
-                [
-                    pointer_opening(delivery),
-                    f"\n{delivery_pointer_prompt(delivery['id'])}",
-                    *attention,
-                ]
-            )
     else:
         message = "\n".join(attention)
     if message:

@@ -99,8 +99,10 @@ export const revisionBase = ({ revision, version, url }                ) =>
 
 // Whether a revision can be compared with the one being read: any earlier one, which
 // is which stamped rows the menu builds a press onto.
+export const comparableAt = (revision        , currentRevision               ) =>
+  currentRevision !== null && revision < currentRevision;
 export const comparable = (revision        ) =>
-  runtime.currentRevision !== null && revision < runtime.currentRevision;
+  comparableAt(revision, runtime.currentRevision);
 
 
 

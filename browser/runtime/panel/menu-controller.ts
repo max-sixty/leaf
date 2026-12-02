@@ -2,6 +2,7 @@
    (`floating-panel.js`): builds declarative props for `menu-view.ts`,
    `versions-list.ts`, and `errors-list.ts`, and handles their emitted events. */
 import { pageControls } from "../base/page-controls.js";
+import { readAtom } from "../base/state-atom.js";
 import { coarsePointer } from "../base/pointer.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
 import { commandSteps } from "../dom/keyboard/control-keys.js";
@@ -430,7 +431,7 @@ export function createMenuController({
       revision: error.revision,
       stack: error.stack,
       press: error.press ? actionName(error.press.action) : null,
-      stands: Boolean(error.press?.stands()),
+      stands: Boolean(error.press?.stands(readAtom)),
       live: live.has(error.id),
     }));
     const details = canCopy()

@@ -167,6 +167,13 @@ const comparisonSelectionAtom = Atom.make((get) => {
     on: state.on,
   });
 });
+export const selectedBaseAtom                                   = Atom.make(
+  (get) => get(comparisonSelectionAtom).base,
+);
+const comparisonBaseAtom                                   = Atom.make((get) => {
+  const state = get(comparisonState.atom);
+  return state.on ? state.base : null;
+});
 export const comparisonChangesAtom                               = Atom.make((get) => {
   const state = get(comparisonState.atom);
   return state.on ? state.changes : NO_CHANGES;
@@ -397,7 +404,7 @@ export async function showComparison(base                ) {
   const n = diff.changes.length;
   notice(
     n ? `${counted(n, "change")} since ${base.name}` : `No changes since ${base.name}`,
-    { about: "comparison", stands: () => comparisonBase() === base },
+    { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
   );
 }
 
@@ -426,7 +433,10 @@ export const endComparison = ({ spoken = true }                       = {}) => {
   if (selectedBase() === null) return;
   setDiff(false);
   if (spoken)
-    notice("Changes hidden", { about: "comparison", stands: () => !comparisonBase() });
+    notice("Changes hidden", {
+      about: "comparison",
+      stands: (get) => !get(comparisonBaseAtom),
+    });
 };
 
 // A press names one stamped version, so pressing the current one again is the way off

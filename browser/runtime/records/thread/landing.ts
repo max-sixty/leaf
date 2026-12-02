@@ -21,7 +21,8 @@
    navigation gesture. */
 import { fitsWhole, scrollIntoView } from "../../readings/landing-scroll.js";
 import { seenRect } from "../../dom/geometry.js";
-import { focusDestination, focused, followingFocus } from "../../dom/focus.js";
+import { focusDestination, focused, focusRevisionAtom } from "../../dom/focus.js";
+import type { AtomRead } from "../../base/state-atom.js";
 import { takesLetters, blurFocused } from "../../dom/focus-targets.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import {
@@ -37,7 +38,7 @@ import { beginReplyAt, dismissReplyAt, replyDraftContext } from "./replies.js";
 import { notice } from "../../transport/notifications.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { userCaret } from "../../dom/native-selection.js";
-import { threadList } from "./state.js";
+import { threadList, threadStateAtom } from "./state.js";
 import {
   focusedThreadTarget,
   focusThread,
@@ -261,10 +262,11 @@ export function declareThreadKeys(threadHere: () => Element | null) {
           const thread = threadHere();
           const reopen = reopenControl(thread);
           if (!reopen) return;
-          const stands = () => {
-            threadList();
-            return followingFocus(() =>
-              Boolean(reopen.isConnected && reopenControl(threadHere()) === reopen),
+          const stands = (get: AtomRead) => {
+            get(threadStateAtom);
+            get(focusRevisionAtom);
+            return Boolean(
+              reopen.isConnected && reopenControl(threadHere()) === reopen,
             );
           };
           notice("Already resolved", {

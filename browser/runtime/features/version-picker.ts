@@ -99,8 +99,10 @@ export type ComparisonBase = ReturnType<typeof revisionBase>;
 
 // Whether a revision can be compared with the one being read: any earlier one, which
 // is which stamped rows the menu builds a press onto.
+export const comparableAt = (revision: number, currentRevision: number | null) =>
+  currentRevision !== null && revision < currentRevision;
 export const comparable = (revision: number) =>
-  runtime.currentRevision !== null && revision < runtime.currentRevision;
+  comparableAt(revision, runtime.currentRevision);
 
 export type ComparisonSelection = Readonly<{
   base: ComparisonBase | null;

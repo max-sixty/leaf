@@ -50,13 +50,13 @@
    notice shows. */
 import { Atom } from "/vendor/effect-ui.js";
 import { el } from "../lib/elements.js";
-import { effect, untracked } from "/vendor/signals-core.js";
-import { documentRuntimeFor } from "../base/effect-runtime.js";
-import { createStateAtom } from "../base/state-atom.js";
+import { documentRuntime, documentRuntimeFor } from "../base/effect-runtime.js";
+import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/focus-targets.js";
 import { saying } from "../dom/keyboard/control-keys.js";
+
 
 
 
@@ -186,10 +186,10 @@ const presentNotice = (
 };
 
 function premisesHold(
-  stands                        ,
+  stands                      ,
   press                    ,
 )          {
-  return untracked(() => (stands?.() ?? true) && (press?.stands() ?? true));
+  return (stands?.(readAtom) ?? true) && (press?.stands(readAtom) ?? true);
 }
 
 function leaveSeat(requeueBackground         ) {
@@ -240,7 +240,7 @@ function showNotice(
   msg       ,
   background                    = null,
   press                     = null,
-  stands                         = null,
+  stands                       = null,
   about                = null,
   holds          = false,
 ) {
@@ -265,13 +265,17 @@ function showNotice(
   if (!background) gesture("notice");
   const premises = [stands, press?.stands].filter((premise) => premise != null);
   if (seat === current && premises.length) {
-    // A notice another has replaced is no longer this watch's to retire, and an
-    // effect that retires synchronously inside `effect(...)` disposes itself
-    // without overwriting a replacement seat's watch.
-    const dispose = effect(() => {
-      if (!premises.every((premise) => premise()) && seat === current)
-        untracked(retireNotice);
-    });
+    // A notice another has replaced is no longer this watch's to retire, and a
+    // subscription that retires synchronously on subscribe disposes itself without
+    // overwriting a replacement seat's watch.
+    const standingAtom = Atom.make((get) => premises.every((premise) => premise(get)));
+    const dispose = documentRuntime.registry.subscribe(
+      standingAtom,
+      (stillStands) => {
+        if (!stillStands && seat === current) retireNotice();
+      },
+      { immediate: true },
+    );
     if (seat === current) current.stopWatching = dispose;
     else dispose();
   }
@@ -323,7 +327,7 @@ function showBackground(entry                        ) {
 
 const textBackground = (
   message       ,
-  stands                        ,
+  stands                      ,
   press                    ,
 )             => ({
   key: "text",
@@ -355,7 +359,7 @@ function queueBackground(entry            , front = false) {
 // User commands own the next brief interval. Background arrivals wait behind one,
 // while a command can interrupt an arrival and let it return after the acknowledgement.
 // A held status line coalesces each producer's news; the live region announces it now.
-// `stands` says whether what the words say still holds, by signals it reads; a notice
+// `stands` says whether what the words say still holds, by atoms it reads; a notice
 // offering a press stands while its press does too. `about` names the fact where the
 // user stands that the notice reports a change to (the header). `holds` keeps a notice
 // past its time until the user's next input, as one with a press stays (above).

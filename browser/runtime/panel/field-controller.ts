@@ -13,6 +13,7 @@ import {
 } from "../annotations/composing/input.js";
 import { textField } from "../annotations/composing/text-field.js";
 import { pageControls } from "../base/page-controls.js";
+import { readAtom } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
   leafSays,
@@ -406,7 +407,7 @@ export function createFieldController({
       writing: writesIn(input),
       error: error && {
         message: error.message,
-        press: error.press?.stands() ? pressReading(error.press) : null,
+        press: error.press?.stands(readAtom) ? pressReading(error.press) : null,
       },
       selected: page && selectedWords ? excerptWords(selectedWords.quote, 60) : null,
       notice: notice && {

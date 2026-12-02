@@ -56,7 +56,7 @@
    (transport/layer-client.js), neither records nor is told. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { createStateAtom } from "../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { LIVE_ROOT, runtimeAtoms } from "../state/context.js";
 import {
   onReadingInterrupted,
@@ -66,9 +66,9 @@ import { sessionIsActive } from "../transport/layer-client.js";
 import { whenDocumentPresented } from "../state/semantic-state.js";
 import { tabStore } from "../state/tab-store.js";
 import { notice } from "../transport/notifications.js";
-import { changesSince, selectedBase, showComparison } from "../features/version.js";
+import { changesSince, selectedBaseAtom, showComparison } from "../features/version.js";
 import {
-  comparable,
+  comparableAt,
   revisionBase,
   sawLast,
   versionsShown,
@@ -127,11 +127,15 @@ export function createSinceSeen({
   // being read is in, and only while no later arrival has come, nothing is marked
   // meanwhile and the page still holds changes since that version.
   async function tell(since         , mine        ) {
-    const holds = () =>
-      mine === arrival.read() && !selectedBase() && comparable(since.revision);
+    const holds = (get          ) =>
+      mine === get(arrival.atom) &&
+      !get(selectedBaseAtom) &&
+      comparableAt(since.revision, get(runtimeAtoms.revision));
     await whenDocumentPresented();
-    const n = await changesSince(revisionBase(since), holds).catch(() => null);
-    if (n && holds())
+    const n = await changesSince(revisionBase(since), () => holds(readAtom)).catch(
+      () => null,
+    );
+    if (n && holds(readAtom))
       notice(`${counted(n, "change")} since v${since.version}`, {
         background: true,
         stands: holds,
@@ -150,8 +154,7 @@ export function createSinceSeen({
   }
 
   function present() {
-    const { hasState, current, active, seen, versions } =
-      documentRuntime.registry.get(seenContextAtom);
+    const { hasState, current, active, seen, versions } = readAtom(seenContextAtom);
     const showsActive = active !== null && current === active.revision;
     if (!takesPart(hasState) || current === null || !showsActive || !attended()) return;
     if (arriving) {
@@ -165,7 +168,7 @@ export function createSinceSeen({
         since &&
         latestSeen &&
         latestSeen.revision < current &&
-        comparable(since.revision)
+        comparableAt(since.revision, current)
       )
         void tell(since, mine);
     }
@@ -174,7 +177,7 @@ export function createSinceSeen({
 
   function leave() {
     arriving = true;
-    const { hasState, seen } = documentRuntime.registry.get(seenContextAtom);
+    const { hasState, seen } = readAtom(seenContextAtom);
     if (!shown || !takesPart(hasState)) return;
     tabStore.set(HANDOFF_KEY, JSON.stringify(shown));
     if (shown.revision > Math.max(seen?.revision ?? 0, posted)) {

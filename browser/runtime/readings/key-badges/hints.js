@@ -978,7 +978,7 @@ export function createHintSession                            ({
       announce(`No hint ${next}. The current hints are unchanged.`);
       notice(`No hint ${next}`, {
         announce: false,
-        stands: () => miss.read() === stamp,
+        stands: (get) => get(miss.atom) === stamp,
       });
       gesture("error");
       return;

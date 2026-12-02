@@ -28,6 +28,7 @@ export type StateAtom<T> = Readonly<{
   read: () => T;
   peek: () => T;
   set: (next: T) => boolean;
+  dispose: () => void;
 }>;
 
 export function createStateAtom<T>(
@@ -40,7 +41,19 @@ export function createStateAtom<T>(
     registry?: AtomRegistry.AtomRegistry;
   } = {},
 ): StateAtom<T> {
-  const writable = Atom.make<T>(initial).pipe(Atom.keepAlive);
+  const writable = Atom.make<T>(initial);
+  let disposed = false;
+  let mountedNode: unknown = null;
+  let unmount: (() => void) | null = null;
+  const ensureMounted = () => {
+    if (disposed) return;
+    const current = registry.getNodes().get(writable);
+    if (current !== undefined && current === mountedNode) return;
+    unmount?.();
+    unmount = registry.mount(writable);
+    mountedNode = registry.getNodes().get(writable) ?? null;
+  };
+  ensureMounted();
   const readonlyAtom: Atom.Atom<T> = Atom.make((get) => get(writable));
   const mirror = signal(0);
   return Object.freeze({
@@ -51,12 +64,19 @@ export function createStateAtom<T>(
     },
     peek: (): T => registry.get(writable),
     set: (next: T): boolean => {
+      ensureMounted();
       if (equals(registry.get(writable), next)) return false;
       batch(() => {
         mirror.value = mirror.peek() + 1;
         untracked(() => Atom.batch(() => registry.set(writable, next)));
       });
       return true;
+    },
+    dispose: () => {
+      disposed = true;
+      unmount?.();
+      unmount = null;
+      mountedNode = null;
     },
   });
 }

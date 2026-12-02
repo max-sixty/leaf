@@ -94,9 +94,11 @@
    cut edge; over a bare chevron at the card's side, which looked unpolished to them;
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
+import { Atom } from "/vendor/effect-ui.js";
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { focusDestination, focused, currentLocationIn } from "../../dom/focus.js";
-import { effect, signal, untracked } from "/vendor/signals-core.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
+import { createStateAtom, type StateAtom } from "../../base/state-atom.js";
 import { share } from "../../base/snapshot.js";
 import type { HintWords } from "../composition-input.js";
 import { turns, threadKey } from "../../state/thread/model.js";
@@ -146,7 +148,7 @@ import {
   hasWorkflowLine,
 } from "./workflow.js";
 import { leafSays, REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
-import { agentName, documentChanged } from "../../state/semantic-state.js";
+import { agentName, documentChangesAtom } from "../../state/semantic-state.js";
 import { carried, growthIsSeen, shownRect } from "../../dom/geometry.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
@@ -163,7 +165,7 @@ import {
   type SettlementProps,
 } from "./thread-head.js";
 import { ThreadCardView } from "./thread-view.js";
-import { partTrail, placedThread } from "./placement.js";
+import { partTrail, placedThread, placedVersionAtom } from "./placement.js";
 import { addressableLabel } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
 import { excerptWords } from "../../lib/words.js";
@@ -179,7 +181,6 @@ import type { MessageCommands } from "./messages.js";
 import type { ReplyCommands, ReplyOptions } from "./replies.js";
 import type { createReadTracking } from "./read.js";
 import type { Landing } from "./folding.js";
-import type { Signal } from "/vendor/signals-core.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
 
 export type ThreadRecord = Immutable<ReturnType<typeof readThreadRecords>[number]>;
@@ -660,14 +661,17 @@ export class ThreadView {
   #commands;
   #messageCommands;
   #rewrites;
-  // The model this card shows. Commands follow it explicitly; mechanical reads of
-  // this paint's output must not subscribe the presenter that writes it.
-  #shown: Signal<ThreadViewModel>;
+  // The model this card shows. `#latest` keeps the last presented model across
+  // `dispose()` for async refusal callbacks without recreating an atom node; `#shown`
+  // notifies reactive readers (the reply box) on updates.
+  #latest: ThreadViewModel;
+  #shown: StateAtom<ThreadViewModel>;
   get #model() {
-    return this.#shown.peek();
+    return this.#latest;
   }
   set #model(model) {
-    this.#shown.value = model;
+    this.#latest = model;
+    this.#shown.set(model);
   }
   #transcript;
   #reply: ReturnType<typeof createReplyView> | null = null;
@@ -720,7 +724,8 @@ export class ThreadView {
   };
 
   constructor(commands: ThreadCommands, model: ThreadViewModel) {
-    this.#shown = signal(model);
+    this.#latest = model;
+    this.#shown = createStateAtom(model);
     this.#commands = commands;
     // A rewrite of one of the user's messages (`message-edit.js`). Opening or closing
     // it paints at once, and its editor takes or gives back the focus in the same press,
@@ -1470,16 +1475,17 @@ export class ThreadView {
   // the quote itself (`#paint`), so a reading that says what the paint drew draws
   // nothing, and a publication draws the view once.
   #followQuote() {
-    return effect(() => {
-      documentChanged();
-      const quote = quoteReading(this.#shown.peek().source, this.#commands);
-      untracked(() => {
-        if (JSON.stringify(quote) === JSON.stringify(this.#quote)) return;
-        this.#quote = quote;
-        if (!this.#viewProps) return;
-        this.#viewProps = { ...this.#viewProps, ...this.#quoteProps() };
-        void this.#drawView();
-      });
+    const quoteAtom = Atom.make((get) => {
+      get(documentChangesAtom);
+      get(placedVersionAtom);
+      return quoteReading(this.#latest.source, this.#commands);
+    });
+    return documentRuntime.registry.subscribe(quoteAtom, (quote) => {
+      if (JSON.stringify(quote) === JSON.stringify(this.#quote)) return;
+      this.#quote = quote;
+      if (!this.#viewProps) return;
+      this.#viewProps = { ...this.#viewProps, ...this.#quoteProps() };
+      void this.#drawView();
     });
   }
 
@@ -1566,10 +1572,10 @@ export class ThreadView {
       this.#outlets.reply?.options ?? {};
     // The box's empty words say the thread as this view draws it, held news included,
     // so they change with its settlement and notice, when the user shows the news, and
-    // not before. They read the drawn reading as a signal, so the box draws them again
+    // not before. They read the drawn reading as a state atom, so the box draws them again
     // with each reading the thread draws.
     const drawn = (): DrawnThread => {
-      const { resolved, resolvedBy, attention } = this.#shown.value;
+      const { resolved, resolvedBy, attention } = this.#shown.read();
       return { resolved, resolvedBy, attention };
     };
     return createReplyView(
@@ -1632,5 +1638,6 @@ export class ThreadView {
     this.#view = null;
     this.#reply?.dispose();
     this.#reply = null;
+    this.#shown.dispose();
   }
 }

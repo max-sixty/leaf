@@ -111,7 +111,8 @@ import {
 } from "../features/contribution-controls.js";
 import { railStands } from "../readings/content-layout.js";
 import { mountChrome,                 } from "../readings/effect-root.js";
-import { effect as watch } from "/vendor/signals-core.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { agentAtom } from "../state/semantic-state.js";
 
 import { contributionItemKey, KINDS } from "../base/contribution-model.js";
 import { marginMapGroups } from "../features/margin-map-model.js";
@@ -227,9 +228,8 @@ const focusedStop = () => {
 
 // Each row's host attributes, scope and receipts, as the contribution owner writes
 // them on every control it presents, before the draw that made the row commits, so
-// focus that draw places finds them standing. The writers read the page's state, such
-// as the agent's name a receipt says, and the draw runs outside the tracking of the
-// paint that gave the view its rows, so each row's writers follow what they read.
+// focus that draw places finds them standing. A row with a workflow receipt subscribes
+// to `agentAtom` so its description updates when the page's agent name arrives.
 const PresentRow = Mount.make(
   "PageMap.row",
   {
@@ -248,7 +248,12 @@ const PresentRow = Mount.make(
     return Stream.runForEach(changes, ({ action, related }) =>
       Effect.sync(() => {
         stop();
-        stop = watch(() => presentRow(control, action, related));
+        presentRow(control, action, related);
+        stop = action.receipt
+          ? documentRuntime.registry.subscribe(agentAtom, () =>
+              presentContributionReceipts(control, action.receipt, action.awaitsUser),
+            )
+          : () => {};
       }),
     ).pipe(Effect.ensuring(Effect.sync(() => stop())), Effect.as(Component.noop));
   },

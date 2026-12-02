@@ -96,6 +96,7 @@ export const threadPlace = (
 /** Where anchor placement puts a thread, saved comment draft, or pending composer on the
  *  page (`records/thread/anchor-placement.js`). */
 export const placedThread = anchorPlacement.placedAt;
+export const placedVersionAtom = anchorPlacement.versionAtom;
 export const savedDraftPlace = anchorPlacement.savedAt;
 export const pendingPlacement = anchorPlacement.pendingAt;
 

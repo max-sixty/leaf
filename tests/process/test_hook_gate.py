@@ -4,8 +4,10 @@ with the signal that stopped it."""
 
 import json
 import os
+import shutil
 import signal
 import subprocess
+from pathlib import Path
 
 from interact_support import (
     ROOT,
@@ -164,3 +166,67 @@ def test_antigravity_if_claimed_hook_returns_valid_json_without_writing_state(pa
     assert (claimed_pre.returncode, claimed_pre.stderr) == (0, "")
     assert json.loads(claimed_pre.stdout) == {}
     assert sessions_model.hooks_ran(claimed_session)
+
+
+def test_a_failed_claude_plugin_pauses_until_the_session_reloads(tmp_path):
+    """A missing launcher pauses this session's sync, async and module calls,
+    even if the launcher is repaired. Another session can still run it."""
+    plugin = tmp_path / "plugin"
+    gate = plugin / "hooks/scripts/claude-hook"
+    gate.parent.mkdir(parents=True)
+    shutil.copy(ROOT / "hooks/scripts/claude-hook", gate)
+    env = os.environ | {"CLAUDE_PLUGIN_ROOT": str(plugin)}
+
+    def run(args, session="paused"):
+        return subprocess.run(
+            args,
+            env=env | {"CLAUDE_CODE_SESSION_ID": session},
+            input="{}",
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=STATED_TIMEOUT,
+        )
+
+    def registered(command, session="paused"):
+        return run(["/bin/sh", "-c", command], session)
+
+    sync, watch = (entry["command"] for entry in REGISTRATIONS["Stop"][0]["hooks"])
+    marker = Path(run([gate, "path"]).stdout.strip())
+    assert not marker.exists()
+    assert marker.parent.stat().st_mode & 0o777 == 0o700
+    first = registered(sync)
+    assert (first.returncode, first.stdout) == (1, "")
+    assert "/reload-plugins" in first.stderr
+    assert "bin/leaf" not in first.stderr
+    assert "bin/leaf" in marker.read_text()
+    assert marker.stat().st_mode & 0o777 == 0o600
+    launcher = plugin / "bin/leaf"
+    launcher.parent.mkdir()
+    launcher.write_text("#!/bin/sh\necho ran\n")
+    launcher.chmod(0o755)
+
+    for command in (sync, watch):
+        quiet = registered(command)
+        assert (quiet.returncode, quiet.stdout, quiet.stderr) == (0, "", "")
+    paused = run([gate, "pages", "hook"])
+    assert paused.returncode == 0 and json.loads(paused.stdout) == {"paused": True}
+    fork = run([gate, "fork", "hook"])
+    assert (fork.returncode, fork.stdout, fork.stderr) == (0, "", "")
+
+    # A partial install can lose the watch transport while retaining the launcher.
+    missing_watch = registered(watch, "watch-only")
+    assert (missing_watch.returncode, missing_watch.stdout) == (1, "")
+    assert "/reload-plugins" in missing_watch.stderr
+    assert registered(watch, "watch-only").returncode == 0
+    assert registered(sync, "other").stdout == "ran\n"
+    assert run([launcher]).stdout == "ran\n"
+    marker.unlink()
+    assert registered(sync).stdout == "ran\n"
+
+    # Claude Code can delete an installation while keeping its registrations.
+    # Its resident module owns the notice once no executable remains on disk.
+    plugin.rename(tmp_path / "retired")
+    for command in (sync, watch):
+        quiet = registered(command)
+        assert (quiet.returncode, quiet.stdout, quiet.stderr) == (0, "", "")

@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Claude Code's background-watch transport, separate from Leaf's application.
 
-The synchronous Stop and prompt registrations call `bin/leaf hook` directly, and
-SessionEnd's calls `bin/leaf session-end`. That shell launcher owns uv; no Leaf
-Python process starts an environment manager.
+The automatic hook gate execs the watch so Claude Code can cancel its child.
+A real failure goes back to that gate to pause the session.
 
 This supervisor calls `bin/leaf` with its own arguments, which the registration
 states (`hook --harness claude-code --if-claimed --watch`). Claude's asyncRewake registration
 wakes on exit 2, a status uv can also use for startup failures, so only a clean
-Leaf return with a nonempty result becomes stderr and exit 2 here. Failures keep
-the child's stderr and become nonblocking exit 1; cancellation stays quiet.
+Leaf return with a nonempty result becomes stderr and exit 2 here. A failure pauses automatic
+Leaf calls with its diagnostic; cancellation stays quiet.
 The harness's timeout signal is forwarded to the child, allowing the watch to
 release its lease. Only Claude Code's registrations run it: Codex
 ignores asyncRewake and would wait on this long-running command.
@@ -21,6 +20,13 @@ import sys
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[2]
+
+
+def pause(diagnostic: str) -> None:
+    """Claim the session's pause, keeping the first failure nonblocking and visible."""
+    reporter = Path(__file__).with_name("claude-hook")
+    result = subprocess.run([reporter, "pause"], input=diagnostic, text=True)
+    sys.exit(result.returncode)
 
 
 def watch(args: list[str], payload: str) -> None:
@@ -53,14 +59,18 @@ def watch(args: list[str], payload: str) -> None:
             )
         )
     except OSError as error:
-        sys.exit(f"Leaf watch could not start: {error}")
+        pause(f"Leaf watch could not start: {error}")
     [child] = children
     woke, errors = child.communicate(payload)
-    if cancelled:
+    if cancelled or child.returncode in (
+        -signal.SIGHUP,
+        -signal.SIGTERM,
+        128 + signal.SIGHUP,
+        128 + signal.SIGTERM,
+    ):
         return
     if child.returncode != 0:
-        sys.stderr.write(f"Leaf watch failed (exit {child.returncode}): {errors}")
-        sys.exit(1)
+        pause(f"Leaf watch failed (exit {child.returncode}): {errors}".rstrip())
     if woke.strip():
         sys.stderr.write(woke)
         sys.exit(2)

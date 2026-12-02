@@ -62,11 +62,12 @@
 // is asked for them (`sync.composition`, `sync.button`). This module is their owner: it
 // reads the draft, the page and the caller's options into props in one paint, and
 // decides what each press reports. The editor is the box's own node, which the frame
-// adopts and never draws, so no paint replaces its words, caret or history. A paint
-// follows every signal it reads, focus and errors included, and runs once in each
+// adopts and never draws, so no paint replaces its words, caret or history. Each paint
+// follows the box's focus, hint and error atoms, and runs once in each
 // microtask that asks for it, so a script's changes paint once, as they end; the box's
-// own changes ask too (`refresh`). A box out of the document follows nothing and paints
-// as it comes back. The frame declares the keys of the box and its microphone on the
+// own changes (including dictation) and caller `sync()` calls ask too (`refresh`). A box out of the document
+// follows nothing and paints as it comes back. The frame declares the keys of the box
+// and its microphone on the
 // nodes it draws for them (dom/keyboard/scopes.js, `DeclareKeys`), each time it draws
 // them. The placeholder, where it says more than its plain words, draws in `BoxHint`
 // mounted into the editor's placeholder slot, while the box's press at rest is a
@@ -116,7 +117,9 @@ import type {
   SendProps,
   ThumbnailContext,
 } from "./field-frame.js";
-import { signal, computed, effect, untracked } from "/vendor/signals-core.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
+import { createStateAtom } from "../../base/state-atom.js";
 import { mountChrome } from "../../readings/effect-root.js";
 import "./text-field.js";
 import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
@@ -125,13 +128,20 @@ import {
   focusDestination,
   focused,
   focusRevision,
+  focusRevisionAtom,
 } from "../../dom/focus.js";
+import { documentHoldsKeysAtom } from "../../dom/focus-targets.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 
 import { connectOwner, whileConnected } from "../../dom/arrivals.js";
 import { move } from "../../dom/dom-move.js";
 import { applicationState } from "../../state/semantic-state.js";
-import { errorOver, passErrorsAt, raiseError } from "../../transport/errors.js";
+import {
+  errorOver,
+  errorOverAtom,
+  passErrorsAt,
+  raiseError,
+} from "../../transport/errors.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { coarsePointer } from "../../base/pointer.js";
@@ -145,7 +155,6 @@ import type {
 } from "../../records/composition-input.js";
 import type { DraftDrawing } from "../../../types/domain.js";
 import type { RaisedError } from "../../transport/errors.js";
-import type { Signal } from "@preact/signals-core";
 import type { createDictation } from "./dictation.js";
 type Drawing = DraftDrawing;
 type WiredInput = InputField & { [INPUT_DRAFT]?: InputSync };
@@ -204,8 +213,11 @@ export const standsAtItsBox = (error: RaisedError) => {
 };
 // Contextual destinations include geometry the application reads in its repaint.
 // Publish those two values; each field reads them with its other reactive inputs.
-const hintedBox: Signal<Element | null> = signal(null);
-const hintLabel = signal("");
+const hintedBox = createStateAtom<Element | null>(null);
+const hintLabel = createStateAtom("");
+// Module-level revision bumped only when a box's dictation state flips, so external
+// `writesIn` readers react without mounting a per-box state atom in the registry.
+const dictatingRevision = createStateAtom(0);
 // A box's press stands only while a key of its would make it
 // (dom/keyboard/control-keys.js, `commandKeysNow`), which the dispatcher decides from
 // focus and the keys' liveness rather than from anything a box reads, so this frame
@@ -215,8 +227,8 @@ const pressing: Map<Element, { moved: () => boolean; refresh: () => void }> = ne
 export function publishInputHint(
   hint: { box: Element | null; label: string } | null = null,
 ) {
-  hintedBox.value = hint?.box ?? null;
-  hintLabel.value = hint?.label ?? "";
+  hintedBox.set(hint?.box ?? null);
+  hintLabel.set(hint?.label ?? "");
   for (const [seat, { moved, refresh }] of pressing)
     if (!seat.isConnected) pressing.delete(seat);
     else if (moved()) refresh();
@@ -306,16 +318,18 @@ export function wireInput(
   if (ta.isConnected) ta.before(seat);
   else ta.replaceWith(seat);
   // Changes elsewhere in the page reach a field only when its own reading changes.
-  const focusedHere = computed(() => {
-    focusRevision();
+  const focusedHereAtom = Atom.make((get) => {
+    get(focusRevisionAtom);
     return focused() === ta;
   });
-  const focusInBox = computed(() => {
-    focusRevision();
+  const focusInBoxAtom = Atom.make((get) => {
+    get(focusRevisionAtom);
     return currentLocationIn(seat);
   });
-  const enteringHint = computed(() => (hintedBox.value === ta ? hintLabel.value : ""));
-  const inputError = computed(() => errorOver(ta));
+  const enteringHintAtom = Atom.make((get) =>
+    get(hintedBox.atom) === ta ? get(hintLabel.atom) : "",
+  );
+  const inputErrorAtom = errorOverAtom(ta);
   // A one-line field, such as an option's title, has no line for Return to break, so
   // Return sends it from every keyboard, a phone's included.
   const oneLine = ta.hasAttribute("one-line");
@@ -339,10 +353,23 @@ export function wireInput(
   let stopDictationRevision: (() => void) | null = null;
   const dictationPhase = () =>
     loadingDictation ? "starting" : (dictation?.phase ?? "idle");
-  // A signal, so a reader of `writesIn` outside the box hears a dictation end.
-  const dictating = signal(false);
+  let isDictating = false;
+  const boxInputsAtom = Atom.make((get) => {
+    get(documentHoldsKeysAtom);
+    return {
+      focusedHere: get(focusedHereAtom),
+      focusInBox: get(focusInBoxAtom),
+      enteringHint: get(enteringHintAtom),
+      inputError: get(inputErrorAtom),
+    };
+  });
   // The editor stands beside the seat where the frame failed to draw (`holdOut`).
-  const writing = () => focusedHere.value || focusInBox.value || dictating.value;
+  // `writing` reads `focusRevision` and `dictatingRevision` so external callers follow it.
+  const writing = () => {
+    focusRevision();
+    dictatingRevision.read();
+    return focused() === ta || currentLocationIn(seat) || isDictating;
+  };
   const dictationStatus = () =>
     loadingDictation
       ? "Starting microphone…"
@@ -353,7 +380,7 @@ export function wireInput(
     const end = ta.value.length;
     focusDestination(ta, "move", { caret: [end, end] });
   };
-  const held = () => busy() || inputError.value !== null;
+  const held = () => busy() || errorOver(ta) !== null;
   let attachedMedia: string[] = [];
   const draftValue = () => writeAttachedMedia(ta.value, attachedMedia);
   const removeMedia = (index: number) => {
@@ -595,27 +622,30 @@ export function wireInput(
       if (submitIn) paintKeysWithin(submitIn);
     });
   const paint = () => {
+    const inputs = documentRuntime.registry.get(boxInputsAtom);
+    const phase = dictationPhase();
+    const writingNow = inputs.focusedHere || inputs.focusInBox || phase !== "idle";
     const hasWords = hasContent(draftValue());
     const advertising = advertisesKeys();
     const sendKeys = advertising ? sendKey() : "";
     const status = dictationStatus();
-    const offered = writing() || hasWords || status ? "" : enters();
+    const offered = writingNow || hasWords || status ? "" : enters();
     const press = typeof offered === "string" ? null : offered;
     const suffix =
       !advertising || offered === null
         ? ""
-        : focusedHere.value
+        : inputs.focusedHere
           ? sendKeys
           : press
             ? ""
-            : enteringHint.value;
+            : inputs.enteringHint;
     const pressKeys = press && advertising ? press.keys : [];
     const word = status || label();
     // Where Return sends a box that holds lines, the box says which key makes one,
     // beside the key that sends, so a writer meets Shift+Return before Return sends
     // half a message; the send control's tooltip says the same.
     const lineKey = lineKeyOf(sendKeys);
-    const lineHint = focusedHere.value && !status ? lineKey : "";
+    const lineHint = inputs.focusedHere && !status ? lineKey : "";
     const entering = suffix && typeof offered === "string" ? offered : "";
     // What a press says at rest: its word and the keys that would make it now, or
     // nothing where none would (`enters`).
@@ -665,7 +695,7 @@ export function wireInput(
       draws.push((hintRoot ??= mountHint()).draw(hintProps));
     shownPress = shown && !status ? shown : null;
     paintRestPress(shownPress && { word: shownPress.word, keys: pressKeys });
-    let error = inputError.value;
+    let error = inputs.inputError;
     if (error && !(ta.isConnected && ta.checkVisibility())) {
       passErrorsAt(ta);
       error = null;
@@ -675,8 +705,7 @@ export function wireInput(
       if (error) watchError.observe(ta);
       else watchError.unobserve(ta);
     }
-    const phase = dictationPhase();
-    const corner = cornerAtRest() || writing();
+    const corner = cornerAtRest() || writingNow;
     const micShown =
       offersDictation && !shut && (phase !== "idle" || (!hasWords && corner));
     const sendProps: SendProps = {
@@ -729,12 +758,12 @@ export function wireInput(
   // makes paint once, as they end. The paint writes the editor's own placeholder, and
   // its owner's readings of the words (`hint`) write the editor's attributes, so a
   // paint for each change would write them again as a script moves them away and
-  // back (lib/keeps.js says what such a write costs). A signal the last paint read
-  // asks, and so does `refresh`, for what no signal carries, such as the draft, a
-  // send under way or a dictation's phase. The box follows signals only while it is
-  // in the document, and paints as it comes back.
+  // back (lib/keeps.js says what such a write costs). `boxInputsAtom` asks when focus,
+  // hints or errors change, and `refresh` asks for caller, dictation or draft changes.
+  // The box subscribes only while it is in the document, and paints as it comes back.
   let connected = false;
   let asked = false;
+  let painting = false;
   let following: (() => void) | null = null;
   const repaint = () => {
     asked = false;
@@ -742,15 +771,13 @@ export function wireInput(
     // the batch that says so still to run, so this runs it (dom/arrivals.js): the box
     // follows nothing until it comes back, and its return follows again.
     if (connected && !seat.isConnected) connectOwner(seat);
-    following?.();
-    following = null;
     if (!connected) return;
-    let first = true;
-    following = effect(() => {
-      if (!first) return ask();
-      first = false;
+    painting = true;
+    try {
       paint();
-    });
+    } finally {
+      painting = false;
+    }
   };
   const ask = () => {
     if (asked || !connected) return;
@@ -758,8 +785,12 @@ export function wireInput(
     queueMicrotask(repaint);
   };
   const refresh = () => {
-    dictating.value = dictationPhase() !== "idle";
-    if (dictationPhase() === "idle") {
+    const nextDictating = dictationPhase() !== "idle";
+    if (nextDictating !== isDictating) {
+      isDictating = nextDictating;
+      dictatingRevision.set(dictatingRevision.peek() + 1);
+    }
+    if (!nextDictating) {
       stopDictationRevision?.();
       stopDictationRevision = null;
     }
@@ -1110,7 +1141,7 @@ export function wireInput(
   // A send key, or Send reached by the keyboard, in a covered box lifts the cover and
   // sends nothing (`uncover`).
   const pressed = (alternate = false) => {
-    if (inputError.value) return uncover();
+    if (errorOver(ta)) return uncover();
     const from = focused();
     void submit(alternate);
     if (from !== ta && focused() === from) focusDestination(ta, "return");
@@ -1125,10 +1156,15 @@ export function wireInput(
   whileConnected(seat, (signal) => {
     coarsePointer.addEventListener("change", refresh, { signal });
     connected = true;
+    following?.();
+    following = documentRuntime.registry.subscribe(boxInputsAtom, () => {
+      if (!painting) ask();
+    });
     repaint();
     return () => {
       connected = false;
-      repaint();
+      following?.();
+      following = null;
       // Every view the box mounted goes with it, unless the box lasts, and the
       // paint that brings it back mounts them again.
       if (!lasting) {
@@ -1145,7 +1181,7 @@ export function wireInput(
       passErrorsAt(ta);
     };
   });
-  if (!frame && lasting) untracked(paint);
+  if (!frame && lasting) paint();
   return sync;
 
   function cancelDictation() {

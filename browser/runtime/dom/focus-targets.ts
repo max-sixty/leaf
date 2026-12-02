@@ -220,6 +220,7 @@ export function blurFocused() {
 const readsKeyboardFocus = () =>
   document.hasFocus() && deepFocus()?.localName !== "iframe";
 const keyboardFocus = createStateAtom(readsKeyboardFocus());
+export const documentHoldsKeysAtom = keyboardFocus.atom;
 const keyboardFocusReaders: Set<(focused: boolean) => unknown> = new Set();
 export const onDocumentKeyboardFocus = (read: (focused: boolean) => unknown) => {
   keyboardFocusReaders.add(read);

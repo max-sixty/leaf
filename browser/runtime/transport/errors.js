@@ -43,6 +43,7 @@
    the code that raised it, however the page has moved on since (panel/errors-list.js,
    `report`).
    The tab's trace records it among the gestures that led to it (interaction-log.js). */
+import { Atom } from "/vendor/effect-ui.js";
 import { createStateAtom, untrackedRead } from "../base/state-atom.js";
 import { runtime } from "../state/context.js";
 import { recordInteraction } from "./interaction-log.js";
@@ -77,10 +78,19 @@ const publish = (next                        ) => {
 /** The standing errors, newest first. */
 export const errorsReading = errors.read;
 
+const errorOverIn = (
+  list                        ,
+  subject                            ,
+) => list.find((error) => error.subject === subject && !error.passed) ?? null;
+
 /** The newest error about a text field the user has not come back to, which covers its
  * words. */
 export const errorOver = (subject                            ) =>
-  errorsReading().find((error) => error.subject === subject && !error.passed) ?? null;
+  errorOverIn(errorsReading(), subject);
+
+/** Effect atom for the newest standing error covering a text field. */
+export const errorOverAtom = (subject                            ) =>
+  Atom.make((get) => errorOverIn(get(errors.atom), subject));
 
 /** Tell the user something failed. `subject` is the text field it concerns, if any;
  * `announce: false` leaves the words to a producer that already says them aloud;

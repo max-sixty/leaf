@@ -128,7 +128,7 @@ import {
   selectionAnchor,
   snapSelection,
 } from "./capture.js";
-import { coveredBox, takesNoWords } from "./input.js";
+import { coveredBox, syncInput, takesNoWords } from "./input.js";
 import { repaint } from "../../dom/repaint.js";
 import { drawn, takesLetters } from "../../dom/focus-targets.js";
 import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layers.js";
@@ -321,7 +321,7 @@ export function createResponseSurface({
   // stylesheets read. Floating, the selected presentation decides whether it shows
   // (`data-lf-placement`, `data-lf-withheld`); core writes no visibility of its own.
   // The label of the hold the outlet the bar stands in offers (`seatHold`,
-  // records/thread/surfaces.js), a signal since the field draws its second send from it. A
+  // records/thread/surfaces.js), synced into the field's second send (`syncInput`). A
   // comment holds the widget it is about and nothing in it, so the hold is offered only
   // on the widget's own target.
   const fabHold = createStateAtom               (null);
@@ -331,7 +331,11 @@ export function createResponseSurface({
       : null;
   const presentFab = () => {
     keeps(fabBar, "data-lf-presentation", fabInlineOutlet ? "inline" : null);
-    fabHold.set(seatHold(fabInlineOutlet));
+    const nextHold = seatHold(fabInlineOutlet);
+    if (fabHold.peek() !== nextHold) {
+      fabHold.set(nextHold);
+      syncInput(fabInput);
+    }
   };
 
   // An outlet's geometry is judged only as the editor moves into it, as a floating
@@ -576,7 +580,10 @@ export function createResponseSurface({
     if (composerOpen()) composer.hideComposer();
     fabPoint = null;
     stopFabPositioning({ reset: true });
-    fabAnchor.set(null);
+    if (fabAnchor.peek() !== null) {
+      fabAnchor.set(null);
+      syncInput(fabInput);
+    }
     activePlacement = placement;
     paintFab();
   }
@@ -611,6 +618,7 @@ export function createResponseSurface({
       if (!same || !place || pointMoved || (!previousFloating && !keptInline))
         stopFabPositioning({ reset: true });
       fabAnchor.set(anchor);
+      if (!same) syncInput(fabInput);
       activePlacement = place && !keptInline ? placement : null;
       paintFab();
       // A margin control can name an item whose rendered box is currently off

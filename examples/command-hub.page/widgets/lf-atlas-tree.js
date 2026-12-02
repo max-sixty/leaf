@@ -1,9 +1,8 @@
 /* Native details owns disclosure. The component draws the worktree snapshot and
  * datum marks together, then reports the exact supplied snapshot after commit so
- * Leaf can stamp its provenance. HeldReading keeps visible evidence in place until
+ * Leaf can stamp its provenance. `HoldReading` keeps visible evidence in place until
  * its reader scrolls away or asks the plan to show the latest. */
 import {
-  Component,
   Effect,
   Equivalence,
   Html,
@@ -12,8 +11,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, ShowHeld, widgetProps } from "/runtime/effect-widget.js";
-import { withHeldReading } from "./held-reading.js";
+import {
+  defineWidget,
+  HoldReading,
+  ShowHeld,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { SameNode } from "/runtime/lib/effect-helpers.js";
 
 const Worktree = Schema.Struct({
@@ -43,35 +46,17 @@ const Message = UiSchema.TaggedEnum({
   ShowLatest: {},
 });
 
-const ReadSnapshot = Mount.makeStream(
-  "ReadAtlasWorktree",
+const HoldSnapshot = HoldReading(
+  { id: Schema.String, value: SnapshotIdentity },
   {
-    args: {
-      host: SameNode,
-      id: Schema.String,
-      value: SnapshotIdentity,
-    },
-  },
-  (/** @type {HTMLElement} */ details, { host }, changes) => {
-    const snapshots = withHeldReading(
-      host,
-      changes,
-      () => [details],
-      ({ id, value }, held) => {
-        // A shared source can change other worktrees without moving this one.
-        const wanted = JSON.stringify(worktree(value, id));
-        const pending = held.hold(wanted) !== wanted;
-        return Message.SnapshotRead({ value, pending });
-      },
-    );
-    const requests = Stream.fromEventListener(host, "atlas-show-latest").pipe(
-      Stream.as(Message.ShowLatest()),
-    );
-    return Stream.merge(snapshots, requests);
+    current: ({ value }) => value,
+    // A shared source can change other worktrees without moving this one.
+    moves: (shown, current, { id }) =>
+      JSON.stringify(worktree(shown, id)) !== JSON.stringify(worktree(current, id)),
   },
 );
 
-const ReportDrawn = Mount.make(
+const ReportDrawn = Mount.makeStream(
   "ReportAtlasWorktree",
   {
     args: {
@@ -81,13 +66,21 @@ const ReportDrawn = Mount.make(
       pending: Schema.Boolean,
     },
   },
-  (_summary, _args, changes) =>
-    Stream.runForEach(changes, ({ host, value }) =>
-      Effect.sync(() => {
-        host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
-        host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
-      }),
-    ).pipe(Effect.as(Component.noop)),
+  (_summary, { host }, changes) => {
+    const reports = changes.pipe(
+      Stream.tap(({ value }) =>
+        Effect.sync(() => {
+          host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
+          host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
+        }),
+      ),
+      Stream.drain,
+    );
+    const requests = Stream.fromEventListener(host, "atlas-show-latest").pipe(
+      Stream.as(Message.ShowLatest()),
+    );
+    return Stream.merge(reports, requests);
+  },
 );
 
 export const AtlasTree = Html.component({
@@ -116,7 +109,13 @@ export const AtlasTree = Html.component({
       .attr("data-lf-identity", record ? id : undefined)
       .attr("data-lf-origin-path", record ? JSON.stringify([id]) : undefined)
       .attr("data-atlas-pending", pending ? "" : undefined)
-      .onMount(ReadSnapshot({ host, id, value: h.props.value ?? null }))
+      .onMount(
+        HoldSnapshot({ id, value: h.props.value ?? null }).pipe(
+          Mount.map(({ shown, pending }) =>
+            Message.SnapshotRead({ value: shown, pending }),
+          ),
+        ),
+      )
       .children(
         h.summary
           .onMount(ReportDrawn({ host, id, value, pending }))

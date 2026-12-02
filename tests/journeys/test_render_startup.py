@@ -314,7 +314,7 @@ def test_failed_clock_paints_do_not_starve_other_widgets_or_restart_polling(
     page = open_page(browser, serve(LONG_PAGE))
     page.evaluate(
         """async () => {
-          const {clockValue} = await window.__lfWidgetApi();
+          const {clockValue} = await window.__lfCheckApi();
           const {effect} = await window.__lfVendorImport('signals-core.js');
           const {failSoft} = await window.__lfLibImport('failure.js');
           const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');

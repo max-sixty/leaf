@@ -801,7 +801,7 @@ const watchGrowth = (nodes: readonly Element[], show: () => void) =>
   whenNone(nodes, growthIsSeen, show);
 
 // Each owner's held readings, for `showHeldReadings`.
-const heldBy = new WeakMap<Element, Set<HeldReading<unknown>>>();
+const heldBy = new WeakMap<Element, Set<{ readonly show: () => void }>>();
 
 /** Show what every reading `owner` holds: the reader asked to see the change, as
  *  `show` does for one reading. */
@@ -809,10 +809,29 @@ export function showHeldReadings(owner: Element) {
   for (const reading of heldBy.get(owner) ?? []) reading.show();
 }
 
+export type HoldOptions<T> = {
+  readonly shown?: T | null;
+  readonly hasShown?: boolean;
+  readonly moves?: (shown: T, current: T) => boolean;
+};
+
+export type HoldDecision<T> = {
+  readonly shown: T;
+  readonly pending: boolean;
+};
+
+export type HeldReadingHandle<T> = {
+  readonly hold: (reading: T, options?: HoldOptions<T>) => HoldDecision<T>;
+  readonly dispose: () => void;
+};
+
+const defaultMoves = <T>(shown: T, current: T) => shown !== current;
+
 /** Holds a region's reading while growth would move what the reader sees.
  *  `region()` gives the nodes the reading draws. Once ready, `hold(current)` remembers
- *  the returned reading as the next baseline. `hold(current, shown)` uses the caller's
- *  drawn value for this decision and leaves the remembered baseline alone.
+ *  the returned reading as the next baseline. `hold(current, shown)` (or `{ hasShown: true,
+ *  shown }` via `decide`) uses the caller's drawn value for this decision and leaves the
+ *  remembered baseline alone.
  *
  *  During preparation, `hold` returns `current`, and the one-argument form clears
  *  the remembered baseline. For the one-argument form preparation lasts until the
@@ -824,21 +843,27 @@ export function showHeldReadings(owner: Element) {
  *  answer applies the reading calls `changed()` once, so its owner reads again and
  *  its first reading of that data becomes the baseline even where the source held
  *  still. Once ready, `hold` returns `current` after release, if the baseline is null
- *  or strictly equals `current`, if reading is interrupted, or if growth would leave
- *  the reader's place alone. Otherwise it returns the baseline and watches the
+ *  or `moves(shown, current)` is false, if reading is interrupted, or if growth would
+ *  leave the reader's place alone. Otherwise it returns the baseline and watches the
  *  region. When growth would no longer move what the reader sees, the watch calls
  *  `show()` to release and request a redraw through `changed()`.
  *
+ *  `ShowHeld` (`showHeldReadings`) releases a reading for the current gesture turn: an
+ *  unchanged reread does not consume the release before the gesture's optimistic update
+ *  arrives, and a gesture that changes nothing lets the release expire at the end of the
+ *  turn so a later unrelated remote edit stays held.
+ *
  *  The reading registers with `owner` for `ShowHeld`. Disconnecting pauses its
  *  viewport watch and reconnecting resumes it. `dispose()` stops the watch, the wake
- *  at the first answer and the connection subscription, and removes the `ShowHeld`
- *  registration. */
+ *  at the first answer, any pending release expiry and the connection subscription, and
+ *  removes the `ShowHeld` registration. */
 export class HeldReading<T> {
   #region;
   #changed;
   readonly dispose;
   #shown: T | null = null;
   #released = false;
+  #releaseTimer: ReturnType<typeof setTimeout> | null = null;
   #watch: { nodes: readonly Element[]; stop: (() => void) | null } | null = null;
 
   constructor(owner: Element, region: () => readonly Element[], changed: () => void) {
@@ -866,6 +891,7 @@ export class HeldReading<T> {
         signal: woken.signal,
       });
     this.dispose = () => {
+      this.#clearRelease();
       woken.abort();
       this.#stop();
       unwatch();
@@ -873,31 +899,45 @@ export class HeldReading<T> {
     };
   }
 
-  hold(reading: T, ...baseline: [] | [shown: T | null]): T {
+  decide(reading: T, options: HoldOptions<T> = {}): HoldDecision<T> {
+    const hasShown = options.hasShown === true;
+    const moves = options.moves ?? defaultMoves;
     // Preparation draws no baseline. The first reading of the first answer's data
     // stands whole, unless the caller already owns a drawn reading, for instance in a
     // Model, which it compares from the moment the state is ready.
-    if (baseline.length ? runtime.statePhase !== "ready" : !stateApplied()) {
-      if (!baseline.length) this.#shown = null;
+    if (hasShown ? runtime.statePhase !== "ready" : !stateApplied()) {
+      if (!hasShown) this.#shown = null;
       this.#stop();
-      return reading;
+      return { shown: reading, pending: false };
     }
-    if (baseline.length) return this.#read(reading, baseline[0]);
-    this.#shown = this.#read(reading, this.#shown);
-    return this.#shown;
+    if (hasShown) return this.#read(reading, options.shown ?? null, moves);
+    const result = this.#read(reading, this.#shown, moves);
+    this.#shown = result.shown;
+    return result;
   }
 
-  #read(reading: T, shown: T | null): T {
-    const nodes = this.#region();
-    if (
-      this.#released ||
-      shown === null ||
-      shown === reading ||
-      !growthMovesReading(nodes)
-    ) {
-      this.#released = false;
+  hold(reading: T, ...baseline: [] | [shown: T | null]): T {
+    return baseline.length
+      ? this.decide(reading, { hasShown: true, shown: baseline[0] }).shown
+      : this.decide(reading).shown;
+  }
+
+  #read(
+    reading: T,
+    shown: T | null,
+    moves: (shown: T, current: T) => boolean,
+  ): HoldDecision<T> {
+    // Nothing would move: accept the exact reading without consuming a gesture release
+    // armed for an update arriving later in the same turn.
+    if (shown === null || !moves(shown, reading)) {
       this.#stop();
-      return reading;
+      return { shown: reading, pending: false };
+    }
+    const nodes = this.#region();
+    if (this.#released || !growthMovesReading(nodes)) {
+      this.#clearRelease();
+      this.#stop();
+      return { shown: reading, pending: false };
     }
     if (
       !this.#watch ||
@@ -907,14 +947,27 @@ export class HeldReading<T> {
       this.#stop();
       this.#watch = { nodes, stop: watchGrowth(nodes, this.show) };
     }
-    return shown;
+    return { shown, pending: true };
   }
 
-  // The next reading draws whatever it moves: the user asked, or nobody can see.
-  // `release` leaves the drawing to the caller, which may release several readings
-  // for one paint; `show` draws now.
+  #clearRelease() {
+    this.#released = false;
+    if (this.#releaseTimer !== null) {
+      clearTimeout(this.#releaseTimer);
+      this.#releaseTimer = null;
+    }
+  }
+
+  // The next moving reading in this gesture turn draws whatever it moves: the user
+  // asked, or nobody can see. Expires at the end of the turn if nothing moved so a
+  // no-op press leaves later remote edits protected.
   release() {
     this.#released = true;
+    if (this.#releaseTimer !== null) clearTimeout(this.#releaseTimer);
+    this.#releaseTimer = setTimeout(() => {
+      this.#releaseTimer = null;
+      this.#released = false;
+    }, 0);
   }
 
   show = () => {
@@ -926,6 +979,18 @@ export class HeldReading<T> {
     this.#watch?.stop?.();
     this.#watch = null;
   }
+}
+
+export function createHeldReading<T>(
+  owner: Element,
+  region: () => readonly Element[],
+  changed: () => void,
+): HeldReadingHandle<T> {
+  const reading = new HeldReading<T>(owner, region, changed);
+  return {
+    hold: (value, options) => reading.decide(value, options),
+    dispose: reading.dispose,
+  };
 }
 
 /** The same rule for one box whose size no gesture of the reader's changes, such as a

@@ -2,14 +2,17 @@ import assert from "node:assert/strict";
 import process from "node:process";
 import test from "node:test";
 import {
+  Clock,
   ago,
   shortAgo,
   atClock,
   clockTime,
   clockValue,
+  observeServerNow,
   saidAt,
   tickClock,
 } from "../../browser/runtime/state/presence.js";
+import { documentRuntime } from "../../browser/runtime/base/effect-runtime.js";
 import { effect } from "/vendor/signals-core.js";
 
 const before = (ms) => new Date(Date.now() - ms).toISOString();
@@ -153,3 +156,24 @@ test(
     assert.equal(said(""), null);
   },
 );
+
+test("Clock updates on server calibration as well as ticks", async (t) => {
+  const base = Date.parse("2026-11-16T00:00:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now: base });
+  const seen = [];
+  const stop = documentRuntime.registry.subscribe(Clock.atom, (now) => seen.push(now), {
+    immediate: true,
+  });
+  try {
+    observeServerNow("2026-11-16T00:05:00Z");
+    assert.equal(seen.at(-1), base + 5 * MINUTE);
+    t.mock.timers.tick(MINUTE);
+    await tickClock((message) => {
+      throw new Error(message);
+    });
+    assert.equal(seen.at(-1), base + 6 * MINUTE);
+  } finally {
+    stop();
+    observeServerNow(new Date(Date.now()).toISOString());
+  }
+});

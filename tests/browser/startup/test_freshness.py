@@ -480,7 +480,7 @@ def test_a_pending_offline_paint_does_not_block_a_recovery_read(browser, serve):
     page = open_page(browser, serve(LONG_PAGE))
     page.evaluate(
         """async () => {
-          const {clockValue} = await window.__lfWidgetApi();
+          const {clockValue} = await window.__lfCheckApi();
           const {effect} = await window.__lfVendorImport('signals-core.js');
           const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
           window.probeVersion = 0;

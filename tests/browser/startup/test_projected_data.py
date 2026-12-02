@@ -1193,41 +1193,58 @@ def test_a_returning_projection_subscriber_repaints_to_restore_subscriptions(
 
 
 def test_a_held_reading_shows_once_unseen_after_its_owner_returns(browser, serve):
-    """A widget's held reading waits for its growth to go unseen across a departure
-    and return, though the return draws nothing again."""
+    """A widget's held reading waits for its growth to go unseen across an in-document
+    move and reveals once hidden, without redrawing on return."""
     page = open_page(browser, serve(SUGGESTION_PAGE))
     result = page.evaluate(
         """async () => {
-          const api = await window.__lfWidgetApi();
+          const { Html, Mount, Schema, UiSchema } = await window.__lfVendorImport('effect-ui.js');
+          const { defineWidget, HoldReading } = await import('/runtime/effect-widget.js');
           const settle = () => new Promise((resolve) => setTimeout(resolve));
-          customElements.define('lf-held-probe', class extends HTMLElement {
-            connectedCallback() {
-              if (!this._init) { this._init = true; this.draw(); }
-            }
-            draw() {
-              shown = held.hold(current);
-            }
+          const Msg = UiSchema.TaggedEnum({
+            Held: { value: Schema.String, pending: Schema.Boolean },
+          });
+          const HoldValue = HoldReading(
+            { value: Schema.String },
+            { current: ({ value }) => value },
+          );
+          const Probe = Html.component({
+            name: 'HeldProbe',
+            props: Schema.Struct({ value: Schema.String }),
+            model: Schema.Struct({ shown: Schema.String, pending: Schema.Boolean }),
+            message: Msg,
+          }).make({
+            init: ({ props }) => ({ shown: props.value, pending: false }),
+            update: {
+              Held: ($, { value, pending }) => $.evolve({ shown: value, pending }),
+            },
+            view: (h, model) =>
+              h.p
+                .class('probe-region')
+                .onMount(
+                  HoldValue({ value: h.props.value }).pipe(
+                    Mount.map(({ shown, pending }) => Msg.Held({ value: shown, pending })),
+                  ),
+                )
+                .children(model.shown),
+          });
+          defineWidget('lf-held-probe', Probe, {
+            properties: ['value'],
+            inputs: () => ({ value: 'first' }),
           });
           const owner = document.createElement('lf-held-probe');
-          const region = document.createElement('p');
-          region.textContent = 'Rows';
-          owner.append(region);
-          let current = 'first';
-          let shown = null;
-          const refresh = () => owner.draw();
-          const held = new api.HeldReading(owner, () => [region], refresh);
           document.body.prepend(owner);
           await settle();
-          current = 'second';
-          refresh();
-          const waiting = shown;
-          owner.remove();
+          owner.value = 'second';
           await settle();
-          document.body.prepend(owner);
+          const waiting = owner.querySelector('.probe-region').textContent;
+          // Move within the document (keeps the widget root alive).
+          document.body.append(owner);
           await settle();
-          region.hidden = true;
+          owner.querySelector('.probe-region').hidden = true;
           for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
           await settle();
+          const shown = owner.querySelector('.probe-region').textContent;
           owner.remove();
           return {waiting, shown};
         }"""

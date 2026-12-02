@@ -66,8 +66,7 @@
      (module-widgets.md). `reread()` asks for it to be read again, for a change no
      signal carries in what it reads, such as an authored node's attribute.
      `module-widgets.md`, "Effect lifetimes", describes when to use the signal. To
-     hold a reading, give it to a Mount that follows its args and disposes its
-     `HeldReading` when the scope closes.
+     hold a reading while its growth would be seen, use `HoldReading` (below).
      DOM nodes from this window compare by identity, including as Mount args, when
      `inputs` returns them in arrays or enumerable string-keyed fields of plain records.
    - `options.properties`, names of properties the page's own code sets on the
@@ -146,8 +145,8 @@
    - `KeepInTab` keeps `value` for this tab under `name`, a name of the element's own
      (state/tab-store.js, `widgetKey`), or clears it with null. The widget's inputs read
      it back with `keptInTab(element, name)`.
-   - `ShowHeld` shows what the element's `HeldReading`s hold back, since the reader
-     asked to see it (held-news.js, `showHeldReadings`).
+   - `ShowHeld` shows what the element's `HoldReading` mounts hold back, since the
+     reader asked to see it (held-news.js, `showHeldReadings`).
 
    Four services ask the page's server for an answer and send once, never retrying,
    since a request may have had its effect, as a generation its charge. Each
@@ -174,6 +173,16 @@
      (`{open, query, finding, active, matches}`, with one `StaticRange` per match
      in reading order, 1:1 with `active`; matches crossing a shadow boundary are
      cross-tree `StaticRange`s; state/page-search.js).
+   - `Clock` carries the document's calibrated clock in epoch milliseconds
+     (state/presence.js). Off Leaf it samples local time on first read with no
+     background timer. Derive displayed labels or predicates through `UiAtom.family`
+     or `Atom.make` so a widget redraws only when its displayed reading changes.
+
+   Held readings. `HoldReading(args, { current, shown?, regions?, moves? })` defines
+   a Mount factory that holds a region's reading while growth would move what the
+   reader sees (records/thread/held-news.js) and emits `{ shown, pending }` as args,
+   viewport visibility, or `ShowHeld` change. Off Leaf it emits
+   `{ shown: current(args), pending: false }`.
 
    Types. `defineWidget` takes the component's own types, so the type check holds a
    widget to the props and calls above. `inputs` returns every prop except `state`,
@@ -411,6 +420,7 @@ export {
   type LeafServices,
 } from "./host/leaf-services.js";
 export { PageSearch, type PageSearchState } from "./state/page-search.js";
+export { Clock } from "./state/presence.js";
 
 export type { WidgetState };
 
@@ -957,6 +967,117 @@ export const HoldPresentation = (
     Effect.runSync(hold.value({ complete: promise }) as Effect.Effect<void>);
     return () => resolve();
   });
+
+let nextHoldReading = 0;
+
+export type HeldReadingOptions<Args, T> = {
+  readonly current: (args: Args) => T;
+  readonly shown?: (args: Args) => T | null;
+  readonly regions?: (mount: Element, args: Args) => readonly Element[];
+  readonly moves?: (shown: T, current: T, args: Args) => boolean;
+};
+
+export type HeldReadingState<T> = {
+  readonly shown: T;
+  readonly pending: boolean;
+};
+
+/** Define a Mount factory that holds a region's reading while growth would move what
+ *  the reader sees (records/thread/held-news.js), emitting `{ shown, pending }` as
+ *  args, viewport visibility, or `ShowHeld` change.
+ *
+ *  Define once per widget at module scope and map its result with `Mount.map` at the
+ *  call site. Omit `shown` to let the Mount remember its last accepted value (waiting
+ *  until the page's first answer is applied before holding); supply `shown` when the
+ *  component's Model already owns what is drawn, such as tab-restored rows (eligible
+ *  once the page's state is ready, with `null` admitting `current` immediately).
+ *  `regions` defaults to `[mount]`, resolved after commit, and `moves` defaults to
+ *  `shown !== current`. Off Leaf, emits `{ shown: current(args), pending: false }`. */
+export function HoldReading<const In extends UiCommand.ArgsInput, T>(
+  args: In,
+  options: HeldReadingOptions<UiCommand.ArgsOf<In>, T>,
+): Mount.Factory<UiCommand.ArgsOf<In>, HeldReadingState<T>, Element> {
+  type Args = UiCommand.ArgsOf<In>;
+  const { current, shown: readShown, regions, moves } = options;
+  const hasShown = readShown !== undefined;
+  return Mount.makeStream(
+    `HoldReading:${++nextHoldReading}`,
+    { args },
+    (node: Element, initial: Args, changes: Stream.Stream<Args>) =>
+      Stream.callback<HeldReadingState<T>>((queue) =>
+        Effect.gen(function* () {
+          let first = true;
+          const committed = changes.pipe(
+            Stream.mapEffect((next) => {
+              if (first) {
+                first = false;
+                return Effect.succeed(next);
+              }
+              return Effect.as(afterCommit, next);
+            }),
+          );
+          const create = mounted()?.createHeldReading;
+          if (!create) {
+            yield* Stream.runForEach(committed, (next) =>
+              Effect.sync(() => {
+                Queue.offerUnsafe(queue, { shown: current(next), pending: false });
+              }),
+            );
+            return;
+          }
+          let latest = initial;
+          const owner = drawerOf(node.parentNode) ?? node;
+          const wakes = yield* Queue.sliding<undefined>(1);
+          const handle = yield* Effect.acquireRelease(
+            Effect.sync(() =>
+              create<T>(
+                owner,
+                () => (regions ? regions(node, latest) : [node]),
+                () => Queue.offerUnsafe(wakes, undefined),
+              ),
+            ),
+            (held) => Effect.sync(held.dispose),
+          );
+          let hasLast = false;
+          let lastShown: T | undefined;
+          let lastCurrent: T | undefined;
+          let lastPending = false;
+          const evaluate = (next: Args) => {
+            latest = next;
+            const value = current(next);
+            const decision = handle.hold(value, {
+              hasShown,
+              ...(hasShown && { shown: readShown(next) }),
+              ...(moves && {
+                moves: (shownValue, currentValue) =>
+                  moves(shownValue, currentValue, next),
+              }),
+            });
+            if (
+              hasLast &&
+              Object.is(decision.shown, lastShown) &&
+              Object.is(value, lastCurrent) &&
+              decision.pending === lastPending
+            )
+              return;
+            hasLast = true;
+            lastShown = decision.shown;
+            lastCurrent = value;
+            lastPending = decision.pending;
+            Queue.offerUnsafe(queue, decision);
+          };
+          yield* Stream.runForEach(
+            Stream.zipLatestWith(
+              committed,
+              Stream.fromQueue(wakes).pipe(Stream.prepend([undefined])),
+              (next) => next,
+            ),
+            (next) => Effect.sync(() => evaluate(next)),
+          );
+        }),
+      ),
+  );
+}
 
 /** The child nodes the author wrote in `element`, in the order they wrote them: its
  *  own children but the box its view draws in and Leaf's failure box, with each node

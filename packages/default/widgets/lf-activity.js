@@ -40,30 +40,32 @@
  * shows the latest.
  *
  * Tab memory keeps the drawn presentation through a fresh document: the feed draws it
- * until the first ready reading, which `HeldReading` then compares with it. This never
+ * until the first ready reading, which `HoldReading` then compares with it. This never
  * folds events or records a decision. */
 import {
+  Component,
   Effect,
   Html,
   HtmlSubscription,
   Mount,
-  Option,
-  Queue,
-  Renderer,
   Schema,
   Stream,
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  HeldReading,
   keptInTab,
   anchorLabel,
   elementById,
   nameOf,
   readHistory,
 } from "/runtime/widget-api.js";
-import { defineWidget, KeepInTab, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  HoldReading,
+  KeepInTab,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -74,8 +76,6 @@ import { excerptWords } from "/runtime/lib/words.js";
 
 
 
-import { strictRef } from "/runtime/lib/effect-helpers.js";
-import { isHTML } from "/runtime/lib/shadow-tree.js";
 
 const NAME = 60;
 
@@ -209,7 +209,6 @@ const Rows = Schema.Array(ActivityRow);
 const ActivityProps = Schema.Struct({
   ...widgetProps,
   ready: Schema.Boolean,
-  host: strictRef(isHTML),
   // The history as the server serves it, and the rows the tab kept from the last
   // presentation, which the feed draws on screen until that history is ready.
   current: Rows,
@@ -260,41 +259,20 @@ function reading(model               , props               ) {
   return { rows, news, label };
 }
 
-const ListRef = Html.ref("Activity.list", "ol");
-const EmptyRef = Html.ref("Activity.empty", "p");
-
 // While newer rows are pending, wait until drawing them would leave the reader's
 // place alone. The result admits whatever history is current at that point.
-const HoldRows = Mount.makeStream(
-  "HoldActivityRows",
-  { args: { host: ActivityProps.fields.host, current: Rows, shown: Rows } },
-  (_node             , { host }, changes) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const regions = [
-          Option.getOrNull(yield* refs.lookup(ListRef)),
-          Option.getOrNull(yield* refs.lookup(EmptyRef)),
-        ].filter((el) => el !== null);
-        const wakes = yield* Queue.sliding           (1);
-        const held                                      = yield* Effect.acquireRelease(
-          Effect.sync(
-            () =>
-              new HeldReading                        (
-                host,
-                () => regions,
-                () => Queue.offerUnsafe(wakes, undefined),
-              ),
-          ),
-          (reading) => Effect.sync(reading.dispose),
-        );
-        return Stream.zipLatestWith(
-          changes,
-          Stream.fromQueue(wakes).pipe(Stream.prepend([undefined])),
-          ({ current, shown }) => held.hold(current, shown) === current,
-        ).pipe(Stream.filter(Boolean), Stream.as(ActivityMessage.ShowCurrent()));
-      }),
-    ),
+const HoldRows = HoldReading(
+  { current: Rows, shown: Schema.NullOr(Rows) },
+  {
+    current: ({ current }) => current,
+    shown: ({ shown }) => shown,
+    regions: (mount) => [
+      ...mount.querySelectorAll(
+        ":scope > .lf-activity-list, :scope > .lf-activity-empty",
+      ),
+    ],
+    moves: (shown, current) => !sameRows(shown, current),
+  },
 );
 
 // What a row's target previews: when its row happened, as the age at the row's end
@@ -392,10 +370,13 @@ export const Activity = Html.component({
       ready && (model.shown === null || (model.open && news))
         ? h.div.onMount(
             HoldRows({
-              host: h.props.host,
               current: h.props.current,
-              shown: model.shown ?? rows,
-            }),
+              shown: model.shown,
+            }).pipe(
+              Mount.map(({ pending }) =>
+                pending ? Component.noop : ActivityMessage.ShowCurrent(),
+              ),
+            ),
           )
         : h.div;
     return feed.children(
@@ -407,7 +388,6 @@ export const Activity = Html.component({
         .on("click", ActivityMessage.ClickedNotice())
         .children(label),
       h.ol
-        .ref(ListRef)
         .class("lf-activity-list")
         .attr("data-lf-scroll", "")
         .attr("data-lf-gen", "1")
@@ -448,7 +428,6 @@ export const Activity = Html.component({
           ),
         ),
       h.p
-        .ref(EmptyRef)
         .class("lf-activity-empty")
         .attr("data-lf-gen", "1")
         .attr("hidden", hidden || rows.length > 0 ? "" : undefined)
@@ -496,7 +475,6 @@ defineWidget("lf-activity", Activity, {
       .filter((fragment) => elementById(fragment));
     return {
       ready,
-      host: element,
       current,
       initialRows: kept?.shown ?? null,
       targets: [...new Set(targets)],

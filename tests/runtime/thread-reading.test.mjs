@@ -752,6 +752,98 @@ test("a held reading takes its baseline from the first answer's data, read once 
   applicationState.setPhase(phase);
 });
 
+test("ShowHeld survives an unchanged reread in the same turn and expires if nothing moves", async () => {
+  const { HeldReading, showHeldReadings } =
+    await import("/runtime/records/thread/held-news.js");
+  const { markStateApplied } = await import("/runtime/readings/presentation.js");
+  const { applicationState, readApplication } =
+    await import("/runtime/state/semantic-state.js");
+  const phase = readApplication().phase;
+  applicationState.setPhase("ready");
+  markStateApplied({ reading: "ready", taken: 1, activity: {} });
+  const region = document.body.appendChild(document.createElement("section"));
+  region.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
+  const held = new HeldReading(
+    region,
+    () => [region],
+    () => {},
+  );
+  try {
+    assert.deepEqual(held.decide("initial"), { shown: "initial", pending: false });
+    // Pre-armed ShowHeld followed by an unchanged reread still admits the gesture's edit.
+    showHeldReadings(region);
+    assert.deepEqual(held.decide("initial"), { shown: "initial", pending: false });
+    assert.deepEqual(held.decide("optimistic"), {
+      shown: "optimistic",
+      pending: false,
+    });
+    // Once consumed, a subsequent edit stays held.
+    assert.deepEqual(held.decide("remote-1"), { shown: "optimistic", pending: true });
+    // Reveal remote-1, then press ShowHeld with no change: after the turn ends, a later
+    // unrelated remote edit stays held.
+    showHeldReadings(region);
+    assert.deepEqual(held.decide("remote-1"), { shown: "remote-1", pending: false });
+    showHeldReadings(region);
+    await afterTask();
+    assert.deepEqual(held.decide("remote-2"), { shown: "remote-1", pending: true });
+  } finally {
+    held.dispose();
+    region.remove();
+    applicationState.setPhase(phase);
+  }
+});
+
+test("HoldReading passes current through with pending false when no Leaf app is mounted", async () => {
+  const { Html, Mount, Schema, UiSchema } = await import("/vendor/effect-ui.js");
+  const { defineWidget, HoldReading } = await import("/runtime/effect-widget.js");
+  const Msg = UiSchema.TaggedEnum({
+    Read: { value: Schema.String, pending: Schema.Boolean },
+  });
+  const Hold = HoldReading({ value: Schema.String }, { current: ({ value }) => value });
+  const seen = [];
+  const Probe = Html.component({
+    name: "OffLeafHoldProbe",
+    props: Schema.Struct({ value: Schema.String }),
+    model: Schema.Struct({ shown: Schema.String, pending: Schema.Boolean }),
+    message: Msg,
+  }).make({
+    init: ({ props }) => ({ shown: props.value, pending: false }),
+    update: {
+      Read: ($, { value, pending }) => {
+        seen.push({ value, pending });
+        return $.evolve({ shown: value, pending });
+      },
+    },
+    view: (h, model) =>
+      h.p
+        .onMount(
+          Hold({ value: h.props.value }).pipe(
+            Mount.map(({ shown, pending }) => Msg.Read({ value: shown, pending })),
+          ),
+        )
+        .children(model.shown),
+  });
+  const tag = "lf-off-leaf-hold-probe";
+  if (!customElements.get(tag))
+    defineWidget(tag, Probe, {
+      properties: ["value"],
+      inputs: () => ({ value: "first" }),
+    });
+  const el = /** @type {HTMLElement & { value: string }} */ (
+    document.createElement(tag)
+  );
+  document.body.append(el);
+  try {
+    await afterTask();
+    el.value = "second";
+    await afterTask();
+    assert.equal(el.querySelector("p")?.textContent, "second");
+    assert.deepEqual(seen.at(-1), { value: "second", pending: false });
+  } finally {
+    el.remove();
+  }
+});
+
 test("prepared thread readings consume only their own held-news release", async () => {
   const { HeldNews } = await import("/runtime/records/thread/held-news.js");
   for (const earlier of [false, true])

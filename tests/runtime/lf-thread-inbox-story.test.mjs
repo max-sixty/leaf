@@ -25,7 +25,6 @@ const SAMPLE_TURN = {
 
 const SAMPLE_PROPS = {
   commentable: true,
-  holding: false,
   threads: [
     {
       key: "t1",
@@ -190,7 +189,9 @@ test("TurnRow seeds raw Markdown, skips unchanged saves, moves focus, and retain
             on: true,
           },
         }),
+        ShowHeld.make(),
       )
+      .resolve(ShowHeld, undefined)
       .resolve(ThreadAction, "admitted")
       .expectExact(ShowHeld.make())
       .resolve(ShowHeld, undefined)
@@ -213,7 +214,9 @@ test("ThreadInbox treats reselecting the active thread as a no-op and issues res
         ThreadAction.make({
           action: { kind: "resolve", thread: "t1", resolved: true },
         }),
+        ShowHeld.make(),
       )
+      .resolve(ShowHeld, undefined)
       .resolve(ThreadAction, "admitted")
       .expectExact(ShowHeld.make())
       .resolve(ShowHeld, undefined)

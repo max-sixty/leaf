@@ -19,10 +19,11 @@ import {
   leafSays,
   REOPEN_HINT,
   REPLY_HINT,
-  type Said,
   saidBy,
   voiceOf,
   voicedNodes,
+  type WordPart,
+  type Words as VoiceWords,
   wordsText,
 } from "../base/voice.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
@@ -62,7 +63,6 @@ import { threadStateAtom } from "../records/thread/state.js";
 import type { DrawnThread, ThreadReplyOptions } from "../records/thread/thread-card.js";
 import { RESOLVED } from "../records/thread/workflow.js";
 import { walkWords } from "../records/walk-position.js";
-import type { Words } from "../state/activity-words.js";
 import { onUserCountAtom } from "../state/queue-api.js";
 import { errorsAtom, passErrors } from "../transport/errors.js";
 import {
@@ -177,7 +177,7 @@ const ABSENT: ReturnType<typeof readField> = Object.freeze({
 const whereTo = (thread: { resolved: unknown } | null) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
-const leadNodes: HintView<Words> = (h, lead) => voicedNodes(h, lead);
+const leadNodes: HintView<VoiceWords> = (h, lead) => voicedNodes(h, lead);
 
 export interface FieldControllerOptions {
   host: HTMLElement;
@@ -501,11 +501,11 @@ export function createFieldController({
   // gives equal data draws nothing.
   const panelStatusNodes = (
     h: Parameters<typeof statusNodes<never>>[0],
-    words: Words,
+    words: StatusWord | readonly StatusWord[],
   ) => statusNodes(h, words, observeFeedback);
   const standingNodes: HintView<{
-    standing: readonly (string | Said)[];
-    rest: Words;
+    standing: readonly WordPart[];
+    rest: readonly StatusWord[];
   }> = (h, { standing: lead, rest }) => [
     lead.length
       ? h.span

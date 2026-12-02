@@ -69,10 +69,13 @@
    then a filter, then closes the sequence. Armed, the sequence is a stance
    (touch-controls.js): the panel's row names it Go to beside the ✕ that takes the
    sequence off from any step, so the next key's owner is named where the user reads.
-   A letter from the hint alphabet is consumed
-   even when a scene refresh made it invalid, with explicit feedback instead of an
-   unrelated page action; another unrelated key closes the sequence and is redispatched with
-   its ordinary meaning.
+   Any invalid or unavailable character shortcut — an unassigned hint letter, an
+   unavailable destination, an unbound chord, or a miss inside a filter or prefix — is
+   consumed, closes Go-to, and shows a brief panel notice with standard keycaps so a
+   mistyped chord neither fires an unrelated page command nor lets the next keystroke
+   accidentally fire a different Go-to target; other unrelated keys (such as modified
+   browser shortcuts or navigation keys) close the sequence and keep their ordinary
+   meaning.
 
    A press may deliberately leave layers standing while moving focus outside them. That is
    not an Escape rung, because it gives no layer back. The Go-to address states what
@@ -579,8 +582,9 @@ export function createGoToSequence({
   const GO_TO_HINT_KEYS = HINT_KEYS.filter((key) => !STRUCTURAL_KEYS.has(key));
   // The page keys targets have worn as their codes since the sequence armed
   // (`namedKey`), which the map answers beside its letters (`navigation.target`). Until
-  // the map is read none is (hints.js, `arm`), so one typed sooner closes the sequence
-  // and does on the page what taking the target that wears it would do.
+  // the map is read none is (hints.js, `arm`); a key typed sooner enters `onGoToMiss`,
+  // which reads the map synchronously (`hints.ready`) so a fast page-keyed press still
+  // takes its target before reporting a miss.
   let pageCodes: string[] = [];
   // The keys that reach the page's controls and commands from where the user stood as
   // they pressed `g`, read before the sequence takes the keyboard; null while it rests.
@@ -835,6 +839,7 @@ export function createGoToSequence({
       layer: goToHintLayer,
       read: visibleCandidates,
       kept: (candidate) => !targetFilter || targetFilter.matches(candidate),
+      prefix: () => [...sequencePrefix(), ...(targetFilter ? [targetFilter.key] : [])],
       identity: (candidate) => candidate.member,
       layout: (candidates) =>
         candidates.map((candidate) => ({
@@ -852,6 +857,7 @@ export function createGoToSequence({
         setGoToSequence(false);
         candidate.go();
       },
+      onMiss: bounceMiss,
       words: {
         describe: (candidate) => `${candidate.kind}, ${saysOf(candidate)}`,
         all: "All go-to hints.",
@@ -944,6 +950,7 @@ export function createGoToSequence({
     liveInCommandReference: true,
     at: () => goToActive,
     claims: allButCommandReference,
+    onMiss: onGoToMiss,
     // Built on first use, after composition supplied the other owners' destination rows.
     // The door whose scope (`opens`) stands leads them all: its press closes what the
     // user stands beside, and a line too narrow for every door keeps that one.
@@ -1012,7 +1019,10 @@ export function createGoToSequence({
         // page key a target wears is answered as its code, spelled as its chip spells it,
         // and a hidden one reports the miss too.
         keys: () => [
-          ...new Set([...(hints.prefix() ? HINT_KEYS : GO_TO_HINT_KEYS), ...pageCodes]),
+          ...new Set([
+            ...(atGoToTargets() ? GO_TO_HINT_KEYS : HINT_KEYS),
+            ...pageCodes,
+          ]),
         ],
         label: "letters",
         sequenceSteps: () => [
@@ -1144,6 +1154,38 @@ export function createGoToSequence({
   };
 
   const goToSequenceActive = () => goToActive;
+
+  // Whether `binding` could become a `pageCode` once the map is read, so `onGoToMiss`
+  // pays for a synchronous viewport scan only on fast page-keyed presses (`g /`, `g .`,
+  // `g 1`) rather than on every root miss (`g i`, `g Z`).
+  const mayWearPageKey = (binding: string) =>
+    Boolean(
+      pageKeys &&
+      wearable(binding) &&
+      ([...pageKeys.controls.values()].some((keys) => keys.includes(binding)) ||
+        [...pageKeys.commands.values()].some((keys) => keys.includes(binding))),
+    );
+
+  function bounceMiss(steps: readonly string[]) {
+    setGoToSequence(false);
+    hints.reportMiss(steps);
+  }
+
+  // Any unavailable or unbound Go-to character press — at the root, inside a filter, or
+  // mid-prefix — bounces out of Go-to without firing an unrelated page command and
+  // briefly names the attempted shortcut in the panel using standard keycaps. Reading the
+  // map on a potentially worn page key lets a fast press (`g /`, `g .`, `g 1`) typed
+  // before `armingDrawn` still land.
+  function onGoToMiss(binding: string): boolean {
+    if (!pageCodes.includes(binding) && mayWearPageKey(binding)) hints.ready();
+    const key = spell(binding);
+    if (pageCodes.includes(binding)) {
+      hints.type(key);
+      return true;
+    }
+    bounceMiss([...sequenceKeys(), key]);
+    return true;
+  }
 
   pageScope("go to", GO_TO_SCOPE);
   pageCommand(OPEN_GO_TO);

@@ -33,7 +33,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { keepFieldKeys } from "../base/field-keys.js";
-import { voicedNodes } from "../base/voice.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
 import { cycledRow } from "../dom/keyboard/bindings.js";
 import {
@@ -56,7 +55,7 @@ import { agentName } from "../state/semantic-state.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
-import { PanelRowAnyRef, VoiceWord } from "./panel-helpers.js";
+import { PanelRowAnyRef, VoiceWord, statusNodes } from "./panel-helpers.js";
 import {
   QueueViewEvents,
   QueueViewProps,
@@ -1274,7 +1273,7 @@ export const FloatingPanelView = Html.component({
           .key("peek")
           .class("lf-fp-peek")
           .attr("data-lf-shown", peek !== null ? "" : undefined)
-          .children(peek === null ? [] : voicedNodes(h, peek.words)),
+          .children(peek === null ? [] : statusNodes(h, peek.words, null)),
         actionPress(h, "mark", "lf-fp-minimize", "Fold to the leaf", {
           action: "minimize",
         })

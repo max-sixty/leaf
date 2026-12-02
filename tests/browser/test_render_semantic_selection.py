@@ -1146,7 +1146,7 @@ def test_a_scroll_with_no_scrollend_still_refreshes_the_target_map(browser, serv
 
     page.keyboard.press("q")
     expect(page.locator(".lf-live")).to_have_text(
-        "No hint q. The current hints are unchanged."
+        "No q shortcut. The current hints are unchanged."
     )
     expect(hints).to_have_count(3)
     expect(page.locator(".lf-fab-input")).to_be_hidden()

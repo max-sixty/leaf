@@ -22,7 +22,7 @@ import {
 import { focusElement } from "../dom/focus-targets.js";
 import { letGo } from "../dom/focus-layers.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
-import { type Command, parsed } from "../dom/keyboard/bindings.js";
+import { type Command, isCharacterBinding } from "../dom/keyboard/bindings.js";
 import { pageCommand, pageDoor, pageRung } from "../dom/keyboard/register.js";
 import { keys } from "../dom/keyboard/scopes.js";
 import { overlaps } from "../dom/rect.js";
@@ -151,15 +151,7 @@ export function createVersionsCommands({
       showVersion(chosen.entry);
     },
   };
-  const claims = (binding: string) => {
-    const { key, mods } = parsed(binding);
-    return (
-      key.length === 1 &&
-      key !== " " &&
-      mods.every((mod) => mod === "Shift") &&
-      !pageDoor(binding)
-    );
-  };
+  const claims = (binding: string) => isCharacterBinding(binding) && !pageDoor(binding);
   return { keys: [pickRow, latestRow, compareRow], claims };
 }
 

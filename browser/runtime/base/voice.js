@@ -30,32 +30,47 @@ export const REOPEN_HINT = "Reply to reopen…";
 
 /** A word said, and who says it. */
 
-/** What a seat shows: the interface's own words, one part said, or a run of either. */
+/** A key sequence shown inline as standard keycaps (`KeySequence`). */
+
+
+/** What a seat shows: the interface's own words, one part said, keycaps, or a run of them. */
 
 
 export const saidBy = (voice       , text        )       =>
   Object.freeze({ text, voice });
 export const agentSays = (text        ) => saidBy("agent", text);
 export const leafSays = (text        ) => saidBy("leaf", text);
+export const keyWords = (keys                   )          =>
+  Object.freeze({ keys: Object.freeze([...keys]) });
 
-export const runOf = (words       )                             =>
-  typeof words === "string" || "voice" in words ? [words] : words;
+const isWordList = (words       )                               => Array.isArray(words);
+export const runOf = (words       )                      =>
+  isWordList(words) ? words : [words];
 
 /** The words as one line reads them, for a title, the live region or a native
  * placeholder. */
 export const wordsText = (words       ) =>
   runOf(words)
-    .map((part) => (typeof part === "string" ? part : part.text))
+    .map((part) =>
+      typeof part === "string"
+        ? part
+        : "keys" in part
+          ? part.keys.join(" ")
+          : part.text,
+    )
     .join("");
 
 /** The one voice every word of a run is said in, which a seat that holds a single
  * face, such as the field's native placeholder, wears whole; null where the run mixes
- * voices or holds the interface's own words. */
+ * voices or holds the interface's own words. Inline keycaps wear their own face and do
+ * not break the surrounding voice. */
 export function voiceOf(words       )               {
   const voices = new Set(
     runOf(words)
-      .filter((part) => (typeof part === "string" ? part : part.text))
-      .map((part) => (typeof part === "string" ? null : part.voice)),
+      .filter((part) =>
+        typeof part === "string" ? part : "keys" in part ? "" : part.text,
+      )
+      .map((part) => (typeof part === "string" || "keys" in part ? null : part.voice)),
   );
   const [voice = null] = voices;
   return voices.size === 1 ? voice : null;
@@ -63,18 +78,23 @@ export function voiceOf(words       )               {
 
 /** The run's lines, split where a part is a line break ("\n"), for a seat that draws
  * each line as its own. */
-export function linesOf(words       )                      {
-  const lines                      = [[]];
+export function linesOf(words       )               {
+  const lines               = [[]];
   for (const part of runOf(words))
     if (part === "\n") lines.push([]);
     else lines[lines.length - 1]?.push(part);
   return lines;
 }
 
-/** The words in their speakers' faces, drawn by an Effect UI view with its builder `h`. */
+/** The words in their speakers' faces, drawn by an Effect UI view with its builder `h`.
+ * Seats that draw inline keycaps render `KeyPart` with `KeySequence`
+ * (panel/panel-helpers.js, `statusNodes`; annotations/preview-face.js); here a `KeyPart`
+ * falls back to its spaced keys so `base/` stays below `dom/`. */
 export const voicedNodes =      (h             , words       ) =>
   runOf(words).map((part) =>
     typeof part === "string"
       ? part
-      : h.span.attr("data-lf-voice", part.voice).children(part.text),
+      : "keys" in part
+        ? part.keys.join(" ")
+        : h.span.attr("data-lf-voice", part.voice).children(part.text),
   );

@@ -3,7 +3,7 @@
  * count status are synchronous projections over native controller state. */
 import { selectEnds } from "../../dom/native-selection.js";
 import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js";
-import { bindings, cycledRow, hasRows } from "../../dom/keyboard/bindings.js";
+import { bindings, cycledRow, hasRows, spell } from "../../dom/keyboard/bindings.js";
 import { saying } from "../../dom/keyboard/control-keys.js";
 import { counted } from "../../lib/words.js";
 import { el } from "../../lib/elements.js";
@@ -925,6 +925,10 @@ export function createTargetPicker({
     // binding read from that row so one declaration drives both entry routes and every
     // keyboard projection.
     claims: targetingClaims,
+    onMiss: (binding) => {
+      hints.reportMiss([...hints.prefix(), spell(binding)], { hintsUnchanged: true });
+      return true;
+    },
     rows: [
       TARGET_HINT_TYPE,
       ...hints.walkRows({

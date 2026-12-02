@@ -30,7 +30,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/64",
+     "format": "leaf-delivery/68",
      "id": "3710e4d1",
      "created_at": 1794814489.3594618,
      "acknowledge": null,
@@ -208,7 +208,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/64",
+         "format": "leaf-delivery/68",
          "id": "a81f2c07",
          "created_at": 1794814489.3594618,
          "acknowledge": null,
@@ -430,7 +430,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/64",
+         "format": "leaf-delivery/68",
          "id": "4be02c19",
          "created_at": 1794814489.3594618,
          "acknowledge": null,

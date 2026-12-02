@@ -211,12 +211,11 @@ def test_package_render_check_compares_held_and_presented_boxes(tmp_path, browse
         "lf-first-box { display: block; } #reserved { block-size: 40px; }"
     )
     (package / "widgets/lf-first-box.js").write_text("""\
-import { once } from "/runtime/lib/once.js";
 import { CONNECT } from "/runtime/lib/widget-events.js";
 customElements.define("lf-first-box", class extends HTMLElement {
   connectedCallback() {
     this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     const box = document.createElement("div");
     box.style.blockSize = "40px";
     box.textContent = "Drawn view";

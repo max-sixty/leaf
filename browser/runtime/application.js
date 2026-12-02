@@ -877,7 +877,6 @@ function createApplication({
     visibleTargets: targets.visibleTargets,
     anchoredDrawing: responseSurface.draftDrawing,
     heldDrawings: responseSurface.heldDrawings,
-    watchHeldDrawings: responseSurface.watchHeldDrawings,
     openAnchoredDrawing: (anchor, drawn) =>
       responseSurface.openComposer(anchor, "", { drawing: drawn }),
     replaceDrawing,

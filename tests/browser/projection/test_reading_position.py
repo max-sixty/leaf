@@ -441,10 +441,9 @@ def test_revision_changes_follow_authored_text_into_declared_shadow_trees(
     registry_path.write_text(json.dumps(declarations))
     (package / "widgets" / "lf-shadow-reading.js").write_text(
         """import { shadowStage } from "/runtime/widget-api.js";
-import { once } from "/runtime/lib/once.js";
 customElements.define("lf-shadow-reading", class extends HTMLElement {
   connectedCallback() {
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     const paragraph = document.createElement("p");
     paragraph.textContent = this.textContent.trim();
     shadowStage(this, [paragraph]);

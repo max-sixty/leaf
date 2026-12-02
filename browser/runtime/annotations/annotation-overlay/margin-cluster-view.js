@@ -43,6 +43,7 @@ import { holdFocus } from "../../dom/focus-holds.js";
 
 
 
+
 // `lf-*` is reserved for authored widgets. This is generated runtime chrome.
 const TAG = "leaf-margin-cluster";
 
@@ -175,6 +176,7 @@ if (!customElements.get(TAG)) customElements.define(TAG, MarginClusterView);
 
 function createMarginClusterViewsOwner({
   activateContribution,
+  placeContribution,
   materializeReading,
   openSpill,
 }              ) {
@@ -182,7 +184,12 @@ function createMarginClusterViewsOwner({
   const spills = new Map                           ();
 
   const controlsOf = (offered                   , surface                     ) =>
-    materializeContributionControls(offered, surface, activateContribution);
+    materializeContributionControls(
+      offered,
+      surface,
+      activateContribution,
+      placeContribution,
+    );
 
   function materializeOne(item      )              {
     if (item.kind === "contribution") {

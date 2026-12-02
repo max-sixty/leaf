@@ -22,6 +22,7 @@
    leave the candidate sequence unresolved; authored content stays readable while
    state-dependent controls remain unavailable. */
 
+import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
 import { countTraffic } from "../transport/traffic.js";
 import { activityTransitionDue, tickClock } from "../state/presence.js";
 import {
@@ -140,7 +141,6 @@ function buffer() {
 export function beginRead() {
   return buffer();
 }
-
 
 
 
@@ -422,68 +422,93 @@ export function createStateFeed({
     let ear           = { phase: "booting" };
     const stopListening = () => {
       if (ear.phase !== "listening") return;
-      clearTimeout(ear.timer);
-      ear.controller.abort();
+      const { stop } = ear;
       ear = { phase: "stopped" };
+      stop();
     };
     const listen = () => {
       if (ear.phase !== "stopped" || !pageIsVisible() || !sessionIsActive()) return;
-      const controller = new AbortController();
-      const active                                            = {
-        phase: "listening",
-        controller,
-        timer: undefined,
+      const state                           = {
         freshness: { token: null, crossed: null },
       };
-      ear = active;
-      const isCurrent = () => ear === active;
-      const look = async () => {
-        let delay = LOOK_MS;
+      // Interrupting the fiber aborts any in-flight look before `admitResponse`, cancels
+      // its sleep, and skips the failure handler, so hiding the tab never mutates
+      // session state, abandons reads, or reschedules.
+      const lookOnce                        = Effect.gen(function* () {
         const returned = readingReturn();
-        try {
-          const response = await fetch(pageUrl("api/news"), {
+        const response = yield* Effect.tryPromise((signal) =>
+          fetch(pageUrl("api/news"), {
             headers: layerHeaders(),
             signal: globalThis.AbortSignal.any([
-              controller.signal,
+              signal,
               globalThis.AbortSignal.timeout(NEWS_TIMEOUT_MS),
             ]),
-          });
-          if (!isCurrent()) return;
-          if (!admitResponse(response))
-            throw new Error("news belongs to another delivery");
-          if (!response.ok) throw new Error(`news returned HTTP ${response.status}`);
-          const {
-            reading: observed,
-            pages,
-            drafts,
-          }                   = await response.json();
-          if (isCurrent()) {
-            // The machine's other pages, and the user's drafts, each followed on its own.
-            hearPages(pages);
-            hearDrafts(drafts);
-            const held = readingInHand();
-            const next = observeNews(active.freshness, observed, held);
-            active.freshness = next.freshness;
-            if (next.shouldRead) item(observed);
-            else if (returned !== null && observed === runtime.reading && feedQuiet()) {
-              // There is no newer state to ask for. Still present what this tab
-              // held before the absence, then protect its new baseline again.
-              await invalidateDom();
-              await present();
-              if (feedQuiet()) completeReadingReturn(returned);
-            }
+          }),
+        );
+        const admitted = yield* Effect.try(() => admitResponse(response));
+        if (!admitted)
+          return yield* Effect.fail(new Error("news belongs to another delivery"));
+        if (!response.ok)
+          return yield* Effect.fail(new Error(`news returned HTTP ${response.status}`));
+        const answer = yield* Effect.tryPromise(
+          () => response.json()                             ,
+        );
+        const needsReturnPresentation = yield* Effect.try(() => {
+          const { reading: observed, pages, drafts } = answer;
+          // The machine's other pages, and the user's drafts, each followed on its own.
+          hearPages(pages);
+          hearDrafts(drafts);
+          const held = readingInHand();
+          const next = observeNews(state.freshness, observed, held);
+          state.freshness = next.freshness;
+          if (next.shouldRead) {
+            item(observed);
+            return false;
           }
-        } catch {
-          if (!isCurrent()) return;
-          abandonReads();
-          // A look that heard nothing ends the list's read still out too.
-          hearPages(undefined);
-          item();
-          delay = TICK_MS;
+          return returned !== null && observed === runtime.reading && feedQuiet();
+        });
+        if (needsReturnPresentation) {
+          // There is no newer state to ask for. Still present what this tab
+          // held before the absence, then protect its new baseline again.
+          yield* Effect.tryPromise(() => invalidateDom());
+          yield* Effect.tryPromise(() => Promise.resolve(present()));
+          yield* Effect.try(() => {
+            if (feedQuiet()) completeReadingReturn(returned);
+          });
         }
-        if (isCurrent()) active.timer = setTimeout(look, delay);
+        return LOOK_MS;
+      }).pipe(
+        Effect.catch(() =>
+          Effect.sync(() => {
+            abandonReads();
+            // A look that heard nothing ends the list's read still out too.
+            hearPages(undefined);
+            item();
+            return TICK_MS;
+          }),
+        ),
+      );
+      const stop = Effect.runCallback(
+        Effect.gen(function* () {
+          while (true) {
+            const delay = yield* lookOnce;
+            yield* Effect.sleep(delay);
+          }
+        }),
+        {
+          onExit: (exit) => {
+            if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
+              reportCarried(Cause.squash(exit.cause), "news look failed");
+          },
+        },
+      );
+      ear = {
+        phase: "listening",
+        stop,
+        get freshness() {
+          return state.freshness;
+        },
       };
-      void look();
     };
     document.addEventListener("visibilitychange", () => {
       if (!pageIsVisible()) {

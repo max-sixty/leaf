@@ -49,11 +49,10 @@ def test_controls_show_keyboard_focus_without_ringing_pointer_activation(
                 "lf-shadow-focus.js": """
 import {shadowStage} from '/runtime/widget-api.js';
 import {offerAction} from '/runtime/lib/controls.js';
-import {once} from '/runtime/lib/once.js';
 import '/vendor/webawesome.esm.js';
 customElements.define('lf-shadow-focus', class extends HTMLElement {
   connectedCallback() {
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     const select = document.createElement('wa-select');
     select.label = 'Choose a route';
     select.withClear = true;

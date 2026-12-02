@@ -539,5 +539,97 @@ def test_a_key_chip_keeps_its_corner_while_that_corner_serves(browser, serve):
     assert side() == "right"
     page.locator("#probe").evaluate("probe => probe.shift('80px 0')")
     assert side() == "right"
+    # Leaving the group or blurring the window tears down the chip seat (`seats.place([])`);
+    # returning still keeps the control's seated corner while that corner serves.
+    page.locator("h1").click()
+    expect(chip).to_have_count(0)
+    page.keyboard.press("m")
+    expect(chip).to_have_text("1")
+    expect(chip).to_be_visible()
+    assert side() == "right"
+    page.evaluate(
+        """() => {
+            Object.defineProperty(document, 'hasFocus', { value: () => false, configurable: true });
+            window.dispatchEvent(new Event('blur'));
+        }"""
+    )
+    expect(chip).to_have_count(0)
+    page.evaluate(
+        """() => {
+            Object.defineProperty(document, 'hasFocus', { value: () => true, configurable: true });
+            window.dispatchEvent(new Event('focus'));
+        }"""
+    )
+    expect(chip).to_have_text("1")
+    expect(chip).to_be_visible()
+    assert side() == "right"
     page.locator("#probe").evaluate("probe => probe.shift('')")
+    assert side() == "right"
+
+
+PRESSED_CONTROL_MODULE = """\
+import { offer } from '/runtime/lib/controls.js';
+import { keepsText } from '/runtime/lib/keeps.js';
+
+customElements.define('lf-keyboard-probe', class extends HTMLElement {
+  connectedCallback() {
+    this.style.display = 'flex';
+    this.style.gap = 'var(--lf-sp-2)';
+    const neighbour = offer('button', 'lf-btn lf-commit', 'Reset all defaults');
+    const control = offer('button', 'lf-btn lf-commit', 'Build this spacing');
+    const result = offer('output', '', '0');
+    this.append(neighbour, control, result);
+    this.lfCommands = { title: 'In the probe', rows: [{
+      id: 'probe.apply', title: 'Build this spacing', contextKeys: ['1'], control,
+      bindingBadge: null, run: () => keepsText(result, 'Applied'),
+    }] };
+    this.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+  }
+});
+"""
+
+
+@pytest.mark.parametrize("target", ["Build this spacing", "Reset all defaults"])
+def test_a_key_chip_clears_neighbour_through_active_press_scale(browser, serve, target):
+    """A cold press on either the badged button or its neighbour still keeps the chip clear.
+
+    Web Awesome scales an `:active` commit button by 0.9875 (~0.9px inward), which widens
+    an `--lf-sp-2` (8px) gap enough to fool an inset corner hit-test into seating the
+    chip on the upper-left until pointerup. Requiring clearance past the chip's corners
+    seats the chip on the upper-right on the very first press, whichever button shrinks.
+    """
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "a chip clears its neighbour during an active press",
+                '<h1>Press</h1><lf-group id="question" label="Apply this?"><h2 id="question-h">Apply this?</h2>'
+                '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
+            ),
+            layer_registry=KEYBOARD_HINT_REGISTRY,
+            layer_widgets={"lf-keyboard-probe.js": PRESSED_CONTROL_MODULE},
+        ),
+    )
+    chip = page.locator(".lf-command-binding-badges .lf-command-binding-badge")
+    control = page.get_by_role("button", name="Build this spacing", exact=True)
+    pressed = page.get_by_role("button", name=target, exact=True)
+
+    def side():
+        rendered(page)
+        at = chip.bounding_box()
+        box = control.bounding_box()
+        assert at and box
+        middle = at["x"] + at["width"] / 2
+        return "left" if middle < box["x"] + box["width"] / 2 else "right"
+
+    expect(chip).to_have_count(0)
+    box = pressed.bounding_box()
+    assert box
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    expect(chip).to_have_text("1")
+    expect(chip).to_be_visible()
+    assert pressed.evaluate("el => getComputedStyle(el).transform") != "none"
+    assert side() == "right"
+    page.mouse.up()
     assert side() == "right"

@@ -32,7 +32,7 @@
    primitive values share a revision, a digest of the value. A null value, or an input
    the markup leaves unbound, names words no bound value supplied, stamped without a
    source. Off a Leaf page no one listens, and the marks mean nothing. */
-import { untracked } from "/vendor/signals-core.js";
+import { readAtom, untrackedRead, type AtomRead } from "../base/state-atom.js";
 import {
   awaitsData,
   bindsInput,
@@ -46,6 +46,14 @@ import { registry } from "../state/registry.js";
 import type { InputDeclaration } from "../state/registry.js";
 import { projectMarked } from "../records/projection/data.js";
 import type { DataSnapshot } from "./data.js";
+
+export type InputRead =
+  | {
+      readonly property: string;
+      readonly ok: true;
+      readonly snapshot: DataSnapshot | null;
+    }
+  | { readonly property: string; readonly ok: false; readonly error: unknown };
 
 export class ElementData {
   #element;
@@ -108,25 +116,43 @@ export class ElementData {
       Object.assign(element, { value: dataBody(element) });
   }
 
-  awaitsDelivery() {
-    return awaitsData(this.#element);
+  awaitsDelivery(get: AtomRead = readAtom) {
+    return awaitsData(this.#element, get);
   }
 
   connect(region: string) {
     return registry[this.#element.localName]?.inputs ? joinDataDelivery(region) : null;
   }
 
-  // Read before shouldUpdate, so an unchanged-value gate still follows delivery. A
-  // setter that throws leaves its input owed the value again at the next delivery, and
-  // every other input is still read and set, so the caller follows each one's next
-  // delivery; the first failure is thrown once all are set.
-  deliver() {
-    let failed: { error: unknown } | null = null;
+  // Read every bound input before setting any property, so an unchanged-value gate still
+  // follows delivery and a failure in one reader neither skips later inputs nor drops
+  // subscriptions to them.
+  read(get: AtomRead = readAtom): InputRead[] {
+    const reads: InputRead[] = [];
     for (const entry of this.#inputs) {
       if (!entry.bound) continue;
-      entry.read ??= dataReader(this.#element, entry.input, this.#stage);
-      const snapshot = entry.read();
-      const sent = this.#sent.get(entry.property);
+      try {
+        entry.read ??= dataReader(this.#element, entry.input, this.#stage);
+        reads.push({ property: entry.property, ok: true, snapshot: entry.read(get) });
+      } catch (error) {
+        reads.push({ property: entry.property, ok: false, error });
+      }
+    }
+    return reads;
+  }
+
+  // Apply the readings collected by `read(get)`. A reader or setter that throws leaves
+  // its input owed the value again at the next delivery, and every other input is still
+  // set; the first failure is thrown once all are set.
+  deliver(reads: readonly InputRead[]) {
+    let failed: { error: unknown } | null = null;
+    for (const read of reads) {
+      if (!read.ok) {
+        failed ??= { error: read.error };
+        continue;
+      }
+      const { property, snapshot } = read;
+      const sent = this.#sent.get(property);
       if (sent && sent.snapshot === snapshot) continue;
       const value = snapshot ? snapshot.value : null;
       const primitives = sent?.primitives ?? new Map();
@@ -135,13 +161,13 @@ export class ElementData {
         primitives.set(value, snapshot);
       }
       // Recorded before the set, since a setter may draw and report `drawn` inside it.
-      this.#sent.set(entry.property, { snapshot, primitives });
+      this.#sent.set(property, { snapshot, primitives });
       try {
         // The caller follows the delivery it read above; what the element's setter
         // reads is the element's own to follow.
-        untracked(() => Object.assign(this.#element, { [entry.property]: value }));
+        untrackedRead(() => Object.assign(this.#element, { [property]: value }));
       } catch (error) {
-        this.#sent.set(entry.property, { snapshot: undefined, primitives });
+        this.#sent.set(property, { snapshot: undefined, primitives });
         failed ??= { error };
       }
     }

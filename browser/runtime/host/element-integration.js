@@ -98,7 +98,14 @@
    widget's reading, or, on an element that only reads data, an empty one once its
    inputs are set. Leaf also dresses the open shadow root of an element that says it
    (dom/shadow-stage.js), whatever its tag declares. */
-import { effect, signal, untracked } from "/vendor/signals-core.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import {
+  createStateAtom,
+  readAtom,
+  untrackedRead,
+
+} from "../base/state-atom.js";
 import {
   attachApplicationPresentation,
   attachWidgetPresentation,
@@ -115,7 +122,7 @@ import {
   widgetMounted,
 } from "./widget-controller.js";
 import { widgetState } from "../state/widget-reading.js";
-import { ElementData } from "./element-data.js";
+import { ElementData,                } from "./element-data.js";
 import { heldMoved } from "./data.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import {
@@ -134,8 +141,6 @@ import {
 } from "../lib/failure.js";
 import { adoptShadowStage } from "../dom/shadow-stage.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
-import { tick } from "../state/version-signal.js";
-
 
 
 
@@ -205,24 +210,35 @@ const hosted                               = new WeakMap();
 // The elements that said `lf-connect`.
 const asked = new WeakSet         ();
 // The request that has each widget's `state` set again (`stateAgain`), and the
-// signal it moves.
-const againBy                                                               =
+// reader that follows it (`followStateAgain`).
+const againBy                                                            =
   new WeakMap();
 
-// The `state`s a publication owes, each by its element. Every reading's own effect
-// claims its region and adds to them as the publication notifies it; writing `owed`
-// there queues the one effect below behind all of those, still inside the publication.
+// The `state`s a publication owes, each by its element. Every reading's own subscriber
+// claims its region and adds to them during the batch's commit phase; updating `owed`
+// inside a nested `Atom.batch` appends `owed` to the end of the active commit set so it
+// flushes all owed passes in rendered order after every element has claimed, still
+// synchronously inside the publication.
 const owing                           = new Map();
-const owed = signal(0);
-effect(() => {
-  owed.value;
-  if (!owing.size) return;
-  const passes = byRenderedOrder([...owing], ([element]) => element);
-  owing.clear();
-  untracked(() => {
-    for (const [, pass] of passes) pass();
+const owed = Atom.make(0).pipe(Atom.keepAlive);
+let owedNode          = null;
+const ensureOwedSubscribed = () => {
+  const current = documentRuntime.registry.getNodes().get(owed);
+  if (current !== undefined && current === owedNode) return;
+  documentRuntime.registry.subscribe(owed, () => {
+    if (!owing.size) return;
+    const passes = byRenderedOrder([...owing], ([element]) => element);
+    owing.clear();
+    untrackedRead(() => {
+      for (const [, pass] of passes) pass();
+    });
   });
-});
+  owedNode = documentRuntime.registry.getNodes().get(owed) ?? null;
+};
+const flushOwed = () => {
+  ensureOwedSubscribed();
+  Atom.batch(() => documentRuntime.registry.update(owed, (n) => n + 1));
+};
 
 function host(element         ) {
   if (hosted.has(element)) return;
@@ -255,9 +271,22 @@ function host(element         ) {
   const name = descriptor
     ? `widget:${descriptor.id}:render`
     : `element:${element.localName}:${++regions}`;
+
+
+
+
+
+
   // Per-connection resources owned from `watchOwner`'s `connect` to its `disconnect`.
   // Queued `owing` passes and async callbacks compare `connection` by identity so
   // work from a retired connection cannot act after departure or on a later arrival.
+
+
+
+
+
+
+
 
 
 
@@ -316,32 +345,33 @@ function host(element         ) {
     try {
       owed();
     } catch (error) {
-      if (!failures.length) untracked(() => reportFailure(element, error));
+      if (!failures.length) untrackedRead(() => reportFailure(element, error));
       failures.push(error);
     }
   };
-  // The data body and each bound input, which the element's own effect follows.
-  const setInputs = (failures           ) => {
+  // The data body and each bound input, read by `drawAtom` and delivered here.
+  const setInputs = (inputs                             , failures           ) => {
     // What a setter reads is the element's own to follow, never the pass's.
     if (!written)
       attempt(failures, () => {
-        untracked(() => data.initialize());
+        untrackedRead(() => data.initialize());
         written = true;
       });
-    attempt(failures, () => data.deliver());
+    if (inputs) attempt(failures, () => data.deliver(inputs));
   };
-  // The signal wakes the element's effect (`stateAgain`) and report readers
-  // (`followStateAgain`). An element out of the page is set as it returns; its effect
-  // may outlive its leaving by a moment and is told nothing meanwhile, since a set made
-  // while away can ask again from inside the set without end.
-  const askedAgain = signal(0);
+  // The counter wakes the element's subscriber (`stateAgain`) and report readers
+  // (`followStateAgain`). An element out of the page is set as it returns; its
+  // subscriber may outlive its leaving by a moment and is told nothing meanwhile,
+  // since a set made while away can ask again from inside the set without end.
   if (controller)
     againBy.set(element, {
       ask: () => {
-        if (connection) connection.needsState = true;
-        if (element.isConnected) tick(askedAgain);
+        if (!connection) return;
+        connection.needsState = true;
+        if (element.isConnected && connection.askedAgain)
+          connection.askedAgain.set(connection.askedAgain.peek() + 1);
       },
-      asked: askedAgain,
+      follow: () => void connection?.askedAgain?.read(),
     });
   // Whether a pass owes `state`: a reading that moved, a fresh or requested connection,
   // or, on an element with no verbs that said `lf-connect`, the empty state that says
@@ -357,17 +387,21 @@ function host(element         ) {
     current            ,
     reading                      ,
     failures           ,
+    pass        ,
   ) => {
     const state = reading ? widgetState(reading) : NO_VERBS;
     const before = failures.length;
     current.needsState = false;
     attempt(failures, () => Object.assign(element, { state }));
-    for (const { held, stated, write } of properties)
+    if (connection !== current || current.statePass !== pass) return;
+    for (const { held, stated, write } of properties) {
       attempt(failures, () => {
         const value = stated(reading);
         if (shown && same(stated(shown), value)) return;
         if (!same(held(), value)) setProperty(write, value);
       });
+      if (connection !== current || current.statePass !== pass) return;
+    }
     if (failures.length > before) {
       current.needsState = true;
       return;
@@ -438,30 +472,27 @@ function host(element         ) {
     current.ticket = null;
     return drawing;
   };
-  const draw = (current            , reconnecting = false) => {
-    askedAgain.value;
+  const draw = (current            , frame           , reconnecting = false) => {
     if (connection !== current) return;
     if (reconnecting) current.needsState = true;
     claim(current);
-    const reading = controller?.read() ?? null;
+    const { reading, awaiting, inputs } = frame;
     // A revision's replacement lacks its verbs until its document is adopted.
-    if (
-      (reading && !verbs.every((verb) => verb in reading.state)) ||
-      data.awaitsDelivery()
-    ) {
+    if (awaiting) {
       take(current)?.resolve(drawingOf(element));
       return;
     }
     const failures            = [];
-    setInputs(failures);
+    setInputs(inputs, failures);
     if (connection !== current) return;
     const finish = () => {
       if (connection !== current) return;
-      if (owesState(current, reading)) setState(current, reading, failures);
-      if (connection !== current) return;
       const first = current.firstPass;
       current.firstPass = false;
-      settle(current, take(current), failures);
+      const pass = ++current.statePass;
+      if (owesState(current, reading)) setState(current, reading, failures, pass);
+      if (connection !== current) return;
+      if (current.statePass === pass) settle(current, take(current), failures);
       if (!first || !descriptor) return;
       const read = () =>
         void (connection === current && element.isConnected && widgetMounted());
@@ -471,41 +502,65 @@ function host(element         ) {
     // the element reads it as it builds. A later `state` waits its turn among the
     // readings its publication moved.
     if (current.firstPass || reconnecting || !owesState(current, reading))
-      return untracked(finish);
+      return untrackedRead(finish);
     owing.set(element, finish);
-    tick(owed);
+    flushOwed();
   };
   hosted.set(element, () => {
     const before = connection;
     connectOwner(element);
     if (before && connection === before && element.isConnected)
-      untracked(() => draw(before, true));
+      untrackedRead(() => draw(before, readAtom(before.drawAtom), true));
   });
   watchOwner(element, {
     // A paint that mounts the element connects it inside that paint, and what the
     // connection reads is its own to follow, never that paint's.
     connect: () =>
-      untracked(() => {
+      untrackedRead(() => {
         const region = descriptor
           ? attachWidgetPresentation(descriptor.id, "render")
           : attachApplicationPresentation(name);
         const leaveData = data.connect(name);
+        const askedAgain = controller ? createStateAtom(0) : null;
+        const drawAtom = Atom.make           ((get) => {
+          const asked = askedAgain ? get(askedAgain.atom) : 0;
+          const reading = controller ? controller.readWith(get) : null;
+          const awaiting =
+            (reading !== null && !verbs.every((verb) => verb in reading.state)) ||
+            data.awaitsDelivery(get);
+          const inputs = awaiting ? null : data.read(get);
+          return { asked, reading, awaiting, inputs };
+        });
         let stop                      = null;
         const current             = {
           region,
           ticket: null,
           firstPass: true,
           needsState: true,
+          statePass: 0,
+          askedAgain,
+          drawAtom,
           leave: () => {
             stop?.();
+            askedAgain?.dispose();
             leaveData?.();
             region.disconnect();
           },
         };
         connection = current;
-        const dispose = effect(() => draw(current));
-        if (connection !== current) dispose();
-        else stop = dispose;
+        // Subscribe before running the first pass so a synchronous gesture inside the
+        // first `state` setter still reaches this subscriber.
+        const dispose = documentRuntime.registry.subscribe(
+          drawAtom,
+          (frame) => draw(current, frame),
+          { immediate: false },
+        );
+        if (connection !== current) {
+          dispose();
+          return;
+        }
+        stop = dispose;
+        draw(current, readAtom(drawAtom));
       }),
     disconnect() {
       const previous = connection;
@@ -522,7 +577,7 @@ const dressed = new WeakSet            ();
 document.addEventListener(CONNECT, (event) => {
   const [element] = event.composedPath();
   if (!(element instanceof Element)) return;
-  untracked(() => {
+  untrackedRead(() => {
     const root = element.shadowRoot;
     if (root && !dressed.has(root)) {
       dressed.add(root);
@@ -549,8 +604,7 @@ export const stateAgain = (element         ) => againBy.get(element)?.ask;
 /** Read, in a reader that follows signals, what moves as `stateAgain`'s request is made
  * on `element` while it stands, so that reader reads again then too, as a draw told
  * to wait does (reports.js). */
-export const followStateAgain = (element         ) =>
-  void againBy.get(element)?.asked.value;
+export const followStateAgain = (element         ) => againBy.get(element)?.follow();
 
 /** Drive each element whose tag declares `verbs` or `inputs` from outside while it
  * stands. An element is driven only once its class is defined: a property set on an

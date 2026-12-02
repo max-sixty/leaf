@@ -586,3 +586,44 @@ test("source readiness includes asynchronous output consumers", async () => {
   document.body.replaceChildren();
   await settleOutput();
 });
+
+test("an uncloneable producer output fails only its consumer, never heldMoved or change", async () => {
+  const { heldMoved } = await import("/runtime/host/data.js");
+  const { failureOf } = await import("/runtime/lib/failure.js");
+  const received = [];
+  const { producerTag, consumerTag } = outputScene((_element, value) => {
+    received.push(value);
+  });
+  document.body.innerHTML = `<main><${producerTag} id="feed"></${producerTag}><${consumerTag} id="consumer" for="feed"></${consumerTag}></main>`;
+  const producer = document.querySelector("#feed");
+  const consumer = document.querySelector("#consumer");
+  await settleOutput();
+  const reported = [];
+  const onError = (event) => {
+    event.preventDefault();
+    reported.push(failureOf(event)?.element ?? null);
+  };
+  window.addEventListener("error", onError);
+  try {
+    producer.rows = { fn: () => {} };
+    assert.doesNotThrow(() => heldMoved(producer));
+    assert.doesNotThrow(() => producer.dispatchEvent(new Event("change")));
+    await settleOutput();
+    assert.ok(consumer.querySelector(".lf-error"), "consumer shows fail-soft error");
+    assert.equal(producer.querySelector(".lf-error"), null, "producer stays clean");
+    assert.deepEqual(
+      reported,
+      [consumer, consumer],
+      "each failure is attributed only to the consumer, with no extra uncaught batch error",
+    );
+
+    holdRows(producer, { rows: ["recovered"] });
+    await settleOutput();
+    assert.equal(consumer.querySelector(".lf-error"), null, "consumer recovers");
+    assert.deepEqual(received.at(-1), { rows: ["recovered"] });
+  } finally {
+    window.removeEventListener("error", onError);
+    document.body.replaceChildren();
+    await settleOutput();
+  }
+});

@@ -10,7 +10,11 @@
    suite's (tests/browser/test_plain_elements.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hostDeclaredElements } from "/runtime/host/element-integration.js";
+import { hostDeclaredElements, stateAgain } from "/runtime/host/element-integration.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { applicationState, readApplication } from "/runtime/state/semantic-state.js";
+import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
+import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
 import { widgetState } from "/runtime/state/widget-reading.js";
 import { failureOf, placesFailure } from "/runtime/lib/failure.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -748,5 +752,109 @@ test("moving a hosted defineWidget whose inputs failed on connect into its requi
   } finally {
     element.remove();
     ready.remove();
+  }
+});
+
+test("disconnecting hosted data-bound elements releases their registry nodes", async () => {
+  const { tag, accept, element: make } = bound();
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      set value(next) {
+        this._value = next;
+      }
+      get value() {
+        return this._value;
+      }
+    },
+  );
+  await accept("leak0", { builds: "zero" });
+  // Prime one cycle so module-level atoms (`deliveries`, `dataRead`) are already mounted.
+  const warmup = make();
+  document.body.append(warmup);
+  await settled();
+  warmup.remove();
+  await settled();
+  await settled();
+  const baseline = documentRuntime.registry.getNodes().size;
+
+  const elements = Array.from({ length: 6 }, () => make());
+  try {
+    document.body.append(...elements);
+    await settled();
+    assert.ok(
+      documentRuntime.registry.getNodes().size > baseline,
+      "mounted elements register reactive draw nodes",
+    );
+    await accept("leak1", { builds: "one" });
+    for (const el of elements) assert.equal(revision(el.value), "one");
+  } finally {
+    for (const el of elements) el.remove();
+  }
+  await settled();
+  await settled();
+  assert.equal(
+    documentRuntime.registry.getNodes().size,
+    baseline,
+    "disconnecting releases every per-element draw and data node",
+  );
+});
+
+test("re-entrant stateAgain inside a queued state setter still flushes synchronously", async () => {
+  const tag = `lf-plain-reentrant-${++tags}`;
+  adoptRegistry({
+    $layer: { generation: tag },
+    [tag]: {
+      verbs: { pick: { unit: "widget", record: { kind: "value", attr: "pick" } } },
+    },
+  });
+  const order = [];
+  let triggerSecond = null;
+  const first = document.createElement(tag);
+  first.id = "first";
+  const second = document.createElement(tag);
+  second.id = "second";
+  document.body.append(first, second);
+  const { descriptors } = stageWidgetDescriptors(document.body);
+  applicationState.identify(1);
+  applicationState.captureDocument({
+    ...readApplication().document,
+    authored: stageAuthoredStates(document.body),
+    descriptors,
+  });
+  hostDeclaredElements();
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      set state(next) {
+        this._state = next;
+        order.push(this.id);
+        if (this.id === "first" && triggerSecond) {
+          const ask = triggerSecond;
+          triggerSecond = null;
+          ask();
+        }
+      }
+      get state() {
+        return this._state;
+      }
+    },
+  );
+  await settled();
+  try {
+    const askFirst = stateAgain(first);
+    const askSecond = stateAgain(second);
+    assert.ok(askFirst && askSecond);
+    order.length = 0;
+    triggerSecond = askSecond;
+    askFirst();
+    assert.deepEqual(
+      order,
+      ["first", "second"],
+      "re-entrant stateAgain flushes synchronously within the same batch",
+    );
+  } finally {
+    first.remove();
+    second.remove();
   }
 });

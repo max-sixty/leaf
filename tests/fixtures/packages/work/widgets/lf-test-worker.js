@@ -9,14 +9,12 @@ import {
 } from "/runtime/widget-api.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { once } from "/runtime/lib/once.js";
-import { CONNECT, DeferEvent } from "/runtime/lib/widget-events.js";
+import { CONNECT } from "/runtime/lib/widget-events.js";
 
 customElements.define(
   "lf-test-worker",
   class extends HTMLElement {
     #state = signal(null);
-    #held = signal(false);
-    #hold = null;
     #stateSpan = null;
     #doingSpan = null;
     #coldSpan = null;
@@ -59,21 +57,8 @@ customElements.define(
       );
     }
 
-    defer() {
-      if (this.#hold) throw new Error("Widget presentation is already deferred");
-      const hold = (this.#hold = Promise.withResolvers());
-      this.#held.value = true;
-      this.dispatchEvent(new DeferEvent(hold.promise));
-      return () => {
-        if (this.#hold !== hold) return;
-        this.#hold = null;
-        hold.resolve();
-        this.#held.value = false;
-      };
-    }
-
     #draw() {
-      if (!this.isConnected || this.#held.value) return;
+      if (!this.isConnected) return;
       const reading = this.#state.value?.value;
       if (!reading) return;
       const state = reading.state.value;

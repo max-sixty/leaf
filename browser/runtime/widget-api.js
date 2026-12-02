@@ -66,11 +66,7 @@ export { rowWalk } from "./records/walk-position.js";
 export { presentContributionEntry } from "./features/contribution-controls.js";
 export { pageLinks } from "./records/page-markdown.js";
 export { scopedMediaUrl } from "./records/media.js";
-export {
-  preserveReadingRegions,
-  scrollerFor,
-  showReadingSubject,
-} from "./readings/reading-regions.js";
+export { scrollerFor, showReadingSubject } from "./readings/reading-regions.js";
 export { named, phrasing, says } from "./readings/passages.js";
 export { clockValue } from "./state/presence.js";
 export { boundFile } from "./host/file-api.js";

@@ -823,12 +823,14 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   before the same draw places focus. Page Map's `PresentRow` is such a Mount, and its
   view draws the rest of each row from props.
 - A Subscription lasts while `subscriptions` returns it, and a Mount while the view
-  issues it. So work that lasts while the Model is in some state, such as a hold on the
-  page while a drag lasts, is issued only while that state holds, and its release ends
-  the work. Such a Mount stands on a node the view draws for that state, not on the
-  node the work is about, as lf-diff's `StepHold` stands apart from the file a step
-  lands in: a draw that removed that node and drew it again would start the work again
-  while the Model still held the state.
+  issues it. DOM-less "while X, do Y" work — such as holding Leaf's presentation while
+  a query or file renders (`HoldPresentation`), retaining a gesture's intent while its
+  destination draws, or keeping a window/document listener active while a state holds —
+  belongs in keyed `subscriptions:`, not in hidden `<span>` Mounts. Reserve Mounts for
+  effects bound to a DOM node (measuring, observing, registering with Leaf, or hosting
+  a third-party widget). Instrumental timing scaffolding (such as `beforeCommit` work
+  to hold across async Layer builds) is not a core invariant of Leaf and may be relaxed
+  when a canonical Effect UI Subscription gives a simpler design.
 - Use the view's handler (`on`) on a node it drew when the handler has the payload
   and timing the event needs. A handler and a declared key row each send a message and
   decide nothing else, apart from filtering the event and cancelling its default, which

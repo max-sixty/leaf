@@ -43,13 +43,14 @@ tool call, one per registration the command matches, only the first does the tur
 work (`sessions.first_hook_for_tool`). Hooks that do run with no retained claim avoid
 page reading. Page-owning prompt and Stop hooks reach `hook_transport`; Codex's tool and
 Stop hooks reach its delivery records in `codex`. Claude Code's background Stop hook
-and Pi's extension watch between turns (`cmd_watch`), and Leaf's Claude Code hooks
-module follows the session's pages (`cmd_pages`) to draw them beside the prompt and
-to take the instructions Leaf lists for it, and reports what each came to with
-`--fork` (`cmd_fork`; `carrier.py`'s header holds that contract). The follower
-records the process it runs in, so a Stop can tell the user where Claude Code didn't
-load the module (`Harness.unloaded_module`). `leaf hook` (`cli.hook`) dispatches
-here.
+and Pi's extension watch between turns (`cmd_watch`). Leaf's Claude Code hooks
+module follows the session's pages (`cmd_pages`) to draw them beside the prompt
+and take the instructions Leaf lists for it, and Leaf's Pi extension runs the
+same follower for completions only; both report what each instruction came to
+with `--fork` (`cmd_fork`; `carrier.py`'s header holds that contract). Claude
+Code's follower records the process it runs in, so a Stop can tell the user
+where Claude Code didn't load the module (`Harness.unloaded_module`). `leaf
+hook` (`cli.hook`) dispatches here.
 
 Claude Code's PostToolBatch carries pending input before the next model call,
 after successful or failed tools, using the same envelope and receipt as its
@@ -320,47 +321,56 @@ SHOWN_FIELDS = (
 )
 
 
-def cmd_pages(payload: dict) -> None:
+def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     """Print the live pages the payload's session holds (`presence.live_leaves`)
-    and the instructions Leaf has for its hooks module (`carrier.py`), as one JSON
-    object, `{"pages": [...], "do": [...]}`, then again each time either changes,
-    until the session holds no page. The module draws the pages beside the prompt
-    and runs each instruction once: a completion each page server asks of the
-    session (`completions.listed`) and a line fork for each round of the user's that
-    awaits the agent's working line (`forks.look`).
+    and the instructions Leaf has for its hooks module or extension
+    (`carrier.py`), as one JSON object, `{"pages": [...], "do": [...]}`, then
+    again each time either changes, until the session holds no page.
+
+    Under Claude Code, the module draws the pages beside the prompt and runs
+    each instruction once: a completion each page server asks of the session
+    (`completions.listed`) and a line fork for each round of the user's that
+    awaits the agent's working line (`forks.look`). Under Pi, the extension
+    runs only completions, so the follower skips Claude Code's module tracking,
+    live-page listing and forks lane, waking on `completions.watch` and exiting
+    once the session holds no page.
 
     Read the pages every presence interval: a dead server leaves its row behind, so
     native notifications cannot replace this timer. It waits on the session's
     requests (`completions.watch`), so it lists one as it is written.
 
-    The follower is the session's forks lane (`leases.take_lane`) while it runs, and
-    lists the line forks while it holds it. Between presence reads it waits on each
-    page's subscription (`file_changes.page_changes`) and on the lane's name, so it
-    looks again as a message is admitted or as a later follower takes the lane. It
-    reads a page again only once its reading has moved. Its first look at a page
-    takes the log as it stands, so it lists no round older than itself, and a
-    follower started again lists none an earlier one listed.
+    Under Claude Code, the follower is the session's forks lane
+    (`leases.take_lane`) while it runs, and lists the line forks while it holds
+    it. Between presence reads it waits on each page's subscription
+    (`file_changes.page_changes`) and on the lane's name, so it looks again as a
+    message is admitted or as a later follower takes the lane. It reads a page
+    again only once its reading has moved. Its first look at a page takes the
+    log as it stands, so it lists no round older than itself, and a follower
+    started again lists none an earlier one listed.
 
-    It runs the code it started with until it exits or the module that started it
-    ends it, and Claude Code ends a module only to load another copy or the module's
-    own changed code (`hooks/claude-code.ts`). So in a checkout Claude Code loads in
-    place (`--plugin-dir`) it can run older Python than the session's hooks, as two
-    versions of Leaf at one page protocol may run side by side. It exits with
-    `EX_TEMPFAIL`, without a last line, once the tree it runs from has moved on under
-    it (`_moved_on`), and the module starts it again from that tree as it then
-    stands. A follower started again may print to an older module, which runs its
-    instructions as any (`carrier.py`).
+    It runs the code it started with until it exits or the module or extension
+    that started it ends it, and Claude Code ends a module only to load another
+    copy or the module's own changed code (`hooks/claude-code.ts`). So in a
+    checkout loaded in place (`--plugin-dir`) it can run older Python than the
+    session's hooks, as two versions of Leaf at one page protocol may run side
+    by side. It exits with `EX_TEMPFAIL`, without a last line, once the tree it
+    runs from has moved on under it (`_moved_on`), and the caller starts it
+    again from that tree as it then stands. A follower started again may print
+    to an older module, which runs its instructions as any (`carrier.py`).
 
-    The follower notes once in each page it holds that it runs
-    (`interaction_log.record_follower`), so a round that got no line fork says
-    whether a follower had run (`leaf-dev logs timeline`)."""
+    Under Claude Code, the follower notes once in each page it holds that it
+    runs (`interaction_log.record_follower`), so a round that got no line fork
+    says whether a follower had run (`leaf-dev logs timeline`)."""
     sid = payload.get("session_id") or ""
-    from leaf.base.harnesses.claude_code import ClaudeCodeHarness
+    claude = harness == "claude-code"
+    if claude:
+        from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 
-    # Only Leaf's Claude Code module starts a follower, so one running shows the
-    # module loaded in this process (`ClaudeCodeHarness.unloaded_module`).
-    if (pid := ClaudeCodeHarness.process_pid()) is not None:
-        mark_module(sid, pid)
+        # Only Leaf's Claude Code module starts a Claude Code follower, so one
+        # running shows the module loaded in this process
+        # (`ClaudeCodeHarness.unloaded_module`).
+        if (pid := ClaudeCodeHarness.process_pid()) is not None:
+            mark_module(sid, pid)
     if not owned_pages(sid):
         print(json.dumps({"pages": [], "do": []}), flush=True)
         return
@@ -371,28 +381,36 @@ def cmd_pages(payload: dict) -> None:
     from leaf.log.file_changes import FileChanges, page_changes, wait
 
     queued = watch(sid)
-    # Whether this follower still holds the lane, which a later one takes.
-    forking = True
+    # Claude Code's forks lane: (lease, resolved lane path, rename watcher),
+    # cleared once a later follower takes the lane. Non-Claude followers start
+    # without one and carry completions only.
+    forks = None
+    if claude:
+        lane = take_lane(sid)
+        # Resolved, as notifications name it.
+        named = lane_path(sid).resolve()
+        forks = (
+            lane,
+            named,
+            FileChanges({named.parent: False}, lambda path: path == named),
+        )
     # The pages this follower has made its note in (`record_follower`), each once.
     noted: set = set()
-    lane = take_lane(sid)
-    # Resolved, as notifications name it.
-    named = lane_path(sid).resolve()
-    renamed = FileChanges({named.parent: False}, lambda path: path == named)
     looked: dict = {}
     shown = None
     try:
         while True:
             if _moved_on():
-                # EX_TEMPFAIL: the module starts it again, from the tree as it is.
+                # EX_TEMPFAIL: the caller starts it again, from the tree as it is.
                 raise SystemExit(os.EX_TEMPFAIL)
             held = {page.resolve() for page in owned_pages(sid)}
-            record_follower(sorted(held - noted), sid)
-            noted |= held
-            leaves = live_leaves(held) if held else []
+            if claude:
+                record_follower(sorted(held - noted), sid)
+                noted |= held
+            leaves = live_leaves(held) if claude and held else []
             # Each page's subscription lives in its memory, which the process
             # keeps only for its most recent pages unless held.
-            _memories = [memory_of(page) for page in held] if forking else []
+            _memories = [memory_of(page) for page in held] if forks else []
             presence_due = time.monotonic() + PRESENCE_CACHE_S
             while True:
                 # Taken before the pass reads, so a message admitted or a request
@@ -400,19 +418,17 @@ def cmd_pages(payload: dict) -> None:
                 marks = [
                     (queued, queued.mark()),
                     *(
-                        [*map(page_changes, held), (renamed, renamed.mark())]
-                        if forking
+                        [*map(page_changes, held), (forks[2], forks[2].mark())]
+                        if forks
                         else []
                     ),
                 ]
-                if forking and not still_named(lane.fileno(), named):
+                if forks and not still_named(forks[0].fileno(), forks[1]):
                     # A later follower took the lane, and lists the line forks now.
-                    forking = False
-                    renamed.close()
+                    forks[2].close()
+                    forks = None
                 lines = (
-                    {page: _lines(sid, page, looked) for page in held}
-                    if forking
-                    else {}
+                    {page: _lines(sid, page, looked) for page in held} if forks else {}
                 )
                 listed = json.dumps(
                     {
@@ -437,9 +453,9 @@ def cmd_pages(payload: dict) -> None:
                     break
     finally:
         queued.close()
-        if forking:
-            release_lease(lane)
-            renamed.close()
+        if forks:
+            release_lease(forks[0])
+            forks[2].close()
 
 
 def _moved_on() -> bool:
@@ -477,13 +493,14 @@ def _lines(sid: str, page_dir, looked: dict) -> list[dict]:
 
 
 def cmd_fork(payload: dict) -> dict | None:
-    """Leaf's answer to the hooks module's report `payload` (`carrier.py`): a turn's
-    end goes to the turn-end check (`clerk.turn_ended`) with what its fork is shown of
-    each page the session holds (`agent_state.turn_end_facts`), and an instruction's
-    result to the step its basis's `kind` names: the turn-end check's fork (`check`),
-    a completion (`completion`), or a thread's line fork or a fork beside it (`line`,
-    `beside`). A kind no step takes answers with a line for the log, so the module
-    stops reporting it."""
+    """Leaf's answer to a hooks module's or Pi extension's report `payload`
+    (`carrier.py`): a turn's end goes to the turn-end check (`clerk.turn_ended`)
+    with what its fork is shown of each page the session holds
+    (`agent_state.turn_end_facts`), and an instruction's result to the step its
+    basis's `kind` names: the turn-end check's fork (`check`), a completion
+    (`completion`), or a thread's line fork or a fork beside it (`line`,
+    `beside`). A kind no step takes answers with a line for the log, so the
+    caller stops reporting it."""
     sid = payload.get("session_id") or ""
     if not sid:
         return None
@@ -554,7 +571,7 @@ def main(
         hook_harness(harness, sid).escape_sandbox()
     if pages:
         release_on_termination()
-        cmd_pages(payload)
+        cmd_pages(payload, harness)
         return
     if fork:
         answered = cmd_fork(payload)

@@ -1,8 +1,7 @@
-# Generated vendor bundles, styles, and first-paint shell (build/browser/build.mjs).
+# Generated vendor bundles and styles (build/browser/build.mjs).
 browser/vendor/** linguist-generated=true
 packages/*/vendor/** linguist-generated=true
 browser/styles/vendor/** linguist-generated=true
-browser/runtime/panel-row.html linguist-generated=true
 
 # Compiled sibling TypeScript outputs (build/typescript.mjs).
 browser/leaf.js linguist-generated=true

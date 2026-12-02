@@ -65,9 +65,7 @@
  * A revision's reload is a reload, so it returns to this record too; its handoff
  * (features/version.js) adds only what history never puts back: each reading region's place,
  * the values typed, the words being written with their native editing session, the
- * comparison and the pointer. Both hold where the user was writing, and the handoff's
- * is the newer, since words typed through the reload move its caret (bootstrap.js,
- * `typeBack`). Focus on a control of the page's own is the handoff's to put back, with
+ * comparison and the pointer. Focus on a control of the page's own is the handoff's to put back, with
  * its caret where the control has one; the record's return leaves focus there and
  * returns only the selection (`returnTo`). A draft's box stays the record's: its return
  * reopens the box and puts the user in it, and the handoff's restore, which runs after,
@@ -770,8 +768,7 @@ let draftReturn
 // entry among them, and the document hands on the handoff such a reload brought as it
 // came (features/version-continuity.js, `installArrival`). It settles once every piece of work it runs has
 // (`run`), its fresh thread arrival and last fragment landing among them (leaf.js), so
-// a navigation finds it to abort until the last has run, and keys held for it wait
-// until then (`settled`, features/version-continuity.js `installArrival`).
+// a navigation finds it to abort until the last has run.
 let restoring                     = null;
 function beginRestoration(
   record                    ,

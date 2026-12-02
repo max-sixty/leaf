@@ -16,9 +16,6 @@ import { WatchCopy } from "/runtime/transport/copy-control.js";
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = (overrides = {}) => ({
-  initial: false,
-  initialWords: [{ text: "Connecting…", voice: "leaf" }],
-  pageFieldName: "Comment on the page",
   resolved: false,
   head: null,
   joinedNotice: null,
@@ -47,12 +44,11 @@ const scene = (props, steps) =>
     return steps(yield* HtmlScene.make(FloatingPanelView, props));
   }).pipe(Effect.scoped, Effect.runSync);
 
-test("initial drawing renders the served field, placeholder words, and dock row", () =>
-  scene(baseProps({ initial: true }), (s) => {
+test("initial drawing renders the shell, empty editor seat, and dock row", () =>
+  scene(baseProps(), (s) => {
     s.expect(Locator.attr("class", "lf-fp-shell")).toExist();
-    s.expect(Locator.attr("class", "lf-fp-served-field")).toExist();
+    s.expect(Locator.attr("class", "lf-fp-editors")).toExist();
     s.expect(Locator.attr("class", "lf-fp-response")).toExist();
-    s.expect(Locator.text("Connecting…")).toExist();
     const leaf = s.get(HtmlLocator.role("button", { name: "Page menu · Idle" }));
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));

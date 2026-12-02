@@ -298,3 +298,18 @@ def test_antigravity_mcp_mode_propagates_conversation_id_and_app_data_dir(
         ],
         "isError": False,
     }
+
+
+def test_mcp_run_refuses_missing_arguments_without_keyerror(tmp_path):
+    """Missing `args` or `cwd` returns a clear exit-2 refusal rather than KeyError."""
+    from leaf.agents import mcp_tool
+
+    no_args = mcp_tool.run({"cwd": str(tmp_path)}, None, 1.0, harness="antigravity")
+    assert no_args["isError"] is True
+    assert "args must be a list of strings" in no_args["content"][0]["text"]
+    assert no_args["content"][-1]["text"] == "exit status 2"
+
+    no_cwd = mcp_tool.run({"args": ["page", "list"]}, None, 1.0, harness="antigravity")
+    assert no_cwd["isError"] is True
+    assert "cwd must be an absolute directory" in no_cwd["content"][0]["text"]
+    assert no_cwd["content"][-1]["text"] == "exit status 2"

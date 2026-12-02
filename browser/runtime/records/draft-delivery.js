@@ -20,6 +20,7 @@
 import { PENDING } from "../state/thread/identity.js";
 import { randomId } from "../base/ids.js";
 import { retainUserIntent } from "../dom/user-intent.js";
+import { deliveryReloading, flushDeliveryReload } from "../transport/layer-client.js";
 import {
   RESUME_WRITING,
   activeDraftRecord,
@@ -125,6 +126,10 @@ export async function sendDraft   (
 )                    {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
+  if (deliveryReloading()) {
+    flushDeliveryReload();
+    return null;
+  }
   const flight = send(current.attempt, current.payload);
   const answer = standGesture(ctx, current);
   const sent = await flight;
@@ -165,6 +170,10 @@ export function sendMessage(
 ) {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
+  if (deliveryReloading()) {
+    flushDeliveryReload();
+    return null;
+  }
   const untouched = retainUserIntent({ source: document.documentElement });
   const flight = send(current.attempt, current.payload);
   const answer = standGesture(ctx, current);
@@ -207,7 +216,7 @@ export function sendMessage(
       activePlace.context === sentPlace.context
     )
       keepWritingPlace(previousPlace);
-    if (!sent) untouched.handoff(back);
+    if (!sent && !deliveryReloading()) untouched.handoff(back);
   });
   return { attempt: current.attempt, id: `${PENDING}${current.attempt}` };
 }

@@ -25,7 +25,6 @@ const facts = (over = {}) => ({
   keys: true,
   writing: false,
   error: null,
-  held: null,
   selected: null,
   notice: null,
   goTo: null,
@@ -43,7 +42,6 @@ const said = (moment) => wordsText(readField(moment).words);
 // Every reading's facts at once, on an older version.
 const everything = {
   error: { message: "Couldn't load v3" },
-  held: "g t run when the page is ready",
   writing: true,
   selected: "the queue fills",
   notice: { message: "Updated to v4", press: null },
@@ -68,7 +66,6 @@ test("something of the user's takes the status's place while it stands, in order
   const cleared = { ...everything };
   for (const [says, fact, none] of [
     ["error", "error", null],
-    ["held", "held", null],
     ["destination", "writing", false],
     ["selection", "selected", null],
     ["notice", "notice", null],
@@ -146,7 +143,7 @@ test("to a finger a thread's field says at rest what it says once tapped", () =>
 });
 
 test("a notice leads with nothing, a walk's step with where the user stands", () => {
-  const behind = facts({ ...everything, error: null, held: null, writing: false });
+  const behind = facts({ ...everything, error: null, writing: false });
   assert.equal(said({ ...behind, selected: null }), "Updated to v4");
   const step = readField({
     ...behind,
@@ -209,15 +206,6 @@ test("the folded leaf's peek says what passes, in the field's order", () => {
   assert.equal(passingWords({ ...moment, notice: null }), "Thread");
   assert.equal(passingWords({ ...moment, notice: null, goTo: null }), "Thread 2 of 5");
   assert.equal(said({ ...moment, notice: null, goTo: null }), "Thread 2 of 5");
-});
-
-test("keys the page holds leave the field's end empty", () => {
-  const error = { error: { message: "Couldn't load v3" } };
-  for (const over of [{}, error, { ...error, thread: true }])
-    assert.equal(
-      readField(facts({ held: "t runs when the page is ready", ...over })).end,
-      null,
-    );
 });
 
 test("the guide lists the page field's readings in the order they claim it", () => {

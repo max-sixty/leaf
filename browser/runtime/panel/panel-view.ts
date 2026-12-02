@@ -56,9 +56,6 @@ const JoinedNoticeProps = Schema.Struct({
 });
 type JoinedNoticeProps = typeof JoinedNoticeProps.Type;
 
-const HeldPart = Schema.Union([Schema.String, Schema.Struct({ key: Schema.String })]);
-type HeldPart = typeof HeldPart.Type;
-
 const ThreadHeadingWords = Schema.Struct({
   pending: Schema.Boolean,
   name: Schema.String,
@@ -167,10 +164,6 @@ const PanelModeProps = Schema.Union([
     scope: Schema.String,
   }),
   Schema.Struct({
-    kind: Schema.Literal("held"),
-    words: Schema.Array(HeldPart),
-  }),
-  Schema.Struct({
     kind: Schema.Literal("text"),
     text: Schema.String,
   }),
@@ -198,16 +191,10 @@ const PanelBadgesProps = Schema.Struct({
 });
 type PanelBadgesProps = typeof PanelBadgesProps.Type;
 
-const PanelPeekProps = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("held"),
-    words: Schema.Array(HeldPart),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("notice"),
-    words: Schema.Array(VoiceWord),
-  }),
-]);
+const PanelPeekProps = Schema.Struct({
+  kind: Schema.Literal("notice"),
+  words: Schema.Array(VoiceWord),
+});
 type PanelPeekProps = typeof PanelPeekProps.Type;
 
 export interface PanelCallbacks {
@@ -226,9 +213,6 @@ const MountViewSchema = strictRef<(view: HTMLElement) => () => void>(
 );
 
 const FloatingPanelProps = Schema.Struct({
-  initial: Schema.Boolean,
-  initialWords: Schema.Array(VoiceWord),
-  pageFieldName: Schema.String,
   resolved: Schema.Boolean,
   head: Schema.NullOr(PanelHeadProps),
   joinedNotice: Schema.NullOr(JoinedNoticeProps),
@@ -322,13 +306,6 @@ export const PresentView = Mount.make(
     );
   },
 );
-
-const heldNodes = (h: H, words: readonly HeldPart[]) =>
-  words.map((part) =>
-    typeof part === "string"
-      ? h.span.attr("data-lf-voice", "leaf").children(part)
-      : h.kbd.class("lf-key-badge lf-held-key").children(part.key),
-  );
 
 const viewCloseButton = (h: H, unoffered: boolean) =>
   actionPress(h, "symbol", "lf-fp-exit lf-fp-close", "Close", { action: "close" })
@@ -552,7 +529,6 @@ const modeContent = (h: H, mode: PanelModeProps | null) => {
       iconSvg(h, "search", "lf-fp-mode-icon").key("icon"),
       h.span.key("scope").children(mode.scope),
     ];
-  if (mode.kind === "held") return heldNodes(h, mode.words);
   return [mode.text];
 };
 
@@ -568,9 +544,6 @@ export const FloatingPanelView = Html.component({
   view: (h) => {
     const props = h.props;
     const {
-      initial,
-      initialWords,
-      pageFieldName,
       resolved,
       head,
       joinedNotice,
@@ -647,35 +620,12 @@ export const FloatingPanelView = Html.component({
                 .class("lf-fp-field")
                 .children(
                   h.div.class("lf-fp-editors").children(
-                    initial
+                    activeEditor
                       ? h.div
-                          .key("served")
-                          .class("lf-compose-field")
-                          .children(
-                            h.span
-                              .class("lf-fp-words")
-                              .children(
-                                h.span
-                                  .class("lf-compose-placeholder")
-                                  .children(
-                                    h.span
-                                      .class("lf-compose-placeholder-words")
-                                      .children(...voicedNodes(h, initialWords)),
-                                  ),
-                              ),
-                            h.textarea
-                              .class("lf-fp-served-field")
-                              .attr("name", "comment")
-                              .attr("rows", "1")
-                              .attr("aria-label", pageFieldName)
-                              .attr("autocapitalize", "sentences"),
-                          )
-                      : activeEditor
-                        ? h.div
-                            .key("live")
-                            .style({ display: "contents" })
-                            .onMount(Adopt({ nodes: [activeEditor] }))
-                        : h.div.key("live").style({ display: "contents" }),
+                          .key("live")
+                          .style({ display: "contents" })
+                          .onMount(Adopt({ nodes: [activeEditor] }))
+                      : h.div.key("live").style({ display: "contents" }),
                   ),
                   (() => {
                     const searchSurface = h.div
@@ -777,13 +727,7 @@ export const FloatingPanelView = Html.component({
         .key("peek")
         .class("lf-fp-peek")
         .attr("data-lf-shown", peek !== null ? "" : undefined)
-        .children(
-          ...(peek === null
-            ? []
-            : peek.kind === "held"
-              ? heldNodes(h, peek.words)
-              : voicedNodes(h, peek.words)),
-        ),
+        .children(...(peek === null ? [] : voicedNodes(h, peek.words))),
       actionPress(h, "mark", "lf-fp-minimize", "Fold to the leaf", {
         action: "minimize",
       })

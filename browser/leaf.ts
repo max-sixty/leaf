@@ -131,7 +131,7 @@ import {
 // The page's own keyboard parts join the register as this module evaluates; every other
 // owner contributes its own as it is constructed below.
 import { declareCurrentLocation } from "./runtime/panel/page-keys/page.js";
-import { letHeldKeysGo, mountKeyboard } from "./runtime/panel/page-keys/controller.js";
+import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
 import { paintCoreControls } from "./runtime/dom/keyboard/control-keys.js";
 import { paintTouchControls } from "./runtime/panel/page-keys/touch-controls.js";
 import { paintCloseRequests } from "./runtime/dom/keyboard/close-requests.js";
@@ -170,7 +170,7 @@ async function boot() {
   initializeServedDocument();
   const initialStateRead = beginRead();
   const initialDocument = takeInitialDocument();
-  if (!(await prepareDocument(initialDocument))) return letHeldKeysGo();
+  if (!(await prepareDocument(initialDocument))) return;
   holdArrivingBounds();
   hostDeclaredElements();
 
@@ -640,11 +640,8 @@ async function boot() {
   ];
 
   if (!offlineInteractive) {
-    // A served page's bootstrap adopted the chrome's sheet for the first paint, with the
-    // panel's row it stands there (bootstrap.js, `standRow`); it keeps its place after
-    // the annotations' sheets.
     document.adoptedStyleSheets = [
-      ...document.adoptedStyleSheets.filter((sheet) => sheet !== chromeSheet),
+      ...document.adoptedStyleSheets,
       ...annotationSheets,
       chromeSheet,
       marksSheet,

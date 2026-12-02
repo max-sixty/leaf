@@ -41,17 +41,15 @@
  * comment's passage reach all of its words; a line longer than Pierre's tokenize limit
  * draws uncoloured, since highlighting a minified line can take seconds. A press on a
  * separator leaves the user on what it showed once those rows arrive, while the press's
- * gesture still stands (`pressed`, held as a step's is by `StepHold`). A revision keeps a
+ * gesture still stands (`pressed`, held as a step's is by keyed Subscriptions). A revision keeps a
  * file's rendering where its parse is unchanged. A changed open file shows its previous
  * rows until its current ones arrive, so the reader's place holds. A closed or
  * filtered-out one draws none of them, and drops them as it comes into view (`inView`),
  * so neither find in page nor Leaf's travel to a passage reaches a previous revision's
  * words. Until the first source's open files are drawn, the root shows the authored
  * children through a slot, so an inline patch stays readable while Pierre loads. Leaf's
- * presentation waits on that first drawing, and later on each file's while it renders,
- * as a hold of its own (`HoldPresentation`), so a file one cause opens never lands as
- * another's. The view holds on the authored slot until the files stand drawn, then on
- * a file's fold only while the file renders. Rows are keyed by their datum coordinate, so an unchanged
+ * presentation waits on each file while it renders, as a keyed Subscription of its own
+ * (`HoldPresentation`), so a file one cause opens never lands as another's. Rows are keyed by their datum coordinate, so an unchanged
  * line keeps its nodes, and a selection or focus in it, across a revision or expansion.
  * Line conversations follow the visible reader width while source lines may scroll
  * sideways. Each source row owns its gutter control; ordinary block flow places
@@ -99,8 +97,8 @@
  * Keys and walks. `]` and `[` step through hunks, `}` and `{` through files, `/` goes
  * to the filter and Escape clears it, then leaves it. A step starts in the file the user
  * is in (`FindStep`) and lands at once where its destination is drawn. One that reaches
- * a closed or rendering file opens it and keeps its destination in the Model; the
- * Mount that holds the pressing gesture's intent (`StepHold`, `retainUserIntent`) says
+ * a closed or rendering file opens it and keeps its destination in the Model; keyed
+ * Subscriptions hold the pressing gesture's intent (`retainUserIntent`) and report
  * whether it still stands once the destination is drawn, and only then does the step
  * land (`Land`). A press on a separator waits on the same hold. Each landing says where it stopped for Leaf's panel (`lf-walk`). */
 import {
@@ -1811,36 +1809,49 @@ export const ReturnFocus = Command.make(
 
 type Step = { readonly id: number; readonly ready: boolean };
 
-// The gesture behind a step waiting on its destination, captured as the step arrives
-// and asked once the destination is drawn, or gone, so the step lands only while that
-// gesture still stands. The view issues it while the step waits, on a node of its own
-// that stands whether or not the destination does, so a revision that takes the
-// destination away ends the step rather than leaving it to land when the file returns.
-const StepHold = Mount.makeStream(
-  "HoldDiffStep",
-  { args: { id: Schema.Number, ready: Schema.Boolean } },
-  (_node: HTMLElement, _args, changes) =>
-    Stream.callback<DiffMessage>((queue) =>
-      Stream.runForEach(
-        changes,
-        (() => {
-          let intent: ReturnType<typeof retainUserIntent> | null = null;
-          let intentFor: number | null = null;
-          return ({ id, ready }: Step) =>
-            Effect.sync(() => {
-              if (id !== intentFor) {
-                intentFor = id;
-                intent = retainUserIntent();
-              }
-              if (!ready || !intent) return;
-              const stands = intent();
-              intent = null;
-              Queue.offerUnsafe(queue, DiffMessage.CheckedStep({ id, stands }));
-            });
-        })(),
-      ),
-    ),
-);
+// The gesture behind a step or separator press waiting on its destination, captured
+// synchronously as the step starts (`hold`) and asked once the destination stands drawn
+// — or is gone — (`check`) so it lands only while that gesture still stands.
+const stepIntents = new WeakMap<
+  HTMLElement,
+  Map<number, ReturnType<typeof retainUserIntent>>
+>();
+const intentsOf = (host: HTMLElement) => {
+  let map = stepIntents.get(host);
+  if (!map) stepIntents.set(host, (map = new Map()));
+  return map;
+};
+function stepSubscriptions(
+  host: HTMLElement,
+  kind: "step" | "press",
+  pending: Step | null,
+): readonly Subscription.Subscription<DiffMessage>[] {
+  if (!pending) return [];
+  const { id, ready } = pending;
+  return [
+    Subscription.direct(`${kind}-hold`, id, undefined, () => {
+      const intents = intentsOf(host);
+      intents.set(id, retainUserIntent());
+      return () => {
+        intents.delete(id);
+      };
+    }),
+    ...(ready
+      ? [
+          Subscription.make(`${kind}-check`, id, () =>
+            Stream.fromEffect(
+              Effect.sync(() => {
+                const intents = intentsOf(host);
+                const stands = intents.get(id)?.() ?? false;
+                intents.delete(id);
+                return DiffMessage.CheckedStep({ id, stands });
+              }),
+            ),
+          ),
+        ]
+      : []),
+  ];
+}
 
 const ParsedFileRef = Schema.NullOr(
   strictRef((value): value is ParsedFile => isObject(value)),
@@ -2621,13 +2632,11 @@ function fileStat(h: H, summary: FileSummary) {
 // not inherit its identity. It is the view of the file's own component (`DiffFile`).
 function fileEntry(h: H, props: FileProps) {
   const {
-    host,
     source,
     index,
     rendering,
     error,
     openAtFirst,
-    preparing,
     kept,
     filtered,
     opener,
@@ -2653,7 +2662,7 @@ function fileEntry(h: H, props: FileProps) {
   const textual = kept || !verified || "error" in source || summary.hunkCount !== 0;
   const fold = h.details.key("fold").class("lf-diff-fold");
   const body = textual
-    ? (preparing ? fold.onMount(HoldPresentation({ host })) : fold)
+    ? fold
         // Open as it arrives; from then on the fold is the browser's, which no draw
         // writes.
         .attr("open", openAtFirst ? "" : undefined)
@@ -2825,13 +2834,11 @@ function files(
     return DiffFile(h, {
       key: entry.path,
       props: {
-        host: props.host,
         source: entry.source,
         index: entry.index,
         rendering: entry.rendering && Equal.byReferenceUnsafe(entry.rendering),
         error: entry.error,
         openAtFirst: entry.openAtFirst,
-        preparing: entry.wanted && !entry.current,
         kept: entry.kept,
         filtered: entry.filtered,
         opener: props.commentable,
@@ -2858,13 +2865,11 @@ function files(
 // itself or by its words, so a draw of the diff that leaves a file as it was leaves
 // its component alone.
 const FileProps = Schema.Struct({
-  host: ElementNode,
   source: Schema.declare((value): value is SourceFile => isObject(value)),
   index: Schema.Number,
   rendering: Schema.NullOr(RenderingSchema),
   error: Schema.NullOr(Schema.String),
   openAtFirst: Schema.Boolean,
-  preparing: Schema.Boolean,
   kept: Schema.Boolean,
   filtered: Schema.Boolean,
   opener: Schema.Boolean,
@@ -3082,11 +3087,9 @@ function view(h: H, props: DiffProps, model: DiffModel) {
         ...files(h, props, model, derived, places),
       )
     : !ready
-      ? // Until the files stand drawn, the authored source shows through, and Leaf's
-        // presentation waits on their drawing as one preparation.
-        body.children(
-          h.slot.key("authored").onMount(HoldPresentation({ host: props.host })),
-        )
+      ? // Until the files stand drawn, the authored source shows through, while
+        // `HoldPresentation` holds Leaf's presentation on each rendering file.
+        body.children(h.slot.key("authored"))
       : records && derived.entries.length === 0
         ? // Two compared texts that are the same have no files, and say so where
           // the files would stand.
@@ -3103,15 +3106,11 @@ function view(h: H, props: DiffProps, model: DiffModel) {
           );
   const held = sourceOf(props);
   const compared = held !== null && held.before !== undefined;
-  const step = stepReady(model.step, derived);
-  const press = pressReady(model.pressed, derived);
   return h.div
     .style({ display: "contents" })
     .onMount(Keys({ scope: keysOf(props, model, derived) }))
     .children(
       drawn,
-      step ? h.span.key("step").attr("hidden", "").onMount(StepHold(step)) : null,
-      press ? h.span.key("press").attr("hidden", "").onMount(StepHold(press)) : null,
       ready || failed
         ? h.div
             .key("foot")
@@ -3263,13 +3262,23 @@ export const Diff = Html.component({
     pressed: null,
     arrived: false,
   }),
-  subscriptions: ($) =>
-    derive($.props, $.model).entries.flatMap(
-      ({ source, overflow, expanded, expandedKey: expKey, wanted, current }) =>
-        "file" in source && wanted && !current
-          ? [renderOne(source, overflow, expanded, expKey)]
-          : [],
-    ),
+  subscriptions: ($) => {
+    const derived = derive($.props, $.model);
+    const failed = refusalOf($.props, derived) !== null;
+    return [
+      ...derived.entries.flatMap(
+        ({ source, overflow, expanded, expandedKey: expKey, wanted, current }) =>
+          "file" in source && wanted && !current
+            ? [
+                renderOne(source, overflow, expanded, expKey),
+                !failed && HoldPresentation(source.path),
+              ]
+            : [],
+      ),
+      ...stepSubscriptions($.props.host, "step", stepReady($.model.step, derived)),
+      ...stepSubscriptions($.props.host, "press", pressReady($.model.pressed, derived)),
+    ];
+  },
   update: {
     Searched: ($, { query, hold }) => $.evolve({ query, hold }).run(keepQuery(query)),
     PressedSearchKey: ($) =>

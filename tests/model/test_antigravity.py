@@ -296,19 +296,33 @@ def test_antigravity_endpoint_matching_app_and_nonblocking_nudge(monkeypatch, tm
 
 def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
     """Desktop App's `ConversationService/GetConversation` drives `live_turn()`
-    and `session_name()`; CLI's HTTP 404 is negative-cached per LS address."""
+    and `session_name()`, caches multiple sessions per `REGISTRY_READ_S` bucket,
+    keeps a per-conversation Connect `not_found` 404 from blacklisting the
+    Desktop App LS, and negative-caches CLI's unimplemented 404 per LS address."""
     sid = "agy-live-1"
-    antigravity_model.ANTIGRAVITY_ENDPOINT.write(
-        state_model.session_file(sid, "antigravity"),
-        {"address": "127.0.0.1:58802", "token": "tok", "pid": os.getpid()},
-    )
+    sid_other = "agy-live-2"
+    sid_missing = "agy-missing-1"
+    for s in (sid, sid_other, sid_missing):
+        antigravity_model.ANTIGRAVITY_ENDPOINT.write(
+            state_model.session_file(s, "antigravity"),
+            {"address": "127.0.0.1:58802", "token": "tok", "pid": os.getpid()},
+        )
     harness = antigravity_model.AntigravityHarness(sid, "Antigravity")
+    other_harness = antigravity_model.AntigravityHarness(sid_other, "Antigravity")
+    missing_harness = antigravity_model.AntigravityHarness(sid_missing, "Antigravity")
     responses = [
         {
             "annotations": {"title": "Build Antigravity plugin"},
             "state": {
                 "runState": "RUN_STATE_RUNNING",
                 "updateTime": "2026-11-28T10:00:00Z",
+            },
+        },
+        {
+            "annotations": {"title": "Sibling conversation"},
+            "state": {
+                "runState": "RUN_STATE_IDLE",
+                "updateTime": "2026-11-28T10:02:00Z",
             },
         },
         {
@@ -334,17 +348,39 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
         def __exit__(self, *args):
             return False
 
+    fetched = []
+
+    def desktop_open(req, timeout=None):
+        conv_id = json.loads(req.data.decode("utf-8"))["conversationId"]
+        fetched.append(conv_id)
+        if conv_id == sid_missing:
+            raise urllib.error.HTTPError(
+                req.full_url,
+                404,
+                "Not Found",
+                Message(),
+                io.BytesIO(b'{"code":"not_found","message":"conversation not found"}'),
+            )
+        return FakeResp(responses.pop(0))
+
+    clock = 100.0
+    monkeypatch.setattr(antigravity_model.time, "monotonic", lambda: clock)
     monkeypatch.setattr(
         urllib.request,
         "build_opener",
-        lambda *_args: SimpleNamespace(
-            open=lambda req, timeout=None: FakeResp(responses.pop(0))
-        ),
+        lambda *_args: SimpleNamespace(open=desktop_open),
     )
     monkeypatch.setattr(
         antigravity_model, "_antigravity_conversations", antigravity_model.Slot()
     )
     antigravity_model._antigravity_no_conversation_service.clear()
+
+    # A per-conversation Connect `not_found` 404 returns None without blacklisting
+    # the Desktop App LS address for other conversations.
+    assert missing_harness.session_name() is None
+    assert ("127.0.0.1:58802", os.getpid()) not in (
+        antigravity_model._antigravity_no_conversation_service
+    )
 
     turn = harness.live_turn()
     assert turn == {
@@ -352,12 +388,13 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
         "since": "2026-11-28T10:00:00Z",
         "command": False,
     }
+    # Interleaving another session in the same bucket does not evict `sid`.
+    assert other_harness.session_name() == "Sibling conversation"
     assert harness.session_name() == "Build Antigravity plugin"
+    assert fetched == [sid_missing, sid, sid_other]
 
-    # Expire cache and verify IDLE + summary fallback.
-    monkeypatch.setattr(
-        antigravity_model, "_antigravity_conversations", antigravity_model.Slot()
-    )
+    # Advance past REGISTRY_READ_S to expire the bucket and verify IDLE + summary fallback.
+    clock += antigravity_model.REGISTRY_READ_S
     turn2 = harness.live_turn()
     assert turn2 == {
         "state": "idle",

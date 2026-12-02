@@ -30,7 +30,6 @@ import {
   activeCommandBinding,
   dispatchKey,
   executeCommand,
-  keyReady,
 } from "../../browser/runtime/dom/keyboard/dispatch.js";
 import { coarsePointer } from "../../browser/runtime/base/pointer.js";
 import { applicationState } from "../../browser/runtime/state/semantic-state.js";
@@ -74,16 +73,14 @@ test("saved-reading commands retain their key until their input is known", async
     document.body.setAttribute("data-lf-presented", "1");
     assert.equal(commandReady(row), false);
     assert.deepEqual(commandEntries(row), []);
-    assert.equal(keyReady(press()), false);
-    assert.equal(keyReady(new window.KeyboardEvent("keydown", { key: "1" })), false);
+    assert.equal(dispatchKey(press()), false);
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "1" })), false);
     applicationState.setPhase("offline");
     assert.equal(commandReady(row), true);
-    assert.equal(keyReady(press()), true);
     assert.deepEqual(commandEntries(row), []);
     applicationState.setPhase("ready");
     document.body.removeAttribute("data-lf-presented");
     assert.equal(commandReady(row), true);
-    assert.equal(keyReady(press()), true);
   } finally {
     applicationState.setPhase(phase);
     document.body.removeAttribute("data-lf-presented");
@@ -138,12 +135,13 @@ test("unread command input defers its key without promising a native action", ()
   const press = () =>
     new window.KeyboardEvent("keydown", { key: "x", cancelable: true });
   try {
-    assert.equal(keyReady(press()), false);
+    assert.equal(commandReady(row), false);
     assert.equal(commandAvailable(row), false);
+    assert.equal(dispatchKey(press()), false);
     control.click();
     assert.equal(runs, 0);
     ready = true;
-    assert.equal(keyReady(press()), true);
+    assert.equal(commandReady(row), true);
     assert.equal(commandAvailable(row), false);
     available = true;
     assert.equal(commandAvailable(row), true);
@@ -178,13 +176,12 @@ test("a document-ready scope retains commands whose own input needs saved state"
   try {
     applicationState.setPhase("waiting");
     assert.equal(commandReady(local), true);
-    assert.equal(keyReady(press("a")), true);
+    assert.equal(commandReady(saved), false);
     dispatchKey(press("a"));
-    assert.equal(keyReady(press("w")), false);
-    dispatchKey(press("w"));
+    assert.equal(dispatchKey(press("w")), false);
     assert.deepEqual(runs, ["local"]);
     applicationState.setPhase("ready");
-    assert.equal(keyReady(press("w")), true);
+    assert.equal(commandReady(saved), true);
     dispatchKey(press("w"));
     assert.deepEqual(runs, ["local", "saved"]);
   } finally {
@@ -232,22 +229,19 @@ test("mixed routes and their context aliases retain each Decision's readiness", 
     decision.focus();
     reflectFirstScopes();
     for (const key of ["x", "1"]) {
-      assert.equal(keyReady(press(key)), false, key);
-      dispatchKey(press(key));
+      assert.equal(dispatchKey(press(key)), false, key);
     }
     decision.click();
     assert.deepEqual(runs, []);
     for (const key of ["y", "2"]) {
-      assert.equal(keyReady(press(key)), true, key);
-      dispatchKey(press(key));
+      assert.equal(dispatchKey(press(key)), true, key);
     }
     assert.deepEqual(runs, ["y", "y"]);
     applicationState.setPhase("ready");
     paintKeys();
     reflectKeys();
     for (const key of ["x", "1"]) {
-      assert.equal(keyReady(press(key)), true, key);
-      dispatchKey(press(key));
+      assert.equal(dispatchKey(press(key)), true, key);
     }
     decision.click();
     assert.deepEqual(runs, ["y", "y", "x", "x", "x"]);

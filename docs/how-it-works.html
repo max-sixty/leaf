@@ -1953,7 +1953,7 @@ sequenceDiagram
                   </td>
                   <td>
                     <span class="mark kept" aria-hidden="true">✓</span>
-                    <code>pi --print --no-tools</code> (configured model)
+                    <code>ctx.modelRegistry.streamSimple</code> (session model)
                   </td>
                 </tr>
                 <tr id="harness-row-line-fork">
@@ -2124,11 +2124,11 @@ sequenceDiagram
               Leaf makes two kinds of side model calls: stateless structured completions
               and prompt-cached conversation forks. Stateless completions power
               automatic thread titles and widget <code>/api/llm</code> requests on every
-              harness, using each harness’s own login and cheap model:
-              <code>$.model.complete</code> on Claude Code’s live session client, a
-              private ephemeral App Server thread on Codex,
-              <code>agy -p --json-schema</code> on Antigravity, and
-              <code>pi --print --no-tools</code> on Pi.
+              harness, using each harness’s own login (and cheap model where the harness
+              selects one): <code>$.model.complete</code> on Claude Code’s live session
+              client, <code>ctx.modelRegistry.streamSimple</code> on Pi’s live session
+              client (on the session’s active model), a private ephemeral App Server
+              thread on Codex, and <code>agy -p --json-schema</code> on Antigravity.
             </p>
             <p id="harness-forks-summary">
               Conversation forks—the <a href="#forks">line fork</a> that posts a working
@@ -4200,12 +4200,13 @@ EOF</code></pre>
               The agent's reply can take minutes, so when the user opens an untitled
               thread, Leaf also asks the harness's model for a title at once, in a
               separate request: in Claude Code, Leaf's plugin asks Haiku from inside the
-              session, on the session's own login; in Codex, an App Server request; in
-              Pi, a print-mode run of the model the user configured. The request holds
-              only the thread's passage and first message, nothing from the agent's
-              conversation, and runs in parallel with the agent's work. Leaf uses the
-              first title it receives. Until the title arrives, the thread reads
-              “Generating thread name…” wherever it is named. A thread no title is
+              session, on the session's own login; in Pi, Leaf's extension asks the
+              session's active model from inside the session; in Codex, an App Server
+              request; in Antigravity, an <code>agy -p</code> request on Hydrogen. The
+              request holds only the thread's passage and first message, nothing from
+              the agent's conversation, and runs in parallel with the agent's work. Leaf
+              uses the first title it receives. Until the title arrives, the thread
+              reads “Generating thread name…” wherever it is named. A thread no title is
               coming to, as on a page no session holds, goes by its opening words in
               lists, and reads “Untitled” over its card and its view in the panel, where
               those words open the first message just below.
@@ -5727,16 +5728,16 @@ flowchart TD
                 <pre>
 flowchart TD
   accTitle: Prepare the page before controls arrive
-  accDescr: Before first paint reserve geometry and capture early keys. Then start the state request, load the registry, capture authored values and upgrade the page's elements.
-  Reserve["Before first paint&lt;br/&gt;Reserve space · capture keys"] --&gt; Prepare["Start state request&lt;br/&gt;Restore arrangements&lt;br/&gt;Load registry"]
+  accDescr: Before first paint reserve geometry. Then start the state request, load the registry, capture authored values and upgrade the page's elements.
+  Reserve["Before first paint&lt;br/&gt;Reserve geometry"] --&gt; Prepare["Start state request&lt;br/&gt;Restore arrangements&lt;br/&gt;Load registry"]
   Prepare --&gt; Capture["Capture authored values"]
   Capture --&gt; Upgrade["Import widget modules&lt;br/&gt;Upgrade elements"]
 </pre>
               </lf-diagram>
               <figcaption>
                 <span id="browser-startup-receipt"
-                  >Early scripts reserve element and panel geometry and provide a
-                  startup-failure notice, so late controls do not shift the page.</span
+                  >Early scripts reserve element geometry and provide a startup-failure
+                  notice, so late controls do not shift the page.</span
                 >
                 <span id="browser-startup-upgrade"
                   >Each element’s authored values are captured before its module changes

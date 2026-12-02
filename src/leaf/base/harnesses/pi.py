@@ -30,7 +30,10 @@ class PiHarness(EnvironmentHarness):
     session, it sends a notification that starts a run, and the prompt hook
     completes that run's accepted message before its first model request. When
     it wakes during a run, the run's next turn end calls the prompt hook and
-    adds its context to the session."""
+    adds its context to the session. While the session holds a page, the
+    extension also runs Leaf's pages follower (`--if-claimed --pages`) to
+    carry stateless model completions on the session's active model
+    (`completions`)."""
 
     name = "pi"
     default_agent = "Pi"
@@ -39,7 +42,7 @@ class PiHarness(EnvironmentHarness):
     delivery_receipt = "on_return"
     # The extension adds a hook's whole context to the session as text, at any
     # size, so `hook_context_bytes` stays None.
-    inference = "print"
+    inference = "pi-completion"
 
     @classmethod
     def process_pid(cls) -> int | None:

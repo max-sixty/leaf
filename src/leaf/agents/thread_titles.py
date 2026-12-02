@@ -12,9 +12,10 @@ soon as it can reach the harness's model:
   (`name_admitted_thread`), through the claimant harness's widget inference
   (`inference.dispatch.harness_generator`): for Claude Code a completion on Haiku
   through the claimant session's own model client, which Leaf's hooks module makes
-  (`completions`), an App Server of its own for Codex, whichever transport carries
-  the task's turns, a `pi --print` run on the model the user configured for Pi,
-  and an `agy -p --json-schema` run on Hydrogen for Antigravity;
+  (`completions`), for Pi a completion on the session's active model through Leaf's
+  Pi extension (`hooks/pi.ts`, `completions`), an App Server of its own for Codex,
+  whichever transport carries the task's turns, and an `agy -p --json-schema` run
+  on Hydrogen for Antigravity;
 - the website's host, as the Worker dispatches the user's update in the untitled
   thread to it (`name_thread`), through an ephemeral thread on the App Server it owns
   (`inference.codex.app_server_generate`), whether the update starts a turn or waits

@@ -11,8 +11,7 @@
  * stylesheets (`build/styles.mjs`), the page protocol's types, the event records and
  * the served state (`contract-types.mjs`), and the baseline its schemas are held to
  * (`protocol.mjs`), the third-party bundles and the runtime's table of their grammars
- * (`build/vendor.mjs`), and the floating panel's row as a served document stands it
- * from its first paint (`build/panel-row.mjs`), and the JavaScript each TypeScript module
+ * (`build/vendor.mjs`), and the JavaScript each TypeScript module
  * compiles to (`build/typescript.mjs`). The layer's `vendor/` and each
  * package's hold nothing else,
  * so a file there that no build writes is stale. Leaf installation, vendoring,
@@ -34,7 +33,6 @@ import { build } from "../esbuild.mjs";
 import { contractTypes, protocolSchemas } from "./contract-types.mjs";
 import { baselineSchemas, protocolBreaks } from "./protocol.mjs";
 import { styleOutputs } from "../styles.mjs";
-import { panelRowOutputs } from "../panel-row.mjs";
 import { signalsPath } from "../runtime-bundle.mjs";
 import { vendorOutputs, vendorTypePaths } from "../vendor.mjs";
 import { bundledPackages, checkModule, licenseNotices } from "./shipped.mjs";
@@ -196,12 +194,7 @@ export async function buildOutputs() {
     `${assets}/vendor/signals-core.LICENSES.txt`,
     Buffer.from(licenseNotices("signals-core", bundledPackages(result.metafile, root))),
   );
-  for (const producer of [
-    styleOutputs,
-    vendorOutputs,
-    panelRowOutputs,
-    typescriptOutputs,
-  ])
+  for (const producer of [styleOutputs, vendorOutputs, typescriptOutputs])
     for (const [name, bytes] of await producer()) outputs.set(name, bytes);
   return outputs;
 }

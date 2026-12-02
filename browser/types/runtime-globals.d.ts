@@ -303,7 +303,11 @@ interface Window {
 }
 
 interface CustomElementConstructor {
-  answerWords?: (value: unknown, element: Element) => unknown;
+  answerWords?: (
+    value: unknown,
+    element: Element,
+    state: import("./domain.js").WidgetState,
+  ) => unknown;
   /** Whether the widget's question is answered as `state` stands (`awaits`). */
   answered?: (state: import("./domain.js").WidgetState, element: Element) => unknown;
   /** How a revision reaches the widget while it stands in the page: `"members"` has

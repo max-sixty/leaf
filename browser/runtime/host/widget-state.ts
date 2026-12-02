@@ -72,11 +72,11 @@ export const widgetState = ({ state, actions }: WidgetReading): WidgetState =>
 
 // What a widget that asks says of its obligation as its state now stands, which each
 // of its actions and each undo of one carries (records/pending/dispatch.js): its
-// class's static `answered(state, element)`, given the `state` Leaf sets
-// (`widgetState`) and the widget's authored markup as `answerWords` is
-// (`widgetStatic`), so the word needs no drawing of the widget, as one in a thread
-// nobody has open has none; or, where the class says nothing, whether the user's acts
-// hold a state at the verb `awaits.value` names (`holdsState`). A class's `answered`
+// class's static `answered(state, element)`, given the widget's state and authored
+// markup as `answerWords` is (`widgetStatic`), so the word needs no drawing of the
+// widget, as one in a thread nobody has open has none; or, where the class says
+// nothing, whether the user's acts hold a state at the verb `awaits.value` names
+// (`holdsState`). A class's `answered`
 // that throws is the widget's failure, reported as one, and the gesture goes saying
 // the question is open rather than waiting on a widget that can't say, so a failing
 // widget leaves its question on On Me rather than closing it; a class that says never
@@ -97,11 +97,6 @@ export function widgetAnswered(
   const byDefault = () => Boolean(folded && holdsState(folded, verb));
   const own = widgetStatic(kind, widget, "answered");
   if (!own) return byDefault();
-  // A widget no page has captured has no reading: its folded state, or none, is all
-  // there is to say from.
-  const state = descriptor
-    ? widgetState(applicationState.selectWidget(descriptor).read())
-    : ((folded?.state ?? {}) as WidgetState);
   if (!own.element) {
     console.error(
       `leaf: <${kind} id="${widget}"> has no markup to say its answer from`,
@@ -109,7 +104,7 @@ export function widgetAnswered(
     return false;
   }
   try {
-    return Boolean(own.call(state, own.element));
+    return Boolean(own.call(own.state, own.element));
   } catch (error) {
     reportFailure(own.element, error);
     return false;

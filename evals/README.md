@@ -198,145 +198,54 @@ and shows both presentation orders separately. Its five overall preference categ
 are ordinal, not numerical quality scores or independent author replications. Only
 pairs identified by their saved output metadata as one Leaf and one Plain HTML output
 appear on the format axis; other pairs remain in the exact-outcome table. Saved-output
-views lead with the page and its interactive copy, with earlier phases and other
+views lead with the page and its saved copy, with earlier phases and other
 captured sizes beneath it.
 
-For a hill-climbing journey, write a review and pass it with `--review FILE`. It is
-ordinary Leaf markup (`skills/leaf/SKILL.md`): the report's `<h1>` and any lede, then
-an `lf-tabs` of its views, to which the report adds the browser as a last tab,
-**Outputs**. The report writes the document around the review, titling it with the
-`<h1>`'s text and giving it a fixed description, so the review starts at its `<h1>`.
-`leaf page check PAGE` validates the regenerated report as it does any
-page. Reports stay comparable across a campaign when they keep the same sections, so
-keep these, leaving out one only where the campaign has nothing for it:
+For a hill-climbing campaign, pass its review as ordinary Leaf markup with
+`--review FILE`. Start with an `<h1>` and a tab set. The generator adds **Outputs**
+as the last tab, with the original samples, grades and judge observations.
+
+Open on **Results**. For each finding, keep four things together: what happened as
+the reader used the page, why that made their task harder, what changed in Leaf or
+in the evaluation, and what happened when the task was tried again. Lead with the
+most consequential finding, even when the overall preference split or the better
+page also had the defect. Describe a rejected trial or an outstanding problem in
+the same place as the observation that prompted it. If no change was tried or no
+post-change result was measured, say which. A later author producing a better
+page shows what is possible; attributing the improvement to a change takes a
+comparison that isolates it.
+
+Keep the first view short enough to scan. Link each result to its evidence: the
+same gesture before and after, the saved outputs of independent authors, or the
+change itself. Put full captures, transcripts, methods and secondary comparisons
+behind those links or disclosures. A finding needs one account across the report.
 
 ```html
-<h1 id="title">Keyboard judgment follows each control</h1>
-
+<h1 id="title">Patch review</h1>
 <lf-tabs id="review-views">
-  <lf-tab id="report-introduction" label="Introduction">
-    <section id="latest-run">
-      <h2>Latest validation</h2>
-      <p>What changed in Leaf, what this journey establishes and what it cannot.</p>
-      <table id="score-summary">
-        <thead>
-          <tr>
-            <th scope="col">Comparison</th>
-            <th scope="col">Scope / baseline</th>
-            <th scope="col">Observed result</th>
-            <th scope="col">Interpretation</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row"><a href="#experiment-keyboard">Approval trial</a></th>
-            <td>0 of 2 passed</td>
-            <td>2 of 2 passed</td>
-            <td>Two authors per arm; not a population success rate.</td>
-          </tr>
-        </tbody>
-      </table>
-      <h3>Remaining defects and limits</h3>
-      <ul>
-        <li>What the evidence does not establish.</li>
-      </ul>
-    </section>
-    <section id="campaign-journey">
-      <h2>Campaign journey</h2>
-      <lf-diagram id="campaign-flow">
-        <pre>
-flowchart TD
-  accTitle: Campaign study
-  accDescr: The baseline split into a candidate and a control, then a comparison decided.
-  baseline["Authoring · Baseline"] --> candidate["Repair · Candidate"]
-  baseline --> control["Authoring · Saved control"]
-  candidate --> decide["Judging · Compare and decide"]
-  control --> decide
-</pre>
-      </lf-diagram>
-    </section>
-  </lf-tab>
-
-  <lf-tab id="cases" label="Cases">
-    <section id="case-navigation">
-      <h2>Patch navigation</h2>
-      <p>The task given to the authors.</p>
-      <section id="case-navigation-baseline">
-        <h3>Baseline outputs</h3>
-        <p>What we observed, tried, learned and chose to do next.</p>
-        <lf-eval-cite
-          before="RUN/leaf-sample"
-          before-label="Leaf baseline"
-          after="RUN/html-sample"
-          after-label="Plain HTML control"
-        ></lf-eval-cite>
-      </section>
-    </section>
-  </lf-tab>
-
-  <lf-tab id="changes-tested" label="Changes to Leaf">
-    <section id="experiments-retained">
-      <h2>Retained changes</h2>
-      <section id="experiment-keyboard">
-        <h3>Keyboard judgment follows each control</h3>
-        <p>Keep: the after arm passed 2 of 2 approval trials, against 0 of 2.</p>
-        <p>
-          The intervention, what improved or regressed, and the limits of this evidence.
-        </p>
-        <lf-eval-cite
-          before="RUN/before-sample"
-          after="RUN/after-sample"
-        ></lf-eval-cite>
-        <lf-eval-cite
-          file="/absolute/path/to/change.diff"
-          label="Exact retained change"
-        ></lf-eval-cite>
-        <lf-group id="keyboard-review" label="Keep the keyboard change?">
-          <h4 id="keyboard-review-h">Keep the keyboard change?</h4>
-          <lf-options id="keyboard">
-            <lf-option id="keyboard-approve" label="Approve change"
-              ><strong>Approve change</strong></lf-option
-            >
-            <lf-option id="keyboard-revisit" label="Revisit change"
-              ><strong>Revisit change</strong></lf-option
-            >
-          </lf-options>
-        </lf-group>
-      </section>
-    </section>
-    <section id="experiments-rejected">
-      <h2>Rejected trials</h2>
-      <p>What each trial tried and why it was dropped.</p>
-    </section>
-    <section id="experiments-evaluation">
-      <h2>Evaluation corrections</h2>
-      <p>What changed in the grading or the report, and the original grades.</p>
-    </section>
-    <section id="experiments-exploration">
-      <h2>Exploration and supporting evidence</h2>
-      <p>Earlier runs, and tooling that page authors don't receive.</p>
-    </section>
-    <section id="implementation">
-      <h2>What the current code changes</h2>
-      <p>The retained code's size and interfaces, and how it was validated.</p>
-      <h3>For your review</h3>
-      <p>What each change means before and after, and why it deserves attention.</p>
-      <h3>Weaknesses</h3>
-      <p>Material limitations and where the assessment is least certain.</p>
-      <h3>What is left undone</h3>
-      <p>What remains within the stated scope.</p>
+  <lf-tab id="results" label="Results">
+    <section id="file-selection">
+      <h2>Selecting a file</h2>
+      <dl>
+        <dt>What happened</dt>
+        <dd>Clicking a filename put its heading behind the header.</dd>
+        <dt>Why it mattered</dt>
+        <dd>The reviewer had to scroll back to confirm which file had opened.</dd>
+        <dt>What changed</dt>
+        <dd>File navigation now honors the space the diff viewer reserves above it.</dd>
+        <dt>What happened afterwards</dt>
+        <dd>On the same four pages, the filename and first character were visible
+          after 64 of 64 switches, up from 4 of 64.</dd>
+      </dl>
+      <details>
+        <summary>See the same file open before and after</summary>
+        <lf-eval-cite file="/path/to/selection-before.png" label="Original landing"></lf-eval-cite>
+        <lf-eval-cite file="/path/to/selection-after.png" label="Landing after the fix"></lf-eval-cite>
+      </details>
     </section>
   </lf-tab>
 </lf-tabs>
 ```
-
-A section left out reads as not assessed. Where you assessed one and found nothing,
-keep its heading and say so with the reason, such as “No code changed; this campaign
-only graded saved outputs again.” A diagram reserves no height before it draws, so
-the content below it moves when it does. Set its `data-height` to the drawing's height
-in pixels, which `leaf page check --render PAGE` reports wherever the two differ. The
-value stays the diagram's minimum height, so a larger one leaves blank room under the
-drawing.
 
 `lf-eval-cite` reaches what an author can't write by hand, and the report replaces it
 with elements Leaf ships, so the served page holds none. A citation that names an
@@ -374,35 +283,15 @@ decision”. Give a citation an `id` where the review links to it or cites the s
 thing twice. The cited sample's checks in the browser link back to each citation drawn
 without `links`, and the browser's tasks follow the order the review first cites them.
 
-Each section keeps what its reader needs to judge it:
+Give each measurement its scope and denominator. Showing two orders of the same
+pair does not add an author replication. Pass the pair-judgment runs to
+`eval report` so the generated Judge preferences view supplies the original
+orders and reasons. Put any qualification that changes the interpretation beside
+the result it qualifies.
 
-- A case is the task given to an author; an output is one saved authored page. An
-  experiment tests a hypothesis, and a run is an eval execution. Reusing an output in
-  a comparison creates no second author attempt, and a fresh author at a later
-  checkpoint doesn't isolate the effect of a repair. Same-page runtime probes and
-  sequential repairs state that scope. A case's section shows the outputs its authors
-  produced, including a Leaf output beside its plain HTML control, and a before and
-  after of one change goes under that change's experiment. A Leaf output and its plain
-  HTML control come from independent authors, so say in the prose that their
-  differences don't show the effect of a change to Leaf.
-- A score row states its denominator and meaning, keeping an experiment's pass counts
-  separate from ordinal pair preferences. Qualifications that apply to the recorded
-  reviews go beside the scores. Name the arms for the reader in the review; the browser
-  keeps their recorded labels. Pass each pair-judgment run to `eval report` too, so the
-  Judge preferences view shows its pairs, and don't retype that view's winners or
-  margins. Beside it, say which retained changes the judged pairs were produced under,
-  which no pair covers, and which author or model changes limit the reading. Report a
-  before and after observation of one source page as its own table or prose, never as
-  a preference or a score.
-- A title names concrete behavior, so a reader can tell what changed without the
-  campaign's terminology. The diagram's edges state observed dependencies or decisions,
-  rather than inferring causality from timestamps. Order cases and steps as the campaign
-  took them, not by score or file time, and leave parallel lanes unordered against each
-  other. Keep the original grades when explaining a change to an evaluation contract.
-- Only a change selected for the user's decision gets a question section, with a scoped exact
-  diff to read. Scores never make that decision, and existing authorization and landing
-  rules still govern what follows from it. Link a change to an experiment only where
-  one tested it; a grading or report change has none.
+For a change awaiting the reader’s decision, put its decision control beside its
+tradeoff and exact diff. Existing authorization and landing rules govern what
+happens to the change.
 
 The report selects the `reading`, `diff` and `diagram` packages and keeps any already on the page;
 select another with `leaf page init PAGE --package NAME` before regenerating it.

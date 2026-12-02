@@ -64,26 +64,41 @@ test("a face stands after the range holding the last message said before it, or 
   assert.deepEqual([5, 15, 35].map(unplaced), [-1, 0, 2]);
 });
 
-test("placing a thread's faces reads each turn once, however long the thread", () => {
-  // A thread where the agent's step follows each turn, its turns counting the reads of
-  // where each was said.
-  const reads = (length) => {
-    let read = 0;
+test("placing a thread's faces reads each turn once and halves the turns for each face", () => {
+  // A thread where the agent's step follows each turn, counting the reads of where each
+  // turn was said and each comparison with where a face was.
+  const work = (length) => {
+    let reads = 0;
+    let comparisons = 0;
     const turns = Array.from({ length }, (_, index) =>
       Object.defineProperty({ id: `m${index}` }, "sequence", {
         get: () => {
-          read += 1;
+          reads += 1;
           return index * 10;
         },
       }),
     );
     const place = facePlaces(summaryRanges(turns, []));
-    const places = turns.map((_, index) => place(index * 10 + 5));
+    // A thread with no face to place reads none of its turns.
+    assert.equal(reads, 0);
+    const places = turns.map((_, index) =>
+      place({
+        valueOf: () => {
+          comparisons += 1;
+          return index * 10 + 5;
+        },
+      }),
+    );
     assert.deepEqual(
       places,
       turns.map((_, index) => index),
     );
-    return read;
+    return { reads, comparisons };
   };
-  assert.deepEqual([reads(32), reads(128)], [32, 128]);
+  for (const length of [32, 128]) {
+    const { reads, comparisons } = work(length);
+    assert.equal(reads, length);
+    const bound = length * (Math.log2(length) + 1);
+    assert.ok(comparisons <= bound, `${comparisons} comparisons place ${length} faces`);
+  }
 });

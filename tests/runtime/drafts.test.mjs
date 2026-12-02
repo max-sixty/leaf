@@ -414,18 +414,19 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
 });
 
 test("an edit to one draft wakes its own view and its kind's reader, however many drafts the page holds", () => {
-  // Every function a draft's news runs: each view's callback and each reader's of the
-  // drafts of its kind, and each listener they leave on the document or the window to
-  // hear the news there.
-  const woken = (drafts) => {
-    let count = 0;
+  // Who hears one draft's news, and how many functions it runs: each view's callback
+  // and each reader's of the drafts of its kind, and each listener they leave on the
+  // document or the window to hear the news there.
+  const tell = (drafts) => {
+    let woken = 0;
     let inListener = false;
+    const heard = [];
     const wakes = new WeakMap();
     const spied = [document, window].map((target) => {
       const { addEventListener, removeEventListener } = target;
       target.addEventListener = (type, listener, options) => {
         const wake = (event) => {
-          count += 1;
+          woken += 1;
           inListener = true;
           try {
             listener(event);
@@ -448,25 +449,29 @@ test("an edit to one draft wakes its own view and its kind's reader, however man
         target.removeEventListener = removeEventListener;
       };
     });
-    let offs;
+    const hear = (who) => (said) => {
+      if (!inListener) woken += 1;
+      heard.push(`${who}: ${said}`);
+    };
+    const offs = [
+      ...Array.from({ length: drafts }, (_, index) =>
+        watchDraft(`reply:wakes-${drafts}-${index}`, hear(`view ${index}`)),
+      ),
+      watchDrafts(`reply:wakes-${drafts}-`, hear("reader")),
+      watchDrafts("composer:", hear("composer reader")),
+    ];
     try {
-      const heard = () => {
-        if (!inListener) count += 1;
-      };
-      offs = [
-        ...Array.from({ length: drafts }, (_, index) =>
-          watchDraft(`reply:wakes-${drafts}-${index}`, heard),
-        ),
-        watchDrafts(`reply:wakes-${drafts}-`, heard),
-        watchDrafts("composer:", heard),
-      ];
+      woken = 0;
+      tellDraft(`reply:wakes-${drafts}-0`, "Fit the bracket.");
     } finally {
+      for (const off of offs) off();
       for (const restore of spied) restore();
     }
-    count = 0;
-    tellDraft(`reply:wakes-${drafts}-0`, "Fit the bracket.");
-    for (const off of offs) off();
-    return count;
+    return { woken, heard };
   };
-  assert.deepEqual([woken(8), woken(64)], [2, 2]);
+  for (const drafts of [8, 64])
+    assert.deepEqual(tell(drafts), {
+      woken: 2,
+      heard: ["view 0: Fit the bracket.", `reader: reply:wakes-${drafts}-0`],
+    });
 });

@@ -223,10 +223,10 @@ const replaces = (ctx: string, copy: DraftCopy, attempt: string) =>
 // Who hears a draft's news: each view of one draft, by the draft's context, and each
 // reader of a whole kind of draft, by the start its contexts share. News of a draft
 // reaches its own views and those readers alone, so an edit wakes as many listeners
-// as its draft has views, however many drafts the page holds. A listener that leaves
-// while news is told hears no more of it, and one that comes hears the next news, as
-// a document's listeners would; one that throws is reported and keeps the news from
-// none of the others.
+// as its draft has views, however many drafts the page holds. The listeners standing
+// as news is told hear it, views first, so one that comes meanwhile hears the next
+// news and one that leaves before its turn hears none; one that throws is reported and
+// keeps the news from none of the others.
 type DraftListener = (value: string | null, payload?: DraftPayload) => void;
 type KindListener = { prefix: string; hear: (ctx: string) => void };
 const draftListeners = new Map<string, Set<DraftListener>>();
@@ -262,11 +262,12 @@ export function tellDraft(
   payload: DraftPayload | undefined = undefined,
 ) {
   const listeners = draftListeners.get(ctx);
-  for (const listener of [...(listeners ?? [])])
+  const views = [...(listeners ?? [])];
+  const readers = [...kindListeners].filter(({ prefix }) => ctx.startsWith(prefix));
+  for (const listener of views)
     if (listeners?.has(listener)) told(() => listener(value, payload));
-  for (const listener of [...kindListeners])
-    if (ctx.startsWith(listener.prefix) && kindListeners.has(listener))
-      told(() => listener.hear(ctx));
+  for (const reader of readers)
+    if (kindListeners.has(reader)) told(() => reader.hear(ctx));
 }
 const rawDraftRecord = (ctx: string) => draftCache.get(ctx)?.record ?? null;
 const sameDraftRecord = (left: DraftRecord | null, right: DraftRecord | null) =>

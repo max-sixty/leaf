@@ -63,25 +63,31 @@ export function summaryRanges<M extends { id: string }>(
 // the range it stands after, or -1 before every range. A range stands before a face
 // when it holds a message said before it, so a summary keeps all its originals together
 // even where the face falls inside its covered interval. The turns are read once, as
-// the placer is made, and each face then costs a halving search, so placing every face
-// a thread draws grows with the thread rather than with its square.
+// the first face is placed, and each face then costs a halving search, so placing every
+// face a thread draws grows with the thread rather than with its square, and a thread
+// with no face reads none.
 export function facePlaces<M extends { sequence: number }>(
   ranges: readonly MessageRange<M>[],
 ) {
   // The earliest a turn was said in each range or any range after it. It rises along
   // the ranges, and the last range holding a turn said before a position is the last
   // whose earliest stands at or before that position.
-  const earliest: number[] = [];
-  let from = Infinity;
-  for (let at = ranges.length - 1; at >= 0; at--) {
-    const range = ranges[at]!;
-    for (const { sequence } of range.kind === "message"
-      ? [range.message]
-      : range.messages)
-      from = Math.min(from, sequence);
-    earliest[at] = from;
-  }
+  let earliest: number[] | null = null;
+  const read = () => {
+    const found: number[] = [];
+    let from = Infinity;
+    for (let at = ranges.length - 1; at >= 0; at--) {
+      const range = ranges[at]!;
+      for (const { sequence } of range.kind === "message"
+        ? [range.message]
+        : range.messages)
+        from = Math.min(from, sequence);
+      found[at] = from;
+    }
+    return found;
+  };
   return (position: number) => {
+    earliest ??= read();
     let low = 0;
     let high = ranges.length;
     while (low < high) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { KeepInTab, ShowHeld } from "/runtime/effect-widget.js";
+import { ShowHeld } from "/runtime/effect-widget.js";
 import { OpenThread, ThreadAction } from "/runtime/threads.js";
 import {
   CollectStories,
@@ -37,33 +37,40 @@ const value = {
   })),
 };
 
-const story = (run) =>
+const story = (run, kept) =>
   Effect.gen(function* () {
     const steps = yield* Story.make(RepoFeed, {
       host: {},
       id: "repo-feed",
       value,
-      initialDistance: "all",
-      initialTopic: "all",
       ages: {},
       exhibit: false,
       threads: { 1: "discussion" },
+      ...(kept && { kept }),
     });
     steps.resolve(steps.pending[0].command, { _tag: "LoadedMarkdown", ready: true });
     run(steps);
   }).pipe(Effect.scoped, Effect.runSync);
 
+// The tab keeps `distance` and `topic` as the Model holds them (lf-repo-feed.js,
+// `members`).
 test("browsing the captured feed reads no GitHub connection and starts no thread", () =>
   story((s) => {
+    assert.deepEqual([s.model.distance, s.model.topic], ["all", "all"]);
     s.send({ _tag: "ReachedMore" }).expectNone();
     assert.equal(s.model.limit, 24);
-    s.send({ _tag: "ChoseFilter", field: "topic", value: "data" })
-      .expectExact(KeepInTab.make({ name: "topic", value: "data" }))
-      .resolve(KeepInTab, undefined);
+    s.send({ _tag: "ChoseFilter", field: "topic", value: "data" }).expectNone();
+    assert.equal(s.model.topic, "data");
     assert.equal(s.model.limit, 12);
     s.send({ _tag: "RequestedReveal", key: "14" }).expectNone();
     assert.equal(s.model.topic, "all");
     assert.equal(s.model.limit, 15);
+  }));
+
+test("the feed opens on the filters the tab kept, and on every story for one it can't read", () =>
+  story((s) => assert.deepEqual([s.model.distance, s.model.topic], ["all", "data"]), {
+    distance: 3,
+    topic: "data",
   }));
 
 test("only an explicit request starts live exploration and a held refresh stays behind its notice", () =>

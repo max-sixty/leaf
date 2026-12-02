@@ -786,13 +786,18 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   or `update` returns. An act on starting whose inputs are ready in the props, the
   author's children among them, such as reading the page around the widget, is one
   `init` returns. An act beyond the component's own nodes, such as recording an action,
-  opening a thread, keeping a value for the tab or announcing words, is one of Leaf's
+  opening a thread or announcing words, is one of Leaf's
   services (`runtime/effect-widget.js`, "Services"). An act on the nodes its view drew, or on the
   author's children it reaches through `inputs`, is Effect UI's `HtmlCommand` where
   that supports the act, and otherwise the component's own Command (`Command.make`).
   That Command takes the nodes as arguments and calls Leaf's functions on them, such
   as `holdPlace`, `motion` or `focusDestination`. A service standing for one of those
   functions would be a second name for it.
+- A value the page around a widget reads from it, such as an output another widget
+  binds, or one the tab keeps for its next root, is a member the widget declares
+  (`runtime/effect-widget.js`, "Members"), a function of its Model and props. Leaf reads
+  the members after every update, so the component returns no Command or Subscription
+  for one.
 - A Mount acquires what it needs, follows its args as each draw changes them
   (`changes`, which starts with the current args and may skip intermediate ones),
   and releases what it holds when the view stops

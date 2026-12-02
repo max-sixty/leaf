@@ -3,9 +3,10 @@
  * cards keep comments and native disclosures attached by GitHub id.
  *
  * A Mount uses HeldReading against the committed list. It reports bound data and
- * resolves datum navigation once the requested card draws. The view states the
- * reading its cards draw, the held one, as the `stories` output (`Outputs`), which
- * `inputs` reads back for the cards' ages. A collection Command
+ * resolves datum navigation once the requested card draws. The reading its cards
+ * draw, the held one, is the element's `stories` member, an output, which `inputs`
+ * reads back for the cards' ages. The filters the feed shows are members too, kept
+ * in the tab (`members`), so a reload opens on them. A collection Command
  * takes one pass through GitHub with a copy of its retrieval state. Its progress
  * and result return to update, which decides what the feed draws next.
  */
@@ -20,16 +21,14 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Outputs,
   declare,
   defineWidget,
   widgetProps,
   FetchFromConnection,
   Generate,
-  KeepInTab,
   ShowHeld,
 } from "/runtime/effect-widget.js";
-import { clockValue, HeldReading, keptInTab, pageLinks } from "/runtime/widget-api.js";
+import { clockValue, HeldReading, pageLinks } from "/runtime/widget-api.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { SameNode } from "/runtime/lib/effect-helpers.js";
@@ -96,8 +95,6 @@ const RepoFeedProps = Schema.Struct({
   host: SameNode,
   id: Schema.String,
   value: Schema.optional(Reading),
-  initialDistance: Schema.String,
-  initialTopic: Schema.String,
   ages: Schema.Record(Schema.String, Schema.String),
   exhibit: Schema.Boolean,
   threads: Schema.Record(Schema.String, Schema.String),
@@ -117,6 +114,13 @@ const RepoFeedModel = Schema.Struct({
   opened: Schema.Array(Schema.String),
   markdown: Schema.Boolean,
 });
+
+/** The filter the tab kept under `field`, or every story where it kept none.
+ *  @param {typeof RepoFeedProps.Type} props @param {typeof Filter.Type} field */
+const keptFilter = ({ kept }, field) => {
+  const value = kept?.[field];
+  return typeof value === "string" ? value : "all";
+};
 
 /** @param {typeof Reading.Type} value @param {{ distance: string, topic: string }} filters */
 const filtered = (value, { distance, topic }) =>
@@ -395,8 +399,8 @@ export const RepoFeed = Html.component({
 }).make({
   init: ($) =>
     $.set({
-      distance: $.props.initialDistance,
-      topic: $.props.initialTopic,
+      distance: keptFilter($.props, "distance"),
+      topic: keptFilter($.props, "topic"),
       limit: BATCH,
       reading: { shown: $.props.value ?? null, pending: null },
       live: null,
@@ -435,9 +439,7 @@ export const RepoFeed = Html.component({
         [field]: value,
       };
       const exhausted = $.model.scan.loaded && !hasMore($.model.scan, filters.distance);
-      const step = $.evolve({ ...filters, paused: false, exhausted, limit: BATCH }).run(
-        KeepInTab.make({ name: field, value }),
-      );
+      const step = $.evolve({ ...filters, paused: false, exhausted, limit: BATCH });
       const next = { ...$.model, ...filters };
       const command =
         $.model.liveEnabled &&
@@ -511,7 +513,6 @@ export const RepoFeed = Html.component({
         error: `${error} Live exploration needs a host-granted github connection and an active agent session for generation. The captured stories remain available.`,
       }),
   },
-  subscriptions: ({ model }) => [Outputs({ stories: model.reading.shown })],
   view: (h, model) => {
     const { distance, topic, limit, live, opened, markdown, reading } = model;
     const { shown, pending } = reading;
@@ -927,9 +928,16 @@ function ageAt(now, at) {
 
 defineWidget("lf-repo-feed", RepoFeed, {
   properties: ["value"],
+  members: {
+    // The reading the cards draw, an output.
+    stories: { get: ({ reading }) => reading.shown },
+    // The filters the feed shows, which the tab keeps.
+    distance: { get: ({ distance }) => distance, kept: true },
+    topic: { get: ({ topic }) => topic, kept: true },
+  },
   inputs: (host, reread, signal) => {
-    // The cards' ages follow the stories they draw, which the `stories` output states
-    // once the view first draws, and the bound data before then.
+    // The cards' ages follow the stories they draw, which the `stories` member gives
+    // once the root has drawn, and the bound data before then.
     const { stories } = host;
     host.addEventListener(
       "change",
@@ -957,8 +965,6 @@ defineWidget("lf-repo-feed", RepoFeed, {
       host,
       id,
       ages: Object.fromEntries(dates.map((at, index) => [at, ages[index] ?? ""])),
-      initialDistance: keptInTab(host, "distance") ?? "all",
-      initialTopic: keptInTab(host, "topic") ?? "all",
       threads: Object.fromEntries(threads),
       exhibit: host.matches("[data-lf-exhibit] *"),
     };

@@ -15,7 +15,6 @@
    that asked. */
 import { Command, Effect, Layer, Schema, Scope } from "/vendor/effect-ui.js";
 import { mounted, type MountedApplication } from "./mounted.js";
-import { tabStore, widgetKey } from "../state/tab-store.js";
 import { ANNOUNCE, sendGesture } from "../lib/widget-events.js";
 import { exceptionError } from "../lib/exception.js";
 import { strictRef } from "../lib/effect-helpers.js";
@@ -78,10 +77,6 @@ export class Navigate extends Command.Service<Navigate>()("leaf/Navigate", {
 
 export class Announce extends Command.Service<Announce>()("leaf/Announce", {
   args: { words: Schema.String },
-}) {}
-
-export class KeepInTab extends Command.Service<KeepInTab>()("leaf/KeepInTab", {
-  args: { name: Schema.String, value: Schema.NullOr(Schema.String) },
 }) {}
 
 export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread", {
@@ -192,7 +187,6 @@ export type LeafServices =
   | TakeBack
   | Navigate
   | Announce
-  | KeepInTab
   | OpenThread
   | ComposeThread
   | ThreadAction
@@ -363,12 +357,6 @@ export const leafServices =
               success: to.success,
               missing: to.missing,
             });
-        }),
-      ),
-      Effect.provideService(KeepInTab, ({ name, value }) =>
-        Effect.sync(() => {
-          const key = widgetKey(element, name);
-          if (key !== null) tabStore.set(key, value);
         }),
       ),
       Effect.provideService(ShowHeld, () =>

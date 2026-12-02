@@ -2,8 +2,8 @@
 // The view draws the whole frame, with each slice slot, scratch lane, run stack,
 // collapse clause and moment marked as a Leaf visual part.
 //
-// The view states the source-line range of the step it draws as the playhead output,
-// so each lf-code excerpt follows the slice.rs lines it holds. Following
+// The source-line range of the step the view draws is the element's `playhead` member,
+// an output, so each lf-code excerpt follows the slice.rs lines it holds. Following
 // a moment thread restores its input and shuffle, then holds that step. A moment
 // already on screen can be held as Leaf reads it; a moment in another frame travels
 // through lfRevealDatum, which lets Leaf wait for the new drawing.
@@ -17,7 +17,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Contribute, Outputs, declare, defineWidget } from "/runtime/effect-widget.js";
+import { Contribute, declare, defineWidget } from "/runtime/effect-widget.js";
 import { frameFor } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { afterCommit } from "/runtime/lib/effect-helpers.js";
@@ -324,7 +324,6 @@ export const SortFilm = Html.component({
     ),
     model.playing &&
       HtmlSubscription.onAnimationFrame((delta) => SortMessage.Ticked({ delta })),
-    Outputs({ playhead: playhead(model) }),
   ],
   view: (h, model) => {
     const { film, time, input, seed, speed } = model;
@@ -531,5 +530,6 @@ export const SortFilm = Html.component({
 });
 
 defineWidget("lf-sort-film", SortFilm, {
+  members: { playhead: { get: playhead } },
   inputs: (element) => ({ id: element.id }),
 });

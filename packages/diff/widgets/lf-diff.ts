@@ -58,7 +58,9 @@
  * Folds. A file's fold is the browser's (root AGENTS.md): the view writes `open` as the
  * file arrives, as its source asks or as the user left it in this tab (`arrival`), and
  * the Model hears each fold (`toggle`) to know which files to render and what Expand
- * all says. Expand all, a walk and a datum reveal fold files through
+ * all says. The tab keeps the folds that differ from how the source has its files
+ * (`foldsOf`), so a file that says it arrived open keeps nothing. Expand all, a walk
+ * and a datum reveal fold files through
  * their nodes. A closed file seats no thread on its lines, so a fold says `lf-layout`.
  *
  * The filter. A source of two files or more draws a search over them; one file draws
@@ -112,7 +114,6 @@ import {
 import {
   asSearchField,
   focusDestination,
-  keptInTab,
   langForPath,
   retainUserIntent,
   scrollIntoView,
@@ -123,10 +124,8 @@ import {
   defineWidget,
   HoldPresentation,
   Contribute,
-  Outputs,
   widgetProps,
   Announce,
-  KeepInTab,
 } from "/runtime/effect-widget.js";
 import type { DrawnKeys } from "/runtime/effect-widget.js";
 import {
@@ -1123,38 +1122,20 @@ const DiffProps = Schema.Struct({
   value: Schema.optional(Schema.NullOr(UnifiedDiff)),
   beforeText: Schema.optional(Schema.NullOr(TextDocument)),
   afterText: Schema.optional(Schema.NullOr(TextDocument)),
-  // The filter's words, folds and expanded gaps this tab kept, which the first draw
-  // starts from.
-  savedQuery: Schema.NullOr(Schema.String),
-  savedFolds: Schema.NullOr(Schema.String),
-  savedExpanded: Schema.NullOr(Schema.String),
 });
 type DiffProps = typeof DiffProps.Type;
 
 // How the user looks at the diff in this tab — the filter's words, the folds they made
-// and the hidden-line gaps they expanded — is kept in the tab (`KeepInTab`,
+// and the hidden-line gaps they expanded — is kept in the tab (`members`,
 // module-state.md, "State only this tab keeps"), so a diff that mounts again, as one in
-// a thread view the user closes and opens again does, comes back as they left it.
-const keepQuery = (query: string) =>
-  KeepInTab.make({ name: "filter", value: query || null });
-const keepFolds = (folds: Readonly<Record<string, boolean>>) =>
-  KeepInTab.make({ name: "folds", value: JSON.stringify(folds) });
-const keepExpanded = (expanded: Readonly<Record<string, FileExpansion>>) =>
-  KeepInTab.make({
-    name: "expanded",
-    value: Object.keys(expanded).length ? JSON.stringify(expanded) : null,
-  });
-function savedFolds(text: string | null): Record<string, boolean> {
-  try {
-    const saved: unknown = JSON.parse(text ?? "{}");
-    return isObject(saved)
-      ? Object.fromEntries(
-          Object.entries(saved).filter(([, open]) => typeof open === "boolean"),
-        )
-      : {};
-  } catch {
-    return {};
-  }
+// a thread view the user closes and opens again does, comes back as they left it. The
+// first draw starts from what the tab kept of each (`kept`).
+function keptFolds(kept: unknown): Record<string, boolean> {
+  return isObject(kept)
+    ? Object.fromEntries(
+        Object.entries(kept).filter(([, open]) => typeof open === "boolean"),
+      )
+    : {};
 }
 const LineRangeSchema = Schema.Struct({
   start: Schema.Number,
@@ -1164,14 +1145,8 @@ const ExpandedRecord = Schema.Record(Schema.String, Schema.Array(LineRangeSchema
 const decodeExpanded = Schema.decodeUnknownOption(ExpandedRecord);
 const ExpansionDirection = Schema.Literals(["up", "down", "both"]);
 
-function savedExpanded(text: string | null): Record<string, readonly LineRange[]> {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text ?? "{}");
-  } catch {
-    return {};
-  }
-  const decoded = Option.getOrNull(decodeExpanded(raw));
+function keptExpanded(kept: unknown): Record<string, readonly LineRange[]> {
+  const decoded = Option.getOrNull(decodeExpanded(kept));
   if (!decoded) return {};
   const result: Record<string, readonly LineRange[]> = {};
   for (const [path, ranges] of Object.entries(decoded)) {
@@ -1373,7 +1348,18 @@ function threadExpansions(
   );
 }
 
+// What `derive` last made of each Model, with the props it made it from. One update of
+// a diff asks for the same derivation several times over, with the same two objects:
+// the branch that takes its message, `subscriptions`, the view and the `files` member
+// each call `derive`, which walks every file. Each call after the first reads the
+// derivation here. It is kept by Model rather than as the one last call, since the
+// updates of several diffs on a page interleave, and a Model that is let go takes its
+// entry with it.
+const derivations = new WeakMap<DiffModel, { props: DiffProps; derived: Derived }>();
+
 function derive(props: DiffProps, model: DiffModel): Derived {
+  const last = derivations.get(model);
+  if (last?.props === props) return last.derived;
   const records = recordsOf(props);
   const files = records && "files" in records ? records.files : [];
   const active = files.some(({ path }) => path === model.active)
@@ -1452,7 +1438,7 @@ function derive(props: DiffProps, model: DiffModel): Derived {
       wanted,
     };
   });
-  return {
+  const derived = {
     records,
     entries,
     shown: entries.filter((entry) => !entry.filtered),
@@ -1460,6 +1446,8 @@ function derive(props: DiffProps, model: DiffModel): Derived {
     tools: !props.singleFile && entries.length > 1,
     settled: entries.every((entry) => !entry.wanted || entry.current),
   };
+  derivations.set(model, { props, derived });
+  return derived;
 }
 
 // The files a hunk or file walk crosses: the shown ones, or every file in file view.
@@ -2879,6 +2867,24 @@ function outputOf(props: DiffProps, derived: Derived): DataFileList | null {
   };
 }
 
+// The diff's `files` member: the inventory once the files stand drawn or the diff is
+// refused, and null until then.
+const filesOf = (model: DiffModel, props: DiffProps) => {
+  const derived = derive(props, model);
+  return model.arrived || derived.settled || refusalOf(props, derived) !== null
+    ? outputOf(props, derived)
+    : null;
+};
+
+/** The diff's `folds` member, the folds the tab keeps: each fold the Model holds that
+ *  differs from how the source has its files, which is closed in a `collapsed` diff
+ *  that lists them all and open in any other. A file drawn open says so as it arrives
+ *  (`toggle`), which is no fold of the user's and keeps nothing. */
+export const foldsOf = ({ folds }: DiffModel, { singleFile, collapsed }: DiffProps) =>
+  Object.fromEntries(
+    Object.entries(folds).filter(([, open]) => open !== (singleFile || !collapsed)),
+  );
+
 function view(h: H, props: DiffProps, model: DiffModel) {
   const derived = derive(props, model);
   const { records } = derived;
@@ -3112,24 +3118,26 @@ export const Diff = Html.component({
   model: DiffModel,
   message: DiffMessage,
 }).make({
-  init: ({ props }) => ({
-    query: props.savedQuery ?? "",
-    hold: "",
-    active: null,
-    folds: savedFolds(props.savedFolds),
-    arrival: savedFolds(props.savedFolds),
-    expanded: savedExpanded(props.savedExpanded),
-    threadExpanded: initialThreadExpanded(props),
-    rendered: {},
-    refused: {},
-    step: null,
-    steps: 0,
-    pressed: null,
-    arrived: false,
-  }),
+  init: ({ props }) => {
+    const folds = keptFolds(props.kept?.folds);
+    return {
+      query: typeof props.kept?.filter === "string" ? props.kept.filter : "",
+      hold: "",
+      active: null,
+      folds,
+      arrival: folds,
+      expanded: keptExpanded(props.kept?.expanded),
+      threadExpanded: initialThreadExpanded(props),
+      rendered: {},
+      refused: {},
+      step: null,
+      steps: 0,
+      pressed: null,
+      arrived: false,
+    };
+  },
   subscriptions: ($) => {
     const derived = derive($.props, $.model);
-    const ready = $.model.arrived || derived.settled;
     const failed = refusalOf($.props, derived) !== null;
     return [
       ...retainThreadExpansions($.props, $.model, derived),
@@ -3144,11 +3152,10 @@ export const Diff = Html.component({
       ),
       ...stepSubscriptions($.props.host, "step", stepReady($.model.step, derived)),
       ...stepSubscriptions($.props.host, "press", pressReady($.model.pressed, derived)),
-      Outputs({ files: ready || failed ? outputOf($.props, derived) : null }),
     ];
   },
   update: {
-    Searched: ($, { query, hold }) => $.evolve({ query, hold }).run(keepQuery(query)),
+    Searched: ($, { query, hold }) => $.evolve({ query, hold }),
     PressedSearchKey: ($) =>
       $.run(HtmlCommand.focus(SearchRef, noop)).run(
         HtmlCommand.scrollIntoView(SearchRef, noop, { block: "nearest" }),
@@ -3156,7 +3163,6 @@ export const Diff = Html.component({
     PressedClearFilter: ($) =>
       $.evolve({ query: "", hold: "" }).run(
         ReturnFocus.make({ host: $.props.host, toSearch: true }),
-        keepQuery(""),
       ),
     PressedLeaveFilter: ($) =>
       $.run(ReturnFocus.make({ host: $.props.host, toSearch: false })),
@@ -3168,35 +3174,26 @@ export const Diff = Html.component({
             .map((entry) => entry.path),
         }),
       ),
-    FoldedAll: ($, { paths, open }) => {
-      const folds = {
-        ...$.model.folds,
-        ...Object.fromEntries(paths.map((path) => [path, open])),
-      };
-      return $.evolve({
-        folds,
+    FoldedAll: ($, { paths, open }) =>
+      $.evolve({
+        folds: {
+          ...$.model.folds,
+          ...Object.fromEntries(paths.map((path) => [path, open])),
+        },
         rendered: open ? inView($.props, $.model, paths) : $.model.rendered,
-      }).run(
-        Announce.make({ words: `${open ? "Expanded" : "Collapsed"} all files` }),
-        keepFolds(folds),
-      );
-    },
-    ToggledFile: ($, { path, open }) => {
-      if ($.model.folds[path] === open) return $.model;
-      // A file drawn open says so as it arrives, which is no fold of the user's.
-      const was = derive($.props, $.model).entries.find((entry) => entry.path === path);
-      const folds = { ...$.model.folds, [path]: open };
-      const next = $.evolve({
-        folds,
-        rendered: open ? inView($.props, $.model, [path]) : $.model.rendered,
-      });
-      return was?.open === open ? next : next.run(keepFolds(folds));
-    },
+      }).run(Announce.make({ words: `${open ? "Expanded" : "Collapsed"} all files` })),
+    ToggledFile: ($, { path, open }) =>
+      $.model.folds[path] === open
+        ? $.model
+        : $.evolve({
+            folds: { ...$.model.folds, [path]: open },
+            rendered: open ? inView($.props, $.model, [path]) : $.model.rendered,
+          }),
     RevealedFile: ($, { path }) =>
       $.props.singleFile
         ? $.evolve({ active: path, rendered: inView($.props, $.model, [path]) })
         : $.model.query
-          ? $.evolve({ query: "", hold: "" }).run(keepQuery(""))
+          ? $.evolve({ query: "", hold: "" })
           : $.model,
     PressedExpand: ($, { path, gapKey, direction, start, end }) => {
       const expanded = {
@@ -3209,14 +3206,13 @@ export const Diff = Html.component({
         expanded,
         steps: id,
         pressed: { id, path, fileKey, gapKey, direction, start, end },
-      }).run(keepExpanded(expanded));
+      });
     },
     ExpandedForLine: ($, { path, start, end }) => {
       const current = $.model.expanded[path];
       const ranges = mergeRanges(current, [{ start, end }]);
       if (sameRanges(current, ranges)) return $.model;
-      const expanded = { ...$.model.expanded, [path]: ranges };
-      return $.evolve({ expanded }).run(keepExpanded(expanded));
+      return $.evolve({ expanded: { ...$.model.expanded, [path]: ranges } });
     },
     RetainedThreadExpansions: ($, { path, ranges }) => {
       const current = $.model.threadExpanded[path];
@@ -3259,16 +3255,14 @@ export const Diff = Html.component({
         }),
       );
     },
-    FoundStep: ($, { unit, path, key }) => {
-      const folds = { ...$.model.folds, [path]: true };
-      return $.evolve({
+    FoundStep: ($, { unit, path, key }) =>
+      $.evolve({
         step: { id: $.model.steps + 1, unit, path, key },
         steps: (steps) => steps + 1,
-        folds,
+        folds: { ...$.model.folds, [path]: true },
         active: (active) => ($.props.singleFile ? path : active),
         rendered: inView($.props, $.model, [path]),
-      }).run(keepFolds(folds));
-    },
+      }),
     CheckedStep: ($, { id, stands }) => {
       const { step, pressed } = $.model;
       // A press's rows stand: where its gesture still does, they leave the user on what
@@ -3333,6 +3327,14 @@ defineWidget("lf-diff", Diff, {
   // compares while it holds both. Neither is named `before` or `after`, which every
   // element already answers as a method.
   properties: ["value", "beforeText", "afterText"],
+  // The file inventory, which a navigator beside the diff lists, and how the user looks
+  // at the diff, which the tab keeps.
+  members: {
+    files: { get: filesOf },
+    filter: { get: ({ query }) => query, kept: true },
+    folds: { get: foldsOf, kept: true },
+    expanded: { get: ({ expanded }) => expanded, kept: true },
+  },
   inputs: (host) => {
     // A diff comparing two texts draws no patch, and `page check` can't tell its
     // `<pre>` from one that an input beside it leaves in place, so the diff refuses to
@@ -3374,9 +3376,6 @@ defineWidget("lf-diff", Diff, {
       commentable: Boolean(scopedThreads?.commentable),
       seatDatums: [...seatSet].sort(),
       unresolvedDatums: [...unresolvedSet].sort(),
-      savedQuery: keptInTab(host, "filter"),
-      savedFolds: keptInTab(host, "folds"),
-      savedExpanded: keptInTab(host, "expanded"),
       notes: [...host.querySelectorAll<HTMLElement>(":scope > lf-diff-note")].map(
         (node) => ({
           node,

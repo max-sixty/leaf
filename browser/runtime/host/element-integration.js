@@ -391,7 +391,7 @@ function host(element         ) {
   // event may come from a control inside the element, where the property's readers
   // (data.js) don't hear it, so Leaf tells them after recording the change. For an
   // attribute record, the property lives on descendant members, so a non-bubbling
-  // `change` dispatched on the host itself (such as `Outputs` announcing a new output)
+  // `change` dispatched on the host itself (such as a widget saying an output moved)
   // is never a member change.
   for (const { verb, kind, event, held, stated, write } of properties)
     element.addEventListener(event, (ev) => {

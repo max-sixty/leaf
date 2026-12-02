@@ -14,7 +14,7 @@
    - `createPanelStore(doc)` stores `PanelUiState` in one `Atom.keepAlive` Atom inside
      `documentRuntimeFor(doc).registry` (so `documentRuntime.close()` resets it cleanly),
      plus a temporary read-only Preact `trail` mirror updated only when `trail` changes
-     for legacy Preact trackers (`address.ts`, `scopes.ts`, `presentation.ts`) until those
+     for legacy Preact trackers (`scopes.ts`, `presentation.ts`) until those
      callers move onto Effect reactivity. */
 import { Atom } from "/vendor/effect-ui.js";
 import { signal, type ReadonlySignal } from "/vendor/signals-core.js";
@@ -216,7 +216,7 @@ export interface PanelStore {
   readonly atom: Atom.Atom<PanelUiState>;
   readonly trailAtom: Atom.Atom<readonly PanelRoute[]>;
   // Temporary read-only Preact mirror of `trail` alone for legacy Preact trackers
-  // (`address.ts`, `scopes.ts`, `presentation.ts`); removed once those callers move to Effect.
+  // (`scopes.ts`, `presentation.ts`); removed once those callers move to Effect.
   readonly trail: ReadonlySignal<readonly PanelRoute[]>;
   read(): PanelUiState;
   dispatch(action: PanelAction): PanelDispatchResult;

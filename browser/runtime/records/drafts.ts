@@ -1,7 +1,7 @@
 /* The user's unsent words: one copy of each draft, which the page's server keeps for
    every tab and device, plus context naming, server sync, conflict adoption,
-   unload/reload persistence, writing-place state, held-keystroke ingestion, and the
-   reactive `draftsReading` list.
+   unload/reload persistence, writing-place state, held-keystroke ingestion, the news
+   of each draft its views hear (`tellDraft`), and the reactive `draftsReading` list.
 
    Every unsent composition persists:
 
@@ -13,9 +13,8 @@
 
    Companion single-owner modules:
 
-   - `draft-editors.ts`: live editor subscriptions (`watchDraft`, `watchDrafts`,
-     `mirrorDraft`), `DraftHost` registry, input/caret listeners, and revision editing
-     continuity;
+   - `draft-editors.ts`: live editor subscriptions (`watchDraft`, `mirrorDraft`),
+     `DraftHost` registry, input/caret listeners, and revision editing continuity;
    - `draft-delivery.ts`: sending drafts and messages (`sendDraft`, `sendMessage`),
      provisional masking (`standGesture`), refusal and undo word return, discard-to-undo,
      and the package `draft()` factory;
@@ -149,7 +148,6 @@ type WaitingDraft = {
   attempts: string[];
   copy: Pick<DraftCopy, "record" | "stored" | "store" | "version" | "durable"> | null;
 };
-export type DraftNews = { ctx: string; value: string | null; payload?: DraftPayload };
 export type WritingPlace = {
   context: string;
   selection: Caret | null;
@@ -180,7 +178,6 @@ export type WritingPlace = {
 // The page's own draft: the floating panel's field, the one place a page thread
 // starts.
 export const PAGE_DRAFT = "general";
-export const DRAFT_NEWS = "lf-drafts";
 
 // What a draft holds changes only where this document's copy of it or its sending
 // mask (`sentAttempts`) changes, so each of those maps tells the drafts list of every
@@ -223,14 +220,55 @@ const replaces = (ctx: string, copy: DraftCopy, attempt: string) =>
   attempt === copy.stored ||
   attempt === copy.record.attempt ||
   superseded(ctx, copy, attempt);
-export const tellDraft = (
+// Who hears a draft's news: each view of one draft, by the draft's context, and each
+// reader of a whole kind of draft, by the start its contexts share. News of a draft
+// reaches its own views and those readers alone, so an edit wakes as many listeners
+// as its draft has views, however many drafts the page holds. The listeners standing
+// as news is told hear it, views first, so one that comes meanwhile hears the next
+// news and one that leaves before its turn hears none; one that throws is reported and
+// keeps the news from none of the others.
+type DraftListener = (value: string | null, payload?: DraftPayload) => void;
+type KindListener = { prefix: string; hear: (ctx: string) => void };
+const draftListeners = new Map<string, Set<DraftListener>>();
+const kindListeners = new Set<KindListener>();
+export function listenToDraft(ctx: string, listener: DraftListener) {
+  // Each listening is one member, though a caller gives the same function twice.
+  const hear: DraftListener = (value, payload) => listener(value, payload);
+  const listeners = draftListeners.get(ctx) ?? new Set();
+  draftListeners.set(ctx, listeners.add(hear));
+  return () => {
+    listeners.delete(hear);
+    if (!listeners.size && draftListeners.get(ctx) === listeners)
+      draftListeners.delete(ctx);
+  };
+}
+// News of every draft whose context starts with `prefix`, for a reader of a whole kind
+// of draft rather than one box's.
+export function watchDrafts(prefix: string, hear: (ctx: string) => void) {
+  const listener = { prefix, hear };
+  kindListeners.add(listener);
+  return () => void kindListeners.delete(listener);
+}
+const told = (hear: () => void) => {
+  try {
+    hear();
+  } catch (error) {
+    reportError(error);
+  }
+};
+export function tellDraft(
   ctx: string,
   value: string | null,
   payload: DraftPayload | undefined = undefined,
-) =>
-  document.dispatchEvent(
-    new CustomEvent(DRAFT_NEWS, { detail: { ctx, value, payload } }),
-  );
+) {
+  const listeners = draftListeners.get(ctx);
+  const views = [...(listeners ?? [])];
+  const readers = [...kindListeners].filter(({ prefix }) => ctx.startsWith(prefix));
+  for (const listener of views)
+    if (listeners?.has(listener)) told(() => listener(value, payload));
+  for (const reader of readers)
+    if (kindListeners.has(reader)) told(() => reader.hear(ctx));
+}
 const rawDraftRecord = (ctx: string) => draftCache.get(ctx)?.record ?? null;
 const sameDraftRecord = (left: DraftRecord | null, right: DraftRecord | null) =>
   left === right ||

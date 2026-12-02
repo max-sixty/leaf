@@ -150,7 +150,7 @@ import {
 import { anchorLabel, draftLine, draftWords } from "../../records/thread/messages.js";
 import { landInThread } from "../../records/thread/landing.js";
 import { reactionEmoji } from "../../state/registry.js";
-import { draftsReading } from "../../records/drafts.js";
+import { composerCtx, draftsReading } from "../../records/drafts.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { seatOf } from "../../state/thread/model.js";
 
@@ -1626,7 +1626,7 @@ export function createResponseSurface({
   }
   // The draft kept on a target, as the margin and Threads list it.
   const keptDraft = (anchor        ) => {
-    const key = composer.draftKey(anchor);
+    const key = composerCtx(anchor);
     return draftsReading().find(({ context }) => context === key);
   };
   // Read in each repaint, since where `c` goes follows focus, whether a scroll has taken
@@ -1782,7 +1782,6 @@ export function createResponseSurface({
     openComposerWithMedia: composer.openComposerWithMedia,
     hideComposer: composer.hideComposer,
     syncResponseOptions: composer.syncResponseOptions,
-    draftKey: composer.draftKey,
     draftDrawing: composer.draftDrawing,
     heldDrawings: composer.heldDrawings,
     watchHeldDrawings: composer.watchHeldDrawings,

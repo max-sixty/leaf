@@ -52,7 +52,11 @@ package, which is for motion that may run until the user stops it, such as playb
 and which the settled reading doesn't count. Nothing schedules a second pass beside it:
 callbacks on two passes would paint a frame apart. A rendering callback does its layout reads before its writes, since
 a read after a write forces a synchronous layout. `getComputedStyle` forces style, and
-in Chromium so can a read of the page's selection, such as `rangeCount`. On a Leaf page a
+in Chromium so can a read of the page's selection, such as `rangeCount`. Judge such a
+read by the input's cost through the frame that shows its result, measured with the
+read moved: it costs nothing where the next reader would lay out the same content
+anyway, and costs where it lays out again, lays out hidden content or delays that
+frame. On a Leaf page a
 forced style also lays out whatever in `body` is out of date, a closed tab's panel
 included: `body` is a size container, and a size query reads it
 (notes/browser-support.md, "A style read lays out a size container's contents").
@@ -147,7 +151,7 @@ reads (root `AGENTS.md`, "The document starts state; the log changes it"):
 | the line inside a target that a comment sits by                                                                | `readings/pointed-place.js` (`placePoints`); presentation only                                                                                                                                                                                                                                                                                                                                |
 | the side and line a comment box and its thread card sit by                                                     | `annotations/annotation-overlay/comment-placement.js` (`commentSide`)                                                                                                                                                                                                                                                                                                                         |
 | whether a margin row sits in the rail or as a pin, and where                                                   | `annotations/annotation-overlay/margin-layout.js`                                                                                                                                                                                                                                                                                                                                             |
-| what a scroller shows, what a surface covers, what sticky headers cover, how much of the window the page shows | `dom/geometry.js` (`visibleBand`, `declareCover`, `shownWindow`, `seenRect`, `growthIsSeen`)                                                                                                                                                                                                                                                                                                  |
+| what a scroller shows, what a surface covers, what sticky headers cover, how much of the window the page shows | `dom/geometry.js` (`visibleBand`, `declareCover`, `declareRestClip`, `shownWindow`, `seenRect`, `growthIsSeen`)                                                                                                                                                                                                                                                                               |
 
 Add no second cache, pending map, replay list or DOM attribute as another source for
 one of these facts. A rendering may expose state, such as `data-lf-state` for CSS and

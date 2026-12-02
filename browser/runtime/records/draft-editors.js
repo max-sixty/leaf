@@ -24,11 +24,11 @@ import { renderedUnder } from "../lib/shadow-tree.js";
 import { setScroll } from "../dom/arrivals.js";
 import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";
 import {
-  DRAFT_NEWS,
   activeDraftRecord,
   currentWritingPlace,
   dropWritingPlace,
   keepWritingPlace,
+  listenToDraft,
 } from "./drafts.js";
 
 
@@ -346,21 +346,11 @@ export function watchDraft(
 ) {
   const editor = input && { ctx, input, mirrored, resume, closed, box };
   if (editor) addEditor(editor);
-  const update = (ev                        ) =>
-    ev.detail.ctx === ctx && callback(ev.detail.value, ev.detail.payload);
-  document.addEventListener(DRAFT_NEWS, update);
+  const stop = listenToDraft(ctx, callback);
   return () => {
-    document.removeEventListener(DRAFT_NEWS, update);
+    stop();
     if (editor) removeEditor(editor);
   };
-}
-// News of every draft whose context starts with `prefix`, for a reader of a whole kind
-// of draft rather than one box's.
-export function watchDrafts(prefix        , callback                       ) {
-  const update = (ev                        ) =>
-    ev.detail.ctx.startsWith(prefix) && callback(ev.detail.ctx);
-  document.addEventListener(DRAFT_NEWS, update);
-  return () => document.removeEventListener(DRAFT_NEWS, update);
 }
 // One box's view of one draft: sync.load() takes the complete durable value, splits the
 // attached-media projection that is not exposed in the field back out of it, and makes

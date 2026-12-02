@@ -1,24 +1,30 @@
-/* Compiled from box-motion-controller.ts by build/typescript.mjs; edit that file. */ /* Box motion, leaf gestures, cover registration, and view-height holds for the floating
-   panel (`floating-panel.js`):
+/* Compiled from box-motion-controller.ts by build/typescript.mjs; edit that file. */ /* Box height transitions, leaf gestures, cover registration, and view-height holds for
+   the floating panel (`floating-panel.js`):
 
-   - Box motion (`boxMotion`): tracks layout changes of the panel card and carries parts
-     from where they stood, declares the panel's cover on `dom/geometry.js`, and announces
-     cover height changes to room watchers on the next frame.
+   - Container transitions (`createHeightTransition` + CSS `width`/`left` on the host):
+     smoothly animates panel fold/unfold, More room, view switches, list refits, and
+     sends while leaving `height: auto` at rest so typing lands in one frame.
    - Leaf gestures (`gestureLeaf`): plays brief keyframe motions on the leaf mark when
      `transport/notifications.js` emits a moment.
+   - Cover registration (`declareCover`, `announceReach`): tells `dom/geometry.js` what
+     the panel covers now and at rest, and notifies room watchers on the next frame.
    - View-height holds (`holdThread`, `holdRoom`, `refit`, head/stage click and
      rewrite-focus holds): keeps controls under the pointer and holds standing lists'
      heights while news arrives. */
-import { afterScript } from "../base/rendering.js";
-import { boxMotion } from "../dom/box-motion.js";
+import { afterScript, afterSettling } from "../base/rendering.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { onCurrentLocation } from "../dom/focus.js";
-import { announceRoom, declareCover } from "../dom/geometry.js";
+import {
+  announceRoom,
+  declareCover,
+  declareRestClip,
+  layoutWindow,
+} from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
-import { playMotion } from "../dom/motion.js";
+import { createHeightTransition, playMotion } from "../dom/motion.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { atLayoutPrecision } from "../lib/keeps.js";
-import { motionEasing, motionTime } from "../lib/motion-timing.js";
+import { motionTime } from "../lib/motion-timing.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { holdPlaceOf } from "../readings/user-place.js";
 
@@ -170,14 +176,6 @@ export function createBoxMotionController({
   onNewsPress,
   onRefit,
 }                            ) {
-  // The panel's durations and curves, which its stylesheet declares on it and says why
-  // each is what it is (floating-panel.css, "The panel's motion"), read live as every
-  // `--lf-motion-*` is.
-  const ease = () => motionEasing("--lf-motion-ease", host);
-  const foldEase = () => motionEasing("--lf-motion-panel-fold-ease", host);
-  const resizeMs = () => motionTime("--lf-motion-box-resize", host);
-  const foldMs = () => motionTime("--lf-motion-panel-fold", host);
-  const viewResizeMs = () => motionTime("--lf-motion-disclosure", host);
   const fadeMs = () => motionTime("--lf-motion-view-in", host);
 
   let gesturing                   = null;
@@ -192,88 +190,114 @@ export function createBoxMotionController({
     });
   };
 
-  // The box's layout changes in one step, whatever changed it: a view opening, a field
-  // growing a line, more room, folding to the leaf. Everything the user sees then moves
-  // from where it was drawn to where it stands, by one model (dom/box-motion.js): the
-  // surface draws the box's outline, and the field's ring while it moves; a part that
-  // kept its size is carried; one that changed size grows from where it stood; one that
-  // is new is revealed by the edges of what holds it. The first reading, and any under
-  // reduced motion, is taken as it is.
-  //
-  // Until when a change is a view opening or going (`transition`), which takes the
-  // shorter tween.
-  let viewMovingUntil = 0;
   // The open thread's view's height as last drawn, which the caret entering a rewrite
   // holds.
   let stood                = null;
-
-  // Leaf's reader draws into the open thread's view on its own schedule, and its
-  // draw lands the view. That may change the box's size, and the browser
-  // delivers no observer a box shallower than the view later in the frame it resized,
-  // so the box is read again here, before that frame paints what moved.
-  const fit = sizeObserver(() => {
-    stood = heightOf(openView());
-    followBox();
-  });
-  const follow = sizeObserver(() => {
-    readCorner();
-    followBox();
-  });
-  const following = boxMotion({
-    root: host,
-    box: card,
-    // The surface the box stands on: a layer of its own over the whole window, with a
-    // ring a pixel outside the box's outline, cast at the height of what opens over
-    // the page, so its outline can move between two places without either box's
-    // layout moving.
-    surface: "lf-ui lf-fp-ground",
-    lift: 2,
-    outset: 1,
-    observer: follow,
-  });
-  const { ground } = following;
-  // The ground stands beside the panel rather than in it, so it carries the panel's
-  // part too, and the tokens a theme sets there colour both.
-  ground.setAttribute("part", "panel");
-  // The box stands over the window's foot, the row and any view open above it: what it
-  // covers reads as unseen (dom/geometry.js, `declareCover`), and a landing stands clear
-  // of where it comes to rest (`footCover` there). It covers where its surface is drawn
-  // (dom/box-motion.js, `outline`): while the box moves, the card stands transparent at
-  // its rest and the surface carries the panel from where it stood. The card's own box is
-  // where that motion ends, which a landing about to show a place asks (`standsOver`).
-  declareCover(
-    host,
-    () => following.outline(),
-    () => card.getBoundingClientRect(),
-  );
-
-  // A send is the user's change joining the stream the box shows (dom/box-motion.js,
-  // "send"): the box reads where that stream stands before the send draws, and each
-  // reading until the send's rendering settles carries it on from where it last stood,
-  // on the box's own tween.
-  function streamSend() {
-    following.stream();
-  }
+  // Pending CSS height transition kind: set when a gesture initiates a panel size change
+  // (fold, More room, view switch, list refit, or send) and played once the DOM commits.
+  let pendingHeight                                    = null;
+  let sending = false;
+  let sendGen = 0;
 
   let roomFrame = 0;
   let reachStated                = null;
-  function followBox() {
+  let waitRoom = false;
+  const heightMotion = createHeightTransition(card, {
+    onTarget: (h) => {
+      announceReach();
+      if (h === null && waitRoom) {
+        waitRoom = false;
+        if (holdRoom()) paint();
+      }
+    },
+  });
+
+  // Where the panel card rests once any height transition completes, so `declareCover`
+  // and `announceReach` know its final cover immediately without firing every frame.
+  const restRect = ()          => {
+    const rect = card.getBoundingClientRect();
+    const target = heightMotion.targetHeight();
+    if (target === null) return rect;
+    const { height } = elementBorderFrame(card);
+    const scaleY = height > 0 ? rect.height / height : 1;
+    const h = target * scaleY;
+    return new DOMRect(rect.left, rect.bottom - h, rect.width, h);
+  };
+
+  function playHeight(kind                            ) {
+    const played = heightMotion.play(
+      kind === "fold"
+        ? {
+            durationToken: "--lf-motion-panel-fold",
+            easingToken: "--lf-motion-panel-fold-ease",
+          }
+        : undefined,
+    );
     announceReach();
-    const compact = host.dataset.lfRest === "mark";
-    const duration = compact
-      ? foldMs()
-      : performance.now() < viewMovingUntil && following.theirs() !== "send"
-        ? viewResizeMs()
-        : resizeMs();
-    following.follow({ duration, easing: compact ? foldEase() : ease() }, compact);
+    return played;
+  }
+
+  function playPendingHeight({ includeSend = false } = {}) {
+    const kind = pendingHeight;
+    if (!kind || (kind === "send" && !includeSend)) return false;
+    pendingHeight = null;
+    return playHeight(kind);
+  }
+
+  // Leaf's reader draws into the open thread's view on its own schedule; keep the
+  // resting height and cover reach current without resizing an ancestor inside the
+  // ResizeObserver delivery.
+  const fit = sizeObserver(() => {
+    if (!heightMotion.active()) stood = heightOf(openView());
+    announceReach();
+  });
+  const follow = sizeObserver(() => {
+    readCorner();
+    announceReach();
+  });
+
+  // Typing in any text field cancels an in-flight height transition so edits always land
+  // in one frame with no lag.
+  host.addEventListener("input", () => {
+    pendingHeight = null;
+    heightMotion.cancel();
+  });
+
+  // The box stands over the window's foot, the row and any view open above it: what it
+  // covers reads as unseen (dom/geometry.js, `declareCover`), and a landing stands clear
+  // of where it comes to rest (`footCover` there).
+  declareCover(host, () => card.getBoundingClientRect(), restRect);
+  declareRestClip(card, () => {
+    if (!heightMotion.active()) return null;
+    const { left, top, right, bottom } = restRect();
+    return { left, top, right, bottom };
+  });
+
+  // Capture pre-send height so the card smoothly resizes once the sent message draws and
+  // the field clears, on the same clock as the sent message's `@starting-style` entry.
+  function streamSend() {
+    heightMotion.capture();
+    pendingHeight = "send";
+    sending = true;
+    const own = ++sendGen;
+    afterSettling(() => {
+      if (sendGen !== own) return;
+      sending = false;
+      if (pendingHeight === "send") playPendingHeight({ includeSend: true });
+    });
+  }
+
+  function captureHeight(kind                    = "resize") {
+    heightMotion.capture();
+    if (pendingHeight !== "send") pendingHeight = kind;
   }
 
   // The box's cover changed height (`declareCover` above), which no scroll or resize
   // tells the readings of what the user sees (dom/geometry.js, `watchRoom`).
   function announceReach() {
-    const box = card.getBoundingClientRect();
+    const box = restRect();
     const reach = atLayoutPrecision(
-      box.height > 0 ? ground.getBoundingClientRect().bottom - box.top : 0,
+      box.height > 0 ? layoutWindow().bottom - box.top : 0,
     );
     if (reach === reachStated) return;
     reachStated = reach;
@@ -288,7 +312,7 @@ export function createBoxMotionController({
   }
 
   function extendViewMotion() {
-    viewMovingUntil = performance.now() + viewResizeMs();
+    captureHeight("resize");
   }
 
   // A view is as tall as what it holds, up to the panel card's cap (floating-panel.css,
@@ -465,16 +489,29 @@ export function createBoxMotionController({
   }
 
   // A tab, filter or search the user presses changes what the list shows, which it
-  // then fits, moving as one opening does; each such press repaints. The list takes
-  // its room again in the next frame, once it stands at what it now fits.
-  function refit() {
+  // then fits, moving as one opening does; each such press repaints. Typing in search
+  // (`instant: true`) lands in one frame with no height tween. The list takes its room
+  // again in the next frame, once it stands at what it now fits.
+  function refit({ instant = false } = {}) {
     getOpening().room = null;
     onRefit();
-    extendViewMotion();
+    if (instant) {
+      pendingHeight = null;
+      heightMotion.cancel();
+    } else {
+      extendViewMotion();
+    }
     if (refitting) return;
     refitting = true;
     nextRender(() => {
       refitting = false;
+      if (heightMotion.active()) {
+        // Wait for the height transition to settle before locking the list's room so
+        // `heightOf(view)` reads the resting height rather than a mid-tween frame.
+        waitRoom = true;
+        return;
+      }
+      waitRoom = false;
       if (holdRoom()) paint();
     });
   }
@@ -489,18 +526,18 @@ export function createBoxMotionController({
   }
 
   function mount(parent         ) {
-    parent.append(ground, host);
+    parent.append(host);
     follow.observe(card);
-    // The window changed size, which the box's motion takes as it stands
-    // (dom/box-motion.js). An export mounts no panel, so its root states no band.
-    addEventListener("resize", followBox);
+    addEventListener("resize", announceReach);
   }
 
   return {
     fadeMs,
     gestureLeaf,
     streamSend,
-    isSending: () => following.theirs() === "send",
+    isSending: () => sending,
+    captureHeight,
+    playPendingHeight,
     extendViewMotion,
     holdThread,
     holdRoom,

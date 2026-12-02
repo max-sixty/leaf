@@ -39,7 +39,7 @@
      user chose that an ended step goes rather than wait behind a disclosure. The face
      of the step the agent's work in hand speaks through is the working message; work
      whose words no step holds stands as a face of its own where those words were said
-     (`workingPlace`). A face arriving in a thread already drawn wears a message's
+     (`facePlaces`). A face arriving in a thread already drawn wears a message's
      arrival tint (messages.js, `arrivalTint`), as the user asked; a step that takes
      the place of the one before it, with no message between, changes the face's words
      and is no arrival. A thread reads in the order it was said, so a message the user
@@ -108,7 +108,7 @@ import { iconSvg } from "../../lib/icon-paths.js";
 import { setChildren } from "../../dom/dom-children.js";
 import { renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
-import { summaryRanges, workingPlace } from "./summary-ranges.js";
+import { facePlaces, summaryRanges } from "./summary-ranges.js";
 import {
   growthAfterIsSeen,
   growthIsSeen,
@@ -1331,11 +1331,9 @@ export class Transcript {
     // last message said before its words. The working message speaks through the face
     // of the newest step standing there, else through a face of its own.
     const working = model.working;
-    const workingAt = working ? workingPlace(ranges, working.position) : null;
-    const standing = steps.map((step) => ({
-      step,
-      at: workingPlace(ranges, step.sequence),
-    }));
+    const place = facePlaces(ranges);
+    const workingAt = working ? place(working.position) : null;
+    const standing = steps.map((step) => ({ step, at: place(step.sequence) }));
     const host = working ? standing.findLast(({ at }) => at === workingAt) : undefined;
     const rows        = [];
     const facing = new Map                ();

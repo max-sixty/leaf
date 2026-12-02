@@ -369,10 +369,6 @@ interface DocumentEventMap {
   "lf-layout": CustomEvent<null> & { readonly target: Element };
 }
 
-interface DocumentEventMap {
-  "lf-drafts": CustomEvent<import("../runtime/records/drafts.js").DraftNews>;
-}
-
 // Cloning an SVG node preserves its native element namespace, not custom state.
 interface SVGElement {
   cloneNode(deep?: boolean): SVGElement;

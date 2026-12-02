@@ -200,7 +200,8 @@ Every answer declares whose move it leaves:
   from them, even on the same subject, is a new question and takes no id.
 
 - `--todo "<what you owe>"`: yours. It promises work it does not deliver, and opens
-  that to-do on the thread under the reply's id until `leaf task end <page> <reply-id>`
+  that to-do on the thread under the reply's id until
+  `leaf task end <page> <reply-id> done`
   ([Long-running work](conversation-loop.md#long-running-work)). A later `--done` on
   the same reference posts its reply in the thread, and Leaf names the to-do still
   open for `leaf task end`.

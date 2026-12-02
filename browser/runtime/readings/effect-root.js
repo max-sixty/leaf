@@ -76,7 +76,7 @@ import {
 import { focusDestination } from "../dom/focus.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { leadChildren } from "../dom/dom-children.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { SameNode } from "../lib/effect-helpers.js";
 import { isNode } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "./landing-scroll.js";
 
@@ -224,7 +224,9 @@ let chromeMounts = 0;
  *  draw, the promise waits for it too), and its promise resolves once that work has
  *  finished. `send` gives the root a message, its
  *  draw kept the same way, and `committed` resolves once the latest draw has committed.
- *  `close` frees `container` at once. `onEmit` hears the root's events. A throw in it is the owner's defect,
+ *  `close` frees `container` at once, and the owner calls it before it drops
+ *  `container`, since Effect UI keeps every container whose root is open, with all it
+ *  holds, for the page's life. `onEmit` hears the root's events. A throw in it is the owner's defect,
  *  reported as a listener's throw is, and the view stays; Effect UI would fail the root
  *  for it. A root that fails stands as an empty box, and its failure is reported as an
  *  uncaught error is, so the page goes on without the view; `onFailure` hears that it
@@ -326,11 +328,6 @@ export function markInputNodes(value         )       {
   visit(value);
 }
 
-/** A node an arg or a prop holds, made in this window or another, compared as itself:
- *  Effect UI compares args that differ by reference by their Schema's equivalence, and
- *  the default one would walk the node. Both `defineWidget` and `mountChrome` mark DOM
- *  nodes in props with `Equal.byReferenceUnsafe` via `markInputNodes`. */
-export const SameNode = strictRef(isNode);
 const Nodes = Schema.Array(SameNode);
 const takeOut = (element         , nodes                 ) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);

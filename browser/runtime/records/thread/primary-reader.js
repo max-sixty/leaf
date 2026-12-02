@@ -1,6 +1,6 @@
 /* Compiled from primary-reader.ts by build/typescript.mjs; edit that file. */ /* The page's primary reader of Thread conversations: the one presentation, a
    package's or the floating panel's, that draws each thread in outlets it names
-   (host/application.js, `attachPresentation`). */
+   (records/thread/presentation.js, `attachPresentation`). */
 import { aborted } from "../../base/abort.js";
 import { randomId } from "../../base/ids.js";
 import { under, renderedUnder, shadowHost } from "../../lib/shadow-tree.js";

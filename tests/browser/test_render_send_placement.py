@@ -1781,7 +1781,7 @@ def test_a_sent_card_grows_inside_its_reading_region(browser, serve):
       window.clips = [];
       const sample = () => {
         const card = document.querySelector('.lf-margin-preview');
-        if (card?.querySelector('.lf-margin-preview-ground').getAnimations().length)
+        if (card?.querySelector('.lf-margin-preview-card').getAnimations().length)
           window.clips.push(getComputedStyle(card).clipPath);
         window.sampling = requestAnimationFrame(sample);
       };
@@ -1793,7 +1793,7 @@ def test_a_sent_card_grows_inside_its_reading_region(browser, serve):
     expect(card).to_be_visible()
     wait_for(
         lambda: page.evaluate(
-            "document.querySelector('.lf-margin-preview-ground').getAnimations().length"
+            "document.querySelector('.lf-margin-preview-card').getAnimations().length"
         ),
         lambda n: n == 0,
         failure="Thread growth never finished",
@@ -2004,11 +2004,6 @@ def test_send_grows_thread_around_the_words(
         rendered(page)
     if long == "passage":
         assert FIRST_LINE.line(page)["bottom"] > 0
-    # The words stand where the box's growth with them ends (dom/box-motion.js).
-    page.evaluate(
-        """() => Promise.all(document.querySelector('.lf-fab-ground')
-          .getAnimations().map(motion => motion.finished.catch(() => {})))"""
-    )
     page.evaluate("""() => {
       const input = document.querySelector('.lf-fab-input');
       const blockRects = node => {
@@ -2055,7 +2050,7 @@ def test_send_grows_thread_around_the_words(
       const sample = () => {
         const card = document.querySelector('.lf-margin-preview');
         window.grew ||= Boolean(
-          card?.querySelector('.lf-margin-preview-ground').getAnimations().length);
+          card?.querySelector('.lf-margin-preview-card').getAnimations().length);
         const body = card?.querySelector('.lf-msg-body');
         if (body && card.checkVisibility()) {
           window.sendFrames.push({rects:rects(body), pageScroll:scrollY,
@@ -2077,11 +2072,13 @@ def test_send_grows_thread_around_the_words(
     rendered(page)
     wait_for(
         lambda: page.evaluate(
-            "document.querySelector('.lf-margin-preview-ground').getAnimations().length"
+            "document.querySelector('.lf-margin-preview-card').getAnimations({subtree: true})"
+            ".filter(a => a.timeline === document.timeline && Number.isFinite(a.effect?.getComputedTiming().endTime)).length"
         ),
         lambda n: n == 0,
         failure="Thread growth never finished",
     )
+    rendered(page)
     reading = page.evaluate("""() => {
       cancelAnimationFrame(window.sampling);
       return {before:beforeWords,pageScroll:beforePageScroll,frames:sendFrames,box,grew};
@@ -2089,20 +2086,29 @@ def test_send_grows_thread_around_the_words(
     assert not reading["box"]["painted"], "The box being written painted its frame"
     assert reading["grew"], "Send showed the card without growing it out of the box"
     assert reading["frames"]
-    # The card takes the editor's reserved width and rows.
+    # During growth, the card keeps its horizontal bounds inside the viewport and never
+    # scrolls the page; at rest, it fills the editor's reserved width and rows and keeps
+    # the sent words at their typed positions.
     edges = ("left", "right", "top") if options else ("left", "right", "top", "bottom")
     for frame in reading["frames"]:
-        assert {edge: frame["frame"][edge] for edge in edges} == pytest.approx(
-            {edge: reading["box"]["frame"][edge] for edge in edges}, abs=0.75
+        assert {
+            edge: frame["frame"][edge] for edge in ("left", "right")
+        } == pytest.approx(
+            {edge: reading["box"]["frame"][edge] for edge in ("left", "right")},
+            abs=0.75,
         ), reading
         assert frame["frame"]["left"] >= -0.75
         assert frame["frame"]["right"] <= size[0] + 0.75
         assert frame["frame"]["top"] >= -0.75
         assert frame["frame"]["bottom"] <= size[1] + 0.75
-        assert [v for r in frame["rects"] for v in r] == pytest.approx(
-            [v for r in reading["before"] for v in r], abs=0.75
-        ), reading
         assert frame["pageScroll"] == reading["pageScroll"], reading
+    rest_frame = reading["frames"][-1]
+    assert {edge: rest_frame["frame"][edge] for edge in edges} == pytest.approx(
+        {edge: reading["box"]["frame"][edge] for edge in edges}, abs=0.75
+    ), reading
+    assert [v for r in rest_frame["rects"] for v in r] == pytest.approx(
+        [v for r in reading["before"] for v in r], abs=0.75
+    ), reading
     expect(
         card.get_by_role("button", name="Resolve thread", exact=True)
     ).to_be_visible()

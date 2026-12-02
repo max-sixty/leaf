@@ -44,9 +44,11 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import time
 from collections import defaultdict
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 
 from leaf.base.schema import INTERACTIONS_FILE
@@ -214,6 +216,12 @@ def interaction_time(value: str) -> datetime:
     return instant
 
 
+@cache
+def _type_pattern(types: tuple[str, ...]) -> re.Pattern[bytes]:
+    alts = b"|".join(re.escape(name.encode("utf-8")) for name in types)
+    return re.compile(rb'"type"\s*:\s*"(?:' + alts + rb')"')
+
+
 def read_interactions(
     page_dir: Path,
     *,
@@ -221,30 +229,47 @@ def read_interactions(
     since: datetime | None = None,
     until: datetime | None = None,
     types: tuple[str, ...] = (),
+    gaps: bool = True,
 ) -> list[dict]:
     """Read host-ordered diagnostics, preserving retry identity and loss evidence.
 
     The end cutoff defines observed history; deduplication and gap detection
     precede start, session and type filtering. Each browser sequence
     names one observation. Missing sequences are visible even under a type
-    filter; an unsent tail leaves no evidence. Server/developer records have
-    no browser session association.
+    filter unless ``gaps=False`` (which skips decoding non-matching lines when
+    ``types`` is given, for callers that do not read ``interaction_gap``).
+    Server/developer records have no browser session association.
     """
     from leaf.log.event_log import read_stored_events
 
-    lines: list[dict] = [
-        {
-            "source": "semantic",
-            "type": "event",
-            "context": event.pop("context", None),
-            "ts": event["ts"],
-            "event": event,
-        }
-        for event in read_stored_events(page_dir)
-    ]
+    want = set(types)
+    lines: list[dict] = (
+        [
+            {
+                "source": "semantic",
+                "type": "event",
+                "context": event.pop("context", None),
+                "ts": event["ts"],
+                "event": event,
+            }
+            for event in read_stored_events(page_dir)
+        ]
+        if (gaps or not want or "event" in want)
+        else []
+    )
     path = page_dir / INTERACTIONS_FILE
     if path.exists():
-        for line in path.read_bytes().split(b"\n"):
+        obs_types = tuple(sorted(want - {"event"})) if (not gaps and want) else ()
+        if not gaps and want and not obs_types:
+            raw_lines: list[bytes] = []
+        else:
+            pattern = _type_pattern(obs_types) if obs_types else None
+            raw_lines = [
+                line
+                for line in path.read_bytes().split(b"\n")
+                if line and (pattern is None or pattern.search(line))
+            ]
+        for line in raw_lines:
             try:
                 lines.append(json.loads(line))
             except (json.JSONDecodeError, UnicodeDecodeError):
@@ -253,6 +278,8 @@ def read_interactions(
     seen = set()
     sessions = defaultdict(list)
     for row in lines:
+        if not gaps and want and row.get("type") not in want:
+            continue
         stamp = interaction_time(row["ts"])
         if until is not None and stamp >= until:
             continue
@@ -261,7 +288,8 @@ def read_interactions(
             if key in seen:
                 continue
             seen.add(key)
-            sessions[row["session"]].append(row)
+            if gaps:
+                sessions[row["session"]].append(row)
         records.append((stamp, row))
     for rows in sessions.values():
         previous = 0
@@ -291,5 +319,5 @@ def read_interactions(
         for stamp, _, _, row in dated
         if (session is None or row.get("session") == session)
         and (since is None or stamp >= since)
-        and (not types or row["type"] in types or row["source"] == "reader")
+        and (not want or row["type"] in want or row["source"] == "reader")
     ]

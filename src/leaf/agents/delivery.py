@@ -139,13 +139,15 @@ _THREAD_DIGEST = object_schema(
             {"type": ["string", "null"]},
         ),
         "elided": described(
-            "How many messages and gestures a long thread leaves out of "
-            "`messages` and `actions`.",
+            "How many earlier messages (apart from progress lines) and gestures "
+            "the digest leaves out of `messages` and `actions`.",
             object_schema({"messages": _INTEGER, "actions": _INTEGER}),
         ),
         "messages": described(
-            "Its earlier messages (`thread_context.MESSAGE_FIELDS`), less the "
-            "batch's own events: the first and the latest of a long thread.",
+            "Its earlier messages (`thread_context.MESSAGE_FIELDS`) as the panel "
+            "draws the thread — with summaries in place of what they fold and only "
+            "the newest progress line, less the batch's own events — bounded to the "
+            "earliest and latest remaining when long.",
             {
                 "type": "array",
                 "items": object_schema(

@@ -879,10 +879,8 @@ const ShowChoice = Mount.makeStream(
             light.close();
           }),
         );
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, (next) =>
-            Effect.sync(() => light.show(next.show            )),
-          ),
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
+          Effect.sync(() => light.show(next.show            )),
         );
       }),
     ),

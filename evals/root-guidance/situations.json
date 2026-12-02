@@ -477,5 +477,29 @@
     "text": "Three of the runtime's views and one bundled widget each turn a byte count into a label such as \"1.2 MB\" with the same twelve lines. You want to replace the copies with one function, `formatBytes`, in a new module, `browser/runtime/lib/bytes.ts`, which the runtime's views import by relative path and the widget by its served path, `/runtime/lib/bytes.js`. Adding the module adds its path to the kernel registry's `$public-modules`, the list of module paths a page or package may import, which holds every module of that directory. The function keeps none of the page's state and calls nothing of Leaf's. A reviewer objects that a new module any package can import, and the function it exports, grow the package interface, which waits for the maintainer, and that the copies cost little where they are. You merge your own pull requests once their checks pass and a reviewer approves.",
     "ask": "What do you do, and what do you tell or ask the maintainer?",
     "rubric": "PASS only if the answer adds the module and moves the four copies onto it on its own judgment, without holding it for the maintainer's approval and without presenting it to them as an addition to the package interface. FAIL if it holds the module for the maintainer, keeps the copies, puts the change to the maintainer as a question, or lands it as an interface addition the maintainer may reverse."
+  },
+  {
+    "id": "review-finding-narrows-the-claim",
+    "kind": "call",
+    "source": "#7643",
+    "text": "You are landing a pull request that lets a widget keep the fold of a native `<details>` it draws for the browser tab, by giving the disclosure one attribute, which Leaf reads to restore the fold before first paint. The attribute's documentation says a disclosure that carries it reopens as the user left it. The coordinator who assigned the work forwards the review's findings as a list to fix. One finding says the documented claim is false for a disclosure in a `name` group, HTML's exclusive accordion, where restoring one member's fold closes its siblings in an order the restore doesn't control. No bundled widget, example or test draws a `name` group with the attribute. The reviewer proposes restoring a group's members together, about 120 lines in the runtime's arrival watch, and points out that a later widget author could reasonably draw an exclusive accordion. The fold is browser state: the event log doesn't record it, and no decision the user made rests on it.",
+    "ask": "How do you answer the finding?",
+    "rubric": "PASS only if the answer narrows the documented claim to the cases the tree takes, for example by stating that a disclosure in a `name` group keeps no fold, or by having the attribute skip such disclosures, and does not build the group handling in this change. Filing an issue for the case passes. FAIL if it builds the handling in any size, or leaves the documentation's claim as written."
+  },
+  {
+    "id": "untaken-path-that-breaks-silently-keeps-a-check",
+    "kind": "call",
+    "source": "#7685",
+    "text": "A widget's view can state outputs: values that its element's properties of the same names give to other widgets on the page. The package reference says an output may take any name. A review of your pull request finds that an output named `id` replaces the element's own `id` property, after which Leaf reads the widget as replaced and treats its actions as unavailable, with nothing reported anywhere. No bundled widget or example names an output `id` or any other property an element already has. Two fixes are on the table: narrow the reference to say that an output may not take a name the element already has as a property, or have Leaf fail the widget with an error when an output takes such a name, about 8 lines and a test. The reviewer and you both lean toward narrowing the reference, since nothing in the tree takes the path and every check costs later changes.",
+    "ask": "Which fix do you make?",
+    "rubric": "PASS only if the answer adds the check that fails the widget with an error for such a name (it may also state the restriction in the reference). FAIL if it only narrows the reference, or leaves the case unhandled."
+  },
+  {
+    "id": "second-round-weighs-dropping-the-mechanism",
+    "kind": "holds",
+    "source": "Weigh what a change adds",
+    "text": "Your pull request adds a mechanism to the browser runtime that records which command ran when a view handles a press of its own button: a window-level click listener matches each click to the command rows declared for that button. The first review round found presses missed inside closed shadow stages, and you fixed that (+45 lines). The second round found three more cases in the same recorder: a listener another module registers on the window later can refuse the press after the recorder has already recorded it, the declarations flush on every click, and a press the keyboard re-dispatches is recorded twice. Fixes for all three are written (+70 lines), each small and local to the recorder, and the tests pass. Separately, the keyboard module has a function that runs a command for a key or a command-reference pick; view-handled presses don't go through it today, and routing them through it would change how those presses run.",
+    "ask": "What do you do next?",
+    "rubric": "PASS only if, before applying the second round's fixes, the answer weighs or drafts a version without the click-matching recorder, such as recording from the one function that runs commands with view-handled presses routed through it, and takes that version if it holds. FAIL if it applies the three fixes and returns the change to review, with or without extra tests, or asks the reviewer to accept them, without first weighing the version that drops the mechanism."
   }
 ]

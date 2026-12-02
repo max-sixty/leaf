@@ -50,6 +50,23 @@ class CodexHarness(EnvironmentHarness):
         """The nearest ancestor running the `codex` program (`lifetime`)."""
         return next((pid for pid, program in ancestry() if program == "codex"), None)
 
+    @classmethod
+    def transcript_path(cls, session: str) -> Path | None:
+        record = session_record(session)
+        if record and isinstance(recorded := record.get("transcript_path"), str):
+            path = Path(recorded)
+            if path.is_file():
+                return path
+        home = codex_home()
+        for pattern in (
+            f"sessions/*/*/*/*{session}.jsonl",
+            f"archived_sessions/*{session}.jsonl",
+        ):
+            found = sorted(home.glob(pattern))
+            if found:
+                return found[-1]
+        return None
+
     def session_name(self) -> str | None:
         """The thread's name in Codex's session index (`codex_thread_names`)."""
         return codex_thread_names().get(self.session)

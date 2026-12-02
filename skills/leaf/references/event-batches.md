@@ -78,9 +78,11 @@ The batch's `threads` give each thread's title (null until named), anchor, wheth
 it is resolved, earlier messages, and the gestures in force on widgets sent in it. A
 thread moved off the words it quoted keeps the anchor it had, as `rewritten_from`
 where a revision rewrote them or `detached_from` where it was detached, and that
-anchor's `quote` holds the words the thread is about. A thread's history leaves out
-messages that are events in the batch, and a long thread shows only its opening and
-latest messages, with `elided` counting the rest; read
+anchor's `quote` holds the words the thread is about. A thread's history shows the
+thread as the panel draws it — summaries in place of what they fold, and only the
+newest progress line — less messages that are events in the batch; a long thread
+shows only its earliest and latest remaining messages, with `elided` counting what
+it leaves out, apart from progress lines; read
 the whole thread with `leaf page state <page> <message>`, paginated with
 `--after`. A long
 thread may also carry `summary_hint`

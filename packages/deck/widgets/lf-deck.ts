@@ -16,9 +16,10 @@
  * move measures the outgoing view, switches the card, and animates the new view.
  *
  * Motion holds the tallest height shown so Back at the page's end doesn't pull the
- * bar out from under the pointer. Outgoing cards take no focus, and an answer
- * briefly shields the next card from a second press. Steps repeated within a card's
- * arrival time land in one frame instead of trailing each press. Delayed scroll and
+ * bar out from under the pointer. An answered card stays opaque as it slides out
+ * through the deck's right edge, so the reader can follow the choice they made.
+ * Outgoing cards take no focus. An answer briefly shields the next card from a
+ * second press. Steps repeated during an arrival land in one frame. Delayed scroll and
  * focus follow the gesture only while it is current. Touch drags keep revisions and
  * Undo from replacing a held card. Mouse and pen drags remain text selection. Before
  * upgrade and on paper the authored content stands in the page.
@@ -359,12 +360,13 @@ const Motion = Mount.makeStream(
                   hidden.some((node) => under(selection.anchorNode, node))
                 )
                   selection.removeAllRanges();
-                if (
-                  inside &&
-                  (!keyed || move.answered) &&
-                  (here instanceof HTMLElement || here instanceof SVGElement)
-                )
-                  here.blur();
+                // When a focused control leaves, the deck keeps its arrows during
+                // the transition. Keyboard arrivals continue to the next question.
+                if (inside && (!keyed || move.answered)) {
+                  if (under(here, host) && canMove()) focusDestination(host, "move");
+                  else if (here instanceof HTMLElement || here instanceof SVGElement)
+                    here.blur();
+                }
 
                 const played: Animation[] = [];
                 let leaving: HTMLElement | null = null;
@@ -411,8 +413,9 @@ const Motion = Mount.makeStream(
                       : [
                           { transform: move.from },
                           {
-                            transform:
-                              move.side === "left"
+                            transform: move.answered
+                              ? "translateX(100%)"
+                              : move.side === "left"
                                 ? "translateX(-40%) rotate(-3deg)"
                                 : "translateX(40%) rotate(3deg)",
                           },
@@ -427,7 +430,8 @@ const Motion = Mount.makeStream(
                   );
                   keeps(previous, "data-lf-deck-leaving", move.side);
                   keeps(previous, "inert", "");
-                  if (!back) play(previous, fade(1, 0, LEAVE_MS), LEAVE_MS);
+                  if (!back && !move.answered)
+                    play(previous, fade(1, 0, LEAVE_MS), LEAVE_MS);
                 }
                 finishExit = viewsOf(host).show(next, leaving);
                 if (next && move.answered) keeps(next, "data-lf-deck-settling", "");
@@ -491,8 +495,9 @@ const Motion = Mount.makeStream(
                         yield* Effect.sleep(SETTLE_MS);
                         if (next) keeps(next, "data-lf-deck-settling", null);
                       }
-                      // A departing animation can still be running when the new card takes focus.
-                      if (keyed && canMove())
+                      // The deck itself stands for its open card. Its destination
+                      // takes focus even when the browser paints no keyboard ring.
+                      if ((here === host || keyed) && canMove())
                         Queue.offerUnsafe(queue, Msg.FocusReady({ id: move.id }));
                     }),
                   ],
@@ -597,6 +602,12 @@ const WatchDeck = Mount.makeStream(
             const controller = new AbortController();
             const { signal } = controller;
             if (exhibit) return controller;
+            // A press on card text enters the deck's key scope without adding a
+            // stop before the controls someone reaches with Tab.
+            if (!host.hasAttribute("tabindex")) {
+              host.tabIndex = -1;
+              signal.addEventListener("abort", () => host.removeAttribute("tabindex"));
+            }
             const focusMarked = () =>
               Queue.offerUnsafe(focus, host.hasAttribute("data-lf-focus-within"));
             const focusMarks = new MutationObserver(focusMarked);

@@ -497,6 +497,27 @@ def test_by_keyboard_an_answer_lands_on_the_next_question_once(browser, serve):
     open_card(page, "beta-ask")
 
 
+def test_arrows_follow_a_click_into_the_deck_until_the_user_leaves(browser, serve):
+    page = open_page(browser, serve(DECK_PAGE))
+    page.locator("#store-ask-h").click()
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#beta-ask")).to_be_focused()
+    page.keyboard.press("1")
+    open_card(page, "notes-ask")
+
+    page.locator("#notes-yes").get_by_role("checkbox").click()
+    expect(page.locator(".lf-deck-again")).to_be_visible()
+    page.keyboard.press("ArrowLeft")
+    open_card(page, "notes-ask")
+    forward(page, "Next")
+    expect(page.locator(".lf-deck-again")).to_be_visible()
+    page.keyboard.press("ArrowLeft")
+    open_card(page, "notes-ask")
+    page.get_by_text("After the deck.", exact=True).click()
+    page.keyboard.press("ArrowLeft")
+    open_card(page, "notes-ask")
+
+
 def test_by_keyboard_back_from_the_end_of_the_pass_keeps_stepping_back(browser, serve):
     """Back pressed on the end frame's step back in brings the last card up with the
     user on it, so the next Back steps further rather than falling to the page."""
@@ -534,11 +555,9 @@ def test_by_keyboard_the_forward_control_hands_over_to_the_step_back_in(browser,
     expect(end.get_by_role("button", name="Go through the 1 left")).to_be_focused()
 
 
-def test_a_card_still_flying_off_takes_no_focus(browser, serve):
-    """The card an answer sends off stands before the one that came up until its motion
-    ends, so Shift+Tab from the new card goes to the bar's Later rather than into the
-    card leaving. The motion is held at its first frame through the focus check, so
-    neither a slow runner nor a fast one decides whether the card is still leaving."""
+def test_an_answered_card_slides_visibly_right_and_takes_no_focus(browser, serve):
+    """The outgoing card remains visible as it moves across its successor. Shift+Tab
+    from the new card goes to Later even while the departure is held mid-flight."""
     page = open_page(browser, serve(DECK_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     page.keyboard.press("m")
@@ -548,7 +567,23 @@ def test_a_card_still_flying_off_takes_no_focus(browser, serve):
     expect(page.locator("#beta-ask")).to_be_focused()
     leaving = page.locator("#store-ask")
     expect(leaving).to_have_attribute("data-lf-deck-leaving", "right")
-    assert page.evaluate("() => __lfHeld.some(a => a.playState === 'paused')")
+
+    def seek_departure(fraction):
+        leaving.evaluate(
+            """(card, fraction) => {
+            for (const animation of card.getAnimations())
+                animation.currentTime = animation.effect.getTiming().duration * fraction;
+        }""",
+            fraction,
+        )
+
+    seek_departure(0.25)
+    deck = page.locator("lf-deck").bounding_box()
+    right = deck["x"] + deck["width"]
+    assert deck["x"] < leaving.bounding_box()["x"] < right
+    expect(leaving).to_have_css("opacity", "1")
+    seek_departure(0.99)
+    assert leaving.bounding_box()["x"] >= right - 1
     page.keyboard.press("Shift+Tab")
     expect(page.locator("lf-deck .lf-deck-forward")).to_be_focused()
     expect(leaving).to_have_attribute("data-lf-deck-leaving", "right")

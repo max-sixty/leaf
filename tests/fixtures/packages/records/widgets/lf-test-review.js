@@ -29,7 +29,9 @@ const RunValue = Schema.NullOr(
     cases: Schema.Array(CaseItem),
   }),
 );
-const RunIdentity = RunValue.pipe(Schema.overrideToEquivalence(() => (a, b) => a === b));
+const RunIdentity = RunValue.pipe(
+  Schema.overrideToEquivalence(() => (a, b) => a === b),
+);
 
 const ReportDrawn = Mount.makeStream(
   "ReportTestReviewDrawn",

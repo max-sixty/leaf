@@ -163,9 +163,9 @@ when available, so register each command once.
 
 Set `bindingBadge` on a row or route to display its shortcut: pass an empty element
 positioned over/beside its control, or `null` for an automatic corner badge (falls back to
-a chip if occupied). Leaf adds `lf-binding-seat` (absolutely positioned,
-`pointer-events: none`) and `lf-key-badge` (`module-controls.md`, "Faces for a widget's
-parts") and fills the key while active. `leaf package check --render` flags `contextKeys`
+a chip if occupied). Leaf positions the element absolutely, lets the pointer through it,
+gives it `lf-key-badge` (`module-controls.md`, "Faces for a widget's parts") and fills
+the key while active. `leaf package check --render` flags `contextKeys`
 with no badge (`shows-context-keys`, [packages.md, "Seeing it"](packages.md#seeing-it)).
 
 ### Walks

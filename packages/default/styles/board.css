@@ -228,7 +228,7 @@ lf-card {
     block-size: var(--lf-grip-block);
     margin-block-start: calc(var(--lf-grip-inset) - var(--lf-card-inset-block));
   }
-  lf-card > :not(:first-child, .lf-quiet + *) {
+  lf-card > :not(:first-child, [data-lf-gen]:first-child + *) {
     clear: right;
   }
 }

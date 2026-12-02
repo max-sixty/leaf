@@ -57,7 +57,7 @@
    depends on it.
 
    The rules name the elements holding the words the highlights paint, which the runtime
-   marks `data-lf-marked-words` (annotations/anchor-paint.js, `holdWords`), so a mark reads its
+   marks `data-lf-marked-words` (lib/keeps.js, `holdWords`), so a mark reads its
    colours on the element its words stand in: words marked in a dark panel on a light
    page wear the dark scheme's ink and wash, and a `--lf-mark` set on a section, or on a
    widget's host, recolours the marks inside it. A rule matching every element cost a

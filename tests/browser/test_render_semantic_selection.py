@@ -1571,7 +1571,9 @@ def test_the_panel_only_hides_targets_in_the_lane_it_paints(browser, serve):
     page.keyboard.type("This target")
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
     wait_for_search_mark(page, matches=1)
-    line = page.locator(".lf-fp-row").evaluate("el => el.getBoundingClientRect().toJSON()")
+    line = page.locator(".lf-fp-row").evaluate(
+        "el => el.getBoundingClientRect().toJSON()"
+    )
     mark = search_match_box(page)
     assert mark is not None
     assert not (

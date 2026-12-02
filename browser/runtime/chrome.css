@@ -940,7 +940,7 @@ html[data-lf-draw-mode] {
   /* A key chip stands in a seat anchored to what it names (chip-seats.js), in a paint
      stand that stacks under the panel it keeps clear of, so a chip riding a
      scroll slides beneath them as the page does, or above every surface where what it
-     names stands in one. The open search's mark stands with the picker's chips. */
+     names stands in one. */
   .lf-key-chips > .lf-paint-stand[data-lf-paint-plane="page"] {
     z-index: var(--lf-z-page-hints);
   }

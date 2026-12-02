@@ -9,7 +9,7 @@ import { counted } from "../../lib/words.js";
 import { searchField } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction } from "../../lib/controls.js";
-import { keeps, keepsText } from "../../lib/keeps.js";
+import { holdWords, keeps, keepsText } from "../../lib/keeps.js";
 import { LAYOUT } from "../../lib/widget-events.js";
 import { signal } from "/vendor/signals-core.js";
 
@@ -26,7 +26,7 @@ import {
   segmentsBox,
 } from "../../readings/passage-geometry.js";
 import { contextAround, pageMatches } from "../../readings/passage-search.js";
-import { holdingElement, skipped } from "../../lib/shadow-tree.js";
+import { skipped } from "../../lib/shadow-tree.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { repaint } from "../../dom/repaint.js";
 import { holds, union } from "../../dom/rect.js";
@@ -260,7 +260,7 @@ export function createTargetPicker({
   let paintedCount = 0;
   let paintedMatch: Highlight | null = null;
   let paintedActive: Match | null = null;
-  let searchWordsHeld = new Set<Element>();
+  const heldSearchWords = holdWords(SEARCH_WORDS);
   let refreshScheduled = false;
 
   // One reading of the room the user has, shared by every member of a pass: the clips
@@ -822,21 +822,10 @@ export function createTargetPicker({
     return ranges;
   }
 
-  function holdSearchWords(ranges: readonly StaticRange[]) {
-    for (const { startContainer } of ranges) {
-      const element = holdingElement(startContainer);
-      if (!element || searchWordsHeld.has(element)) continue;
-      searchWordsHeld.add(element);
-      if (!element.hasAttribute(SEARCH_WORDS)) element.setAttribute(SEARCH_WORDS, "");
-    }
-  }
-
   function clearSearchPaint() {
     if (paintedMatch) CSS.highlights.delete(SEARCH_MATCH);
     if (paintedActive) CSS.highlights.delete(SEARCH_ACTIVE);
-    for (const element of searchWordsHeld)
-      if (element.hasAttribute(SEARCH_WORDS)) element.removeAttribute(SEARCH_WORDS);
-    searchWordsHeld.clear();
+    heldSearchWords.clear();
     paintedMatch = null;
     paintedActive = null;
     paintedRun = -1;
@@ -844,9 +833,10 @@ export function createTargetPicker({
   }
 
   // StaticRanges avoid live DOM mutation overhead across thousands of matches, and
-  // elements that keep a match across edits retain `SEARCH_WORDS` without
-  // remove-and-readd churn. A page mutation under an open search schedules a fresh pass
-  // outside the render frame so `searchableWords()` reads styles outside paint.
+  // `heldSearchWords.replace` keeps `SEARCH_WORDS` on elements that still match across
+  // edits without remove-and-readd churn. A page mutation under an open search schedules
+  // a fresh pass outside the render frame so `searchableWords()` reads styles outside
+  // paint.
   function paintSearchMatches() {
     if (matchesFor && !pending.value && pageReadingVersion() !== matchesIn) {
       scheduleSearchRefresh();
@@ -855,26 +845,24 @@ export function createTargetPicker({
     const found = matches.value;
     if (!found.length) return clearSearchPaint();
     const reset = paintedRun !== searchRun || found.length < paintedCount;
-    const stale = reset ? searchWordsHeld : null;
+    const addNew = () => {
+      for (let i = paintedCount; i < found.length; i++) {
+        const segments = found[i];
+        if (!segments || !matchIsRangeable(segments)) continue;
+        const ranges = matchRanges(segments);
+        heldSearchWords.add(ranges);
+        for (const range of ranges) paintedMatch?.add(range);
+      }
+      paintedCount = found.length;
+    };
     if (reset) {
-      searchWordsHeld = new Set();
       paintedMatch = Object.assign(new Highlight(), { priority: 4 });
       paintedCount = 0;
       paintedRun = searchRun;
       CSS.highlights.set(SEARCH_MATCH, paintedMatch);
-    }
-    for (let i = paintedCount; i < found.length; i++) {
-      const segments = found[i];
-      if (!segments || !matchIsRangeable(segments)) continue;
-      const ranges = matchRanges(segments);
-      holdSearchWords(ranges);
-      for (const range of ranges) paintedMatch?.add(range);
-    }
-    paintedCount = found.length;
-    if (stale) {
-      for (const element of stale)
-        if (!searchWordsHeld.has(element) && element.hasAttribute(SEARCH_WORDS))
-          element.removeAttribute(SEARCH_WORDS);
+      heldSearchWords.replace(addNew);
+    } else {
+      addNew();
     }
     const current = found[active] ?? null;
     if (current !== paintedActive || reset) {

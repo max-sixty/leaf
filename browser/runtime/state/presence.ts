@@ -63,11 +63,14 @@ export const observeServerNow = (now: string | null | undefined) => {
 // `lf-age` draws (age.js), and `shortAgo` where a seat has room for the figure alone, so
 // two seats never give one moment two different ages. A timestamp that names no moment
 // has no age.
+const formatAge = (ts: string | null | undefined, now: number, compact: boolean) => {
+  const then = Date.parse(ts ?? "");
+  return Number.isNaN(then) ? "" : ageWords(elapsed(then, now), compact);
+};
+export const agoAt = (ts: string | null | undefined, now: number = serverNow()) =>
+  formatAge(ts, now, false);
 const age = (ts: string | null | undefined, compact: boolean) =>
-  clockValue((now) => {
-    const then = Date.parse(ts ?? "");
-    return Number.isNaN(then) ? "" : ageWords(elapsed(then, now), compact);
-  });
+  clockValue((now) => formatAge(ts, now, compact));
 export const ago = (ts: string | null | undefined) => age(ts, false);
 export const shortAgo = (ts: string | null | undefined) => age(ts, true);
 // The figure and unit of an age, none under 45 seconds. The rounded figure picks the

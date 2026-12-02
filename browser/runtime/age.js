@@ -27,7 +27,7 @@
      defined the element. A file that runs no script can't keep an age, so a static
      export draws the words too, or the clock time where the author wrote none
      (src/leaf/pages/static-export.js).
-   - It follows the clock with one effect of its own and writes one text node. A
+   - It follows the clock with one subscription of its own and writes one text node. A
      mounted widget would make each age a stage Leaf dresses and watches
      (dom/shadow-stage.js), which a list of ages pays once for each.
    - That text stands straight in the shadow root. Leaf finds the element holding a
@@ -49,8 +49,8 @@
      an inline block takes no underline or strike from a link or an `<s>` round it,
      parts from an opening bracket before it, lets a comma after it start the next
      line, and is undone by a page that restyles the element. */
-import { effect, signal } from "/vendor/signals-core.js";
-import { agePreview, ago } from "./state/presence.js";
+import { documentRuntime } from "./base/effect-runtime.js";
+import { agePreview, agoAt, clockPulseAtom } from "./state/presence.js";
 
 const unbroken = new CSSStyleSheet();
 unbroken.replaceSync(":host { white-space: nowrap; }");
@@ -60,7 +60,7 @@ customElements.define(
   class extends HTMLElement {
     static observedAttributes = ["datetime"];
 
-    #moment = signal               (null);
+    #moment                = null;
     #words = new Text("");
     #following                      = null;
 
@@ -73,19 +73,26 @@ customElements.define(
       root.append(this.#words);
     }
 
+    #paint() {
+      const words = `\ufeff${agoAt(this.#moment)}`;
+      if (this.#words.data !== words) this.#words.data = words;
+    }
+
     attributeChangedCallback(
       _name        ,
       _was               ,
       moment               ,
     ) {
-      this.#moment.value = moment;
+      this.#moment = moment;
+      if (this.#following) this.#paint();
     }
 
     connectedCallback() {
-      this.#following ??= effect(() => {
-        const words = `\ufeff${ago(this.#moment.value)}`;
-        if (this.#words.data !== words) this.#words.data = words;
-      });
+      this.#following ??= documentRuntime.registry.subscribe(
+        clockPulseAtom,
+        () => this.#paint(),
+        { immediate: true },
+      );
     }
 
     disconnectedCallback() {

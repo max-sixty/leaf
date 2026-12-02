@@ -141,6 +141,7 @@ const currentLabelPart = selectPart((root) => {
 const statePart = selectPart((root) => root.authoritative);
 const versionsPart = selectPart((root) => root.authoritative?.versions ?? []);
 const revisionLabelsPart = selectPart((root) => root.authoritative?.revision_labels);
+const seenPart = selectPart((root) => root.authoritative?.seen ?? null);
 
 export const runtimeAtoms = Object.freeze({
   active: activePart.atom,
@@ -151,6 +152,7 @@ export const runtimeAtoms = Object.freeze({
   state: statePart.atom,
   versions: versionsPart.atom,
   revisionLabels: revisionLabelsPart.atom,
+  seen: seenPart.atom,
 });
 
 const part = {
@@ -166,7 +168,7 @@ const part = {
   state: statePart.read,
   phase: readPart((root) => root.phase),
   versions: versionsPart.read,
-  seen: readPart((root) => root.authoritative?.seen ?? null),
+  seen: seenPart.read,
   workflows: readPart((root) => root.effective.workflows),
   view: readPart((root) => root.effective.view),
   undo: readPart((root) => root.effective.view?.undo ?? []),

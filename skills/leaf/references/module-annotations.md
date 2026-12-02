@@ -282,13 +282,35 @@ conversations or a feed of turns, mounts `PrimaryReader` on its container and
 has at most one primary reader. Leaf then opens threads there instead of in its floating
 panel, and widgets inside the messages it draws live there.
 
-`PrimaryReader` takes `{ready, release?, open, threads}`:
+`PrimaryReader` is a streaming Mount taking `{ready, release?}` and emitting tagged
+events (mapped into component messages with `Mount.map`):
 
-- `threads` receives `{token, phase, threads}` whenever the held thread collection
-  changes (holding back changes that would move what the user sees); `readThreads()`
-  stays current for counts.
-- `open` receives `{token, key, part, message, page, last}` when Leaf asks the reader to
-  reveal a thread or turn.
+```js
+h.section.onMount(
+  PrimaryReader({ ready: model.token, release: model.layout }).pipe(
+    Mount.map((event) =>
+      event._tag === "Open"
+        ? Message.Opened({
+            token: event.token,
+            thread: event.thread,
+            part: event.part,
+            message: event.message,
+          })
+        : Message.ThreadsArrived({
+            token: event.token,
+            phase: event.phase,
+            threads: event.threads,
+          }),
+    ),
+  ),
+);
+```
+
+- `Threads` events carry `{_tag: "Threads", token, phase, threads}` whenever the held
+  thread collection changes (holding back changes that would move what the user sees);
+  `readThreads()` stays current for counts.
+- `Open` events carry `{_tag: "Open", token, thread, part, message}` when Leaf asks the
+  reader to reveal a thread or turn.
 - `ready` echoes the latest committed `token` once the component's view has drawn the
   corresponding `ThreadPart` outlets; Leaf waits for `ready` to match before placing
   DOM and committing view transitions.
@@ -322,9 +344,11 @@ h.div.class("line-threads").onMount(ThreadSeat({ datum: line.key }));
 ```
 
 No registry key declares seats. Omit `datum` to seat threads about the widget itself;
-pass `datum` to seat threads about that projected datum. A thread on a passage or a
-visual part of the widget stays in the margin, as does any thread whose datum currently
-has no mounted `ThreadSeat` (filtered out, collapsed, or not yet rendered).
+pass `datum` to seat threads about that projected datum (including exact quotes inside
+that datum). Mount at most one `ThreadSeat` per datum and only while that outlet is
+shown. A thread on a passage outside a datum or on a visual part of the widget stays in
+the margin, as does any thread whose datum currently has no mounted `ThreadSeat`
+(filtered out, collapsed, or not yet rendered).
 
 A thread names its widget by `id`, so a widget that seats threads needs an `id` on each
 instance and should require it in its schema: Leaf reports an instance without one as a
@@ -340,9 +364,10 @@ the document.
 
 To open Leaf's comment box on the widget or on one of its projected datums, check
 `readThreads(host).commentable` in `options.inputs` and issue `ComposeThread.make({})` or
-`ComposeThread.make({ datum })` from `update`. When the box seats in a `ThreadSeat` that
-sets `hold`, the box offers a second send under that label beside Send; its comment
-carries `holds`, holding the widget while that thread stays open.
+`ComposeThread.make({ datum })` from `update`. When the box seats on a whole-widget
+`ThreadSeat` that sets `hold`, the box offers a second send under that label beside Send;
+its comment carries `holds`, holding the widget while that thread stays open (`hold`
+applies to whole-widget comments, not datum comments).
 
 On a page whose `body` has `data-annotations="page"`, Leaf suppresses its default
 overlay margin while keeping Threads, obligations, widget seats, and primary readers

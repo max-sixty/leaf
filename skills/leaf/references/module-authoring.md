@@ -181,10 +181,9 @@ Outside a Mount, use `whileConnected(element, start)`: Leaf runs `start(signal)`
 connect and reconnect, aborts `signal` and runs the returned cleanup on disconnect
 (never retrying if `start` throws), and returns a disposer. DOM moves within the page do
 not disconnect. During a revision replacement, the old element's `whileConnected`
-cleanup runs synchronously before the new element's `start`, so singleton registrations
-(such as `registerThreadPresentation`) must use `whileConnected` even from a Mount
-(ending it on release), because a Mount's root closes a microtask after disconnect. Have
-`start` restore what cleanup removed, dropping unfinished work while keeping finished
+cleanup runs synchronously before the new element's `start`, so singleton host
+registrations must use `whileConnected` even from a Mount (ending it on release),
+because a Mount's root closes a microtask after disconnect. Have `start` restore what cleanup removed, dropping unfinished work while keeping finished
 nodes.
 
 ## Revisions

@@ -5,9 +5,9 @@ import { effect } from "/vendor/signals-core.js";
 import {
   claimed,
   composeThread,
+  prepareSurfaces,
   registerThreadSeat,
   releaseThreadSeats,
-  renderSurfaces,
   seatHold,
 } from "/runtime/records/thread/surfaces.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
@@ -101,15 +101,18 @@ test("a mounted seat tracks its hold label and rescues the composer on release o
     assert.equal(seatHold(outlet), "Send & pause");
     seat.update({ datum: null, hold: "Send & hold" });
     assert.equal(seatHold(outlet), "Send & hold");
-    const seating = renderSurfaces({ phase: "ready", threads: [thread] }, commands, {
-      placedAt: (id) =>
-        id === thread.id
-          ? { status: "exact", kind: "element", element: owner, place: owner }
-          : null,
-      pendingAt: () => null,
-    });
-    await seating.completion;
-    seating.commit();
+    const commitSeating = prepareSurfaces(
+      { phase: "ready", threads: [thread] },
+      commands,
+      {
+        placedAt: (id) =>
+          id === thread.id
+            ? { status: "exact", kind: "element", element: owner, place: owner }
+            : null,
+        pendingAt: () => null,
+      },
+    );
+    commitSeating();
     seated = outlet;
     restores = 0;
     releaseThreadSeats(sibling);
@@ -157,19 +160,18 @@ test("a paint follows the threads a declarative seat claims and releases", async
   const stop = effect(() => readings.push(claimed(thread.id)));
   try {
     assert.deepEqual(readings, [false]);
-    const seating = renderSurfaces(
+    const commitSeating = prepareSurfaces(
       { phase: "ready", threads: [thread] },
       commands,
       placements,
     );
-    await seating.completion;
     assert.deepEqual(readings, [false], "preparation claims nothing");
     // The thread pass commits inside its own paint (`records/thread/presentation.js`), so
     // a commit that followed what it moves would have the pass claim a second one.
     let passes = 0;
     effect(() => {
       passes += 1;
-      if (passes === 1) seating.commit();
+      if (passes === 1) commitSeating();
     })();
     assert.equal(passes, 1, "the pass that commits follows nothing the commit moved");
     assert.deepEqual(
@@ -177,47 +179,23 @@ test("a paint follows the threads a declarative seat claims and releases", async
       [false, true],
       "the commit that seats the thread is followed",
     );
-    const same = renderSurfaces(
-      { phase: "ready", threads: [thread] },
-      commands,
-      placements,
-    );
-    await same.completion;
-    same.commit();
+    prepareSurfaces({ phase: "ready", threads: [thread] }, commands, placements)();
     assert.deepEqual(
       readings,
       [false, true],
       "a commit that seats the same threads moves nothing",
     );
-    const releasing = renderSurfaces(
-      { phase: "ready", threads: [] },
-      commands,
-      placements,
-    );
-    await releasing.completion;
-    releasing.commit();
+    prepareSurfaces({ phase: "ready", threads: [] }, commands, placements)();
     assert.deepEqual(
       readings,
       [false, true, false],
       "releasing the thread is followed too",
     );
     // Disconnecting the owner cleans up its registration on the next commit.
-    const reseat = renderSurfaces(
-      { phase: "ready", threads: [thread] },
-      commands,
-      placements,
-    );
-    await reseat.completion;
-    reseat.commit();
+    prepareSurfaces({ phase: "ready", threads: [thread] }, commands, placements)();
     assert.deepEqual(readings, [false, true, false, true]);
     owner.remove();
-    const afterLeave = renderSurfaces(
-      { phase: "ready", threads: [thread] },
-      commands,
-      placements,
-    );
-    await afterLeave.completion;
-    afterLeave.commit();
+    prepareSurfaces({ phase: "ready", threads: [thread] }, commands, placements)();
     assert.deepEqual(
       readings,
       [false, true, false, true, false],
@@ -253,6 +231,45 @@ test("composeThread opens on an addressed owner or datum and declines unaddresse
     assert.equal(opened.length, 2);
   } finally {
     unaddressed.remove();
+    owner.remove();
+  }
+});
+
+test("when duplicate seats exist for one datum, a visible outlet is preferred over a hidden one", () => {
+  const owner = document.createElement("section");
+  owner.id = "dup-owner";
+  const thread = threadAbout("dup-thread", owner.id);
+  const hiddenOutlet = document.createElement("div");
+  const visibleOutlet = document.createElement("div");
+  // Simulate Chromium geometry: hidden outlet has 0 client rects, visible outlet has 1.
+  hiddenOutlet.getClientRects = () => /** @type {any} */ ([]);
+  visibleOutlet.getClientRects = () => /** @type {any} */ ([{ width: 200, height: 0 }]);
+  owner.append(hiddenOutlet, visibleOutlet);
+  document.body.append(owner);
+  const commands = surfaceCommands();
+  const s1 = registerThreadSeat(
+    owner,
+    { outlet: hiddenOutlet, datum: null, hold: null },
+    commands,
+  );
+  const s2 = registerThreadSeat(
+    owner,
+    { outlet: visibleOutlet, datum: null, hold: null },
+    commands,
+  );
+  try {
+    prepareSurfaces({ phase: "ready", threads: [thread] }, commands, {
+      placedAt: (id) =>
+        id === thread.id
+          ? { status: "exact", kind: "element", element: owner, place: owner }
+          : null,
+      pendingAt: () => null,
+    })();
+    assert.equal(hiddenOutlet.childElementCount, 0);
+    assert.equal(visibleOutlet.querySelectorAll(".lf-page-thread").length, 1);
+  } finally {
+    s1.unregister();
+    s2.unregister();
     owner.remove();
   }
 });

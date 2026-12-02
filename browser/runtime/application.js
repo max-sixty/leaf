@@ -760,6 +760,21 @@ function createApplication({
     invalidate: invalidateDom,
     composition: compositionSurface,
   };
+  const freezeAnchor = (
+    anchor                                     ,
+  )                                      =>
+    Object.freeze(
+      Object.fromEntries(
+        Object.entries(anchor).map(([key, value]) => [
+          key,
+          Array.isArray(value)
+            ? Object.freeze([...value])
+            : value && typeof value === "object"
+              ? Object.freeze({ ...(value                           ) })
+              : value,
+        ]),
+      ),
+    )                                       ;
   const readActiveComposition = (
     region       ,
   )                                                       => {
@@ -771,7 +786,7 @@ function createApplication({
     const exact = pending?.status === "exact";
     if (region === undefined) {
       return Object.freeze({
-        anchor: active.anchor,
+        anchor: freezeAnchor(active.anchor),
         seated: Boolean(outlet && outlet !== home),
         exact,
       });
@@ -783,7 +798,7 @@ function createApplication({
       Boolean(pending?.place && under(pending.place, region));
     if (!matchesRegion) return null;
     return Object.freeze({
-      anchor: active.anchor,
+      anchor: freezeAnchor(active.anchor),
       seated: Boolean(outlet && outlet !== home && under(outlet, region)),
       exact,
     });

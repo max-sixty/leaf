@@ -1,5 +1,5 @@
 /* A seated obligation whose press paints optimistically before dispatching settlement. */
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { RecordAction, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { ComposeThread, ThreadSeat, readThreads } from "/runtime/threads.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
@@ -25,10 +25,10 @@ const SeatedVerdict = Html.component({
   init: () => ({ optimistic: false }),
   update: {
     PressedSettle: ($) =>
-      $.update(
-        { optimistic: true },
-        RecordAction.make({ verb: "settle", detail: { answer: "yes" } }),
-        () => Message.Settled(),
+      $.evolve({ optimistic: true }).run(
+        RecordAction.make({ verb: "settle", detail: { answer: "yes" } }).pipe(
+          Command.map(() => Message.Settled()),
+        ),
       ),
     Settled: () => ({ optimistic: false }),
     PressedComment: ($) => $.run(ComposeThread.make({})),

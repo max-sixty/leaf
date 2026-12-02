@@ -1416,6 +1416,23 @@ def test_a_comment_being_written_on_a_kept_datum_keeps_its_seat_as_its_data_reor
     expect(field).not_to_have_js_property(
         "value", "Keep this draft while the case order changes"
     )
+    # Revealing a hidden case via `beforematch` hides the leaving case synchronously so
+    # Leaf's travel observes `replacedView` immediately.
+    second = RECORDS_RUN["cases"][1]["id"]
+    replaced = page.evaluate(
+        """async (id) => {
+          const { reveal } = await window.__lfCheckApi();
+          const target = document.querySelector(`#review .test-case[data-lf-datum="${id}"]`);
+          const result = reveal(target, () => true);
+          return result.replacedView;
+        }""",
+        second,
+    )
+    assert replaced is True
+    expect(
+        page.locator(f'#review .test-case[data-lf-datum="{second}"]')
+    ).to_be_visible()
+    expect(case).to_have_attribute("hidden", "until-found")
 
 
 def test_a_comment_being_written_on_a_kept_datum_keeps_its_seat_under_the_panel_s_row(

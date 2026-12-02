@@ -2895,7 +2895,8 @@ SHADOW_PRIMARY_READER = """async () => {
           ),
         )
         .children(
-          model.threads.map((thread) =>
+          h.button.key('toggle').class('switch-split').on('click', Message.SetMode({ mode: 'split' })).children('Split'),
+          ...model.threads.map((thread) =>
             model.mode === 'whole'
               ? h.div
                   .key(`whole-${thread.key}`)
@@ -2976,15 +2977,27 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
         reader.locator(".lf-reopen").click()
     expect(reader.locator("leaf-text")).to_be_focused()
 
-    # Switching to split fragment parts (`message` + `reply`) also slots each part cleanly
-    # through the widget's light tree.
-    page.evaluate("() => { document.querySelector('#reader').mode = 'split'; }")
-    expect(reader.locator(".lf-msg")).to_have_count(1)
-    expect(reader.locator("leaf-text")).to_have_count(1)
+    # Switching to split fragment parts (`message` + `reply`) retires the whole-thread
+    # slot and assigns the visible message and reply parts to their own shadow slots.
+    reader.locator(".switch-split").click()
+    expect(reader.locator(".lf-msg")).to_be_visible()
+    expect(reader.locator("leaf-text")).to_be_visible()
     assert page.evaluate(
-        """() => ['leaf-text', '.lf-msg'].map(
-          (part) => Boolean(document.querySelector('#reader').querySelector(part)))"""
-    ) == [True, True]
+        """() => {
+          const host = document.querySelector('#reader');
+          const root = host.shadowRoot;
+          const wholeCount = root.querySelectorAll('.whole-slot').length;
+          const msgSlot = root.querySelector('.msg-slot slot');
+          const replySlot = root.querySelector('.reply-slot slot');
+          const msgAssigned = msgSlot?.assignedElements({ flatten: true }) ?? [];
+          const replyAssigned = replySlot?.assignedElements({ flatten: true }) ?? [];
+          return {
+            wholeCount,
+            msgHasTurn: msgAssigned.some((el) => el.matches('.lf-msg') || Boolean(el.querySelector('.lf-msg'))),
+            replyHasField: replyAssigned.some((el) => el.matches('leaf-text') || Boolean(el.querySelector('leaf-text'))),
+          };
+        }"""
+    ) == {"wholeCount": 0, "msgHasTurn": True, "replyHasField": True}
 
 
 def test_a_reader_arriving_later_leaves_focus_the_user_moved_elsewhere(browser, serve):

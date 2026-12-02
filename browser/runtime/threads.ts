@@ -51,8 +51,6 @@ export type {
 } from "./host/mounted.js";
 
 const EMPTY_THREADS: PageThreadsReading["threads"] = Object.freeze([]);
-const EMPTY_PLACES: ReadonlyMap<string, Element> = new Map();
-const EMPTY_OUTDATED: ReadonlySet<string> = new Set();
 
 const OFFLINE_PAGE: PageThreadsReading = Object.freeze({
   phase: "offline" as const,
@@ -64,8 +62,12 @@ const OFFLINE_PAGE: PageThreadsReading = Object.freeze({
 const OFFLINE_REGION: RegionThreadsReading = Object.freeze({
   phase: "offline" as const,
   threads: EMPTY_THREADS,
-  places: EMPTY_PLACES,
-  outdated: EMPTY_OUTDATED,
+  get places(): ReadonlyMap<string, Element> {
+    return new Map();
+  },
+  get outdated(): ReadonlySet<string> {
+    return new Set();
+  },
   composing: null,
   commentable: false,
 });

@@ -4,9 +4,18 @@
  * browser's find open it, hiding the case it leaves before the handler returns.
  * The shown case mounts `ThreadSeat({ datum })`, seating threads and the comment box
  * on it; hidden cases mount no seat, so their threads stay in the margin. */
-import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Effect,
+  Html,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { ThreadSeat } from "/runtime/threads.js";
+import { keepsHidden } from "/runtime/lib/keeps.js";
 
 const Host = Schema.instanceOf(HTMLElement);
 
@@ -20,9 +29,7 @@ const RunValue = Schema.NullOr(
     cases: Schema.Array(CaseItem),
   }),
 );
-const RunIdentity = RunValue.pipe(
-  Schema.overrideToEquivalence(() => (a, b) => a === b),
-);
+const RunIdentity = RunValue.pipe(Schema.overrideToEquivalence(() => (a, b) => a === b));
 
 const ReportDrawn = Mount.makeStream(
   "ReportTestReviewDrawn",
@@ -48,6 +55,42 @@ const ReportDrawn = Mount.makeStream(
       Stream.filter((target) => target !== null),
     );
   },
+);
+
+// Own `hidden="until-found"` in one place so `beforematch` hides leaving siblings
+// synchronously (letting Leaf's travel observe `replacedView` immediately) and Effect UI
+// reconciles via `keepsHidden` without redundant attribute writes.
+const CaseVisibility = Mount.makeStream(
+  "TestReviewCaseVisibility",
+  { args: { id: Schema.String, active: Schema.Boolean } },
+  (article, initial, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        keepsHidden(article, initial.active ? false : "until-found");
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            /** @param {Event} event */
+            const onMatch = (event) => {
+              if (event.target !== article) return;
+              for (const sibling of article.parentElement?.children ?? []) {
+                if (sibling !== article && sibling.classList.contains("test-case"))
+                  keepsHidden(sibling, "until-found");
+              }
+              keepsHidden(article, false);
+              Queue.offerUnsafe(queue, initial.id);
+            };
+            article.addEventListener("beforematch", onMatch);
+            return () => article.removeEventListener("beforematch", onMatch);
+          }),
+          (stop) => Effect.sync(stop),
+        );
+        yield* Stream.runForEach(Stream.drop(changes, 1), ({ active }) =>
+          Effect.sync(() => {
+            keepsHidden(article, active ? false : "until-found");
+          }),
+        );
+      }),
+    ),
 );
 
 const Message = UiSchema.TaggedEnum({
@@ -100,11 +143,10 @@ const TestReview = Html.component({
             .attr("data-lf-identity", id)
             .attr("data-lf-datum-label", title)
             .attr("data-lf-origin-path", JSON.stringify(["cases", index]))
-            .attr("hidden", active ? undefined : "until-found")
-            .on("beforematch", (event) =>
-              event.target === event.currentTarget
-                ? Message.ShowCase({ id })
-                : undefined,
+            .onMount(
+              CaseVisibility({ id, active }).pipe(
+                Mount.map((matched) => Message.ShowCase({ id: matched })),
+              ),
             )
             .children(
               h.h3.key("heading").children(title),

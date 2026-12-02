@@ -99,7 +99,6 @@ const registrations = new Map<Element, OwnerRegistration>();
 const holds = new WeakMap<Element, string>();
 const refusedSeatOwners = new WeakSet<Element>();
 let claimedIds = new Set<string>();
-let renderGeneration = 0;
 // Moves when the answer `claimed` gives changes, so a paint reading it follows it.
 const ownership = signal(0);
 const sameSet = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>) =>
@@ -339,26 +338,37 @@ function widgetTarget<T extends ThreadRecord | null>(
 function outletForDatum(registration: OwnerRegistration, datum: string | null) {
   const candidates = registration.byDatum.get(datum);
   if (!candidates) return null;
-  for (const node of candidates)
-    if (node.isConnected && under(node, registration.owner)) return node;
-  return null;
+  let fallback: Element | null = null;
+  for (const node of candidates) {
+    if (!node.isConnected || !under(node, registration.owner)) continue;
+    if (!fallback) fallback = node;
+    if (node.getClientRects().length > 0) return node;
+  }
+  return fallback;
 }
 
-export function renderSurfaces(
+/** Capture the active composition anchor and return a synchronous commit closure that
+ *  reconciles every mounted `ThreadSeat` against `collection` in O(threads + seats). */
+export function prepareSurfaces(
   collection: ReturnType<typeof readThreads>,
   commands: ThreadCommands & { composition: CompositionSurface },
   placements: SurfacePlacements = DEFAULT_PLACEMENTS,
-) {
-  const generation = ++renderGeneration;
-  const current = () => generation === renderGeneration;
-  const cancel = () => {
-    if (current()) ++renderGeneration;
-  };
+): () => void {
   const activeComposition = commands.composition.active();
-  return { completion: Promise.resolve(), cancel, commit };
-
-  function commit() {
-    if (!current()) return;
+  return function commit() {
+    const bySection = new Map<string, ThreadRecord[]>();
+    if (registrations.size > 0) {
+      for (const thread of collection.threads) {
+        const section = thread.anchor?.section;
+        if (!section) continue;
+        let list = bySection.get(section);
+        if (!list) {
+          list = [];
+          bySection.set(section, list);
+        }
+        list.push(thread);
+      }
+    }
     const plans: {
       registration: OwnerRegistration;
       byOutlet: Map<Element, ThreadRecord[]>;
@@ -374,12 +384,11 @@ export function renderSurfaces(
       }
       registration.placements = placements;
       const byOutlet = new Map<Element, ThreadRecord[]>();
-      for (const thread of collection.threads) {
-        if (thread.anchor?.section !== owner.id) continue;
+      for (const thread of bySection.get(owner.id) ?? []) {
         const placement = placements.placedAt(thread.id);
         if (!widgetTarget(owner, { anchor: thread.anchor, placement, thread }))
           continue;
-        const outlet = outletForDatum(registration, thread.anchor.datum ?? null);
+        const outlet = outletForDatum(registration, thread.anchor?.datum ?? null);
         if (!outlet) continue;
         const seated = byOutlet.get(outlet) ?? [];
         seated.push(thread);
@@ -453,7 +462,7 @@ export function renderSurfaces(
       }
       throw error;
     }
-  }
+  };
 }
 
 // Whether a widget seat drew the thread `id` at the last commit. A paint reading it is

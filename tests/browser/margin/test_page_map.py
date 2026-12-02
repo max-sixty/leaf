@@ -360,6 +360,8 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
           const first = register('a:b', 'c', 'First opaque action');
           const second = register('a', 'b:c', 'Second opaque action');
           window.lfIdentityMargins = {first, second};
+          // The margin draws a registration on its presentation pass, at the task's end.
+          await new Promise((resolve) => setTimeout(resolve));
           return {
             first: Boolean(first.control('c', 'margin', true)),
             second: Boolean(second.control('b:c', 'margin', true)),

@@ -414,10 +414,10 @@ function createApplication                               (
     dependencies.annotationCommands.renderPageMapDialog(entries);
     return entries;
   }
-  // The margin's annotations, which the margin's own geometry and contributions also
-  // redraw directly, at once, since a contribution's control and the focus prepared on
-  // it must stand when the call returns (features/contributions.js). `refresh()` redraws them
-  // once they have been drawn.
+  // The margin's annotations, which the margin's own geometry also redraws directly,
+  // at once, since what it puts the user on next must stand when the call returns.
+  // `refresh()` redraws them once they have been drawn. A contribution's change draws
+  // through the presenter instead (below).
   let annotationsDrawn = false;
   const paintAnnotations = () => {
     annotationsDrawn = true;
@@ -484,10 +484,9 @@ function createApplication                               (
     onPaper.addEventListener("change", () => {
       if (!onPaper.matches) void presentation.present();
     });
-    watchContributions(({ immediate }) => {
-      renderAnnotations();
-      if (immediate) overlay?.flushLayout();
-    });
+    // A contribution's change draws through the annotations presenter, so a press
+    // paints the margin once, on its presentation pass in the press's task.
+    watchContributions(() => marginPresentation?.present());
   };
   const overlay = dependencies.createMarginProjection?.({
     inventory: annotations,

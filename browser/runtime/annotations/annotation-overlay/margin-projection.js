@@ -876,7 +876,12 @@ export function createMarginProjection({
 
   const clusterViews = createMarginClusterViews({
     activateContribution: activateContributionControl,
-    placeContribution: roving.focusForNavigation,
+    // A contribution's hand-off can land on a row its draw just made, which stays
+    // unpainted until layout gives it a place, so the rows are laid out first.
+    placeContribution: (control, cause) => {
+      layoutMarginRows();
+      return roving.focusForNavigation(control, cause);
+    },
     materializeReading: materializeReadingItem,
     openSpill: (entry, spill) =>
       openPageMap(entry, { invoker: spill, focusSpill: true }),

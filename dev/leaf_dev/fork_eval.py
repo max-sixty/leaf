@@ -74,11 +74,13 @@ which the runner keeps out of evals, or on the login's token read from Claude Co
 keychain entry, a token Anthropic's terms forbid developers to "collect, store, or
 intermediate".
 
-A turn-end answer can list completions to make next, such as the one that writes
-each ask's message, which the executor makes as `$.model.complete` would
+A turn-end answer with asks lists the completion that writes their threads, whose
+report applies the answer. The executor makes it as `$.model.complete` would
 (`complete`): a `claude -p` child in a home and cwd of its own, given the request's
-system prompt in place of Claude Code's, no tools and no thinking, on the request's
-model, whose report goes to the arm's Leaf as the module's does.
+system prompt in place of Claude Code's, no tools and thinking off, on the request's
+model, and reports it to the arm's Leaf as the module does. The module's request
+names no effort, so if the model thinks at its default, the eval understates the
+writer's time and cost.
 
 What the arm's Leaf took is what gets scored. A turn-end answer it refuses fails
 `answered`. Its asks are the records it wrote (`wrote`), as the user reads them; its
@@ -340,7 +342,7 @@ def execute_scenario(
         metadata.update(score_summary(leaf, page, scenario, asked, turns))
     else:
         metadata.update(score_turn_end(leaf, page, scenario, asked, run, turns))
-        # The completions it made, such as the writer of each ask's message.
+        # The completion it made, the writer of its asks' threads.
         response["cost"] = round(run["cost"] + metadata.get("completions_cost", 0), 5)
     metadata["checks"] = {name: metadata["checks"].get(name, False) for name in checks}
     return response
@@ -892,14 +894,13 @@ def score_turn_end(
     applied = leaf.fork(answered(asked, run))
     if "refused" in applied:
         return {"checks": {"answered": False}, "refused": applied["refused"]}
-    note = leaf.python(NOTE, str(page), "turn_end_check") or {}
-    wrote, told, costs = list(applied.get("wrote", [])), list(applied["told"]), []
+    costs = []
     for step in applied.get("do", []):
+        # The writer of the asks' threads, whose report applies the answer.
         report, cost = complete(step, page.parent)
         costs.append(cost)
-        taken = leaf.fork(report)
-        wrote += taken.get("wrote", [])
-        told += taken.get("told", [])
+        applied = leaf.fork(report)
+    note = leaf.python(NOTE, str(page), "turn_end_check") or {}
 
     def titled(record: dict) -> str:
         """The title the user reads over an ask: a follow-up's is its thread's."""
@@ -921,7 +922,7 @@ def score_turn_end(
                 # words, which an obligation declares.
                 "choice": not record.get("obligation"),
             }
-            for record in wrote
+            for record in applied["wrote"]
         ),
         *note.get("findings", []),
     ]
@@ -956,7 +957,7 @@ def score_turn_end(
         "found": {str(index): item for index, item in found.items()},
         "named": matched["named"],
         "changed": changed,
-        "told": told,
+        "told": applied.get("told", []),
         "completions_cost": round(sum(costs), 5),
         "texts": {
             "judge": judge_text(

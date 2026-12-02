@@ -62,18 +62,20 @@ def take_answer(
     session: str, text: str, asked: dict | None, run: dict | None = None
 ) -> dict:
     """What Leaf wrote, changed and told from the fork's answer `text`, as the hooks
-    module carries it: each completion the answer asks for (`clerk.writer`) reported
-    to `clerk.written`, its thread the fork's title and notes for the ask, which
-    `reply` words as a message."""
+    module carries it: the completion writing the asks' threads (`clerk.writer`)
+    reported to `clerk.written`, each thread the fork's title and notes for its ask,
+    which `reply` words as a message."""
     applied = clerk_model.take_answer(session, text, asked, run)
-    wrote, told = [], list(applied["told"])
-    for step in applied["do"]:
-        ask = step["basis"]["ask"]
-        thread = f"{ask['title']}\n\n{ask['text']}"
-        done = clerk_model.written(session, {"basis": step["basis"], "text": thread})
-        wrote += done["wrote"]
-        told += done["told"]
-    return {**applied, "wrote": wrote, "told": told}
+    for step in applied.get("do", []):
+        threads = [
+            {"ask": number, "title": ask["title"], "text": ask["text"]}
+            for number, ask in enumerate(step["basis"]["answer"]["asks"], 1)
+        ]
+        written = json.dumps({"threads": threads})
+        applied = clerk_model.written(
+            session, {"basis": step["basis"], "text": written}
+        )
+    return applied
 
 
 def caches(group: str = "cache") -> str:
@@ -610,9 +612,9 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
 def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
     """The writer reads the agent's guidance for how a message reads, each paragraph
     with the example after it, which shows the markup it asks for, as the advised
-    option's `recommended`, since the writer can't open the reference. It sees the
-    title, the fork's notes and the passage, and neither the conversation nor the
-    page, so it is told to say only what the notes say."""
+    option's `recommended`, since the writer can't open the reference. It sees each
+    ask's title, the fork's notes and the passage, and neither the conversation nor
+    the page, so it is told to say only what the notes say."""
     ask = {
         "page": "/p",
         "title": "The cache",
@@ -621,9 +623,16 @@ def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
         "again": "",
         "quote": "LRU or TTL?",
     }
-    step = clerk_model.writer(ask, {"turn": 3, "opened": "t"})
+    answer = {"asks": [ask], "findings": []}
+    step = clerk_model.writer(answer, {"turn": 3, "opened": "t"}, {"elapsedMs": 9})
     assert step["do"] == "complete"
-    assert step["basis"] == {"kind": "ask", "turn": 3, "opened": "t", "ask": ask}
+    assert step["basis"] == {
+        "kind": "ask",
+        "turn": 3,
+        "opened": "t",
+        "answer": answer,
+        "run": {"elapsedMs": 9},
+    }
     system, request = step["request"]["system"], step["request"]
     assert system.startswith(clerk_model.WRITER)
     assert "say only what the notes say" in system
@@ -633,43 +642,109 @@ def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
     assert choice.endswith("</lf-options>\nEOF\n```")
     assert 'label="Keep the account store" recommended>' in choice
     assert request["prompt"].startswith(
-        "Working title: The cache\n\nNotes from the session:\n" + ask["text"]
+        "## Ask 1\n\nWorking title: The cache\n\nThe page passage it stands on: "
+        "Cache choice\n\nNotes from the session:\n" + ask["text"]
     )
-    assert "The page passage it stands on: Cache choice" in request["prompt"]
-    assert "the thread's title alone on the first line" in request["prompt"]
+    assert '{"threads": [{"ask": <its number>, "title": ' in request["prompt"]
 
 
 def test_the_writer_titles_the_thread(claimed, capsys):
-    """The writer's first line titles the thread, and the rest is its message, so
-    the thread reads as the agent's guidance has the agent title one."""
+    """The writer titles each thread as the agent's guidance has the agent title
+    one, in place of the fork's working title; its reply is read fenced or not."""
     hook(capsys, "UserPromptSubmit")
     [step] = clerk_model.take_answer(
         "s1", reply(claimed.resolve(), "Merging #812"), asked()["basis"]
     )["do"]
-    thread = "# Merging #812, the LRU result cache\n\nMerge it?"
-    [record] = clerk_model.written("s1", {"basis": step["basis"], "text": thread})[
+    thread = {
+        "ask": 1,
+        "title": "Merging #812, the LRU result cache",
+        "text": "Merge it?",
+    }
+    fenced = f"```json\n{json.dumps({'threads': [thread]})}\n```"
+    [record] = clerk_model.written("s1", {"basis": step["basis"], "text": fenced})[
         "wrote"
     ]
-    assert (record["title"], record["text"]) == (
-        "Merging #812, the LRU result cache",
-        "Merge it?",
+    assert (record["title"], record["text"]) == (thread["title"], thread["text"])
+
+
+def test_each_thread_lands_on_the_ask_it_names(claimed, capsys):
+    """The writer names each thread's ask, so a thread written out of order still
+    lands on its own ask's passage, and an ask no thread names reaches the agent as
+    one it owes."""
+    page = claimed.resolve()
+    hook(capsys, "UserPromptSubmit")
+    answer = json.loads(reply(page, "LRU or TTL", "Merging #812", "Reloading"))
+    answer["asks"][1]["passage"] = "Ship dark."
+    [step] = clerk_model.take_answer("s1", json.dumps(answer), asked()["basis"])["do"]
+    threads = [
+        {"ask": 2, "title": "Merging #812, the cache", "text": "Merge #812?"},
+        {"ask": 1, "title": "LRU or TTL", "text": "LRU or TTL?"},
+    ]
+    done = clerk_model.written(
+        "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
     )
+    first, second = done["wrote"]
+    assert (first["text"], second["text"]) == ("LRU or TTL?", "Merge #812?")
+    assert second["anchor"]["quote"] == "Ship dark." and "anchor" not in first
+    assert "Reloading: which would you like?" in done["told"][-1]
+    assert "the writer wrote no thread for it" in done["told"][-1]
+
+
+def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
+    """An answer with an ask and a finding applies once the ask's thread is written,
+    so the finding's line, which wakes an idle session, can't start a turn that
+    drops the ask; both go out together."""
+    page = claimed.resolve()
+    hook(capsys, "UserPromptSubmit")
+    question = asked()
+    answer = json.loads(reply(page, "LRU or TTL"))
+    answer["findings"] = [
+        {
+            "kind": "unshown",
+            "page": str(page),
+            "summary": "The benchmark job runs, and no page shows it.",
+            "quote": "I started the benchmark",
+            "edit": None,
+        }
+    ]
+    applied = clerk_model.take_answer("s1", json.dumps(answer), question["basis"])
+    [step] = applied["do"]
+    assert (applied["told"], clerk_model.waking("s1")) == ([], [])
+    threads = [{"ask": 1, "title": "LRU or TTL", "text": "LRU or TTL?"}]
+    done = clerk_model.written(
+        "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
+    )
+    [record] = done["wrote"]
+    [on_me] = cmd_page_state(claimed)["queues"]["on_user"]
+    assert on_me["id"] == f"message:{record['id']}"
+    asked_line, found_line = done["told"]
+    assert "Leaf asked the user" in asked_line
+    assert clerk_model.waking("s1") == [found_line]
 
 
 def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
-    """A writer that gives no message asks nothing; the agent hears the fork's notes
-    and why, as a line it owes, so it asks the user itself."""
+    """A writer reply Leaf can't read asks nothing; the agent hears the fork's notes
+    and why, as a line it owes, so it asks the user itself. A report with no reply,
+    as from a failed call or the module's report after Leaf's step failed, applies
+    nothing, so it can't apply the answer twice."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     question = asked()
     [step] = clerk_model.take_answer(
         "s1", reply(page, "LRU or TTL"), question["basis"]
     )["do"]
-    done = clerk_model.written("s1", {"basis": step["basis"], "failed": "api-error"})
+    failed = clerk_model.written("s1", {"basis": step["basis"], "failed": "api-error"})
+    assert (failed["wrote"], failed["told"], clerk_model.queued("s1")) == ([], [], [])
+    [note] = read_interactions(claimed, types=("turn_end_check",))
+    assert note["failed"] == "the writer failed: api-error"
+    done = clerk_model.written(
+        "s1", {"basis": step["basis"], "text": "I can't write that."}
+    )
     assert done["wrote"] == []
     [line] = done["told"]
-    assert 'Leaf would have asked the user "LRU or TTL"' in line
-    assert "> LRU or TTL: which would you like?" in line and "api-error" in line
+    assert 'Leaf would have asked the user "LRU or TTL" On Me in' in line
+    assert "from these notes" in line and "no JSON object" in line
+    assert "> LRU or TTL: which would you like?" in line
     assert cmd_page_state(claimed)["queues"]["on_user"] == []
     assert clerk_model.waking("s1") == [line]
 
@@ -685,9 +760,12 @@ def test_a_message_written_after_another_turn_opened_asks_nothing(claimed, capsy
         "s1", reply(page, "LRU or TTL"), question["basis"]
     )["do"]
     hook(capsys, "UserPromptSubmit", prompt_id="p2")
-    done = clerk_model.written("s1", {"basis": step["basis"], "text": "LRU or TTL?"})
+    threads = [{"ask": 1, "title": "LRU or TTL", "text": "LRU or TTL?"}]
+    done = clerk_model.written(
+        "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
+    )
     assert (done["wrote"], done["told"]) == ([], [])
-    [note] = read_interactions(claimed, types=("turn_end_ask",))
+    [note] = read_interactions(claimed, types=("turn_end_check",))
     assert note["dropped"] == "another turn opened since the fork was made"
 
 
@@ -1133,16 +1211,18 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
         "findings"
     ]
     done = clerk_model.checked("s1", {**run, "answer": json.dumps(answer)})
-    assert done["log"].startswith("the clerk asked for 1 message, changed 1 passage")
+    assert done["log"] == "the clerk asked the writer for the asks' threads"
     [step] = done["do"]
+    thread = {"ask": 1, "title": "Picking one", "text": "Pick one?"}
     written = clerk_model.written(
         "s1",
         {
             "basis": step["basis"],
-            "text": "Picking one\n\nPick one?",
+            "text": json.dumps({"threads": [thread]}),
             "usage": {"output_tokens": 4},
         },
     )
+    assert written["log"].startswith("the clerk wrote 1 record, changed 1 passage")
     clerk_model.checked("s1", {**run, "failed": "the fork was aborted"})
     refusal = clerk_model.checked("s1", {**run, "answer": "Nothing to report."})
     assert refusal["refused"] and "the clerk wrote nothing" in refusal["log"]
@@ -1159,18 +1239,19 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
         "usage": {"output_tokens": 9},
         "elapsedMs": 1200,
     }
-    assert (found["asks"], found["findings"]) == (answer["asks"], answer["findings"])
+    [forked] = answer["asks"]
+    kept = {"title": forked["title"], "text": forked["text"]}
+    assert found["asks"] == [
+        {**forked, "title": thread["title"], "text": thread["text"], "notes": kept}
+    ]
+    assert found["findings"] == answer["findings"]
     assert found["changed"] == [{"old": "dark.", "new": "behind a flag."}]
-    assert found["told"] == 1
-    # The writer's message notes apart, so the fork's runs count once.
-    [ask] = read_interactions(claimed, types=("turn_end_ask",))
-    assert (ask["ask"], ask["title"], ask["text"], ask["usage"]) == (
-        "Pick one?",
-        "Picking one",
-        "Pick one?",
-        {"output_tokens": 4},
+    assert found["told"] == 2
+    assert found["wrote"] == [record["id"] for record in written["wrote"]]
+    assert (found["usage"], found["writer"]) == (
+        {"output_tokens": 9},
+        {"usage": {"output_tokens": 4}},
     )
-    assert ask["wrote"] == [record["id"] for record in written["wrote"]]
     assert failed["failed"] == "the fork was aborted" and "asks" not in failed
     assert refused["answer"] == "Nothing to report." and refused["refused"]
 

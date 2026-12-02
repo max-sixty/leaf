@@ -498,10 +498,11 @@ def cmd_fork(payload: dict) -> dict | None:
     (`carrier.py`): a turn's end goes to the turn-end check (`clerk.turn_ended`)
     with what its fork is shown of each page the session holds
     (`agent_state.turn_end_facts`), and an instruction's result to the step its
-    basis's `kind` names: the turn-end check's fork (`check`), the message it asks
-    for each ask (`ask`), a completion a page server asked for (`completion`), or a
-    thread's line fork or a fork beside it (`line`, `beside`). A kind no step takes
-    answers with a line for the log, so the caller stops reporting it."""
+    basis's `kind` names: the turn-end check's fork (`check`), the completion
+    writing its asks' threads, whose report applies its answer (`ask`), a
+    completion a page server asked for (`completion`), or a thread's line fork or a
+    fork beside it (`line`, `beside`). A kind no step takes answers with a line for
+    the log, so the caller stops reporting it."""
     sid = payload.get("session_id") or ""
     if not sid:
         return None

@@ -520,7 +520,7 @@ def test_a_turn_end_forks_the_conversation_for_the_clerk(
 ):
     """As a main-loop turn the model answered ends in a session holding a live page,
     the module forks the conversation with the clerk's question and hands the answer
-    back, makes the completion that writes the message for each ask it names, and
+    back, makes the completion that writes the thread for each ask it names, and
     Leaf asks it On Me, in a thread of its own. A subagent's turn, or an interrupted
     one, forks nothing."""
     page = page_dir.resolve()
@@ -540,7 +540,13 @@ def test_a_turn_end_forks_the_conversation_for_the_clerk(
         }
     )
     message = "Should the retry limit be 3 or 5?"
-    thread = f"The retry limit for uploads\n\n{message}"
+    thread = json.dumps(
+        {
+            "threads": [
+                {"ask": 1, "title": "The retry limit for uploads", "text": message}
+            ]
+        }
+    )
     driven = ClaudeCode(
         spawn, "cc-fork", {"forkAnswer": reply, "completeReply": thread}
     )
@@ -568,7 +574,7 @@ def test_a_turn_end_forks_the_conversation_for_the_clerk(
         lambda line: line.startswith("Leaf: the clerk"),
         failure=lambda: f"the clerk never reported: {list(driven.diagnostics.queue)}",
     )
-    assert "asked for 1 message, changed 0 passages and told the agent 0" in told
+    assert "asked the writer for the asks' threads" in told, told
     written = driven.completions.get(timeout=STATED_TIMEOUT)
     assert "Ask whether the retry limit should be 3 or 5." in written["prompt"]
     told = wait_for(
@@ -576,7 +582,7 @@ def test_a_turn_end_forks_the_conversation_for_the_clerk(
         lambda line: line.startswith("Leaf: the clerk"),
         failure=lambda: f"the clerk never wrote: {list(driven.diagnostics.queue)}",
     )
-    assert "wrote 1 record and told the agent 1 line" in told, told
+    assert "wrote 1 record, changed 0 passages and told the agent 1 line" in told, told
     assert driven.forks.empty()
     [asked] = [
         event

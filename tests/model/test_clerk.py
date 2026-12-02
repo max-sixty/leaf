@@ -669,8 +669,8 @@ def test_the_writer_titles_the_thread(claimed, capsys):
 
 def test_each_thread_lands_on_the_ask_it_names(claimed, capsys):
     """The writer names each thread's ask, so a thread written out of order still
-    lands on its own ask's passage, and an ask no thread names reaches the agent as
-    one it owes."""
+    lands on its own ask's passage, and an ask two threads name reaches the agent as
+    one it owes rather than taking either."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     answer = json.loads(reply(page, "LRU or TTL", "Merging #812", "Reloading"))
@@ -679,6 +679,8 @@ def test_each_thread_lands_on_the_ask_it_names(claimed, capsys):
     threads = [
         {"ask": 2, "title": "Merging #812, the cache", "text": "Merge #812?"},
         {"ask": 1, "title": "LRU or TTL", "text": "LRU or TTL?"},
+        {"ask": 3, "title": "Reloading the plugin", "text": "Reload it?"},
+        {"ask": 3, "title": "Rollout day", "text": "Which day?"},
     ]
     done = clerk_model.written(
         "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
@@ -736,7 +738,8 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
     failed = clerk_model.written("s1", {"basis": step["basis"], "failed": "api-error"})
     assert (failed["wrote"], failed["told"], clerk_model.queued("s1")) == ([], [], [])
     [note] = read_interactions(claimed, types=("turn_end_check",))
-    assert note["failed"] == "the writer failed: api-error"
+    assert note["failed"] == "the asks' threads weren't written: api-error"
+    assert "writer" in note
     done = clerk_model.written(
         "s1", {"basis": step["basis"], "text": "I can't write that."}
     )

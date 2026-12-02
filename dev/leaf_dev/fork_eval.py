@@ -77,10 +77,11 @@ intermediate".
 A turn-end answer with asks lists the completion that writes their threads, whose
 report applies the answer. The executor makes it as `$.model.complete` would
 (`complete`): a `claude -p` child in a home and cwd of its own, given the request's
-system prompt in place of Claude Code's, no tools and thinking off, on the request's
-model, and reports it to the arm's Leaf as the module does. The module's request
-names no effort, so if the model thinks at its default, the eval understates the
-writer's time and cost.
+system prompt in place of Claude Code's, no tools and thinking off where the model
+allows it, on the request's model, and reports it to the arm's Leaf as the module
+does. Opus thinks anyway where it judges a reply needs it, in the eval as in the
+module. A writer that gives no reply makes the case an error, as a fork that never
+ran does.
 
 What the arm's Leaf took is what gets scored. A turn-end answer it refuses fails
 `answered`. Its asks are the records it wrote (`wrote`), as the user reads them; its
@@ -344,6 +345,9 @@ def execute_scenario(
         metadata.update(score_turn_end(leaf, page, scenario, asked, run, turns))
         # The completion it made, the writer of its asks' threads.
         response["cost"] = round(run["cost"] + metadata.get("completions_cost", 0), 5)
+        if "error" in metadata:
+            metadata["checks"] = dict.fromkeys(checks, False)
+            return {**response, "error": metadata.pop("error")}
     metadata["checks"] = {name: metadata["checks"].get(name, False) for name in checks}
     return response
 
@@ -746,8 +750,8 @@ def fork(asked: dict, session: str, turns: list, work: Path) -> dict:
 def complete(asked: dict, work: Path) -> tuple[dict, float]:
     """Make the completion Leaf's instruction `asked` lists, as `$.model.complete`
     makes it on the session's client: the request's system prompt after Claude Code's
-    identity line, its prompt as the one user message, no tools, history or thinking,
-    on its model. Returns the report the module would make, and its cost."""
+    identity line, its prompt as the one user message, no tools or history, thinking
+    off where the model allows it, on its model. Returns the report the module would make, and its cost."""
     request = asked["request"]
     stream = work / f"{asked['id'].replace(':', '-')}.jsonl"
     with tempfile.TemporaryDirectory(prefix="leaf-complete-") as directory:
@@ -899,6 +903,9 @@ def score_turn_end(
         # The writer of the asks' threads, whose report applies the answer.
         report, cost = complete(step, page.parent)
         costs.append(cost)
+        if report.get("text") is None:
+            failed = f"the writer gave no answer: {report['failed']}"
+            return {"completions_cost": round(sum(costs), 5), "error": failed}
         applied = leaf.fork(report)
     note = leaf.python(NOTE, str(page), "turn_end_check") or {}
 

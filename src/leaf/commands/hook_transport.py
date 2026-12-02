@@ -195,14 +195,14 @@ def status_reminders(plans: list["PagePlan"]) -> list[str]:
             lines.append(
                 f"Leaf: your status on {plan.page} has read "
                 f'"{activity["detail"]}" for {minutes} min. Restate it with '
-                f'`leaf task start {plan.page} {source["item"]} --text "<what you '
+                f'`leaf task status {plan.page} {source["item"]} running --text "<what you '
                 'are doing now>"`, in new words if your work has moved on.'
             )
         elif activity["obligations"]:
             lines.append(
                 f"Leaf: {plan.page} has shown no status line from you for {minutes} "
                 f"min while you work on its updates. Say what you are doing with "
-                f'`leaf task start {plan.page} <update id> --text "<what you are '
+                f'`leaf task status {plan.page} <update id> running --text "<what you are '
                 'doing>"`.'
             )
     return lines
@@ -227,7 +227,7 @@ def restart(obligations: list[dict]) -> str:
         f"; your start on {', '.join(items)} lapsed: no agent of yours carried it into "
         "this turn from the one that wrote it, or it predates the pickup of a newer "
         "update in its thread. Answer once that work is done, or, while it runs, "
-        'start it again with `leaf task start <page> <id> --text "<what is still '
+        'start it again with `leaf task status <page> <id> running --text "<what is still '
         'running>"`'
     )
 
@@ -252,7 +252,7 @@ class PagePlan:
     pending: list[dict]
     batch: dict | None
     owed: list[dict]
-    stalled_todos: list[dict]
+    due_todos: list[dict]
     acknowledged: list[dict]
     watched: bool
     preview: bool
@@ -284,7 +284,7 @@ def read_plans(session_id: str) -> list[PagePlan]:
     from leaf.pages.vendoring import renew_held
     from leaf.records.activity import (
         blocking_obligations,
-        stalled_todos,
+        due_todos,
         turn_obligations,
     )
     from leaf.records.event_contracts import write_refusal
@@ -347,7 +347,7 @@ def read_plans(session_id: str) -> list[PagePlan]:
                         if pending
                         else None,
                         owed,
-                        stalled_todos(
+                        due_todos(
                             state,
                             lambda item_id, since_seq: reminded(
                                 page.events, item_id, since_seq=since_seq
@@ -385,7 +385,7 @@ def stop_continues(
         "answer" in event for batch in handing for event in batch["events"]
     )
     needs_attention = any(
-        ((plan.owed or plan.stalled_todos) and not reminds)
+        ((plan.owed or plan.due_todos) and not reminds)
         or plan.unready
         or (
             not plan.watched
@@ -423,19 +423,19 @@ def remedies(
                     ANSWER_INSTRUCTION,
                 )
             )
-        if plan.stalled_todos:
+        if plan.due_todos:
             named = "; ".join(
-                f"{todo['id']} ({todo['prompt']['text']})"
-                for todo in plan.stalled_todos
+                f"{todo['id']} ({todo['prompt']['text']})" for todo in plan.due_todos
             )
-            count = len(plan.stalled_todos)
+            count = len(plan.due_todos)
             reasons.append(
                 (
-                    f"{plan.page}: {count} stalled to-do{'s' if count != 1 else ''} "
-                    f"({named}) whose work stopped without finishing. Resume with "
-                    f'`leaf task start {plan.page} <id> --text "<what you are doing>"`, '
-                    f'park with `leaf task wait {plan.page} <id> --on "<what>"`, or end '
-                    f'with `leaf task end {plan.page} <id> done|dropped --text "<detail>"`.',
+                    f"{plan.page}: {count} active to-do{'s' if count != 1 else ''} "
+                    f"({named}) not currently running. Start with "
+                    f'`leaf task status {plan.page} <id> running --text "<what you are doing>"`, '
+                    f"defer with `leaf task status {plan.page} <id> later`, "
+                    f'hold with `leaf task status {plan.page} <id> on-hold --text "<what>"`, or end '
+                    f'with `leaf task status {plan.page} <id> done|dropped --text "<detail>"`.',
                     None,
                 )
             )
@@ -473,7 +473,7 @@ def pick_up_acknowledged(
     handed: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
     lifecycle: dict | None = None,
 ) -> None:
-    """Record a prompt's or Stop's entry of already-receipted debt and stalled
+    """Record a prompt's or Stop's entry of already-receipted debt and due active
     to-dos that `remedies()` actually names as a separate transition.
 
     A later receipt revalidates captured identities independently. This pickup
@@ -486,10 +486,10 @@ def pick_up_acknowledged(
     named for (`delivery.reminded`).
     """
     from leaf.agents.presence import read_work
-    from leaf.records.activity import blocking_obligations, in_hand, stalled_todos
+    from leaf.records.activity import blocking_obligations, due_todos, in_hand
 
     for plan in plans:
-        if (not plan.acknowledged and not plan.stalled_todos) or plan.unwritable:
+        if (not plan.acknowledged and not plan.due_todos) or plan.unwritable:
             continue
         expected_lifecycle = lifecycle if lifecycle is not None else plan.lifecycle
         try:
@@ -513,7 +513,7 @@ def pick_up_acknowledged(
                     for item in blocking_obligations(current)
                     if not in_hand(item, current)
                 }
-                still_stalled = {todo["id"] for todo in stalled_todos(current)}
+                still_due = {todo["id"] for todo in due_todos(current)}
                 by_id = {event["id"]: event for event in page.events}
                 reminded_events = [
                     by_id[item["input"]]
@@ -523,8 +523,8 @@ def pick_up_acknowledged(
                     and (str(plan.page), item["input"]) not in handed
                 ] + [
                     by_id[todo["id"]]
-                    for todo in plan.stalled_todos
-                    if todo["id"] in by_id and todo["id"] in still_stalled
+                    for todo in plan.due_todos
+                    if todo["id"] in by_id and todo["id"] in still_due
                 ]
                 if reminded_events:
                     record_pickup(

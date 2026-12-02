@@ -171,11 +171,13 @@ Options:
   --emoji EMOJI      the reply as one emoji, a reaction, in place of --text or
                      --file
   --todo TITLE       the reply promises work it doesn't deliver; opens that to-
-                     do on the thread, ended by `leaf task end` with the reply's
-                     id
-  --waiting-on WHAT  with --todo: what the work waits on that you don't control,
-                     in a few words; the to-do reads Waiting on WHAT until you
-                     start or end it
+                     do on the thread, updated by `leaf task status` with the
+                     reply's id
+  --later            with --todo: defer the to-do to Later (no idle wake until
+                     started or promoted)
+  --on-hold WHAT     with --todo: park the to-do on hold waiting on WHAT
+                     (something you don't control, in a few words); stays on
+                     hold until you change its status or end it
   --ephemeral        one-line progress, without answering
   --title TEXT       a few words naming the thread's subject, needed where it
                      has no title yet; one past 80 characters is cut at a word
@@ -218,20 +220,29 @@ Usage: leaf thread resolve [OPTIONS] PAGE MESSAGE
 Options:
   --help  Show this message and exit.
 
-## leaf task end --help
-Usage: leaf task end [OPTIONS] PAGE ID {done|failed|dropped}
+## leaf task status --help
+Usage: leaf task status [OPTIONS] PAGE ID {running|active|later|on-
+                        hold|done|failed|dropped}
 
-  End the to-do named by ID in `page state`.
+  Set the status of ID (an owed update's event id or an open to-do's id).
 
-  A to-do ends done, failed or dropped. --text says where the result is, such as
-  the version or reply holding it, or why there is none.
+  running --text "<line>"   mark an owed update or open to-do Working (promotes
+                            later/on-hold to-dos to active)
+  active                    move an open to-do to active; clears any start/hold
+  later                     defer an open to-do to later (no idle wake); clears
+                            any start/hold
+  on-hold --text "<what>"   park an open to-do waiting on WHAT (no idle wake);
+                            clears any start and keeps it in `held` on deliveries
+  done|failed|dropped       end an open to-do (optional --text "<detail>")
 
   A question you asked in a thread is the user's to answer, not a to-do: once
   they answer it elsewhere, or you see the step it asked for take effect, or it
   no longer applies, resolve its thread with `leaf thread resolve`.
 
 Options:
-  --text TEXT  where the result is, or why there is none
+  --text TEXT  required with running (what you are doing) and on-hold (what you
+               wait on); optional with done/failed/dropped (where the result is,
+               or why); not used with active or later
   --help       Show this message and exit.
 
 ## leaf page report --help

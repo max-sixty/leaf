@@ -255,11 +255,11 @@ class AntigravityHarness(EnvironmentHarness):
         if kind == "owed":
             title = "Leaf: unanswered update"
             text = f"leaf: {page_dir} has an update still owed an answer."
-        elif kind == "stalled":
-            title = "Leaf: stalled to-do"
+        elif kind == "due":
+            title = "Leaf: active to-do"
             text = (
-                f"leaf: {page_dir} has a stalled to-do whose work stopped without "
-                "finishing."
+                f"leaf: {page_dir} has an active to-do waiting to be picked up "
+                "or finished."
             )
         else:
             title = "Leaf: new input"

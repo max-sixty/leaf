@@ -371,7 +371,7 @@ def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_todo(page_d
     [noted] = delivered.pop("findings")
     assert noted["code"] == "promised-todo"
     assert (
-        f'`leaf task end {page_dir} {promise["id"]} done --text "<where the result'
+        f'`leaf task status {page_dir} {promise["id"]} done --text "<where the result'
         in noted["text"]
     )
     events = events_model.read_events(page_dir)
@@ -385,7 +385,7 @@ def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_todo(page_d
     assert events_model.read_events(page_dir) == events
     # With the to-do ended, another reply at the reference still goes in, since the
     # comment is still the thread's newest input, and names no to-do.
-    tasks_model.cmd_end(page_dir, promise["id"], "done", f"reply {delivered['id']}")
+    tasks_model.cmd_status(page_dir, promise["id"], "done", f"reply {delivered['id']}")
     again = reply("--done", "--text", "Rebuilt it again.")
     assert "responds" not in again and "findings" not in again
 
@@ -932,8 +932,8 @@ def test_markup_obligation_cannot_be_discharged_by_reply_or_reply_failure(page_d
             thread_model.post_response(reference, "This is not a revision.", **options)
         assert refused_on(refused.value).code == "not-a-reply"
         assert events_model.read_events(page_dir) == before
-    started = tasks_model.cmd_start(
-        page_dir, action["id"], "Recording the selected plan."
+    started = tasks_model.cmd_status(
+        page_dir, action["id"], "running", "Recording the selected plan."
     )
     assert started["item"] == action["id"]
     with transaction_model.PageTransaction(page_dir) as page:

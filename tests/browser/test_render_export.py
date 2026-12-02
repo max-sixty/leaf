@@ -785,9 +785,10 @@ def test_inline_threads_keep_their_words_without_live_controls_in_print(
             cli_model.cli,
             [
                 "task",
-                "start",
+                "status",
                 str(serve.page_dir),
                 root["id"],
+                "running",
                 "--text",
                 "checking the shard",
             ],

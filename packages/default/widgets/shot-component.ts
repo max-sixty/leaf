@@ -855,22 +855,25 @@ export const Shot = Html.component({
           slots: { viewport: shotViewport(h, side, model, shown, alt) },
         }),
       );
+      // A refused pair draws no frames beside its refusal, nor a divider over none.
       const captures =
-        model.view === "slider"
-          ? Comparison(h)
-              .class("lf-shotcomparison lf-media-frame")
-              .attrs(generated)
-              .ref(Divider)
-              .position(model.position)
-              .onMount(ListenDivider({ alt, position: model.position }))
-              .children(
-                h.span
-                  .attrs(offerAttributes("span", "lf-shot-handle"))
-                  .attr("slot", "handle")
-                  .attr("aria-hidden", "true"),
-                frames,
-              )
-          : frames;
+        error && !shown.capture
+          ? undefined
+          : model.view === "slider"
+            ? Comparison(h)
+                .class("lf-shotcomparison lf-media-frame")
+                .attrs(generated)
+                .ref(Divider)
+                .position(model.position)
+                .onMount(ListenDivider({ alt, position: model.position }))
+                .children(
+                  h.span
+                    .attrs(offerAttributes("span", "lf-shot-handle"))
+                    .attr("slot", "handle")
+                    .attr("aria-hidden", "true"),
+                  frames,
+                )
+            : frames;
       const lengths = Object.entries(geometry?.vars ?? {}).map(([name, value]) => [
         `--lf-shot-${name}`,
         layoutPx(value),

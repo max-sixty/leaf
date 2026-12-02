@@ -92,19 +92,18 @@ def test_query_keeps_input_identity_and_missing_observations(tmp_path, monkeypat
         ),
         event("reply", "unlinked", 10, parent="first", text="Other news."),
         event(
-            "reply",
+            "comment",
             "third",
             11,
             author="user",
             attention=True,
-            parent="answer1",
             text="One more.",
         ),
         event(
             "reply",
             "failed",
             12,
-            parent="first",
+            parent="third",
             responds="third",
             failure="startup_failed",
         ),
@@ -136,7 +135,7 @@ def test_query_keeps_input_identity_and_missing_observations(tmp_path, monkeypat
             base="first",
             text="Reworded without another request.",
         ),
-        event("reply", "outside", 40, parent="first", responds="third"),
+        event("reply", "outside", 40, parent="third", responds="third"),
     ]:
         append_event(tmp_path, row)
     append_interactions(
@@ -180,13 +179,14 @@ def test_query_keeps_input_identity_and_missing_observations(tmp_path, monkeypat
     }
     assert rows["first"]["fork"] is None
     assert report["summary"]["forked"]["inputs"] == 2
-    assert report["summary"]["forked"]["p50_s"] == 5
+    assert report["summary"]["forked"]["p50_s"] == 11
     assert report["summary"]["delivered"]["p50_s"] == 2
     assert set(rows) == {"first", "second", "edited", "third"}
     assert rows["first"]["superseded_by_edit"] == "quiet-edit"
     assert rows["second"]["superseded_by_edit"] == "edited"
-    assert set(rows["second"]["milestones"]) == {"failure"}
+    assert set(rows["second"]["milestones"]) == {"failure", "answered", "first_reply"}
     assert rows["second"]["milestones"]["failure"]["elapsed_s"] == 11
+    assert rows["second"]["milestones"]["answered"]["elapsed_s"] == 17
     assert report["summary"]["failure"]["observed"] == 2
     assert rows["edited"]["message_id"] == "second"
     assert {
@@ -241,14 +241,14 @@ def test_query_keeps_input_identity_and_missing_observations(tmp_path, monkeypat
     assert report["pages"][0]["unlinked_agent_replies"] == ["unlinked"]
     assert report["summary"]["first_reply"] == {
         "inputs": 4,
-        "observed": 2,
-        "missing": 2,
+        "observed": 3,
+        "missing": 1,
         "clock_errors": 0,
-        "p50_s": 3.5,
-        "p90_s": 4.7,
-        "p95_s": 4.85,
-        "max_s": 5,
-        "total_s": 7,
+        "p50_s": 5,
+        "p90_s": 14.6,
+        "p95_s": 15.8,
+        "max_s": 17,
+        "total_s": 24,
     }
     human = CliRunner().invoke(cli, args)
     assert human.exit_code == 0, human.output
@@ -598,3 +598,196 @@ def test_query_times_titles_and_publications_for_the_inputs_awaiting_them(tmp_pa
     assert rows["change"]["milestones"]["published"]["revision"] == 2
     assert report["summary"]["titled"]["observed"] == 2
     assert report["summary"]["published"]["observed"] == 1
+
+
+def test_query_settles_thread_batches_reactions_and_undos(tmp_path, monkeypatch):
+    """One agent answer or failure settles every earlier waiting input in its thread,
+    giving each its answer, publication and visible-feedback timing, while undone inputs
+    and quiet `--no-reply` settlements are not left owed."""
+
+    def at(second):
+        return f"2026-10-14T12:00:{second:02d}Z"
+
+    def user(kind, identity, second, **fields):
+        return {
+            "kind": kind,
+            "id": identity,
+            "author": "user",
+            "attention": True,
+            "ts": at(second),
+            "revision": 1,
+            **fields,
+        }
+
+    def agent(kind, identity, second, **fields):
+        return {
+            "kind": kind,
+            "id": identity,
+            "author": "agent",
+            "ts": at(second),
+            **fields,
+        }
+
+    for row in [
+        # Multi-input thread settled by a single reply naming only the second message.
+        user("comment", "first", 0, text="First question.", attempt="send-first"),
+        user(
+            "reply",
+            "second",
+            3,
+            parent="first",
+            text="Follow-up.",
+            attempt="send-second",
+        ),
+        agent(
+            "reply",
+            "batch_answer",
+            10,
+            parent="first",
+            responds="second",
+            revision=2,
+            text="Answered both.",
+        ),
+        # Quiet --no-reply settlement of a user reaction.
+        user("reply", "thumbs", 12, parent="batch_answer", emoji="👍"),
+        agent(
+            "reply",
+            "quiet_ack",
+            14,
+            parent="batch_answer",
+            responds="thumbs",
+            no_reply=True,
+        ),
+        # Undone reaction and undone root comment are not owed.
+        user("reply", "undone_rx", 15, parent="batch_answer", emoji="👍"),
+        user("undo", "undo_rx", 16, undoes="undone_rx"),
+        user("comment", "undone_root", 17, text="Mistake."),
+        user("undo", "undo_root", 18, undoes="undone_root"),
+        # Multi-input failure receipt settles both waiting turns with failure.
+        user("comment", "fail_a", 20, text="Try this."),
+        user("reply", "fail_b", 22, parent="fail_a", text="And this."),
+        agent(
+            "reply",
+            "fail_receipt",
+            25,
+            parent="fail_a",
+            responds="fail_b",
+            failure="startup_failed",
+        ),
+        # Genuinely unanswered input remains owed.
+        user("comment", "still_open", 26, text="Anyone there?"),
+        # An agent reply naming a thread-widget action settles earlier waiting messages too.
+        agent(
+            "comment",
+            "ask_pick",
+            27,
+            text='Pick one:\n\n<lf-options id="pick-1"><lf-option id="opt-a">A</lf-option></lf-options>',
+        ),
+        user("reply", "before_pick", 28, parent="ask_pick", text="Leaning A."),
+        {
+            "kind": "action",
+            "id": "pick_action",
+            "author": "user",
+            "attention": True,
+            "ts": at(29),
+            "revision": 1,
+            "widget": "pick-1",
+            "action": "select",
+            "detail": {"value": ["opt-a"]},
+            "answered": True,
+            "meaning": {
+                "scope": "thread",
+                "unit": "pick-1",
+                "depends": ["pick-1", "opt-a"],
+                "state": {"record": {"kind": "attribute"}},
+            },
+        },
+        agent(
+            "reply",
+            "pick_answer",
+            30,
+            parent="ask_pick",
+            responds="pick_action",
+            text="Noted A.",
+        ),
+    ]:
+        append_event(tmp_path, row)
+
+    revisions = tmp_path / "revisions"
+    revisions.mkdir()
+    marker = revisions / f"r2-{2:016x}.html"
+    marker.write_text("<main></main>")
+    stamp = datetime.fromisoformat(at(8)).timestamp()
+    os.utime(marker, (stamp, stamp))
+
+    monkeypatch.setattr("leaf.log.interaction_log.now_iso", lambda: at(20))
+    append_interactions(
+        tmp_path,
+        client_records(
+            "origin",
+            "/",
+            [
+                {
+                    "type": "event_submit",
+                    "sequence": 1,
+                    "monotonic_ms": 1000,
+                    "visibility": "visible",
+                    "observed_at": at(0),
+                    "attempt": "send-first",
+                },
+                {
+                    "type": "event_submit",
+                    "sequence": 2,
+                    "monotonic_ms": 4000,
+                    "visibility": "visible",
+                    "observed_at": at(3),
+                    "attempt": "send-second",
+                },
+                {
+                    "type": "reply_visible",
+                    "sequence": 3,
+                    "monotonic_ms": 10500,
+                    "visibility": "visible",
+                    "observed_at": at(10),
+                    "reply_id": "batch_answer",
+                    "presentation_kind": "message_words",
+                    "reply_kind": "answer",
+                    "surface": "panel",
+                },
+            ],
+        ),
+    )
+
+    result = CliRunner().invoke(
+        cli, ["logs", "response-times", str(tmp_path), "--until", at(35), "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.output)
+    rows = {row["input_id"]: row for row in report["samples"]}
+
+    assert rows["first"]["owed"] is False
+    assert rows["second"]["owed"] is False
+    assert rows["first"]["milestones"]["answered"]["elapsed_s"] == 10
+    assert rows["first"]["milestones"]["first_reply"]["elapsed_s"] == 10
+    assert rows["first"]["milestones"]["published"]["elapsed_s"] == 8
+    assert rows["first"]["milestones"]["send_to_visible"]["elapsed_s"] == 9.5
+    assert rows["second"]["milestones"]["answered"]["elapsed_s"] == 7
+    assert rows["second"]["milestones"]["published"]["elapsed_s"] == 5
+    assert rows["second"]["milestones"]["send_to_visible"]["elapsed_s"] == 6.5
+
+    assert rows["thumbs"]["owed"] is False
+    assert rows["thumbs"]["milestones"]["answered"]["elapsed_s"] == 2
+    assert rows["undone_rx"]["owed"] is False
+    assert rows["undone_root"]["owed"] is False
+
+    assert rows["fail_a"]["owed"] is False
+    assert rows["fail_b"]["owed"] is False
+    assert rows["fail_a"]["milestones"]["failure"]["elapsed_s"] == 5
+    assert rows["fail_b"]["milestones"]["failure"]["elapsed_s"] == 3
+
+    assert rows["still_open"]["owed"] is True
+    assert "answered" not in rows["still_open"]["milestones"]
+
+    assert "pick_action" not in rows
+    assert rows["before_pick"]["owed"] is False
+    assert rows["before_pick"]["milestones"]["answered"]["elapsed_s"] == 2

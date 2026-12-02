@@ -144,9 +144,11 @@ document, then pass a complete HTML document as `source`:
 ```js
 import { mountSample } from "/runtime/widget-api.js";
 
-const host = await mountSample(frame, { source, signal });
+const host = await mountSample(frame, { source });
 await host.ready;
 ```
+
+Pass `{ source, signal }` (an `AbortSignal`) to tie mounting and disposal to a lifetime.
 
 The host gives the frame the sample's height, and holds a resize the user didn't ask
 for while it would move what they are reading, so set no height on the frame. The

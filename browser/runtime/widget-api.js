@@ -20,7 +20,6 @@
    Each export is a name every package author learns, so one joins this file only
    after the questions in packages/AGENTS.md, "A widget's need of Leaf". */
 import "./host/element-integration.js";
-import { aborted } from "./base/abort.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
 import { mounted, requireMounted,                         } from "./host/mounted.js";
@@ -126,17 +125,26 @@ export async function mountSample(
   const landing                                    =
     !options.window && growthIsSeen(frame) ? Promise.withResolvers() : null;
   if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
-  const onAbort = () => landing?.resolve();
+  // Count the cancellable mount through host handoff (not the raw module import), so
+  // aborting during import settles `arrivalsOutstanding()` immediately and removes the
+  // abort listener cleanly on either outcome.
+  const arrival = Promise.withResolvers      ();
+  deferredArrival(arrival.promise);
+  let rejectAbort                                     = null;
+  const onAbort = () => {
+    landing?.resolve();
+    arrival.resolve();
+    rejectAbort?.(signal .reason);
+  };
   signal?.addEventListener("abort", onAbort, { once: true });
   try {
-    // The page counts the sample's arrival from here; the host counts it once it starts.
-    const loading = deferredArrival(import("./host/sample.js"));
+    const loading = import("./host/sample.js");
     if (signal) loading.catch(() => {});
     const owner = signal
       ? await Promise.race([
           loading,
-          aborted(signal).then(() => {
-            throw signal.reason;
+          new Promise       ((_resolve, reject) => {
+            rejectAbort = reject;
           }),
         ])
       : await loading;
@@ -147,6 +155,7 @@ export async function mountSample(
     throw error;
   } finally {
     signal?.removeEventListener("abort", onAbort);
+    arrival.resolve();
   }
 }
 export { wear } from "./dom/dress.js";

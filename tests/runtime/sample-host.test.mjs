@@ -480,4 +480,127 @@ test("mountSample honors AbortSignal before dispatch, during import, and after a
   await assert.rejects(host.ready, { name: "AbortError" });
   await host.destroy();
   assert.equal(releaseRequests, 1);
+  assert.equal(arrivalsOutstanding(), 0);
+});
+
+test("late canceled sample allocation releases once without blanking a replacement on the same frame", async (t) => {
+  const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
+  const { frame, fakeWindow, posted, waitForSrc } = setupFrame(t);
+
+  const firstGate = Promise.withResolvers();
+  let allocCount = 0;
+  /** @type {string[]} */
+  const released = [];
+  fetchHandler = async (url, init) => {
+    if (url.includes("api/samples")) {
+      allocCount++;
+      const id = allocCount;
+      if (id === 1) await firstGate.promise;
+      return jsonResponse({ url: `/s/rep-${id}/`, page: `p-${id}` });
+    }
+    if (url.includes("api/release")) {
+      released.push(new URL(url).pathname);
+      return jsonResponse({});
+    }
+    if (init?.method === "HEAD")
+      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+    return new Response(null, { status: 404 });
+  };
+
+  // Start host 1 and abort it while its server allocation is still in flight.
+  const firstController = new AbortController();
+  const host1 = await publicMountSample(frame, {
+    template: "demo",
+    signal: firstController.signal,
+  });
+  firstController.abort(new Error("replaced"));
+
+  // Mount replacement host 2 on the same iframe and wait for it to become ready.
+  const secondSrc = waitForSrc("/s/rep-2/");
+  const secondController = new AbortController();
+  const host2 = await publicMountSample(frame, {
+    template: "demo",
+    signal: secondController.signal,
+  });
+  await secondSrc;
+  const child2 = connectChild(fakeWindow, posted, "/s/rep-2/", "n-rep-2");
+  await child2.send({ type: "connected", nonce: "n-rep-2" });
+  await child2.send({ type: "ready", detail: { block: true, height: 120 } });
+  await host2.ready;
+  await child2.send({ type: "arrived" });
+
+  // Now let host 1's stale allocation response arrive: it releases /s/rep-1/ once and
+  // leaves host 2's iframe src and readiness intact.
+  firstGate.resolve();
+  await assert.rejects(host1.ready, { name: "AbortError" });
+  await host1.destroy();
+  assert.deepEqual(released, ["/s/rep-1/api/release"]);
+  assert.match(frame.getAttribute("src") ?? "", /\/s\/rep-2\//);
+  assert.equal(frame.isConnected, true);
+
+  await host2.destroy();
+  assert.deepEqual(released, ["/s/rep-1/api/release", "/s/rep-2/api/release"]);
+});
+
+test("mountSample catches synchronous abort during setup and leaks no listeners across shared-signal cycles", async (t) => {
+  const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
+  const { frame } = setupFrame(t);
+
+  // 1. Synchronous abort inside fetch during setup rejects and releases the late allocation.
+  const setupAbort = new AbortController();
+  const setupReason = new Error("aborted during setup");
+  const released = [];
+  const gate = Promise.withResolvers();
+  fetchHandler = async (url) => {
+    if (url.includes("api/samples")) {
+      setupAbort.abort(setupReason);
+      await gate.promise;
+      return jsonResponse({ url: "/s/setup-aborted/", page: "p-setup" });
+    }
+    if (url.includes("api/release")) {
+      released.push(new URL(url).pathname);
+      return jsonResponse({});
+    }
+    return new Response(null, { status: 404 });
+  };
+  await assert.rejects(
+    publicMountSample(frame, { template: "demo", signal: setupAbort.signal }),
+    (error) => error === setupReason,
+  );
+  gate.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(released, ["/s/setup-aborted/api/release"]);
+  assert.equal(frame.getAttribute("src"), null);
+
+  // 2. Repeated mount/destroy cycles sharing one AbortSignal leave zero abort listeners.
+  const shared = new AbortController();
+  let added = 0;
+  let removed = 0;
+  const origAdd = shared.signal.addEventListener.bind(shared.signal);
+  const origRemove = shared.signal.removeEventListener.bind(shared.signal);
+  shared.signal.addEventListener = (...args) => {
+    if (args[0] === "abort") added++;
+    return origAdd(...args);
+  };
+  shared.signal.removeEventListener = (...args) => {
+    if (args[0] === "abort") removed++;
+    return origRemove(...args);
+  };
+  fetchHandler = async (url, init) => {
+    if (url.includes("api/samples"))
+      return jsonResponse({ url: "/s/shared/", page: "p-shared" });
+    if (url.includes("api/release")) return jsonResponse({});
+    if (init?.method === "HEAD")
+      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+    return new Response(null, { status: 404 });
+  };
+  for (let i = 0; i < 3; i++) {
+    const host = await publicMountSample(frame, {
+      template: "demo",
+      signal: shared.signal,
+    });
+    await host.destroy();
+  }
+  assert.equal(added, removed);
+  assert.equal(arrivalsOutstanding(), 0);
 });

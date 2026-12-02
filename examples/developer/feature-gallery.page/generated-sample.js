@@ -52,11 +52,12 @@ whileConnected(section, (signal) => {
       remove.disabled = true;
       try {
         await host.destroy();
+        if (signal.aborted) return;
         preview.replaceChildren();
         keepsText(status, "Sample removed.");
         create.disabled = false;
       } catch (error) {
-        keepsText(status, error.message);
+        if (!signal.aborted) keepsText(status, error.message);
       }
     },
     { signal },

@@ -2676,6 +2676,7 @@ test("RecordAction supports draft delivery, strips draft from lf-action, and rej
       draft: () => ({
         read: () => retained,
         send: async (_ready, dispatch) => {
+          if (!retained) return false;
           const delivered = await dispatch("draft-attempt-1");
           return Boolean(delivered);
         },
@@ -2710,8 +2711,9 @@ test("RecordAction supports draft delivery, strips draft from lf-action, and rej
       }),
       "refused",
     );
+    assert.equal(actions.length, 2);
 
-    // Another tab already cleared the draft before send completes -> "unrecorded".
+    // Another tab already cleared the draft before claim -> "unrecorded" with no dispatch.
     retained = null;
     assert.equal(
       await runRecord({
@@ -2721,6 +2723,7 @@ test("RecordAction supports draft delivery, strips draft from lf-action, and rej
       }),
       "unrecorded",
     );
+    assert.equal(actions.length, 2);
   } finally {
     el.remove();
     setMounted(previousApp);

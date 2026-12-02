@@ -177,6 +177,7 @@ import { deferredArrival, onAllNear } from "../readings/presentation.js";
 
 
 
+
 // A page can carry many samples. Their child documents each import the runtime;
 // upgrading them together can exhaust the browser's request pool before any child
 // finishes loading its module graph. Bound simultaneous loads across this page. A
@@ -750,11 +751,13 @@ export function mountSample(
     const completion = alloc.pendingInterface;
     alloc.pendingInterface = null;
     completion?.reject(cause);
-    const parent = frame.parentNode;
-    const next = frame.nextSibling;
-    frame.remove();
-    frame.removeAttribute("src");
-    if (parent) move(parent, frame, next);
+    if (alloc.navigated && (!mounted.has(frame) || mounted.get(frame) === call)) {
+      const parent = frame.parentNode;
+      const next = frame.nextSibling;
+      frame.remove();
+      frame.removeAttribute("src");
+      if (parent) move(parent, frame, next);
+    }
     record("retired", { reason, document: retiringDocument }, alloc);
     const release = request(new URL("api/release", previousUrl), {}).catch((error) => {
       recordFailure(error, { operation: "release", document: retiringDocument }, alloc);
@@ -774,6 +777,7 @@ export function mountSample(
       doc: { kind: "none" },
       pendingInterface: null,
       arrival: "loading",
+      navigated: false,
       retired: false,
       cancelled: false,
     };
@@ -832,6 +836,7 @@ export function mountSample(
         // widget preparation. Native load needs no access to the opaque child document.
         frame.addEventListener("load", release, { once: true });
         record("loading", {}, alloc);
+        alloc.navigated = true;
         frame.src = alloc.url;
         return await upgraded;
       } finally {
@@ -926,7 +931,7 @@ export function mountSample(
       land();
       record("destroyed");
       lifetimeController.abort(new DOMException("sample destroyed", "AbortError"));
-      mounted.delete(frame);
+      if (mounted.get(frame) === call) mounted.delete(frame);
       window.removeEventListener("message", connect);
       frame.removeEventListener("load", loaded);
       window.removeEventListener("pagehide", departing);
@@ -956,8 +961,12 @@ export function mountSample(
     void host.destroy().catch(() => {});
   };
   window.addEventListener("pagehide", departing);
-  signal?.addEventListener("abort", onAbort, { once: true });
   mounted.set(frame, call);
   begin(host.ready).then(land, land);
+  if (signal?.aborted) {
+    void host.destroy().catch(() => {});
+    throw signal.reason;
+  }
+  signal?.addEventListener("abort", onAbort, { once: true });
   return host;
 }

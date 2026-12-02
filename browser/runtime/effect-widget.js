@@ -956,10 +956,10 @@ class PresentationHost extends UiCommand.Service                  ()(
  *  `until: "presented"` (the default) dispatches a `pending-task` on the widget's
  *  element synchronously as the subscription starts; `until: "arrived"` registers a
  *  deferred arrival with Leaf (`readings/presentation.js`, `deferredArrival`) without
- *  blocking presentation. Both modes have distinct subscription identities so they may
- *  coexist under the same key, settle once the subscription leaves `subscriptions` or
- *  the root closes, and ask for no service off `defineWidget` (such as in a Story or
- *  Scene test, or on a plain page). */
+ *  blocking presentation (and is a no-op when no Leaf application is mounted). Both
+ *  modes have distinct subscription identities so they may coexist under the same key,
+ *  settle once the subscription leaves `subscriptions` or the root closes, and ask for
+ *  no service off `defineWidget` (such as in a Story or Scene test). */
 export const HoldPresentation = (
   key                    ,
   options                                               ,

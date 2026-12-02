@@ -111,7 +111,10 @@ to close over: `message` is a message of the component's own, which a press send
 the instance whose view drew the row, as a click's message reaches it; a `control` may
 be a selector, naming the first element at or under the node `Keys` stands on, which
 stays the control while it stands there and matches; and
-`when` may be the boolean the Model gives. A row declares at most one of `run`,
+`when` may be the boolean the Model gives. Where each row of a list carries a command,
+each row states its own `Keys` and names its control by the same selector as every
+other row: Chromium keeps a few hundred parsed selectors, and a page that asks for
+more parses each again whenever it reads it. A row declares at most one of `run`,
 `runKey` and `message`, and `Keys` reports one that declares two. A row with none names a press the browser or an outer handler makes, and
 one that names a `control` is pressed by a click on it. `control` is the visible
 element that activates it. `lands(from)` says
@@ -137,17 +140,16 @@ such as the threads. For any other state a row reads, such as the widget's `stat
 a view draws the row from it, and other code says `lf-commands` again after the
 change.
 
-A row that names a native button as its `control`, with a `run` or a `message`,
-runs it for the button's click as for its key, so the button takes no click handler
-of its own and `run` doesn't call its `click()`; a native button that other code
-builds takes such a row. A button a view draws may instead carry its
-own `.on("click", message)` and `aria-disabled`, with a row that names it as the
-`control` and nothing to run, so its key presses it; one condition then sets the row's
-`when`, the button's `aria-disabled` and whether its click sends the message. Any
-other control keeps its own pointer activation. For a row that
-runs its button's click, put every condition in `when`: Leaf shows the button disabled
-with `aria-disabled` and refuses the press while keeping focus there. Native inputs
-keep their own activation and editing.
+Each press has one route. A button a view draws hears its own click
+(`.on("click", message)`) and draws `aria-disabled` from the condition its `update`
+checks, and the row that names it as `control` has nothing to run: its keys press the
+button, and Leaf reads the row's availability off it. A row that names a native button
+with a `run` or a `message` runs it for the button's click as for its key, so that
+button takes no click handler of its own and `run` doesn't call its `click()`; this
+form is for a button other code builds. Put every condition of such a row in `when`:
+Leaf shows the button disabled with `aria-disabled` and refuses the press while
+keeping focus there. Any other control keeps its own pointer activation, and native
+inputs keep their own activation and editing.
 
 ### How scopes compose
 

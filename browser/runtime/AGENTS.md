@@ -52,7 +52,10 @@ package, which is for motion that may run until the user stops it, such as playb
 and which the settled reading doesn't count. Nothing schedules a second pass beside it:
 callbacks on two passes would paint a frame apart. A rendering callback does its layout reads before its writes, since
 a read after a write forces a synchronous layout. `getComputedStyle` forces style, and
-in Chromium so can a read of the page's selection, such as `rangeCount`. On a Leaf page a
+in Chromium so can a read of the page's selection, such as `rangeCount`. A forced style
+or layout mostly moves work the next reader would do anyway, so count it as waste only
+once moving the read measurably saves time; the waste to look for is work done again,
+such as restyling a whole list on every press. On a Leaf page a
 forced style also lays out whatever in `body` is out of date, a closed tab's panel
 included: `body` is a size container, and a size query reads it
 (notes/browser-support.md, "A style read lays out a size container's contents").

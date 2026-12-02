@@ -320,6 +320,7 @@ import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices,                   } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
 import { share } from "./base/snapshot.js";
+import { tick } from "./state/version-signal.js";
 import { drawsInto } from "./base/widget-roots.js";
 
 
@@ -1056,7 +1057,7 @@ export function defineWidget                                  (
     // Moved by `reread`, and read with the inputs, so the watch reads them again.
     #asked = signal(0);
     #reread = () => {
-      this.#asked.value++;
+      tick(this.#asked);
     };
 
     constructor() {

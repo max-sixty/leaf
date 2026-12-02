@@ -12,8 +12,9 @@ the runtime's fixed work. Root `AGENTS.md`, "Responsiveness", sets the rule the 
 check: no cost grows faster than the page, and an input's should hardly grow at all.
 With no PAGE, the browser reads `AXES` and the server `SERVER_AXES`.
 
-Each page is served from each arm: this working tree, and with `--base` the merge base
-with main or REF, chosen as every A/B command chooses its arms (`arms.choose_arms`).
+Each page is served from each arm: this working tree in place, so an edit made during
+a run changes what the run measures after it, and with `--base` the merge base with
+main or REF, chosen as every A/B command chooses its arms (`arms.choose_arms`).
 For named examples, `--authored` takes the example and its companions from each arm.
 `INPUTS` lists the inputs in the order a pass takes them, each the same at every size,
 and `--input` takes some of them. A page without what an input needs, such as an

@@ -167,10 +167,13 @@ a shadow root.
 
 - **Subscription**: use for outside sources that need no DOM node and feed `update`
   (media queries, tab visibility, `document` events via `HtmlSubscription`, or a keyed
-  `Subscription.make(name, deps, build)` stream). Conditional guards and holds — such as
-  a `beforeunload` warning while unsaved, or `HoldPresentation` while a query loads
-  (`module-state.md`, "Asynchronous reads") — are Subscriptions returned only while that
-  Model or query state holds.
+  `Subscription.make(name, deps, build)` stream). A guard or hold that lasts while a
+  Model or query state holds, such as a `beforeunload` warning while a draft is unsaved
+  or `HoldPresentation` while a query loads (`module-state.md`, "Asynchronous reads"),
+  is a Subscription the component returns only in that state, never a Mount on a node
+  drawn for it. The earlier start a `beforeCommit` Mount gets, as when holding across
+  a slow Layer's build, is no guarantee Leaf keeps, so it is no reason to put such work
+  on a node.
 - **`options.inputs(element, reread, signal)`**: for DOM changes no signal carries (such
   as an authored child's attributes), register a listener or observer inside `inputs`
   that only calls `reread()`. Bind it to `signal`, which aborts before the next reading
@@ -186,17 +189,18 @@ a shadow root.
   equivalence. Because `Schema.Any`, `Schema.Unknown`, and `Schema.instanceOf` use
   `Equal.equals` (which inspects DOM properties), `defineWidget` marks `inputs` nodes for
   identity comparison (`effect-widget.js`, "Props"); for any other node arg, use
-  `Schema.Unknown.pipe(Schema.overrideToEquivalence(Equivalence.strictEqual))`, and give
-  large values a field schema unless equal deliveries must be distinguished (as `drawn`
-  must; `module-state.md`, "Marking drawn data"). Messages from separate Mounts arrive in
-  no fixed order, so keep order-sensitive events (such as pointer moves and release) in
-  one Mount.
+  `strictRef(isNode)` from the library (`/runtime/lib/effect-helpers.js`,
+  `/runtime/lib/shadow-tree.js`), and give large values a field schema unless equal
+  deliveries must be distinguished (as `drawn` must; `module-state.md`, "Marking drawn
+  data"). Messages from separate Mounts arrive in no fixed order, so keep
+  order-sensitive events (such as pointer moves and release) in one Mount.
 - **Mount timing**: a Mount starts after its draw commits (or before with `beforeCommit`).
   On a connection's first draw, it can start before `defineWidget` stores the root, so a
   member read then sees the previous root's Model or nothing. Later `changes` run as the
   Mount's node is patched (before the rest of the view commits, and may skip superseded
   draws), so `changes` work that reads outside the Mount's node or notifies another
-  reader waits a microtask first (as `Keys` and `Outputs` do). Work waiting on an
+  reader first waits for the commit with `afterCommit` from
+  `/runtime/lib/effect-helpers.js`, as `Keys` does. Work waiting on an
   attribute a draw sets (like an iframe's `srcdoc` `load`) starts in `changes`; geometry
   measurements wait for the draw to commit. `readings/effect-root.ts` documents update
   Command and Mount ordering.

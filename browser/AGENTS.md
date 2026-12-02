@@ -822,19 +822,12 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   drew, starting before the draw commits (`beforeCommit`) where attributes must stand
   before the same draw places focus. Page Map's `PresentRow` is such a Mount, and its
   view draws the rest of each row from props.
-- A Subscription lasts while `subscriptions` returns it, and a Mount while the view
-  issues it. DOM-less "while X, do Y" work — such as holding Leaf's presentation while
-  a query or file renders (`HoldPresentation`), retaining a gesture's intent while its
-  destination draws, or keeping a window/document listener active while a state holds —
-  belongs in keyed `subscriptions:`, not in hidden `<span>` Mounts. Reserve Mounts for
-  effects bound to a DOM node (measuring, observing, registering with Leaf, or hosting
-  a third-party widget). Instrumental timing scaffolding (such as `beforeCommit` work
-  to hold across async Layer builds) is not a core invariant of Leaf and may be relaxed
-  when a canonical Effect UI Subscription gives a simpler design.
 - Use the view's handler (`on`) on a node it drew when the handler has the payload
   and timing the event needs. A handler and a declared key row each send a message and
   decide nothing else, apart from filtering the event and cancelling its default, which
-  has to happen while the event is dispatched.
+  has to happen while the event is dispatched. For a button the view draws and the key
+  row that names it, `../skills/leaf/references/module-input.md`, "Command rows", says
+  which of the two runs the press.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
   `Html.ref`, which Leaf's placement and reveal carry out
   (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal `HtmlCommand`'s

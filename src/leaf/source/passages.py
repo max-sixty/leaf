@@ -680,6 +680,11 @@ def _text(node, root: bool = True) -> str:
     return "".join(_text(child, root=False) for child in node["content"])
 
 
+def named_words(node: dict) -> str:
+    """`node`'s words as a name reads them (`_text`), collapsed to single spaces."""
+    return collapse(_text(node))
+
+
 def _registered(node: dict, registry: dict) -> bool:
     return is_element_name(node["tag"]) and node["tag"] in registry
 

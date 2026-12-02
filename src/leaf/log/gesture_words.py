@@ -25,7 +25,10 @@ Two readings of an element come out of that document. `says` is its whole words.
 (`passages.element_name`): a widget's `label` attribute (the registry's
 `$attributes`), else plain markup's caption (`passages.caption_node`). It is the
 rule the browser's `addressableName` reads off the live page, read here off the
-document the gesture was made in.
+document the gesture was made in. A void native form control (such as `<input>`)
+holds no words of its own, so both readings fall back to the words of its first
+associated `<label>` (`for="id"` or enclosing `<label>`), matching the browser's
+`HTMLInputElement.labels[0]`.
 
 A comment on a whole element names it by id too, and a thread an agent moves names
 the element it moves to. Where a later version took that element away, the thread
@@ -57,6 +60,7 @@ from leaf.source.passages import (
     element_name,
     enclosing_of,
     fitted,
+    named_words,
 )
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import event_spec
@@ -75,6 +79,26 @@ def _nodes(content: list):
         if not isinstance(node, str):
             yield node
             yield from _nodes(node["content"])
+
+
+# HTML §4.10.4 labelable elements (`<input type="hidden">` excluded below).
+_LABELABLE = frozenset(
+    {"button", "input", "meter", "output", "progress", "select", "textarea"}
+)
+
+
+def _label_target(label: dict) -> str | None:
+    """The id of the control `<label>` labels: its `for` attribute, else its first
+    labelable descendant's `id`."""
+    if "for" in label["attrs"]:
+        return label["attrs"]["for"] or None
+    for child in _nodes(label["content"]):
+        if child["tag"] in _LABELABLE and (
+            child["tag"] != "input"
+            or (child["attrs"].get("type") or "").lower() != "hidden"
+        ):
+            return child["attrs"].get("id") or None
+    return None
 
 
 class _Document:
@@ -107,6 +131,19 @@ class _Document:
 
     def name(self, node: dict) -> str:
         return element_name(node, self.registry)
+
+    @cached_property
+    def labels(self) -> dict[str, str]:
+        """control id → the words of its first associated `<label>`."""
+        found: dict[str, str] = {}
+        for content in self.contents:
+            for node in _nodes(content):
+                if node["tag"] != "label":
+                    continue
+                target = _label_target(node)
+                if target and target not in found and (words := named_words(node)):
+                    found[target] = words
+        return found
 
     @cached_property
     def marks(self) -> dict:
@@ -329,9 +366,10 @@ class GestureWords:
             enclosing.add(event["widget"])
         return {
             **{
-                identity: element.words
+                identity: words
                 for identity, element in named.items()
-                if element.words and identity not in enclosing
+                if (words := element.words or document.labels.get(identity, ""))
+                and identity not in enclosing
             },
             **written,
         }
@@ -394,6 +432,7 @@ class GestureWords:
         return (
             (document.name(node) if node else "")
             or (said.words if (said := document.spoken.get(identity)) else "")
+            or document.labels.get(identity, "")
             or self._created(event, identity)
             or identity
         )

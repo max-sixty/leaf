@@ -960,21 +960,30 @@ def interactions(
 
 
 @page.command(short_help="Connect a page to this session.")
-@page_argument(renew=True)
+# Renew after claiming so taking over an older-protocol page renews it too.
+@page_argument(renew=False)
 @click.option(
     "--manual-delivery",
     is_flag=True,
     help="claim for an explicit leaf wait watcher instead of preparing harness delivery",
 )
 def claim(page_dir: Path, manual_delivery: bool) -> dict:
-    """Connect PAGE's updates to this session without changing its server.
+    """Connect PAGE's updates to this session without starting or stopping its server.
 
-    Delivery is ready before ownership moves. A watch another session runs on PAGE
-    stops watching it. --manual-delivery leaves delivery to your explicit leaf wait.
+    Delivery is ready before ownership moves; renewing an older page protocol
+    still restarts a running server under this Leaf. A watch another session runs
+    on PAGE stops watching it. --manual-delivery leaves delivery to your explicit
+    leaf wait.
     """
+    from leaf.base.findings import note
+    from leaf.base.harness import session_harness
     from leaf.pages.hosting import cmd_claim
+    from leaf.pages.vendoring import renew_layer
 
-    return cmd_claim(page_dir, manual_delivery=manual_delivery)
+    result = cmd_claim(page_dir, manual_delivery=manual_delivery)
+    if unready := renew_layer(page_dir, session_harness()):
+        note(unready)
+    return result
 
 
 @cli.group(short_help="Read a delivery by its id, and confirm you received it.")
@@ -1251,7 +1260,8 @@ def serve_flags(*lifetimes: str):
 
 
 @server.command(short_help="Start a page's server and print its URL.")
-@page_argument(renew=True)
+# Renewing needs the command's flags and takeover ownership (`vendoring.renew_for_serve`).
+@page_argument(renew=False)
 @serve_flags("session", "persistent")
 def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     """Start a page's server and print its URL.
@@ -1264,14 +1274,22 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     persistent server claims no page and prepares no agent delivery. Beside the URL
     it prints the server's lifetime, the page's layer and the Leaf serving it.
     """
+    from leaf.base.findings import note
+    from leaf.base.harness import session_harness
     from leaf.pages.hosting import start_page, started_server
+    from leaf.pages.vendoring import renew_for_serve
 
+    if unready := renew_for_serve(
+        page_dir, session_harness(), host=host, lifetime=lifetime
+    ):
+        note(unready)
     started = start_page(page_dir, host, lifetime == "persistent")
     return started_server(page_dir, started.url)
 
 
 @server.command(short_help="Serve a page in the foreground until stopped.")
-@page_argument(renew=True)
+# Renewing needs the command's flags and takeover ownership (`vendoring.renew_for_serve`).
+@page_argument(renew=False)
 @serve_flags("session", "persistent", "temporary")
 def run(page_dir: Path, host: str | None, lifetime: str) -> None:
     """Serve a page in the foreground, printing its URL and running until stopped.
@@ -1280,13 +1298,18 @@ def run(page_dir: Path, host: str | None, lifetime: str) -> None:
     Browser harnesses use `--lifetime temporary`; a user page in an agent session
     uses `server start`. A page already served prints that server's URL and exits.
     """
+    from leaf.base.findings import note
     from leaf.base.harness import session_harness
     from leaf.base.leases import release_on_termination
     from leaf.pages.hosting import cmd_serve, cmd_serve_temporary
+    from leaf.pages.vendoring import renew_for_serve
 
     # As for `_serve`, except that a temporary server, which holds no lease,
     # unwinds on every stop.
     release_on_termination()
+    harness = session_harness()
+    if unready := renew_for_serve(page_dir, harness, host=host, lifetime=lifetime):
+        note(unready)
     if lifetime == "temporary":
         cmd_serve_temporary(page_dir, host)
         return
@@ -1294,7 +1317,7 @@ def run(page_dir: Path, host: str | None, lifetime: str) -> None:
         page_dir,
         host,
         lifetime == "persistent",
-        harness=session_harness(),
+        harness=harness,
         acquire=True,
     )
 

@@ -20,6 +20,10 @@ export interface DocumentRuntime {
     effect: Effect.Effect<void, never, AtomRegistry.AtomRegistry>,
     label?: string,
   ): () => void;
+  fork<A, E>(
+    effect: Effect.Effect<A, E, AtomRegistry.AtomRegistry>,
+    options: { label?: string; onExit: (exit: Exit.Exit<A, E>) => void },
+  ): () => void;
   setDefectReporter(report: DefectReporter): void;
   close(): void;
 }
@@ -36,7 +40,12 @@ export function createDocumentRuntime(): DocumentRuntime {
     else console.error(error);
   };
 
-  const fork: DocumentRuntime["fork"] = (effect, label) => {
+  const fork = (<A = void, E = never>(
+    effect: Effect.Effect<A, E, AtomRegistry.AtomRegistry>,
+    options?: string | { label?: string; onExit?: (exit: Exit.Exit<A, E>) => void },
+  ) => {
+    const label = typeof options === "string" ? options : options?.label;
+    const onExit = typeof options === "string" ? undefined : options?.onExit;
     const epoch = generation;
     let done = false;
     let stop: (() => void) | null = null;
@@ -52,7 +61,8 @@ export function createDocumentRuntime(): DocumentRuntime {
         onExit: (exit) => {
           done = true;
           active.delete(cancel);
-          if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
+          if (onExit) onExit(exit);
+          else if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
             reportDefect(Cause.squash(exit.cause), label);
         },
       },
@@ -60,7 +70,7 @@ export function createDocumentRuntime(): DocumentRuntime {
     if (generation !== epoch) cancel();
     else if (!done) active.add(cancel);
     return cancel;
-  };
+  }) as DocumentRuntime["fork"];
 
   return {
     registry,

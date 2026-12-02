@@ -24,6 +24,10 @@ import { AtomRegistry, Cause, Effect, Exit, Layer } from "/vendor/effect-ui.js";
 
 
 
+
+
+
+
 /** Create an isolated Effect runtime with its own `AtomRegistry`, active-fiber set,
  *  and defect reporter. */
 export function createDocumentRuntime()                  {
@@ -36,7 +40,12 @@ export function createDocumentRuntime()                  {
     else console.error(error);
   };
 
-  const fork                          = (effect, label) => {
+  const fork = (                     (
+    effect                                                ,
+    options                                                                        ,
+  ) => {
+    const label = typeof options === "string" ? options : options?.label;
+    const onExit = typeof options === "string" ? undefined : options?.onExit;
     const epoch = generation;
     let done = false;
     let stop                      = null;
@@ -52,7 +61,8 @@ export function createDocumentRuntime()                  {
         onExit: (exit) => {
           done = true;
           active.delete(cancel);
-          if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
+          if (onExit) onExit(exit);
+          else if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
             reportDefect(Cause.squash(exit.cause), label);
         },
       },
@@ -60,7 +70,7 @@ export function createDocumentRuntime()                  {
     if (generation !== epoch) cancel();
     else if (!done) active.add(cancel);
     return cancel;
-  };
+  })                           ;
 
   return {
     registry,

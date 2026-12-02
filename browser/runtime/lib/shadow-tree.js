@@ -380,6 +380,15 @@ export function excludedByInert(node             ) {
 // such as a long text document's lines in one run, asks once and passes over the rest.
 export const drawn = (box         ) =>
   box.checkVisibility({ contentVisibilityAuto: true });
+// The summary a closed disclosure draws: the first `<summary>` among its children.
+const ownSummary = (element         ) => {
+  const disclosure = element.parentElement;
+  return (
+    element.localName === "summary" &&
+    disclosure instanceof HTMLDetailsElement &&
+    disclosure.querySelector(":scope > summary") === element
+  );
+};
 export const skipper = (element         )                 => {
   if (drawn(element)) return null;
   let child = element;
@@ -390,7 +399,7 @@ export const skipper = (element         )                 => {
   }
   if (!box) return null;
   if (box.localName === "details")
-    return !box.hasAttribute("open") && child.localName !== "summary" ? box : null;
+    return !box.hasAttribute("open") && !ownSummary(child) ? box : null;
   return getComputedStyle(box).contentVisibility !== "visible" ? box : null;
 };
 export const skipped = (element         ) => Boolean(skipper(element));
@@ -462,14 +471,6 @@ export function drawnElements(root         )            {
   const found            = [];
   const holdsNothing = (element         ) =>
     !element.firstElementChild && !element.shadowRoot;
-  const ownSummary = (element         ) => {
-    const disclosure = element.parentElement;
-    return (
-      element.localName === "summary" &&
-      disclosure instanceof HTMLDetailsElement &&
-      disclosure.querySelector(":scope > summary") === element
-    );
-  };
   const within = (child                , hosted         ) => {
     // The box that skips these children, or null for none, once one has been asked.
     let skipping                            ;

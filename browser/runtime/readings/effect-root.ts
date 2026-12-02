@@ -198,11 +198,12 @@ export function keepAcross(
   return {
     drawn(): Promise<void> {
       const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
-      // A draw changes only what `scope` holds, so a user on `scope` itself, as on a
-      // text field whose placeholder a view draws inside it, who is still on the node
-      // they were on once it has drawn, is where the hold would leave them. Its restore
-      // would lay the page out again to ask whether `scope` is still drawn, which only a
-      // stylesheet hiding `scope` by what it holds could change.
+      // A user on `scope` itself, as on a text field whose placeholder a view draws
+      // inside it, who is still on the node they were on once it has drawn, is where
+      // the hold would leave them, and its restore would lay the page out again to ask
+      // whether `scope` is still drawn. Where the draw hides `scope` through a
+      // stylesheet, as a widget's may once it has nothing to list, the browser lets go of
+      // their focus a frame later.
       const stays = restore && focused() === scope ? deepFocus() : null;
       const drawn: Promise<void> = afterDraw(() => {
         if (pending?.drawn !== drawn) return latestDrawn();

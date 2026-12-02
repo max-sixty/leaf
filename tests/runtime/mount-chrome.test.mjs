@@ -20,6 +20,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { focusDestination, onCurrentLocation } from "/runtime/dom/focus.js";
+import { closeLayer } from "/runtime/dom/focus-layers.js";
 import { SameNode } from "/runtime/lib/effect-helpers.js";
 import {
   createPresentationCoordinator,
@@ -167,6 +168,27 @@ test("a draw keeps the user on their control, or hands them to the stand-in wher
   view.close();
   await closed;
   assert.notEqual(document.activeElement, after);
+});
+
+test("a draw that takes the user's control away hands them on, though a closing dialog put them on the box meanwhile", async (t) => {
+  const box = document.createElement("div");
+  box.tabIndex = 0;
+  const after = document.createElement("button");
+  document.body.append(box, after);
+  const view = mountChrome(Rows, box, { keep: { standIns: [after] } });
+  view.draw({ names: ["a", "b"] });
+  t.after(() => {
+    view.close();
+    box.remove();
+    after.remove();
+  });
+  focusDestination(box.querySelector('[data-name="b"]'), "move");
+  const drawn = view.draw({ names: ["a"] });
+  // A dialog closing hands focus back to the box that opened it, which is the dialog's
+  // own move and no newer word than the hold's.
+  closeLayer(() => box.focus());
+  await drawn;
+  assert.equal(document.activeElement, after);
 });
 
 test("a draw inside the control the user is on keeps them there without asking whether it is drawn", async (t) => {

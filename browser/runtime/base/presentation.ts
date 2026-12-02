@@ -104,7 +104,9 @@ export function createPresentationCoordinator({
           if (!active()) return;
           let recovered = false;
           let failure = reason;
-          if (failSoft) {
+          // A later claim on the region stands in its place, so only the latest shows
+          // its failure; each is still reported.
+          if (failSoft && current()) {
             try {
               failSoft(reason);
               recovered = true;

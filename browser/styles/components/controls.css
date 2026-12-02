@@ -1892,15 +1892,14 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 /* A single-line field or select a widget offers is Web Awesome's native text field or
    select, generated onto these elements into vendor/webawesome-native.css: the
-   field's frame a line tall (`--lf-line`), and a select's chevron, so a row of them
+   field's frame a line tall (`--lf-line`), so a row of them
    beside .lf-btn reads as one set of controls. It stands on the card ground Leaf's
    search fields take, at its own width (a select's widest option, a text field's `size`),
    since it sits in a row beside presses, where the library's fills its form's width,
    and a line tall wherever a surface sets its line. At a class's weight, so a
    component rule naming its own field still wins by coming later.
    With no face the browser draws its own, which can be an inset border and square
-   corners, shorter than the buttons beside it. Rejected: a frame and chevron of
-   Leaf's own, since the user preferred a reasonable design from a UI library. */
+   corners, shorter than the buttons beside it. */
 /* #region Face: Field */
 :where(
   select,
@@ -1925,17 +1924,12 @@ input[data-lf-voice="leaf"]::placeholder {
     border-color: transparent;
   }
 }
-/* The library places a select's chevron at the right whatever the text's direction.
-   In forced colours the platform's own control takes its place, since the chevron is a
-   picture the palette can't recolour. */
+/* The platform reserves room for its arrow independently of the author's padding.
+   The library's background chevron shares that padding with the selected label. */
 :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"])).lf-ui {
-  &:dir(rtl) {
-    background-position: center left var(--wa-form-control-padding-inline);
-  }
-  @media (forced-colors: active) {
-    appearance: auto;
-    background-image: none;
-  }
+  appearance: auto;
+  background-image: none;
+  padding-inline-end: var(--wa-form-control-padding-inline);
 }
 :is(input, textarea).lf-ui::placeholder {
   color: var(--lf-quiet);

@@ -11,7 +11,10 @@
    either the control or its neighbour, `coversAnotherControl`), and once seated a control
    keeps its corner while that corner still serves (`seatedCorner`, keyed on the control
    rather than its disposable seat so a reflow, leaving the obligation, or blurring the
-   window through `seats.place([])` doesn't flip it across on return).
+   window through `seats.place([])` doesn't flip it across on return). Rejected: reading
+   the control's box without its transforms, which a table translated into place or a
+   deck's scaled slide needs (dom/css-anchors.js, `anchorBox`), and which would still flip
+   on any other pixel's change, such as a reflow.
 
    One pass constructs this reading once and asks it for every member, so the clips over
    shared ancestors are walked once and every member is admitted, tested for exposure,

@@ -9,7 +9,7 @@
 /* Draw mode and Capture area take presses on the document plane, page-widget controls
    included, while Leaf surfaces keep their gestures. Their crosshair stands on the
    element under the pointer, inside a widget's tree where the pointer is over one, and
-   never on a Leaf surface, which keeps its own cursor (panel/page-geometry.js). It is
+   never on a Leaf surface, which keeps its own cursor (annotations/composing/aim.js). It is
    important: it covers whatever cursor the page or a widget states for its own
    controls. This sheet reaches the document and every shadow tree, so one rule serves
    both. Stated on every element, the crosshair restyled the whole page each time a

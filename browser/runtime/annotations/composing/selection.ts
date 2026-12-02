@@ -993,7 +993,6 @@ export function createSelectionComposer({
     heldDrawings,
     watchHeldDrawings,
     setDraftDrawing,
-    draftKey: composerCtx,
     composerHolds,
     responseOptionsAreOpen,
     responseOptionsAvailable,

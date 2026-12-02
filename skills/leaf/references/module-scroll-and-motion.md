@@ -35,9 +35,9 @@ A module that builds its own panes, such as a playground's controls beside its p
 marks each generated box `data-lf-reading-role="pane"` and `data-lf-generated`, with a
 header, a body and a footer, and draws the frame around them itself. Keep the package
 theme to placement within the pane, such as track sizes, and don't copy the Layout's
-full-height rules. A rule that sets a pane body's padding also states the top
-padding as `--lf-pane-top`, which the workspace Layout reads to stick a header at the
-body's edge where the body scrolls on its own. Generate plain boxes rather than `lf-pane` elements, which the render
+full-height rules. A rule that sets a pane body's padding also sets `--lf-top-start`
+to minus its top padding, so a header sticks at the body's edge where the body scrolls
+on its own (below, "Sticky headers"). Generate plain boxes rather than `lf-pane` elements, which the render
 gate expects to find in the page's file.
 
 Leaf declares `--lf-track-scroll-behavior: flow` on each box marked `data-lf-scroll`
@@ -175,11 +175,11 @@ viewport.
 
 A sticky header has a stated height, sticks at `var(--lf-top)`, and adds its height to
 `--lf-top` for what lies below it. A custom property can't read itself, so the holder
-copies the incoming value to a second name:
+copies the incoming value to a name of its own:
 
 ```css
 .file {
-  --lf-top-outer: var(--lf-top);
+  --top-outer: var(--lf-top);
 }
 .file > .head {
   position: sticky;
@@ -188,7 +188,7 @@ copies the incoming value to a second name:
   --lf-head-inset: var(--head-pad);
 }
 .file > .rows {
-  --lf-top: calc(var(--lf-top-outer) + var(--head-h));
+  --lf-top: calc(var(--top-outer) + var(--head-h));
 }
 .file .row {
   scroll-margin-top: var(--head-h);
@@ -210,8 +210,7 @@ box's overflow, so in a box that scrolls without that declaration or the mark, a
 sticks as far below the box's top as the headers stacked over the box, and covers what
 lies under the header. A header sticks below its scroller's top padding; to have it sit
 on the scroller's edge, set `--lf-top-start` to minus that padding and
-`--lf-top: var(--lf-top-start)`. A scroller
-with its own `scroll-padding` states it as `--lf-landing-room-start`. A box that only
+`--lf-top: var(--lf-top-start)`. A box that only
 clips, such as a card with rounded corners, uses `overflow: clip`, since a header inside
 an `overflow: hidden` box scrolls away with the page.
 
@@ -330,7 +329,7 @@ failure in the widget itself is an `error` (`module-widgets.md`, "`error`"), nev
 
 A `data-lf-quiet` attribute gives an element words screen readers say at its start,
 but the screen doesn't show: Leaf writes them there while the attribute stands, and
-takes them away with it. The words stand in a first child of class `lf-quiet`, which
+takes them away with it. The words stand in a first child marked `data-lf-gen`, which
 takes no room. Set the whole quiet word each time. Leaf writes
 quiet words for elements it marks as rewritten, changed or reported, so declare them only
 on parts the module builds or owns, such as a code line or a suggestion's slot. A page

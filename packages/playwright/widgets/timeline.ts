@@ -513,7 +513,7 @@ function LaneNames<Msg>(h: Html.H<Msg>, marks: TimelineMarks) {
     .attr("aria-hidden", "true")
     .children(
       h.span.class("lf-trace-lane-name lf-trace-lane-name-ruler"),
-      ...lanes.map(([lane, name, about]) =>
+      lanes.map(([lane, name, about]) =>
         h.span
           .key(lane)
           .class(`lf-trace-lane-name lf-trace-lane-name-${lane}`)
@@ -548,7 +548,7 @@ function AxisMarks<Msg>(
     .class(part === "ruler" ? "lf-trace-ruler" : "lf-trace-grid")
     .attr("aria-hidden", part === "grid" ? "true" : undefined)
     .children(
-      ...axis[part].map((mark) =>
+      axis[part].map((mark) =>
         h.span
           .key(mark.key)
           .class(mark.class)
@@ -575,7 +575,7 @@ function MomentsLane<Msg>(
   const shown = new Set(current ? current.split(",") : []);
   const at = fractionOf(marks);
   return h.div.class("lf-trace-lane lf-trace-lane-moments").children(
-    ...labels.moments.map((cluster, index) =>
+    labels.moments.map((cluster, index) =>
       h.span
         .key(`moment-${index}`)
         .class("lf-trace-moment-pin lf-on-axis")
@@ -592,7 +592,7 @@ function MomentsLane<Msg>(
         .children(
           h.span
             .class("lf-trace-moment-flag")
-            .children(...labelWords(h, cluster, "moments", (id) => shown.has(id))),
+            .children(labelWords(h, cluster, "moments", (id) => shown.has(id))),
         ),
     ),
   );
@@ -615,7 +615,7 @@ function InputLane<Msg>(
   const at = fractionOf(marks);
   const length = lengthOf(marks);
   return h.div.class("lf-trace-lane lf-trace-lane-input").children(
-    ...labels.input.map((cluster, index) =>
+    labels.input.map((cluster, index) =>
       h.span
         .key(`label-${index}`)
         .class("lf-trace-input-label lf-on-axis")
@@ -626,9 +626,9 @@ function InputLane<Msg>(
           style: `--lf-axis-at: ${at(cluster.items[0].at)}; max-inline-size: ${labelRoom(labels.input, index, cluster)}`,
         })
         .prop("lfPreview", saidOfAll(cluster.items, "inputs"))
-        .children(...labelWords(h, cluster, "input", (id) => id === action)),
+        .children(labelWords(h, cluster, "input", (id) => id === action)),
     ),
-    ...inputs.flatMap((input) =>
+    inputs.flatMap((input) =>
       input.send === null
         ? []
         : [
@@ -644,7 +644,7 @@ function InputLane<Msg>(
               .prop("lfPreview", said(input.tip)),
           ],
     ),
-    ...inputs.map((input) =>
+    inputs.map((input) =>
       h.span
         .key(`bar-${input.id}`)
         .class("lf-trace-bar lf-trace-input-bar lf-on-axis")
@@ -674,7 +674,7 @@ function CallsLane<Msg>(
     .class("lf-trace-lane lf-trace-lane-calls")
     .attr("style", `--lf-trace-rows: ${1 + Math.max(0, ...rows.values())}`)
     .children(
-      ...calls.map((call) =>
+      calls.map((call) =>
         h.span
           .key(call.id)
           .class("lf-trace-bar lf-trace-call-bar lf-on-axis")
@@ -700,7 +700,7 @@ function CapturesLane<Msg>(
 ) {
   const at = fractionOf(marks);
   return h.div.class("lf-trace-lane lf-trace-lane-captures").children(
-    ...captures.map((mark) =>
+    captures.map((mark) =>
       h.span
         .key(mark.id)
         .class("lf-trace-capture lf-on-axis")

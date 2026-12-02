@@ -26,9 +26,8 @@ import {
 import { ComposeThread, ThreadSeat, readThreads } from "/runtime/threads.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { SameNode } from "/runtime/lib/effect-helpers.js";
 import { keeps } from "/runtime/lib/keeps.js";
-
-const ElementNode = Schema.instanceOf(HTMLElement);
 
 // The status stands in small muted type above the authored children, and the row's
 // conversations a gap under them, the box holding no room while it is empty. A page's
@@ -56,9 +55,9 @@ const Record = Mount.make(
   "RecordAtlasTask",
   {
     args: {
-      host: ElementNode,
+      host: SameNode,
       status: Schema.NullOr(Schema.String),
-      title: Schema.NullOr(ElementNode),
+      title: Schema.NullOr(SameNode),
     },
   },
   (_slot, _args, changes) =>
@@ -76,8 +75,8 @@ export const AtlasTask = Html.component({
   name: "AtlasTask",
   props: Schema.Struct({
     ...widgetProps,
-    host: ElementNode,
-    title: Schema.NullOr(ElementNode),
+    host: SameNode,
+    title: Schema.NullOr(SameNode),
     talk: Schema.Boolean,
     commentable: Schema.Boolean,
     writing: Schema.Boolean,

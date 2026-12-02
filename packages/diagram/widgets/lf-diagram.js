@@ -26,6 +26,8 @@ import { bodyText } from "/runtime/lib/data-body.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { labelWords } from "/runtime/lib/words.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 
 // Room for a 15px overlay track plus the drawing's stroke. CSS lets a native
 // classic track consume this same padding, retaining 1px around the marks.
@@ -196,7 +198,7 @@ function installDrawing(
 
 let diagrams = 0;
 
-const Host = Schema.instanceOf(HTMLElement);
+const Host = strictRef(isHTML);
 
 // Pele on the node the view draws: it parses the source once its renderer and the
 // page's fonts are ready, and lays the diagram out at each width `widthToDraw` gives.

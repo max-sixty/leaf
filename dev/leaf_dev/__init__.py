@@ -33,13 +33,11 @@ def compile_typescript(root: Path = ROOT) -> None:
 
 
 def check_typescript(root: Path = ROOT) -> None:
-    """Refuse a checkout whose compiled `.js` outputs are stale, missing or diverged."""
-    script = root / "build" / "typescript.mjs"
-    if not script.is_file():
-        return
+    """Refuse a tree, this checkout or a copy of it such as an arm's plugin payload,
+    whose compiled `.js` outputs are stale, missing or diverged, as this checkout's
+    build judges them."""
     result = subprocess.run(
-        ["node", str(script), "--check"],
-        cwd=root,
+        ["node", str(ROOT / "build" / "typescript.mjs"), "--check", str(root)],
         capture_output=True,
         text=True,
     )

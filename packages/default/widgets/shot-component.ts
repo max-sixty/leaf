@@ -71,7 +71,6 @@ import {
   Command,
   Component,
   Effect,
-  Equivalence,
   Html,
   HtmlCommand,
   Layer,
@@ -102,7 +101,13 @@ import {
   pressAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
-import { afterCommit, listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import {
+  afterCommit,
+  listenEvents,
+  noop,
+  strictRef,
+} from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
@@ -118,9 +123,7 @@ import {
 import { fitShotGeometry } from "./shot-geometry.js";
 import type { ShotGeometry } from "./shot-geometry.js";
 
-const NodeRef = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
+const NodeRef = strictRef(isHTML);
 const View = Schema.Literals(["slider", "pair", "pixels"]);
 const Side = Schema.Literals(["before", "after"]);
 const Scale = Schema.Literals(["fit", "actual"]);

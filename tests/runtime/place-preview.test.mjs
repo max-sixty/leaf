@@ -35,7 +35,7 @@ const Lines = Html.component({
 }).make({
   init: () => ({}),
   update: {},
-  view: (h) => h.div.children(...h.props.lines.map((line) => (line ? line(h) : null))),
+  view: (h) => h.div.children(h.props.lines.flatMap((line) => (line ? line(h) : []))),
 });
 /** @param {readonly unknown[]} lines */
 function drawLines(lines) {

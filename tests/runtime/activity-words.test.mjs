@@ -399,6 +399,44 @@ test("the explanation names what waits on each side", () => {
   );
 });
 
+test("a status joins its explanation only when read, counting the queues' items once", () => {
+  // The floating panel reads the status at each place it draws it, most of them for its
+  // tone alone, so one update reads it several times, and the explanation names each
+  // open to-do. The work is counted in the explanations joined and in the reads of each
+  // item's kind.
+  const reading = servedReading("queues on both sides");
+  const status = pageStatus({ ...reading, activity: servedActivity(LISTENING) });
+  let joined = 0;
+  let reads = 0;
+  const watched = Object.defineProperty({ ...status }, "explanationParts", {
+    enumerable: true,
+    get: () => (joined++, status.explanationParts),
+  });
+  const counting = (items) =>
+    items.map((item) =>
+      Object.defineProperty({ ...item }, "kind", {
+        enumerable: true,
+        get: () => (reads++, item.kind),
+      }),
+    );
+  const published = publishedQueues(reading);
+  const queues = {
+    on_user: counting(published.on_user),
+    on_agent: counting(published.on_agent),
+  };
+  const read = () => statusModel(watched, queues, reading.agent);
+  assert.equal(read().tone, status.tone);
+  assert.deepEqual([joined, reads], [0, 0]);
+  const words = read().explanation;
+  const counted = reads;
+  assert.ok(counted > 0);
+  assert.equal(read().explanation, words);
+  assert.deepEqual([joined, reads], [2, counted]);
+  // New queues are counted afresh.
+  assert.equal(statusModel(watched, { ...queues }, reading.agent).explanation, words);
+  assert.ok(reads > counted);
+});
+
 test("what the disclosure adds to the row says only what the row does not", () => {
   const reading = servedReading("queues on both sides");
   const queues = publishedQueues(reading);

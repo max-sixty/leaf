@@ -6569,7 +6569,7 @@ const Verdict = Html.component({
   view: (h) =&gt; {
     const decide = h.props.state?.decide;
     return h.div.class("choices").children(
-      ...CHOICES.map(([value, label]) =&gt;
+      CHOICES.map(([value, label]) =&gt;
         h.button
           .attrs(pressAttributes("answer"))
           .attr("data-lf-part", `choice:${value}`)

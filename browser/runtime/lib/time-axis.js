@@ -28,8 +28,8 @@
  *   .class("my-axis")
  *   .attr("style", `--lf-axis-edge: ${AXIS_EDGE}px`)
  *   .children(
- *     h.div.class("my-ruler").children(...marks(axis.ruler)),
- *     h.div.class("my-grid").children(...marks(axis.grid)),
+ *     h.div.class("my-ruler").children(marks(axis.ruler)),
+ *     h.div.class("my-grid").children(marks(axis.grid)),
  *     h.div.class("my-lane").children(
  *       h.span
  *         .class("my-bar lf-on-axis")

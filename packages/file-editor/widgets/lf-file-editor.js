@@ -119,7 +119,8 @@ import {
   offerAttributes,
   pressAttributes,
 } from "/runtime/lib/controls.js";
-import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { createEditor, followKept, mergeFileText,               } from "./editor.js";
@@ -177,7 +178,7 @@ const Adoption = Schema.Struct({
 
 
 const Props = Schema.Struct({
-  host: Schema.instanceOf(HTMLElement),
+  host: strictRef(isHTML),
   bindings: Schema.NonEmptyArray(Schema.String),
   labels: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   writable: Schema.Boolean,
@@ -1146,7 +1147,7 @@ function draw(h             , model       , props       ) {
           }),
         )
         .children(
-          ...MENU_CHOICES.map(({ label, message }, index) =>
+          MENU_CHOICES.map(({ label, message }, index) =>
             h.button
               .attrs(pressAttributes("word"))
               .ref(Choice.at(String(index)))

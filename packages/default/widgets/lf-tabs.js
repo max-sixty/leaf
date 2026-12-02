@@ -164,9 +164,11 @@ import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { rove } from "/runtime/lib/roving.js";
 import { WALK, layoutChanged } from "/runtime/lib/widget-events.js";
 import { tally } from "/runtime/lib/obligation-tally.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { isElement, isHTML } from "/runtime/lib/shadow-tree.js";
 
-const ElementNode = Schema.instanceOf(Element);
-const HostNode = Schema.instanceOf(HTMLElement);
+const ElementNode = strictRef(isElement);
+const HostNode = strictRef(isHTML);
 
 // A panel's obligations, where the list runs down beside the panels and the panel's
 // markup asks the user something: counted as `tally` counts them, with the answer's
@@ -887,7 +889,7 @@ export const TabSet = Html.component({
                     .attr("data-lf-said", "")
                     .children(run.group)
                 : null,
-              ...run.panels.map(tab),
+              run.panels.map(tab),
             ),
         )
       : props.panels.map(tab);
@@ -907,7 +909,7 @@ export const TabSet = Html.component({
       .onMount(Contribute({ keys: tabKeys(props, model) }))
       .children(
         Edge(h, "start"),
-        ...tabs,
+        tabs,
         Edge(h, "end"),
         h.span.key("selection").class("lf-tab-selection").attr("aria-hidden", "true"),
       );

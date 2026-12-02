@@ -163,7 +163,7 @@ export const Card = Html.component({
                   .class("lf-board-destinations-label")
                   .attr("data-lf-gen", "1")
                   .children("Move to"),
-                ...face.destinations.map(({ column, label, offered }) =>
+                face.destinations.map(({ column, label, offered }) =>
                   h.button
                     .key(column)
                     .attrs(pressAttributes("word", "lf-board-destination"))

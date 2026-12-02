@@ -224,17 +224,9 @@
      that holds controls (the Leaf panel and its menu, a thread card, a dialog) takes
      --lf-r-l, so the controls inside it stay clear of its corners. Only what is round by
      meaning is round: a dot, a radio mark, a count's pill. A theme sets --lf-r, and
-     the other two are half and twice it, so one length squares or rounds every
+     the other two are half and twice it (below), so one length squares or rounds every
      corner. */
   --lf-r: 6px;
-  --lf-r-s: calc(var(--lf-r) / 2);
-  --lf-r-l: calc(var(--lf-r) * 2);
-  /* A box that meets a hairline frame's edge from inside, such as a toolbar's end mark
-     or an option group's corner cell, takes this rounding at the corners they share:
-     the frame's --lf-r less its hairline, so the box's edge, and a ring drawn inside
-     it, follows the frame's inner curve (browser/AGENTS.md, "A box inside a frame
-     either meets its edge or stands clear of it"). */
-  --lf-r-in: calc(var(--lf-r) - 1px);
   /* The least room between a box and its frame's edge that reads as standing clear of
      the edge rather than nearly meeting it (browser/AGENTS.md, "A box inside a frame
      either meets its edge or stands clear of it"). A seat that stands a box clear of an
@@ -517,16 +509,14 @@
      Each is written from its drop and its blur, because a box that clips has to leave
      a lifted thing room to show its shadow, and that room is read from them: with no
      sideways offset or spread, a lift reaches its blur beside its box and its drop and
-     blur together below it. */
+     blur together below it. The shadows themselves are composed with the other values
+     each chrome part derives again (below). */
   --lf-raise-1-drop: 2px;
   --lf-raise-1-blur: 8px;
-  --lf-raise-1: 0 var(--lf-raise-1-drop) var(--lf-raise-1-blur) var(--lf-shade);
   --lf-raise-2-drop: 8px;
   --lf-raise-2-blur: 24px;
-  --lf-raise-2: 0 var(--lf-raise-2-drop) var(--lf-raise-2-blur) var(--lf-shade);
   --lf-raise-3-drop: 12px;
   --lf-raise-3-blur: 36px;
-  --lf-raise-3: 0 var(--lf-raise-3-drop) var(--lf-raise-3-blur) var(--lf-shade);
   /* A tooltip's room (chrome.css, `.lf-preview-face`): enough that a preview of several
      lines, such as a thread's, reads as a passage rather than a label. */
   --lf-tip-pad: 6px 10px;
@@ -876,19 +866,38 @@
     --lf-anchor-visible: anchor-visible;
   }
 }
-/* What anyone wrote in a thread, wherever the thread stands (a card, the floating
-   panel, a widget's seat), the comment being typed, and an On Me question: Leaf's own
-   sans, whatever the page sets its prose in, since these are the conversation about
-   the page rather than the page. Declared on the root, it takes the root's rung, so a
-   density the page gives its `main` leaves it alone, and on each of the chrome's parts,
-   where a theme may restate the face or the ladder for that surface alone
-   (package-themes.md, "Leaf's chrome"). The line is a whole pixel at either size, so a
-   fold opening over several lines moves nothing by a fraction. It keeps the entry
-   floor, since a message turns into the editor that rewrites it. Its size is a token
-   of its own, so a measure set in it, such as the floating panel's widened field
-   (floating-panel.css, `data-lf-expanded`), follows the face. */
+/* The values Leaf derives from a theme's roles and no theme restates, declared on the
+   root and again on each of the chrome's parts, so a role a theme or page sets on a part
+   reaches them there (package-themes.md, "Leaf's chrome"). A custom property resolves
+   where it is declared, so declared on the root alone, each would keep the root's
+   reading on every part. The focus band keeps the root's reading (--lf-focus-shadow,
+   above): no part draws it, and a part's --lf-focus-ring stays the one ring there. */
 :root,
 .lf-chrome [part] {
+  /* The corners stepped from --lf-r: half it for a mark, twice it for a floating
+     surface, and the frame's less its hairline for a box that meets a hairline frame's
+     edge from inside, such as a toolbar's end mark or an option group's corner cell, so
+     the box's edge, and a ring drawn inside it, follows the frame's inner curve
+     (browser/AGENTS.md, "A box inside a frame either meets its edge or stands clear of
+     it"). */
+  --lf-r-s: calc(var(--lf-r) / 2);
+  --lf-r-l: calc(var(--lf-r) * 2);
+  --lf-r-in: calc(var(--lf-r) - 1px);
+  /* The three lifts, each cast in --lf-shade from its drop and blur (above). */
+  --lf-raise-1: 0 var(--lf-raise-1-drop) var(--lf-raise-1-blur) var(--lf-shade);
+  --lf-raise-2: 0 var(--lf-raise-2-drop) var(--lf-raise-2-blur) var(--lf-shade);
+  --lf-raise-3: 0 var(--lf-raise-3-drop) var(--lf-raise-3-blur) var(--lf-shade);
+  /* What anyone wrote in a thread, wherever the thread stands (a card, the floating
+     panel, a widget's seat), the comment being typed, and an On Me question: Leaf's own
+     sans, whatever the page sets its prose in, since these are the conversation about
+     the page rather than the page. Declared on the root, it takes the root's rung, so a
+     density the page gives its `main` leaves it alone, and on each of the chrome's
+     parts, where a theme may restate the face or the ladder for that surface alone. The
+     line is a whole pixel at either size, so a fold opening over several lines moves
+     nothing by a fraction. It keeps the entry floor, since a message turns into the
+     editor that rewrites it. Its size is a token of its own, so a measure set in it,
+     such as the floating panel's widened field (floating-panel.css,
+     `data-lf-expanded`), follows the face. */
   --lf-msg-size: max(var(--lf-entry-floor), var(--lf-t-5));
   --lf-font-message: var(--lf-msg-size) / 1.5 var(--lf-sans);
   /* A name one rung larger than the small words beside it, such as a message's author

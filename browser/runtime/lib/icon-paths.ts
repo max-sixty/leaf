@@ -170,7 +170,7 @@ const iconAttributes = (icon: string, className: string) => ({
   "data-lf-icon": icon,
 });
 
-const drawShape = <Msg>(h: Html.H<Msg>, shape: SvgShape): View.Input<Msg> => {
+const drawShape = <Msg>(h: Html.H<Msg>, shape: SvgShape): View.Content<Msg> => {
   switch (shape[0]) {
     case "path":
       return h.path.attrs(shape[1]);
@@ -179,9 +179,7 @@ const drawShape = <Msg>(h: Html.H<Msg>, shape: SvgShape): View.Input<Msg> => {
     case "rect":
       return h.rect.attrs(shape[1]);
     case "g":
-      return h.g
-        .attrs(shape[1])
-        .children(...shape[2].map((child) => drawShape(h, child)));
+      return h.g.attrs(shape[1]).children(shape[2].map((child) => drawShape(h, child)));
   }
 };
 
@@ -189,7 +187,7 @@ const drawShape = <Msg>(h: Html.H<Msg>, shape: SvgShape): View.Input<Msg> => {
 export const iconSvg = <Msg>(h: Html.H<Msg>, icon: string, className: string) =>
   h.svg
     .attrs(iconAttributes(icon, className))
-    .children(...iconShapes(icon).map((shape) => drawShape(h, shape)));
+    .children(iconShapes(icon).map((shape) => drawShape(h, shape)));
 
 const buildShape = (shape: SvgShape): SVGElement => {
   const node = document.createElementNS(SVG, shape[0]);

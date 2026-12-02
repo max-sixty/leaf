@@ -177,7 +177,7 @@ const shown = rows.map((row) => row.key);
 h.ul
   .onMount(ReportDrawn({ value: h.props.value, shown }))
   .children(
-    ...rows.map((row) =>
+    rows.map((row) =>
       h.li
         .key(row.key)
         .attr("data-lf-datum", row.key)
@@ -249,7 +249,7 @@ const Snippet = Html.component({
     const lines = h.queries.lines;
     const shown =
       AsyncResult.isSuccess(lines) && !lines.waiting ? lines.value : [h.props.source];
-    return h.pre.children(...shown.map((line) => h.span.children(line)));
+    return h.pre.children(shown.map((line) => h.span.children(line)));
   },
 });
 

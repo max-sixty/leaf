@@ -345,7 +345,7 @@ test("PrimaryReader declines page reveals synchronously, waits for layout commit
           ),
         )
         .children(
-          ...model.threads
+          model.threads
             .filter((key) => key === model.selected)
             .map((key) =>
               h.div

@@ -221,7 +221,9 @@ stale success data would mislead. Use a Command instead for user-initiated opera
 `ReadFile`).
 
 Hold page presentation while a query loads by returning `HoldPresentation()` (pass a key
-for multiple concurrent holds) in `subscriptions`:
+for multiple concurrent holds, or `HoldPresentation(undefined, {until: "arrived"})` — or
+`HoldPresentation(key, {until: "arrived"})` — to hold deferred page arrival without
+blocking presentation) in `subscriptions`:
 
 ```js
 import {

@@ -223,10 +223,9 @@ Two `document` startup events fire: `lf-presentation` once when first complete l
 ready (take initial geometry measurements here), and `lf-page-interface` at startup and
 on each in-place revision (rebuild authored-structure UI and pass async prep to
 `detail.present(promise)`). For page scripts targeting a widget's methods,
-`whileInterfaceConnected(element, {declare, connect})` runs `declare()` once, then
-`connect(signal)` at the first `lf-page-interface` (holding presentation until it
-returns) and on each reconnect (see the playground package's author instructions,
-"Stateful previews").
+`whileInterfaceConnected(element, connect)` runs `connect(signal)` at the first
+`lf-page-interface` (holding presentation until it returns) and on each reconnect
+(see the playground package's author instructions, "Stateful previews").
 
 Defer non-urgent heavy work with `afterPresentation(() => …)` (accepting a promise for
 already-started work that moves nothing visible) or `whenNear(element, () => …)` (returns
@@ -329,12 +328,14 @@ text, and lengths.
 
 ## Contained examples and scoped appearance
 
-`mountSample(frame, {template, window})` (or `{source}` for a full generated HTML
+`mountSample(frame, {template, window, signal})` (or `{source}` for a full generated HTML
 document; `live-samples.md`) asynchronously mounts an isolated Leaf page in an iframe
-(`window` defaults to `false`; `true` gives full-window layout). Await the returned host
-and its `ready` promise before reading presentation. Call `reset()` to reset history,
-`setWindow(boolean)` to toggle layout, and `destroy()` on disposal. Block frames size to
-their child automatically (don't set height); window frames keep CSS height.
+(`window` defaults to `false`; `true` gives full-window layout). Pass an `AbortSignal` in
+`signal` to tie mounting and disposal to a lifetime (aborting cancels a pending mount or
+destroys the host idempotently). Await the returned host and its `ready` promise before
+reading presentation. Call `reset()` to reset history, `setWindow(boolean)` to toggle
+layout, and `destroy()` on disposal. Block frames size to their child automatically
+(don't set height); window frames keep CSS height.
 
 The host's `ready` promise updates on reload, and `on(type, callback)` subscribes to
 `loading`, `departed`, `input` (`{type}`), and `current-location` (`{focused}`),

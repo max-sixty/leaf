@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { SendDraft } from "/runtime/effect-widget.js";
+import { RecordAction } from "/runtime/effect-widget.js";
 import { Draft, FocusDraft } from "../../packages/default/widgets/lf-draft.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
@@ -21,7 +21,7 @@ const rest = {
   typing: false,
   pointed: false,
 };
-const saving = SendDraft.make({
+const saving = RecordAction.make({
   draft: "edit:plan",
   verb: "edit",
   detail: { value: "New words" },
@@ -40,7 +40,7 @@ const save = (/** @type {any} */ s) =>
   s
     .send({ _tag: "OpenedEditor", text: "Old words" })
     .send({ _tag: "StartedSave", text: "New words" })
-    .keepPending(SendDraft)
+    .keepPending(RecordAction)
     .send({ _tag: "ClosedEditor", focused: true })
     .expectExact(saving, FocusDraft.make({ host }))
     .resolve(FocusDraft, Component.noop);
@@ -75,13 +75,13 @@ test("a save records the edit under the draft and holds its words until Leaf ans
   story((s) => {
     save(s);
     assert.deepEqual(s.model, { ...rest, submitted: "New words" });
-    s.resolve(SendDraft, "admitted");
+    s.resolve(RecordAction, "admitted");
     assert.deepEqual(s.model, rest);
   }));
 
 test("a refused save shows Retry on the reopened editor until the user types", () =>
   story((s) => {
-    save(s).resolve(SendDraft, "refused");
+    save(s).resolve(RecordAction, "refused");
     assert.deepEqual(s.model, { ...rest, failed: true });
     s.send({ _tag: "OpenedEditor", text: "Old words" });
     assert.deepEqual(s.model, { ...opened, failed: true });
@@ -91,7 +91,7 @@ test("a refused save shows Retry on the reopened editor until the user types", (
 
 test("a save whose words another tab sent or discarded first leaves nothing to retry", () =>
   story((s) => {
-    save(s).resolve(SendDraft, "unrecorded");
+    save(s).resolve(RecordAction, "unrecorded");
     assert.deepEqual(s.model, rest);
   }));
 

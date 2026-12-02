@@ -103,8 +103,8 @@
  * - The Model is what the toolbar and the `text` output draw: whether the editor
  *   stands, its words as of their last rest, the words of a save in flight, whether
  *   one was refused, and the typing rest above.
- * - A save is `StartedSave`, whose update records the edit with `SendDraft`
- *   (effect-widget.js) under the draft's attempt. A refusal gives the words back to
+ * - A save is `StartedSave`, whose update records the edit with `RecordAction`
+ *   (effect-widget.js) under the draft's attempt (`draft`). A refusal gives the words back to
  *   the draft, where `EditDraft` hears them and opens the editor on them again, and
  *   the update shows Retry.
  *
@@ -140,11 +140,11 @@ import {
   pageLinks,
 } from "/runtime/widget-api.js";
 import {
+  RecordAction,
   declare,
   defineWidget,
   widgetProps,
   type WidgetState,
-  SendDraft,
 } from "/runtime/effect-widget.js";
 import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { isHTML } from "/runtime/lib/shadow-tree.js";
@@ -739,7 +739,7 @@ export const Draft = Html.component({
     // has nothing to retry.
     StartedSave: ($, { text }) =>
       $.evolve({ submitted: text, failed: false }).run(
-        SendDraft.make({
+        RecordAction.make({
           draft: $.props.draft,
           verb: "edit",
           detail: { value: text },

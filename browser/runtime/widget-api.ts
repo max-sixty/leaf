@@ -77,9 +77,10 @@ export { draft } from "./records/draft-delivery.js";
 export { backgroundFlash, motion } from "./dom/motion.js";
 // A package's routes past presentation all declare the arrival, so a widget cannot
 // defer without the page knowing: `afterPresentation` waits for presentation and
-// `whenNear` for the reader to near a node, then each runs its callback.
-// `afterPresentation`'s callback may return work the widget has already started, which
-// it counts from its call.
+// `whenNear` for the reader to near a node, then each runs its callback (and Effect UI
+// components can hold arrival declaratively via `HoldPresentation(key, { until: "arrived" })`
+// in `effect-widget.js`). `afterPresentation`'s callback may return work the widget has
+// already started, which it counts from its call.
 export {
   afterPresentation,
   whenNear,
@@ -120,12 +121,14 @@ export async function mountSample(
   frame: Parameters<typeof import("./host/sample.js").mountSample>[0],
   options: Parameters<typeof import("./host/sample.js").mountSample>[1],
 ): Promise<ReturnType<typeof import("./host/sample.js").mountSample>> {
+  options.signal?.throwIfAborted();
   const landing: PromiseWithResolvers<void> | null =
     !options.window && growthIsSeen(frame) ? Promise.withResolvers() : null;
   if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
   try {
     // The page counts the sample's arrival from here; the host counts it once it starts.
     const owner = await deferredArrival(import("./host/sample.js"));
+    options.signal?.throwIfAborted();
     return owner.mountSample(frame, options, landing && landing.resolve);
   } catch (error) {
     landing?.resolve();

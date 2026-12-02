@@ -25,7 +25,7 @@ outside:
   Subscription for a result that follows the current props or Model, as lf-diff
   renders the line ranges its Model expands, a Mount for work tied to a node, and a
   Command, whose result message carries its output, for work done once.
-- **Commands out**: issue Leaf's Command services (`RecordAction`, `SendDraft`,
+- **Commands out**: issue Leaf's Command services (`RecordAction`,
   `TakeBack`, etc.) from `update`. Where no Leaf service covers an action, write a
   `Command.make` taking the nodes it acts on so Stories still observe the effect.
 - **Where state lives**: the Model holds transient interaction state (such as a drag
@@ -80,16 +80,17 @@ a shadow root.
   tracks deliveries; report drawn data with `drawn`. Leaf sets neither `state` nor bound
   properties until both have arrived. An unbound `<pre>` data body stays in place among
   the authored children.
-- **Recording and undoing (`RecordAction`, `SendDraft`, `TakeBack`).** Issue
-  `RecordAction` with `{verb, detail, says?, attempt?}` to record a gesture
+- **Recording and undoing (`RecordAction`, `TakeBack`).** Issue
+  `RecordAction` with `{verb, detail, says?, attempt?}` or `{verb, detail, says?, draft}`
+  (never both `attempt` and `draft`) to record a gesture
   (`module-state.md`, "Reading and recording state"). Keep verb-specific fields inside
   `detail` (for a verb with `record`, the record kind's payload from `package-data.md`,
   "User state"; otherwise the `detail` schema's fields) so none collide with Leaf's
-  `verb`, `says`, or `attempt`. Leaf updates `state` synchronously before the Command
-  completes, so a component drawing from `state` pipes the Command to `Command.asNoop`.
-  Issue `SendDraft` with `{draft, verb, detail, says?}` to record a draft's words under
-  its attempt (`lf-draft` is the worked example), and `TakeBack` with `{verb}` (or
-  `{verb, unit}` for a per-part verb) while `undoable` is true.
+  `verb`, `says`, `attempt`, or `draft`. Leaf updates `state` synchronously before the
+  Command completes, so a component drawing from `state` pipes the Command to
+  `Command.asNoop`. Pass `draft` (the draft key in `records/draft-delivery.js`) to record
+  a draft's words under its own attempt (`lf-draft` is the worked example), and `TakeBack`
+  with `{verb}` (or `{verb, unit}` for a per-part verb) while `undoable` is true.
   [`effect-widget.js`](../../../browser/runtime/effect-widget.js), "Services", documents their
   `admitted`, `refused`, and `unrecorded` results.
 - **`record.property`.** A widget that holds a string value in a property records without
@@ -225,7 +226,7 @@ a shadow root.
 ## Low-level widget protocol
 
 This section describes the custom-element transport protocol under `defineWidget`. A
-`defineWidget` component reaches most of it through `RecordAction`, `SendDraft`,
+`defineWidget` component reaches most of it through `RecordAction`,
 `TakeBack`, `Contribute`, `options.members`, and `declare`; what none of those covers, such
 as `lf-hold`, `drawn`, or `lf-walk`, it dispatches from a Mount as described here.
 
@@ -264,7 +265,7 @@ as `lf-hold`, `drawn`, or `lf-walk`, it dispatches from a Mount as described her
   or once state and bound data arrive); for verb-less tags, an empty `state` signals that
   inputs are set. Leaf also injects page styles and comment support into the open shadow
   root of a `shadow: true` widget.
-- **`lf-action`.** The event `RecordAction` and `SendDraft` dispatch on the element with
+- **`lf-action`.** The event `RecordAction` dispatches on the element with
   `{verb, detail, says?, attempt?}`, where `attempt` ties a draft's `send` to its
   refusal recovery (`module-input.md`, "Text entry and drafts").
 - **`lf-undo`.** The event `TakeBack` dispatches with `{verb}` or `{verb, unit}`.

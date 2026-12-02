@@ -148,6 +148,8 @@ const host = await mountSample(frame, { source });
 await host.ready;
 ```
 
+Pass `{ source, signal }` (an `AbortSignal`) to tie mounting and disposal to a lifetime.
+
 The host gives the frame the sample's height, and holds a resize the user didn't ask
 for while it would move what they are reading, so set no height on the frame. The
 source uses the layer the parent's revision selects and its captured files. Leaf checks it as an ordinary

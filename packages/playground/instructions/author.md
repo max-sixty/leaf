@@ -377,17 +377,15 @@ keeps `lf-playground-output`'s markup and sets no `instruction`.
   const instruction = (values) =>
     `Set payments-5xx-rate to over ${values["5xx-threshold"]}% and show me the config diff.`;
 
-  whileInterfaceConnected(playground, {
-    connect: (signal) => {
-      const draw = () => {
-        const { values } = playground;
-        if (!values) return;
-        paint(values);
-        playground.instruction = instruction(values);
-      };
-      playground.addEventListener("change", draw, { signal });
-      draw();
-    },
+  whileInterfaceConnected(playground, (signal) => {
+    const draw = () => {
+      const { values } = playground;
+      if (!values) return;
+      paint(values);
+      playground.instruction = instruction(values);
+    };
+    playground.addEventListener("change", draw, { signal });
+    draw();
   });
 </script>
 ```

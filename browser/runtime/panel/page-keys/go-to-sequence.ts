@@ -263,7 +263,7 @@ export function createGoToSequence({
   // stance (`takesNoWords`, such as the floating panel's comment or reply box while
   // Go-to stands) stays in the map because taking it leaves the stance and opens it.
   const FIELD_SELECTOR =
-    `${TEXT_BOX}, wa-input, input, ` +
+    `${TEXT_BOX}, input, ` +
     '[contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]';
   const editableField = (field: Element): field is HTMLElement =>
     field instanceof HTMLElement &&

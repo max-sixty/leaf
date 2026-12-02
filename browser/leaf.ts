@@ -12,9 +12,6 @@ import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-chi
 import "./runtime/stage-integration.js";
 import { hostDeclaredElements } from "./runtime/host/element-integration.js";
 import "./runtime/transport/interaction-log.js";
-// Restored panels and the first keyboard gesture share the ordinary synchronous
-// control routes, so their controls must be upgraded before those routes mount.
-import "/vendor/webawesome-chrome.js";
 import {
   offlineInteractive,
   runtime,

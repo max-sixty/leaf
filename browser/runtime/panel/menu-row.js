@@ -1,14 +1,15 @@
 /* Compiled from menu-row.ts by build/typescript.mjs; edit that file. */ /* A row of the floating panel's lists as an Effect UI view draws it: a press across the
    panel's width with its name, and the end its lists keep beside it. `CopyMenuRow`
-   wraps a `menuRow` trigger inside Web Awesome's copy button (`WaCopyButton` +
-   `PresentCopy`, transport/copy-control.ts) so copy shortcuts in the menu and its
-   groups own their element lifecycle declaratively. */
+   wires Leaf's copy behavior (`WatchCopy`, transport/copy-control.ts) directly onto the
+   `menuRow` button so copy shortcuts in the menu and its groups own their element
+   lifecycle declaratively. */
 
+import { Mount } from "/vendor/effect-ui.js";
 
 import { pressAttributes } from "../lib/controls.js";
 import { actionSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
-import { PresentCopy, WaCopyButton } from "../transport/copy-control.js";
+import { WatchCopy } from "../transport/copy-control.js";
 
 export const menuRow =      (
   h             ,
@@ -48,24 +49,15 @@ export const CopyMenuRow =      (
     onError,
   }                         ,
 ) =>
-  WaCopyButton(h)
+  menuRow(h, `Copy ${label}`, actionSvg(h, "copy", "lf-fp-copy-icon"))
     .key(key)
-    .value(copies)
+    .attr("data-lf-row", row)
     .disabled(disabled)
-    .on("wa-copy", onCopy)
-    .on("wa-error", onError)
+    .prop("lfPreview", title ? () => ({ detail: [title] }) : null)
     .onMount(
-      PresentCopy({
-        className: "lf-fp-copy-item",
-        label: "",
+      WatchCopy({
+        value: copies,
         success: `${capitalized(label)} copied`,
         error: `${capitalized(label)} not copied · select it to copy`,
-        trigger: true,
-      }),
-    )
-    .children(
-      menuRow(h, `Copy ${label}`, actionSvg(h, "copy", "lf-fp-copy-icon"))
-        .attr("data-lf-row", row)
-        .disabled(disabled)
-        .prop("lfPreview", title ? () => ({ detail: [title] }) : null),
+      }).pipe(Mount.map((outcome) => (outcome === "copied" ? onCopy : onError))),
     );

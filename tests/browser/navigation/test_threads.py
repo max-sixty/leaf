@@ -1711,7 +1711,9 @@ def test_a_message_s_copied_link_opens_its_thread_on_that_message(browser, serve
     message = thread.locator(f'.lf-msg[data-lf-event="{reply}"]')
     message.hover()
     message.locator(".lf-msg-link").click()
-    expect(message.locator(".lf-msg-link")).to_have_js_property("status", "success")
+    expect(message.locator(".lf-msg-link")).to_have_attribute(
+        "data-lf-copy-status", "success"
+    )
     copied = page.evaluate("navigator.clipboard.readText()")
     # The address as the page holds it, naming the reply in place of the thread.
     link, here = urlsplit(copied), urlsplit(page.url)
@@ -1766,7 +1768,9 @@ def test_a_finger_copies_a_reply_s_link(browser, serve):
     opening = page.locator(f'{PANEL_THREAD} .lf-msg[data-lf-event="{root}"]')
     expect(opening.locator(".lf-msg-link")).to_be_hidden()
     message.locator(".lf-msg-link").tap()
-    expect(message.locator(".lf-msg-link")).to_have_js_property("status", "success")
+    expect(message.locator(".lf-msg-link")).to_have_attribute(
+        "data-lf-copy-status", "success"
+    )
     copied = urlsplit(page.evaluate("navigator.clipboard.readText()"))
     assert dict(parse_qsl(copied.query))["thread"] == reply
 

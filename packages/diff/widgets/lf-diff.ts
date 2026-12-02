@@ -141,6 +141,7 @@ import {
   offerAttributes,
   pressAttributes,
   searchFieldMarks,
+  searchFieldView,
 } from "/runtime/lib/controls.js";
 import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
@@ -149,7 +150,6 @@ import { ensureSyntaxLanguage } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";
-import { WaInput } from "/runtime/lib/wa-controls.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   applyPatch,
@@ -166,8 +166,6 @@ import {
 } from "./diff-coordinates.js";
 import type { DiffCoordinate } from "./diff-coordinates.js";
 import { overflowFor } from "./overflow.js";
-// The search field's `wa-input`, which a plain page has no chrome to define.
-import "/vendor/webawesome-chrome.js";
 import { markSyntax, pierre } from "/widgets/pierre.js";
 import type {
   DiffHunksRenderer as PierreDiffHunksRenderer,
@@ -1531,7 +1529,7 @@ function placeNotes(notes: readonly Note[], entries: readonly Entry[]): NotePlac
 // ---------------------------------------------------------------------------
 
 const BodyRef = Html.ref("Diff.body", "div");
-const SearchRef = Html.ref("Diff.search", "wa-input");
+const SearchRef = Html.ref("Diff.search", "input");
 
 const SEARCH = searchFieldMarks("lf-diff-tools lf-diff-search", {
   name: "diff-search",
@@ -2168,33 +2166,26 @@ const Connect = Mount.makeStream(
 // diff in view stays put, and near the page's end the scroll cannot clamp the field out
 // from under the caret. The box holds its Expand all control, which counts as in the
 // box for Escape.
-const Search = Mount.makeStream(
-  "SearchDiffFiles",
-  {},
-  (field: HTMLElementTagNameMap["wa-input"]) =>
-    Stream.callback<DiffMessage>((queue) =>
-      Effect.gen(function* () {
-        // The field keeps the words the view drew in it, as a filter this tab kept.
-        asSearchField(field, {
-          ...SEARCH,
-          properties: { ...SEARCH.properties, value: field.value ?? "" },
-        });
-        const typed = () => {
-          const query = field.value ?? "";
-          const body = field.closest(".lf-diff-body");
-          let hold = "";
-          if (body && needleOf(query)) {
-            const { top, height } = body.getBoundingClientRect();
-            hold = layoutPx(Math.max(0, Math.min(height, innerHeight - top)));
-          }
-          Queue.offerUnsafe(queue, DiffMessage.Searched({ query, hold }));
-        };
-        field.addEventListener("input", typed);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => field.removeEventListener("input", typed)),
-        );
-      }),
-    ),
+const Search = Mount.makeStream("SearchDiffFiles", {}, (field: HTMLInputElement) =>
+  Stream.callback<DiffMessage>((queue) =>
+    Effect.gen(function* () {
+      asSearchField(field);
+      const typed = () => {
+        const query = field.value ?? "";
+        const body = field.closest(".lf-diff-body");
+        let hold = "";
+        if (body && needleOf(query)) {
+          const { top, height } = body.getBoundingClientRect();
+          hold = layoutPx(Math.max(0, Math.min(height, innerHeight - top)));
+        }
+        Queue.offerUnsafe(queue, DiffMessage.Searched({ query, hold }));
+      };
+      field.addEventListener("input", typed);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => field.removeEventListener("input", typed)),
+      );
+    }),
+  ),
 );
 
 // While a file's row cuts its path short, the row's preview is the whole path, which a
@@ -2776,17 +2767,14 @@ function tools(h: H, derived: Derived, query: string) {
     when: query === "",
     message: DiffMessage.PressedLeaveFilter(),
   };
-  const field = WaInput(h)
-    .key("search")
-    .ref(SearchRef)
-    .attrs(SEARCH.attributes)
-    .prop("value", query)
-    .onMount(Search())
-    .children(
+  const field = searchFieldView(h, SEARCH, {
+    value: query,
+    input: (input) => input.ref(SearchRef).prop("value", query).onMount(Search()),
+    onClear: DiffMessage.PressedClearFilter(),
+    trailing: [
       h.span
         .class("lf-diff-progress")
         .attr("data-lf-gen", "1")
-        .attr("slot", "end")
         .attr("data-lf-room", `${all}\n${total} of ${total}`)
         .children(h.span.children(shown === total ? all : `${shown} of ${total}`)),
       // No number: the count beside it also counts files that have nothing to open.
@@ -2798,10 +2786,10 @@ function tools(h: H, derived: Derived, query: string) {
         `${expand ? "Expand" : "Collapse"} all files`,
         { action: expand ? "expand-all" : "collapse-all" },
       )
-        .attr("slot", "end")
         .attr("inert", folds.length ? undefined : "")
         .on("click", DiffMessage.PressedFoldAll()),
-    );
+    ],
+  }).key("search");
   return h.div
     .key("tools")
     .style({ display: "contents" })

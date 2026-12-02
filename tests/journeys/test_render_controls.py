@@ -255,7 +255,7 @@ CONTROL_ARCHETYPES = (
     {
         # Switching views must not move the buttons under the pointer.
         "name": "shot-view",
-        "target": "#stable-shot .lf-shot-views wa-radio:nth-child(2)",
+        "target": '#stable-shot .lf-shot-views [role="radio"]:nth-child(2)',
     },
 )
 
@@ -322,7 +322,7 @@ RING_CASES = (
                     "lf-gloss:visible .lf-gloss-mark",
                     "lf-gloss[data-lf-control-focus-visible]",
                 ),
-                (".lf-diff-search input", "wa-input::part"),
+                (".lf-diff-search input", ".lf-search-field"),
                 ("lf-diff summary", FLOOR_RING),
                 ("lf-diff code", ".lf-ring-frame"),
             ),
@@ -332,7 +332,7 @@ RING_CASES = (
                     'lf-shot .lf-shotcomparison [part~="handle"]',
                     "wa-comparison::part(",
                 ),
-                (".lf-shot-views wa-radio", FLOOR_RING),
+                ('.lf-shot-views [role="radio"]', FLOOR_RING),
             ),
             "wt-merge": (
                 (
@@ -378,7 +378,7 @@ RING_CASES = (
     (
         "passage search",
         ("/",),
-        {RING_CHROME: ((".lf-page-search-box input:visible", ".lf-fp-field"),)},
+        {RING_CHROME: ((".lf-page-search-box:visible", ".lf-fp-field"),)},
     ),
     # Item hints, and the anchored bar the user answers a chosen item on. Both open the
     # same mode, and both step back and then forward through it, which lands on the last
@@ -455,7 +455,7 @@ RING_CASES = (
         ("?",),
         {
             RING_CHROME: (
-                (".lf-command-reference-search input:visible", "wa-input::part"),
+                (".lf-command-reference-search input:visible", ".lf-search-field"),
                 (".lf-command-reference-command", FLOOR_RING),
             )
         },
@@ -481,7 +481,7 @@ RING_CASES = (
         {
             RING_CHROME: (
                 (".lf-page-map-action:visible", FLOOR_RING),
-                (".lf-page-map-search input:visible", "wa-input::part"),
+                (".lf-page-map-search input:visible", ".lf-search-field"),
             )
         },
     ),
@@ -673,7 +673,7 @@ AIM_BOXES = browser_function("aims.js", "offeredAims")
 # on a surface the walk has to open, and each was under the floor.
 AIM_SURFACES = (
     ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
-    '.lf-copyable-text:has(pre[aria-label="Preview diagnostics"]) wa-copy-button',
+    '.lf-copyable-text:has(pre[aria-label="Preview diagnostics"]) button',
     ".lf-react-strip .lf-react",
     ".lf-fp-compare",
     ".lf-command-reference-command",

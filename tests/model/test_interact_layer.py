@@ -4448,7 +4448,11 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
     a button takes a button's Enter and Space as their default action
     (role-button-press.js), on any page; the register names that press as native
     activation (dom/keyboard/text-entry.js), as it does a <button>'s, so no surface promises
-    a key it misses. Another is how every
+    a key it misses. A radio group of buttons (`radioGroup`, lib/controls.js) moves
+    between its radios on the arrow keys (roving.js), on any page; the register names
+    those arrows on `[role="radio"]` as native radio navigation
+    (dom/focus-targets.js, `controlNavigationKeys`), as it does `<input type="radio">`'s.
+    Another is how every
     drift this register replaced began — a
     `keydown` beside a display list, the two of them free to disagree about which keys the
     widget answers."""
@@ -4473,6 +4477,7 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
         "block-controls.js": 1,
         "preview.js": 1,
         "role-button-press.js": 1,
+        "roving.js": 1,
         "field-keys.js": 1,
     }, (
         f"the runtime's keydown listeners changed: {listed}. A key belongs in the "

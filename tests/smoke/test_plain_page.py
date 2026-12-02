@@ -585,14 +585,16 @@ try {{
   const {{asSearchField}} = await import("/runtime/portable-api.js");
   const {{searchFieldMarks}} = await import("/runtime/lib/controls.js");
   const {{offer, nameAction}} = await import("/runtime/lib/controls.js");
-  await import("/vendor/webawesome.esm.js");
   const button = offer("button");
   nameAction(button, "close", {{label: "Close evidence"}});
   const marks = searchFieldMarks("host-search", {{name: "files", label: "Find files"}});
-  const search = document.createElement("wa-input");
-  for (const [name, value] of Object.entries(marks.attributes)) search.setAttribute(name, value);
-  asSearchField(search, marks);
-  document.querySelector("main").append(button, search);
+  const wrap = document.createElement("div");
+  for (const [name, value] of Object.entries(marks.wrapper)) wrap.setAttribute(name, value);
+  const search = document.createElement("input");
+  for (const [name, value] of Object.entries(marks.input)) search.setAttribute(name, value);
+  asSearchField(search);
+  wrap.append(search);
+  document.querySelector("main").append(button, wrap);
 }} catch (error) {{ document.querySelector("#failure").textContent = error.stack; }}
 finally {{ window.hostReady = true; }}
 </script></body></html>"""

@@ -13,7 +13,8 @@
      `unfolded` Set on change, and advancing `openingId` iff the top route key changes.
    - `createPanelStore(doc)` holds `PanelUiState` in one state atom (`createStateAtom`)
      inside `documentRuntimeFor(doc).registry` (so `documentRuntime.close()` resets it
-     cleanly), exposing `atom`, `trailAtom`, `read()`, `follow()` and `dispatch()`. */
+     cleanly), exposing `atom`, `trailAtom`, `peek()`, `read()` and `dispatch()`, its
+     two reads named as `createStateAtom`'s are. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { createStateAtom } from "../base/state-atom.js";
@@ -240,7 +241,6 @@ export function panelNominationStamp(state              )                {
 
 
 
-
 /** Creates the floating panel's document-scoped Effect Atom store in `doc`'s shared
  *  `AtomRegistry`. */
 export function createPanelStore(doc          )             {
@@ -255,8 +255,8 @@ export function createPanelStore(doc          )             {
   return {
     atom: state.atom,
     trailAtom: Atom.make((get) => get(state.atom).trail),
-    read: state.peek,
-    follow: state.read,
+    peek: state.peek,
+    read: state.read,
     dispatch,
   };
 }

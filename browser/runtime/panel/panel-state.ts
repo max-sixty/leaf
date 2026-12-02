@@ -13,7 +13,8 @@
      `unfolded` Set on change, and advancing `openingId` iff the top route key changes.
    - `createPanelStore(doc)` holds `PanelUiState` in one state atom (`createStateAtom`)
      inside `documentRuntimeFor(doc).registry` (so `documentRuntime.close()` resets it
-     cleanly), exposing `atom`, `trailAtom`, `read()`, `follow()` and `dispatch()`. */
+     cleanly), exposing `atom`, `trailAtom`, `peek()`, `read()` and `dispatch()`, its
+     two reads named as `createStateAtom`'s are. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { createStateAtom } from "../base/state-atom.js";
@@ -232,12 +233,11 @@ export interface PanelDispatchResult {
 export interface PanelStore {
   readonly atom: Atom.Atom<PanelUiState>;
   readonly trailAtom: Atom.Atom<readonly PanelRoute[]>;
-  /** The state, which no reader that follows what it reads follows. */
+  /** The state, without following it. */
+  peek(): PanelUiState;
+  /** The state, followed by the reader that reads it: only the panel's paint does, so
+   *  a search keystroke repaints the panel alone. */
   read(): PanelUiState;
-  /** The state, followed by the reader that reads it, the panel's paint alone, so a
-   *  change such as a keystroke in a search repaints the panel and nothing else that
-   *  reads the panel's route, such as the threads. */
-  follow(): PanelUiState;
   dispatch(action: PanelAction): PanelDispatchResult;
 }
 
@@ -255,8 +255,8 @@ export function createPanelStore(doc: Document): PanelStore {
   return {
     atom: state.atom,
     trailAtom: Atom.make((get) => get(state.atom).trail),
-    read: state.peek,
-    follow: state.read,
+    peek: state.peek,
+    read: state.read,
     dispatch,
   };
 }

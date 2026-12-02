@@ -11,6 +11,7 @@ import type { createAnchorTravel } from "../features/anchor-travel.js";
 import type { registerContribution } from "../features/contributions.js";
 import type { WireInput } from "../records/composition-input.js";
 import type { draft } from "../records/draft-delivery.js";
+import type { deferredArrival } from "../readings/presentation.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
 import type { CreateComment, createThreadActions } from "../records/thread/actions.js";
 import type {
@@ -87,6 +88,7 @@ export type MountedApplication = {
   readFile: typeof readFile;
   saveFile: typeof saveFile;
   draft: typeof draft;
+  deferredArrival: typeof deferredArrival;
   registerContribution: typeof registerContribution;
 };
 

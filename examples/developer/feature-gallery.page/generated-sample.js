@@ -31,12 +31,9 @@ whileConnected(section, (signal) => {
       frame.style.cssText = "display:block;width:100%;border:0";
       preview.append(frame);
       try {
-        host = await mountSample(frame, { source });
-        if (signal.aborted) {
-          await host.destroy();
-          return;
-        }
+        host = await mountSample(frame, { source, signal });
         await host.ready;
+        if (signal.aborted) return;
         keepsText(status, "Choose a delivery in the sample.");
         remove.disabled = false;
       } catch (error) {
@@ -65,7 +62,6 @@ whileConnected(section, (signal) => {
     { signal },
   );
   return () => {
-    void host?.destroy().catch(reportError);
     preview.replaceChildren();
   };
 });

@@ -289,27 +289,20 @@ export async function settlePageInterface() {
 // A page script's view of a widget, such as a playground's preview, which can reach the
 // widget only once it has upgraded. The first connection waits for PAGE_INTERFACE and
 // holds the page's presentation until `connect` has run; a reconnection runs it at once.
-// `declare` runs once, before the first `connect`, for what the widget accepts once per
-// lifetime; `connect(signal)` runs on each connection, and its returned cleanup runs as
-// the element leaves. A later PAGE_INTERFACE, from a revision applied in place, finds
-// the view already connected.
+// `connect(signal)` runs on each connection, and its returned cleanup runs as the
+// element leaves. A later PAGE_INTERFACE, from a revision applied in place, finds the
+// view already connected.
 export function whileInterfaceConnected(
   element         ,
-  {
-    declare,
-    connect,
-  }                                                                                 ,
+  connect                                              ,
 ) {
-  let declared = false;
+  let started = false;
   return whileConnected(element, (signal) => {
     let connected = false;
     let cleanup                     ;
     const start = () => {
       if (signal.aborted || connected) return;
-      if (!declared) {
-        declare?.();
-        declared = true;
-      }
+      started = true;
       connected = true;
       cleanup = connect(signal);
     };
@@ -318,7 +311,7 @@ export function whileInterfaceConnected(
       (event) => event.detail.present(Promise.resolve().then(start)),
       { signal },
     );
-    if (declared) start();
+    if (started) start();
     return () => cleanup?.();
   });
 }

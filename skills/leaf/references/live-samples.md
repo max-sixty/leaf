@@ -144,7 +144,7 @@ document, then pass a complete HTML document as `source`:
 ```js
 import { mountSample } from "/runtime/widget-api.js";
 
-const host = await mountSample(frame, { source });
+const host = await mountSample(frame, { source, signal });
 await host.ready;
 ```
 

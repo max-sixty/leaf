@@ -67,22 +67,20 @@ const input = document.querySelector('#region-filter');
 // A reconnected playground starts from its markup and the log, so each connection
 // declares the slice again.
 if (!sessionStorage.getItem('delay-query-contributors'))
-  whileInterfaceConnected(playground, {
-    connect: (signal) => {
-      playground.slices = {
-        ...playground.slices,
-        filters: {default: {region: input.defaultValue}, editor: 'query-editor'},
-      };
-      input.addEventListener('input', () => playground.values = {filters: {region: input.value}}, {signal});
-      const draw = () => {
-        const values = playground.values;
-        if (input.value !== values.filters.region) input.value = values.filters.region;
-        playground.instruction =
-          `Implement ${values.stream} alerts for region ${values.filters.region}.`;
-      };
-      playground.addEventListener('change', draw, {signal});
-      draw();
-    },
+  whileInterfaceConnected(playground, (signal) => {
+    playground.slices = {
+      ...playground.slices,
+      filters: {default: {region: input.defaultValue}, editor: 'query-editor'},
+    };
+    input.addEventListener('input', () => playground.values = {filters: {region: input.value}}, {signal});
+    const draw = () => {
+      const values = playground.values;
+      if (input.value !== values.filters.region) input.value = values.filters.region;
+      playground.instruction =
+        `Implement ${values.stream} alerts for region ${values.filters.region}.`;
+    };
+    playground.addEventListener('change', draw, {signal});
+    draw();
   });
 </script>
 """,
@@ -1504,16 +1502,14 @@ customElements.define("tile-tool", class extends HTMLElement {
     const playground = this.closest("lf-playground");
     grow.addEventListener("click", () =>
       playground.values = {tile: {size: playground.values.tile.size + 1}});
-    whileInterfaceConnected(this, {
-      connect: (signal) => {
-        const draw = () => {
-          const size = playground.values?.tile?.size;
-          if (size) playground.instruction = `Make tiles ${size} units.`;
-        };
-        playground.addEventListener("change", draw, {signal});
-        playground.slices = {tile: {default: {size: 2}, editor: "tile-tools"}};
-        draw();
-      },
+    whileInterfaceConnected(this, (signal) => {
+      const draw = () => {
+        const size = playground.values?.tile?.size;
+        if (size) playground.instruction = `Make tiles ${size} units.`;
+      };
+      playground.addEventListener("change", draw, {signal});
+      playground.slices = {tile: {default: {size: 2}, editor: "tile-tools"}};
+      draw();
     });
   }
 });

@@ -40,16 +40,7 @@ export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAc
     detail: Schema.Record(Schema.String, Schema.Unknown),
     says: Schema.optional(Schema.String),
     attempt: Schema.optional(Schema.String),
-  },
-  success: Delivery,
-}) {}
-
-export class SendDraft extends Command.Service<SendDraft>()("leaf/SendDraft", {
-  args: {
-    draft: Schema.String,
-    verb: Schema.String,
-    detail: Schema.Record(Schema.String, Schema.Unknown),
-    says: Schema.optional(Schema.String),
+    draft: Schema.optional(Schema.String),
   },
   success: Delivery,
 }) {}
@@ -188,7 +179,6 @@ export class SaveFile extends Command.Service<SaveFile>()("leaf/SaveFile", {
 /** Every service a widget may ask of Leaf. */
 export type LeafServices =
   | RecordAction
-  | SendDraft
   | TakeBack
   | Navigate
   | Announce
@@ -331,11 +321,16 @@ export const leafServices =
           }
         }),
       ),
-      Effect.provideService(RecordAction, (args) =>
-        delivered(() => sendGesture(element, "lf-action", stripUndefined(args))),
-      ),
-      Effect.provideService(SendDraft, ({ draft, ...action }) =>
-        Effect.promise(async () => {
+      Effect.provideService(RecordAction, ({ draft, ...action }) => {
+        if (draft !== undefined && action.attempt !== undefined)
+          return Effect.die(
+            new TypeError("RecordAction: pass either draft or attempt, not both"),
+          );
+        if (draft === undefined)
+          return delivered(() =>
+            sendGesture(element, "lf-action", stripUndefined(action)),
+          );
+        return Effect.promise(async () => {
           const words = mounted()?.draft(draft);
           if (!words) return "unrecorded" as const;
           const sent = await words.send(
@@ -345,8 +340,8 @@ export const leafServices =
           );
           if (sent) return "admitted" as const;
           return words.read() ? ("refused" as const) : ("unrecorded" as const);
-        }),
-      ),
+        });
+      }),
       Effect.provideService(TakeBack, (args) =>
         delivered(() => sendGesture(element, "lf-undo", stripUndefined(args))),
       ),

@@ -274,11 +274,17 @@ export function mountSample(
     template,
     source,
     window: asWindow = false,
+    signal,
   }
+
 
    ,
   landed                      = null,
 )             {
+  if (signal?.aborted) {
+    landed?.();
+    throw signal.reason;
+  }
   if ((template == null) === (source == null))
     throw new Error("a sample needs either an authored template id or source document");
   // A template is declared in its revision's document or in a message's
@@ -924,6 +930,7 @@ export function mountSample(
       window.removeEventListener("message", connect);
       frame.removeEventListener("load", loaded);
       window.removeEventListener("pagehide", departing);
+      signal?.removeEventListener("abort", onAbort);
       room();
       document.removeEventListener("visibilitychange", visibility);
       seen.stop();
@@ -945,7 +952,11 @@ export function mountSample(
   const departing = (event                     ) => {
     if (!event.persisted) void host.destroy();
   };
+  const onAbort = () => {
+    void host.destroy().catch(() => {});
+  };
   window.addEventListener("pagehide", departing);
+  signal?.addEventListener("abort", onAbort, { once: true });
   mounted.set(frame, call);
   begin(host.ready).then(land, land);
   return host;

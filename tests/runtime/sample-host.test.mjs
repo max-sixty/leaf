@@ -409,3 +409,75 @@ test("DocumentState ignores duplicate ready, withholds near-work until ready, an
   await child2.send({ type: "arrived" });
   await host.destroy();
 });
+
+test("mountSample honors AbortSignal before dispatch, during import, and after allocation starts", async (t) => {
+  const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
+  const { frame } = setupFrame(t);
+  frame.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
+
+  let sampleRequests = 0;
+  let releaseRequests = 0;
+  const allocateGate = Promise.withResolvers();
+  fetchHandler = async (url, init) => {
+    if (url.includes("api/samples")) {
+      sampleRequests++;
+      await allocateGate.promise;
+      return jsonResponse({ url: "/s/aborted/", page: "p-aborted" });
+    }
+    if (url.includes("api/release")) {
+      releaseRequests++;
+      return jsonResponse({});
+    }
+    if (init?.method === "HEAD")
+      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+    return new Response(null, { status: 404 });
+  };
+
+  let pendingEvents = 0;
+  /** @type {Promise<void>[]} */
+  const pendingPromises = [];
+  frame.addEventListener("pending-task", (event) => {
+    pendingEvents++;
+    pendingPromises.push(/** @type {any} */ (event).complete);
+  });
+
+  // 1. Pre-aborted signal rejects with signal.reason before PendingTaskEvent or allocation.
+  const preAborted = new AbortController();
+  const reason = new Error("already cancelled");
+  preAborted.abort(reason);
+  await assert.rejects(
+    publicMountSample(frame, { template: "demo", signal: preAborted.signal }),
+    (error) => error === reason,
+  );
+  assert.equal(pendingEvents, 0);
+  assert.equal(sampleRequests, 0);
+
+  // 2. Live visible block dispatches PendingTaskEvent synchronously; aborting before import
+  // settles resolves that PendingTaskEvent and skips allocation.
+  const duringImport = new AbortController();
+  const importReason = new Error("cancelled during import");
+  const mounting = publicMountSample(frame, {
+    template: "demo",
+    signal: duringImport.signal,
+  });
+  assert.equal(pendingEvents, 1);
+  duringImport.abort(importReason);
+  await assert.rejects(mounting, (error) => error === importReason);
+  await pendingPromises[0];
+  assert.equal(sampleRequests, 0);
+
+  // 3. Aborting after allocation starts destroys idempotently and retires late allocation.
+  const afterAlloc = new AbortController();
+  const host = await publicMountSample(frame, {
+    template: "demo",
+    signal: afterAlloc.signal,
+  });
+  assert.equal(pendingEvents, 2);
+  assert.equal(sampleRequests, 1);
+  afterAlloc.abort(new Error("unmounted"));
+  await pendingPromises[1];
+  allocateGate.resolve();
+  await assert.rejects(host.ready, { name: "AbortError" });
+  await host.destroy();
+  assert.equal(releaseRequests, 1);
+});

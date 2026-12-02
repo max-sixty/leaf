@@ -108,7 +108,6 @@ import {
   SaveFile,
 } from "/runtime/effect-widget.js";
 import {
-  afterPresentation,
   boundFile,
   focusDestination,
   keptInTab,
@@ -576,25 +575,6 @@ const protectDraft = Subscription.make(
   }),
 );
 
-// While the first read loads, the component holds the page's presentation
-// (`HoldPresentation`), which waits for it at most a second, and its arrival, which
-// waits until the read ends.
-const holdFirstReadArrival = Subscription.make(
-  "file-editor-first-read-arrival",
-  null,
-  () =>
-    Stream.callback<never>(() =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const arrival = Promise.withResolvers<void>();
-          void afterPresentation(() => arrival.promise);
-          return arrival;
-        }),
-        (arrival) => Effect.sync(() => arrival.resolve()),
-      ),
-    ),
-);
-
 export const FileEditor = Html.component({
   name: "FileEditor",
   props: Props,
@@ -640,7 +620,7 @@ export const FileEditor = Html.component({
   subscriptions: ({ model, props }) => [
     watchFile(model.open.binding),
     model.initialRead === "waiting" && HoldPresentation(),
-    model.initialRead !== "done" && holdFirstReadArrival,
+    model.initialRead !== "done" && HoldPresentation(undefined, { until: "arrived" }),
     (unsettled(model.open) || Object.values(model.closed).some(unsettled)) &&
       protectDraft,
     HtmlSubscription.onVisibility((visible) => Msg.VisibilityChanged({ visible })),

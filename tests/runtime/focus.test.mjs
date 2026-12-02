@@ -104,7 +104,7 @@ test("text entry distinguishes editors, typeahead and controls that take no lett
     ["div", { role: "searchbox" }, true, true],
     ["div", { contenteditable: "true" }, true, true],
     ["select", {}, false, true],
-    ["div", { role: "option" }, false, true],
+    ["div", { role: "option" }, false, false],
   ];
   for (const [tag, attributes, text, letters] of cases) {
     const node = document.createElement(tag);

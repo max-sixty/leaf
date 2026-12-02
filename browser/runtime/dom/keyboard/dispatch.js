@@ -21,15 +21,15 @@
    Alt character composition, and Mod editing commands remain native. It does not blanket
    checkbox, Escape, or unrelated function keys merely because they are form-related.
    Radio and slider navigation has its own narrow claim at the focused control, so
-   an arrow changes that control without also moving its containing widget. Open select
-   options retain typeahead when focus moves into their list, and a widget whose ARIA
-   pattern types ahead, such as a menu or a tree, claims the letters and digits a name
-   starts with (`text-entry.js`). Native activation, such as
-   Enter on a link or Space on a button, is the narrowest claim: it withholds its press
-   from every outer row that would run something else and leaves the rows that only name
-   the press (`nativeActivationAt`). An exact element scope stands before these native
-   claims, so a wired text field keeps its own Escape or submit binding; the claims then
-   stand before ancestor widget scopes.
+   an arrow changes that control without also moving its containing widget. A widget
+   whose ARIA pattern types ahead, such as a menu, a tree or a list of options, claims
+   at the widget and at each item the letters and digits a name starts with, and
+   leaves the item's other keys to the list's scope (`text-entry.js`). Native
+   activation, such as Enter on a link or Space on a button, is the narrowest claim: it
+   withholds its press from every outer row that would run something else and leaves
+   the rows that only name the press (`nativeActivationAt`). An exact element scope
+   stands before these native claims, so a wired text field keeps its own Escape or
+   submit binding; the claims then stand before ancestor widget scopes.
 
    One box inside another scope states only what it does differently. The find box
    registers Enter on the exact input to enter the first search result. Its Escape uses

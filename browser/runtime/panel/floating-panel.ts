@@ -1893,6 +1893,7 @@ export function createFloatingPanel({
     const search = activeSearch();
     const folded = prefs().rest === "mark" && !top && !search;
     const wasFolded = host.dataset.lfRest === "mark";
+    const wasOpen = host.hasAttribute("data-lf-open");
     if (host.dataset.lfRest !== undefined && folded !== wasFolded)
       captureHeight(folded ? "fold" : "resize");
     keeps(host, "data-lf-search", searchModeOf(search) || null);
@@ -1925,7 +1926,8 @@ export function createFloatingPanel({
     if (fieldExpanded && !hasPageDraft()) fieldExpanded = false;
     const wide = expandedNow(top, words);
     markRoom(top, words);
-    if (wide !== host.hasAttribute("data-lf-expanded")) captureHeight("resize");
+    if (wide !== host.hasAttribute("data-lf-expanded") && !folded)
+      captureHeight(!wasOpen && !top ? "expand" : "resize");
     keeps(host, "data-lf-expanded", wide ? "" : null);
     const reading = fieldReading(top?.thread ?? null, input);
     // Only the page field competes with the seated annotation composer. An open

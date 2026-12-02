@@ -280,10 +280,15 @@ are not in this reading.
 Check `source` for an invalid or missing `index.html` before taking an empty list as a
 clean handoff.
 
-An empty On Me means you need nothing from the user now. Finish authorized work
-without asking again. Ask about a paused project only when resuming or dropping it
-needs the user's decision. Put a blocked action on the user only when they can
-unblock it, and leave questions about another session's work to that session.
+Before handing over a review, take each proposed change in turn and find the
+choice that decides whether it belongs. For a proposed CSV export, the choice
+is “Include CSV export” or “Keep the existing formats”. Assessing, preparing
+and verifying the change are your work. A choice of what goes first sets the
+order of the changes the user wants. It leaves every inclusion decision open.
+Finish authorized work without asking again. Ask about a paused project only
+when resuming or dropping it needs the user's decision. Put a blocked action on
+the user only when they can unblock it, and leave questions about another
+session's work to that session.
 
 When the user answers a question your message asked by another route than the one it
 offered, such as in chat, or in words where it offered a choice, use the answer. If

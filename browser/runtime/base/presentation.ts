@@ -10,6 +10,8 @@
  * failures. A successful fallback completes a region with its explicit failure view.
  */
 import { signal, untracked } from "/vendor/signals-core.js";
+import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
+import { documentRuntime, type DocumentRuntime } from "./effect-runtime.js";
 
 type PresentationOutcome = "presented" | "superseded";
 type PresentationPublication = object;
@@ -183,27 +185,28 @@ export function createPresentationCoordinator({
   });
 }
 
-/** Presenters claim semantic completion synchronously and draw at the publication's
- * microtask checkpoint. Each owner names the DOM completion it reads in `after`;
- * an element's `updateComplete` supplies its completion, while imperative renders
- * commit synchronously. Registration and enqueue order confer nothing.
+/** Presenters claim semantic completion synchronously and paint at the publication's
+ * microtask checkpoint in the pipeline's fixed stage order (`stages`). Unlisted stages
+ * run after declared stages in enqueue order. Registration and claim order confer
+ * nothing between declared stages.
  *
- * DOM completion is independent of semantic completion. A paint's asynchronous tail
- * can prepare content or hold a reading without blocking dependent DOM readers.
- * Later materialization must invalidate its DOM consumers, as any mechanical
- * change does. The coordinator alone decides when each region has completed.
+ * DOM completion is independent of semantic completion. A stage's synchronous paint
+ * stretch commits before downstream stages run in the same pass, while an asynchronous
+ * tail (a Promise or an Effect forked onto `runtime`) continues without blocking them.
+ * Later materialization invalidates its downstream consumers through signals, as any
+ * mechanical change does. The coordinator alone decides when each region has completed.
  *
- * The callback binder preserves each claim's input context around the synchronous
- * paint, after its DOM dependencies finish. A superseded claim's DOM waiters wait on
- * for the claim that replaced it, whose DOM is what they read; a disconnected
- * presenter releases them. Started asynchronous paints retain their tickets so even
- * late failures reach the coordinator. `passed` joins the whole pass's completion.
+ * The callback binder preserves each claim's input context around its synchronous paint
+ * stretch. Superseding or disconnecting an Effect-backed stage interrupts its active
+ * fiber synchronously so cancellation and cleanup run without manual generation checks;
+ * started Promise-backed paints retain their tickets so late failures still reach the
+ * coordinator. `passed` joins the whole pass's completion.
  */
 
 /** `sync` claims a value's ticket now and paints it on the pass that follows.
- * `committed` settles once the DOM its dependents need has committed, the DOM of
- * whichever claim stands by then, regardless of held semantic completion. `disconnect` retires the renderer: it releases what it holds
- * and leaves the region to its successor. */
+ * `committed` settles once the stage's synchronous DOM stretch has committed, regardless
+ * of held semantic completion. `disconnect` retires the renderer: it interrupts any
+ * active Effect fiber, releases what it holds, and leaves the region to its successor. */
 type ScheduledPresenter<Value> = {
   sync(value: Value): Promise<void>;
   committed(): Promise<void>;
@@ -218,14 +221,29 @@ type Claim<Value> = {
   readonly presentation: PresentationTicket;
 };
 
-export function createPresentationSchedule(
-  bindJob: <Result>(callback: () => Result) => () => Result | undefined,
-) {
-  let queued: (() => Promise<void>)[] = [];
+type QueuedStage = {
+  readonly order: number;
+  readonly run: () => Promise<void> | null | undefined;
+};
+
+export function createPresentationPipeline({
+  stages = [],
+  bindJob = (callback) => callback,
+  runtime = documentRuntime,
+}: {
+  stages?: readonly string[];
+  bindJob?: <Result>(callback: () => Result) => () => Result | undefined;
+  runtime?: DocumentRuntime;
+} = {}) {
+  const queued: QueuedStage[] = [];
   let running: Promise<void>[] = [];
   let scheduled = false;
+  let flushing = false;
   let settling = false;
   let pass: PromiseWithResolvers<void> | null = null;
+
+  const stageOrder = new Map(stages.map((name, index) => [name, index]));
+  const rankOf = (stage: string) => stageOrder.get(stage) ?? stages.length;
 
   function open() {
     if (pass) return;
@@ -235,43 +253,40 @@ export function createPresentationSchedule(
     void pass.promise.catch(() => undefined);
   }
 
-  function collect(
-    after: (() => readonly PromiseLike<unknown>[]) | undefined,
-    run: () => Promise<void>,
-    retired?: { ready: Promise<void>; current: () => boolean },
-  ) {
+  function enqueue(stage: string, run: () => Promise<void> | null) {
     open();
-    // Bind the actual synchronous paint, not the wait preceding it.
-    const paint = bindJob(run);
-    queued.push(async () => {
-      let dependencies = after?.() ?? [];
-      while (dependencies.length && (!retired || retired.current())) {
-        // A failed owner leaves DOM too. Its coordinator reports the failure; other
-        // owners must still draw. A superseded claim's waiter goes once the claim
-        // that replaced it has committed.
-        const settled = Promise.allSettled(dependencies);
-        await (retired ? Promise.race([settled, retired.ready]) : settled);
-        const latest = after?.() ?? [];
-        // A predecessor may have been replaced while this owner waited. Its retired
-        // promise is no evidence that the replacement DOM has committed.
-        if (latest.every((dependency) => dependencies.includes(dependency))) break;
-        dependencies = latest;
-      }
-      return paint();
-    });
-    if (scheduled) return;
+    // Bind the synchronous paint stretch so input attribution matches the claim.
+    const bound = bindJob(run);
+    queued.push({ order: rankOf(stage), run: bound });
+    if (scheduled || flushing) return;
     scheduled = true;
-    queueMicrotask(() => {
-      scheduled = false;
-      const round = queued;
-      queued = [];
-      for (const run of round) {
-        const started = run();
-        void started.catch(() => undefined);
-        running.push(started);
+    queueMicrotask(flush);
+  }
+
+  function flush() {
+    scheduled = false;
+    flushing = true;
+    try {
+      while (queued.length) {
+        let next = 0;
+        for (let index = 1; index < queued.length; index++)
+          if (queued[index]!.order < queued[next]!.order) next = index;
+        const [entry] = queued.splice(next, 1);
+        let started: Promise<void> | null | undefined;
+        try {
+          started = entry!.run();
+        } catch (error) {
+          started = Promise.reject(error);
+        }
+        if (started) {
+          void started.catch(() => undefined);
+          running.push(started);
+        }
       }
+    } finally {
+      flushing = false;
       void drain();
-    });
+    }
   }
 
   async function drain() {
@@ -299,18 +314,19 @@ export function createPresentationSchedule(
   const passed = () => pass?.promise ?? Promise.resolve();
 
   function presenter<Value>({
+    stage = "",
     attach,
     paint,
     failSoft,
-    after,
   }: {
+    stage?: string;
     attach: () => PresentationHandle;
     paint: (value: Value, current: () => boolean) => unknown;
     failSoft?: ((reason: unknown) => unknown) | undefined;
-    after?: (() => readonly PromiseLike<unknown>[]) | undefined;
   }): ScheduledPresenter<Value> {
     let handle: PresentationHandle | null = null;
     let generation = 0;
+    let activeCancel: (() => void) | null = null;
     let dom: PromiseWithResolvers<void> = Promise.withResolvers();
     dom.resolve();
 
@@ -319,45 +335,91 @@ export function createPresentationSchedule(
       handle ??= attach();
       const previous = dom;
       dom = Promise.withResolvers();
-      void dom.promise.then(previous.resolve);
-      return { claimed, value, dom, presentation: handle.present(failSoft) };
+      previous.resolve();
+      const presentation = handle.present(failSoft);
+      // Claim the new coordinator ticket before interrupting the superseded fiber, so
+      // observers never see the region briefly complete while the replacement is owed.
+      const cancel = activeCancel;
+      activeCancel = null;
+      cancel?.();
+      return { claimed, value, dom, presentation };
     }
 
-    async function run({ claimed, value, presentation, dom }: Claim<Value>) {
-      // Superseded before it painted: its commit settles with the newer claim's.
-      if (claimed !== generation) return;
+    function run({ claimed, value, presentation, dom }: Claim<Value>) {
+      // Superseded before it painted: the newer claim's ticket already released this one.
+      if (claimed !== generation) return null;
       let painted: unknown;
       try {
         painted = paint(value, () => claimed === generation);
       } catch (error) {
         painted = Promise.reject(error);
       }
+      if (Effect.isEffect(painted)) {
+        let syncExit: Exit.Exit<unknown, unknown> | null = null;
+        let deferred: PromiseWithResolvers<unknown> | null = null;
+        let cancel: (() => void) | null = null;
+        const settle = (exit: Exit.Exit<unknown, unknown>) => {
+          if (Exit.isSuccess(exit)) return { ok: true as const, value: exit.value };
+          // Only a superseded or disconnected claim resolves cleanly on interrupt;
+          // interrupting a current claim (e.g. `runtime.close()` or `Effect.interrupt`)
+          // leaves the region unpresented rather than falsely complete.
+          if (Cause.hasInterruptsOnly(exit.cause) && claimed !== generation)
+            return { ok: true as const, value: undefined };
+          return { ok: false as const, error: Cause.squash(exit.cause) };
+        };
+        cancel = runtime.fork(painted as Effect.Effect<unknown, unknown>, {
+          label: stage ? `presentation:${stage}` : "presentation",
+          onExit: (exit) => {
+            if (activeCancel === cancel) activeCancel = null;
+            if (!deferred) {
+              syncExit = exit;
+              return;
+            }
+            const outcome = settle(exit);
+            if (outcome.ok) deferred.resolve(outcome.value);
+            else deferred.reject(outcome.error);
+          },
+        });
+        // The Effect's synchronous prefix ran inside `runtime.fork`; any suspension is
+        // asynchronous preparation and never blocks downstream stages in this pass.
+        dom.resolve();
+        if (syncExit) {
+          const outcome = settle(syncExit);
+          presentation.resolve(
+            outcome.ok ? outcome.value : Promise.reject(outcome.error),
+          );
+        } else {
+          deferred = Promise.withResolvers();
+          void deferred.promise.catch(() => undefined);
+          if (claimed === generation) activeCancel = cancel;
+          else cancel();
+          presentation.resolve(deferred.promise);
+        }
+        return presentation.ready;
+      }
       // Imperative rendering commits in this call. Its asynchronous tail is
       // semantic preparation and never stands in for native DOM completion.
       dom.resolve();
       presentation.resolve(painted);
-      // The coordinator's answer is the verdict on this reading. It resolves once the
-      // region has committed one, fallback included, and rejects when the failure
-      // stands with the region still pending.
-      await presentation.ready;
+      return presentation.ready;
     }
 
     function sync(value: Value): Promise<void> {
       // The claim is synchronous, inside the publication that opened the epoch. Only
       // the paint waits for the pass.
       const ticket = claim(value);
-      collect(after, () => run(ticket), {
-        ready: ticket.dom.promise,
-        current: () => ticket.claimed === generation,
-      });
+      enqueue(stage, () => run(ticket));
       return passed();
     }
 
     function disconnect() {
       generation += 1;
+      const cancel = activeCancel;
+      activeCancel = null;
       dom.resolve();
       handle?.disconnect();
       handle = null;
+      cancel?.();
     }
 
     return Object.freeze({ sync, committed: () => dom.promise, disconnect });

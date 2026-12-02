@@ -940,7 +940,7 @@ html[data-lf-draw-mode] {
   /* A key chip stands in a seat anchored to what it names (chip-seats.js), in a paint
      stand that stacks under the panel it keeps clear of, so a chip riding a
      scroll slides beneath them as the page does, or above every surface where what it
-     names stands in one. The open search's mark stands with the picker's chips. */
+     names stands in one. */
   .lf-key-chips > .lf-paint-stand[data-lf-paint-plane="page"] {
     z-index: var(--lf-z-page-hints);
   }
@@ -1105,14 +1105,6 @@ html[data-lf-draw-mode] {
     font-size: var(--lf-code-size);
     line-height: var(--lf-code-line);
     white-space: pre-wrap;
-  }
-  /* The match the search stands on is where the user is, so it takes their ink. */
-  .lf-page-search-match {
-    position: absolute;
-    box-sizing: border-box;
-    pointer-events: none;
-    background: color-mix(in srgb, var(--lf-ok) 17%, transparent);
-    box-shadow: inset 0 -2px color-mix(in srgb, var(--lf-ok) 72%, transparent);
   }
   /* The box the count draws in lends it to the panel's row (target-picker.js). */
   .lf-page-search-count {

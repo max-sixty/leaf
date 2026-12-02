@@ -153,50 +153,44 @@ test("explicit presentation rereads mechanical inputs without duplicate claims",
   region.disconnect();
 });
 
-test("an unchanged intermediary still carries its upstream DOM dependencies", async () => {
-  const { PRESENTATION_DOM } = await import("/runtime/state/semantic-state.js");
+test("document stages run in fixed order even when an intermediary stage is idle", async () => {
   let dom = "old";
   const seen = [];
-  // The DOM the projection waits for, none until an owner upstream of it draws.
-  const upstream = Promise.withResolvers();
-  let owed = [];
   const projection = applicationPresenter({
     region: "projection:chrome",
-    after: () => owed,
     reading: () => true,
     paint: () => {
       dom = "projected";
+      seen.push("projection:chrome");
     },
   });
   const thread = applicationPresenter({
     region: "thread",
-    after: PRESENTATION_DOM.projection,
     reading: () => true,
-    paint: () => {},
+    paint: () => {
+      seen.push("thread");
+    },
   });
   await thread.present();
-  const consumer = applicationPresenter({
-    region: "transitive-dom-consumer",
-    after: PRESENTATION_DOM.thread,
+  seen.length = 0;
+  const annotations = applicationPresenter({
+    region: "annotations",
     reading: () => true,
-    paint: () => seen.push(dom),
+    paint: () => {
+      seen.push(`annotations:${dom}`);
+    },
   });
-  owed = [upstream.promise];
-  void consumer.present();
-  const finished = projection.present();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  const beforeCommit = [...seen];
-  upstream.resolve();
-  await finished;
+  // Claim downstream before upstream while the intermediary `thread` is idle.
+  void annotations.present();
+  await projection.present();
   projection.disconnect();
   thread.disconnect();
-  consumer.disconnect();
+  annotations.disconnect();
   assert.deepEqual(
-    beforeCommit,
-    [],
-    "an idle thread is not proof of committed projection DOM",
+    seen,
+    ["projection:chrome", "annotations:projected"],
+    "annotations runs after projection:chrome even when thread did not claim",
   );
-  assert.deepEqual(seen, ["projected"]);
 });
 
 test("a paint advancing a version it does not read claims no second pass", async () => {

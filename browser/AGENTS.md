@@ -535,7 +535,7 @@ it must not reach (layouts.css, `--lf-prose-measure`).
 A `::highlight()` rule with no originating element adds to the restyle of every
 element, on every page, whether or not the highlight has a range there. Name the
 elements whose text the ranges paint. The comment marks can land on any text, so the
-runtime marks each element holding marked words (`annotations/anchor-paint.js`, `holdWords`) and
+runtime marks each element holding marked words (`lib/keeps.js`, `holdWords`) and
 their rules name those. A rule on the root alone would reach other elements only
 where highlight styles inherit, and there it pins every mark to the root's tokens and
 `color-scheme`, and makes Chromium restyle every element when even a non-inheriting

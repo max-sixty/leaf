@@ -55,8 +55,9 @@ apart, Leaf keeps the quote but not which copy they meant. The comment has
 
 Threads lists each thread by its title, a few words naming its subject. Give one
 with `--title` when you open a thread. When the user opens a thread,
-Leaf usually titles it as they post. Where it hasn't, give `--title` on your first
-reply in the thread; a reply without one is refused.
+Leaf usually titles it as they post. Where it hasn't, give `--title` on your
+reply; a reply without one is refused, except `--ephemeral` progress and
+`--no-reply`.
 
 ```bash
 leaf thread create <page> --section <element-id> --title "Afternoon workshop" --text "…"

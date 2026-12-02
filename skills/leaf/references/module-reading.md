@@ -310,7 +310,7 @@ finished leaves; a goal or worker finds its own row there by that `element`. Atl
 A widget that shows the page's history reads `readHistory()`: `{phase, events}`, the
 server's newest 50 rows, newest first, each carrying its
 thread, whether it was undone, the agent's name as `agent`, and a gesture's words. A
-widget restoring something the tab kept (`keptInTab`) compares it with the history once `phase` is
+widget restoring something the tab kept (its `kept` prop) compares it with the history once `phase` is
 `ready`.
 
 A widget an agent reports on reads `readReports(element)` in its `options.inputs`:

@@ -19,8 +19,8 @@
  * another closed one included; every other folder, a new one included, opens.
  *
  * Which folders the reader closed is how they look at the files in this tab, so the
- * update keeps them for the tab (`KeepInTab`, module-state.md, "State only this tab
- * keeps"), and a Trees model the mount builds closes them again: a tree that mounts
+ * Model holds them and the tab keeps them (`members`, module-state.md, "State only this
+ * tab keeps"), and a Trees model the mount builds closes them again: a tree that mounts
  * again, as one in a thread view the user closes and opens again does, or after a
  * reload, folds as they left it. Trees reports only that its model changed, so the
  * mount reads the folders again where the rows it shows changed in number, which a
@@ -51,7 +51,6 @@ import type {
 } from "@pierre/trees";
 import {
   focusDestination,
-  keptInTab,
   onCurrentLocation,
   scrollIntoView,
   shadowStage,
@@ -59,12 +58,7 @@ import {
 import { PRESS, plainPress } from "/runtime/lib/keys.js";
 import { COMMANDS } from "/runtime/lib/widget-events.js";
 import { keeps } from "/runtime/lib/keeps.js";
-import {
-  defineWidget,
-  KeepInTab,
-  Navigate,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { defineWidget, Navigate, widgetProps } from "/runtime/effect-widget.js";
 
 const Status = Schema.Literals(["added", "modified", "deleted", "renamed"]);
 const Files = Schema.Array(
@@ -85,20 +79,22 @@ const FileTreeProps = Schema.Struct({
   ),
   label: Schema.String,
   linked: Schema.Boolean,
-  // The folders closed as this tab kept them.
-  savedClosed: Schema.Array(Schema.String),
 });
-const FileTreeModel = Schema.Struct({ rows: Schema.Number });
+const Folders = Schema.Array(Schema.String);
+// `rows` is how many rows Trees shows, and `closed` the folders the reader has closed,
+// which the tab keeps.
+const FileTreeModel = Schema.Struct({ rows: Schema.Number, closed: Folders });
 export const FileTreeMessage = UiSchema.TaggedEnum({
   OpenedFile: { path: Schema.String },
   CountedRows: { rows: Schema.Number },
   // The folders the reader has closed, which changed.
-  ClosedFolders: { closed: Schema.Array(Schema.String) },
+  ClosedFolders: { closed: Folders },
 });
 type FileTreeMessage = typeof FileTreeMessage.Type;
-const decodeClosed = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Array(Schema.String)),
-);
+const decodeFolders = Schema.decodeUnknownOption(Folders);
+// The folders the tab kept closed as the root started, which Trees starts from.
+const keptClosed = ({ kept }: typeof FileTreeProps.Type) =>
+  Option.getOrElse(decodeFolders(kept?.closed), () => []);
 
 let library: Promise<typeof import("/vendor/pierre-trees.esm.js")> | undefined;
 const loadTrees = () => (library ??= import("/vendor/pierre-trees.esm.js"));
@@ -136,7 +132,7 @@ const DrawTrees = Mount.makeStream(
       files: Files,
       current: Schema.optional(Schema.String),
       label: Schema.String,
-      savedClosed: Schema.Array(Schema.String),
+      keptClosed: Folders,
     },
   },
   (node: HTMLElement, args, changes) =>
@@ -156,10 +152,10 @@ const DrawTrees = Mount.makeStream(
           // The virtualizer and the drawn rows use the same hit-target height.
           itemHeight: matchMedia("(pointer: coarse)").matches ? 44 : 30,
         });
-        for (const folder of args.savedClosed) directory(tree, folder)?.collapse();
+        for (const folder of args.keptClosed) directory(tree, folder)?.collapse();
         // The folders the reader has closed, those a later file list leaves out included,
         // and the folders of the current paths.
-        const closed = new Set(args.savedClosed);
+        const closed = new Set(args.keptClosed);
         let present = folders(paths);
         // Whether the mount is folding Trees' model itself, as it applies a file list.
         let applying = false;
@@ -348,17 +344,11 @@ export const FileTree = Html.component({
   model: FileTreeModel,
   message: FileTreeMessage,
 }).make({
-  init: () => ({ rows: -1 }),
+  init: ({ props }) => ({ rows: -1, closed: keptClosed(props) }),
   update: ($, message) =>
     FileTreeMessage.match(message, {
       CountedRows: ({ rows }) => $.evolve({ rows }),
-      ClosedFolders: ({ closed }) =>
-        $.run(
-          KeepInTab.make({
-            name: "closed",
-            value: closed.length ? JSON.stringify(closed) : null,
-          }),
-        ),
+      ClosedFolders: ({ closed }) => $.evolve({ closed }),
       OpenedFile: ({ path }) => {
         const key = $.props.value?.files.find((file) => file.path === path)?.key;
         return $.props.linked && key
@@ -394,7 +384,7 @@ export const FileTree = Html.component({
             files,
             ...(value?.current ? { current: value.current } : {}),
             label,
-            savedClosed: h.props.savedClosed,
+            keptClosed: keptClosed(h.props),
           }),
         ),
       empty ? h.p.class("lf-file-tree-empty").children(empty) : null,
@@ -405,9 +395,10 @@ export const FileTree = Html.component({
 defineWidget("lf-file-tree", FileTree, {
   shadow: true,
   properties: ["value"],
+  // The folders the reader closed, which the tab keeps.
+  members: { closed: { get: ({ closed }) => closed, kept: true } },
   inputs: (element) => ({
     label: element.getAttribute("aria-label") || "Files",
     linked: element.hasAttribute("for"),
-    savedClosed: Option.getOrElse(decodeClosed(keptInTab(element, "closed")), () => []),
   }),
 });

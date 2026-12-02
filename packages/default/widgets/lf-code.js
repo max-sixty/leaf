@@ -48,9 +48,9 @@ import {
   Contribute,
   Outlet,
 
-  KeepInTab,
+  widgetProps,
 } from "/runtime/effect-widget.js";
-import { keptInTab, onUserInput, scrollersOf } from "/runtime/portable-api.js";
+import { onUserInput, scrollersOf } from "/runtime/portable-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
@@ -182,8 +182,7 @@ const Props = Schema.Struct({
   initialWrapTitle: Schema.declare(
     (value)                        => typeof value === "function",
   ),
-  savedWrap: Schema.NullOr(Schema.String),
-  savedNotes: Schema.NullOr(Schema.String),
+  kept: widgetProps.kept,
 });
 const Model = Schema.Struct({
   wrap: Schema.NullOr(Schema.Boolean),
@@ -403,25 +402,21 @@ export const Code = Html.component({
   },
 }).make({
   init: ({ props }) => ({
-    wrap: props.savedWrap === null ? null : props.savedWrap === "true",
+    wrap: typeof props.kept?.wrap === "boolean" ? props.kept.wrap : null,
     horizontal: 0,
-    notesShown: props.savedNotes !== "hidden",
+    notesShown: props.kept?.notesShown !== false,
   }),
   update: {
     PressedWrap: ($) => $.run(ReadCodeWrap.make()),
     CompletedReadCodeWrap: ($, { wrapped, horizontal }) => {
       const offset = wrapped ? $.model.horizontal : horizontal;
       return $.evolve({ wrap: !wrapped, horizontal: offset }).run(
-        KeepInTab.make({ name: "wrap", value: String(!wrapped) }),
         RefreshCodeLayout.make({ horizontal: wrapped ? offset : undefined }),
       );
     },
     PressedNotes: ($) => {
       const notesShown = !$.model.notesShown;
-      return $.evolve({ notesShown }).run(
-        KeepInTab.make({ name: "notes", value: notesShown ? "shown" : "hidden" }),
-        RefreshCodeLayout.make({}),
-      );
+      return $.evolve({ notesShown }).run(RefreshCodeLayout.make({}));
     },
   },
   subscriptions: ({ queries }) => [queries.colored.waiting && HoldPresentation()],
@@ -549,6 +544,11 @@ const notesOf = (host             ) =>
 
 defineWidget("lf-code", Component.provide(Code, colorCode), {
   properties: ["playhead"],
+  // How the reader set the block to read, which the tab keeps.
+  members: {
+    wrap: { get: ({ wrap }) => wrap ?? undefined, kept: true },
+    notesShown: { get: ({ notesShown }) => notesShown, kept: true },
+  },
   inputs: (host) => ({
     host,
     source: bodyText(host),
@@ -559,7 +559,5 @@ defineWidget("lf-code", Component.provide(Code, colorCode), {
     interactive: document.documentElement.hasAttribute("data-lf-interactive"),
     initialWrapTitle: () =>
       wraps(host.querySelector(sourceSelector)) ? "unwrap lines" : "wrap lines",
-    savedWrap: keptInTab(host, "wrap"),
-    savedNotes: keptInTab(host, "notes"),
   }),
 });

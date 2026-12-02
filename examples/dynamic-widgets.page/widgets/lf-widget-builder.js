@@ -2,7 +2,9 @@
  * contracts. The component owns each arm's progress and settles the comparison
  * after both previews have started or failed. The form and result sections are
  * authored, so one Mount follows the component’s display at those nodes. Each
- * preview Mount reveals its own frame before reporting readiness. */
+ * preview Mount reveals its own frame before reporting readiness. The words in the
+ * request field are the `draft` member, kept in the tab (`members`), so a reload
+ * starts the field with them. */
 import {
   Command,
   Effect,
@@ -14,8 +16,8 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, Generate, KeepInTab } from "/runtime/effect-widget.js";
-import { dressCode, keptInTab } from "/runtime/widget-api.js";
+import { defineWidget, Generate, widgetProps } from "/runtime/effect-widget.js";
+import { dressCode } from "/runtime/widget-api.js";
 import { SameNode, strictRef } from "/runtime/lib/effect-helpers.js";
 import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { keepsText } from "/runtime/lib/keeps.js";
@@ -96,15 +98,19 @@ const Lane = Schema.Struct({
   generatedAt: Schema.Number,
   finishedAt: Schema.Number,
 });
-const Props = Schema.Struct({
+// What `inputs` reads off the authored page.
+const Authored = Schema.Struct({
   form: Form,
   regions: Regions,
-  initialRequest: Schema.NullOr(Schema.String),
   exhibit: Schema.Boolean,
 });
+const Props = Schema.Struct({ ...Authored.fields, kept: widgetProps.kept });
 const Lanes = Schema.Struct({ leaf: Lane, html: Lane });
 const Model = Schema.Struct({
   request: Schema.NullOr(Schema.String),
+  // The words in the request field, once the reader has typed there or the tab kept
+  // some.
+  draft: Schema.NullOr(Schema.String),
   start: Schema.Number,
   now: Schema.Number,
   lanes: Lanes,
@@ -117,6 +123,9 @@ const idle = {
   generatedAt: 0,
   finishedAt: 0,
 };
+/** The request the tab kept, or null where it kept none.
+ *  @param {typeof Props.Type} props */
+const keptDraft = ({ kept }) => (typeof kept?.draft === "string" ? kept.draft : null);
 /** @param {typeof Lane.Type} lane */
 const waiting = ({ phase }) => phase === "generating" || phase === "rendering";
 /** @param {typeof Lanes.Type} lanes */
@@ -433,15 +442,20 @@ export const WidgetBuilder = Html.component({
   model: Model,
   message: Message,
 }).make({
-  init: () => ({ request: null, start: 0, now: 0, lanes: { leaf: idle, html: idle } }),
+  init: ({ props }) => ({
+    request: null,
+    draft: keptDraft(props),
+    start: 0,
+    now: 0,
+    lanes: { leaf: idle, html: idle },
+  }),
   update: {
-    Typed: ($, { text }) =>
-      $.run(KeepInTab.make({ name: "request", value: text }).pipe(Command.asNoop)),
+    Typed: ($, { text }) => $.evolve({ draft: text }),
     Submitted: ($, { input, at }) => {
       if ($.props.exhibit || !input || comparing($.model.lanes)) return $.model;
       /** @type {typeof Lane.Type} */
       const lane = { ...idle, phase: "generating" };
-      return $.set({
+      return $.evolve({
         request: input,
         start: at,
         now: at,
@@ -473,10 +487,15 @@ export const WidgetBuilder = Html.component({
   view: (h, model) => {
     const marker = h.div.attr("hidden", "");
     if (h.props.exhibit) return marker;
-    const { form, regions, initialRequest } = h.props;
+    const { form, regions } = h.props;
     return marker
       .onMount(
-        PresentBuilder({ form, regions, initialRequest, display: displayOf(model) }),
+        PresentBuilder({
+          form,
+          regions,
+          initialRequest: keptDraft(h.props),
+          display: displayOf(model),
+        }),
       )
       .children(
         names.map((name) => {
@@ -518,11 +537,14 @@ function readRegion(host, name) {
   };
 }
 
-const readProps = Schema.decodeUnknownSync(Props);
+const readAuthored = Schema.decodeUnknownSync(Authored);
 
 defineWidget("lf-widget-builder", WidgetBuilder, {
+  // The words in the request field, which the tab keeps. Where the tab kept none, it
+  // gives none until the reader types.
+  members: { draft: { get: ({ draft }) => draft ?? undefined, kept: true } },
   inputs: (host) =>
-    readProps({
+    readAuthored({
       form: {
         form: host.querySelector("#widget-form"),
         field: host.querySelector("#widget-request"),
@@ -530,7 +552,6 @@ defineWidget("lf-widget-builder", WidgetBuilder, {
         status: host.querySelector("#widget-status"),
       },
       regions: { leaf: readRegion(host, "leaf"), html: readRegion(host, "html") },
-      initialRequest: keptInTab(host, "request"),
       exhibit: host.matches("[data-lf-exhibit] *"),
     }),
 });

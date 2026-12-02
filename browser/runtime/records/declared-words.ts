@@ -141,7 +141,7 @@ export const opensElsewhere = (href: string | null) =>
 
 // A disclosure a widget draws keeps its fold for the tab under the name its
 // `data-lf-open-key` gives, kept under the element of the widget that drew it as
-// `KeepInTab` keeps a choice, apart from those choices (state/tab-store.js,
+// a kept member is, apart from those members (state/tab-store.js,
 // `widgetKey`), restored as it arrives and kept at each toggle against its first
 // `open` (module-state.md, "State only this tab keeps", owns the rules).
 const keptFolds = new WeakSet<HTMLDetailsElement>();

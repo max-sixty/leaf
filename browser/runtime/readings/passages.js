@@ -148,7 +148,7 @@ import {
   uiInside,
 } from "../base/ui-marks.js";
 import { keptEach, unkept, version } from "../state/kept.js";
-import { untracked } from "/vendor/signals-core.js";
+import { untrackedRead,               } from "../base/state-atom.js";
 import { liveStages } from "../dom/arrivals.js";
 import {
   declaredIn,
@@ -163,7 +163,7 @@ import {
   pageUpgraded,
 } from "../base/page-paint.js";
 import { reportPageError } from "../transport/layer-client.js";
-import { presentDocument, readPart } from "../state/semantic-state.js";
+import { presentDocument, selectPart } from "../state/semantic-state.js";
 import { CONTEXT, PHRASING, TEXT_BLOCK, marks } from "../state/kernel-facts.js";
 import { DATA_BODY } from "./syntax.js";
 import {
@@ -264,14 +264,14 @@ const passageFences = new WeakSet();
 // settlement does, and a paint that reads a passage's words repaints for a decision
 // rather than for every widget's state. `settledKey` names it, so the page reading is
 // forgotten exactly when it changes (`catchUpReading`).
-let settledReading                             = null;
+let settledSelection                                                    = null;
 let settledDecisions                                      ;
 let settled                     = null;
 let settledKey = "[]";
-function settlements() {
-  if (settledDecisions !== registry.$decisions || !settledReading) {
+function settlements(get           ) {
+  if (settledDecisions !== registry.$decisions || !settledSelection) {
     const decisions = (settledDecisions = registry.$decisions);
-    settledReading = readPart((root) => {
+    settledSelection = selectPart((root) => {
       const holders                                                           =
         new Map();
       for (const [id, { state }] of root.effective.widgets) {
@@ -289,7 +289,7 @@ function settlements() {
       return holders;
     });
   }
-  const next = settledReading();
+  const next = get ? get(settledSelection.atom) : settledSelection.read();
   if (next !== settled) {
     settled = next;
     settledKey = JSON.stringify([...settled]);
@@ -299,12 +299,12 @@ function settlements() {
 // A slot its holder's decision took off the page: a child of the holder, in its light
 // tree or its shadow root, whose tag the outcome in force retires. Only this
 // document's holders are settled; a parsed revision's elements share their ids.
-function retiredSlot(el         ) {
+function retiredSlot(el         , holders              ) {
   const holder = upFrom(el);
   if (!holder?.id || el.ownerDocument !== document) return false;
-  // Untracked, as `drainReading` reads it: the piece this slot stands in is forgotten
-  // when its holder's settlement moves.
-  const settlement = untracked(settlements).get(holder.id);
+  // Untracked by default, as `drainReading` reads it: the piece this slot stands in is
+  // forgotten when its holder's settlement moves.
+  const settlement = (holders ?? untrackedRead(settlements)).get(holder.id);
   return (
     settlement?.tag === holder.localName && settlement.retires.includes(el.localName)
   );
@@ -340,19 +340,21 @@ export function renderRetired(el         , outcome               ) {
 // surviving half would count as apparatus too: one accepted slot would empty it,
 // detaching the anchor a user put on it and taking the mark out from under a thread
 // still open, where the same suggestion on the page keeps both.
-export function settledAway(el         ) {
+export function settledAway(el         , get           ) {
   // A reader outside the walk follows the settlements it answers from.
-  const holders = settlements();
+  const holders = settlements(get);
   let at                 = el;
-  for (; at; at = upFrom(at)) if (retiredSlot(at)) return true;
+  for (; at; at = upFrom(at)) if (retiredSlot(at, holders)) return true;
   // Only an element a settlement names holds retired slots (`retiredSlot`), so asked of
   // any other, as of a page's column, no child is read.
   if (holders.get(el.id)?.tag !== el.localName) return false;
   const nodes = [...el.childNodes];
   return (
-    nodes.some((n) => isElement(n) && retiredSlot(n)) &&
+    nodes.some((n) => isElement(n) && retiredSlot(n, holders)) &&
     nodes.every((n) =>
-      isElement(n) ? retiredSlot(n) || uiInside(n, el) : !isText(n) || !n.data.trim(),
+      isElement(n)
+        ? retiredSlot(n, holders) || uiInside(n, el)
+        : !isText(n) || !n.data.trim(),
     )
   );
 }
@@ -2168,7 +2170,7 @@ function drainReading() {
   const before = readingHolders;
   // Read untracked: a reading kept as a `computed` depends on the pieces it read, which
   // a moved settlement forgets below, not on every settlement on the page.
-  const holders = untracked(settlements);
+  const holders = untrackedRead(settlements);
   const moved =
     vocabulary === readingVocabulary && before && settledKey !== readingSettled
       ? movedHolders(before, holders)

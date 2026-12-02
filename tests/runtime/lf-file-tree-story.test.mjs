@@ -1,13 +1,14 @@
 /* The file tree's update as stories (`Story`, effect/ui/testing): what opening a file
-   and closing folders ask of Leaf, with no page or Trees behind it; and, on an element,
-   which folds the tab keeps across a new file list, a departure and a return. Trees'
-   rows, search and folds on a page are the browser suite's. */
+   asks of Leaf and which closed folders the Model holds for the tab, with no page or
+   Trees behind it; and, on an element, which folds the tab keeps across a new file
+   list, a departure and a return. Trees' rows, search and folds on a page are the
+   browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { keptInTab } from "/runtime/portable-api.js";
-import { KeepInTab, Navigate } from "/runtime/effect-widget.js";
+import { keptMembers } from "/runtime/state/tab-store.js";
+import { Navigate } from "/runtime/effect-widget.js";
 import {
   FileTree,
   FileTreeMessage,
@@ -18,7 +19,6 @@ const props = {
   value: { files },
   label: "Files",
   linked: true,
-  savedClosed: [],
 };
 
 /** @param {Record<string, unknown>} given @param {(s: any) => void} body */
@@ -51,20 +51,21 @@ test("opening a file asks nothing of Leaf without a key or a reference", () => {
   );
 });
 
+// The tab keeps `closed` as the Model holds it (lf-file-tree.ts, `members`).
 test("the folders the reader closed are kept for the tab, and none closed keeps nothing", () => {
   story({}, (s) => {
-    s.send(FileTreeMessage.ClosedFolders({ closed: ["src/"] }))
-      .expectExact(
-        KeepInTab.make({
-          name: "closed",
-          value: JSON.stringify(["src/"]),
-        }),
-      )
-      .resolve(KeepInTab, Component.noop);
-    s.send(FileTreeMessage.ClosedFolders({ closed: [] }))
-      .expectExact(KeepInTab.make({ name: "closed", value: null }))
-      .resolve(KeepInTab, Component.noop);
+    assert.deepEqual(s.model.closed, []);
+    s.send(FileTreeMessage.ClosedFolders({ closed: ["src/"] })).expectNone();
+    assert.deepEqual(s.model.closed, ["src/"]);
+    s.send(FileTreeMessage.ClosedFolders({ closed: [] })).expectNone();
+    assert.deepEqual(s.model.closed, []);
   });
+  // The tree starts from the folders the tab kept, and from none where it kept
+  // something else.
+  story({ kept: { closed: ["src/"] } }, (s) =>
+    assert.deepEqual(s.model.closed, ["src/"]),
+  );
+  story({ kept: { closed: "src/" } }, (s) => assert.deepEqual(s.model.closed, []));
 });
 
 test("the tab keeps only the folders the reader closed, through new file lists and a return", async () => {
@@ -81,10 +82,8 @@ test("the tab keeps only the folders the reader closed, through new file lists a
   el.id = "returning-files";
   el.value = all;
   document.body.append(el);
-  const kept = () => {
-    const value = keptInTab(el, "closed");
-    return value === null ? [] : JSON.parse(value).sort();
-  };
+  const kept = () =>
+    [.../** @type {string[]} */ (keptMembers(el, ["closed"]).closed ?? [])].sort();
   /** @param {Element | ShadowRoot} root @returns {HTMLElement[]} */
   const rows = (root) =>
     [...root.querySelectorAll("*")].flatMap((node) => [

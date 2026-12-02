@@ -66,7 +66,6 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
       main,
       outline,
       open: true,
-      savedOpen: null,
       sections: [
         {
           key: "start",

@@ -74,8 +74,9 @@
  * contract), named as the Markdown file it reads as, `<id>.md`, so a reading bound to
  * it, such as a diff against an earlier text, shows it as it would a file's: the saved
  * text, the words a save sends while it travels, or the open editor's unsent words once
- * typing in them rests. The component states it with `Outputs`, from the Model and Leaf's
- * reading, so the Model holds the editor's words as of its opening and of each rest.
+ * typing in them rests. It is a member of the draft's element (`members`), read from the
+ * Model and Leaf's reading, so the Model holds the editor's words as of its opening and of
+ * each rest.
  *
  * The shared draft store holds an open editor's words, so they survive a reload, a live
  * revision that replaces this element, the element leaving the page and coming back,
@@ -139,7 +140,6 @@ import {
   pageLinks,
 } from "/runtime/widget-api.js";
 import {
-  Outputs,
   RecordAction,
   declare,
   defineWidget,
@@ -755,15 +755,6 @@ export const Draft = Html.component({
     CompletedSave: ($) => $.evolve({ submitted: null }),
     RefusedSave: ($) => $.evolve({ submitted: null, failed: true }),
   },
-  subscriptions: ({ props, model }) => [
-    !props.exhibit &&
-      Outputs({
-        text: {
-          name: `${props.host.id}.md`,
-          text: model.held ?? model.submitted ?? readingOf(props.state).saved,
-        },
-      }),
-  ],
   view: (h, model) => {
     const { saved, available } = readingOf(h.props.state);
     const face = h.div.class("lf-draft-face").onMount(PaintBody({ text: saved }));
@@ -834,6 +825,18 @@ export const Draft = Html.component({
 });
 
 defineWidget("lf-draft", Draft, {
+  members: {
+    // The draft's source as a Markdown file, which a quoted draft doesn't give.
+    text: {
+      get: (model, props) =>
+        props.exhibit
+          ? undefined
+          : {
+              name: `${props.host.id}.md`,
+              text: model.held ?? model.submitted ?? readingOf(props.state).saved,
+            },
+    },
+  },
   // The draft as the rest of the chrome names it, never by its id.
   inputs: (element) => {
     const label = nameOf(element);

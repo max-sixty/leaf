@@ -1,7 +1,8 @@
 /* Compiled from element-data.ts by build/typescript.mjs; edit that file. */ /* Leaf's data integration for one element it drives (element-integration.js), which
-   calls initialize before the element's first draw from Leaf, deliver in each pass of
-   sets, and connect with the element's presentation region on each arrival. The
-   returned disconnect releases that region's data hold.
+   calls initialize before the element's first draw from Leaf, follow in the derivation
+   each draw reads, deliver in each pass of sets, and connect with the element's
+   presentation region on each arrival. The returned disconnect releases that region's
+   data hold.
    The widget itself reads ordinary properties and reports drawn marks; this owner
    associates those drawings with the snapshots Leaf supplied.
 
@@ -32,7 +33,7 @@
    primitive values share a revision, a digest of the value. A null value, or an input
    the markup leaves unbound, names words no bound value supplied, stamped without a
    source. Off a Leaf page no one listens, and the marks mean nothing. */
-import { untracked } from "/vendor/signals-core.js";
+import { readAtom, untrackedRead,               } from "../base/state-atom.js";
 import {
   awaitsData,
   bindsInput,
@@ -47,15 +48,17 @@ import { registry } from "../state/registry.js";
 import { projectMarked } from "../records/projection/data.js";
 
 
+
+
+
+
+
+
+
 export class ElementData {
   #element;
   #stage;
-  #inputs
-
-
-
-
-     ;
+  #inputs         ;
   // Each property's last supplied snapshot, undefined once its setter threw, and
   // primitive values a later drawing can still name. Object values carry their snapshot
   // through suppliedSnapshot.
@@ -108,25 +111,47 @@ export class ElementData {
       Object.assign(element, { value: dataBody(element) });
   }
 
-  awaitsDelivery() {
-    return awaitsData(this.#element);
+  awaitsDelivery(get          ) {
+    return awaitsData(this.#element, get);
   }
 
   connect(region        ) {
     return registry[this.#element.localName]?.inputs ? joinDataDelivery(region) : null;
   }
 
-  // Read before shouldUpdate, so an unchanged-value gate still follows delivery. A
-  // setter that throws leaves its input owed the value again at the next delivery, and
-  // every other input is still read and set, so the caller follows each one's next
-  // delivery; the first failure is thrown once all are set.
-  deliver() {
+  #reader(entry       ) {
+    return (entry.read ??= dataReader(this.#element, entry.input, this.#stage));
+  }
+
+  // Read every bound input through `get`, so the derivation that calls this is read
+  // again when any of them moves. Every input is read, before any is set, so one whose
+  // value stands is still followed. A reader's failure is its input's reading, so it
+  // skips no later input and drops no subscription.
+  follow(get          ) {
+    for (const entry of this.#inputs) if (entry.bound) this.#reader(entry)(get);
+  }
+
+  // Set each bound input to its reading as its turn comes, read then rather than when
+  // the draw began: a setter may move what a later input reads, as one that has the
+  // producer of both hold a new value does, and the later input is set the new value
+  // alone. Reading an input can run a producer's getter, so the delivery asks `owns`
+  // after each read and each set, as element-integration.js says, and stops once it
+  // says no. A reader or setter that throws leaves its input owed the value again at
+  // the next delivery, and every other input is still set; the first failure is thrown
+  // once all are set.
+  deliver(owns               ) {
     let failed                            = null;
     for (const entry of this.#inputs) {
       if (!entry.bound) continue;
-      entry.read ??= dataReader(this.#element, entry.input, this.#stage);
-      const snapshot = entry.read();
-      const sent = this.#sent.get(entry.property);
+      if (!owns()) break;
+      const read = untrackedRead(() => this.#reader(entry)(readAtom));
+      // A failed reading is reported whoever owns the element by then.
+      if (!read.ok) failed ??= { error: read.error };
+      if (!owns()) break;
+      if (!read.ok) continue;
+      const { property } = entry;
+      const { snapshot } = read;
+      const sent = this.#sent.get(property);
       if (sent && sent.snapshot === snapshot) continue;
       const value = snapshot ? snapshot.value : null;
       const primitives = sent?.primitives ?? new Map();
@@ -135,13 +160,12 @@ export class ElementData {
         primitives.set(value, snapshot);
       }
       // Recorded before the set, since a setter may draw and report `drawn` inside it.
-      this.#sent.set(entry.property, { snapshot, primitives });
+      this.#sent.set(property, { snapshot, primitives });
       try {
-        // The caller follows the delivery it read above; what the element's setter
-        // reads is the element's own to follow.
-        untracked(() => Object.assign(this.#element, { [entry.property]: value }));
+        // What the element's setter reads is the element's own to follow.
+        untrackedRead(() => Object.assign(this.#element, { [property]: value }));
       } catch (error) {
-        this.#sent.set(entry.property, { snapshot: undefined, primitives });
+        this.#sent.set(property, { snapshot: undefined, primitives });
         failed ??= { error };
       }
     }

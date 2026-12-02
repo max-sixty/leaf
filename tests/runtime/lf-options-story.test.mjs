@@ -1,11 +1,11 @@
 /* The options group's update as a story (`Story`, effect/ui/testing): what a pick,
-   an asked pick, Done and the settled disclosure ask of Leaf, with no page, element or
-   Leaf behind them. The drawing on a page is the browser suite's. */
+   an asked pick and Done ask of Leaf, and the fold the settled disclosure holds, with
+   no page, element or Leaf behind them. The drawing on a page is the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { KeepInTab, RecordAction, TakeBack } from "/runtime/effect-widget.js";
+import { RecordAction, TakeBack } from "/runtime/effect-widget.js";
 import { Options, ReachAnother } from "../../packages/default/widgets/lf-options.js";
 
 /** @param {string} id @param {string} label */
@@ -33,7 +33,6 @@ const props = {
   offered: true,
   card: false,
   options: [option("ship", "Ship it"), option("hold", "Hold it", "wait")],
-  remembered: false,
   changes: 0,
   state: reading([]),
 };
@@ -152,17 +151,16 @@ test("Done marks the set answered, and a second press takes that answer back", (
   );
 });
 
-test("the settled disclosure opens from where this tab left it, and remembers", () => {
-  tell({ settled: true, remembered: true }, (s) => {
-    s.send({ _tag: "ToggledSettled" })
-      .expectExact(KeepInTab.make({ name: "settled", value: "0" }))
-      .resolve(KeepInTab, Component.noop);
+// The tab keeps `open` as the Model holds it (lf-options.ts, `members`).
+test("the settled disclosure opens from where this tab left it, and holds each fold", () => {
+  tell({ settled: true, kept: { settledOpen: true } }, (s) => {
+    assert.equal(s.model.open, true);
+    s.send({ _tag: "ToggledSettled" }).expectNone();
     assert.equal(s.model.open, false);
   });
   tell({ settled: true }, (s) => {
-    s.send({ _tag: "Revealed" })
-      .expectExact(KeepInTab.make({ name: "settled", value: "1" }))
-      .resolve(KeepInTab, Component.noop);
+    assert.equal(s.model.open, false);
+    s.send({ _tag: "Revealed" }).expectNone();
     assert.equal(s.model.open, true);
     // A reveal inside an open group leaves it as it stands.
     s.send({ _tag: "Revealed" }).expectNone();

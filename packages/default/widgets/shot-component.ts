@@ -31,7 +31,7 @@
  * scale, or bitmap pixels when no `density` is stated. The reader's inspection
  * choices, the view, scale, full frame, outlines and the divider's position, are how
  * they look at the pair in this tab, not the document's application state. The tab
- * keeps each choice that differs from where the pair opens (`KeepInTab`,
+ * keeps each choice that differs from where the pair opens (the `inspection` member,
  * module-state.md, "State only this tab keeps"), so a shot that mounts again, as one
  * in a thread view the user closes and opens again does, or after a reload, opens as
  * they left it, and follows the author's `view` until the reader picks another.
@@ -82,12 +82,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  HoldPresentation,
-  Contribute,
-  widgetProps,
-  KeepInTab,
-} from "/runtime/effect-widget.js";
+import { HoldPresentation, Contribute, widgetProps } from "/runtime/effect-widget.js";
 import {
   afterPresentation,
   focusDestination,
@@ -636,17 +631,13 @@ const opening = (props: Props): Choices => ({
   outlines: false,
   position: 50,
 });
-const decodeInspection = Schema.decodeUnknownOption(Schema.fromJsonString(Inspection));
-/** The inspection this tab kept under `text`, or null where it kept none it can read. */
-export const savedInspection = (text: string | null) =>
-  Option.getOrNull(decodeInspection(text));
+const decodeInspection = Schema.decodeUnknownOption(Inspection);
 
 const ShotProps = Schema.Struct({
   ...widgetProps,
   host: NodeRef,
   attributes: ShotAttributes,
   opening: View,
-  saved: Schema.NullOr(Inspection),
   optionsId: Schema.String,
 });
 const ShotModel = Schema.Struct({
@@ -662,18 +653,15 @@ const ShotModel = Schema.Struct({
 type Model = typeof ShotModel.Type;
 type Props = typeof ShotProps.Type;
 
-// Keep for the tab each choice `model` holds that differs from where the pair opens.
-function keepInspection(props: Props, model: Model) {
+/** What the tab keeps (`members`): each choice `model` holds that differs from where
+ *  the pair opens, and none where the reader has left it as it opens. */
+export function inspectionOf(model: Model, props: Props) {
   const start = opening(props);
-  const kept = Object.fromEntries(
+  return Object.fromEntries(
     (Object.keys(start) as (keyof Choices)[])
       .filter((choice) => model[choice] !== start[choice])
       .map((choice) => [choice, model[choice]]),
   );
-  return KeepInTab.make({
-    name: "inspection",
-    value: Object.keys(kept).length ? JSON.stringify(kept) : null,
-  });
 }
 const sameRoom = Schema.toEquivalence(Room);
 
@@ -779,8 +767,10 @@ export const Shot = Html.component({
     },
   },
 }).make({
+  // A pair opens in the choices the tab kept, where it can read them.
   init: ({ props }) => {
-    const inspection = { ...opening(props), ...props.saved };
+    const kept = Option.getOrUndefined(decodeInspection(props.kept?.inspection));
+    const inspection = { ...opening(props), ...kept };
     return {
       room: null,
       ...inspection,
@@ -795,45 +785,25 @@ export const Shot = Html.component({
       room.available <= 0 || ($.model.room && sameRoom(room, $.model.room))
         ? $
         : $.evolve({ room }),
-    ViewChosen: ($, { view }) => {
-      const { model, props } = $;
-      if (view === model.view) return $;
-      const next = {
-        ...model,
-        view,
-        pixelsVisited: model.pixelsVisited || view === "pixels",
-      };
-      return $.set(next).run(keepInspection(props, next));
-    },
-    ScaleChosen: ($, { scale }) => {
-      const next = { ...$.model, scale };
-      return $.set(next).run(
-        HtmlCommand.focus(Trigger, noop),
-        keepInspection($.props, next),
-      );
-    },
+    ViewChosen: ($, { view }) =>
+      view === $.model.view
+        ? $
+        : $.evolve({
+            view,
+            pixelsVisited: $.model.pixelsVisited || view === "pixels",
+          }),
+    ScaleChosen: ($, { scale }) =>
+      $.evolve({ scale }).run(HtmlCommand.focus(Trigger, noop)),
     OptionsOpened: ($) => $.run(HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
-    FullFrameChanged: ($, { full }) => {
-      const next = { ...$.model, full };
-      return $.set(next).run(keepInspection($.props, next));
-    },
-    OutlinesChanged: ($, { outlines }) => {
-      const next = { ...$.model, outlines };
-      return $.set(next).run(keepInspection($.props, next));
-    },
+    FullFrameChanged: ($, { full }) => $.evolve({ full }),
+    OutlinesChanged: ($, { outlines }) => $.evolve({ outlines }),
     DividerPressed: ($, { onHandle }) => {
       const next = $.evolve({ dragged: false });
       return onHandle ? next.run(FocusDivider.make()) : next;
     },
-    DividerRead: ($, { position }) => {
-      const next = { ...$.model, position, dragged: true };
-      return $.set(next).run(keepInspection($.props, next));
-    },
-    SliderClicked: ($) => {
-      if ($.model.dragged) return $;
-      const next = { ...$.model, position: $.model.position > 50 ? 0 : 100 };
-      return $.set(next).run(keepInspection($.props, next));
-    },
+    DividerRead: ($, { position }) => $.evolve({ position, dragged: true }),
+    SliderClicked: ($) =>
+      $.model.dragged ? $ : $.evolve({ position: $.model.position > 50 ? 0 : 100 }),
   },
   subscriptions: ({ queries }) => [
     (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(),

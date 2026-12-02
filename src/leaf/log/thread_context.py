@@ -10,9 +10,11 @@ from leaf.log.events import (
     conversation_turns,
     event_coordinate,
     progress_completions,
+    settle,
     spoken_turns,
     taken_back,
     thread_structure,
+    turn_message,
     unlined,
     widget_messages,
 )
@@ -523,7 +525,12 @@ def batch_threads(
     unseats one.
 
     `whole` carries every message and gesture, for a reader that can't page
-    through the rest, as a fork can't (`forks.line_prompt`). `beside_line` says that
+    through the rest, as a fork can't (`forks.line_prompt`). Otherwise, when every
+    event in `batch` belonging to a thread is `resolve`, the digest keeps only
+    inputs the agent still owes (`settle.waiting` when not `answered_by`, with each
+    owed widget action's declaring message pinned) and omits settled messages,
+    summaries, settled widget gestures, and `summary_hint`, recording the omitted
+    counts in `elided`. `beside_line` says that
     a follower lists line forks for the session the batch goes to (`leases.lane_up`),
     each with a fork beside it that summarizes its thread (`summary_fork`)."""
     names = thread_names(events)
@@ -568,16 +575,53 @@ def batch_threads(
     for t in named:
         if t not in threads:
             continue
-        acted = gestures.get(t, []) if whole else ends_kept(gestures.get(t, []))
-        spoken_for = {a["widget"] for a in acted} | acted_in.get(t, set())
-        pin = frozenset(
-            sent for widget in spoken_for for sent in declaring.get(widget, ())
-        )
         summaries = summaries_for[t]
         prior = [m for m in threads[t]["msgs"] if m["seq"] not in delivered]
+        in_thread = [event for event in batch if t in memberships[event["id"]]]
+        resolve_only = (
+            not whole
+            and bool(in_thread)
+            and all(event["kind"] == "resolve" for event in in_thread)
+        )
         if whole:
+            acted = gestures.get(t, [])
+            spoken_for = {a["widget"] for a in acted} | acted_in.get(t, set())
+            pin = frozenset(
+                sent for widget in spoken_for for sent in declaring.get(widget, ())
+            )
             digest = thread_digest(threads[t], prior, pin, whole=True)
+        elif resolve_only:
+            # Closing a thread settles nothing the agent still owes (`settle.waiting`
+            # when not `answered_by`), so keep any unanswered turns, rewrites, or
+            # thread-widget actions (pinning their declaring messages) while omitting
+            # settled history and summaries.
+            completed = frozenset(progress_completions(threads[t]))
+            waiting = [] if threads[t]["answered_by"] else settle(threads[t]).waiting
+            waiting_actions = {
+                turn["id"] for turn in waiting if turn["kind"] == "action"
+            }
+            acted = ends_kept(
+                [a for a in gestures.get(t, []) if a["id"] in waiting_actions]
+            )
+            spoken_for = {a["widget"] for a in acted} | acted_in.get(t, set())
+            pin = frozenset(
+                sent for widget in spoken_for for sent in declaring.get(widget, ())
+            )
+            waiting_msgs = {
+                turn_message(turn) for turn in waiting if turn["kind"] != "action"
+            } | pin
+            kept = [m for m in prior if m["id"] in waiting_msgs]
+            digest = thread_digest(threads[t], kept, pin)
+            digest["elided"]["messages"] = sum(
+                1 for m in prior if m["id"] not in completed
+            ) - len(digest["messages"])
+            summaries = []
         else:
+            acted = ends_kept(gestures.get(t, []))
+            spoken_for = {a["widget"] for a in acted} | acted_in.get(t, set())
+            pin = frozenset(
+                sent for widget in spoken_for for sent in declaring.get(widget, ())
+            )
             completed = frozenset(progress_completions(threads[t]))
             summarized = {
                 identity for summary in summaries for identity in summary["covers"]
@@ -601,12 +645,16 @@ def batch_threads(
         # line (`events.unlined`) is one a fork beside that round's line fork
         # summarizes, so the hint is the fork's, and the session isn't asked to
         # spend a step on it too.
-        newest = [event for event in batch if t in memberships[event["id"]]][-1]
+        newest = in_thread[-1]
         forked = beside_line and any(
             turn["id"] == newest["id"]
             for turn in unlined(threads[t], through=newest["seq"])
         )
-        if not forked and (hint := summary_hint(threads[t], summaries)):
+        if (
+            not resolve_only
+            and not forked
+            and (hint := summary_hint(threads[t], summaries))
+        ):
             # The range only: what the agent does with it is a `handling` clause.
             digest["summary_hint"] = hint
         digest["elided"]["actions"] = len(gestures.get(t, [])) - len(acted)

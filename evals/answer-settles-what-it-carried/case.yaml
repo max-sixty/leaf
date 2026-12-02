@@ -29,7 +29,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/64",
+     "format": "leaf-delivery/68",
      "id": "70f3afed",
      "created_at": 1792975809.950627,
      "acknowledge": null,
@@ -65,33 +65,6 @@ vars:
            "proto-timeline",
            "timeline-land"
           ],
-          "state": {
-           "origin": "lf-options",
-           "decides": false,
-           "unit": "widget",
-           "record": {
-            "kind": "attribute",
-            "attr": "selected"
-           },
-           "creates": null,
-           "detail": {
-            "type": "object",
-            "properties": {
-             "value": {
-              "type": "array",
-              "items": {
-               "type": "string",
-               "minLength": 1
-              },
-              "uniqueItems": true
-             }
-            },
-            "required": [
-             "value"
-            ],
-            "additionalProperties": false
-           }
-          },
           "answer": null
          },
          "attention": true,
@@ -154,7 +127,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/64",
+         "format": "leaf-delivery/68",
          "id": "f3afc2a0",
          "created_at": 1792975809.919296,
          "acknowledge": null,
@@ -190,33 +163,6 @@ variants:
                "proto-timeline",
                "timeline-land"
               ],
-              "state": {
-               "origin": "lf-options",
-               "decides": false,
-               "unit": "widget",
-               "record": {
-                "kind": "attribute",
-                "attr": "selected"
-               },
-               "creates": null,
-               "detail": {
-                "type": "object",
-                "properties": {
-                 "value": {
-                  "type": "array",
-                  "items": {
-                   "type": "string",
-                   "minLength": 1
-                  },
-                  "uniqueItems": true
-                 }
-                },
-                "required": [
-                 "value"
-                ],
-                "additionalProperties": false
-               }
-              },
               "answer": null
              },
              "attention": true,

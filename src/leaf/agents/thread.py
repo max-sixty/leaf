@@ -54,7 +54,7 @@ from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
 from leaf.source.data import read_data
 from leaf.source.obligation_sources import local_obligation_entry
-from leaf.source.passages import holds_html, message_markup
+from leaf.source.passages import fitted, holds_html, message_markup
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import matches_when
 from leaf.source.registry.kernel import kinds_declaring, title_limit, wait_limit
@@ -1354,18 +1354,6 @@ def _fail_markup_answer(
             return None
         [update] = [event for event in events if event["id"] == responds]
         return record_pickup(page, [update], phase="failed", failure=failure)
-
-
-def fitted(words: str, limit: int) -> str:
-    """`words` on one line, cut at a word to fit `limit` characters, ending in an
-    ellipsis where it was cut. Neither the agent nor a model can count characters,
-    and long words for a title or a wait break nothing, so Leaf fits them rather than
-    refusing them, which would leave the thread untitled or drop the message or ask
-    they ride on."""
-    line = " ".join(words.split())
-    if len(line) <= limit:
-        return line
-    return line[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
 
 
 def fit_title(words: str) -> str:

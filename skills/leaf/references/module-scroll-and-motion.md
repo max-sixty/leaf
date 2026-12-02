@@ -78,8 +78,9 @@ a comment on its contents, so a body sized to show everything it holds, as a
 screenshot fitted to its box is, declares `visible` or `clip`, or `hidden` where it
 keeps a `scrollbar-gutter` across states.
 
-`scrollerFor(element)` returns the box that scrolls an element, its region's or the
-page's, which is the document's own (`document.scrollingElement`).
+`scrollerFor(element)` returns the box that scrolls `element`'s contents — `element`
+itself where it is a scrolling reading region, otherwise its enclosing scrolling region
+or the page's (`document.scrollingElement`).
 
 A region that shows one subject of several at a time, as a trace's saved tree shows one
 checkpoint, replaces its body's contents inside

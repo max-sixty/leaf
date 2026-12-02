@@ -271,7 +271,7 @@ function roomAround(shown             , where             , until          ) {
   const holder = placeHolder(shown);
   const regions = new Map                         ();
   let previous = null;
-  for (const box of scrollersOf(holder)) {
+  for (const box of scrollersOf(shown)) {
     regions.set(box, previous);
     previous = box;
   }
@@ -469,12 +469,10 @@ function placementBy(
 // a side list stuck beside the item it opens would scroll the item's start away.
 function readingBandMoves(
   where             ,
-  holder                ,
   block                       ,
 )                                         {
-  const boxes = [...scrollersOf(holder)];
   const shown = shownFor(where);
-  const node = placeHolder(shown);
+  const boxes = [...scrollersOf(shown)];
   const from = placeBox(shown);
   const regions = boxes.map((box) => {
     const scale = scrollAxes(box).y.y;
@@ -510,7 +508,7 @@ function readingBandMoves(
         if (block === "start") bottom = Math.min(bottom, top + band.bottom - band.top);
         by = nearestScrollBy(top, bottom, band.top, band.bottom);
       }
-      const local = scale === 0 || !node ? 0 : carried(node, box, by / scale);
+      const local = scale === 0 ? 0 : carried(shown, box, by / scale);
       moves.push({ box, local, moved: local * scale, ahead });
       carry += local * scale;
       inner = box;
@@ -524,7 +522,7 @@ function readingBandMoves(
 // of it at a region's end.
 export function landedBox(where             ) {
   const rect = destinationBox(where);
-  const { moved } = readingBandMoves(where, holderOf(where), "center");
+  const { moved } = readingBandMoves(where, "center");
   return new DOMRect(rect.x, rect.y - moved, rect.width, rect.height);
 }
 
@@ -534,7 +532,6 @@ export function landedBox(where             ) {
 // region's glide asks `aim` where the landing now puts it (`landingAim`).
 function scrollIntoReadingBand(
   where             ,
-  holder                ,
   block                       ,
   behavior                ,
   {
@@ -547,7 +544,7 @@ function scrollIntoReadingBand(
 
     = {},
 ) {
-  const { moves } = readingBandMoves(where, holder, block);
+  const { moves } = readingBandMoves(where, block);
   for (const { box, local, moved, ahead } of moves)
     if (Math.abs(moved) >= 1 || (Math.abs(ahead) >= 1 && !glides(box, behavior)))
       land(box, { top: local }, behavior, {
@@ -567,7 +564,6 @@ function scrollIntoReadingBand(
 function landingAim(
   where             ,
   aligned             ,
-  holder         ,
   {
     block,
     within,
@@ -589,7 +585,7 @@ function landingAim(
         if (move.box === box) return box.scrollTop + move.by.top;
       return null;
     }
-    const move = readingBandMoves(aligned, holder, block).moves.find(
+    const move = readingBandMoves(aligned, block).moves.find(
       (move) => move.box === box,
     );
     return move ? scrollGoal(box) + move.local : null;
@@ -640,10 +636,10 @@ export function scrollIntoView(
   if (!target) return;
   const where = including && fitsWhole(including) ? including : target;
   const aligned = alignment ?? where;
-  const holder = holderOf(aligned);
-  if (!holder) return;
-  const targetScroller = within ? null : scrollersOf(holder).next().value;
-  const aim = landingAim(where, aligned, holder, {
+  const shown = shownFor(aligned);
+  if (!placeHolder(shown)) return;
+  const targetScroller = within ? null : scrollersOf(shown).next().value;
+  const aim = landingAim(where, aligned, {
     block,
     within,
     sideways,
@@ -654,7 +650,7 @@ export function scrollIntoView(
   // earlier landing set it off for.
   const moved = within
     ? [...innerMoves(where, targetScroller, within, sideways)].map(({ box }) => box)
-    : scrollersOf(holder);
+    : scrollersOf(shown);
   for (const box of moved) steerGlide(box, aim(box));
   if (block === "nearest" && aligned === where && alreadyShown(where)) return;
   // Only a box that will move is asked to, as a first tab's ring room at its strip's
@@ -663,7 +659,7 @@ export function scrollIntoView(
   for (const { box, by } of innerMoves(where, targetScroller, within, sideways))
     if (by.left || by.top) land(box, by, "instant", { kept, aim: aim(box) });
   if (!targetScroller) return;
-  scrollIntoReadingBand(aligned, holder, block, behavior, { kept, aim });
+  scrollIntoReadingBand(aligned, block, behavior, { kept, aim });
 }
 
 // The moves the walk before a destination's reading region makes (`scrollIntoView`),
@@ -679,8 +675,13 @@ function* innerMoves(
   // Horizontal inspection can belong to any ancestor, the owning region included.
   // Only inner scrollports prepare Y; the region and its outers glide below.
   let inside = true;
-  const start = holderOf(where);
-  for (let box = start; box instanceof Element; box = renderedParent(box)) {
+  const shown = shownFor(where);
+  const start = placeHolder(shown);
+  for (
+    let box = shown instanceof Range ? start : renderedParent(shown);
+    box instanceof Element;
+    box = renderedParent(box)
+  ) {
     if (box === targetScroller) inside = false;
     // A box that clips without scrolling, as `overflow: clip` does, moves for nothing.
     const destination = destinationBox(where);
@@ -721,8 +722,7 @@ function* innerMoves(
 // more of a box while the page carries the pane back leaves the box where it stood,
 // and still shows more of it.
 function landsStill(where             , block                       ) {
-  const holder = holderOf(where);
-  const targetScroller = scrollersOf(holder).next().value;
+  const targetScroller = scrollersOf(shownFor(where)).next().value;
   for (const { box, by } of innerMoves(where, targetScroller, null, true))
     if (
       scrollMoves(box, {
@@ -733,9 +733,7 @@ function landsStill(where             , block                       ) {
       return false;
   return (
     !targetScroller ||
-    readingBandMoves(where, holder, block).moves.every(
-      ({ moved }) => Math.abs(moved) < 1,
-    )
+    readingBandMoves(where, block).moves.every(({ moved }) => Math.abs(moved) < 1)
   );
 }
 
@@ -745,7 +743,7 @@ function landsStill(where             , block                       ) {
 // keystroke, where one that waited until it passed under the chrome would jump by a line
 // and the clearance at once (records/thread/reply-landing.js, `revealWritingArea`).
 export const keepInBand = (where             ) =>
-  scrollIntoReadingBand(where, holderOf(where), "nearest", "instant", { held: true });
+  scrollIntoReadingBand(where, "nearest", "instant", { held: true });
 
 // A Tab's arrival (see the header), read once the browser's own reveal has moved: at
 // the next render, or at the user's next key where that comes first. The key's readers

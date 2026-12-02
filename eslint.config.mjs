@@ -43,6 +43,8 @@ const publicRuntimeModules = publicRuntimePaths
 const runtimePrimitives = [
   "base/anchor-coordinate.js",
   "base/chrome.js",
+  "base/effect-runtime.js",
+  "base/state-atom.js",
   "dom/dom-children.js",
   "dom/dom-move.js",
   "dom/focus.js",

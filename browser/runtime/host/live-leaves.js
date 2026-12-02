@@ -8,9 +8,9 @@
    (state-feed.js), and the list is asked for again only when that names another
    reading than the one it was last asked for (`hearPages`). So another page's
    change re-reads this list alone, and never this page's state. */
-import { Effect } from "/vendor/effect-ui.js";
-import { signal } from "/vendor/signals-core.js";
+import { Effect,           } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { pageUrl, runtime } from "../state/context.js";
 import { authoredTitle } from "../base/tab-title.js";
 import { pagePresented } from "../base/page-paint.js";
@@ -26,7 +26,8 @@ import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js
 
 const NONE                      = Object.freeze([]);
 // The live neighbours, in title order; a closed one is not among them (presence.py).
-const neighbours = signal(NONE);
+const neighbours = createStateAtom                     (NONE);
+export const neighboursAtom                                 = neighbours.atom;
 // The list's reading it was last asked for, null for none live, or undefined before
 // the first look, after a look that heard nothing and after a read that failed, so the
 // next look asks again.
@@ -48,7 +49,7 @@ export function hearPages(heard                           ) {
     stopReading = null;
     cancel();
   }
-  if (heard === null) neighbours.value = NONE;
+  if (heard === null) neighbours.set(NONE);
   else if (heard !== undefined) {
     let done = false;
     let stop                      = null;
@@ -78,7 +79,7 @@ const readPages                      = Effect.gen(function* () {
     return yield* Effect.fail(new Error(`pages returned HTTP ${response.status}`));
   const pages                    = yield* Effect.tryPromise(() => response.json());
   yield* Effect.sync(() => {
-    neighbours.value = Object.freeze(pages);
+    neighbours.set(Object.freeze(pages));
   });
 }).pipe(
   Effect.catch(() =>
@@ -91,7 +92,7 @@ const readPages                      = Effect.gen(function* () {
 // Something to show: a list of one, the page the user is already on, is not worth a
 // door. It reads the list itself, so a paint drawing it follows neighbours as they come
 // and go.
-export const leavesOffered = () => pagePresented() && neighbours.value.length > 0;
+export const leavesOffered = () => pagePresented() && neighbours.read().length > 0;
 
 // The whole of what the list knows about one page, for its hover. Everything drawn
 // on a row is cut to the panel's fixed width — the title ellipsizes, the line
@@ -119,7 +120,7 @@ const listedPages = (state                    ) =>
     ? []
     : [
         { key: "self", href: null, title: authoredTitle(), entry: state },
-        ...neighbours.value.map((entry) => ({
+        ...neighbours.read().map((entry) => ({
           key: entry.page_key,
           href: entry.url,
           title: entry.title,

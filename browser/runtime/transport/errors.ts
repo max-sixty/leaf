@@ -43,12 +43,13 @@
    the code that raised it, however the page has moved on since (panel/errors-list.js,
    `report`).
    The tab's trace records it among the gestures that led to it (interaction-log.js). */
-import { signal, untracked } from "/vendor/signals-core.js";
+import type { Atom } from "/vendor/effect-ui.js";
+import { untracked } from "/vendor/signals-core.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { runtime } from "../state/context.js";
 import { recordInteraction } from "./interaction-log.js";
 import { announce, gesture } from "./notifications.js";
 import type { NoticePress } from "./notifications.js";
-import type { Signal } from "@preact/signals-core";
 
 export type RaisedError = Readonly<{
   id: number;
@@ -69,14 +70,15 @@ let raised = 0;
 // Errors raised in one task are announced together: the live region keeps only the
 // last of several words written to it at once (notifications.js, `announce`).
 let unsaid: string[] = [];
-const errors: Signal<readonly RaisedError[]> = signal(Object.freeze([]));
+const errors = createStateAtom<readonly RaisedError[]>(Object.freeze([]));
 
 const publish = (next: readonly RaisedError[]) => {
-  errors.value = Object.freeze(next.slice(0, KEPT));
+  errors.set(Object.freeze(next.slice(0, KEPT)));
 };
 
 /** The standing errors, newest first. */
-export const errorsReading = () => errors.value;
+export const errorsAtom: Atom.Atom<readonly RaisedError[]> = errors.atom;
+export const errorsReading = errors.read;
 
 /** The newest error about a text field the user has not come back to, which covers its
  * words. */

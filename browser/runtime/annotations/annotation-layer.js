@@ -30,7 +30,8 @@
    property the attribute set restyled every element of the page each time the layer
    changed, and a rule reading it through a descendant combinator made Firefox visit
    every element: 2 to 3 s of Firefox's main thread on a page of 1.5 million. */
-import { signal } from "/vendor/signals-core.js";
+
+import { createStateAtom } from "../base/state-atom.js";
 import { tabStore } from "../state/tab-store.js";
 import { chromeRoot } from "../base/chrome.js";
 import { notice } from "../transport/notifications.js";
@@ -38,10 +39,11 @@ import { notice } from "../transport/notifications.js";
 import { ANNOTATIONS_KEY } from "../state/restore-state.js";
 
 
-const hidden = signal(false);
+const hidden = createStateAtom(false);
 const watchers                                 = new Set();
 
-export const annotationsHidden = () => hidden.value;
+export const annotationsHiddenAtom                     = hidden.atom;
+export const annotationsHidden = hidden.read;
 
 export function watchAnnotations(watcher                           ) {
   watchers.add(watcher);
@@ -52,15 +54,15 @@ export function watchAnnotations(watcher                           ) {
 export const ANNOTATIONS_TOGGLE          = {
   id: "annotations.toggle",
   keys: ["Shift+h"],
-  title: () => (hidden.value ? "show annotations" : "hide annotations"),
-  touch: () => (hidden.value ? "Show annotations" : "Hide annotations"),
+  title: () => (hidden.read() ? "show annotations" : "hide annotations"),
+  touch: () => (hidden.read() ? "Show annotations" : "Hide annotations"),
   menu: "annotate",
   // A notice while the press's result stands, about the annotations (transport/notifications.js,
   // `about`); hiding them offers Show annotations as its press.
   run: () => {
-    const on = !hidden.value;
+    const on = !hidden.peek();
     setAnnotationsHidden(on);
-    const stands = () => hidden.value === on;
+    const stands = () => hidden.read() === on;
     notice(on ? "Annotations hidden" : "Annotations shown", {
       about: "annotations",
       stands,
@@ -76,8 +78,7 @@ export const ANNOTATIONS_TOGGLE          = {
 };
 
 function setAnnotationsHidden(on         ) {
-  if (on === hidden.value) return;
-  hidden.value = on;
+  if (!hidden.set(on)) return;
   chromeRoot.toggleAttribute("data-lf-annotations-hidden", on);
   tabStore.set(ANNOTATIONS_KEY, on ? "hidden" : null);
   for (const watcher of watchers) watcher(on);

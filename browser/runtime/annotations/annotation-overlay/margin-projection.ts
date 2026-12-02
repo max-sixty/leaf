@@ -2092,7 +2092,7 @@ export function createMarginProjection({
       open: openInlineThread,
       focusTarget: card.focusTarget,
       accompanied: accompaniedThreadHere,
-      shown: card.shownThread,
+      shownAtom: card.shownThreadAtom,
       close: closePreview,
       control: (id: string) => {
         const entry = threadEntry(id);

@@ -1,0 +1,57 @@
+/* Effect-native mutable state atom in the document's shared `AtomRegistry`, with
+   a temporary Preact-signal read mirror while legacy Preact readers migrate off
+   `signals-core`.
+
+   Writes advance the Preact mirror before committing the Effect Atom inside nested
+   Preact and Effect batches, so:
+   - any Preact `computed` read inside an Effect subscriber sees the new value,
+   - Preact effects still flush if an Effect subscriber throws, and
+   - unchanged writes (`equals`, default `Object.is`) notify neither graph.
+
+   The exposed `atom` is read-only (`Atom.isWritable(atom) === false`), enforcing
+   one writer per fact at runtime as well as in types. Custom `equals` predicates
+   must be reflexive (`equals(x, x) === true`), matching `Atom.make`'s `Object.is`
+   check. Preact readers are torn down with the document when `documentRuntime.close()`
+   runs. Once the remaining Preact readers move to Effect, the mirror disappears from
+   this one file. */
+import { Atom, type AtomRegistry } from "/vendor/effect-ui.js";
+import { batch, signal, untracked } from "/vendor/signals-core.js";
+import { documentRuntime } from "./effect-runtime.js";
+
+export type StateAtom<T> = Readonly<{
+  atom: Atom.Atom<T>;
+  read: () => T;
+  peek: () => T;
+  set: (next: T) => boolean;
+}>;
+
+export function createStateAtom<T>(
+  initial: T,
+  {
+    equals = Object.is,
+    registry = documentRuntime.registry,
+  }: {
+    equals?: (a: T, b: T) => boolean;
+    registry?: AtomRegistry.AtomRegistry;
+  } = {},
+): StateAtom<T> {
+  const writable = Atom.make<T>(initial).pipe(Atom.keepAlive);
+  const readonlyAtom: Atom.Atom<T> = Atom.make((get) => get(writable));
+  const mirror = signal(0);
+  return Object.freeze({
+    atom: readonlyAtom,
+    read: (): T => {
+      void mirror.value;
+      return registry.get(writable);
+    },
+    peek: (): T => registry.get(writable),
+    set: (next: T): boolean => {
+      if (equals(registry.get(writable), next)) return false;
+      batch(() => {
+        mirror.value = mirror.peek() + 1;
+        untracked(() => Atom.batch(() => registry.set(writable, next)));
+      });
+      return true;
+    },
+  });
+}

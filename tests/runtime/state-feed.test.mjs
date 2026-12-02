@@ -392,7 +392,15 @@ test("another page's change reads the list of pages, never this page's state", a
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
   t.mock.method(globalThis, "setInterval", () => 1);
-  const { leavesRows } = await import("/runtime/host/live-leaves.js");
+  const { leavesRows, neighboursAtom } = await import("/runtime/host/live-leaves.js");
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+  assert.equal(Atom.isWritable(neighboursAtom), false);
+  const seenNeighbours = [];
+  const stopNeighbours = documentRuntime.registry.subscribe(neighboursAtom, (list) => {
+    seenNeighbours.push(list.map((entry) => entry.title));
+  });
+  t.after(stopNeighbours);
   const neighbour = (title) => ({
     page_key: "other",
     url: "http://127.0.0.1:9/",
@@ -450,6 +458,7 @@ test("another page's change reads the list of pages, never this page's state", a
   looks.at(-1)();
   await setImmediate();
   assert.deepEqual(titles().slice(1), []);
+  assert.deepEqual(seenNeighbours, [["Arrived"], ["Working"], []]);
   assert.equal(asked("/api/pages"), 2);
   assert.equal(asked("/api/state"), 0, "another page's change read this page's state");
 });
@@ -472,7 +481,15 @@ test("a read of the list still out ends when the news names another or hears not
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
   t.mock.method(globalThis, "setInterval", () => 1);
-  const { leavesRows } = await import("/runtime/host/live-leaves.js");
+  const { leavesRows, neighboursAtom } = await import("/runtime/host/live-leaves.js");
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+  assert.equal(Atom.isWritable(neighboursAtom), false);
+  const seenNeighbours = [];
+  const stopNeighbours = documentRuntime.registry.subscribe(neighboursAtom, (list) => {
+    seenNeighbours.push(list.map((entry) => entry.title));
+  });
+  t.after(stopNeighbours);
   const neighbour = (title) => ({
     page_key: "other",
     url: "http://127.0.0.1:9/",

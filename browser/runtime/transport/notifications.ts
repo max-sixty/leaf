@@ -50,15 +50,15 @@
    notice shows. */
 import { Atom } from "/vendor/effect-ui.js";
 import { el } from "../lib/elements.js";
-import { effect, signal, untracked } from "/vendor/signals-core.js";
+import { effect, untracked } from "/vendor/signals-core.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/focus-targets.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 import type { Words } from "../base/voice.js";
 import type { SemanticNews } from "../../types/domain.js";
-import type { Signal } from "@preact/signals-core";
 
 export type Moment =
   | "notice"
@@ -120,41 +120,44 @@ type Seat = IdleSeat | NoticeSeat | StepSeat;
 let seat: Seat = { kind: "idle" };
 const waitingBackground: Background[] = [];
 let userContext = false;
-const stepping = signal(false);
+type NoticePresentation = Readonly<{
+  message: Words;
+  visible: boolean;
+  press: NoticePress | null;
+  about: string | null;
+  news: boolean;
+}>;
+const INITIAL_NOTICE: NoticePresentation = Object.freeze({
+  message: "",
+  visible: false,
+  press: null,
+  about: null,
+  news: false,
+});
+
+const stepping = createStateAtom(false);
 // What the seat says, whether it shows, the press it offers, or null: the action it
 // is, the keys that would make the same press now, what it does, and whether it still
 // can, as `{action, keys, run, stands}`; and whether it is news, which answers
 // no gesture of the user's. Errors are no notices: they go through errors.js, which
 // keeps them until they are dealt with.
-const noticePresentation: Signal<
-  Readonly<{
-    message: Words;
-    visible: boolean;
-    press: NoticePress | null;
-    about: string | null;
-    news: boolean;
-  }>
-> = signal(
-  Object.freeze({
-    message: "",
-    visible: false,
-    press: null,
-    about: null,
-    news: false,
-  }),
-);
+const noticePresentation = createStateAtom<NoticePresentation>(INITIAL_NOTICE);
 
-export const noticeReading = () => noticePresentation.value;
+export const noticeAtom: Atom.Atom<NoticePresentation> = noticePresentation.atom;
+export const noticeReading = noticePresentation.read;
 
 type GestureBeat = Readonly<{ moment: Moment | null; beat: number }>;
 const INITIAL_GESTURE: GestureBeat = Object.freeze({ moment: null, beat: 0 });
 const writableGestureAtom = Atom.make<GestureBeat>(INITIAL_GESTURE).pipe(
   Atom.keepAlive,
 );
+const readonlyGestureAtom: Atom.Atom<GestureBeat> = Atom.make((get) =>
+  get(writableGestureAtom),
+);
 
 // The latest moment the leaf answers, with its ordinal among them (`beat`), held in the
 // document's shared `AtomRegistry` (`base/effect-runtime.ts`).
-export const gestureAtom: Atom.Atom<GestureBeat> = writableGestureAtom;
+export const gestureAtom: Atom.Atom<GestureBeat> = readonlyGestureAtom;
 export const gestureReading = (doc: Document = document): GestureBeat =>
   documentRuntimeFor(doc).registry.get(writableGestureAtom);
 export function gesture(moment: Moment, doc: Document = document) {
@@ -179,7 +182,7 @@ const presentNotice = (
   about: string | null = null,
   news: boolean = false,
 ) => {
-  noticePresentation.value = Object.freeze({ message, visible, press, about, news });
+  noticePresentation.set(Object.freeze({ message, visible, press, about, news }));
 };
 
 function premisesHold(
@@ -199,7 +202,7 @@ function leaveSeat(requeueBackground: boolean) {
       queueBackground(previous.background, true);
   } else if (previous.kind === "step") {
     clearTimeout(previous.timer);
-    stepping.value = false;
+    stepping.set(false);
   }
 }
 
@@ -406,7 +409,8 @@ function yieldNotice() {
 // where it landed after the moment; only the seat goes back to its own words, and a
 // place a widget said goes with the moment. A walk answers only a step
 // (records/walk-position.js, `stepTo`), so ordinary repaints never restart the moment.
-export const answeringStep = () => stepping.value;
+export const answeringStepAtom: Atom.Atom<boolean> = stepping.atom;
+export const answeringStep = stepping.read;
 export function answerStep() {
   if (seat.kind === "notice") yieldNotice();
   else if (seat.kind === "step") clearTimeout(seat.timer);
@@ -419,7 +423,7 @@ export function answerStep() {
     }, NOTICE_MS),
   };
   seat = current;
-  stepping.value = true;
+  stepping.set(true);
 }
 
 // Persistent command context outranks background news and pauses its visible interval.

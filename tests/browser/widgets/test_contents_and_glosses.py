@@ -2190,7 +2190,7 @@ def test_page_search_marks_matching_contents_sections_and_tracks_the_active_matc
     sidebar = leaf_page(
         "sidebar search toc",
         '<header><h1>Title</h1></header><aside id="rail">'
-        '<div class="layout-track"><section class="lf-panel">'
+        '<div class="layout-track"><section>'
         '<lf-toc id="contents"></lf-toc></section></div></aside>'
         f'<div id="body">{sections}</div>',
         layout="sidebar",

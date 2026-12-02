@@ -712,6 +712,46 @@ test("showing a widget's held readings reaches only the ones it still owns", asy
   widget.remove();
 });
 
+test("a held reading takes its baseline from the first answer's data, read once more as it applies", async () => {
+  const { HeldReading } = await import("/runtime/records/thread/held-news.js");
+  const { markStateApplied } = await import("/runtime/readings/presentation.js");
+  const { applicationState, readApplication } =
+    await import("/runtime/state/semantic-state.js");
+  const phase = readApplication().phase;
+  // An answer's phase turns ready before its data reaches the widgets.
+  applicationState.setPhase("ready");
+  const region = document.body.appendChild(document.createElement("section"));
+  region.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
+  let asked = 0;
+  const ask = () => (asked += 1);
+  const reading = (changed = ask) => new HeldReading(region, () => [region], changed);
+  // A widget whose wake throws is reported alone; the readings after it still hear.
+  const failing = reading(() => {
+    throw new Error("a widget's wake failed");
+  });
+  // Disposing a reading that shares another's callback leaves the other's wake.
+  const gone = reading();
+  const held = reading();
+  gone.dispose();
+  const reported = [];
+  const report = (event) => reported.push(event.error?.message);
+  window.addEventListener("error", report);
+  assert.equal(held.hold("authored"), "authored");
+  assert.equal(asked, 0);
+  markStateApplied({ reading: "first", taken: 1, activity: {} });
+  window.removeEventListener("error", report);
+  assert.deepEqual(reported, ["a widget's wake failed"]);
+  assert.equal(asked, 1);
+  assert.equal(held.hold("served"), "served");
+  assert.equal(held.hold("grown"), "served");
+  const later = reading();
+  markStateApplied({ reading: "second", taken: 2, activity: {} });
+  assert.equal(asked, 1);
+  for (const each of [failing, held, later]) each.dispose();
+  region.remove();
+  applicationState.setPhase(phase);
+});
+
 test("prepared thread readings consume only their own held-news release", async () => {
   const { HeldNews } = await import("/runtime/records/thread/held-news.js");
   for (const earlier of [false, true])

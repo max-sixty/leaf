@@ -20,6 +20,7 @@ import {
 import { Contribute, Outputs, declare, defineWidget } from "/runtime/effect-widget.js";
 import { frameFor } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
+import { afterCommit } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import {
   INPUTS,
@@ -200,10 +201,6 @@ const SeekStrip = Mount.makeStream("SeekStrip", {}, (strip) =>
   ),
 );
 
-const afterCommit = Effect.callback((resume) => {
-  queueMicrotask(() => resume(Effect.void));
-});
-
 const PublishFrame = Mount.makeStream(
   "PublishSortFrame",
   {
@@ -352,7 +349,6 @@ export const SortFilm = Html.component({
                 title,
                 keys: ["k"],
                 control: ".sort-play",
-                message: SortMessage.ToggledPlay(),
               },
               {
                 id: "sort.previous",
@@ -360,7 +356,6 @@ export const SortFilm = Html.component({
                 keys: [",", "ArrowLeft"],
                 repeat: true,
                 control: ".sort-previous",
-                message: SortMessage.Stepped({ by: -1 }),
               },
               {
                 id: "sort.next",
@@ -368,7 +363,6 @@ export const SortFilm = Html.component({
                 keys: [".", "ArrowRight"],
                 repeat: true,
                 control: ".sort-next",
-                message: SortMessage.Stepped({ by: 1 }),
               },
               {
                 id: "sort.restart",
@@ -460,18 +454,21 @@ export const SortFilm = Html.component({
                 ...offerAttributes("button", "sort-play"),
                 title: "k play/pause · ← → or , . one step · Home restart",
               })
+              .on("click", SortMessage.ToggledPlay())
               .children(title),
             h.button
               .attrs({
                 ...offerAttributes("button", "sort-step-btn sort-previous"),
                 "aria-label": "Previous step",
               })
+              .on("click", SortMessage.Stepped({ by: -1 }))
               .children("‹"),
             h.button
               .attrs({
                 ...offerAttributes("button", "sort-step-btn sort-next"),
                 "aria-label": "Next step",
               })
+              .on("click", SortMessage.Stepped({ by: 1 }))
               .children("›"),
             h.input
               .attrs({

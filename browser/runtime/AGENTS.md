@@ -222,7 +222,7 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | How the document arrived and which continuity, fragment, thread or draft route owns arrival           | `records/document-arrival.js` `readNavigationKind`, `resolveDocumentArrival`           |
 | Which thread view an entry of session history shows, the `?thread=` its URL names                     | `records/thread/address.js` `createThreadAddress`                                      |
 | The link that opens a message's thread on that message                                                | `records/thread/address.js` `messageLink`                                              |
-| Which member a widget shows of several, its name in the address, and the user's place in each         | `records/views.js` `viewsHost`, `entryView` (`effect-widget.js` `viewsOf`)             |
+| Which member a widget shows of several, its name in the address, and the user's place in each         | `records/views.js` `viewsHost`, `entryView` (widgets use viewsOf in effect-widget.js)  |
 | Where the user's caret stands, and its element, through open shadow trees                             | `dom/native-selection.js` `userCaret`                                                  |
 | The user's selection where the page draws it, anchor first, to hold across a change or hand back      | `dom/native-selection.js` `drawnEnds`                                                  |
 | The page place focus or the caret identifies, or none                                                 | `records/current-target.js` `currentLocationOrigin`                                    |

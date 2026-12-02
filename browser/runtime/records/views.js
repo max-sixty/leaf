@@ -62,9 +62,10 @@ import { pageScroller } from "../dom/scrolling.js";
 import { tabStore } from "../state/tab-store.js";
 import { reveal } from "../dom/widget-elements.js";
 import {
-  activeViewExit,
+  claimViewExit,
   emitViewReveal,
-  ensureShadowViewReveal,
+  ensurePrepaintReveal,
+  finishViewExit,
   subscribeViewReveal,
 } from "../base/view-reveals.js";
 
@@ -102,20 +103,20 @@ export function markViews(holder         ) {
 /** Runtime host backing `viewsOf(holder)` (`effect-widget.js`). */
 export const viewsHost            = {
   members(holder) {
-    ensureShadowViewReveal(holder);
+    ensurePrepaintReveal(holder);
     return viewMembers(holder);
   },
   opening(holder, fallback = undefined) {
-    ensureShadowViewReveal(holder);
+    ensurePrepaintReveal(holder);
     return openingView(holder, fallback);
   },
   show(holder, member, leaving = null) {
-    ensureShadowViewReveal(holder);
+    ensurePrepaintReveal(holder);
     markViews(holder);
     return show(holder, member, leaving, false);
   },
   onReveal(holder, listener) {
-    ensureShadowViewReveal(holder);
+    ensurePrepaintReveal(holder);
     return subscribeViewReveal(holder, listener);
   },
 };
@@ -137,9 +138,9 @@ function show(
 )             {
   const previous = shown.get(holder);
   const switched = member !== null && previous !== undefined && member !== previous;
-  const token = leaving !== null && leaving !== member ? Symbol("view-exit") : null;
-  if (token) activeViewExit.set(holder, token);
-  else activeViewExit.delete(holder);
+  const finish = claimViewExit(holder, leaving, member, () => {
+    shown.set(holder, finishViewExit(holder, member, memberSelector(holder)));
+  });
   if (member && holder.hasAttribute(PAGE_VIEWS))
     name(member, switched && !revealed, revealed);
   // The member left, where it and the one shown are views with places, each kept by
@@ -156,17 +157,7 @@ function show(
   // The switch hides and shows the reading regions the members hold.
   if (left) void preserveReadingRegions(holder, swap);
   else swap();
-  if (!token) return () => {};
-  return () => {
-    if (activeViewExit.get(holder) !== token) return;
-    activeViewExit.delete(holder);
-    const current = viewMembers(holder);
-    // If `member` left membership while `leaving` exited, fall back to the opening
-    // choice rather than committing a detached node that hides every remaining member.
-    const next = member && !current.includes(member) ? openingView(holder) : member;
-    window.lfViews.keep(holder, next, null);
-    shown.set(holder, next);
-  };
+  return finish;
 }
 
 // Name `member` in the address (the header): a new entry for the user's step to it,

@@ -92,10 +92,7 @@ const Observe = Mount.makeStream(
   { args: { host: Host } },
   (header: HTMLDivElement, { host }) =>
     Stream.merge(
-      viewsOf(host).reveals.pipe(
-        Stream.filter((view) => viewsOf(host).opening(null) === view),
-        Stream.map((view) => Message.RevealedView({ view })),
-      ),
+      viewsOf(host).reveals.pipe(Stream.map((view) => Message.RevealedView({ view }))),
       listenEvents<typeof Message.Type>((send, signal) => {
         host.addEventListener(
           "lf-trace-moment",

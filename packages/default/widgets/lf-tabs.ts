@@ -837,7 +837,7 @@ export const TrackStrip = Mount.makeStream(
         ).pipe(Effect.forkScoped);
         yield* Stream.runForEach(viewsOf(host).reveals, (panel) =>
           Effect.sync(() => {
-            if (panels.includes(panel) && viewsOf(host).opening(null) === panel)
+            if (panels.includes(panel))
               Queue.offerUnsafe(queue, TabsMessage.RevealedPanel({ id: panel.id }));
           }),
         ).pipe(Effect.forkScoped);

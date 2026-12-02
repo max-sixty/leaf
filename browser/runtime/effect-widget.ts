@@ -481,9 +481,9 @@ import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices, type LeafServices } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
 import {
-  activeViewExit,
-  emitViewReveal,
-  ensureShadowViewReveal,
+  claimViewExit,
+  ensurePrepaintReveal,
+  finishViewExit,
   subscribeViewReveal,
 } from "./base/view-reveals.js";
 import { sameFields, share } from "./base/snapshot.js";
@@ -977,148 +977,6 @@ export type HolderViews = {
   readonly reveals: Stream.Stream<Element>;
 };
 
-// Plain-page view state (when neither `mounted()?.views` nor `window.lfViews` stands).
-// `false` marks an explicit empty view (`show(null)`), distinct from unset (`undefined`).
-const plainState = new WeakMap<Element, { selected: Element | null | false }>();
-const plainHolders = new WeakSet<Element>();
-const plainRoots = new WeakSet<Node>();
-
-const plainMembers = (holder: Element): Element[] => {
-  const selector = holder.getAttribute("data-lf-view-members");
-  return [...holder.children].filter(
-    (child) =>
-      !child.hasAttribute("data-lf-gen") && (!selector || child.matches(selector)),
-  );
-};
-
-// Reconcile membership marks and `hidden="until-found"`, matching `prepaint.js`
-// (`showView`): former members that stopped matching lose `data-lf-view` and their
-// `until-found` hide.
-const plainReconcile = (
-  holder: Element,
-  member: Element | null,
-  leaving: Element | null,
-) => {
-  const members = new Set(plainMembers(holder));
-  for (const each of holder.children) {
-    const wasMember = each.hasAttribute("data-lf-view");
-    const isMember = members.has(each);
-    if (wasMember !== isMember) each.toggleAttribute("data-lf-view", isMember);
-    if (!isMember) {
-      if (wasMember && each.getAttribute("hidden") === "until-found")
-        each.removeAttribute("hidden");
-    } else if (each === member || each === leaving) {
-      if (each.hasAttribute("hidden")) each.removeAttribute("hidden");
-    } else if (each.getAttribute("hidden") !== "until-found") {
-      each.setAttribute("hidden", "until-found");
-    }
-  }
-};
-
-const plainOpening = (
-  holder: Element,
-  fallback: Element | null | undefined = undefined,
-): Element | null => {
-  const members = plainMembers(holder);
-  const state = plainState.get(holder);
-  if (state) {
-    if (state.selected === false) return null;
-    if (state.selected && members.includes(state.selected)) return state.selected;
-    plainState.delete(holder);
-  }
-  return fallback === undefined ? (members[0] ?? null) : fallback;
-};
-
-const ensurePlainRoot = (holder: Element) => {
-  plainHolders.add(holder);
-  const root = holder.getRootNode();
-  if (!(root instanceof Document || root instanceof ShadowRoot) || plainRoots.has(root))
-    return;
-  plainRoots.add(root);
-  root.addEventListener(
-    "beforematch",
-    (event) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      // Plain-page holders only; a Leaf-hosted holder is owned by `prepaint.js` /
-      // `records/views.js`.
-      const holderEl = target.parentElement;
-      if (
-        !holderEl ||
-        !plainHolders.has(holderEl) ||
-        mounted()?.views ||
-        (typeof window.lfViews === "object" && window.lfViews !== null)
-      )
-        return;
-      const members = plainMembers(holderEl);
-      if (!members.includes(target)) return;
-      plainShow(holderEl, target, null);
-      emitViewReveal(holderEl, target);
-    },
-    true,
-  );
-};
-
-const plainShow = (
-  holder: Element,
-  member: Element | null,
-  leaving: Element | null,
-): (() => void) => {
-  ensurePlainRoot(holder);
-  const token = leaving !== null && leaving !== member ? Symbol("view-exit") : null;
-  if (token) activeViewExit.set(holder, token);
-  else activeViewExit.delete(holder);
-  plainState.set(holder, { selected: member ?? false });
-  plainReconcile(holder, member, leaving);
-  if (!token) return () => {};
-  return () => {
-    if (activeViewExit.get(holder) !== token) return;
-    activeViewExit.delete(holder);
-    const current = plainMembers(holder);
-    const next = member && !current.includes(member) ? plainOpening(holder) : member;
-    plainState.set(holder, { selected: next ?? false });
-    plainReconcile(holder, next, null);
-  };
-};
-
-// Startup bridge when prepaint (`window.lfViews`) has run on a Leaf page before
-// `mountApplication` sets `mounted().views`: reads prepaint's choice immediately and
-// shares one shadow-root capture listener, reveal bus, and exit-token map across startup
-// and mounted states. `records/views.js` replaces `window.lfViews.reveal` when it loads.
-const ensureStartupReveal = (holder: Element) => {
-  ensureShadowViewReveal(holder);
-  if (!window.lfViews.reveal) {
-    window.lfViews.reveal = (targetHolder, member) => {
-      activeViewExit.delete(targetHolder);
-      window.lfViews.keep(targetHolder, member, null);
-      emitViewReveal(targetHolder, member);
-    };
-  }
-};
-
-const prepaintShow = (
-  holder: Element,
-  member: Element | null,
-  leaving: Element | null,
-): (() => void) => {
-  ensureStartupReveal(holder);
-  const token = leaving !== null && leaving !== member ? Symbol("view-exit") : null;
-  if (token) activeViewExit.set(holder, token);
-  else activeViewExit.delete(holder);
-  window.lfViews.keep(holder, member, leaving);
-  if (!token) return () => {};
-  return () => {
-    if (activeViewExit.get(holder) !== token) return;
-    activeViewExit.delete(holder);
-    const current = window.lfViews.members(holder);
-    const next =
-      member && !current.includes(member)
-        ? (window.lfViews.opening(holder) ?? null)
-        : member;
-    window.lfViews.keep(holder, next, null);
-  };
-};
-
 /** Holder-scoped view control for a widget declaring `views` (`module-state.md`,
  *  "State only this tab keeps"):
  *
@@ -1137,52 +995,51 @@ const prepaintShow = (
  *    left membership).
  *  - `reveals` is an Effect `Stream` emitting the owning direct member after Leaf's
  *    authoritative capture listener accepts an external reveal (Find, fragment, travel,
- *    Back/Forward). Do not call `show()` from a `reveals` handler: Leaf has already
- *    switched the view.
+ *    Back/Forward), filtering out reveals superseded before the consumer handles them.
+ *    Do not call `show()` from a `reveals` handler: Leaf has already switched the view.
  *
- *  Portable off Leaf: when no Leaf runtime is loaded, uses an in-DOM owner without
- *  initializing `window.lfViews`. Set `data-lf-view-members="<selector>"` on `holder` on
- *  a plain page to select which direct authored children are members (otherwise every
- *  direct child without `data-lf-gen` is a member). */
+ *  Off Leaf (when neither `mounted()?.views` nor prepaint's `window.lfViews` stands),
+ *  degrades to no-ops (`members` empty, `opening` returning `fallback ?? null`, `show` a
+ *  no-op, `reveals` empty), matching other `mounted()`-backed features. */
 export function viewsOf(holder: Element): HolderViews {
   const leafViews = () => mounted()?.views;
   const hasPrepaint = () =>
     typeof window.lfViews === "object" && window.lfViews !== null;
-  const prepaintOwns = () =>
-    hasPrepaint() && holder.hasAttribute("data-lf-view-members");
-  const ensureReveal = () => {
-    if (hasPrepaint()) ensureStartupReveal(holder);
-    else ensurePlainRoot(holder);
+  const opening = (fallback?: Element | null): Element | null => {
+    const host = leafViews();
+    if (host) return host.opening(holder, fallback);
+    if (!hasPrepaint()) return fallback ?? null;
+    ensurePrepaintReveal(holder);
+    return window.lfViews.opening(holder, fallback) ?? null;
   };
   return {
     get members() {
       const host = leafViews();
       if (host) return host.members(holder);
-      ensureReveal();
-      return prepaintOwns() ? window.lfViews.members(holder) : plainMembers(holder);
+      if (!hasPrepaint()) return [];
+      ensurePrepaintReveal(holder);
+      return window.lfViews.members(holder);
     },
-    opening(fallback?: Element | null) {
-      const host = leafViews();
-      if (host) return host.opening(holder, fallback);
-      ensureReveal();
-      return prepaintOwns()
-        ? (window.lfViews.opening(holder, fallback) ?? null)
-        : plainOpening(holder, fallback);
-    },
+    opening,
     show(member: Element | null, leaving: Element | null = null) {
       const host = leafViews();
       if (host) return host.show(holder, member, leaving);
-      if (prepaintOwns()) return prepaintShow(holder, member, leaving);
-      if (hasPrepaint()) ensureStartupReveal(holder);
-      return plainShow(holder, member, leaving);
+      if (!hasPrepaint()) return () => {};
+      ensurePrepaintReveal(holder);
+      const finish = claimViewExit(holder, leaving, member, () => {
+        finishViewExit(holder, member);
+      });
+      window.lfViews.keep(holder, member, leaving);
+      return finish;
     },
     get reveals() {
+      if (!leafViews() && !hasPrepaint()) return Stream.empty;
       return listenEvents<Element>((send) => {
         const host = leafViews();
         if (host) return host.onReveal(holder, send);
-        ensureReveal();
+        ensurePrepaintReveal(holder);
         return subscribeViewReveal(holder, send);
-      });
+      }).pipe(Stream.filter((member) => opening(null) === member));
     },
   };
 }

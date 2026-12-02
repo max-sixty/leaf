@@ -76,10 +76,10 @@ Users undo with ⌘Z / Ctrl+Z or the Leaf menu. Signal async widget rendering wi
     animation finishes (a no-op if a reveal or another switch intervened).
   - `views.reveals` is an Effect `Stream` emitting the owning direct member after Leaf's
     authoritative capture listener accepts an external reveal (Find, fragment, travel, or
-    Back/Forward). Map this stream in a Mount to update active indicators without writing
-    a `beforematch` listener yourself, and do not call `views.show(member)` from a reveal
-    handler—Leaf has already switched the view, and replaying `show()` on a page-views
-    holder adds spurious history entries.
+    Back/Forward), discarding reveals superseded before they are handled. Map this stream
+    in a Mount to update active indicators without writing a `beforematch` listener
+    yourself; Leaf has already switched the view, so do not call `views.show(member)` from
+    a reveal handler.
 
   Always switch views through `views.show` rather than toggling `hidden` directly so Leaf
   records reading position before hiding. Leaf then maintains:

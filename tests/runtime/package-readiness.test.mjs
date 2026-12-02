@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applicationState } from "../../browser/runtime/state/semantic-state.js";
 import { dispatchKey } from "../../browser/runtime/dom/keyboard/dispatch.js";
+import { mounted, setMounted } from "../../browser/runtime/host/mounted.js";
+import { viewsHost } from "../../browser/runtime/records/views.js";
 import { adoptRegistry } from "../../browser/runtime/state/registry.js";
 import "../../packages/default/widgets/lf-tabs.js";
 
@@ -17,6 +19,8 @@ const drawn = () => new Promise((resolve) => setTimeout(resolve));
 
 for (const phase of ["waiting", "offline"])
   test(`package tabs remain keyboard-operable while saved state is ${phase}`, async () => {
+    const previousApp = mounted();
+    setMounted({ ...(previousApp ?? {}), views: viewsHost });
     applicationState.setPhase(phase);
     const owner = document.createElement("section");
     owner.innerHTML =
@@ -41,6 +45,7 @@ for (const phase of ["waiting", "offline"])
     } finally {
       owner.remove();
       applicationState.setPhase("ready");
+      setMounted(previousApp);
     }
   });
 
@@ -133,6 +138,13 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       finishToRecap(); // idempotent
       assert.equal(cardC.getAttribute("hidden"), "until-found");
       assert.equal(keepingViews.opening(null), null);
+      // Two reveals in the same task discard the superseded one before consumers see it.
+      revealed.length = 0;
+      window.lfViews.reveal(keeping, cardA);
+      window.lfViews.reveal(keeping, cardC);
+      await drawn();
+      assert.deepEqual(revealed, [cardC]);
+
       // Removing `member` mid-exit falls back to opening() instead of hiding every remaining member.
       keepingViews.show(cardA);
       const finishRemoved = keepingViews.show(cardB, cardA);
@@ -215,54 +227,26 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       startup.remove();
     }
 
-    // Off Leaf (neither mounted application nor `window.lfViews`): plain-page owner
-    // handles zero-subscriber `beforematch`, detached selection cleanup, and former members.
-    // Mount inside a shadow root so the non-composed `beforematch` does not hit the
-    // test harness's already-installed `prepaint.js` document listener.
+    // Off Leaf (neither mounted application nor `window.lfViews`): degrades to no-ops
+    // without initializing `window.lfViews`.
     setMounted(null);
     const savedLfViews = window.lfViews;
     // @ts-ignore testing plain page without prepaint
     delete window.lfViews;
-    const plainHost = document.createElement("div");
-    const plainRoot = plainHost.attachShadow({ mode: "open" });
     const plain = document.createElement("div");
-    plain.setAttribute("data-lf-view-members", ".panel");
-    plain.innerHTML =
-      '<section id="p1" class="panel">1</section><section id="p2" class="panel">2</section><div data-lf-gen>bar</div>';
-    plainRoot.append(plain);
-    document.body.append(plainHost);
+    plain.innerHTML = '<section id="p1">1</section><section id="p2">2</section>';
+    document.body.append(plain);
     try {
-      const [p1, p2] = plain.children;
+      const [p1] = plain.children;
       const pv = viewsOf(plain);
-      assert.deepEqual(pv.members, [p1, p2]);
-      assert.equal(pv.opening(), p1);
-      const finish = pv.show(p2, p1);
-      assert.equal(p1.hasAttribute("hidden"), false);
-      assert.equal(p2.hasAttribute("hidden"), false);
+      assert.deepEqual(pv.members, []);
+      assert.equal(pv.opening(), null);
+      assert.equal(pv.opening(p1), p1);
+      const finish = pv.show(p1);
       finish();
-      assert.equal(p1.getAttribute("hidden"), "until-found");
-      assert.equal(p2.hasAttribute("hidden"), false);
-
-      // Zero-subscriber `beforematch` switches plain-page selection and visibility.
-      p1.dispatchEvent(
-        new window.Event("beforematch", { bubbles: true, composed: false }),
-      );
-      assert.equal(p1.hasAttribute("hidden"), false);
-      assert.equal(p2.getAttribute("hidden"), "until-found");
-      assert.equal(pv.opening(), p1);
-
-      // Removing a member's selector class clears its `data-lf-view` and `until-found` hide.
-      p2.classList.remove("panel");
-      pv.show(p1);
-      assert.equal(p2.hasAttribute("data-lf-view"), false);
-      assert.equal(p2.hasAttribute("hidden"), false);
-
-      // Removing the selected member clears detached selection from `opening()`.
-      p2.classList.add("panel");
-      p1.remove();
-      assert.equal(pv.opening(), p2);
+      assert.equal("lfViews" in window, false);
     } finally {
-      plainHost.remove();
+      plain.remove();
       window.lfViews = savedLfViews;
     }
   } finally {

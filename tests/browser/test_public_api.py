@@ -457,7 +457,7 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
         "      Stream.runForEach(views.reveals, (member) =>\n"
         "        Effect.sync(() => {\n"
         "          window.__revealedChapters.push(member.id);\n"
-        "          if (views.opening(null) === member) markActive(member);\n"
+        "          markActive(member);\n"
         "        }),\n"
         "      ),\n"
         "    );\n"

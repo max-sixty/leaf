@@ -588,7 +588,6 @@ const WatchDeck = Mount.makeStream(
         const focus = yield* Queue.sliding<boolean>(1);
         yield* Stream.runForEach(views.reveals, (target) =>
           Effect.sync(() => {
-            if (views.opening(null) !== target) return;
             const card = views.members.indexOf(target);
             if (card >= 0) send(Msg.Revealed({ card }));
           }),

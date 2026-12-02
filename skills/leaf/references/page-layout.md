@@ -292,16 +292,18 @@ sets its inline margins. An `available` block reaches past the prose by its own 
 margin, so space it with `margin-block` rather than `margin`. `data-width` works on
 column and sidebar pages:
 
-- `data-width="wide"` is for a block slightly wider than the column, such as code up
-  to 100 columns, a diff, a table of a few more columns or a row of three option
-  cards. The block starts at the prose's start edge, the left in a left-to-right page,
-  and extends toward its end edge to `--lf-wide`, as far as the window allows.
+- `data-width="wide"` is for a block slightly wider than the column, such as a diff,
+  a code excerpt, a table of a few more columns or a row of three option cards. The
+  block starts at the prose's start edge, the left in a left-to-right page, and
+  extends toward its end edge to `--lf-wide`, as far as the window allows.
 - `data-width="available"` is for a surface that uses every pixel, such as a board, a
   large drawing or a playground. It takes all the width Leaf's chrome and the margin
   leave free, into both margins. A `figure` with it keeps its `figcaption` under the
   prose by the caption's inline margins, so space the caption with `margin-block`.
 
 A `table` with either value is only as wide as its columns need, up to that width.
+Under the reading face, a `<pre>` in the column or a flow also grows up to `--lf-wide`
+for long lines while keeping the column's width when its lines fit.
 A block widens when it is a child of the `layout-column`, or of a `section`,
 `article` or `details` in its flow, whose blocks stand in the flow around it,
 so its words stay on the column beside a wider one. A framed holder, such as a

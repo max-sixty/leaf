@@ -304,7 +304,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
-import { objectIds } from "./base/ids.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { move } from "./dom/dom-move.js";
 import {
@@ -679,182 +678,10 @@ export const Margin = MarginMount
 
 
 
-
-
-// 4x32-bit (128-bit) structural fingerprint for `Outputs` subscription keys. Matches
-// `share()`'s equality (plain objects unordered by key; arrays, Maps and Sets ordered;
-// other objects and functions by identity; primitives by Object.is) and caches acyclic
-// container subtrees weakly so unchanged subtrees cost O(1).
-const outputHashes = new WeakMap               ();
-const outputRefId = objectIds();
-const outputSymbolIds = new Map                ();
-let nextOutputSymbolId = 0;
-const hashBuf = new ArrayBuffer(8);
-const hashF64 = new Float64Array(hashBuf);
-const hashU32 = new Uint32Array(hashBuf);
-
-const isPlainObject = (value        ) => {
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-};
-
-const mixWord = (s                                  , word        ) => {
-  let a = Math.imul(s[0] ^ word, 0x85ebca6b);
-  let b = Math.imul(s[1] ^ (word + 0x9e3779b9), 0xc2b2ae35);
-  let c = Math.imul(s[2] ^ (word + 0x7f4a7c15), 0x27d4eb2f);
-  let d = Math.imul(s[3] ^ (word + 0x165667b1), 0x165667b1);
-  a = ((a << 13) | (a >>> 19)) ^ b;
-  b = ((b << 15) | (b >>> 17)) ^ c;
-  c = ((c << 17) | (c >>> 15)) ^ d;
-  d = ((d << 11) | (d >>> 21)) ^ a;
-  s[0] = a;
-  s[1] = b;
-  s[2] = c;
-  s[3] = d;
-};
-
-const mixString = (s                                  , text        ) => {
-  mixWord(s, text.length);
-  let i = 0;
-  for (; i + 1 < text.length; i += 2)
-    mixWord(s, text.charCodeAt(i) | (text.charCodeAt(i + 1) << 16));
-  if (i < text.length) mixWord(s, text.charCodeAt(i));
-};
-
-function hashInto(
-  s                                  ,
-  value         ,
-  visiting             ,
-)          {
-  if (value === undefined) {
-    mixWord(s, 1);
-    return false;
-  }
-  if (value === null) {
-    mixWord(s, 2);
-    return false;
-  }
-  switch (typeof value) {
-    case "boolean":
-      mixWord(s, value ? 3 : 4);
-      return false;
-    case "number":
-      if (Number.isNaN(value)) mixWord(s, 5);
-      else {
-        hashF64[0] = value;
-        mixWord(s, 6);
-        mixWord(s, hashU32[0] );
-        mixWord(s, hashU32[1] );
-      }
-      return false;
-    case "bigint":
-      mixWord(s, 7);
-      mixString(s, value.toString(16));
-      return false;
-    case "string":
-      mixWord(s, 8);
-      mixString(s, value);
-      return false;
-    case "symbol": {
-      const registered = Symbol.keyFor(value);
-      if (registered !== undefined) {
-        mixWord(s, 9);
-        mixString(s, registered);
-      } else {
-        let id = outputSymbolIds.get(value);
-        if (id === undefined) outputSymbolIds.set(value, (id = ++nextOutputSymbolId));
-        mixWord(s, 14);
-        mixWord(s, id);
-      }
-      return false;
-    }
-    case "function":
-      mixWord(s, 15);
-      mixWord(s, outputRefId(value));
-      return false;
-    case "object": {
-      if (
-        !Array.isArray(value) &&
-        !(value instanceof Map) &&
-        !(value instanceof Set) &&
-        !isPlainObject(value)
-      ) {
-        mixWord(s, 15);
-        mixWord(s, outputRefId(value));
-        return false;
-      }
-      if (visiting.has(value)) {
-        mixWord(s, 16);
-        mixWord(s, outputRefId(value));
-        return true;
-      }
-      const { hash, cyclic } = hashContainer(value, visiting);
-      mixWord(s, hash[0]);
-      mixWord(s, hash[1]);
-      mixWord(s, hash[2]);
-      mixWord(s, hash[3]);
-      return cyclic;
-    }
-    default:
-      return false;
-  }
-}
-
-function hashContainer(
-  value        ,
-  visiting             ,
-)                                                     {
-  const cached = outputHashes.get(value);
-  if (cached) return { hash: cached, cyclic: false };
-  const s                                   = [
-    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-  ];
-  let cyclic = false;
-  visiting.add(value);
-  try {
-    if (Array.isArray(value)) {
-      mixWord(s, 10);
-      mixWord(s, value.length);
-      for (let i = 0; i < value.length; i++)
-        cyclic = hashInto(s, value[i], visiting) || cyclic;
-    } else if (value instanceof Map) {
-      mixWord(s, 11);
-      mixWord(s, value.size);
-      for (const [k, v] of value) {
-        cyclic = hashInto(s, k, visiting) || cyclic;
-        cyclic = hashInto(s, v, visiting) || cyclic;
-      }
-    } else if (value instanceof Set) {
-      mixWord(s, 12);
-      mixWord(s, value.size);
-      for (const v of value) cyclic = hashInto(s, v, visiting) || cyclic;
-    } else {
-      mixWord(s, 13);
-      const record = value                           ;
-      const keys = Object.keys(record).sort();
-      mixWord(s, keys.length);
-      for (const key of keys) {
-        mixString(s, key);
-        cyclic = hashInto(s, record[key], visiting) || cyclic;
-      }
-    }
-  } finally {
-    visiting.delete(value);
-  }
-  mixWord(s, 0x510e527f);
-  if (!cyclic) outputHashes.set(value, s);
-  return { hash: s, cyclic };
-}
-
-const fingerprint = (values        ) => {
-  const { hash } = hashContainer(values, new Set());
-  return (
-    (hash[0] >>> 0).toString(16).padStart(8, "0") +
-    (hash[1] >>> 0).toString(16).padStart(8, "0") +
-    (hash[2] >>> 0).toString(16).padStart(8, "0") +
-    (hash[3] >>> 0).toString(16).padStart(8, "0")
-  );
-};
+// Monotonic dep so each `subscriptions` run starts a fresh `Outputs` subscription
+// without hashing payloads; `standOutputs` drops unchanged values in O(1) per equal
+// string/subtree through `share()`.
+let nextOutputs = 0;
 
 // Internal service `defineWidget` provides so `Outputs` publishes read-only properties
 // on the widget's element without taking `host` as a prop or adding a service
@@ -909,7 +736,7 @@ const standOutputs = (element         , held             , values        ) => {
  *  widget back in the document gives its closed root's outputs until its new root's
  *  first draw stands. */
 export const Outputs = (values        )                                   =>
-  Subscription.direct("Outputs", fingerprint(values), values, (context) => {
+  Subscription.direct("Outputs", ++nextOutputs, undefined, (context) => {
     const host = Effect.runSyncWith(context)(Effect.serviceOption(OutputsHost));
     if (Option.isNone(host)) return () => {};
     const element = Effect.runSync(host.value({})                              );

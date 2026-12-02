@@ -2521,33 +2521,38 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout fo
   }
 });
 
-test("Outputs runs safely off defineWidget in Story tests and keys structurally without copying payloads", () =>
+test("Outputs runs safely off defineWidget in Story tests, coalesces rapid updates, and skips unchanged payloads", async () => {
   Effect.gen(function* () {
     const story = yield* Story.make(Held, {
       state: /** @type {any} */ ({ decide: { a: 1, b: [2, 3] } }),
     });
     assert.equal(story.subscriptions.length, 1);
-    const [initialKey] = story.subscriptions;
-    assert.ok(initialKey?.startsWith('Outputs:"'));
-
-    // Reordering plain-object keys keeps the exact same subscription key.
-    const reordered = yield* Story.make(Held, {
-      state: /** @type {any} */ ({ decide: { b: [2, 3], a: 1 } }),
-    });
-    assert.deepEqual(reordered.subscriptions, [initialKey]);
-
-    // Changing Model moves the subscription key.
+    assert.match(story.subscriptions[0] ?? "", /^Outputs:\d+$/);
     story.send(DialMessage.Set({ at: 4 }));
-    assert.notEqual(story.subscriptions[0], initialKey);
+    assert.equal(story.model.at, 4);
+  }).pipe(Effect.scoped, Effect.runSync);
 
-    // Large strings, non-plain objects, and cyclic objects hash cleanly into compact keys.
-    const big = "x".repeat(20_000);
-    const node = document.createElement("div");
-    /** @type {Record<string, unknown>} */
-    const cyclic = { label: "loop" };
-    cyclic.self = cyclic;
-    const subA = Outputs({ big, node, cyclic });
-    const subB = Outputs({ big: `${big}y`, node, cyclic });
-    assert.ok(subA.key.length < 64);
-    assert.notEqual(subA.key, subB.key);
-  }).pipe(Effect.scoped, Effect.runSync));
+  // Rapid synchronous updates coalesce into one `change`, and redraws carrying the same
+  // large string in a fresh wrapper object preserve identity without firing `change`.
+  const big = "x".repeat(20_000);
+  const { el, said } = held();
+  document.body.append(el);
+  try {
+    await settled();
+    said.length = 0;
+    el.state = { decide: { text: big } };
+    el.at = 1;
+    el.at = 2;
+    await settled();
+    assert.equal(said.length, 1);
+    assert.deepEqual(said[0], ["none@2", { text: big }, 2]);
+    const heldDecision = el.decision;
+    // Fresh wrapper with the exact same large string: share() drops it in O(1) without `change`.
+    el.state = { decide: { text: big } };
+    await settled();
+    assert.equal(said.length, 1);
+    assert.equal(el.decision, heldDecision);
+  } finally {
+    el.remove();
+  }
+});

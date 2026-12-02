@@ -220,17 +220,15 @@ const replaces = (ctx        , copy           , attempt        ) =>
   attempt === copy.stored ||
   attempt === copy.record.attempt ||
   superseded(ctx, copy, attempt);
-// Who hears a draft's news: each view of one draft, by the draft's context, and each
-// reader of a whole kind of draft, by the start its contexts share. News of a draft
-// reaches its own views and those readers alone, so an edit wakes as many listeners
-// as its draft has views, however many drafts the page holds. The listeners standing
-// as news is told hear it, views first, so one that comes meanwhile hears the next
-// news and one that leaves before its turn hears none; one that throws is reported and
-// keeps the news from none of the others.
-
+// Who hears a draft's news: each view of the draft, by its context. News of a draft
+// reaches its own views alone, so an edit wakes as many listeners as its draft has
+// views, however many drafts the page holds. A view of every draft, such as the page's
+// ink or the drafts list, follows the drafts list (`draftsReading`) instead. The views
+// standing as news is told hear it, so one that comes meanwhile hears the next news and
+// one that leaves before its turn hears none; one that throws is reported and keeps
+// the news from none of the others.
 
 const draftListeners = new Map                            ();
-const kindListeners = new Set              ();
 export function listenToDraft(ctx        , listener               ) {
   // Each listening is one member, though a caller gives the same function twice.
   const hear                = (value, payload) => listener(value, payload);
@@ -242,32 +240,19 @@ export function listenToDraft(ctx        , listener               ) {
       draftListeners.delete(ctx);
   };
 }
-// News of every draft whose context starts with `prefix`, for a reader of a whole kind
-// of draft rather than one box's.
-export function watchDrafts(prefix        , hear                       ) {
-  const listener = { prefix, hear };
-  kindListeners.add(listener);
-  return () => void kindListeners.delete(listener);
-}
-const told = (hear            ) => {
-  try {
-    hear();
-  } catch (error) {
-    reportError(error);
-  }
-};
 export function tellDraft(
   ctx        ,
   value               ,
   payload                           = undefined,
 ) {
   const listeners = draftListeners.get(ctx);
-  const views = [...(listeners ?? [])];
-  const readers = [...kindListeners].filter(({ prefix }) => ctx.startsWith(prefix));
-  for (const listener of views)
-    if (listeners?.has(listener)) told(() => listener(value, payload));
-  for (const reader of readers)
-    if (kindListeners.has(reader)) told(() => reader.hear(ctx));
+  for (const listener of [...(listeners ?? [])])
+    if (listeners?.has(listener))
+      try {
+        listener(value, payload);
+      } catch (error) {
+        reportError(error);
+      }
 }
 const rawDraftRecord = (ctx        ) => draftCache.get(ctx)?.record ?? null;
 const sameDraftRecord = (left                    , right                    ) =>

@@ -300,10 +300,13 @@ export function draftEditingDestination(
   );
   const editor = roots.find(shown) ?? roots.find(placed) ?? roots[0];
   if (!editor) return null;
-  // A route may have no place to offer now, or no disclosure of its own to open.
+  // A route may have no place to offer now, or no disclosure of its own to open. One
+  // that opens may stand a box of its own as it does, as an lf-draft's route does.
   const open = shown(editor) ? null : editor.resume?.()?.open;
   if (open) handoff(open);
-  return shown(editor) ? editor.input : null;
+  if (shown(editor)) return editor.input;
+  const opened = editorsByContext.get(editing.context) ?? [];
+  return [...opened].find((view) => !view.mirrored && shown(view))?.input ?? null;
 }
 
 export function restoreDraftEditing(editing              , input                ) {

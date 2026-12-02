@@ -121,6 +121,7 @@ import { voicedNodes } from "../../base/voice.js";
 import { clockTime, agePreview } from "../../state/presence.js";
 import { PresentCopy } from "../../transport/copy-control.js";
 import { strictRef } from "../../lib/effect-helpers.js";
+import { renderedUnder } from "../../lib/shadow-tree.js";
 import { OPEN_MESSAGE_EDIT } from "./message-edit.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
@@ -1252,13 +1253,16 @@ export class Transcript {
     if (prior && added.length) {
       const currentLocation = focused();
       const clips = new Map();
-      const keys = new Map(prior.messages.map(({ id, key }) => [id, key]));
+      // By the key each message keeps as the log acknowledges it, so a message the user
+      // sent is the one drawn as it went.
+      const keys = new Map(model.messages.map(({ id, key }) => [id, key]));
       const heldOrRead = (id: string) => {
         const key = keys.get(id);
         const node = key === undefined ? null : this.messageNode(key);
         return Boolean(
-          node?.contains(currentLocation) ||
-          (node?.isConnected && seenRect(node, clips)),
+          node &&
+          (renderedUnder(currentLocation, node) ||
+            (node.isConnected && seenRect(node, clips))),
         );
       };
       for (const summary of added)

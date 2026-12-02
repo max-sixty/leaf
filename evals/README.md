@@ -614,7 +614,7 @@ own using only the host's login, so runs spend the signed-in accounts'
 usage and never an API key. On macOS, native authoring sessions use
 `authoring_sandbox` in `dev/leaf_dev/sandbox.py` to isolate shared `/tmp` content and
 host plugin payloads; their own `TMPDIR` holds scratch files. Read-only probes use
-their provider's restrictions. Eval defaults to serial provider calls and assertions for
+their provider's restrictions. Each case has its own directory of staged inputs. Codex reading probes can use the installed Leaf tool. Their account connectors and web search are disabled. Eval defaults to serial provider calls and assertions for
 browser load. The decision round's user agent drives the page with the pinned
 Playwright CLI from development dependencies. Native Codex probes install the complete arm through the
 host Codex CLI's plugin installer in that home, and use the same CLI to run the

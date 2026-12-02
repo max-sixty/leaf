@@ -7,7 +7,7 @@ from leaf_dev import arms
 
 
 def test_the_head_is_the_working_tree_as_the_run_starts(tmp_path, monkeypatch):
-    """A long `bench` or `stills` measures one version of the working tree, its
+    """A long `bench` or `stills` serves one version of the working tree's Leaf, its
     uncommitted and untracked files included, however the tree is edited meanwhile."""
     tree = tmp_path / "tree"
     (tree / "src").mkdir(parents=True)

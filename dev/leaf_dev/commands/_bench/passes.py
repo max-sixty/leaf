@@ -268,10 +268,10 @@ def serving(
     authored: bool,
 ):
     """Serve page `name` from arm `arm`, built under `scratch`, and yield it. An
-    authored page is built from the head's copy, or from the arm's own when
-    `authored` (`arm_source`). A generated page of size `n` is written as an
-    authored source with its earlier versions where its collection keeps them, and
-    its log admitted after its own history (`serving_source`)."""
+    authored page is this checkout's, or with `authored` the base's own copy
+    (`arm_source`). A generated page of size `n` is written as an authored source
+    with its earlier versions where its collection keeps them, and its log admitted
+    after its own history (`serving_source`)."""
     seed = None
     if n is None:
         source = arm_source(arms, arm, named_source(name), authored=authored)

@@ -4,14 +4,16 @@ A command that runs Leaf at two versions, such as `stills`, `probe` or `bench`, 
 `head`, a copy of this working tree as it stands when the command starts, uncommitted
 and untracked files included, and with `--base`, `base`, the merge base with the local
 `main` unless `--base REF` names another commit (`choose_arms`, `base_option`). Each arm
-is a whole tree of its own, built one way (`new_arm`), so it serves pages, runs the
-preview worker and holds the authored sources its pages are built from (`arm_source`)
-as a checkout does, and an edit made while the command runs reaches neither arm. What
-no arm holds is read live: a page outside both, such as a scratch page under `.tmp/`,
-and a package a layer names by path, as `docs/layer.json` names `./docs/package`,
-which `page init` resolves from this checkout's root (`run_leaf`). `preview --base`
-serves its head from this working tree in place instead, since a preview follows the
-edits made to it.
+is a whole tree of its own, built one way (`new_arm`), so it serves pages and runs the
+preview worker as a checkout does, and an edit made after the head is copied reaches
+neither arm's Leaf. The pages they serve are built by this checkout's tooling from
+this checkout's authored sources, read as each page is built, so an edit to a page's
+source, its companions or its layer still reaches the pages built after it. Only with
+`--authored` does the base read its own copy of each source (`arm_source`). The head
+never does: the builder composes a product document only in this checkout's `docs/`
+and finds shared media only inside this checkout (`page_fixtures.authored_markup`,
+`media_source`). `preview --base` serves its head from this working tree in place,
+since a preview follows the edits made to it.
 
 An eval's `base` and `head` are instead each a copy of the plugin payload (`PAYLOAD`)
 at its version and nothing else: no `.git`, examples or notes, so a child cannot read
@@ -302,14 +304,16 @@ def arm_commit(ref: str | None) -> str:
 def build_arm(ref: str | None, dest: Path, *, paths: Iterable[str] = PAYLOAD) -> str:
     """Extract `paths` at `ref`, or as the working tree has it when `ref` is None,
     into `dest`, replacing any earlier arm there, and build its environment; return
-    the commit, HEAD's for the working tree.
+    the commit, HEAD's for the working tree, resolved before anything is copied so a
+    ref or HEAD that moves during the build doesn't relabel it.
 
     The Python an install runs, its payload's and its environment's, is compiled to
     bytecode here, as a used install's already is. Without it, an arm's first server
     compiles each module it imports while answering the page, and a timing counts
     that compilation against the arm. The rest of a whole tree, such as its tests and
     the preview worker, runs untimed if at all, so it compiles as it is imported."""
-    extract_payload(dest, ref, paths=paths)
+    commit = arm_commit(ref)
+    extract_payload(dest, None if ref is None else commit, paths=paths)
     with tempfile.TemporaryDirectory() as state:
         run_leaf(dest, Path(state), "--root", check=True)
     installed = [dest / name for name in (".venv", *PAYLOAD) if (dest / name).exists()]
@@ -317,7 +321,7 @@ def build_arm(ref: str | None, dest: Path, *, paths: Iterable[str] = PAYLOAD) ->
     subprocess.run(
         [*arm_python(dest), "-m", "compileall", "-q", *installed], check=True
     )
-    return arm_commit(ref)
+    return commit
 
 
 def named_commit(_context, _parameter, ref: str | None) -> str | None:
@@ -390,10 +394,10 @@ def choose_arms(
 ) -> dict[str, Arm]:
     """The arms a command runs, keyed `base` and `head`, base first, each a whole
     tree built under `scratch` (`new_arm`). `head` is the working tree as it stands
-    now, copied before the base is built, so an edit made during the run reaches
-    neither arm. Its compiled TypeScript is checked in the copy, which is what the
-    run serves. Unless `base` is None, `base` is the tree at `base`, or at the merge
-    base when `base` is empty.
+    now, copied before the base is built, so an edit made after the copy doesn't
+    reach the Leaf the run serves. The copy's compiled TypeScript is checked, by this
+    checkout's build. Unless `base` is None, `base` is the tree at `base`, or at the
+    merge base when `base` is empty.
 
     With `payload`, as for a command that installs each arm for child agents, each
     arm is a copy of the plugin payload alone, so a child can't read its way to the
@@ -415,20 +419,18 @@ def describe(arms: dict[str, Arm]) -> str:
 
 
 def arm_source(arms: dict[str, Arm], arm: str, source: Path, *, authored: bool) -> Path:
-    """The copy of `source`, an authored page in this checkout, that arm `arm` builds
-    its page from, with that copy's companions and asset pin beside it: its own arm's
-    with `authored` (`authored_option`), and otherwise the head's, so only Leaf
-    differs between the arms. An arm holds only the tracked and unignored files of
-    its version, so a generated source, such as the corpus, is generated there when
-    it is missing (`refresh_composition`); its readers regenerate it as they read it.
-    A page the arm holds no copy of, such as a scratch page git ignores, one outside
-    this checkout or one newer than the base, is read where it is."""
-    if not source.is_relative_to(ROOT):
+    """The authored page `source` as arm `arm` builds it: `source` itself, so only
+    Leaf differs between the arms, unless `authored` (`authored_option`) has the base
+    read the base commit's copy, with that copy's companions and asset pin beside it.
+    The base holds only tracked files, so a generated source, such as the corpus, is
+    generated there when it is missing (`refresh_composition`); its readers
+    regenerate it as they read it."""
+    if not (authored and arm == "base"):
         return source
-    own = arms[arm if authored else "head"].directory / source.relative_to(ROOT)
+    own = arms[arm].directory / source.relative_to(ROOT)
     if not own.exists():
         refresh_composition(own)
-    return own if own.exists() else source
+    return own
 
 
 def load_average() -> str:

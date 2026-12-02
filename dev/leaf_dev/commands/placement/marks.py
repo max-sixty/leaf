@@ -43,6 +43,7 @@ import shutil
 import traceback
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import click
 from PIL import Image
@@ -742,8 +743,8 @@ def marks(names, engine, base) -> None:
     scratch = out / "scratch"
     scratch.mkdir()
     records: list[dict] = []
-    with launch(engine) as browser:
-        arms = choose_arms(base, scratch)
+    with launch(engine) as browser, TemporaryDirectory(dir=scratch) as built:
+        arms = choose_arms(base, Path(built))
         for layout in LAYOUTS:
             on = [case for case in cases if HOLDERS[case.holder].layout == layout]
             if not on:

@@ -1758,10 +1758,15 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
     assert page.evaluate("() => window.__lfConfirms") == []
     page.keyboard.press("Escape")
 
+    # Any Go-to miss — an unassigned hint letter (`g x`), a filter miss (`g h x` /
+    # `g h Z`), an unavailable destination (`g u`), or an unbound chord (`g Z`) — bounces
+    # out of Go-to without firing a page command or letting a following key trigger a
+    # different hint, and shows standard keycaps in the panel (unfolded and folded alike).
     page.keyboard.press("g")
     page.keyboard.press("h")
     expect(page.locator(".lf-fp-mode")).to_have_text("Go to · hyperlinks")
     page.keyboard.press("x")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
         "placeholder", re.compile(r"No g h x shortcut")
     )
@@ -1770,23 +1775,54 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
             ".lf-fp-field .lf-compose-placeholder-words .lf-binding-sequence kbd"
         )
     ).to_have_text(["g", "h", "x"])
-    page.keyboard.press("Shift+Z")
+    page.keyboard.press("g")
+    expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
+        "placeholder", re.compile(r"No g h x shortcut")
+    )
+    page.keyboard.press("h")
     expect(page.locator(".lf-fp-mode")).to_have_text("Go to · hyperlinks")
+    page.keyboard.press("Shift+Z")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     expect(
         page.locator(
             ".lf-fp-field .lf-compose-placeholder-words .lf-binding-sequence kbd"
         )
     ).to_have_text(["g", "h", "Z"])
-    page.keyboard.press("Escape")
-    expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
-        "placeholder", re.compile(r"No g h Z shortcut")
-    )
-    page.keyboard.press("Escape")
 
-    # An unavailable Go-to destination (`g u` with no unread messages) or unbound chord
-    # (`g Z`) disarms Go-to without firing an unrelated page command and briefly shows
-    # the missing shortcut in the panel using standard keycaps, unfolded and folded alike
-    # (including when focus sits on a non-body control).
+    # A root hint miss (`g x`) bounces so a subsequent valid hint key does not trigger
+    # that target (`g x <code1>` does not navigate to `<code1>`).
+    page.evaluate(
+        "() => document.scrollingElement.scrollTo({top: 700, behavior: 'instant'})"
+    )
+    scroll_settled(page)
+    page.keyboard.press("g")
+    expect(page.locator(f'{CHIPS}[data-lf-go-to-kind="Link"]').first).to_be_visible()
+    single_link_code = page.locator(
+        f'{CHIPS}[data-lf-go-to-kind="Link"]:visible'
+    ).evaluate_all(
+        """(chips) => {
+          const one = chips.find((chip) => chip.dataset.lfHintCode.length === 1);
+          return one ? one.dataset.lfHintCode : null;
+        }"""
+    )
+    assert single_link_code
+    unused = next(
+        k
+        for k in "bxnyorqwead"
+        if page.locator(f'{CHIPS}[data-lf-hint-code^="{k}"]').count() == 0
+        and k != single_link_code
+    )
+    before_hash = page.evaluate("() => location.hash")
+    page.keyboard.press(unused)
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(
+        page.locator(
+            ".lf-fp-field .lf-compose-placeholder-words .lf-binding-sequence kbd"
+        )
+    ).to_have_text(["g", unused])
+    page.keyboard.press(single_link_code)
+    assert page.evaluate("() => location.hash") == before_hash
+
     page.evaluate(
         "() => document.scrollingElement.scrollTo({top: 400, behavior: 'instant'})"
     )

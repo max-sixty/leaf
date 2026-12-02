@@ -693,6 +693,9 @@ export type HintSessionOptions<C extends { code: string }> = {
     placement: HintPlacement;
   }[];
   take: (candidate: C) => unknown;
+  /** Called when a typed key matches no hint, in place of keeping the map open with a
+   * default miss notice (e.g. Go-to bounces out of the sequence on any miss). */
+  onMiss?: (steps: readonly string[]) => void;
   words: { describe: (candidate: C) => string; all: string };
 };
 
@@ -741,6 +744,7 @@ export function createHintSession<C extends { code: string }>({
   prefix: leadPrefix,
   layout,
   take: takeCandidate,
+  onMiss,
   words,
 }: HintSessionOptions<C>) {
   let armed = false;
@@ -1006,9 +1010,9 @@ export function createHintSession<C extends { code: string }>({
     ready();
     const next = prefix + key;
     if (!mapped.some(({ code }) => code.startsWith(next))) {
-      reportMiss([...(leadPrefix?.() ?? []), ...prefix, key], {
-        hintsUnchanged: true,
-      });
+      const steps = [...(leadPrefix?.() ?? []), ...prefix, key];
+      if (onMiss) onMiss(steps);
+      else reportMiss(steps, { hintsUnchanged: true });
       return;
     }
     clearMiss();

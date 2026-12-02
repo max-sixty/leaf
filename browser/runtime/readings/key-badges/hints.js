@@ -696,6 +696,9 @@ const noShortcutWords = (steps                   )                      => [
 
 
 
+
+
+
 /* One armed map over a caller's scene.
 
    `read` takes one reading of the scene: which members the map holds, what codes name
@@ -741,6 +744,7 @@ export function createHintSession                            ({
   prefix: leadPrefix,
   layout,
   take: takeCandidate,
+  onMiss,
   words,
 }                       ) {
   let armed = false;
@@ -1006,9 +1010,9 @@ export function createHintSession                            ({
     ready();
     const next = prefix + key;
     if (!mapped.some(({ code }) => code.startsWith(next))) {
-      reportMiss([...(leadPrefix?.() ?? []), ...prefix, key], {
-        hintsUnchanged: true,
-      });
+      const steps = [...(leadPrefix?.() ?? []), ...prefix, key];
+      if (onMiss) onMiss(steps);
+      else reportMiss(steps, { hintsUnchanged: true });
       return;
     }
     clearMiss();

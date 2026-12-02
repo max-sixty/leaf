@@ -92,7 +92,7 @@ const press = (key, init = {}) => {
   return { handled: dispatchKey(ev), prevented: ev.defaultPrevented };
 };
 
-test("a letter is the page command's until Go-to is armed, then a hint miss that leaves the sequence standing", (t) => {
+test("a letter is the page command's until Go-to is armed, then a hint miss bounces Go-to without firing the page command or letting the next key trigger a hint", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   assert.equal(press("e").handled, true);
   assert.deepEqual(reacted, ["e"]);
@@ -104,14 +104,14 @@ test("a letter is the page command's until Go-to is armed, then a hint miss that
 
   assert.equal(press("e").handled, true);
   t.mock.timers.tick(30);
-  assert.equal(liveEl.textContent, "No g e shortcut. The current hints are unchanged.");
+  assert.equal(liveEl.textContent, "No g e shortcut");
   assert.deepEqual(noticeReading().message, [
     leafSays("No "),
     keyWords(["g", "e"]),
     leafSays(" shortcut"),
   ]);
   assert.deepEqual(reacted, []);
-  assert.equal(goTo.goToSequenceActive(), true);
+  assert.equal(goTo.goToSequenceActive(), false);
 });
 
 test("unavailable or unbound Go-to chords disarm with standard keycaps via dispatchKey, handling CapsLock, filters, startup readiness, and fast page-keyed targets", (t) => {
@@ -151,7 +151,7 @@ test("unavailable or unbound Go-to chords disarm with standard keycaps via dispa
   assert.deepEqual(press("z", { shiftKey: true }), { handled: true, prevented: true });
   assert.equal(wordsText(noticeReading().message), "No g Z shortcut");
 
-  // Inside a filter, uppercase misses keep Go-to armed just like lowercase misses.
+  // Inside a filter, both lowercase and uppercase misses bounce out of Go-to.
   assert.equal(press("g").handled, true);
   const link = document.createElement("a");
   link.href = "#top";
@@ -160,9 +160,8 @@ test("unavailable or unbound Go-to chords disarm with standard keycaps via dispa
   t.after(() => link.remove());
   assert.equal(press("h").handled, true);
   assert.deepEqual(press("Z", { shiftKey: true }), { handled: true, prevented: true });
-  assert.equal(goTo.goToSequenceActive(), true);
+  assert.equal(goTo.goToSequenceActive(), false);
   assert.equal(wordsText(noticeReading().message), "No g h Z shortcut");
-  goTo.setGoToSequence(false);
 
   // Startup INPUT_PENDING (`ready() === false`) must not trigger a false miss notice.
   versionsReady = false;

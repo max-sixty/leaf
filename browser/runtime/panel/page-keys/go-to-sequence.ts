@@ -69,12 +69,13 @@
    then a filter, then closes the sequence. Armed, the sequence is a stance
    (touch-controls.js): the panel's row names it Go to beside the ✕ that takes the
    sequence off from any step, so the next key's owner is named where the user reads.
-   A letter from the hint alphabet is consumed
-   even when a scene refresh made it invalid, with a keycap panel notice instead of an
-   unrelated page action; an unavailable or unbound character shortcut shows the same
-   brief panel notice with standard keycaps (closing Go-to at the root, or keeping it
-   open inside a filter or hint prefix); other unrelated keys (such as modified browser
-   shortcuts or navigation keys) close the sequence and keep their ordinary meaning.
+   Any invalid or unavailable character shortcut — an unassigned hint letter, an
+   unavailable destination, an unbound chord, or a miss inside a filter or prefix — is
+   consumed, closes Go-to, and shows a brief panel notice with standard keycaps so a
+   mistyped chord neither fires an unrelated page command nor lets the next keystroke
+   accidentally fire a different Go-to target; other unrelated keys (such as modified
+   browser shortcuts or navigation keys) close the sequence and keep their ordinary
+   meaning.
 
    A press may deliberately leave layers standing while moving focus outside them. That is
    not an Escape rung, because it gives no layer back. The Go-to address states what
@@ -856,6 +857,7 @@ export function createGoToSequence({
         setGoToSequence(false);
         candidate.go();
       },
+      onMiss: bounceMiss,
       words: {
         describe: (candidate) => `${candidate.kind}, ${saysOf(candidate)}`,
         all: "All go-to hints.",
@@ -1164,13 +1166,16 @@ export function createGoToSequence({
         [...pageKeys.commands.values()].some((keys) => keys.includes(binding))),
     );
 
-  // An unavailable Go-to destination (`g i` with no draft, `g u` with no unread, `g V`
-  // with no versions) or an unbound character shortcut (`g Z`) ends Go-to without firing
-  // an unrelated page command and briefly names the attempted shortcut in the panel using
-  // standard keycaps. Inside a filter or hint prefix (`!atGoToTargets()`), the map stays
-  // open so the user can keep typing without re-arming. Reading the map on a potentially
-  // worn page key lets a fast press (`g /`, `g .`, `g 1`) typed before `armingDrawn`
-  // still land.
+  function bounceMiss(steps: readonly string[]) {
+    setGoToSequence(false);
+    hints.reportMiss(steps);
+  }
+
+  // Any unavailable or unbound Go-to character press — at the root, inside a filter, or
+  // mid-prefix — bounces out of Go-to without firing an unrelated page command and
+  // briefly names the attempted shortcut in the panel using standard keycaps. Reading the
+  // map on a potentially worn page key lets a fast press (`g /`, `g .`, `g 1`) typed
+  // before `armingDrawn` still land.
   function onGoToMiss(binding: string): boolean {
     if (!pageCodes.includes(binding) && mayWearPageKey(binding)) hints.ready();
     const key = spell(binding);
@@ -1178,13 +1183,7 @@ export function createGoToSequence({
       hints.type(key);
       return true;
     }
-    const steps = [...sequenceKeys(), key];
-    if (!atGoToTargets()) {
-      hints.reportMiss(steps, { hintsUnchanged: true });
-      return true;
-    }
-    setGoToSequence(false);
-    hints.reportMiss(steps);
+    bounceMiss([...sequenceKeys(), key]);
     return true;
   }
 

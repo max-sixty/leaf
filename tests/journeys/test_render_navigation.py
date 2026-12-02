@@ -1532,13 +1532,6 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     # The empty filter's word stands in the panel while Go-to does; the news waits.
     assert "No visible hyperlinks" in panel_says(page)
     assert "Agent replied" not in panel_says(page)
-    before = page.evaluate("() => document.scrollingElement.scrollTop")
-    page.keyboard.press("d")
-    expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")
-    expect(page.locator(".lf-live")).to_have_text(
-        "No g h d shortcut. The current hints are unchanged."
-    )
-    assert page.evaluate("() => document.scrollingElement.scrollTop") == before
     resized(page, 1200, 800)
     expect_panel_says(page, "No visible hyperlinks")
     expect(page.locator(f"{CHIPS}:visible")).to_have_count(0)
@@ -1559,6 +1552,17 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
         )
         == 1
     ), "showing deferred news announced it a second time"
+
+    # A miss inside an empty filter consumes the key (so `d` does not scroll), bounces
+    # out of Go-to, and shows the attempted keycaps in the panel.
+    before = page.evaluate("() => document.scrollingElement.scrollTop")
+    page.keyboard.press("g")
+    page.keyboard.press("h")
+    expect(page.locator(f"{CHIPS}:visible")).to_have_count(0)
+    page.keyboard.press("d")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(page.locator(".lf-live")).to_have_text("No g h d shortcut")
+    assert page.evaluate("() => document.scrollingElement.scrollTop") == before
 
     # The obligation route may scroll these hyperlinks out of the visible target map.
     page.keyboard.press("Escape")

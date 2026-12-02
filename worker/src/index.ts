@@ -36,7 +36,12 @@
  */
 
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
-import * as z from "zod/mini";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import type {
   Event,
   ServedEventAnswer,
@@ -88,20 +93,24 @@ export interface Env {
   OPENAI_API_KEY: string;
 }
 
-const siteRelease = z.string().check(z.regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/));
+const siteRelease = Schema.String.check(
+  Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u),
+);
 // The fields of the runtime's `reportPageError` event the edge reads. Admission stays
 // the container's: this only recognizes a fault, which the edge logs and never admits.
-const pageFaultSchema = z.object({
-  kind: z.literal("error"),
-  text: z.string(),
-  revision: z.optional(z.number()),
+const pageFaultSchema = Schema.Struct({
+  kind: Schema.Literal("error"),
+  text: Schema.String,
+  revision: Schema.optional(Schema.Finite),
 });
 // The fields of the runtime's `read` event the edge reads, to answer it unrecorded.
-const pageReadSchema = z.object({
-  kind: z.literal("read"),
-  attempt: z.optional(z.string()),
+const pageReadSchema = Schema.Struct({
+  kind: Schema.Literal("read"),
+  attempt: Schema.optional(Schema.String),
 });
-const passiveEventSchema = z.union([pageFaultSchema, pageReadSchema]);
+const passiveEventSchema = Schema.Union([pageFaultSchema, pageReadSchema]);
+const decodeSiteRelease = Schema.decodeUnknownOption(siteRelease);
+const decodePassiveEvent = Schema.decodeUnknownOption(passiveEventSchema);
 const MAX_PASSIVE_EVENT_BYTES = 64 * 1024;
 // How much of a page fault's words the edge logs.
 const PAGE_FAULT_REASON_CHARS = 300;
@@ -262,82 +271,122 @@ export class LeafSession extends DurableObject<Env> {
     await container.interceptAllOutboundHttp(outbound);
   }
 
-  private async start(): Promise<void> {
+  private destroyIfRunning(): Effect.Effect<void> {
     const container = this.ctx.container!;
-    const { release } = await siteManifest(new Request("https://leaf.page/"), this.env);
-    this.ctx.storage.kv.put(CONTAINER_RELEASE, release);
-    await this.routeOutbound();
-    const placing = Date.now() + CONTAINER_PLACING_MS;
-    for (let pause = CONTAINER_PLACING_PAUSE_MS; ; pause *= 2) {
-      container.start({
-        image: container.images.leaf,
-        instance: CONTAINER_INSTANCE,
-        enableInternet: false,
-        env: CONTAINER_ENV,
+    return container.running
+      ? Effect.promise(() => container.destroy().catch(() => undefined))
+      : Effect.void;
+  }
+
+  private startEffect(): Effect.Effect<void, unknown> {
+    const self = this;
+    const container = this.ctx.container!;
+    return Effect.gen(function* () {
+      const { release } = yield* Effect.tryPromise({
+        try: () => siteManifest(new Request("https://leaf.page/"), self.env),
+        catch: (error) => error,
       });
-      this.watch();
-      try {
-        await container.setInactivityTimeout(CONTAINER_IDLE_MS);
-        await this.ready();
-        return;
-      } catch (error) {
-        // A container still running never answered in time, and a process that ran
-        // and exited carries its exit code; a start the platform could not place
-        // carries neither, and is tried again.
-        if (container.running) {
-          await container.destroy().catch(() => undefined);
-          throw error;
-        }
-        if (exitCode(error) !== undefined || Date.now() + pause >= placing) throw error;
-      }
-      await new Promise((resolve) => setTimeout(resolve, pause));
-    }
+      self.ctx.storage.kv.put(CONTAINER_RELEASE, release);
+      yield* Effect.tryPromise({
+        try: () => self.routeOutbound(),
+        catch: (error) => error,
+      });
+      const attemptStart = Effect.gen(function* () {
+        container.start({
+          image: container.images.leaf,
+          instance: CONTAINER_INSTANCE,
+          enableInternet: false,
+          env: CONTAINER_ENV,
+        });
+        self.watch();
+        yield* Effect.tryPromise({
+          try: () => container.setInactivityTimeout(CONTAINER_IDLE_MS),
+          catch: (error) => error,
+        });
+        yield* self.readyEffect();
+      });
+      // A container still running never answered in time, and a process that ran
+      // and exited carries its exit code; a start the platform could not place
+      // carries neither, and is tried again.
+      yield* attemptStart.pipe(
+        Effect.retry({
+          schedule: Schedule.exponential(CONTAINER_PLACING_PAUSE_MS).pipe(
+            Schedule.while(
+              ({ elapsed, output }) =>
+                Duration.toMillis(elapsed) + Duration.toMillis(output) <
+                CONTAINER_PLACING_MS,
+            ),
+          ),
+          while: (error) => !container.running && exitCode(error) === undefined,
+        }),
+        Effect.tapError(() => self.destroyIfRunning()),
+      );
+    });
   }
 
   // The start or recovery in progress, begun by the first request that needs it. A
   // running container that lost a connection is given until its health route answers
   // again, and is stopped if it never does, so the next request starts another.
   private recovered(): Promise<void> {
-    const container = this.ctx.container!;
-    this.starting ??= this.ready()
-      .catch(async (error: unknown) => {
-        if (container.running) await container.destroy().catch(() => undefined);
-        throw error;
-      })
-      .finally(() => (this.starting = null));
+    this.starting ??= Effect.runPromise(
+      this.readyEffect().pipe(Effect.tapError(() => this.destroyIfRunning())),
+    ).finally(() => (this.starting = null));
     return this.starting;
   }
 
   // Resolve once the container's server answers its health route
   // (`_select_page` in `worker/leaf_website`), which `start` returns before; reject
   // with the runtime's reason once the container has stopped.
-  private async ready(): Promise<void> {
+  private readyEffect(): Effect.Effect<void, unknown> {
     const container = this.ctx.container!;
     const health = container.getTcpPort(CONTAINER_PORT);
-    const deadline = Date.now() + CONTAINER_READY_MS;
-    for (;;) {
-      try {
-        const answer = await health.fetch("http://container/health", {
-          signal: AbortSignal.timeout(Math.max(deadline - Date.now(), 1)),
+    return Effect.gen(function* () {
+      const deadline = (yield* Clock.currentTimeMillis) + CONTAINER_READY_MS;
+      const probe = Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis;
+        yield* Effect.tryPromise({
+          try: async () => {
+            const answer = await health.fetch("http://container/health", {
+              signal: AbortSignal.timeout(Math.max(deadline - now, 1)),
+            });
+            await answer.body?.cancel();
+            if (!answer.ok) {
+              throw new Error(`the container's health route answered ${answer.status}`);
+            }
+          },
+          catch: (error) => error,
         });
-        await answer.body?.cancel();
-        if (answer.ok) return;
-        throw new Error(`the container's health route answered ${answer.status}`);
-      } catch (error) {
-        if (!container.running)
-          throw await container.monitor().then(
-            () => Object.assign(new Error("the container exited"), { exitCode: 0 }),
-            (reason: unknown) => reason,
-          );
-        if (Date.now() >= deadline) throw error;
-      }
-      await new Promise((resolve) => setTimeout(resolve, CONTAINER_POLL_MS));
-    }
+      }).pipe(
+        Effect.catch((error) =>
+          container.running
+            ? Effect.fail(error)
+            : Effect.promise(() =>
+                container.monitor().then(
+                  () =>
+                    Object.assign(new Error("the container exited"), { exitCode: 0 }),
+                  (reason: unknown) => reason,
+                ),
+              ).pipe(Effect.flatMap(Effect.fail)),
+        ),
+      );
+      yield* probe.pipe(
+        Effect.retry({
+          schedule: Schedule.spaced(CONTAINER_POLL_MS),
+          while: () =>
+            Effect.map(
+              Clock.currentTimeMillis,
+              (now) => container.running && now < deadline,
+            ),
+        }),
+      );
+    });
   }
 
   private running(): Promise<void> {
     if (this.starting === null && !this.ctx.container!.running)
-      this.starting = this.start().finally(() => (this.starting = null));
+      this.starting = Effect.runPromise(this.startEffect()).finally(
+        () => (this.starting = null),
+      );
     return this.starting ?? Promise.resolve();
   }
 
@@ -583,7 +632,7 @@ async function readBoundedText(
 // screen, not a gesture, so like geometry it opens no private state (`unrecordedRead`).
 async function passiveEvent(
   request: Request,
-): Promise<z.infer<typeof passiveEventSchema> | null> {
+): Promise<typeof passiveEventSchema.Type | null> {
   const raw = await readBoundedText(request.clone(), MAX_PASSIVE_EVENT_BYTES);
   if (raw === null) return null;
   let value: unknown;
@@ -592,8 +641,7 @@ async function passiveEvent(
   } catch {
     return null;
   }
-  const parsed = passiveEventSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
+  return Option.getOrNull(decodePassiveEvent(value));
 }
 
 // The runtime sends no read until its session is active (`records/thread/read.js`), so this
@@ -601,7 +649,7 @@ async function passiveEvent(
 // is refused as final, which the runtime takes as "don't send it again this visit", and
 // under a 200, since a browser logs a failed fetch as a console error.
 function unrecordedRead(
-  read: z.infer<typeof pageReadSchema>,
+  read: typeof pageReadSchema.Type,
   manifest: SiteManifest,
   route: PageRoute,
   reference: string,
@@ -620,7 +668,7 @@ function unrecordedRead(
 
 function recordPageFault(
   request: Request,
-  fault: z.infer<typeof pageFaultSchema>,
+  fault: typeof pageFaultSchema.Type,
   manifest: SiteManifest,
   route: PageRoute,
   reference: string,
@@ -632,7 +680,7 @@ function recordPageFault(
     route: route.root,
     // The document's release, which a tab not yet reloaded past a deploy still names,
     // beside the edge's.
-    release: siteRelease.safeParse(request.headers.get("Leaf-Release")).data ?? null,
+    release: Option.getOrNull(decodeSiteRelease(request.headers.get("Leaf-Release"))),
     currentRelease: manifest.release,
     revision: fault.revision ?? null,
     reason: fault.text.slice(0, PAGE_FAULT_REASON_CHARS),

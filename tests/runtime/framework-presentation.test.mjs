@@ -385,6 +385,43 @@ test("explicit stage order ignores registration order and coalesces claims", asy
   assert.equal(coordinator.currentPresented(), true);
 });
 
+// A caller waiting on a claim's commit, as a focus landing waits on the margin's, is
+// answered by the DOM that stands. A claim a newer one supersedes releases its waiters
+// at once, but the pipeline runs every queued claim in one synchronous flush, so the
+// replacement has painted before they continue: whether the newer claim comes before
+// the flush or from an earlier stage's paint within it.
+test("a superseded claim's waiters continue once its replacement has painted", async () => {
+  const { coordinator } = setup();
+  const publication = coordinator.begin();
+  const pipeline = createPresentationPipeline({
+    stages: ["upstream", "margin"],
+    bindJob: (callback) => callback,
+  });
+  const painted = [];
+  const margin = pipeline.presenter({
+    stage: "margin",
+    attach: () => coordinator.attach("margin"),
+    paint: (value) => {
+      painted.push(value);
+    },
+  });
+  const upstream = pipeline.presenter({
+    stage: "upstream",
+    attach: () => coordinator.attach("upstream"),
+    paint: (value) => void margin.sync(value),
+  });
+  void margin.sync("first");
+  const beforeFlush = margin.committed().then(() => [...painted]);
+  void margin.sync("second");
+  assert.deepEqual(await beforeFlush, ["second"]);
+
+  void margin.sync("third");
+  const withinFlush = margin.committed().then(() => [...painted]);
+  void upstream.sync("fourth");
+  coordinator.seal(publication);
+  assert.deepEqual(await withinFlush, ["second", "fourth"]);
+});
+
 test("a reading held open does not keep the next one off the page", async () => {
   const { coordinator } = setup();
   const publication = coordinator.begin();

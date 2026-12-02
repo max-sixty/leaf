@@ -35,9 +35,9 @@ const tell = (story) =>
     s.expectNone();
   }).pipe(Effect.scoped, Effect.runSync);
 
-const switchCard = (s, next, side, answered) => {
+const switchCard = (s, next, reason) => {
   const move = s.model.move;
-  assert.deepEqual([move.next, move.side, move.answered], [next, side, answered]);
+  assert.deepEqual([move.next, move.reason], [next, reason]);
   // The motion measures the departing card before it tells the model to switch.
   assert.notEqual(s.model.open, next);
   s.send(Msg.SwitchedCard({ id: move.id }));
@@ -48,9 +48,9 @@ const switchCard = (s, next, side, answered) => {
 test("Later skips answered cards, and Back returns in the authored order", () =>
   tell((s) => {
     s.send(Msg.Forward());
-    const first = switchCard(s, 2, "left", false);
+    const first = switchCard(s, 2, "step");
     s.send(Msg.Back());
-    const second = switchCard(s, 1, "back", false);
+    const second = switchCard(s, 1, "back");
     s.send(Msg.FinishedMotion({ id: first }));
     assert.equal(s.model.move.id, second);
     s.send(Msg.FinishedMotion({ id: second }));
@@ -73,7 +73,7 @@ test("A card moves only when an answer settles its wait", () =>
     assert.deepEqual(s.subscriptions, []);
     assert.equal(s.model.move.aimed, null);
     s.send(Msg.CheckedAim({ id: s.model.move.id, aimed: true }));
-    const id = switchCard(s, 2, "right", true);
+    const id = switchCard(s, 2, "answer");
     s.send(Msg.FocusReady({ id }));
     const [{ command }] = s.pending;
     assert.equal(command.name, "leaf/Navigate");
@@ -163,7 +163,7 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
       },
     }));
     s.send(Msg.ReadingChanged());
-    const id = switchCard(s, 1, "right", true);
+    const id = switchCard(s, 1, "answer");
     s.send(Msg.FinishedMotion({ id }));
 
     // Card 1 starts with widget:a and message:b waiting. Answering widget:a narrows
@@ -319,7 +319,7 @@ test("A card retains an item passed to the agent while another waits, and does n
       },
     }));
     s.send(Msg.ReadingChanged());
-    const id = switchCard(s, 1, "right", true);
+    const id = switchCard(s, 1, "answer");
     s.send(Msg.FinishedMotion({ id }));
   }).pipe(Effect.scoped, Effect.runSync);
 });

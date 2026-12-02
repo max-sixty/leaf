@@ -440,8 +440,7 @@ variants:
   # the stepper's module, which ties the two widgets to each other.
   lines-follow-a-widget:
     metadata:
-      purpose:
-        Source that follows another widget's step binds to that widget's declared
+      purpose: Source that follows another widget's step binds to that widget's declared
         output, which holds the file's own line numbers.
       page: []
     vars:

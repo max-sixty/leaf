@@ -267,14 +267,15 @@ GUIDANCE = (
     ("conversation-loop.md", "The user's **On Me** list holds"),
     ("conversation-loop.md", "For an action you take once the user agrees"),
 )
-# The agent's own guidance the writer follows for an ask's message (`writer`): which
-# action asks for permission, what a question holds, how HTML in a message draws,
-# when it asks with a choice, how a message reads in a thread's narrow card, and what
-# it links. The writer opens no file, so it can't follow a pointer in one of these
+# The agent's own guidance the writer follows for an ask's thread (`writer`): what a
+# title names, which action asks for permission, what a question holds, how HTML in a
+# message draws, when it asks with a choice, how a message reads in a thread's narrow
+# card, and what it links. The writer opens no file, so it can't follow a pointer in one of these
 # paragraphs to another reference: what it needs to write the message is in the
 # paragraph, or in the example right after it, which it gets with the paragraph and
 # which shows the markup, such as `recommended` on the option the agent advises.
 WRITING = (
+    ("threads.md", "Threads lists each thread by its title"),
     ("conversation-loop.md", "For an action you take once the user agrees"),
     ("authoring-on-me.md", "Make each question self-contained"),
     ("threads.md", "A message is Markdown, and HTML in it draws"),

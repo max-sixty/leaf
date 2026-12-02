@@ -32,8 +32,9 @@ agent takes the user's answer or withdraws the ask. For each, give:
 - `text`: notes from which Leaf writes the message, in the agent's words. The writer
   sees only these notes, not the conversation or the page, and the user decides from
   its message alone. So give the question; each answer the agent offered or the user
-  could give, and what choosing it does; which one the agent advised, if it advised
-  one; and what the decision rests on, quoted as the user would judge it, such as the
+  could give, and what choosing it does; the agent's advice among them, quoted from
+  its replies, or that it gave none, since the message advises only as the agent
+  did; and what the decision rests on, quoted as the user would judge it, such as the
   words a change puts in place and the passage they replace, the lines of a diff or
   the cases behind a count, with words the agent proposed but hadn't written drafted
   as it would write them.

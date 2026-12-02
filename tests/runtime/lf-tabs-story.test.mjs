@@ -4,16 +4,24 @@
    Leaf behind them. What each Command does on a page is the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Locator, Story } from "@effect/ui/testing";
+import { HtmlScene } from "@effect/ui/html/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
+import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
+import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
+import { Keys } from "/runtime/effect-widget.js";
 import {
+  EMPTY_TAB_SEARCH,
   OpenPanel,
   PageStrip,
   ShowTab,
+  TabSearch,
   TabSet,
   TabsMessage,
+  TrackStrip,
   rowFacts,
 } from "../../packages/default/widgets/lf-tabs.js";
+import "../../packages/default/widgets/lf-parts.js";
 
 // A node is the same arg only as itself, as `inputs` marks the panels it reads.
 /** @param {string} tag */
@@ -68,6 +76,7 @@ const opened = (s, expected) => {
 const tell = (story, given = {}) =>
   Effect.gen(function* () {
     const s = yield* Story.make(TabSet, { ...props, ...given });
+    s.shared(TabSearch, EMPTY_TAB_SEARCH);
     s.resolve(OpenPanel, Component.noop);
     story(s);
   }).pipe(Effect.scoped, Effect.runSync);
@@ -75,6 +84,7 @@ const tell = (story, given = {}) =>
 test("the set opens on the panel the runtime chose for it, and dresses its panels", () =>
   Effect.gen(function* () {
     const s = yield* Story.make(TabSet, { ...props, initialOpen: "two" });
+    s.shared(TabSearch, EMPTY_TAB_SEARCH);
     assert.equal(s.model.open, "two");
     opened(s, { open: two, how: "arrival" });
   }).pipe(Effect.scoped, Effect.runSync));
@@ -262,3 +272,202 @@ test("a row says its group, its summary where it doesn't show it, and its change
 function pick({ answer, waiting, description }) {
   return { answer, waiting, description };
 }
+
+test("TabSet badges matching and active-match panels in a Scene, grouped side lists included", () =>
+  Effect.gen(function* () {
+    const sideProps = {
+      ...props,
+      side: true,
+      panels: [
+        panel("one", { group: "Alpha" }),
+        panel("two", { group: "Alpha" }),
+        panel("three", { group: "Beta" }),
+      ],
+    };
+    const scene = yield* HtmlScene.make(TabSet, sideProps);
+    scene.shared(TabSearch, EMPTY_TAB_SEARCH);
+    scene.resolve(OpenPanel, Component.noop);
+    scene.expectMount(TrackStrip);
+    scene.expectMount(Keys);
+
+    const chips = () =>
+      scene.all(Locator.className("lf-tab-matches")).map((chip) => ({
+        text: (chip.children ?? []).map((child) => child.text ?? "").join(""),
+        tone: chip.attrs["data-lf-tone"],
+        match: chip.attrs["data-lf-tab-match"],
+      }));
+    const descriptions = () =>
+      scene
+        .all(Locator.className("lf-tab-btn"))
+        .map((tab) => tab.attrs["aria-description"]);
+
+    assert.deepEqual(chips(), []);
+
+    scene.shared(TabSearch, { open: true, counts: [2, 0, 1], activePanel: 2 });
+    assert.deepEqual(chips(), [
+      { text: "2", tone: "warn", match: "match" },
+      { text: "1", tone: "ok", match: "active" },
+    ]);
+    assert.deepEqual(descriptions(), [
+      "Alpha group. 2 matches",
+      "Alpha group",
+      "Beta group. 1 match",
+    ]);
+
+    scene.shared(TabSearch, EMPTY_TAB_SEARCH);
+    assert.deepEqual(chips(), []);
+    assert.deepEqual(descriptions(), ["Alpha group", "Alpha group", "Beta group"]);
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test("TabSearch counts matches across inactive panels, nested sets, shadow trees, and streaming slices", (t) => {
+  const main = document.createElement("main");
+  main.innerHTML =
+    '<lf-parts id="page-parts">' +
+    '<lf-part id="part-a" label="Overview">' +
+    '<p id="a-prose">copper intro</p>' +
+    '<lf-tabs id="inner-tabs">' +
+    '<div data-lf-gen="1"><span class="lf-tab-name" id="strip-label">First copper</span></div>' +
+    '<lf-tab id="tab-1" label="First copper"><p id="t1-p">copper one and copper two</p></lf-tab>' +
+    '<lf-tab id="tab-2" label="Second" hidden="until-found"><p id="t2-p">plain</p></lf-tab>' +
+    '<lf-tab id="tab-3" label="Third" hidden="until-found"><div id="t3-host"></div></lf-tab>' +
+    "</lf-tabs>" +
+    "</lf-part>" +
+    '<lf-part id="part-b" label="Details" hidden="until-found"><p id="b-prose">copper detail</p></lf-part>' +
+    "</lf-parts>" +
+    '<lf-tabs id="other-tabs">' +
+    '<lf-tab id="o1" label="Other"><p>nothing</p></lf-tab>' +
+    "</lf-tabs>";
+  document.body.append(main);
+  t.after(() => {
+    publishPageSearch(EMPTY_PAGE_SEARCH);
+    main.remove();
+  });
+
+  const shadow = /** @type {HTMLElement} */ (
+    main.querySelector("#t3-host")
+  ).attachShadow({ mode: "open" });
+  const shadowP = document.createElement("p");
+  shadowP.textContent = "copper shadow";
+  shadow.append(shadowP);
+
+  const rangeOn = (/** @type {Node} */ target, start = 0, end = 6) =>
+    /** @type {any} */ ({
+      startContainer: target,
+      startOffset: start,
+      endContainer: target,
+      endOffset: end,
+      collapsed: false,
+    });
+
+  const partsEl = /** @type {HTMLElement} */ (main.querySelector("#page-parts"));
+  const innerEl = /** @type {HTMLElement} */ (main.querySelector("#inner-tabs"));
+  const otherEl = /** @type {HTMLElement} */ (main.querySelector("#other-tabs"));
+
+  const { registry } = documentRuntimeFor(document);
+  const partsAtom = TabSearch.family(
+    Equal.byReferenceUnsafe({
+      host: partsEl,
+      panels: [...partsEl.querySelectorAll(":scope > lf-part")],
+    }),
+  );
+  const innerAtom = TabSearch.family(
+    Equal.byReferenceUnsafe({
+      host: innerEl,
+      panels: [...innerEl.querySelectorAll(":scope > lf-tab")],
+    }),
+  );
+  const otherAtom = TabSearch.family(
+    Equal.byReferenceUnsafe({
+      host: otherEl,
+      panels: [...otherEl.querySelectorAll(":scope > lf-tab")],
+    }),
+  );
+  const unsub = [
+    registry.mount(partsAtom),
+    registry.mount(innerAtom),
+    registry.mount(otherAtom),
+  ];
+  t.after(() => unsub.forEach((stop) => stop()));
+
+  const t1Text = /** @type {Node} */ (main.querySelector("#t1-p")?.firstChild);
+  const allMatches = [
+    rangeOn(/** @type {Node} */ (main.querySelector("#a-prose")?.firstChild)),
+    // Match inside inner-tabs's own generated strip label: must count in part-a, NOT inside tab-1's panel.
+    rangeOn(/** @type {Node} */ (main.querySelector("#strip-label")?.firstChild)),
+    rangeOn(t1Text, 0, 6),
+    rangeOn(t1Text, 15, 21),
+    rangeOn(/** @type {Node} */ (shadowP.firstChild)),
+    rangeOn(/** @type {Node} */ (main.querySelector("#b-prose")?.firstChild)),
+  ];
+
+  // First streaming slice: matches 0..3
+  publishPageSearch({
+    open: true,
+    query: "copper",
+    finding: true,
+    active: 2,
+    matches: allMatches.slice(0, 4),
+  });
+  assert.deepEqual(registry.get(partsAtom), {
+    open: true,
+    counts: [4, 0],
+    activePanel: 0,
+  });
+  const innerAt2 = registry.get(innerAtom);
+  assert.deepEqual(innerAt2, { open: true, counts: [2, 0, 0], activePanel: 0 });
+  assert.equal(registry.get(otherAtom), EMPTY_TAB_SEARCH);
+
+  // Stepping active within tab-1 (match 2 -> 3) returns the exact same object reference.
+  publishPageSearch({
+    open: true,
+    query: "copper",
+    finding: true,
+    active: 3,
+    matches: allMatches.slice(0, 4),
+  });
+  assert.equal(registry.get(innerAtom), innerAt2);
+
+  // Second streaming slice appends shadow match in inactive tab-3 and match in inactive part-b.
+  publishPageSearch({
+    open: true,
+    query: "copper",
+    finding: false,
+    active: 4,
+    matches: allMatches,
+  });
+  assert.deepEqual(registry.get(partsAtom), {
+    open: true,
+    counts: [5, 1],
+    activePanel: 0,
+  });
+  assert.deepEqual(registry.get(innerAtom), {
+    open: true,
+    counts: [2, 0, 1],
+    activePanel: 2,
+  });
+  assert.equal(registry.get(otherAtom), EMPTY_TAB_SEARCH);
+
+  // Stepping active into part-b marks part-b active and clears activePanel on inner-tabs.
+  publishPageSearch({
+    open: true,
+    query: "copper",
+    finding: false,
+    active: 5,
+    matches: allMatches,
+  });
+  assert.deepEqual(registry.get(partsAtom), {
+    open: true,
+    counts: [5, 1],
+    activePanel: 1,
+  });
+  assert.deepEqual(registry.get(innerAtom), {
+    open: true,
+    counts: [2, 0, 1],
+    activePanel: -1,
+  });
+
+  // Closing search returns EMPTY_TAB_SEARCH everywhere.
+  publishPageSearch(EMPTY_PAGE_SEARCH);
+  assert.equal(registry.get(partsAtom), EMPTY_TAB_SEARCH);
+  assert.equal(registry.get(innerAtom), EMPTY_TAB_SEARCH);
+});

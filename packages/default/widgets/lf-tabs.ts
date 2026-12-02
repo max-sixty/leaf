@@ -124,13 +124,19 @@
  * way (`asks`), so an answer moves no row; a row with no asking widget still shows On
  * Me's symbol (`on-me`) while an anchored On Me row waits in its panel. While the
  * version diff is on, each tab counts the marked passages its panel holds, including
- * inactive panels.
+ * inactive panels. While page search is open (mutually exclusive with the version diff),
+ * `TabSearch` derives per-panel match counts and the active match's panel from
+ * `PageSearch.atom` (`/runtime/widget-services.js`), showing each matching tab's count
+ * in the same chip slot (amber for matches, green for the panel holding the active match)
+ * and describing it in `aria-description`.
  *
  * Unupgraded, panels stack as labeled sections; authored content is never replaced. */
 import {
+  Atom,
   Command,
   Component,
   Effect,
+  Equal,
   Html,
   Mount,
   Option,
@@ -138,8 +144,10 @@ import {
   Renderer,
   Schema,
   Stream,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { PageSearch } from "/runtime/widget-services.js";
 import {
   agentName,
   answerWords,
@@ -162,7 +170,9 @@ import { actionSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { rove } from "/runtime/lib/roving.js";
+import { hostIn } from "/runtime/lib/shadow-tree.js";
 import { WALK, layoutChanged } from "/runtime/lib/widget-events.js";
+import { counted } from "/runtime/lib/words.js";
 import { tally } from "/runtime/lib/obligation-tally.js";
 
 const ElementNode = Schema.instanceOf(Element);
@@ -516,7 +526,12 @@ const unasked = { onUser: 0, onAgent: 0, open: 0, total: 0, words: "" };
  *  state where the answer line leaves it out. */
 export function rowFacts(
   panel: TabsPanel,
-  { side, down, agent }: { side: boolean; down: boolean; agent: string },
+  {
+    side,
+    down,
+    agent,
+    matches = 0,
+  }: { side: boolean; down: boolean; agent: string; matches?: number },
 ) {
   const { onUser, onAgent, open, total, words } = panel.asked ?? unasked;
   // Withdrawn items are already left out, so every item that isn't open is answered.
@@ -529,12 +544,13 @@ export function rowFacts(
   // The answer line's words are in the name unless a face's label names the tab, so the
   // description then adds only the state they leave out.
   const said = panel.face === null && Boolean(answer);
-  const counted = `${total - open} of ${total} answered`;
+  const answeredProgress = `${total - open} of ${total} answered`;
   const { changes } = panel;
   const description = [
     group && `${group} group`,
     summarized ? "" : panel.summary,
-    changes === 1 ? "1 change" : changes ? `${changes} changes` : "",
+    changes ? counted(changes, "change") : "",
+    matches && !changes ? counted(matches, "match", "matches") : "",
     panel.onMe && !onUser ? "To answer" : "",
     !total
       ? ""
@@ -544,8 +560,8 @@ export function rowFacts(
             ? ""
             : turn
           : said
-            ? counted
-            : `${turn}, ${counted}`
+            ? answeredProgress
+            : `${turn}, ${answeredProgress}`
         : panel.onMe
           ? only
             ? answer && !said
@@ -674,10 +690,16 @@ const Tab = (
   h: Html.H<TabsMessage>,
   panel: TabsPanel,
   open: boolean,
-  facts: { side: boolean; down: boolean; agent: string },
+  facts: {
+    side: boolean;
+    down: boolean;
+    agent: string;
+    matches: number;
+    activeMatch: boolean;
+  },
 ) => {
   const { answer, answered, summarized, waiting, description } = rowFacts(panel, facts);
-  const { down } = facts;
+  const { down, matches, activeMatch } = facts;
   const mark = h.span.class("lf-tab-mark").attr("aria-hidden", "true");
   return h.span
     .key(`tab:${panel.id}`)
@@ -724,6 +746,14 @@ const Tab = (
       h.span
         .class("lf-tabdiff lf-chip lf-change-count")
         .children(panel.changes ? `Δ${panel.changes}` : ""),
+      matches && !panel.changes
+        ? h.span
+            .key("matches")
+            .class("lf-tab-matches lf-chip")
+            .attr("data-lf-tone", activeMatch ? "ok" : "warn")
+            .attr("data-lf-tab-match", activeMatch ? "active" : "match")
+            .children(String(matches))
+        : null,
       panel.asked || panel.onMe
         ? h.span
             .class("lf-tab-on-me")
@@ -762,7 +792,7 @@ const Tab = (
 //   the strip stands over inside its panels stacks through `--lf-top` (the package
 //   theme). A page's list of parts is that header only while it is a row over the open
 //   part, as on a phone; beside the part it covers none of it.
-const TrackStrip = Mount.makeStream(
+export const TrackStrip = Mount.makeStream(
   "TrackStrip",
   { args: { host: HostNode, panels: Schema.Array(ElementNode), root: Schema.Boolean } },
   (_view: HTMLElement, { host, panels: first }, changes) =>
@@ -825,6 +855,192 @@ const TrackStrip = Mount.makeStream(
 );
 
 // ---------------------------------------------------------------------------
+// Derived page search state per tab set (`TabSearch`)
+// ---------------------------------------------------------------------------
+
+export type TabSearchState = {
+  readonly open: boolean;
+  readonly counts: readonly number[];
+  readonly activePanel: number;
+};
+
+export const EMPTY_TAB_SEARCH: TabSearchState = Object.freeze({
+  open: false,
+  counts: Object.freeze([]),
+  activePanel: -1,
+});
+
+const EMPTY_TAB_SEARCH_ATOM: Atom.Atom<TabSearchState> = Atom.make(
+  EMPTY_TAB_SEARCH,
+).pipe(Atom.keepAlive);
+
+const EMPTY_SEARCH_RANGES: readonly StaticRange[] = Object.freeze([]);
+
+type TabPanels = {
+  readonly host: HTMLElement;
+  readonly panels: readonly Element[];
+};
+
+const tabPanelsCache = new WeakMap<HTMLElement, TabPanels>();
+
+function stablePanels(host: HTMLElement, panels: readonly TabsPanel[]): TabPanels {
+  const held = tabPanelsCache.get(host);
+  if (
+    held &&
+    held.panels.length === panels.length &&
+    held.panels.every((node, i) => node === panels[i]!.node)
+  )
+    return held;
+  const next: TabPanels = Equal.byReferenceUnsafe({
+    host,
+    panels: panels.map((panel) => panel.node),
+  });
+  tabPanelsCache.set(host, next);
+  return next;
+}
+
+function rangeStartNode(range: StaticRange): Node {
+  const { startContainer, startOffset } = range;
+  if (startContainer.nodeType === Node.ELEMENT_NODE)
+    return startContainer.childNodes[startOffset] ?? startContainer;
+  return startContainer;
+}
+
+type PanelSearchMatcher = {
+  panelOf(match: StaticRange): number;
+  count(matches: readonly StaticRange[]): readonly number[];
+  countFrom(
+    matches: readonly StaticRange[],
+    previous: readonly number[],
+    from: number,
+  ): readonly number[];
+};
+
+function createPanelSearchMatcher(
+  host: Element,
+  panels: readonly Element[],
+): PanelSearchMatcher {
+  const root = host.getRootNode();
+  const indexByPanel = new Map<Element, number>();
+  for (let i = 0; i < panels.length; i++) indexByPanel.set(panels[i]!, i);
+  const panelOf = (match: StaticRange): number => {
+    const inRoot = hostIn(rangeStartNode(match), root);
+    let at: Element | null =
+      inRoot instanceof Element ? inRoot : (inRoot?.parentElement ?? null);
+    while (at && at !== host) {
+      const idx = indexByPanel.get(at);
+      if (idx !== undefined) return idx;
+      at = at.parentElement;
+    }
+    return -1;
+  };
+  const countFrom = (
+    matches: readonly StaticRange[],
+    previous: readonly number[],
+    from: number,
+  ): readonly number[] => {
+    const counts = previous.slice();
+    for (let i = from; i < matches.length; i++) {
+      const idx = panelOf(matches[i]!);
+      if (idx >= 0) counts[idx] = (counts[idx] ?? 0) + 1;
+    }
+    return counts;
+  };
+  return {
+    panelOf,
+    count(matches: readonly StaticRange[]): readonly number[] {
+      return countFrom(matches, new Array<number>(panels.length).fill(0), 0);
+    },
+    countFrom,
+  };
+}
+
+type IndexedTabSearch = {
+  readonly matcher: PanelSearchMatcher;
+  readonly counts: readonly number[];
+  readonly hasAny: boolean;
+  readonly counted: number;
+  readonly first: StaticRange | undefined;
+};
+
+const tabSearchAtoms = new WeakMap<TabPanels, Atom.Atom<TabSearchState>>();
+
+function tabSearchAtom(scope: TabPanels): Atom.Atom<TabSearchState> {
+  if (!scope.panels.length) return EMPTY_TAB_SEARCH_ATOM;
+  let atom = tabSearchAtoms.get(scope);
+  if (!atom) {
+    // Unchanged by Object.is when Tab/Shift+Tab moves `active` alone.
+    const matchesAtom = Atom.make((get) => {
+      const search = get(PageSearch.atom);
+      return search.open ? search.matches : EMPTY_SEARCH_RANGES;
+    });
+    // Builds the panel map once per search run and counts only newly streamed
+    // matches on each slice; returns null when search closes so DOM refs drop.
+    const indexedAtom = Atom.make((get): IndexedTabSearch | null => {
+      const matches = get(matchesAtom);
+      if (!matches.length) return null;
+      const previous = Option.getOrUndefined(get.self<IndexedTabSearch | null>());
+      if (
+        previous &&
+        matches.length >= previous.counted &&
+        (previous.counted === 0 || matches[0] === previous.first)
+      ) {
+        if (matches.length === previous.counted) return previous;
+        const counts = previous.matcher.countFrom(
+          matches,
+          previous.counts,
+          previous.counted,
+        );
+        return {
+          matcher: previous.matcher,
+          counts,
+          hasAny: previous.hasAny || counts.some((n) => n > 0),
+          counted: matches.length,
+          first: matches[0],
+        };
+      }
+      const matcher = createPanelSearchMatcher(scope.host, scope.panels);
+      const counts = matcher.count(matches);
+      return {
+        matcher,
+        counts,
+        hasAny: counts.some((n) => n > 0),
+        counted: matches.length,
+        first: matches[0],
+      };
+    });
+    // Returns EMPTY_TAB_SEARCH when no panel holds a match (zero re-renders on
+    // unrelated tab sets) and reuses the prior reference via `get.self()` when
+    // stepping stays within one panel.
+    atom = Atom.make((get): TabSearchState => {
+      const indexed = get(indexedAtom);
+      if (!indexed || !indexed.hasAny) return EMPTY_TAB_SEARCH;
+      const search = get(PageSearch.atom);
+      if (!search.open) return EMPTY_TAB_SEARCH;
+      const activeRange =
+        search.active >= 0 ? (search.matches[search.active] ?? null) : null;
+      const activePanel = activeRange ? indexed.matcher.panelOf(activeRange) : -1;
+      const previous = Option.getOrUndefined(get.self<TabSearchState>());
+      if (
+        previous &&
+        previous.open &&
+        previous.counts === indexed.counts &&
+        previous.activePanel === activePanel
+      )
+        return previous;
+      return { open: true, counts: indexed.counts, activePanel };
+    });
+    tabSearchAtoms.set(scope, atom);
+  }
+  return atom;
+}
+
+/** Per-tab-set derived page search state: match count per panel and which panel
+ *  holds the active match, kept outside `view` so `TabSet` stays pure and only
+ *  re-renders when a panel's count or active-match panel changes. */
+export const TabSearch = UiAtom.family(tabSearchAtom, { name: "TabSearch" });
+
+// ---------------------------------------------------------------------------
 // The component
 // ---------------------------------------------------------------------------
 
@@ -833,6 +1049,12 @@ export const TabSet = Html.component({
   props: TabsProps,
   model: TabsModel,
   message: TabsMessage,
+  reads: {
+    search: {
+      owner: TabSearch,
+      select: (_model, props) => stablePanels(props.host, props.panels),
+    },
+  },
 }).make({
   init: ($) => {
     const { props } = $;
@@ -866,10 +1088,22 @@ export const TabSet = Html.component({
   },
   view: (h, model) => {
     const props = h.props;
+    const { search } = h.reads;
     const { side, agent } = props;
     const down = side || (props.parts && props.root);
-    const facts = { side, down, agent };
-    const tab = (panel: TabsPanel) => Tab(h, panel, panel.id === model.open, facts);
+    const indexById = new Map(props.panels.map((panel, index) => [panel.id, index]));
+    const tab = (panel: TabsPanel) => {
+      const index = indexById.get(panel.id) ?? -1;
+      const matches = search.open && index >= 0 ? (search.counts[index] ?? 0) : 0;
+      const activeMatch = search.open && index >= 0 && search.activePanel === index;
+      return Tab(h, panel, panel.id === model.open, {
+        side,
+        down,
+        agent,
+        matches,
+        activeMatch,
+      });
+    };
     // Group runs are fixed by the authored panels.
     const tabs = side
       ? runsOf(props.panels).map((run) =>

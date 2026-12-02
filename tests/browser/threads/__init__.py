@@ -60,7 +60,7 @@ def thread_row(page, key):
     tab started is keyed by the attempt that sent it (state/thread/model.js, `threadKey`)."""
     key, resolved = page.evaluate(
         """async (id) => {
-          const {readThreads} = await window.__lfWidgetApi();
+          const {readThreads} = await window.__lfThreadsApi();
           const thread = readThreads().threads.find((t) => t.id === id || t.key === id);
           return [thread?.key ?? id, Boolean(thread?.resolved)];
         }""",
@@ -90,7 +90,7 @@ def open_panel_thread(page, thread_id):
     # the trip being over doesn't mean the page holds it yet.
     page.evaluate(
         """async () => {
-          window.__lfReadThreads = (await window.__lfWidgetApi()).readThreads;
+          window.__lfReadThreads = (await window.__lfThreadsApi()).readThreads;
         }"""
     )
     try:
@@ -532,7 +532,7 @@ def pressed_send_surface(browser, serve, surface):
     if surface in {"pause", "handoff"}:
         url, host = seated_page(serve, "task" if surface == "pause" else "verdict")
         page = open_page(browser, url)
-        page.locator(f"{host} > .lf-test-comment").scroll_into_view_if_needed()
+        page.locator(f"{host} .lf-test-comment").scroll_into_view_if_needed()
         seat, box = open_seat_box(page, host)
         send = (
             seat.get_by_role("button", name="Send & pause", exact=True)

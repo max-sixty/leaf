@@ -1061,11 +1061,11 @@ export class ThreadView {
     });
     if (change?.answers && box) this.#answerDrawn = this.#transcript.committed();
     setChildren(this.replyOutlet, replyApart ? [this.#reply.node] : []);
-    // The reply row lands in the view that takes it within the task, ahead of the draw
-    // that keeps it there (thread-view.js, `Adopt`): its editor keeps its state across a
-    // move only within one (annotations/composing/text-field.js, `disconnectedCallback`),
-    // and the view the row comes from, as a margin card that closes, takes its nodes away
-    // at once.
+    // The reply row moves into the view that takes it within the task, ahead of the draw
+    // that keeps it there (thread-view.js, `Adopt`): the place it leaves, a package's
+    // seat or a margin card that closes, lets it go at once, and only a move straight
+    // from there keeps the user in it with their caret (dom/dom-move.js). The draw,
+    // a microtask later, would put back a row already taken out, the user's focus gone.
     const replyBox = this.node.querySelector(`:scope > .lf-thread-view > ${REPLY_BOX}`);
     if (!replyApart && replyBox && this.#reply.node.parentNode !== replyBox)
       move(replyBox, this.#reply.node, replyBox.firstChild);

@@ -9,11 +9,14 @@ preview worker as a checkout does, and an edit made after the head is copied rea
 neither arm's Leaf. The pages they serve are built by this checkout's tooling from
 this checkout's authored sources, read as each page is built, so an edit to a page's
 source, its companions or its layer still reaches the pages built after it. Only with
-`--authored` does the base read its own copy of each source (`arm_source`). The head
-never does: the builder composes a product document only in this checkout's `docs/`
-and finds shared media only inside this checkout (`page_fixtures.authored_markup`,
-`media_source`). `preview --base` serves its head from this working tree in place,
-since a preview follows the edits made to it.
+`--authored` does the base read its own copy of each source (`arm_source`). This
+checkout's tooling builds that copy as it builds any source in a checkout that pins its
+assets (`leaf_assets.assets_checkout`). It fills a product document's slots from this
+checkout's owners, so a slot that names an owner this checkout lacks, such as a removed
+prompt, fails the build. Images come from the asset tree the copy's checkout pins
+(`page_fixtures.product_document`, `media_source`). `preview --base` instead builds
+each arm's pages with that arm's own tooling (`start_preview_worker`), and serves its
+head from this working tree in place, since a preview follows the edits made to it.
 
 An eval's `base` and `head` are instead each a copy of the plugin payload (`PAYLOAD`)
 at its version and nothing else: no `.git`, examples or notes, so a child cannot read

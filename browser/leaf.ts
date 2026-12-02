@@ -435,7 +435,6 @@ async function boot() {
           ),
     ]);
     if (!upgraded) return;
-    app.watchThreadSurfaces();
     // Read native document layout and subscribe annotations to its later changes.
     openDocumentLayout({
       onRead: (changed) => annotationRenderer?.syncMarginContentLayout(changed),

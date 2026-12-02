@@ -3,20 +3,25 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 3783
+      total_bytes: 4037
       handling_bytes: 2484
-      threads_bytes: 263
+      threads_bytes: 505
       events_bytes: 529
     reply_with_dead_progress_and_summary:
-      total_bytes: 4531
+      total_bytes: 4785
       handling_bytes: 2603
-      threads_bytes: 842
+      threads_bytes: 1084
       events_bytes: 498
+    resolve_only:
+      total_bytes: 1761
+      handling_bytes: 489
+      threads_bytes: 507
+      events_bytes: 287
     action_page_obligation:
-      total_bytes: 2081
+      total_bytes: 1511
       handling_bytes: 351
       threads_bytes: 2
-      events_bytes: 1157
+      events_bytes: 668
   delivery_clauses_distinct_count: 33
   delivery_clauses_distinct_total_chars: 11502
   typical_event_clause_chars:
@@ -37,7 +42,7 @@ budget_summary:
     wait_ack_codex: 394
     wait_ack_bare: 384
   lifecycle_notices_chars:
-    session_start_compact: 189
+    session_start_compact: 219
     clerk_found_fixed: 239
     clerk_found_unfixed_current: 356
     clerk_found_unfixed_earlier: 381
@@ -307,8 +312,8 @@ delivery_framing:
 lifecycle_notices:
   session_start_compact: >-
     This session holds the Leaf page <page>. Before your next `leaf` command, reread
-    <skill> and any references or `leaf page instructions` your work needs (compaction
-    dropped their full text).
+    <skill> if its full text isn't in context, and reread any references or `leaf
+    page instructions` your work needs (compaction drops those).
   clerk_found_fixed: >-
     Leaf changed "dark." to "behind a flag." in <page>/index.html and published
     it (The page says the rollout ships dark, but your turn shipped it behind a

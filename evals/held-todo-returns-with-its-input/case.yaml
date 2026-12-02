@@ -28,7 +28,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/64",
+     "format": "leaf-delivery/68",
      "id": "fbdbc9462e31f3af",
      "created_at": 1795728309.725555,
      "acknowledge": null,
@@ -66,33 +66,6 @@ vars:
            "band",
            "who-pick"
           ],
-          "state": {
-           "origin": "lf-options",
-           "unit": "widget",
-           "record": {
-            "kind": "attribute",
-            "attr": "selected"
-           },
-           "creates": null,
-           "decides": false,
-           "detail": {
-            "type": "object",
-            "properties": {
-             "value": {
-              "type": "array",
-              "items": {
-               "type": "string",
-               "minLength": 1
-              },
-              "uniqueItems": true
-             }
-            },
-            "required": [
-             "value"
-            ],
-            "additionalProperties": false
-           }
-          },
           "answer": null
          },
          "attention": true,
@@ -129,19 +102,7 @@ vars:
           "unit": "who-pick",
           "depends": [
            "who-pick"
-          ],
-          "state": {
-           "origin": "lf-options",
-           "unit": "widget",
-           "record": null,
-           "creates": null,
-           "decides": false,
-           "detail": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {}
-           }
-          }
+          ]
          },
          "attention": true,
          "ts": "2026-11-26T13:25:09.724-08:00",
@@ -212,7 +173,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/64",
+         "format": "leaf-delivery/68",
          "id": "8aadb8b5d073ad9c",
          "created_at": 1795728309.7274828,
          "acknowledge": null,

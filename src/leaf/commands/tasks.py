@@ -9,7 +9,7 @@ What each record means, and what admission accepts of it, is `todos`' and `plans
 
 from pathlib import Path
 
-from leaf.agents.thread import agent_title, fitted
+from leaf.agents.thread import agent_title
 from leaf.base.findings import Finding, Rejected, note
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
@@ -21,6 +21,7 @@ from leaf.records.revisioning import activate_source
 from leaf.records.todos import PAGE_SUBJECT
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_element, page_subject
+from leaf.source.passages import fitted
 from leaf.source.registry.kernel import wait_limit
 
 

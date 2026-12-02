@@ -537,6 +537,8 @@ def page_state(
         assert reading is not None and registry is not None
         thread_reading = reading.thread
         selected["summaries"] = served_threads[thread_id]["summaries"]
+        if about := facts.thread_about(reading.threads[thread_id]):
+            selected["about"] = about
         elements = [
             element for element in state["elements"] if element["thread"] == thread_id
         ]

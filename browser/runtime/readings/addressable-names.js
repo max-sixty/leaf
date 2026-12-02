@@ -146,12 +146,15 @@ const captionNaming = (element         )                => {
   const caption = captionOf(element);
   return caption && elementReading(caption, "named") ? { by: caption } : null;
 };
-// An element's own caption, kept as its words are (passages.js, `readsElement`).
+// An element's own caption, kept as its words are (passages.js, `readsElement`), and as
+// each caption it weighs is, which a declared host's slot may show in another piece.
 const captionOf = keptEach((element         ) => {
   readsElement(element);
-  return [...element.children].find(
-    (child) => child.matches("figcaption, caption") && !uiInside(child, element),
-  );
+  return [...element.children].find((child) => {
+    if (!child.matches("figcaption, caption")) return false;
+    readsElement(child);
+    return !uiInside(child, element);
+  });
 });
 // A form control's caption is its <label>.
 function accessibleNaming(

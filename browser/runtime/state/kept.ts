@@ -69,18 +69,18 @@ let depth = 0;
 /** A count of a fact no signal carries, which its owner moves when the fact changes:
  * `read()` answers it, and says the reading being made, if one is, read it. An owner
  * whose version moves only when it catches up, as the page's watcher takes what the
- * browser reports late, passes `catchUp`, which a reading runs as it first reads one of
- * the owner's versions, so it records where the fact stands, and again before it is
- * checked. A reading being made runs each catch-up once, however many versions it reads
- * that share it, as the page's pieces do, and however often the catch-up reads its own. */
+ * browser reports late, passes `catchUp`, which a reading runs as it first reads the
+ * version, so it records where the fact stands, and again before it is checked. A
+ * catch-up that reads its own version, as the page's does, is asked once. */
 export function version(catchUp: CatchUp | null = null): Version {
   let at = 0;
   const counted: Version = {
     read() {
       const versions = making && (making.versions ??= new Map());
       if (making && versions && !versions.has(counted)) {
-        if (catchUp && !making.catchUps?.has(catchUp)) {
+        if (catchUp) {
           (making.catchUps ??= new Set()).add(catchUp);
+          versions.set(counted, NaN);
           catchUp();
         }
         versions.set(counted, at);

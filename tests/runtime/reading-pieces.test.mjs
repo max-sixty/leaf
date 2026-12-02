@@ -449,6 +449,9 @@ const drawnPage = () => {
     datum("md", "") +
     '<div id="mwrap2"><lf-w id="mw2"><p id="mw2a">Words for a message</p></lf-w></div>' +
     '<lf-w><span id="isle"><b>rain</b><i>bow</i></span></lf-w><lf-staged id="caphost"></lf-staged>' +
+    '<div id="dwrap">' +
+    datum("dd", '<p id="ddp">Demoted words</p>') +
+    "</div>" +
     '<p id="outro">Outro</p></main>' +
     '<div data-lf-runtime><div class="lf-msg-body" id="message"></div></div>';
   const host = document.querySelector("#host");
@@ -687,6 +690,14 @@ const drawnChanges = () => [
   [
     "words a widget draws apart marked as one Markdown island",
     () => by("isle").setAttribute("data-lf-markdown-words", ""),
+  ],
+  [
+    "a datum unmarked as chrome goes over it, then its words edited",
+    () => {
+      by("dwrap").classList.add("lf-ui");
+      by("dd").removeAttribute("data-lf-datum");
+      by("ddp").firstChild.data = "Edited";
+    },
   ],
   [
     "the caption a declared host's datum shows made chrome",

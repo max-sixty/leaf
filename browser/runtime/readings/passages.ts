@@ -855,6 +855,9 @@ export function textNodesUnder(
   format: "prose" | "lines" = "prose",
   only: { drawn?: boolean; until?: Element | null; upTo?: number; lines?: number } = {},
 ): Segment[] {
+  // A reading made of these words stands while every piece the walk enters stands
+  // (`readsElement`), as the watcher's records say once they are taken (`resets`).
+  resets.read();
   const keeps = READINGS[reading];
   const draws = only.drawn ? drawnHere() : null;
   let ended = false;
@@ -943,8 +946,6 @@ export function textNodesUnder(
         ((root === document || root === root.ownerDocument?.body) &&
           child.matches(LEAF_SURFACE)) ||
         (boundary?.(child, segments.length) ?? false);
-      // A reading of these words stands while each piece the walk enters stands
-      // (`readsElement`).
       if (!skipped && (isStretch(child) || isPart(child))) pieceVersion(child).read();
       return skipped;
     },
@@ -1349,14 +1350,17 @@ let readingSettled: string | undefined;
 // The settlements the reading was made under.
 let readingHolders: Settlements | null = null;
 // The holders whose settlement differs between `before` and `after`, or null where the
-// id of one isn't borne by one element of its tag alone, in the document or a declared
-// stage, since every element bearing it retires its slots (`retiredSlot`).
+// id of one isn't borne by one element of its tag alone, in the document or any stage
+// in it, however deep, since every element bearing it retires its slots (`retiredSlot`).
 function movedHolders(before: Settlements, after: Settlements): Element[] | null {
   const moved: Element[] = [];
   for (const id of new Set([...before.keys(), ...after.keys()])) {
     const [was, now] = [before.get(id), after.get(id)];
     if (JSON.stringify(was) === JSON.stringify(now)) continue;
-    const [holder, ...others] = pageQueryAll(`[id="${CSS.escape(id)}"]`);
+    const named = `#${CSS.escape(id)}`;
+    const [holder, ...others] = [document, ...liveStages()].flatMap((tree) =>
+      [...tree.querySelectorAll(named)].filter((element) => element.isConnected),
+    );
     if (!holder || others.length || holder.localName !== (now ?? was)?.tag) return null;
     moved.push(holder);
   }
@@ -1443,14 +1447,16 @@ const forget = (scope: Element | null) => {
 // The version of each piece of a reading: a part's or a stretch's, by its root, the
 // frame's own walk's (`frameVersion`), or a document's, by its scope, moved as the piece
 // is forgotten, and every piece's as the reading is (`resets`), so a reading derived
-// from an element is kept while each piece its walk read stands (`readsElement`).
+// from an element is kept while each piece its walk read stands (`readsElement`). Every
+// reader of a piece's version reads `resets` first, whose catch-up takes the watcher's
+// records once for the reading being made, however many pieces it then reads.
 const pieceVersions = new WeakMap<Element, Version>();
 function pieceVersion(slot: Element) {
   let counted = pieceVersions.get(slot);
-  if (!counted) pieceVersions.set(slot, (counted = version(drainReading)));
+  if (!counted) pieceVersions.set(slot, (counted = version()));
   return counted;
 }
-const frameVersion = version(drainReading);
+const frameVersion = version();
 const resets = version(drainReading);
 // Where a part stands in a reading's words.
 export type PartMark = { root: Element; at: number };
@@ -1607,17 +1613,20 @@ function forgetStretch(root: Element | null) {
 // node that holds a slot of the declared tree it stands in stands over what the slot
 // shows, which is its host's children, so the pieces go from that host down instead, and
 // from that host's host where the host holds a slot in turn, as slots pass on what they
-// show. Each is found from the highest of the nodes down, so a batch costs the nodes it
-// changed and what they hold, however many pieces are kept.
+// show. Each node itself goes whatever it is now, since a marker it lost may be the
+// change, and what stands under the nodes is found from the highest of them down, so a
+// batch costs the nodes it changed and what they hold, however many pieces are kept.
 function forgetPartsBeneath(nodes: ReadonlySet<Node>) {
   // The tags a module draws, which find the stretches.
   const drawn = Object.keys(registry.$modules ?? {}).join(", ") || ":not(*)";
+  const forgetRoot = (node: Node) => {
+    if (!isElement(node)) return;
+    forgetPart(node);
+    if (isStretch(node)) forgetStretch(node);
+  };
   const under = (node: Node) => {
-    if (isElement(node)) {
-      forgetPart(node);
-      if (isStretch(node)) forgetStretch(node);
-      if (!node.firstElementChild && !declaredRoot(node)) return;
-    } else if (!isShadowRoot(node)) return;
+    if (!isElement(node) && !isShadowRoot(node)) return;
+    if (isElement(node) && !node.firstElementChild && !declaredRoot(node)) return;
     for (const tree of treesUnder(node, declaredRoot)) {
       for (const part of tree.querySelectorAll(DATUM)) forgetPart(part);
       for (const root of tree.querySelectorAll(drawn)) forgetStretch(root);
@@ -1625,7 +1634,9 @@ function forgetPartsBeneath(nodes: ReadonlySet<Node>) {
   };
   const tops = new Set<Node>();
   for (let at of nodes) {
-    for (let host; (host = shadowHost(at.getRootNode())) && holdsSlot(at);) at = host;
+    forgetRoot(at);
+    for (let host; (host = shadowHost(at.getRootNode())) && holdsSlot(at);)
+      forgetRoot((at = host));
     tops.add(at);
   }
   // Whether the walk down from another of them reaches `node`.
@@ -1651,15 +1662,12 @@ function touch(record: MutationRecord, beneath: Set<Node>) {
     const nodes = [...record.addedNodes, ...record.removedNodes];
     const root = target.getRootNode();
     const host = shadowHost(root);
-    if (host && declaredRoot(host) === root) {
-      record.addedNodes.forEach(markSlots);
-      if (
-        nodes.some(
-          (node) => holdsSlot(node) || (isElement(node) && overSlots.has(node)),
-        )
-      )
-        forgetPiece(host, "under", beneath);
-    }
+    if (
+      host &&
+      declaredRoot(host) === root &&
+      nodes.some((node) => holdsSlot(node) || (isElement(node) && overSlots.has(node)))
+    )
+      forgetPiece(host, "under", beneath);
     const assigns = isElement(target) && declaredRoot(target) !== null;
     return void forgetPiece(target, assigns ? "under" : "in", beneath);
   }
@@ -1681,18 +1689,28 @@ function carried(record: MutationRecord, beneath: Set<Node>) {
 }
 const holdsSlot = (node: Node) =>
   isElement(node) && (node.localName === "slot" || node.querySelector("slot") !== null);
-// Each element that has held a slot of a declared tree since the watcher heard the slot
-// arrive (`markSlots`), which may be emptied by the time a record of its leaving is
-// read: a slot shows what no other slot of its name before it shows, so taking one out
-// changes what the others show.
+// Each element that has held a slot of a shadow tree the watcher hears since it heard the
+// slot arrive (`markSlots`), whatever tree or document that was in then, which may be
+// emptied by the time a record of its leaving is read: a slot shows what no other slot
+// of its name before it shows, so taking one out changes what the others show.
 const overSlots = new WeakSet<Element>();
-function markSlots(node: Node) {
-  if (!isElement(node) && !isShadowRoot(node)) return;
-  for (const slot of [
-    ...(isHTML(node, "slot") ? [node] : []),
-    ...node.querySelectorAll("slot"),
-  ])
-    for (let at = slot.parentElement; at; at = at.parentElement) overSlots.add(at);
+// Marks each element over a slot at or under `nodes`, up to the root of its tree: each
+// slot is found from the highest of `nodes` over it, and each element marked once.
+function markSlots(nodes: ReadonlySet<Node>) {
+  const marked = new Set<Element>();
+  for (const node of nodes) {
+    if (!isElement(node) && !isShadowRoot(node)) continue;
+    let reached = false;
+    for (let at = node.parentNode; at && !reached; at = at.parentNode)
+      reached = nodes.has(at);
+    if (reached) continue;
+    const slots = node.querySelectorAll("slot");
+    for (const slot of isHTML(node, "slot") ? [node, ...slots] : slots)
+      for (let at = slot.parentElement; at && !marked.has(at); at = at.parentElement) {
+        marked.add(at);
+        overSlots.add(at);
+      }
+  }
 }
 // Whether a record changes an element's id or an attribute a part is named by.
 const renames = (record: MutationRecord) =>
@@ -1732,6 +1750,8 @@ function hear(records: readonly MutationRecord[]) {
   const ids = new Set<string>();
   const renamed = new Set<Element>();
   const beneath = new Set<Node>();
+  // What arrived in a shadow tree, wherever that tree stands now (`markSlots`).
+  const arrived = new Set<Node>();
   // The ids an element and what it holds bear, where an id is looked for
   // (`elementById`).
   const idsUnder = (node: Node) => {
@@ -1754,7 +1774,11 @@ function hear(records: readonly MutationRecord[]) {
         record.removedNodes.forEach(idsUnder);
       }
     }
-    if (record.type === "childList") carried(record, beneath);
+    if (record.type === "childList") {
+      carried(record, beneath);
+      if (isShadowRoot(target.getRootNode()))
+        record.addedNodes.forEach((node) => arrived.add(node));
+    }
     const scope = readingDocument(target);
     // Every record of the page's is read for the pieces it touches.
     if (!scope || (moved.has(scope) && scope !== page)) continue;
@@ -1784,6 +1808,7 @@ function hear(records: readonly MutationRecord[]) {
       else if (isElement(node))
         walk(declaredRoot(node) ?? node, (text) => written.add(text));
   }
+  markSlots(arrived);
   forgetPartsBeneath(beneath);
   for (const scope of moved) forget(scope);
   if (renaming || ids.size) pageVersion.move();
@@ -1870,7 +1895,7 @@ export function watchPassageRoot(root: ShadowRoot) {
   if (watchedRoots.has(root)) return;
   watchedRoots.add(root);
   watchReading().observe(root, WATCH_READING);
-  markSlots(root);
+  markSlots(new Set([root]));
   changedAt("under", root.host);
   if (readingDocument(root) === pageDocument() && pagePresented())
     queueMicrotask(presentDocument);
@@ -2101,7 +2126,9 @@ function catchUpReading() {
  * time where no document reads the element: chrome, a node since detached, a node of a
  * parsed revision. A reading of the words under it reads them by walking down from it
  * (`textNodesUnder`), which reads the version of each piece it enters, so it stands
- * while those pieces stand too. A kept reading is answered before asking where the
+ * while those pieces stand too. A declared host's child stands where a slot shows it,
+ * which may be another piece, so a reading that weighs one of those children says so of
+ * that child as well. A kept reading is answered before asking where the
  * element stands: it was kept only while its document read the element, and anything
  * that moves the element out of that, its removal or chrome arriving over it, is a
  * change that forgets a piece it read. */
@@ -2114,13 +2141,8 @@ export function readsElement(element: Element) {
       : null;
   if (!scope || !readsIn(scope)(element)) return unkept();
   if (scope !== pageDocument()) return void pieceVersion(scope).read();
-  const readsPiece = (node: Node) => {
-    const piece = readingPart(node) ?? readingStretch(node);
-    (piece ? pieceVersion(piece) : frameVersion).read();
-  };
-  readsPiece(element);
-  // A declared host's children stand where its slots show them, in whatever piece that is.
-  if (declaredRoot(element)) for (const child of element.children) readsPiece(child);
+  const piece = readingPart(element) ?? readingStretch(element);
+  (piece ? pieceVersion(piece) : frameVersion).read();
 }
 /** Says that the reading being made (state/kept.js) is derived from the reading of the
  * document `scope` (`authoredScope`), so it is kept while that reading stands and an

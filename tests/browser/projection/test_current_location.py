@@ -353,7 +353,8 @@ def test_the_replacing_install_gives_back_the_same_apparatus(browser, serve):
     Nothing of the old document survives here, so every record in the handoff names
     something the user would otherwise have lost — there is no held node to skip. The
     user was told the same "Updated to …" either way and cannot tell the two installs
-    apart, so neither may answer differently.
+    apart, so neither may answer differently. The user has left the field, since a
+    fresh document waits while they type in one.
     """
     module = """<script type="module">
 customElements.define('page-counter', class extends HTMLElement {
@@ -370,6 +371,7 @@ customElements.define('page-counter', class extends HTMLElement {
     note.type("half a thought")
     page.locator("#lk-why").evaluate("el => { el.open = true; }")
     page.locator("#lk-evidence").evaluate("el => { el.scrollTop = 40; }")
+    note.blur()
     original_document = page.evaluate("performance.timeOrigin")
 
     (serve.page_dir / "index.html").write_text(second)
@@ -380,7 +382,6 @@ customElements.define('page-counter', class extends HTMLElement {
         "the revision was patched in, so this proves nothing about the other install"
     )
     expect(page.locator("#lk-note")).to_have_value("half a thought")
-    expect(page.locator("#lk-note")).to_be_focused()
     assert page.locator("#lk-why").evaluate("el => el.open") is True
     assert page.locator("#lk-evidence").evaluate("el => el.scrollTop") == 40
 
@@ -393,7 +394,7 @@ def test_replacing_document_yields_to_input_before_runtime_loads(browser, serve,
         "Arrival",
         '<h1>Arrival</h1><lf-activity id="feed"></lf-activity>'
         '<section id="notes"><h2>Notes</h2>'
-        '<input id="first" type="text" aria-label="First">'
+        '<button id="first" type="button">First</button>'
         '<input id="second" type="text" aria-label="Second"></section>',
     )
     page = open_page(browser, live_url(serve(html)))
@@ -429,7 +430,10 @@ def test_replacing_document_yields_to_input_before_runtime_loads(browser, serve,
 
 
 def test_replacing_document_keeps_typing_while_presentation_is_held(browser, serve):
-    """An authored field receives real keys before the fresh state answer arrives."""
+    """An authored field receives real keys before the fresh state answer arrives.
+
+    The user leaves the field before the revision arrives, since a fresh document
+    waits while they type in one, and comes back to it on the new document."""
     module = '<script type="module">void 0;</script>'
     first = LIVE_KEYS_APPARATUS.replace("</head>", module + "</head>")
     second = LIVE_KEYS_APPARATUS_REWRITTEN.replace(
@@ -439,6 +443,7 @@ def test_replacing_document_keeps_typing_while_presentation_is_held(browser, ser
     note = page.locator("#lk-note")
     note.click()
     note.type("half a thought")
+    note.blur()
     original_document = page.evaluate("performance.timeOrigin")
     replaced = False
     blocked = []
@@ -463,8 +468,10 @@ def test_replacing_document_keeps_typing_while_presentation_is_held(browser, ser
         "old => performance.timeOrigin !== old", arg=original_document
     )
     expect(page).to_have_title("Live keys rewritten")
-    expect(note).to_be_focused()
+    expect(note).to_have_value("half a thought")
     assert page.locator("body").get_attribute("data-lf-presented") is None
+    note.click()
+    page.keyboard.press("End")
     page.keyboard.type(" continued")
     expect(note).to_have_value("half a thought continued")
     assert blocked

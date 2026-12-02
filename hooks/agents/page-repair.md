@@ -20,5 +20,6 @@ that parses.
    or the fix needs a choice or a fact the brief doesn't give, change nothing.
 3. Otherwise rewrite only what the finding names, with the Edit tool, in the page's own
    register and markup. Keep every element and its id; change words, not structure.
-   Where the brief names a file the page is built from, make the same change there.
+   Edit only files in the page directory. Where the page is built from another file,
+   which would overwrite your edit, change nothing and say so.
 4. Answer in one or two sentences: what you changed, or why you changed nothing.

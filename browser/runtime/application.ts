@@ -6,6 +6,7 @@
    widget upgrade, and runs DOM attachment, owner mounts, and startup. Runtime owners
    and the public widget facade reach the mounted application through host/mounted.js. */
 import { effect, untracked } from "/vendor/signals-core.js";
+import { documentRuntime } from "./base/effect-runtime.js";
 import { annotationMode, offlineInteractive } from "./state/context.js";
 import {
   applicationState,
@@ -141,6 +142,9 @@ function createApplication({
   const commandDispatch = createCommandDispatch();
   // A renderer's rejection reaches the coordinator after a paint may have reported it.
   setPresentationFailureReporter(reportCarried);
+  documentRuntime.setDefectReporter((error, label) =>
+    reportCarried(error, label ?? "runtime fiber failed"),
+  );
   const { ledger, post } = commandDispatch;
   watchPendingTraffic(applicationState.select((root) => root.effective.sending));
   const hasPending = () => ledger.snapshot().length > 0;

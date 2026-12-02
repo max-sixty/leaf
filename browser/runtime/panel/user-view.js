@@ -4,13 +4,19 @@
    An unallocated document has no view to report; normal observation resumes when
    its viewport has room. A document id is deliberately not stored: duplicated tabs
    must never share a lease. */
+import { Effect } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { describeFailure } from "../lib/exception.js";
 import { pageIdentity } from "../state/page-identity.js";
 import { darkPreference, shownScheme } from "../base/color-scheme.js";
 import { offlineInteractive, pageUrl, runtime } from "../state/context.js";
 import { layoutWindow, seenRect, shownWindow, watchRoom } from "../dom/geometry.js";
 import { randomId } from "../base/ids.js";
-import { layerHeaders, sessionIsActive } from "../transport/layer-client.js";
+import {
+  layerHeaders,
+  reportCarried,
+  sessionIsActive,
+} from "../transport/layer-client.js";
 import { onMotionPreferenceChange, reducedMotion } from "../dom/motion.js";
 import { pageReadiness } from "../readings/presentation.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -138,7 +144,7 @@ export async function readCurrentUserView() {
 
 export function observeUserView() {
   if (offlineInteractive) return;
-  let pending                                           ;
+  let cancelPending                      = null;
   let checks                                       = null;
   let checkedBasis                = null;
   let lastSent                = null;
@@ -203,15 +209,23 @@ export function observeUserView() {
   }
 
   function schedule() {
-    clearTimeout(pending);
-    pending = setTimeout(() => {
-      pending = undefined;
-      report();
-    }, QUIET_MS);
+    cancelPending?.();
+    cancelPending = documentRuntime.fork(
+      Effect.sleep(QUIET_MS).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            cancelPending = null;
+            report();
+          }),
+        ),
+      ),
+      "user view report",
+    );
   }
 
   document.addEventListener("visibilitychange", () => {
-    clearTimeout(pending);
+    cancelPending?.();
+    cancelPending = null;
     report({ keepalive: document.visibilityState === "hidden" });
   });
   window.addEventListener("pagehide", () => {
@@ -228,9 +242,19 @@ export function observeUserView() {
   onMotionPreferenceChange(schedule);
   for (const preference of [darkPreference, coarsePointer])
     preference.addEventListener("change", schedule);
-  setInterval(() => {
-    if (document.visibilityState !== "hidden") report({ inspect: true });
-  }, REPORT_MS);
+  documentRuntime.fork(
+    Effect.gen(function* () {
+      while (true) {
+        yield* Effect.sleep(REPORT_MS);
+        try {
+          if (document.visibilityState !== "hidden") report({ inspect: true });
+        } catch (error) {
+          reportCarried(error, "user view heartbeat");
+        }
+      }
+    }),
+    "user view heartbeat",
+  );
   // Let the presented frame paint before importing or measuring checks.
   schedule();
 }

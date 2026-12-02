@@ -8,8 +8,9 @@
    (state-feed.js), and the list is asked for again only when that names another
    reading than the one it was last asked for (`hearPages`). So another page's
    change re-reads this list alone, and never this page's state. */
-import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
+import { Effect } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { pageUrl, runtime } from "../state/context.js";
 import { authoredTitle } from "../base/tab-title.js";
 import { pagePresented } from "../base/page-paint.js";
@@ -51,14 +52,17 @@ export function hearPages(heard: string | null | undefined) {
   else if (heard !== undefined) {
     let done = false;
     let stop: (() => void) | null = null;
-    stop = Effect.runCallback(readPages, {
-      onExit: (exit) => {
-        done = true;
-        if (stop !== null && stopReading === stop) stopReading = null;
-        if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
-          reportError(Cause.squash(exit.cause));
-      },
-    });
+    stop = documentRuntime.fork(
+      readPages.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            done = true;
+            if (stop !== null && stopReading === stop) stopReading = null;
+          }),
+        ),
+      ),
+      "live pages read",
+    );
     if (!done) stopReading = stop;
   }
 }
@@ -72,10 +76,8 @@ const readPages: Effect.Effect<void> = Effect.gen(function* () {
   );
   if (!response.ok)
     return yield* Effect.fail(new Error(`pages returned HTTP ${response.status}`));
-  const pages = yield* Effect.tryPromise(
-    () => response.json() as Promise<ServedPagesAnswer>,
-  );
-  yield* Effect.try(() => {
+  const pages: ServedPagesAnswer = yield* Effect.tryPromise(() => response.json());
+  yield* Effect.sync(() => {
     neighbours.value = Object.freeze(pages);
   });
 }).pipe(

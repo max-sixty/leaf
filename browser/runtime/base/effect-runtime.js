@@ -1,0 +1,94 @@
+/* Compiled from effect-runtime.ts by build/typescript.mjs; edit that file. */ /* Document-scoped Effect runtime: one shared `AtomRegistry`, one active-fiber
+   registry for background runtime loops, and one defect reporter.
+
+   Every runtime surface and widget root in a document shares its `AtomRegistry`
+   (readings/effect-root.ts), so `UiAtom` readers and writers operate on the same
+   reactive graph while isolated documents (iframes, tests) stay apart. Background
+   loops (state-feed, live-leaves, interaction-log, user-view) fork through
+   `documentRuntime.fork(...)` instead of wiring per-module `Effect.runCallback`
+   defect handlers: unexpected non-interrupt failures route to one central reporter
+   (wired to `reportCarried` when the application mounts), and `close()` cancels
+   every active fiber synchronously. */
+import { AtomRegistry, Cause, Effect, Exit, Layer } from "/vendor/effect-ui.js";
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/** Create an isolated Effect runtime with its own `AtomRegistry`, active-fiber set,
+ *  and defect reporter. */
+export function createDocumentRuntime()                  {
+  const registry = AtomRegistry.make();
+  const layer = Layer.succeed(AtomRegistry.AtomRegistry, registry);
+  const active = new Set            ();
+  let generation = 0;
+  let reportDefect                 = (error) => {
+    if (typeof reportError === "function") reportError(error);
+    else console.error(error);
+  };
+
+  const fork                          = (effect, label) => {
+    const epoch = generation;
+    let done = false;
+    let stop                      = null;
+    const cancel = () => {
+      if (done) return;
+      done = true;
+      active.delete(cancel);
+      stop?.();
+    };
+    stop = Effect.runCallback(
+      Effect.provideService(effect, AtomRegistry.AtomRegistry, registry),
+      {
+        onExit: (exit) => {
+          done = true;
+          active.delete(cancel);
+          if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
+            reportDefect(Cause.squash(exit.cause), label);
+        },
+      },
+    );
+    if (generation !== epoch) cancel();
+    else if (!done) active.add(cancel);
+    return cancel;
+  };
+
+  return {
+    registry,
+    layer,
+    fork,
+    setDefectReporter(report) {
+      reportDefect = report;
+    },
+    close() {
+      generation += 1;
+      for (const cancel of [...active]) cancel();
+      active.clear();
+      registry.reset();
+    },
+  };
+}
+
+const runtimes = new WeakMap                           ();
+
+/** The shared Effect runtime for `doc`, created once per document. */
+export function documentRuntimeFor(doc          )                  {
+  let runtime = runtimes.get(doc);
+  if (!runtime) {
+    runtime = createDocumentRuntime();
+    runtimes.set(doc, runtime);
+  }
+  return runtime;
+}
+
+/** The current page document's shared Effect runtime. */
+export const documentRuntime                  = documentRuntimeFor(document);

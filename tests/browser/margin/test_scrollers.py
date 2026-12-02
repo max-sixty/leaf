@@ -1542,6 +1542,58 @@ def test_a_constrained_target_carries_its_row_through_scroll(
             assert_follows_in_every_frame(page, "#constrained-host")
 
 
+def test_a_stylesheet_in_the_head_moves_a_row_and_a_title_there_lays_out_none(
+    browser, serve
+):
+    """A stylesheet put in the head can move a target without resizing any box, and
+    the margin moves the target's row with it. A `<title>` put in and taken out there,
+    as the tab's count does each time On Me fills and empties, moves nothing, so the
+    margin lays out nothing for it."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("a moved paragraph", '<p id="t">A paragraph with a comment.</p>'),
+            events=[_comment_on("t")],
+        ),
+    )
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    passes = page.evaluate(
+        """async () => {
+          let passes = 0;
+          document.addEventListener('lf-margin-layout', () => passes++);
+          const frame = () => new Promise(requestAnimationFrame);
+          const title = document.createElement('title');
+          title.textContent = '(1) a moved paragraph';
+          document.head.prepend(title);
+          await frame();
+          title.remove();
+          await frame();
+          await frame();
+          return passes;
+        }"""
+    )
+    assert passes == 0
+    top = "node => node.getBoundingClientRect().top"
+    row = page.locator('.lf-margin-cluster[data-lf-margin-for="t"]')
+    stood = row.evaluate(top)
+    page.evaluate(
+        """() => {
+          const style = document.createElement('style');
+          style.textContent = '#t { position: relative; top: 60px; }';
+          document.head.append(style);
+        }"""
+    )
+    page.wait_for_function(
+        """([was]) => {
+          const row = document.querySelector('[data-lf-margin-for="t"]');
+          return row.getBoundingClientRect().top !== was;
+        }""",
+        arg=[stood],
+    )
+    assert row.evaluate(top) == pytest.approx(stood + 60, abs=1)
+
+
 def test_distant_margin_coordinates_follow_small_moves_without_restatement(
     browser, serve
 ):

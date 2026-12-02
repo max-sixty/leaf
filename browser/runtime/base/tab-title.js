@@ -10,12 +10,9 @@
    when they differ from its source (features/version-patch.js, `activateHead`), so a prefix written
    into that node would make every revision replace it. The count lives in a second,
    runtime-marked `<title>` placed first in the head, which the browser prefers
-   (`document.title` reads the first). It is placed the first time the count rises
-   above zero, so a page that never waits on the user is untouched, and then stays,
-   repeating the authored title at zero. The margin hears a change to the head's
-   children as one that may move the page, and lays itself out again
-   (annotations/annotation-overlay/margin-layout.js, `heardPage`), so a title taken
-   out and put back would cost that pass each time On Me empties or fills.
+   (`document.title` reads the first), and which exists only while the count is above
+   zero. At zero the authored title is the tab's, so a page that waits on nobody is
+   untouched.
 
    `authoredTitle()` is what other readers of "this page's title" use, packages through
    `nameOf(document)` (panel/names.js); `document.title` now says the tab's. A revision
@@ -34,8 +31,11 @@ let counted = 0;
 let watch                          = null;
 
 function draw() {
-  if (counted <= 0 && !TAB.isConnected) return;
-  const text = `${counted > 0 ? `(${counted}) ` : ""}${authoredTitle()}`.trim();
+  if (counted <= 0) {
+    if (TAB.isConnected) TAB.remove();
+    return;
+  }
+  const text = `(${counted}) ${authoredTitle()}`.trim();
   if (TAB.textContent !== text) TAB.textContent = text;
   if (document.head.firstChild !== TAB) document.head.prepend(TAB);
 }

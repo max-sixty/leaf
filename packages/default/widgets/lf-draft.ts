@@ -74,7 +74,7 @@
  * contract), named as the Markdown file it reads as, `<id>.md`, so a reading bound to
  * it, such as a diff against an earlier text, shows it as it would a file's: the saved
  * text, the words a save sends while it travels, or the open editor's unsent words once
- * typing in them rests. The view states it with `Outputs`, from the Model and Leaf's
+ * typing in them rests. The component states it with `Outputs`, from the Model and Leaf's
  * reading, so the Model holds the editor's words as of its opening and of each rest.
  *
  * The shared draft store holds an open editor's words, so they survive a reload, a live
@@ -745,6 +745,15 @@ export const Draft = Html.component({
     CompletedSave: ($) => $.evolve({ submitted: null }),
     RefusedSave: ($) => $.evolve({ submitted: null, failed: true }),
   },
+  subscriptions: ({ props, model }) => [
+    !props.exhibit &&
+      Outputs({
+        text: {
+          name: `${props.host.id}.md`,
+          text: model.held ?? model.submitted ?? readingOf(props.state).saved,
+        },
+      }),
+  ],
   view: (h, model) => {
     const { saved, available } = readingOf(h.props.state);
     const face = h.div.class("lf-draft-face").onMount(PaintBody({ text: saved }));
@@ -752,8 +761,8 @@ export const Draft = Html.component({
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
     if (h.props.exhibit) return face;
-    const { editing, held, submitted, failed, typing, pointed } = model;
-    const { named, draft, host } = h.props;
+    const { editing, submitted, failed, typing, pointed } = model;
+    const { named, draft } = h.props;
     return face.children(
       h.div.class("lf-draft-room").onMount(
         EditDraft({
@@ -776,11 +785,6 @@ export const Draft = Html.component({
         .attr("data-lf-joined", "")
         .attr("data-lf-typing", typing ? "" : undefined)
         .attr("data-lf-pointed", pointed ? "" : undefined)
-        .onMount(
-          Outputs({
-            text: { name: `${host.id}.md`, text: held ?? submitted ?? saved },
-          }),
-        )
         .children(
           h.span
             .attrs(offerAttributes("span", "lf-draft-status"))

@@ -114,7 +114,11 @@ export function createMarginRoving({
   // window already holds every row it shows. A row crossing the band's edge can change
   // the rail's way in (`syncRoving`). The observer's root is this document's window,
   // which `seenRect` cuts by, rather than the top window a framed page stands in.
+  // The walk's keys read these rows (`visibleRows`), so a report ticks the signal their
+  // reflection reads (`drawnMargin`): a row scrolled near and focused in one task joins
+  // the rows only once the observer reports, after the focus move read its keys.
   const nearRows                   = new Set();
+  const drawnMargin = signal(0);
   const watchNear = new IntersectionObserver(
     (entries) => {
       for (const { target, isIntersecting } of entries) {
@@ -122,6 +126,7 @@ export function createMarginRoving({
         if (isIntersecting) nearRows.add(row);
         else nearRows.delete(row);
       }
+      tick(drawnMargin);
       scheduleRoving();
     },
     { root: document, rootMargin: "100% 0px" },
@@ -372,9 +377,9 @@ export function createMarginRoving({
   // The margin's keys are one scope on the projection, which holds every cluster in every
   // lane (margin-carriers.js, `laneFor`), so a press on any entry or marker reaches them and
   // nothing between the cluster and the projection declares keys of its own. Its
-  // reflection reads them again on every focus move (dom/keyboard/scopes.js) and as the margin
-  // renders, since which entries a cluster offers changes then (`drawnMargin`).
-  const drawnMargin = signal(0);
+  // reflection reads them again on every focus move (dom/keyboard/scopes.js), as the
+  // margin renders, since which entries a cluster offers changes then, and as rows come
+  // near the window or leave it (`drawnMargin`).
   const marginKeys = [
     {
       id: "margin.controls",
@@ -404,8 +409,12 @@ export function createMarginRoving({
       scroll: false,
     }).map((row) => ({
       ...row,
-      when: () =>
-        Boolean(focused()?.matches(".lf-margin-marker")) && visibleRows().length > 0,
+      when: () => {
+        void drawnMargin.value;
+        return (
+          Boolean(focused()?.matches(".lf-margin-marker")) && visibleRows().length > 0
+        );
+      },
     })),
     // Tab from the entry a card hangs from enters the card (thread-preview.js).
     ...openerKeys,

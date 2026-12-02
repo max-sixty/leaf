@@ -445,6 +445,8 @@ function refusesBareText(root: ShadowRoot) {
   const bare = [...root.childNodes].filter(isText).find((node) => node.data.trim());
   if (!bare) return false;
   refuseShadowRoot(root);
+  // Every kept reading is asked again whether the trees over its element are read.
+  resets.move();
   const refusal = bareTextRefusal(bare);
   reportPageError(refusal);
   if (!pageUpgraded())
@@ -1658,8 +1660,10 @@ function forgetPartsBeneath(nodes: ReadonlySet<Node>) {
     let top = widened.get(at);
     while (top === undefined) {
       climbed.push(at);
-      const host = shadowHost(at.getRootNode());
-      if (!host || !holdsSlot(at)) top = at;
+      const root = at.getRootNode();
+      const host = shadowHost(root);
+      // Only across a declared tree, the one kind the walk down from the host enters.
+      if (!host || declaredRoot(host) !== root || !holdsSlot(at)) top = at;
       else {
         forgetRoot(host);
         at = host;

@@ -1203,6 +1203,22 @@ test("words a slot forwards from an undeclared stage follow a change there", () 
   assert.equal(elementReading(heading), says(heading), "the forwarding slot renamed");
 });
 
+// A declared stage read on the page, then carried into an undeclared stage whose slot
+// its own slot now forwards from, reads its words afresh there.
+test("a stage carried into an undeclared stage reads what that stage's slot forwards", () => {
+  freshVocabulary(true);
+  document.body.innerHTML =
+    '<main><div id="carry"><lf-staged id="inner"></lf-staged></div><lf-w id="shell"></lf-w></main>';
+  const outer = shadowStage(by("shell"), []);
+  shadowStage(by("inner"), [...fresh('<h2><slot name="show"></slot></h2>').childNodes]);
+  by("inner").append(...fresh('<slot name="a" slot="show">fallback</slot>').childNodes);
+  by("shell").append(...fresh('<span slot="a">assigned</span>').childNodes);
+  const heading = /** @type {Element} */ (by("inner").shadowRoot?.querySelector("h2"));
+  assert.equal(elementReading(heading), "fallback");
+  outer.append(by("carry"));
+  assert.equal(elementReading(heading), says(heading));
+});
+
 // A message is one piece: a change anywhere in it forgets its reading, in its chrome
 // too, and while the card holding it is out of the chrome.
 test("a message's reading follows a change anywhere in it", () => {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
-import { ShowHeld, StartThread } from "/runtime/widget-services.js";
+import { ShowHeld, StartThread } from "/runtime/effect-widget.js";
 import {
   ConversationComposer,
   ConversationWorkspace,

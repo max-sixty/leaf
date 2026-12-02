@@ -11,7 +11,7 @@
  * inventory it has not seen.
  *
  * With `next`, a Next On Me control steps to the next obligation waiting on the user inside
- * the region (`Navigate`, widget-services.js), from where the user is, so a press keeps
+ * the region (`Navigate`, effect-widget.js), from where the user is, so a press keeps
  * them there rather than taking focus onto the control, as the On
  * panel's Next On Me does. It is a native button: Tab and Enter reach it, and a
  * finger taps it. Pressed by keyboard, focus is on the control outside the region, so
@@ -24,9 +24,8 @@
  * beside them or what follows. A longer count or agent name widens the room once. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { agentName, elementById, readObligations } from "/runtime/widget-api.js";
-import { Navigate } from "/runtime/widget-services.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, Navigate, widgetProps } from "/runtime/effect-widget.js";
 import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
 
 const TallyProps = Schema.Struct({

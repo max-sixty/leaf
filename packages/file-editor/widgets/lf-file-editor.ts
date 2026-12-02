@@ -102,6 +102,10 @@ import {
   HoldPresentation,
   Contribute,
   Outputs,
+  Announce,
+  KeepInTab,
+  ReadFile,
+  SaveFile,
 } from "/runtime/effect-widget.js";
 import {
   afterPresentation,
@@ -110,7 +114,6 @@ import {
   keptInTab,
   onCurrentLocation,
 } from "/runtime/widget-api.js";
-import { Announce, KeepInTab, ReadFile, SaveFile } from "/runtime/widget-services.js";
 import {
   actionPress,
   offerAttributes,

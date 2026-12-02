@@ -133,9 +133,10 @@ import {
   Contribute,
   Outputs,
   widgetProps,
+  Announce,
+  KeepInTab,
 } from "/runtime/effect-widget.js";
 
-import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import {
   actionPress,
   offerAttributes,

@@ -31,12 +31,12 @@ import {
   whileConnected,
 } from "/runtime/widget-api.js";
 import {
+  defineWidget,
   Navigate,
   OpenThread,
   ShowHeld,
   StartThread,
-} from "/runtime/widget-services.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+} from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 
 const styles = `@layer lf-base {

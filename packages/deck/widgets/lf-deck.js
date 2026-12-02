@@ -38,9 +38,13 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, Contribute, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  Contribute,
+  widgetProps,
+  Navigate,
+} from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
-import { Navigate } from "/runtime/widget-services.js";
 import {
   agentName,
   answerWords,

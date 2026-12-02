@@ -787,7 +787,7 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   author's children among them, such as reading the page around the widget, is one
   `init` returns. An act beyond the component's own nodes, such as recording an action,
   opening a thread, keeping a value for the tab or announcing words, is one of Leaf's
-  services (`runtime/widget-services.js`). An act on the nodes its view drew, or on the
+  services (`runtime/effect-widget.js`, "Services"). An act on the nodes its view drew, or on the
   author's children it reaches through `inputs`, is Effect UI's `HtmlCommand` where
   that supports the act, and otherwise the component's own Command (`Command.make`).
   That Command takes the nodes as arguments and calls Leaf's functions on them, such

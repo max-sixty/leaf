@@ -53,8 +53,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Contribute, defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { KeepInTab } from "/runtime/widget-services.js";
+import {
+  Contribute,
+  defineWidget,
+  KeepInTab,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { keptInTab } from "/runtime/portable-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";

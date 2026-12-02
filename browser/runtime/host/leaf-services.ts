@@ -1,6 +1,6 @@
 /* Leaf's widget Command services (`Command.Service`) and their internal host provider
    (`leafServices`). Package authors import the service classes from the public entry
-   point `/runtime/widget-services.js` and issue Commands (`$.run(X.make(args))`), while
+   point `/runtime/effect-widget.js` and issue Commands (`$.run(X.make(args))`), while
    `defineWidget` (`effect-widget.js`) provides `leafServices(element)` to each mounted
    widget root so calls reach the Leaf hosting that element. Stories substitute fake
    implementations (`X.toLayer(fn)`) without constructing the host layer themselves.

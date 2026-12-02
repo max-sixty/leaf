@@ -158,8 +158,9 @@ import {
   widgetProps,
   type DrawnRow,
   type WidgetState,
+  RecordAction,
+  TakeBack,
 } from "/runtime/effect-widget.js";
-import { RecordAction, TakeBack } from "/runtime/widget-services.js";
 import {
   aimedAt,
   copyControl,

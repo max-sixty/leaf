@@ -8,15 +8,14 @@ anything. A CSS-only widget needs no module: its declaration states its facts an
 package's stylesheet sets its look.
 
 The header of [`/runtime/effect-widget.js`](../../../browser/runtime/effect-widget.js)
-documents `defineWidget`, and
-[`/runtime/widget-services.js`](../../../browser/runtime/widget-services.js) documents
-Leaf's Command services and shared read-only `UiAtom`s. Leaf drives a widget from
+documents `defineWidget`, and its "Services" documents Leaf's Command services and
+shared read-only `UiAtom`s, which it also exports. Leaf drives a widget from
 outside:
 
 - **Props and shared Atoms in**: Leaf sets `state` (from `widgetProps`) and bound
   `options.properties`, `options.inputs(element, reread, signal)` reads attributes,
   authored children, and signal-backed page readings into props, and shared read-only
-  Effect UI Atoms from `widget-services.js` (such as `PageSearch`) are listed in the
+  Effect UI Atoms from `effect-widget.js` (such as `PageSearch`) are listed in the
   component's `reads` directly or composed into a derived `UiAtom.family`.
 - **Pure component**: `init`, `update`, and `view` read only props, Model, messages, and
   query results—never a DOM node, renderer, or cache. Pass authored nodes from
@@ -91,7 +90,7 @@ a shadow root.
   Issue `SendDraft` with `{draft, verb, detail, says?}` to record a draft's words under
   its attempt (`lf-draft` is the worked example), and `TakeBack` with `{verb}` (or
   `{verb, unit}` for a per-part verb) while `undoable` is true.
-  [`widget-services.js`](../../../browser/runtime/widget-services.js) documents their
+  [`effect-widget.js`](../../../browser/runtime/effect-widget.js), "Services", documents their
   `admitted`, `refused`, and `unrecorded` results.
 - **`record.property`.** A widget that holds state in a property records without
   `RecordAction`. On a `value` record, declare `{ "attr": "value", "property": "value" }`

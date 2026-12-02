@@ -26,8 +26,8 @@ import {
   declare,
   defineWidget,
   widgetProps,
+  RecordAction,
 } from "/runtime/effect-widget.js";
-import { RecordAction } from "/runtime/widget-services.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";

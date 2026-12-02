@@ -49,8 +49,8 @@ import {
   Contribute,
   Outlet,
   type DrawnRow,
+  KeepInTab,
 } from "/runtime/effect-widget.js";
-import { KeepInTab } from "/runtime/widget-services.js";
 import { keptInTab, onUserInput, scrollersOf } from "/runtime/portable-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { bodyText } from "/runtime/lib/data-body.js";

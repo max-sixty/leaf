@@ -142,8 +142,13 @@ import {
   scrollerFor,
   scrollIntoView,
 } from "/runtime/widget-api.js";
-import { defineWidget, widgetProps,               } from "/runtime/effect-widget.js";
-import { Announce, RecordAction } from "/runtime/widget-services.js";
+import {
+  defineWidget,
+  widgetProps,
+
+  Announce,
+  RecordAction,
+} from "/runtime/effect-widget.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";

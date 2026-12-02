@@ -42,8 +42,9 @@ import {
   defineWidget,
   widgetProps,
   type DrawnKeys,
+  Announce,
+  KeepInTab,
 } from "/runtime/effect-widget.js";
-import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import { keptInTab } from "/runtime/portable-api.js";
 import {
   actionPress,

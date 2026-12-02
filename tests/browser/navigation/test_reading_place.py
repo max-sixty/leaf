@@ -581,8 +581,7 @@ customElements.define('lf-items', class extends HTMLElement {
 """,
     "lf-item-link.js": """
 import {Command, Component, Html, Schema, UiSchema} from '/vendor/effect-ui.js';
-import {defineWidget} from '/runtime/effect-widget.js';
-import {Navigate} from '/runtime/widget-services.js';
+import {defineWidget, Navigate} from '/runtime/effect-widget.js';
 const Message = UiSchema.TaggedEnum({Clicked: {}});
 const ItemLink = Html.component({
   name: 'ItemLink',

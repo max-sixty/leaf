@@ -113,8 +113,9 @@ import {
   widgetProps,
 
 
+  KeepInTab,
+
 } from "/runtime/effect-widget.js";
-import { KeepInTab,                   } from "/runtime/widget-services.js";
 import {
   alreadyShown,
   onUserInput,

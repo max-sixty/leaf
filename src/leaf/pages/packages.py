@@ -141,8 +141,7 @@ def starter_widget_module(tag: str) -> bytes:
     `state`, and a press records the value with `RecordAction`."""
     return f"""\
 import {{ Command, Html, Schema, UiSchema }} from "/vendor/effect-ui.js";
-import {{ defineWidget, widgetProps }} from "/runtime/effect-widget.js";
-import {{ RecordAction }} from "/runtime/widget-services.js";
+import {{ defineWidget, RecordAction, widgetProps }} from "/runtime/effect-widget.js";
 import {{ pressAttributes }} from "/runtime/lib/controls.js";
 
 // A widget's module: references/module-widgets.md in the Leaf skill.

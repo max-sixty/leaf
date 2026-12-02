@@ -85,8 +85,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { HoldPresentation, Contribute, widgetProps } from "/runtime/effect-widget.js";
-import { KeepInTab } from "/runtime/widget-services.js";
+import {
+  HoldPresentation,
+  Contribute,
+  widgetProps,
+  KeepInTab,
+} from "/runtime/effect-widget.js";
 import {
   afterPresentation,
   focusDestination,

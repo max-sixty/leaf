@@ -18,7 +18,7 @@
    their own host and document services), and gives back its root, a `Renderer.Root`
    typed by the component's Model, message and props. The caller runs it with the
    services the component's type still asks for, a widget's Leaf services
-   (widget-services.ts) for one, and the Scope the root stands until it closes. The root
+   (effect-widget.ts, "Services") for one, and the Scope the root stands until it closes. The root
    draws its first view as the Effect runs, and a later `setProps` or `send` in Effect
    UI's flush, a microtask later and before the browser's next frame. The shared
    per-document context provides:

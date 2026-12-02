@@ -113,8 +113,9 @@ import {
   widgetProps,
   type DrawnKeys,
   type DrawnRow,
+  KeepInTab,
+  type LeafServices,
 } from "/runtime/effect-widget.js";
-import { KeepInTab, type LeafServices } from "/runtime/widget-services.js";
 import {
   alreadyShown,
   onUserInput,

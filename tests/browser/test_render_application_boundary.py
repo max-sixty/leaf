@@ -87,9 +87,8 @@ THREAD_READER_DECLARATION = {
 
 THREAD_FILTER = r"""
 import { Command, Component, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget } from '/runtime/effect-widget.js';
+import { defineWidget, OpenThread } from '/runtime/effect-widget.js';
 import { nameOf, readThreads } from '/runtime/widget-api.js';
-import { OpenThread } from '/runtime/widget-services.js';
 const Message = UiSchema.TaggedEnum({
   Filtered: { query: Schema.String },
   Opened: { thread: Schema.String },
@@ -1177,9 +1176,13 @@ def arrived(page, thread_id):
 
 THREAD_ACTIONS = r"""
 import { Command, Component, Effect, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget } from '/runtime/effect-widget.js';
+import {
+  defineWidget,
+  ReactToMessage,
+  ReplyInThread,
+  ResolveThread,
+} from '/runtime/effect-widget.js';
 import { readThreads } from '/runtime/widget-api.js';
-import { ReactToMessage, ReplyInThread, ResolveThread } from '/runtime/widget-services.js';
 import { keeps } from '/runtime/lib/keeps.js';
 import { strictRef } from '/runtime/lib/effect-helpers.js';
 const HostNode = strictRef((value) => value instanceof HTMLElement);

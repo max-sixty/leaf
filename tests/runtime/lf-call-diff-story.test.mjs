@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Announce, Navigate } from "/runtime/widget-services.js";
+import { Announce, Navigate } from "/runtime/effect-widget.js";
 import { watchNativeContent } from "/runtime/records/declared-words.js";
 import { CallDiff, CallDiffMessage } from "../../packages/diff/widgets/lf-call-diff.js";
 

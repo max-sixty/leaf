@@ -1,6 +1,6 @@
 /* Compiled from lf-file-tree.ts by build/typescript.mjs; edit that file. */ /* lf-file-tree: a navigator over a declared file list, supplied by a source or by
  * another widget's `files` output. Its only cross-widget operation is Leaf's declared
- * datum reveal (`Navigate`, widget-services.js); nothing the reader does in the
+ * datum reveal (`Navigate`, effect-widget.js); nothing the reader does in the
  * tree enters Leaf's event log.
  *
  * An Effect UI component (runtime/effect-widget.js) draws the empty state and one
@@ -56,11 +56,15 @@ import {
   scrollIntoView,
   shadowStage,
 } from "/runtime/widget-api.js";
-import { KeepInTab, Navigate } from "/runtime/widget-services.js";
 import { PRESS, plainPress } from "/runtime/lib/keys.js";
 import { COMMANDS } from "/runtime/lib/widget-events.js";
 import { keeps } from "/runtime/lib/keeps.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  KeepInTab,
+  Navigate,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const Status = Schema.Literals(["added", "modified", "deleted", "renamed"]);
 const Files = Schema.Array(

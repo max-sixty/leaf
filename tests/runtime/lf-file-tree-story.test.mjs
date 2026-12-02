@@ -7,7 +7,7 @@ import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { keptInTab } from "/runtime/portable-api.js";
-import { KeepInTab, Navigate } from "/runtime/widget-services.js";
+import { KeepInTab, Navigate } from "/runtime/effect-widget.js";
 import {
   FileTree,
   FileTreeMessage,

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Navigate } from "/runtime/widget-services.js";
+import { Navigate } from "/runtime/effect-widget.js";
 import {
   ReadingsMount,
   ShowWhole,

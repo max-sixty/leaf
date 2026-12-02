@@ -201,7 +201,7 @@ A widget's own Resolve or Reopen, and its reactions:
 
 ```js
 import { Command } from "/vendor/effect-ui.js";
-import { ReactToMessage, ResolveThread } from "/runtime/widget-services.js";
+import { ReactToMessage, ResolveThread } from "/runtime/effect-widget.js";
 
 update: {
   Settled: ($, { thread, resolved }) =>

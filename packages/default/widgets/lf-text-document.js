@@ -88,8 +88,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { Navigate } from "/runtime/widget-services.js";
+import {
+  declare,
+  defineWidget,
+  Navigate,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import {
   setRenderedChildren,
   setChildLists,

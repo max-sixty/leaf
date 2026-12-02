@@ -8,24 +8,24 @@
  * a panel, which keys drawn on the view's own node would, since that node stands for
  * the whole set. So the view's own node is a box of its own, of no layout (`display:
  * contents`), and the strip is laid out among the panels, as a grid item of a side list
- * or of a page of parts. `inputs` reads the panels (`viewMembers`) and what each tab
+ * or of a page of parts. `inputs` reads the panels (`viewsOf(host).members`) and what each tab
  * shows of its panel, and the Model holds which panel is open, as view state for this
  * user. Each act on the set is a message, and what it does beyond the view is a
  * Command its update returns (`OpenPanel`, `ShowTab`, `PageStrip`), which acts on the
  * authored panels the props carry and on the strip and tabs the view drew, reached by
  * their refs once the act's draw has committed (`Renderer.Refs`). One Mount on the
- * view's node (`TrackStrip`) listens: it hears the browser reveal a panel and measures
+ * view's node (`TrackStrip`) listens: it subscribes to `viewsOf(host).reveals` and measures
  * the strip, whose measure the view draws (`ResizedStrip`). It writes one thing, the
  * set's mark as the page's navigation where that changes after the set arrived, which
  * no message carries.
  *
- * The open panel. Which tab a set opens on is the runtime's (`openingView`), which
+ * The open panel. Which tab a set opens on is the runtime's (`viewsOf(host).opening()`), which
  * selects the member before its first paint (`views`); it seeds the Model. Switching is
  * reading, not editing, so it never sends an action and no version carries it, and Leaf
- * keeps the member shown for this browser tab (`keepView`). The upgrade hides inactive
+ * keeps the member shown for this browser tab (`viewsOf(host).show`). The upgrade hides inactive
  * panels with hidden="until-found", so browser find-in-page and fragment navigation
  * still reach them, and so does Leaf's travel to a comment anchor, which reveals as they
- * do: `beforematch` opens the owning tab (`RevealedPanel`). A page can make a panel
+ * do: `viewsOf(host).reveals` emits the owning panel (`RevealedPanel`). A page can make a panel
  * itself scroll with CSS, so each panel is declared a scroll surface; its CSS still
  * decides whether that panel scrolls. The first tab set placed directly in main is the
  * page's navigation over sections of that page, whatever else main holds, and says so
@@ -152,15 +152,12 @@ import {
   backgroundFlash,
   comparisonChanges,
   focusDestination,
-  keepView,
   landingInsets,
   nameOf,
-  openingView,
   readObligations,
   scrollIntoView,
-  viewMembers,
 } from "/runtime/widget-api.js";
-import { Contribute, defineWidget } from "/runtime/effect-widget.js";
+import { Contribute, defineWidget, viewsOf } from "/runtime/effect-widget.js";
 
 import { offerAttributes, selectableAttributes } from "/runtime/lib/controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -403,7 +400,7 @@ export const OpenPanel = Command.make(
         // itself. hidden="until-found" skips only what a panel holds, not the panel,
         // and a scrolling panel takes a native stop without tabindex, so closed panels
         // are taken out of the tab order.
-        keepView(host, open);
+        if (how !== "reveal") viewsOf(host).show(open);
         rove(panels, open);
         // Switching again ends the highlight a reveal started.
         for (const motion of left?.firstElementChild?.getAnimations() ?? [])
@@ -838,20 +835,14 @@ export const TrackStrip = Mount.makeStream(
             keeps(host, "data-lf-page-views", args.root ? "" : null);
           }),
         ).pipe(Effect.forkScoped);
+        yield* Stream.runForEach(viewsOf(host).reveals, (panel) =>
+          Effect.sync(() => {
+            if (panels.includes(panel))
+              Queue.offerUnsafe(queue, TabsMessage.RevealedPanel({ id: panel.id }));
+          }),
+        ).pipe(Effect.forkScoped);
         yield* Effect.acquireRelease(
           Effect.sync(() => {
-            const listening = new AbortController();
-            host.addEventListener(
-              "beforematch",
-              (event) => {
-                const found = event.target;
-                const panel =
-                  found instanceof Node && panels.find((each) => each.contains(found));
-                if (panel)
-                  Queue.offerUnsafe(queue, TabsMessage.RevealedPanel({ id: panel.id }));
-              },
-              { signal: listening.signal },
-            );
             const sizes = sizeObserver(() => {
               if (!strip) return;
               const style = getComputedStyle(strip);
@@ -871,7 +862,6 @@ export const TrackStrip = Mount.makeStream(
             });
             if (strip) sizes.observe(strip);
             return () => {
-              listening.abort();
               sizes.disconnect();
             };
           }),
@@ -1083,7 +1073,8 @@ export const tabSetInputs =
         ? getComputedStyle(main).getPropertyValue("--lf-layout-box").trim() !== "1"
         : main.querySelector(":scope > lf-tabs") === host);
     const down = side || (parts && root);
-    const panelNodes = viewMembers(host);
+    const views = viewsOf(host);
+    const panelNodes = views.members;
     const panels = panelNodes.map((node) => {
       const template = node.firstElementChild;
       // A row whose panel's markup asks the user something keeps the answer line's room.
@@ -1116,7 +1107,7 @@ export const tabSetInputs =
       ahead,
       label: nameOf(host) || (root ? nameOf(document) : ""),
       agent: agentName(),
-      initialOpen: openingView(host)?.id ?? null,
+      initialOpen: views.opening()?.id ?? null,
     };
   };
 

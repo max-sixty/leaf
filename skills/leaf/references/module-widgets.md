@@ -155,7 +155,7 @@ a shadow root.
   uncommentable).
 - **The page's views.** When a `views` widget holds the page's top-level views (such as
   the first tab set in `main`), Leaf marks it `data-lf-page-views` and reflects the active
-  member's id in the URL fragment. User view switches via `keepView`
+  member's id in the URL fragment. User view switches via `viewsOf(holder).show`
   (`module-state.md`, "State only this tab keeps") push a history entry and preserve scroll
   position; programmatic reveals rename the current entry unless its fragment already
   targets inside that member. Back/Forward reveals the member holding the target fragment.

@@ -559,6 +559,48 @@ def test_a_card_still_flying_off_takes_no_focus(browser, serve):
     expect(leaving).not_to_have_attribute("inert", "")
 
 
+def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(browser, serve):
+    """An authoritative reveal of card C while A -> B is mid-exit cancels A's exit
+    cleanup so C stays visible and active even after held animations settle."""
+    page = open_page(browser, serve(DECK_PAGE))
+    page.emulate_media(reduced_motion="no-preference")
+    card_a = page.locator("#store-ask")
+    card_b = page.locator("#beta-ask")
+    card_c = page.locator("#notes-ask")
+    expect(card_a).to_be_visible()
+    expect(card_b).to_be_hidden()
+    expect(card_c).to_be_hidden()
+
+    page.evaluate("() => {" + HOLD_MOTION + "}")
+    page.locator("lf-deck .lf-deck-forward").click()
+    expect(card_a).to_have_attribute("data-lf-deck-leaving", "left")
+    expect(card_a).to_be_visible()
+    expect(card_b).to_be_visible()
+
+    # Authoritatively reveal card C while A -> B exit is held mid-flight.
+    page.evaluate(
+        """async () => {
+          const { reveal } = await window.__lfCheckApi();
+          const { retainUserIntent } = await window.__lfWidgetApi();
+          await reveal(document.querySelector('#notes-ask-h'), retainUserIntent()).ready;
+        }"""
+    )
+    expect(card_c).to_be_visible()
+    expect(card_a).to_be_hidden()
+    expect(card_b).to_be_hidden()
+    expect(card_a).not_to_have_attribute("data-lf-deck-leaving", "left")
+    expect(card_a).not_to_have_attribute("inert", "")
+
+    # Finishing any held exit animations must not reselect B or hide C.
+    page.evaluate(
+        "() => __lfHeld.filter(a => a.playState !== 'idle').forEach(a => a.finish())"
+    )
+    expect(card_c).to_be_visible()
+    expect(card_a).to_be_hidden()
+    expect(card_b).to_be_hidden()
+    open_card(page, "notes-ask")
+
+
 def test_a_swipe_stays_held_until_the_fingers_lift(browser, serve):
     """A swipe of the open card says the user holds it (`lf-hold`) from its first
     sideways move until the finger lifts. A second finger that lands on the card

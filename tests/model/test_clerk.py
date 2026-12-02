@@ -2,13 +2,14 @@
 what Leaf writes from that answer and tells the agent at its next step."""
 
 import json
+from pathlib import Path
 
 import pytest
 from interact_support import DRAFTED, PAGE, append_carried_log_record, edit
 
 from leaf.agents import clerk as clerk_model
 from leaf.base import sessions as sessions_model
-from leaf.base.files import require_revision
+from leaf.base.files import require_revision, revision_path
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
 from leaf.commands import hooks as hooks_model
@@ -1004,7 +1005,8 @@ def test_a_briefed_repair_tells_the_agent_the_words_it_changed(claimed, capsys):
 def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
     """A repair the fork declines, one that changes none of the page's words, and
     one a turn opened since the fork read the conversation each reach the agent as
-    the finding, with why, for it to act on at its next step."""
+    the finding, with why, for it to act on at its next step. A repair whose report
+    Leaf fails to apply tells the agent the revision to compare the page with."""
     page = claimed.resolve()
     activate_source(claimed)
     hook(capsys, "UserPromptSubmit")
@@ -1040,6 +1042,15 @@ def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
         )
         [line] = done["told"]
         assert f"The cutoff has moved.{_rests()}\n{why}\nLeaf changed nothing" in line
+    unread = {"failed": "Leaf failed", "step_failed": True}
+    done = clerk_model.repaired(
+        "s1", {"done": step["id"], "basis": step["basis"], **unread}
+    )
+    [line] = done["told"]
+    revision = step["basis"]["revision"]
+    assert f"at revision {revision} and couldn't read what came of it" in line
+    assert str(revision_path(Path(step["basis"]["page"]), revision)) in line
+    assert line in clerk_model.queued("s1")
     assert clerk_model.waking("s1") == []
 
     hook(capsys, "UserPromptSubmit", "p2")

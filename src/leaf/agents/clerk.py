@@ -232,7 +232,9 @@ tells the agent the words the page reads differently than in the revision the re
 started from (`repaired`), in a fix's form, with what the repair agent says it left
 undone. The words come from the page's revisions rather than from the repair agent's
 account, so the agent hears what the page now says. Where it changed nothing, each
-finding reaches the agent as the check found it, with why. A turn that opens while
+finding reaches the agent as the check found it, with why, and where Leaf fails to
+read the repair's report, the agent hears which revision to compare the page with,
+since the source may hold edits Leaf hasn't published. A turn that opens while
 the repair runs ends the module's wait for it: the module reports the repair then,
 so Leaf reads the page a hook's run after the turn opens, sooner than that turn's
 agent can read the page and edit it, and the repair agent is denied every call after
@@ -1180,10 +1182,12 @@ def repaired(session_id: str, payload: dict) -> dict:
     reads differently than at the revision the repair started from (`_published`),
     with what the repair agent says it left undone; where none do, each finding goes
     to the agent as the check found it (`_found`), with why. An answer that doesn't
-    parse is quoted as the agent's account. Returns what Leaf changed and told, and a
-    line for the module's debug log."""
+    parse is quoted as the agent's account. Where this step failed (`step_failed`),
+    the agent hears that the page may hold edits Leaf couldn't read, and the revision
+    to compare it with. Returns what Leaf changed and told, and a line for the
+    module's debug log."""
     from leaf.agents.carrier import run_facts
-    from leaf.base.files import require_revision
+    from leaf.base.files import require_revision, revision_path
     from leaf.base.leases import page_locked
     from leaf.base.refusals import Refused
     from leaf.records.revisioning import activate_source
@@ -1197,7 +1201,15 @@ def repaired(session_id: str, payload: dict) -> dict:
         failed = f"Leaf applied nothing from this report: {payload['failed']}"
         noted = {**run, "outcome": "failed", "failed": failed}
         _note(page_dir, session_id, asked, noted, "page_repair")
-        return {"changed": [], "told": [], "log": f"the page repair: {failed}"}
+        line = (
+            f"Leaf started a repair agent on {path}/index.html at revision "
+            f"{held['revision']} and couldn't read what came of it "
+            f"({payload['failed']}). The page may hold its edits unpublished: compare "
+            f"index.html with {revision_path(page_dir, held['revision'])} before you "
+            "build on it."
+        )
+        queue(session_id, [line])
+        return {"changed": [], "told": [line], "log": f"the page repair: {failed}"}
     if (answer := payload.get("answer")) is None:
         stopped = f"The repair agent gave no answer ({payload['failed']})"
         why, left = f"{stopped}.", f"\n{stopped}, so check what it left undone."

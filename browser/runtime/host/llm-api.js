@@ -1,7 +1,7 @@
 /* Compiled from llm-api.ts by build/typescript.mjs; edit that file. */ /* One generation against the host's model, independent of page state and data.
    The server owns credentials and request validation. A failed request is never
    retried here: it may already have incurred a charge. A widget asks through
-   `Generate` (widget-services.js). */
+   `Generate` (effect-widget.js). */
 import { pageUrl, serverReachable } from "../state/context.js";
 import { requestJson } from "../transport/layer-client.js";
 

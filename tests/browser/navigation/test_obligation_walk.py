@@ -683,7 +683,7 @@ def test_obligations_sharing_context_keep_their_source_identity(browser, serve):
     assert questions()[1]["answer"]["value"] == ["second-b"]
     page.keyboard.press("Escape")
     for source in ("first", "second"):
-        issue(page, "OpenObligation", {"id": f"widget:{source}"})
+        issue(page, "Navigate", {"to": {"obligation": f"widget:{source}"}})
         expect(page.locator(f"#{source}")).to_be_focused()
 
 

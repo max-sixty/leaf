@@ -237,8 +237,7 @@ html[data-lf-draw-mode] {
     height: 0;
   }
   /* Leaf's state is carried by the leaf rather than an anonymous traffic light. The
-     mask is the layer's own mark, so a package that replaces icon.svg does
-     not keep an unrelated leaf-like glyph in the panel. Shape is identity and colour
+     mask is Leaf's mark, icon.svg, the one the tab wears. Shape is identity and colour
      is state, from the same registry-owned tones the tab icon wears, as its ink. A
      forced palette's later rule fills a list's dot in the system's text colour, and
      forces the panel's leaf, a symbol's icon in its ink, to it by itself. */

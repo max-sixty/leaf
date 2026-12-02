@@ -1814,7 +1814,7 @@ def watch_sources(shifts: bool) -> str:
             return import(new URL(path, new URL(boot, location.href)).href);
           };
           window.__lfWidgetApi = () => entry('runtime/widget-api.js');
-          window.__lfWidgetServices = () => entry('runtime/widget-services.js');
+          window.__lfWidgetServices = () => entry('runtime/effect-widget.js');
           window.__lfThreadsApi = () => entry('runtime/threads.js');
           window.__lfCheckApi = () => entry('runtime/check-api.js');
           window.__lfOverlayApi = () => entry('runtime/annotations/annotation-overlay/check-api.js');
@@ -2268,7 +2268,7 @@ def show_done(page):
 
 
 def issue(page, service, args=None):
-    """Issue the Command `service` of Leaf's services (`widget-services.js`) with `args`
+    """Issue the Command `service` of Leaf's services (`effect-widget.js`) with `args`
     on the page's body, as a widget's component issues it, and return what it succeeded
     with: a delivery's word, or None for a Command that says nothing."""
     return page.evaluate(

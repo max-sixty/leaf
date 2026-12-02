@@ -1,8 +1,11 @@
 /* The gallery's read through the host's `example` connection: Read asks for /items
    once, and the status line says what came back, a missing grant included. */
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { FetchFromConnection } from "/runtime/widget-services.js";
+import {
+  defineWidget,
+  FetchFromConnection,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({
   Pressed: {},

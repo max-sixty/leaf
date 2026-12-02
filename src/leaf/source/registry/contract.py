@@ -5,11 +5,14 @@ import re
 from collections.abc import Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
+from types import MappingProxyType
 
 from leaf.base.files import read_json
 from leaf.base.findings import Finding, Rejected, admitted_parts, element_at
 from leaf.base.schema import (
+    ASSETS,
     DATA_CONTRACT_NAME,
     DATA_SOURCE_NAME,
     ELEMENT_ID,
@@ -98,9 +101,9 @@ def is_element_name(name: str) -> bool:
     """Whether a vocabulary key names one Leaf custom element rather than a selector.
 
     Non-dollar keys are authored vocabulary: exact ``WIDGET_NAME`` keys declare
-    elements; every other key is a CSS selector idiom, including native tags and
-    selectors such as ``lf-options.selected``. Validation admits selectors once
-    at composition; consumers share this classification without parsing CSS.
+    elements; every other key is one of Leaf's CSS selector idioms (`leaf_idioms`),
+    including native tags such as ``table``. Validation admits selectors once at
+    composition; consumers share this classification without parsing CSS.
     """
     return re.fullmatch(WIDGET_NAME, name) is not None
 
@@ -108,6 +111,23 @@ def is_element_name(name: str) -> bool:
 def element_declarations(registry: dict) -> dict:
     """The element declarations from one registry's authored vocabulary."""
     return {name: entry for name, entry in registry.items() if is_element_name(name)}
+
+
+@cache
+def leaf_idioms() -> Mapping[str, dict]:
+    """Leaf's selector idioms: the entries a CSS selector keys in the kernel package's
+    registry (`browser/registry.json`), the one registry that declares any. A package
+    or a page describes its own classes in its instructions, so validation refuses a
+    vocabulary whose idioms differ from these
+    (`validation.validate_layer_declarations`)."""
+    registry = json.loads((ASSETS / "registry.json").read_text(encoding="utf-8"))
+    return MappingProxyType(
+        {
+            name: entry
+            for name, entry in registry.items()
+            if not name.startswith("$") and not is_element_name(name)
+        }
+    )
 
 
 # The path of each element's module, by tag, in a composed vocabulary. Composition
@@ -837,7 +857,6 @@ def require_module(tag: str, entry: dict, registry: dict, path) -> None:
             "verbs",
             "verbatim",
             "shadow",
-            "history",
             "draws-preview",
         )
         if entry.get(key)

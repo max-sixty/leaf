@@ -7,7 +7,7 @@ import {
   OpenThread,
   ShowHeld,
   StartThread,
-} from "/runtime/widget-services.js";
+} from "/runtime/effect-widget.js";
 import {
   CollectStories,
   RepoFeed,

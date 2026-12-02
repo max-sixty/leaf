@@ -130,12 +130,13 @@ import {
   declare,
   defineWidget,
   HoldPresentation,
-  Keys,
+  Contribute,
   Outputs,
   widgetProps,
+  Announce,
+  KeepInTab,
 } from "/runtime/effect-widget.js";
 import type { DrawnKeys } from "/runtime/effect-widget.js";
-import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import {
   actionPress,
   offerAttributes,
@@ -2640,7 +2641,7 @@ function tools(h: H, derived: Derived, query: string) {
   return h.div
     .key("tools")
     .style({ display: "contents" })
-    .onMount(Keys({ scope: { title: "In a diff review", rows: [leave] } }))
+    .onMount(Contribute({ keys: { title: "In a diff review", rows: [leave] } }))
     .children(field);
 }
 
@@ -2951,7 +2952,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
   const compared = held !== null && held.before !== undefined;
   return h.div
     .style({ display: "contents" })
-    .onMount(Keys({ scope: keysOf(props, model, derived) }))
+    .onMount(Contribute({ keys: keysOf(props, model, derived) }))
     .children(
       drawn,
       ready || failed

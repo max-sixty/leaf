@@ -232,7 +232,6 @@ and ask for their answer only for what they alone can report, such as whether th
 build worked, or where your next step waits on it, since their answer is what tells
 you to go on. Check the step's effect yourself wherever you can, such as a file
 deleted or an issue filed.
-
 When your message asks for a result whose outcomes you can list, give each a choice
 (`threads.md`, "Ask for a pick"). The user can add details in a reply. Use
 `--obligation` when the result itself needs describing or when your answer returns

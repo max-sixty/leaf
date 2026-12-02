@@ -89,11 +89,10 @@ export function createThreadsController({
   // The keys of the rows a notice's press lands on, while its paint draws them
   // (`showJoined`).
   let pendingLandingKeys: Set<string> | null = null;
-  function takeLandingKeys(): Set<string> | null {
-    const keys = pendingLandingKeys;
+  const landingKeys = (): ReadonlySet<string> | null => pendingLandingKeys;
+  const clearLandingKeys = () => {
     pendingLandingKeys = null;
-    return keys;
-  }
+  };
   const threads = () => readThreads().threads;
   const inventoried = () => readThreads().phase === "ready";
 
@@ -415,7 +414,8 @@ export function createThreadsController({
   return {
     clearDrawn,
     noteDrawnRows,
-    takeLandingKeys,
+    landingKeys,
+    clearLandingKeys,
     joinedNoticeProps,
     threadsProps,
     heardThreads,

@@ -45,7 +45,6 @@ import {
   ON_VIEW,
 
 
-
   threadOf,
 
 } from "./panel-routes.js";
@@ -196,7 +195,7 @@ export function createPanelKeyboardController({
   views,
   viewOf,
   getTrail,
-  getOpening,
+  getOpenItem,
   getQuery,
   clearQuery,
   getQueueTab,
@@ -272,7 +271,7 @@ export function createPanelKeyboardController({
     // An On item standing open folds back to its line before the view goes, where the
     // user is in the panel; from the page, where `m` took them, Escape puts the view
     // away as it always has.
-    const openItem = getOpening().openItem;
+    const openItem = getOpenItem();
     if (top.view === "queue" && currentLocationIn(host) && openItem)
       return { root: host, title: "fold item", out: () => foldItem(openItem) };
     return {

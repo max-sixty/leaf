@@ -9,7 +9,6 @@
    - Owns thread handoff and continuity across surfaces and revisions (`openInPackage`,
      `openRow`, `resolveLanding`, `openThread`, `showOnPage`, `captureCurrentLocation`,
      `restoreCurrentLocation`, `showForSample`). */
-import { share } from "../base/snapshot.js";
 import { draftOf } from "../annotations/composing/input.js";
 import type { ThreadReading } from "../base/held-place.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -46,7 +45,7 @@ import {
   type ThreadParts,
 } from "../records/thread/selectors.js";
 import { readThreads } from "../records/thread/state.js";
-import { drawThreadHead } from "../records/thread/thread-head.js";
+import { drawThreadHead, type DrawnThreadHead } from "../records/thread/thread-head.js";
 import type { ThreadReplyOptions } from "../records/thread/thread-card.js";
 import {
   chooseThreadsInPanel,
@@ -89,6 +88,7 @@ export interface PanelThreadControllerOptions {
   observeThreadView: (view: Element, outlet: Element | null) => () => void;
   getTrail: () => readonly PanelRoute[];
   getOpening: () => Opening;
+  setThreadHead: (openingId: number, head: DrawnThreadHead | null) => boolean;
   // Live store-backed nomination stamp (`panelNominationStamp`), updated synchronously
   // on `store.dispatch` before `transition()` replaces `opening`.
   getNomination: () => string | null;
@@ -128,6 +128,7 @@ export function createPanelThreadController({
   observeThreadView,
   getTrail,
   getOpening,
+  setThreadHead,
   getNomination,
   viewOf,
   open,
@@ -311,14 +312,10 @@ export function createPanelThreadController({
     )
       return;
     const { view, outlet } = contents;
-    const opening = getOpening();
+    const openingId = getOpening().id;
     parts.thread(thread.key, outlet, {
       [drawThreadHead]: (next) => {
-        if (getOpening() !== opening) return;
-        const reading = share(opening.threadHead, next);
-        if (reading === opening.threadHead) return;
-        opening.threadHead = reading;
-        void paint();
+        if (setThreadHead(openingId, next)) void paint();
       },
       reply: { outlet: replyOutlet, options: replyOptionsFor(thread.key) },
       // The view stands over the row, away from the words the thread is about, so it

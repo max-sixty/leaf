@@ -3,7 +3,6 @@
    `box-motion-controller.ts`, `menu-controller.ts`, `threads-controller.ts`,
    `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
-import type { DrawnThreadHead } from "../records/thread/thread-head.js";
 import type { Command } from "../dom/keyboard/bindings.js";
 import { threadName } from "../records/thread/messages.js";
 import type {
@@ -159,7 +158,6 @@ export interface PressedViewControl {
 export interface Opening {
   id: number;
   drawn: boolean;
-  threadHead: DrawnThreadHead | null;
   // The height the open view holds, a list's or a thread's, or null where it fits what
   // it holds, and whether the caret in a rewrite holds it (`rewriting`).
   room: number | null;
@@ -174,26 +172,21 @@ export interface Opening {
   // Whether this opening of a thread has shown Show on page, whose seat then stands
   // while the view does, so a revision detaching the thread moves nothing beside it.
   onPageSeat: boolean;
-  openItem: string | null;
   seatHeights: Map<string, number>;
   menuSeats: MenuRowItem[] | null;
-  menuLines: { summary: number; explain: number } | null;
 }
 
 export function createOpening(id: number): Opening {
   return {
     id,
     drawn: false,
-    threadHead: null,
     room: null,
     rewriting: false,
     pressed: null,
     drawnRows: null,
     drawnDrafts: null,
     onPageSeat: false,
-    openItem: null,
     seatHeights: new Map(),
     menuSeats: null,
-    menuLines: null,
   };
 }

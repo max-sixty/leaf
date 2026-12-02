@@ -229,6 +229,9 @@ export interface QueueControllerOptions {
   onMe: QueueWalk["onMe"];
   getQueueTab: () => QueueTab;
   selectQueueTab: (tab: QueueTab) => boolean;
+  getOpenItem: () => string | null;
+  toggleOpenItem: (key: string) => void;
+  setOpenItem: (key: string | null) => void;
   getUnfolded: () => ReadonlySet<string>;
   toggleFoldGroup: (key: string) => void;
   getTop: () => PanelRoute | undefined;
@@ -257,6 +260,9 @@ export function createQueueController({
   onMe,
   getQueueTab,
   selectQueueTab,
+  getOpenItem,
+  toggleOpenItem,
+  setOpenItem,
   getUnfolded,
   toggleFoldGroup,
   getTop,
@@ -293,14 +299,14 @@ export function createQueueController({
   // menu of layouts for now, to live with several before settling one, against their
   // rule that a layout is not picked from a menu.
   //
-  // The opening keeps the item standing open, by its key (`openItem`), and the height
-  // each card first stood at, which it keeps while open, so an answer that shortens it
-  // moves nothing below (`seatHeights`). The items On Me seats, and what each card
-  // carries, stay out of it: a view opened over On Me seats again what still waits on
-  // the user (`seatOnMe`), so going back to On keeps those in their seats, one answered
-  // in that view included.
+  // The panel store keeps the item standing open, by its key (`openItem`, `panel-state.ts`),
+  // and the opening keeps the height each card first stood at, which it keeps while open,
+  // so an answer that shortens it moves nothing below (`seatHeights`). The items On Me
+  // seats, and what each card carries, stay out of it: a view opened over On Me seats
+  // again what still waits on the user (`computeOnMeSeat`), so going back to On keeps
+  // those in their seats, one answered in that view included.
   let seated: PanelQueueItem[] | null = null;
-  const carrying = new Map<string, readonly string[]>();
+  let carrying: ReadonlyMap<string, readonly string[]> = new Map();
   const agentLayout = userChoice("lf-on-agent-layout", AGENT_LAYOUTS);
   const layoutOf = () => agentLayout.read() ?? "list";
 
@@ -320,9 +326,7 @@ export function createQueueController({
   const chooseQueueTab = (tab: QueueTab): boolean => {
     if (!selectQueueTab(tab)) return false;
     seated = null;
-    const opening = getOpening();
-    opening.openItem = null;
-    opening.seatHeights.clear();
+    getOpening().seatHeights.clear();
     refit();
     fromTop = true;
     return true;
@@ -394,19 +398,17 @@ export function createQueueController({
   // list allows (`fitOpened`).
   let fitting = false;
   function toggleItem(key: string) {
-    const opening = getOpening();
-    if (opening.openItem) opening.seatHeights.delete(opening.openItem);
-    opening.openItem = opening.openItem === key ? null : key;
+    const prev = getOpenItem();
+    if (prev) getOpening().seatHeights.delete(prev);
+    toggleOpenItem(key);
     fitting = true;
     void paint();
   }
 
-  // The open item goes when it leaves what the view lists, so nothing stands open that
-  // is not drawn.
-  function forgetOpened(items: readonly PanelQueueItem[]) {
-    const opening = getOpening();
-    if (opening.openItem && !items.some((item) => item.id === opening.openItem))
-      opening.openItem = null;
+  // The open item still drawn by the current list, or null when it has left the list.
+  function visibleOpenItem(items: readonly PanelQueueItem[]): string | null {
+    const open = getOpenItem();
+    return open && items.some((item) => item.id === open) ? open : null;
   }
 
   // Escape folds the open card back to its line, where it leaves the user.
@@ -539,12 +541,14 @@ export function createQueueController({
       leads = true,
       also = item.also,
       drawing = new Set<string>(),
+      opened = false,
     }: {
       card?: boolean;
       says?: "place" | "kind" | null;
       leads?: boolean;
       also?: readonly string[] | undefined;
       drawing?: Set<string>;
+      opened?: boolean;
     } = {},
   ): QueueItemProps {
     const record = carriesObligation(item) ? item.obligation : null;
@@ -560,7 +564,6 @@ export function createQueueController({
         : null;
     const key = item.id;
     const opening = getOpening();
-    const opened = opening.openItem === key;
     const reader = hasPrimaryReader();
     // A question asked in words reads as its whole thread message (`nominateAsked`),
     // images and all, when Leaf's reader owns conversations; otherwise its plain text
@@ -738,26 +741,35 @@ export function createQueueController({
   // A record stays on the card that first carried it, though a later reading moves it
   // to another, as a thread about two decisions moves to the second once the first is
   // answered.
-  function seatOnMe(lists: ReturnType<typeof queueLists>) {
+  function computeOnMeSeat(
+    lists: ReturnType<typeof queueLists>,
+    prevSeated: readonly PanelQueueItem[] | null,
+    prevCarrying: ReadonlyMap<string, readonly string[]>,
+  ): {
+    items: PanelQueueItem[];
+    carrying: Map<string, string[]>;
+  } {
     const all = [...lists.you, ...lists.agent, ...lists.done];
     const byKey = new Map(all.map((item) => [item.id, item]));
-    if (seated === null) carrying.clear();
+    const nextCarrying = new Map<string, string[]>(
+      prevSeated === null ? [] : [...prevCarrying].map(([k, ids]) => [k, [...ids]]),
+    );
     for (const item of lists.you) {
       const key = item.id;
       const elsewhere = new Set(
-        [...carrying].flatMap(([other, ids]) => (other === key ? [] : ids)),
+        [...nextCarrying].flatMap(([other, ids]) => (other === key ? [] : ids)),
       );
-      carrying.set(key, [
+      nextCarrying.set(key, [
         ...new Set([
-          ...(carrying.get(key) ?? []),
+          ...(nextCarrying.get(key) ?? []),
           ...item.also.filter((id) => !elsewhere.has(id)),
         ]),
       ]);
     }
     const carried = new Set(
-      (seated ?? []).flatMap((item) => carrying.get(item.id) ?? []),
+      (prevSeated ?? []).flatMap((item) => nextCarrying.get(item.id) ?? []),
     );
-    const retained = (seated ?? []).flatMap((previous) => {
+    const retained = (prevSeated ?? []).flatMap((previous) => {
       const current = byKey.get(previous.id);
       return current ? [current] : [];
     });
@@ -768,13 +780,39 @@ export function createQueueController({
         (item) => !retainedKeys.has(item.id) && !carried.has(item.id),
       ),
     ];
-    seated = items;
-    return items;
+    return { items, carrying: nextCarrying };
+  }
+
+  function deriveOnMe(lists: ReturnType<typeof queueLists>) {
+    const { items, carrying: nextCarrying } = computeOnMeSeat(lists, seated, carrying);
+    const seatedKeys = new Set(items.map((item) => item.id));
+    // A record a card carries stays on that card, ended or not, and is not duplicated in
+    // Done. Each group counts what still waits in it while answered cards keep their
+    // seats, and only Done's items open as lines while Done is unfolded.
+    const held = new Set(items.flatMap((item) => nextCarrying.get(item.id) ?? []));
+    const finished = lists.done.filter(
+      (item) => !seatedKeys.has(item.id) && !held.has(item.id),
+    );
+    const doneOpen = getUnfolded().has("done:you");
+    return {
+      items,
+      carrying: nextCarrying,
+      held,
+      finished,
+      doneOpen,
+      openable: doneOpen ? finished : [],
+    };
   }
 
   function onMeProps(lists: ReturnType<typeof queueLists>): QueueViewProps {
-    const items = seatOnMe(lists);
-    const seatedKeys = new Set(items.map((item) => item.id));
+    const {
+      items,
+      carrying: nextCarrying,
+      held,
+      finished,
+      doneOpen,
+      openable,
+    } = deriveOnMe(lists);
     const drawing = new Set<string>();
     const listOf = (item: PanelQueueItem): PanelQueueList =>
       lists.you.some((current) => current === item)
@@ -784,17 +822,9 @@ export function createQueueController({
           : "done";
     const grouping = onMe.grouping();
     const says = grouping === "plan" ? null : grouping;
-    // A record a card carries stays on that card, ended or not, and is not duplicated in
-    // Done. Each group counts what still waits in it while answered cards keep their
-    // seats, and only Done's items open as lines while Done is unfolded.
-    const held = new Set(items.flatMap((item) => carrying.get(item.id) ?? []));
-    const finished = lists.done.filter(
-      (item) => !seatedKeys.has(item.id) && !held.has(item.id),
-    );
     const waitsOnUser = (item: PanelQueueItem) =>
       lists.you.some((current) => current === item);
-    const doneOpen = getUnfolded().has("done:you");
-    forgetOpened(doneOpen ? finished : []);
+    const activeOpen = visibleOpenItem(openable);
     const groups: QueueGroupProps[] = onMe
       .groups(items, grouping, held)
       .map((group) => ({
@@ -808,8 +838,9 @@ export function createQueueController({
             card: true,
             says,
             leads: group.leads.has(item),
-            also: carrying.get(item.id),
+            also: nextCarrying.get(item.id),
             drawing,
+            opened: activeOpen === item.id,
           }),
         ),
       }));
@@ -821,7 +852,12 @@ export function createQueueController({
         folds: true,
         open: doneOpen,
         items: doneOpen
-          ? finished.map((item) => queueItemProps(item, "done", { drawing }))
+          ? finished.map((item) =>
+              queueItemProps(item, "done", {
+                drawing,
+                opened: activeOpen === item.id,
+              }),
+            )
           : [],
       });
     return {
@@ -843,6 +879,21 @@ export function createQueueController({
     item.obligation.source.kind === "todo" ? item.obligation.lane : null;
   const isLater = (item: AgentItem) => todoLane(item) === "later";
   const isOnHold = (item: AgentItem) => todoLane(item) === "on_hold";
+
+  function deriveAgentWork(lists: ReturnType<typeof queueLists>) {
+    const goals = readPlan()?.steps ?? [];
+    const named = new Set(goals.flatMap(namedIn));
+    const agent = lists.agent.filter((item) => !named.has(item.id));
+    const done = lists.done.filter((item) => !named.has(item.id));
+    const doneOpen = getUnfolded().has("done:agent");
+    return {
+      goals,
+      agent,
+      done,
+      doneOpen,
+      openable: [...agent, ...(doneOpen ? done : [])],
+    };
+  }
 
   function workProps(lists: ReturnType<typeof queueLists>): QueueViewProps {
     const running = (items: ReturnType<typeof queueLists>["agent"]) =>
@@ -874,7 +925,6 @@ export function createQueueController({
           isOnHold(item),
       );
     if (layoutOf() === "summary") {
-      forgetOpened([]);
       return {
         kind: "summary",
         summary: workSummaryProps(
@@ -887,12 +937,8 @@ export function createQueueController({
         ),
       };
     }
-    const goals = readPlan()?.steps ?? [];
-    const named = new Set(goals.flatMap(namedIn));
-    const agent = lists.agent.filter((item) => !named.has(item.id));
-    const done = lists.done.filter((item) => !named.has(item.id));
-    const doneOpen = getUnfolded().has("done:agent");
-    forgetOpened([...agent, ...(doneOpen ? done : [])]);
+    const { goals, agent, done, doneOpen, openable } = deriveAgentWork(lists);
+    const activeOpen = visibleOpenItem(openable);
     const groups: QueueGroupProps[] = [
       { key: "running", title: "Running", items: running(agent), folds: false },
       { key: "stalled", title: "Stalled", items: stalled(agent), folds: false },
@@ -912,7 +958,9 @@ export function createQueueController({
           open,
           items: open
             ? group.items.map((item) =>
-                queueItemProps(item, group.folds ? "done" : "agent"),
+                queueItemProps(item, group.folds ? "done" : "agent", {
+                  opened: activeOpen === item.id,
+                }),
               )
             : [],
         };
@@ -1035,10 +1083,9 @@ export function createQueueController({
       refit();
     }
     if (!showingQueue()) open({ view: "queue" }, { focus: false });
-    const opening = getOpening();
-    opening.openItem = todo;
+    const targetOpening = getOpening();
+    setOpenItem(todo);
     fitting = true;
-    const targetOpening = opening;
     const byPress = pressLed();
     const intent = retainUserIntent();
     void paint().then(() => {
@@ -1051,6 +1098,20 @@ export function createQueueController({
     });
   }
 
+  function noteQueueState() {
+    if (!showingQueue()) return;
+    const lists = queueLists();
+    if (getQueueTab() === "you") {
+      const { items, carrying: nextCarrying, openable } = deriveOnMe(lists);
+      seated = items;
+      carrying = nextCarrying;
+      if (getOpenItem() && !visibleOpenItem(openable)) setOpenItem(null);
+      return;
+    }
+    const openable = layoutOf() === "summary" ? [] : deriveAgentWork(lists).openable;
+    if (getOpenItem() && !visibleOpenItem(openable)) setOpenItem(null);
+  }
+
   function onTransition(
     before: PanelRoute | null | undefined,
     after: PanelRoute | undefined,
@@ -1058,9 +1119,16 @@ export function createQueueController({
   ) {
     if (after?.view !== "queue") seated = null;
     // On Me, put away under a view opened over it, seats again what still waits on the
-    // user (`seatOnMe`); left for another list, it seats afresh when it opens again.
-    if (before?.view === "queue" && trail.at(-2) === before && getQueueTab() === "you")
-      seatOnMe(queueLists());
+    // user (`computeOnMeSeat`); left for another list, it seats afresh when it opens again.
+    if (
+      before?.view === "queue" &&
+      trail.at(-2) === before &&
+      getQueueTab() === "you"
+    ) {
+      const next = computeOnMeSeat(queueLists(), seated, carrying);
+      seated = next.items;
+      carrying = next.carrying;
+    }
   }
 
   // A card's seat is the height it first stands at once its message is drawn; a card
@@ -1114,6 +1182,7 @@ export function createQueueController({
     selectArrangement,
     queueControlsAux,
     onTransition,
+    noteQueueState,
     queueProps,
     heardQueue,
   };

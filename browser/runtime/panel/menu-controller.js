@@ -62,6 +62,9 @@ import {
 
 
 
+
+
+
 // Each row of Versions is named by the version it is (`rowKey`), so the row the user
 // stood on comes back as they left it (records/history.js), whichever versions the list
 // has gained since.
@@ -75,6 +78,8 @@ const groupOf = (entry                  )         =>
 export function createMenuController({
   getQuery,
   getOpening,
+  getMenuLines,
+  holdMenuLines,
   getStatus,
   observeFeedback,
   unseenErrors,
@@ -272,19 +277,23 @@ export function createMenuController({
       ...(fold ? [menuControlRow(fold)] : []),
     ];
     const now = new Map(offered.map((row) => [row.key, row]));
-    const opening = getOpening();
-    const seats = (opening.menuSeats ??= offered);
+    const seats = getOpening().menuSeats ?? offered;
     return {
       status: {
         summary: summaryParts,
         explain: adds ? addsParts : [],
-        heldLines: opening.menuLines,
+        heldLines: getMenuLines(),
         ready: Boolean(statusReading()),
       },
       rows: seats.map((seat) => now.get(seat.key) ?? disableMenuRow(seat)),
       searchQuery: null,
       observeFeedback,
     };
+  }
+
+  function noteMenuSeats(rows                        ) {
+    const opening = getOpening();
+    if (!opening.menuSeats) opening.menuSeats = [...rows];
   }
 
   function groupProps(group        )                {
@@ -357,10 +366,7 @@ export function createMenuController({
       // everything as it is. Rejected: holding the head's height and scrolling what runs
       // past it, which still moves the words a re-wrap carries across its edge.
       case "HeldLines": {
-        const opening = getOpening();
-        if (opening.menuLines || getTop()?.view !== "menu") return;
-        opening.menuLines = { summary: event.summary, explain: event.explain };
-        paint();
+        if (holdMenuLines(event.summary, event.explain)) paint();
         return;
       }
     }
@@ -441,6 +447,7 @@ export function createMenuController({
 
   return {
     menuProps,
+    noteMenuSeats,
     groupProps,
     heardMenu,
     showVersion,

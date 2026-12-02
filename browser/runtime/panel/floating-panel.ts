@@ -449,7 +449,9 @@ export function createFloatingPanel({
       }
       case "ToggledExpand": {
         store.dispatch({ _tag: "ToggleExpand" });
-        opening.room = null;
+        const top = getTrail().at(-1);
+        if (top?.view === "thread") opening.room = null;
+        else if (top) refit();
         paint();
         return;
       }
@@ -575,16 +577,12 @@ export function createFloatingPanel({
       ? { label: exit.label, disabled: Boolean(exit.disabled) }
       : null;
     const nextBadges = { unseen, news, newsOnUser, kept, onUser };
-    if (!rowPress) {
-      heldExit = nextExit;
-      heldBadges = nextBadges;
-    }
     const activeEditor = initial ? null : top?.thread ? replyOutlet : pageEditor().box;
     return {
       resolved:
         !initial &&
         Boolean(
-          top?.thread && (opening.threadHead?.resolved ?? threadOf(top)?.resolved),
+          top?.thread && (store.read().threadHead?.resolved ?? threadOf(top)?.resolved),
         ),
       head: top ? headProps(top, closeAtFoot, search) : null,
       joinedNotice: initial ? null : joinedNoticeProps(),
@@ -849,6 +847,7 @@ export function createFloatingPanel({
     stanceHolds,
     errorsWaiting,
     pageOfferChanged,
+    notePageOffer,
     hasPageDraft,
     pageEditor,
     replyOutlet,
@@ -1045,7 +1044,7 @@ export function createFloatingPanel({
   }
   function stageProps(route: PanelRoute): PanelStageProps {
     const thread = threadOf(route);
-    const landing = takeLandingKeys();
+    const landing = landingKeys();
     const nomination = panelNominationStamp(store.read());
     return {
       openingKey: String(opening.id),
@@ -1294,7 +1293,10 @@ export function createFloatingPanel({
     onQueueTransition(before, after, getTrail());
     const nextOpeningId = store.read().openingId;
     const changed = nextOpeningId !== opening.id;
-    if (changed) opening = createOpening(nextOpeningId);
+    if (changed) {
+      opening = createOpening(nextOpeningId);
+      clearLandingKeys();
+    }
     // Taking the panel away from a thread ends the editing session of its reply, as a
     // press elsewhere does (records/thread/replies.js), keeping the draft: the field no longer
     // draws that reply, and a session left standing would carry the user back to it.
@@ -1457,6 +1459,8 @@ export function createFloatingPanel({
     observeThreadView,
     getTrail,
     getOpening: () => opening,
+    setThreadHead: (openingId, head) =>
+      store.dispatch({ _tag: "SetThreadHead", openingId, head }).changed,
     getNomination: () => panelNominationStamp(store.read()),
     viewOf,
     open,
@@ -1488,6 +1492,7 @@ export function createFloatingPanel({
   // ---------- the leaf's menu ----------
   const {
     menuProps,
+    noteMenuSeats,
     groupProps,
     heardMenu,
     showVersion,
@@ -1498,6 +1503,9 @@ export function createFloatingPanel({
   } = createMenuController({
     getQuery: () => store.read().query,
     getOpening: () => opening,
+    getMenuLines: () => store.read().menuLines,
+    holdMenuLines: (summary, explain) =>
+      store.dispatch({ _tag: "HoldMenuLines", summary, explain }).changed,
     getStatus: status,
     observeFeedback,
     unseenErrors: () => errorsWaiting(fieldReading(null, fieldInput())),
@@ -1526,7 +1534,8 @@ export function createFloatingPanel({
   const {
     clearDrawn,
     noteDrawnRows,
-    takeLandingKeys,
+    landingKeys,
+    clearLandingKeys,
     joinedNoticeProps,
     threadsProps,
     heardThreads,
@@ -1611,6 +1620,7 @@ export function createFloatingPanel({
     selectArrangement,
     queueControlsAux,
     onTransition: onQueueTransition,
+    noteQueueState,
     queueProps,
     heardQueue,
   } = createQueueController({
@@ -1623,6 +1633,13 @@ export function createFloatingPanel({
     onMe,
     getQueueTab,
     selectQueueTab: (tab) => store.dispatch({ _tag: "SelectQueueTab", tab }).changed,
+    getOpenItem: () => store.read().openItem,
+    toggleOpenItem: (key) => {
+      store.dispatch({ _tag: "ToggleOpenItem", key });
+    },
+    setOpenItem: (key) => {
+      store.dispatch({ _tag: "SetOpenItem", key });
+    },
     getUnfolded: () => store.read().unfolded,
     toggleFoldGroup,
     getTop: () => getTrail().at(-1),
@@ -1675,13 +1692,14 @@ export function createFloatingPanel({
     let onPage = null;
     if (thread) {
       const inMessage = Boolean(placedThread(thread.id)?.message);
-      opening.onPageSeat ||=
-        Boolean(thread.anchor) && (inMessage || showsOnPage(thread.key));
-      if (opening.onPageSeat) onPage = { inMessage, disabled: !thread.anchor };
+      const hasSeat =
+        opening.onPageSeat ||
+        (Boolean(thread.anchor) && (inMessage || showsOnPage(thread.key)));
+      if (hasSeat) onPage = { inMessage, disabled: !thread.anchor };
     }
     return {
       threadId: thread?.id ?? null,
-      threadHead: opening.threadHead,
+      threadHead: store.read().threadHead,
       backLabel: parent ? `Back to ${titleOf(parent)}` : null,
       title: titleOf(top),
       threadHeading: thread ? threadHeadingWords(thread) : null,
@@ -1929,8 +1947,23 @@ export function createFloatingPanel({
     const gestures = beat !== answered ? moment : null;
     answered = beat;
 
-    void panelView.draw(panelProps());
+    const props = panelProps();
+    void panelView.draw(props);
+    if (!rowPress) {
+      heldExit = props.exit;
+      heldBadges = props.badges;
+    }
+    notePageOffer();
+    clearLandingKeys();
+    if (props.head?.onPage) opening.onPageSeat = true;
+    if (
+      top?.view === "menu" &&
+      props.stage?.body.kind === "menu" &&
+      props.stage.body.props.searchQuery === null
+    )
+      noteMenuSeats(props.stage.body.props.rows);
     noteDrawnRows();
+    noteQueueState();
     if (gestures) gestureLeaf(gestures);
   }
   function afterCommit() {
@@ -2105,7 +2138,7 @@ export function createFloatingPanel({
     views: VIEWS,
     viewOf,
     getTrail,
-    getOpening: () => opening,
+    getOpenItem: () => store.read().openItem,
     getQuery: () => store.read().query,
     clearQuery: () => {
       store.dispatch({ _tag: "SetQuery", query: "" });

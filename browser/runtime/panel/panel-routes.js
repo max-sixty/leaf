@@ -4,7 +4,6 @@
    `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
 
-
 import { threadName } from "../records/thread/messages.js";
 
 
@@ -177,23 +176,17 @@ export const threadTitle = (key        ) => {
 
 
 
-
-
-
 export function createOpening(id        )          {
   return {
     id,
     drawn: false,
-    threadHead: null,
     room: null,
     rewriting: false,
     pressed: null,
     drawnRows: null,
     drawnDrafts: null,
     onPageSeat: false,
-    openItem: null,
     seatHeights: new Map(),
     menuSeats: null,
-    menuLines: null,
   };
 }

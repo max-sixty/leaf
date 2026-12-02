@@ -1006,7 +1006,9 @@ def _compose_and_append(
       it stands. Nor does progress, a reaction or a quiet settlement, none of
       which can move a thread.
 
-    A quiet settlement says nothing in the thread, so it owes no title either."""
+    Progress (`--ephemeral`) and quiet settlements owe no title: progress is replaced
+    by the reply that answers the thread, which still owes one, and a quiet
+    settlement says nothing in the thread."""
     page_dir, events = page.page_dir, page.events
     parent, thread_id, responds, in_hand, _advice = obligation
     markup = drawn_markup(said["text"]) if "text" in said else ""
@@ -1040,6 +1042,7 @@ def _compose_and_append(
         [Finding("untitled-thread", values={"thread": thread_id})]
         if choices_owed
         and not quiet
+        and not ephemeral
         and title is None
         and before is not None
         and before["title"] is None

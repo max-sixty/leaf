@@ -114,9 +114,10 @@ def test_reply_is_fenced_to_the_exact_current_obligation(page_dir):
 
 def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
     """Every thread has a title. Where nothing titled a user's thread as they posted,
-    as on a page no session claims, the agent's reply is refused without --title,
-    progress or answer, and names the thread with one; a later reply needs none.
-    Leaf's own writes, such as a line fork's working line, owe no title."""
+    as on a page no session claims, an `--ephemeral` progress reply succeeds without
+    `--title` and leaves the thread untitled, while the answer is refused without
+    `--title`; passing `--title` on either names the thread so a later reply needs
+    none. Leaf's own writes, such as a failure receipt, owe no title."""
 
     def titles() -> dict:
         events = events_model.read_events(page_dir)
@@ -127,16 +128,23 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
         page_dir, {"kind": "comment", "author": "user", "text": "Which store?"}
     )
     reference = response_reference(page_dir, asked)
-    before = events_model.read_events(page_dir)
-    for declared in ("--ephemeral", "--done"):
-        [refused] = command_findings(
-            "thread", "reply", reference, declared, "--text", "Checking."
+    assert (
+        command_notes(
+            "thread", "reply", reference, "--ephemeral", "--text", "Checking."
         )
-        assert (refused.code, refused.severity) == ("untitled-thread", "error")
-        assert refused.values == {"thread": asked["id"]}
-    assert events_model.read_events(page_dir) == before
+        == []
+    )
+    assert titles() == {asked["id"]: None}
 
-    progress = ["--ephemeral", "--text", "Checking.", "--title", "Choosing a store"]
+    after_progress = events_model.read_events(page_dir)
+    [refused] = command_findings(
+        "thread", "reply", reference, "--done", "--text", "SQLite"
+    )
+    assert (refused.code, refused.severity) == ("untitled-thread", "error")
+    assert refused.values == {"thread": asked["id"]}
+    assert events_model.read_events(page_dir) == after_progress
+
+    progress = ["--ephemeral", "--text", "Narrowing.", "--title", "Choosing a store"]
     assert command_notes("thread", "reply", reference, *progress) == []
     assert titles() == {asked["id"]: "Choosing a store"}
     assert (
@@ -147,7 +155,7 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
         page_dir, {"kind": "comment", "author": "user", "text": "And the cache?"}
     )
     thread_model.post_reply(
-        page_dir, {"responds": other["id"]}, "On it.", ephemeral=True
+        page_dir, {"responds": other["id"]}, "Could not reach harness."
     )
     assert titles()[other["id"]] is None
 

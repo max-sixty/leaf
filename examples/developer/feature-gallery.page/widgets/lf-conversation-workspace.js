@@ -1,24 +1,18 @@
 /* The workspace chooses layout and local selection. Leaf owns its conversations,
- * reply drafts, obligation membership, and held news. The view draws empty keyed
- * outlets; Leaf places its retained thread parts there through the primary reader.
- * That reader offers a held collection and waits for its nominations. The reader
- * Mount submits just the collection's keys to update and nominates the outlets after
- * the corresponding draw commits. A superseding reading aborts the old nomination.
+ * reply drafts, obligation membership, and held news. `PrimaryReader` registers this
+ * widget as the page's primary conversation reader, emitting `Open` requests and held
+ * `Threads` readings; each empty keyed outlet mounts `ThreadPart` (`runtime/threads.js`).
  *
- * Each layout press advances the layout target, including a press on the selected mode.
- * The reader Mount releases held news when it sees a new target. The latest target wins
- * if draws coalesce. A fresh Mount takes the current target as its baseline and lets
- * registration request the initial reading. The composer keeps its draft in a child
- * so typing leaves the index and reader alone. */
+ * Each layout press advances the layout target, including a press on the selected mode,
+ * releasing held thread news once per press. `ShowHeld` separately releases the widget's
+ * held sidebar lists. The composer keeps its draft in a child so typing leaves the index
+ * and reader alone. */
 import {
   Command,
   Component,
-  Effect,
   Html,
   Mount,
-  Queue,
   Schema,
-  Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -26,17 +20,15 @@ import {
   answerWords,
   nameOf,
   readObligations,
-  readThreads,
-  registerThreadPresentation,
-  whileConnected,
 } from "/runtime/widget-api.js";
 import {
-  OpenObligation,
   OpenThread,
-  ShowHeld,
-  StartThread,
-} from "/runtime/widget-services.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+  PrimaryReader,
+  ThreadAction,
+  ThreadPart,
+  readThreads,
+} from "/runtime/threads.js";
+import { defineWidget, Navigate, ShowHeld } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 
 const styles = `@layer lf-base {
@@ -73,18 +65,12 @@ const styles = `@layer lf-base {
   }
 }
 `;
-const Host = Schema.instanceOf(HTMLElement);
 const Mode = Schema.Literals(["Conversation", "Shelf", "Feed"]);
 const Thread = Schema.Struct({
   key: Schema.String,
   turns: Schema.Array(Schema.String),
 });
 const Part = Schema.NullOr(Schema.Literals(["thread", "message", "reply"]));
-const Outlet = Schema.Struct({
-  part: Schema.Literals(["thread", "message", "reply"]),
-  key: Schema.String,
-  turn: Schema.NullOr(Schema.String),
-});
 const QueueName = Schema.Literals(["on-user", "on-agent", "done"]);
 const Row = Schema.Struct({
   key: Schema.String,
@@ -95,8 +81,8 @@ const WorkspaceMessage = UiSchema.TaggedEnum({
   ClickedShowLists: {},
   ClickedThread: { key: Schema.String },
   ClickedObligation: { id: Schema.String },
-  RequestedThread: { key: Schema.String, part: Part },
-  PreparedReading: { threads: Schema.Array(Thread), reading: Schema.Number },
+  RequestedThread: { token: Schema.Number, key: Schema.String, part: Part },
+  ShownThreads: { token: Schema.Number, threads: Schema.Array(Thread) },
 });
 
 const ComposerMessage = UiSchema.TaggedEnum({
@@ -119,7 +105,7 @@ export const ConversationComposer = Html.component({
       const { edit } = $.model;
       return $.evolve({ draft: "" }).run(
         ShowHeld.make(),
-        StartThread.make({ text }).pipe(
+        ThreadAction.make({ action: { kind: "start", text } }).pipe(
           Command.map((delivery) =>
             delivery === "admitted"
               ? Component.noop
@@ -155,118 +141,19 @@ export const ConversationComposer = Html.component({
       ),
 });
 
-const RegisterReader = Mount.makeStream(
-  "RegisterReader",
-  {
-    args: {
-      host: Host,
-      outlets: Schema.Array(Outlet),
-      reading: Schema.Number,
-      layout: Schema.Number,
-    },
-  },
-  (/** @type {HTMLElement} */ reader, args, changes) =>
-    Stream.callback(
-      (
-        /** @type {Queue.Queue<typeof WorkspaceMessage.Type, import("effect/Cause").Done>} */ queue,
-      ) =>
-        Effect.gen(function* () {
-          const send = (/** @type {typeof WorkspaceMessage.Type} */ message) =>
-            Queue.offerUnsafe(queue, message);
-          let layout = args.layout;
-          let reading = 0;
-          /** @type {{ id: number, commit: (outlets: ReadonlyArray<typeof Outlet.Type>) => void } | undefined} */
-          let pending;
-          /** @type {Parameters<typeof registerThreadPresentation>[1]} */
-          const spec = {
-            reveal: (key, { part, page }) => {
-              if (page) return false;
-              send(WorkspaceMessage.RequestedThread({ key, part }));
-            },
-            render: (collection, parts) => {
-              const id = ++reading;
-              const { signal } = parts;
-              if (signal.aborted) return;
-              const { promise, resolve, reject } = Promise.withResolvers();
-              const abort = () => resolve(undefined);
-              signal.addEventListener("abort", abort, { once: true });
-              pending = {
-                id,
-                commit(outlets) {
-                  try {
-                    if (signal.aborted) return;
-                    const nodes = reader.querySelectorAll(
-                      ":scope > [data-workspace-outlet]",
-                    );
-                    for (const [index, { part, key, turn }] of outlets.entries()) {
-                      const node = nodes[index];
-                      if (!node) throw new Error("Missing workspace thread outlet");
-                      if (part === "message" && turn !== null)
-                        parts.message(key, turn, node);
-                      else if (part === "reply") parts.reply(key, node);
-                      else parts.thread(key, node);
-                    }
-                    resolve(undefined);
-                  } catch (error) {
-                    reject(error);
-                  }
-                },
-              };
-              send(
-                WorkspaceMessage.PreparedReading({
-                  reading: id,
-                  threads: collection.threads.map(({ key, turns }) => ({
-                    key,
-                    turns: turns.map((turn) => turn.key),
-                  })),
-                }),
-              );
-              return promise.finally(() => {
-                if (pending?.id === id) pending = undefined;
-                signal.removeEventListener("abort", abort);
-              });
-            },
-          };
-          /** @type {ReturnType<typeof registerThreadPresentation> | undefined} */
-          let presentation;
-          // The connection batch releases a replaced primary reader before the new
-          // one registers. The Mount retires the connection watch when it closes.
-          yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              whileConnected(args.host, () => {
-                const registration = registerThreadPresentation(args.host, spec);
-                presentation = registration;
-                return () => {
-                  presentation = undefined;
-                  registration.unregister();
-                };
-              }),
-            ),
-            (stop) => Effect.sync(stop),
-          );
-          yield* Stream.runForEach(changes, (drawn) =>
-            Effect.sync(() => {
-              if (layout !== drawn.layout) {
-                layout = drawn.layout;
-                // A layout press is also an explicit request to show held thread news.
-                void presentation?.update({ release: true });
-              }
-              if (pending?.id === drawn.reading) pending.commit(drawn.outlets);
-            }),
-          );
-        }),
-    ),
-);
-
 /** @param {typeof Mode.Type} mode
  *  @param {ReadonlyArray<typeof Thread.Type>} threads
  *  @param {string | null} selected
- *  @returns {Array<typeof Outlet.Type>} */
-function readerOutlets(mode, threads, selected) {
+ *  @returns {Array<{ part: "thread" | "message" | "reply", key: string, turn: string | null }>} */
+export function readerOutlets(mode, threads, selected) {
   if (mode === "Feed") {
-    /** @type {Array<typeof Outlet.Type>} */
+    /** @type {Array<{ part: "thread" | "message" | "reply", key: string, turn: string | null }>} */
     const turns = threads.flatMap(({ key, turns }) =>
-      turns.map((turn) => ({ part: "message", key, turn })),
+      turns.map((turn) => ({
+        part: /** @type {const} */ ("message"),
+        key,
+        turn,
+      })),
     );
     return selected && threads.some((thread) => thread.key === selected)
       ? [...turns, { part: "reply", key: selected, turn: null }]
@@ -278,7 +165,6 @@ function readerOutlets(mode, threads, selected) {
 }
 
 const WorkspaceProps = Schema.Struct({
-  host: Host,
   threads: Schema.Array(Row),
   queues: Schema.Record(QueueName, Schema.Array(Row)),
   counts: Schema.String,
@@ -287,9 +173,9 @@ const WorkspaceProps = Schema.Struct({
 const WorkspaceModel = Schema.Struct({
   mode: Mode,
   layout: Schema.Number,
+  ready: Schema.Number,
   selected: Schema.NullOr(Schema.String),
-  outlets: Schema.Array(Outlet),
-  reading: Schema.Number,
+  shown: Schema.Array(Thread),
 });
 
 export const ConversationWorkspace = Html.component({
@@ -301,51 +187,76 @@ export const ConversationWorkspace = Html.component({
   init: () => ({
     mode: "Conversation",
     layout: 0,
+    ready: 0,
     selected: null,
-    outlets: [],
-    reading: 0,
+    shown: [],
   }),
   update: {
     ClickedLayout: ($, { mode }) => $.evolve({ mode, layout: $.model.layout + 1 }),
     ClickedShowLists: ($) => $.run(ShowHeld.make()),
     ClickedThread: ($, { key }) =>
       $.run(OpenThread.make({ thread: key, part: "thread" })),
-    ClickedObligation: ($, { id }) => $.run(OpenObligation.make({ id })),
-    RequestedThread: ($, { key, part }) => {
+    ClickedObligation: ($, { id }) => $.run(Navigate.make({ to: { obligation: id } })),
+    RequestedThread: ($, { token, key, part }) => {
       // Shelf already shows every conversation. Feed shows every message and the
       // selected conversation's reply box.
       const { mode } = $.model;
       const drawn =
         mode === "Shelf" ||
         (mode === "Feed" && (part === "message" || part === "reply"));
-      return $.evolve({ selected: key, mode: drawn ? mode : "Conversation" });
+      return $.evolve({
+        selected: key,
+        mode: drawn ? mode : "Conversation",
+        ready: Math.max($.model.ready, token),
+      });
     },
-    PreparedReading: ($, { threads, reading }) => {
+    ShownThreads: ($, { token, threads }) => {
       const selected = $.model.selected ?? threads[0]?.key ?? null;
-      // Leaf captures the user's place before asking for this layout.
       return $.evolve({
         selected,
-        reading,
-        outlets: readerOutlets($.model.mode, threads, selected),
+        shown: threads,
+        ready: Math.max($.model.ready, token),
       });
     },
   },
   view: (h, model) => {
-    const { host, threads, queues, counts, holding } = h.props;
-    const { outlets } = model;
+    const { threads, queues, counts, holding } = h.props;
+    const outlets = readerOutlets(model.mode, model.shown, model.selected);
     const reader = h.section
       .attrs(offerAttributes("section", "reader"))
       .attr("aria-label", "Conversation reader")
       .attr("data-lf-scroll", "reader")
       .onMount(
-        RegisterReader({ host, outlets, reading: model.reading, layout: model.layout }),
+        PrimaryReader({ release: model.layout, ready: model.ready }).pipe(
+          Mount.map((event) =>
+            event._tag === "Open"
+              ? WorkspaceMessage.RequestedThread({
+                  token: event.token,
+                  key: event.thread,
+                  part: event.part,
+                })
+              : WorkspaceMessage.ShownThreads({
+                  token: event.token,
+                  threads: event.threads.map(({ key, turns }) => ({
+                    key,
+                    turns: turns.map((turn) => turn.key),
+                  })),
+                }),
+          ),
+        ),
       )
       .children(
         outlets.map(({ part, key, turn }) =>
           h.div
             .key(JSON.stringify([part, key, turn]))
             .attrs(offerAttributes("div"))
-            .attr("data-workspace-outlet", ""),
+            .onMount(
+              ThreadPart({
+                kind: part,
+                thread: key,
+                ...(turn !== null && { message: turn }),
+              }),
+            ),
         ),
       );
     return h.div
@@ -517,5 +428,5 @@ function indexReading(host, reread) {
 defineWidget("lf-conversation-workspace", ConversationWorkspace, {
   shadow: true,
   styles,
-  inputs: (host, reread) => ({ host, ...indexReading(host, reread) }),
+  inputs: (host, reread) => indexReading(host, reread),
 });

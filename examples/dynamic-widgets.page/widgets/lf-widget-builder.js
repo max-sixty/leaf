@@ -14,9 +14,8 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+import { defineWidget, Generate, KeepInTab } from "/runtime/effect-widget.js";
 import { dressCode, keptInTab } from "/runtime/widget-api.js";
-import { Generate, KeepInTab } from "/runtime/widget-services.js";
 import { keepsText } from "/runtime/lib/keeps.js";
 import { stagePreview, stageLeafPreview } from "../preview.js";
 import * as catalog from "../catalog.js";

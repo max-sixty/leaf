@@ -12,10 +12,9 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, ShowHeld, widgetProps } from "/runtime/effect-widget.js";
 import { withHeldReading } from "./held-reading.js";
 import { readHistory } from "/runtime/widget-api.js";
-import { ShowHeld } from "/runtime/widget-services.js";
 
 const Host = Schema.instanceOf(HTMLElement);
 const Worktree = Schema.Struct({

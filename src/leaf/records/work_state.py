@@ -41,13 +41,14 @@ class WorkState(NamedTuple):
         return self.activity["obligations"]
 
     def activity_state(self) -> dict:
-        """The combined presence, activity, and `turn_ended` reading that
-        `activity` obligation queries (`blocking_obligations`,
-        `turn_obligations`, `left_owed`, `in_hand`) take."""
+        """The combined presence, activity, `turn_ended`, and to-do progress reading
+        that `activity` obligation queries (`blocking_obligations`,
+        `turn_obligations`, `left_owed`, `due_todos`, `in_hand`) take."""
         return {
             **self.presence,
             "activity": self.activity,
             "turn_ended": self.turn.ended,
+            "todo_progress": self.durable.log.progress_seqs,
         }
 
 

@@ -41,7 +41,11 @@ import { aborted } from "../../base/abort.js";
 import { reportPageError } from "../../transport/layer-client.js";
 import { reportFailure as reportWidgetFailure } from "../../lib/failure.js";
 import { offlineInteractive } from "../../state/context.js";
-import { aimTargetAt, datumAimTarget } from "../../readings/anchor-resolution.js";
+import {
+  aimTargetAt,
+  datumAimTarget,
+  projectedDatum,
+} from "../../readings/anchor-resolution.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
 import { registry } from "../../state/registry.js";
@@ -76,6 +80,7 @@ const DEFAULT_PLACEMENTS                    = {
 /** A widget receives only itself and the exact datums in it: `anchor.datum` and
  * `placement.datumElement` name a datum, and are absent where the target is the widget.
  * A null thread identifies composition. */
+
 
 
 
@@ -205,8 +210,208 @@ export function watchThreadSurfaces(commands                 ) {
     const [owner] = event.composedPath();
     if (!(owner instanceof Element) || !upgraded.has(owner.localName)) return;
     if (typeof owner.threadOutlets === "function") offer(owner);
-    else registrations.get(owner)?.handle.unregister();
+    else if (!mountedSeats.get(owner)?.byOutlet.size)
+      registrations.get(owner)?.handle.unregister();
   });
+}
+
+// Mounted declarative `ThreadSeat` outlets per widget owner (`runtime/threads.js`),
+// indexed by datum for O(1) seat resolution per target.
+
+
+
+
+
+const mountedSeats = new WeakMap                            ();
+const refusedSeatOwners = new WeakSet         ();
+
+const addSeatToDatum = (
+  byDatum                                  ,
+  datum               ,
+  outlet         ,
+) => {
+  let set = byDatum.get(datum);
+  if (!set) {
+    set = new Set();
+    byDatum.set(datum, set);
+  }
+  set.add(outlet);
+};
+const removeSeatFromDatum = (
+  byDatum                                  ,
+  datum               ,
+  outlet         ,
+) => {
+  const set = byDatum.get(datum);
+  if (!set) return;
+  set.delete(outlet);
+  if (set.size === 0) byDatum.delete(datum);
+};
+
+
+
+
+
+
+const noopSeatHandle                   = Object.freeze({
+  update() {},
+  unregister() {},
+});
+
+/** Register a declarative inline thread seat (`ThreadSeat` in `runtime/threads.js`) for
+ *  `owner`. Seats join the same placement, ownership and editor-continuity cohort as
+ *  `threadOutlets`, and `unregister` rescues any active composer or reply editor
+ *  synchronously before the outlet node leaves the document. */
+export function registerThreadSeat(
+  owner         ,
+  { outlet, datum, hold }                                   ,
+  commands                 ,
+)                   {
+  if (offlineInteractive) return noopSeatHandle;
+  if (!owner.id) {
+    if (!refusedSeatOwners.has(owner)) {
+      refusedSeatOwners.add(owner);
+      reportWidgetFailure(
+        owner,
+        new TypeError(
+          "a widget that shows threads needs an id on each instance, and this one has none",
+        ),
+      );
+    }
+    return noopSeatHandle;
+  }
+  let seats = mountedSeats.get(owner);
+  if (!seats) {
+    seats = { byOutlet: new Map(), byDatum: new Map() };
+    mountedSeats.set(owner, seats);
+  }
+  const entry              = { datum, hold };
+  seats.byOutlet.set(outlet, entry);
+  addSeatToDatum(seats.byDatum, datum, outlet);
+  if (hold !== null) outlet.lfHold = hold;
+  else delete outlet.lfHold;
+  const registration = registrations.get(owner);
+  if (!registration) {
+    register(
+      owner,
+      (targets) => {
+        const current = mountedSeats.get(owner);
+        if (!current?.byOutlet.size) return targets.map(() => null);
+        return targets.map(({ anchor }) => {
+          const candidates = current.byDatum.get(anchor?.datum ?? null);
+          if (!candidates) return null;
+          for (const node of candidates)
+            if (node.isConnected && under(node, owner)) return node;
+          return null;
+        });
+      },
+      commands,
+      "widget",
+    );
+  } else {
+    updateSurface(registration);
+  }
+  let active = true;
+  return {
+    update(next) {
+      if (!active) return;
+      if (entry.datum === next.datum && entry.hold === next.hold) return;
+      const current = mountedSeats.get(owner);
+      if (current && entry.datum !== next.datum) {
+        removeSeatFromDatum(current.byDatum, entry.datum, outlet);
+        addSeatToDatum(current.byDatum, next.datum, outlet);
+      }
+      entry.datum = next.datum;
+      entry.hold = next.hold;
+      if (next.hold !== null) outlet.lfHold = next.hold;
+      else delete outlet.lfHold;
+      const standing = registrations.get(owner);
+      if (standing) updateSurface(standing);
+    },
+    unregister() {
+      if (!active) return;
+      active = false;
+      const current = mountedSeats.get(owner);
+      if (current) {
+        current.byOutlet.delete(outlet);
+        removeSeatFromDatum(current.byDatum, entry.datum, outlet);
+      }
+      delete outlet.lfHold;
+      const standing = registrations.get(owner);
+      if (standing) {
+        if (standing.composition.outlet() === outlet) standing.composition.restore();
+        if (standing.outlets.delete(outlet)) {
+          clearThreadSurface(outlet);
+          outlet.removeAttribute("data-lf-thread-surface");
+        }
+        if (
+          (!current || current.byOutlet.size === 0) &&
+          typeof owner.threadOutlets !== "function"
+        )
+          standing.handle.unregister();
+        else updateSurface(standing);
+      }
+      if (current && current.byOutlet.size === 0) mountedSeats.delete(owner);
+    },
+  };
+}
+
+/** Synchronously rescue any seated composer or live reply editors under `node` before
+ *  `node` leaves the document (e.g. during Effect UI root teardown). */
+export function releaseThreadSeats(node      ) {
+  if (registrations.size === 0) return;
+  for (const registration of registrations.values()) {
+    if (registration.outlets.size === 0) continue;
+    if (
+      registration.owner !== node &&
+      !under(registration.owner, node) &&
+      !under(node, registration.owner)
+    )
+      continue;
+    const compOutlet = registration.composition.outlet();
+    if (compOutlet && registration.outlets.has(compOutlet) && under(compOutlet, node))
+      registration.composition.restore();
+    for (const outlet of [...registration.outlets]) {
+      if (!under(outlet, node)) continue;
+      clearThreadSurface(outlet);
+      outlet.removeAttribute("data-lf-thread-surface");
+      registration.outlets.delete(outlet);
+    }
+  }
+}
+
+/** Open Leaf's comment box on `owner`, or on the unique projected datum `datum` under
+ *  `owner`, declining when offline, unaddressed, or when the datum is not currently drawn. */
+export function composeThread(
+  owner         ,
+  datum                    ,
+  commands                 ,
+)          {
+  if (offlineInteractive || !owner.id) return false;
+  if (datum === undefined) {
+    const target = aimTargetAt(owner);
+    if (!target || target.anchor.section !== owner.id) return false;
+    commands.composition.open(target);
+    return true;
+  }
+  const node = projectedDatum(owner, datum);
+  if (!node || !under(node, owner)) return false;
+  const target = datumAimTarget(node);
+  if (!target || target.anchor.section !== owner.id || !under(target.element, owner))
+    return false;
+  commands.composition.open(target);
+  return true;
+}
+
+/** Resolve the canonical anchor for a headless thread started on `datum` under `owner`. */
+export function datumAnchorFor(owner         , datum        )                {
+  if (!owner.id) return null;
+  const node = projectedDatum(owner, datum);
+  if (!node || !under(node, owner)) return null;
+  const target = datumAimTarget(node);
+  if (!target || target.anchor.section !== owner.id || !under(target.element, owner))
+    return null;
+  return target.anchor;
 }
 
 // The selected page presentation joins the same outlet and generation lifetime.

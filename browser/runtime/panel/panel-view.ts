@@ -2,7 +2,7 @@
    mounted on `<leaf-floating-panel>` (readings/effect-root.ts, `mountChrome`) that draws
    the whole shell — card, opened head/stage/controls, row, peek and corner fold mark —
    and renders every panel view (`errorsListView`, `versionsListView`, `pagesListView`,
-   `menuView`, `threadsListView`, `queueView`) and Threads' `newsNoticeView` inline as
+   `menuView`, `threadsListView`, `queueView`) and Threads' held-news notice inline as
    plain view functions.
 
    `floating-panel.js` owns the panel's navigation trail, openings, holds, search query
@@ -10,10 +10,14 @@
    this view emits. This component owns the view-local keyboard scopes (`DeclareKeys` /
    `standKeys` on host, stage, search input and editor seat), list walk over the drawn
    rows (`PanelRowAnyRef`, `walkTarget`, `landOn`), Versions column stepping, menu-search
-   focus handoffs and comment-field Escape. Native editors, page search's input and search
-   controls are retained DOM nodes adopted via `Adopt` (`beforeCommit: true`) into seats
-   that never empty their drawn children, so caret, typed words and undo history survive
-   every redraw. */
+   focus handoffs and comment-field Escape. The panel draws one native search field for every scope.
+   Native comment editors retain their caret, words and undo history in an `Adopt` seat. */
+import {
+  settlementView,
+  nextUnreadView,
+  headNewsView,
+  DrawnThreadHead,
+} from "../records/thread/thread-head.js";
 import {
   Command,
   Component,
@@ -45,9 +49,9 @@ import { rowArrows } from "../lib/keys.js";
 import { rove } from "../lib/roving.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { Adopt } from "../readings/effect-root.js";
-import { newsNoticeView } from "../records/thread/held-news.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
+import { PageSearch } from "../state/page-search.js";
 import { agentName } from "../state/semantic-state.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
@@ -100,6 +104,7 @@ const OnPageControl = Schema.Struct({
 });
 
 const PanelHeadProps = Schema.Struct({
+  threadHead: Schema.NullOr(DrawnThreadHead),
   threadId: Schema.NullOr(Schema.String),
   backLabel: Schema.NullOr(Schema.String),
   title: Schema.String,
@@ -182,10 +187,10 @@ const PanelStageBody = Schema.Union([
 
 const PanelStageProps = Schema.Struct({
   openingKey: Schema.String,
+  nomination: Schema.optional(Schema.NullOr(Schema.String)),
   route: Schema.String,
   threadId: Schema.NullOr(Schema.String),
   rises: Schema.Boolean,
-  room: Schema.NullOr(Schema.Number),
   landingKeys: Schema.optional(Schema.Array(Schema.String)),
   body: PanelStageBody,
 });
@@ -256,8 +261,6 @@ const FloatingPanelProps = Schema.Struct({
   searchMode: Schema.String,
   searchPrompt: Schema.String,
   query: Schema.String,
-  pageSearchInput: Schema.NullOr(SameNode),
-  searchControls: Schema.Array(SameNode),
   mode: Schema.NullOr(PanelModeProps),
   modePreview: Schema.NullOr(Schema.String),
   exit: Schema.NullOr(PanelExitProps),
@@ -272,6 +275,7 @@ const FloatingPanelEvents = UiSchema.TaggedEnum({
   PressedBack: {},
   PressedClose: {},
   PressedShowOnPage: {},
+  PressedNextUnread: { thread: Schema.String },
   ToggledExpand: {},
   UpdatedQuery: { value: Schema.String },
   PressedExit: {},
@@ -521,15 +525,12 @@ export const MENU_STAGE_KEYS: DeclaredKeys<FloatingPanelMessage> = (stage, send)
   ],
 });
 
-// Applies the opening's held height through CSSOM (`style.height`) so synchronous
-// thread holds (`holdThread`) and view commits never fight over the `style` attribute,
-// and binds view-scoped setup (thread parts, reading region, foot scroll, resize fit)
-// to the view element's mount lifetime.
+// Binds view-scoped setup (thread parts, reading region, foot scroll, resize fit, and
+// `opening.drawn`) to the view element's mount lifetime.
 export const PresentView = Mount.make(
   "FloatingPanel.presentView",
   {
     args: {
-      room: Schema.NullOr(Schema.Number),
       mountView: Schema.NullOr(MountViewSchema),
     },
     beforeCommit: true,
@@ -537,20 +538,11 @@ export const PresentView = Mount.make(
   (
     view: HTMLElement,
     args: {
-      room: number | null;
       mountView: ((view: HTMLElement) => () => void) | null;
     },
-    changes: Stream.Stream<{
-      room: number | null;
-      mountView: ((view: HTMLElement) => () => void) | null;
-    }>,
   ) => {
     const unmount = args.mountView?.(view) ?? null;
-    return Stream.runForEach(changes, ({ room }) =>
-      Effect.sync(() => {
-        view.style.height = room !== null ? `${room}px` : "";
-      }),
-    ).pipe(
+    return Effect.never.pipe(
       Effect.ensuring(
         Effect.sync(() => {
           unmount?.();
@@ -563,6 +555,9 @@ export const PresentView = Mount.make(
 
 // Owns the floating panel's roving `tabindex` (single writer across commits, focus moves,
 // and walk/column steps) and lands each list-walk or Versions column step via `PanelRowAnyRef`.
+// The stop is held by its walk key rather than its node, so a row drawn afresh under the
+// same key, as an On Me card that moves to another group is, keeps the stop before focus
+// follows it there.
 export const PanelWalk = Mount.make(
   "FloatingPanel.walk",
   {
@@ -600,6 +595,11 @@ export const PanelWalk = Mount.make(
         key === undefined
           ? Effect.succeed(null)
           : Effect.map(refs.lookup(PanelRowAnyRef.at(key)), Option.getOrNull);
+      let stopKey: string | undefined;
+      const roveTo = (listed: readonly HTMLElement[], stop: HTMLElement) => {
+        stopKey = stop.dataset.lfWalkKey;
+        rove(listed, stop);
+      };
       const roveElements = () => {
         const viewEl = card.querySelector<HTMLElement>(".lf-fp-view");
         return viewEl
@@ -620,12 +620,14 @@ export const PanelWalk = Mount.make(
               })
             : undefined) ??
           listed.find((el) => el === focused()) ??
-          listed.find((el) => el.getAttribute("tabindex") === "0") ??
+          (stopKey !== undefined
+            ? listed.find((el) => el.dataset.lfWalkKey === stopKey)
+            : undefined) ??
           (defaultAtKey !== null
             ? listed.find((el) => el.dataset.lfWalkKey === defaultAtKey)
             : undefined) ??
           listed[0];
-        rove(listed, stop);
+        if (stop) roveTo(listed, stop);
       };
       const stopLocation = onCurrentLocation((node) => {
         if (
@@ -635,7 +637,7 @@ export const PanelWalk = Mount.make(
         )
           return;
         const listed = roveElements();
-        if (listed.includes(node)) rove(listed, node);
+        if (listed.includes(node)) roveTo(listed, node);
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => stopLocation()));
       let landed = args.walk?.step;
@@ -659,11 +661,11 @@ export const PanelWalk = Mount.make(
               noun: "Row",
               position: () => null,
               list: () => [first, last],
-              landed: (el) => rove(roveElements(), el),
+              landed: (el) => roveTo(roveElements(), el),
             });
           } else {
             focusDestination(target, "move");
-            rove(roveElements(), target);
+            roveTo(roveElements(), target);
           }
         }),
       );
@@ -772,16 +774,28 @@ const headView = (
           ? h.span
               .key("facts")
               .class("lf-fp-facts")
-              .children(h.span.key(head.threadKey).class("lf-fp-news-outlet"))
+              .children(
+                head.threadHead?.news
+                  ? headNewsView(h, head.threadHead.news).key(head.threadKey)
+                  : null,
+              )
           : null,
       ),
     showAux
       ? h.div
           .key("aux")
-          .class("lf-fp-aux")
+          .class(
+            head.threadKey === null ? "lf-fp-aux" : "lf-fp-aux lf-fp-thread-controls",
+          )
           .children(
             head.threadKey !== null
-              ? h.span.key(`unread:${head.threadKey}`).class("lf-fp-unread-outlet")
+              ? (nextUnreadView(
+                  h,
+                  head.threadHead?.unread ?? null,
+                  emit(
+                    FloatingPanelEvents.PressedNextUnread({ thread: head.threadKey }),
+                  ),
+                )?.key(`unread:${head.threadKey}`) ?? null)
               : null,
             head.threadKey !== null && onPage !== null
               ? actionPress(
@@ -813,8 +827,10 @@ const headView = (
                   .on("mousedown", () => undefined, keepsFocus)
                   .on("click", emit(FloatingPanelEvents.ToggledExpand()))
               : null,
-            head.threadKey !== null
-              ? h.span.key(`controls:${head.threadKey}`).class("lf-fp-thread-controls")
+            head.threadHead?.settlement
+              ? settlementView(h, head.threadHead.settlement).key(
+                  `settlement:${head.threadKey}`,
+                )
               : null,
             head.showClose ? viewCloseButton(h, head.closeUnoffered) : null,
           )
@@ -828,13 +844,13 @@ const stageView = (h: H, stage: PanelStageProps, callbacks: PanelCallbacks | nul
     .key(stage.openingKey)
     .class("lf-fp-view")
     .attr("tabindex", "-1")
+    .attr("data-lf-nomination", stage.nomination ?? undefined)
     .attr("data-lf-route", stage.route)
     .attr("data-lf-thread", stage.threadId ?? undefined)
     .attr("data-lf-thread-view", stage.threadId !== null ? "" : undefined)
     .attr("data-lf-rises", stage.rises ? "" : undefined)
     .onMount(
       PresentView({
-        room: stage.room,
         mountView: callbacks?.mountView ?? null,
       }),
     );
@@ -959,6 +975,35 @@ const modeContent = (h: H, mode: PanelModeProps | null) => {
   return [mode.text];
 };
 
+// Each search slice publishes its matches once. Only the status needs to draw when
+// another slice arrives, even when the panel holds a long list above the field.
+export const PageMatchCount = Html.component({
+  name: "PageMatchCount",
+  props: Schema.Struct({}),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { search: PageSearch },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const { query, matches, active, finding } = h.reads.search;
+    const landing = finding && active < 0;
+    const position = `${matches.length ? active + 1 : 0} of ${matches.length}`;
+    const label = landing
+      ? "Searching"
+      : matches.length
+        ? `Match ${position}${finding ? " so far" : ""}`
+        : "No matches";
+    return h.span
+      .class("lf-page-search-status")
+      .attr("role", "status")
+      .attr("aria-label", query ? label : undefined)
+      .attr("aria-busy", query && finding ? "true" : undefined)
+      .children(query ? (landing ? "…" : position) : "");
+  },
+});
+
 export const FloatingPanelView = Html.component({
   name: "FloatingPanelView",
   props: FloatingPanelProps,
@@ -1022,8 +1067,6 @@ export const FloatingPanelView = Html.component({
       searchMode,
       searchPrompt,
       query,
-      pageSearchInput,
-      searchControls,
       mode,
       modePreview,
       exit,
@@ -1037,6 +1080,36 @@ export const FloatingPanelView = Html.component({
     const roomLabel = expanded ? "Less room to write" : "More room to write";
     const walkModel = panelWalkModel(stage);
     const menuSearching = searchMode === "menu";
+    const pageSearching = searchMode === "page";
+    const field = h.input
+      .ref(SearchRef)
+      .attr("type", "search")
+      .class(
+        pageSearching
+          ? "lf-fp-search lf-page-search-box lf-search-input"
+          : "lf-fp-search",
+      )
+      .attr("name", pageSearching ? "page-search" : "thread-search")
+      .attr("placeholder", searchPrompt)
+      .attr("data-lf-voice", "leaf")
+      .attr("aria-label", pageSearching ? "Search page text" : searchLabel)
+      .attr("maxlength", pageSearching ? "160" : undefined)
+      .attr("autocomplete", pageSearching ? "off" : undefined)
+      .attr("spellcheck", pageSearching ? "false" : undefined)
+      .attr(
+        "data-lf-command",
+        menuSearching
+          ? "panel.floating.menu.find"
+          : searchMode === "threads"
+            ? "panel.floating.threads.find"
+            : undefined,
+      )
+      .on("input", ({ value }) => emit(FloatingPanelEvents.UpdatedQuery({ value })))
+      .onMount(PanelSearchField({ menuSearching }));
+    // The picker takes edits as they are typed. Its published search query is trimmed
+    // for matching, so writing it back would erase a space before the next word.
+    const searchField = pageSearching ? field : field.value(query);
+
     const stageEl = h.div
       .class("lf-fp-stage")
       .children(stage ? stageView(h, stage, callbacks) : null);
@@ -1081,16 +1154,7 @@ export const FloatingPanelView = Html.component({
                         ? h.span
                             .key("joined")
                             .class("lf-fp-joined")
-                            .children(
-                              h.span.class("lf-fp-news-outlet").children(
-                                newsNoticeView(h, {
-                                  news: joinedNotice,
-                                  primary: false,
-                                  reflows: false,
-                                  header: null,
-                                }).key("joined-news"),
-                              ),
-                            )
+                            .children(headNewsView(h, joinedNotice))
                         : null,
                     ),
                   menuSearching
@@ -1118,40 +1182,13 @@ export const FloatingPanelView = Html.component({
                     stage !== null
                       ? editors.onMount(DeclareKeys({ declared: EDITOR_LEAVE_KEYS }))
                       : editors,
-                    (() => {
-                      const searchSurface = h.div
-                        .class(
-                          `lf-fp-search-surface${searchMode === "page" ? " lf-page-search" : ""}`,
-                        )
-                        .attr("role", "search")
-                        .attr("aria-label", searchMode ? searchLabel : undefined)
-                        .children(
-                          h.input
-                            .ref(SearchRef)
-                            .attr("type", "search")
-                            .class("lf-fp-search")
-                            .attr("name", "thread-search")
-                            .attr("placeholder", searchPrompt)
-                            .attr("data-lf-voice", "leaf")
-                            .attr("aria-label", searchLabel)
-                            .attr(
-                              "data-lf-command",
-                              searchMode === "menu"
-                                ? "panel.floating.menu.find"
-                                : searchMode === "threads"
-                                  ? "panel.floating.threads.find"
-                                  : undefined,
-                            )
-                            .value(query)
-                            .on("input", ({ value }) =>
-                              emit(FloatingPanelEvents.UpdatedQuery({ value })),
-                            )
-                            .onMount(PanelSearchField({ menuSearching })),
-                        );
-                      return pageSearchInput
-                        ? searchSurface.onMount(Adopt({ nodes: [pageSearchInput] }))
-                        : searchSurface;
-                    })(),
+                    h.div
+                      .class(
+                        `lf-fp-search-surface${searchMode === "page" ? " lf-page-search" : ""}`,
+                      )
+                      .attr("role", "search")
+                      .attr("aria-label", searchMode ? searchLabel : undefined)
+                      .children(searchField),
                     h.span
                       .class("lf-fp-mode")
                       .attr("hidden", mode === null ? "" : undefined)
@@ -1164,11 +1201,26 @@ export const FloatingPanelView = Html.component({
                         modePreview ? () => ({ name: modePreview }) : null,
                       )
                       .children(...modeContent(h, mode)),
-                    searchControls.length > 0
-                      ? h.div
-                          .class("lf-fp-actions")
-                          .onMount(Adopt({ nodes: searchControls }))
-                      : h.div.class("lf-fp-actions").attr("hidden", ""),
+                    h.div
+                      .class("lf-fp-actions")
+                      .attr("hidden", searchMode === "page" ? undefined : "")
+                      .children(
+                        searchMode === "page"
+                          ? PageMatchCount(h, { key: "count", props: {} })
+                          : null,
+                        ...(["previous-match", "next-match"] as const).map((action) =>
+                          actionPress(
+                            h,
+                            "symbol",
+                            `lf-page-search-step lf-fp-${action}`,
+                            undefined,
+                            { action },
+                          )
+                            .key(action)
+                            .attr("tabindex", "-1")
+                            .on("mousedown", () => undefined, keepsFocus),
+                        ),
+                      ),
                   ),
                 h.div.key("response").class("lf-fp-response"),
                 exit
@@ -1221,6 +1273,7 @@ export const FloatingPanelView = Html.component({
               ),
             ),
           ),
+        h.div.key("rest-box").class("lf-fp-rest-box").attr("aria-hidden", "true"),
         h.div
           .key("peek")
           .class("lf-fp-peek")

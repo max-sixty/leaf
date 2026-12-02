@@ -115,7 +115,7 @@ defineWidget("lf-options", Options, {
 Without `answered`, Leaf considers the obligation answered while `awaits.value` has a user
 action in force with a non-empty recorded value (or any action for recordless verbs).
 Always inspect user actions (e.g. `action`), never authored defaults—revisions settle
-questions with `awaits.retired` and reopen them with `restated` (`authoring-revisions.md`).
+questions by stopping `awaits.when` matching and reopen them with `restated` (`authoring-revisions.md`).
 
 ## Bound data and projections
 
@@ -278,12 +278,12 @@ dependents redraw only when the answer changes.
 ## Requests to the page's server
 
 Issue `ReadFile`, `SaveFile`, `FetchFromConnection`, and `Generate` from
-`/runtime/widget-services.js` as Commands in `update`. Each sends once without retrying,
+`/runtime/effect-widget.js` as Commands in `update`. Each sends once without retrying,
 failing with a user-displayable `Error.message` (e.g. on captures/exports):
 
 ```js
 import { Command } from "/vendor/effect-ui.js";
-import { Generate } from "/runtime/widget-services.js";
+import { Generate } from "/runtime/effect-widget.js";
 
 update: {
   Asked: ($, { story }) =>

@@ -1,6 +1,6 @@
 """The `leaf task` commands, the agent's writes about its own work: a to-do
-(`cmd_create`), a start taking an item in hand (`cmd_start`), parking a to-do on
-something external (`cmd_wait`), a to-do's end (`cmd_end`), and the plan (`cmd_plan`).
+(`cmd_create`), updating an item's status (`cmd_status`: `running`, `active`,
+`later`, `on-hold`, `done`, `failed`, `dropped`), and the plan (`cmd_plan`).
 Each activates the page's saved source (`revisioning.activate_source`), then appends
 through the append door (`event_contracts`).
 
@@ -27,13 +27,22 @@ from leaf.source.registry.kernel import wait_limit
 
 @contract_writer
 def cmd_create(
-    page_dir: Path, subject: str, title: str, waiting_on: str | None = None
+    page_dir: Path,
+    subject: str,
+    title: str,
+    waiting_on: str | None = None,
+    *,
+    lane: str | None = None,
 ) -> dict:
     """Create a to-do titled `title` on what `subject` names: a page widget, thread,
-    any other element of the page by its id, or `page` for the page as a whole, with
-    what its work waits on (`waiting_on`, `todos`) where given; the record. A thread
-    attachment supplies discussion context without making a reply complete the task.
-    A long title or wait is fitted (`thread.agent_title`, `passages.fitted`)."""
+    any other element of the page by its id, or `page` for the page as a whole, in
+    commitment lane `lane` (default `active`, or `on_hold` when `waiting_on` is
+    given); the record. A thread attachment supplies discussion context without
+    making a reply complete the task. A long title or wait is fitted
+    (`thread.agent_title`, `passages.fitted`)."""
+    effective_lane = (
+        lane if lane is not None else ("on_hold" if waiting_on is not None else None)
+    )
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
         named = (
@@ -58,6 +67,7 @@ def cmd_create(
                 "author": "agent",
                 "subject": named,
                 "title": agent_title(title),
+                **({"lane": effective_lane} if effective_lane is not None else {}),
                 **(
                     {"waiting_on": fitted(waiting_on, wait_limit())}
                     if waiting_on is not None
@@ -78,7 +88,7 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
     background work of the session carries it on (`activity.start_holds`). Another
     session's start names none. A Claude Code subagent runs as its
     parent's session, so a worker's start is the main thread's.
-    `leaf task start` writes this explicit event. Addressed ephemeral replies
+    `leaf task status ... running` writes this explicit event. Addressed ephemeral replies
     carry their start on the message itself (`thread.post_reply`), and every
     start consumer reads either form through `todos.start_reading`. A start on a page
     declared `idle` reopens it (`activity.declaration`)."""
@@ -98,58 +108,73 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
 
 
 @contract_writer
-def cmd_start(page_dir: Path, item: str, text: str) -> dict:
-    """Take `item`, an update's event id or an open to-do's id, in hand with `text` as
-    its line (`take_in_hand`); the record."""
+def cmd_status(page_dir: Path, item: str, status: str, text: str | None = None) -> dict:
+    """Update `item` to `status`:
+
+    - `running`: take an owed update or open to-do in hand with `text` as its line
+      (`take_in_hand`, promoting `later`/`on_hold` to-dos to `active`).
+    - `active` / `later`: move an open to-do to that commitment lane (`todo_status`),
+      clearing any active start or hold.
+    - `on-hold`: park an open to-do in `on_hold` with `text` as `waiting_on`,
+      clearing any active start.
+    - `done` / `failed` / `dropped`: end an open to-do (`todo_end`), with optional
+      `text` as `detail`.
+    """
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
-        return take_in_hand(page, item, text, message_identity())
-
-
-@contract_writer
-def cmd_wait(page_dir: Path, todo: str, waiting_on: str) -> dict:
-    """Park an open or started `todo` in `waiting_on`, clearing any active start on
-    it (`todos`); the record. A long wait is fitted (`passages.fitted`)."""
-    with PageTransaction(page_dir) as page:
-        activate_source(page_dir, transaction=page)
-        record, _ = append_admitted(
-            page,
-            {
-                "kind": "todo_wait",
-                "author": "agent",
-                "todo": todo,
-                "waiting_on": fitted(waiting_on, wait_limit()),
-            },
-        )
-        return record
-
-
-@contract_writer
-def cmd_end(page_dir: Path, todo: str, outcome: str, detail: str | None) -> dict:
-    """End `todo` with `outcome`, `detail` saying where the result is or why there
-    is none; the record."""
-    with PageTransaction(page_dir) as page:
-        activate_source(page_dir, transaction=page)
-        record, _ = append_admitted(
-            page,
-            {
-                "kind": "todo_end",
-                "author": "agent",
-                "todo": todo,
-                "outcome": outcome,
-                **({"detail": detail} if detail is not None else {}),
-            },
-        )
-        return record
+        if status == "running":
+            if text is None:
+                raise ValueError("status 'running' requires text")
+            return take_in_hand(page, item, text, message_identity())
+        if status in {"active", "later"}:
+            if text is not None:
+                raise ValueError(f"status {status!r} does not take text")
+            record, _ = append_admitted(
+                page,
+                {
+                    "kind": "todo_status",
+                    "author": "agent",
+                    "todo": item,
+                    "lane": status,
+                },
+            )
+            return record
+        if status == "on-hold":
+            if text is None:
+                raise ValueError("status 'on-hold' requires text")
+            record, _ = append_admitted(
+                page,
+                {
+                    "kind": "todo_status",
+                    "author": "agent",
+                    "todo": item,
+                    "lane": "on_hold",
+                    "waiting_on": fitted(text, wait_limit()),
+                },
+            )
+            return record
+        if status in {"done", "failed", "dropped"}:
+            record, _ = append_admitted(
+                page,
+                {
+                    "kind": "todo_end",
+                    "author": "agent",
+                    "todo": item,
+                    "outcome": status,
+                    **({"detail": text} if text is not None else {}),
+                },
+            )
+            return record
+        raise ValueError(f"unknown status {status!r}")
 
 
 @contract_writer
 def cmd_plan(page_dir: Path, steps: list) -> dict:
     """Write `steps` as the page's plan; the record. Each step written as `todo` opens
-    a to-do with that title on the page, which the plan names by its id; the to-dos
-    and the plan land together or not at all (`append_all_admitted`). A long title is
-    fitted (`thread.agent_title`), and a step that skips a level is noted
-    (`plans.skipped_levels`)."""
+    a to-do with that title on the page in commitment lane `later`, which the plan
+    names by its id; the to-dos and the plan land together or not at all
+    (`append_all_admitted`). A long title is fitted (`thread.agent_title`), and a step
+    that skips a level is noted (`plans.skipped_levels`)."""
 
     # A step naming an item too says two things, so it goes to the door as written,
     # as does a plan that isn't a list, and the door says what is wrong.
@@ -180,6 +205,7 @@ def cmd_plan(page_dir: Path, steps: list) -> dict:
                     "id": new_event_id([*page.events, *todos]),
                     "subject": {"kind": "page"},
                     "title": agent_title(step["todo"]),
+                    "lane": "later",
                 }
             )
         named = iter(todo["id"] for todo in todos)

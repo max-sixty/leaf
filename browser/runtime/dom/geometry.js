@@ -777,11 +777,13 @@ function footCover(
 // `whereGlidesLand`). A box on its line reads as stuck there, as `stuckBox` reads it,
 // though it may stand there in its own place and leave the line when the scroll goes
 // the other way.
-export function carried(node         , box         , by        ) {
+export function carried(node                 , box         , by        ) {
+  if (isElement(node) && node === box) return 0;
+  let el                 = placeHolder(node);
+  if (!el) return 0;
   let ride = reachable(box, by);
   const way = Math.sign(ride);
   const scale = scrollAxes(box).y.y;
-  let el                 = node;
   for (; ride && scale && el && el !== box; el = renderedParent(el)) {
     const style = getComputedStyle(el);
     if (inWindow(el, style)) return 0;

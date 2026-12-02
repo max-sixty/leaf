@@ -663,6 +663,10 @@
         },
         "since": { "type": ["string", "null"] },
         "detail": { "type": ["string", "null"] },
+        "lane": {
+          "description": "On a to-do's step: the to-do's commitment lane (`active`, `later`, `on_hold`), or null on a closed to-do or heading.",
+          "enum": ["active", "later", "on_hold", null]
+        },
         "waiting_on": {
           "description": "On a to-do's step: what the to-do waits on, as its record says (`todos`), or null.",
           "type": ["string", "null"]
@@ -681,6 +685,7 @@
         "running",
         "since",
         "detail",
+        "lane",
         "waiting_on",
         "steps",
         "done",
@@ -828,7 +833,7 @@
           "additionalProperties": false
         },
         "history": {
-          "description": "The newest rows, newest first, sent only to a page holding a widget that declares `history`.",
+          "description": "The newest rows, newest first (`history.history`).",
           "type": "array",
           "items": { "$ref": "#/$defs/HistoryRow" }
         },
@@ -872,7 +877,14 @@
           "additionalProperties": { "type": "string" }
         }
       },
-      "required": ["basis", "views", "plan", "thread_memberships", "version_notes"],
+      "required": [
+        "basis",
+        "history",
+        "views",
+        "plan",
+        "thread_memberships",
+        "version_notes"
+      ],
       "additionalProperties": false
     },
     "View": {
@@ -1151,7 +1163,7 @@
           "anyOf": [{ "$ref": "#/$defs/ObligationAnswer" }, { "type": "null" }]
         },
         "end": {
-          "description": "On a to-do: how the agent ended it, by `leaf task end` or the stamped version that completed it; where the result is, or why there is none.",
+          "description": "On a to-do: how the agent ended it, by `leaf task status ... done|failed|dropped` or the stamped version that completed it; where the result is, or why there is none.",
           "anyOf": [
             {
               "type": "object",
@@ -1192,8 +1204,12 @@
           "description": "On an update: the id of the workflow it stands by, the strongest serving it, or null once nothing does.",
           "type": ["string", "null"]
         },
+        "lane": {
+          "description": "On a to-do: its durable commitment lane (`active`, `later`, `on_hold`), or null once ended (`todos`).",
+          "enum": ["active", "later", "on_hold", null]
+        },
         "waiting_on": {
-          "description": "On a to-do: what its work waits on, in the agent's words, until a start takes it up or it ends (`todos`), or null.",
+          "description": "On a to-do: what its work waits on, in the agent's words, while in `on_hold` (`todos`), or null.",
           "type": ["string", "null"]
         },
         "line": {
@@ -1300,6 +1316,7 @@
             "answer": { "type": "null" }
           },
           "required": [
+            "lane",
             "waiting_on",
             "line",
             "seq",

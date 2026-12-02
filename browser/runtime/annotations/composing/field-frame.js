@@ -203,35 +203,28 @@ export const ArmSend = Mount.makeStream(
     ),
 );
 
-/** Send as the box draws it, in its frame or in the seat its owner gives it. Its press
- *  is the send key pressed from the box (input.js, `pressed`), and keeps focus in the
- *  words, unless an input method holds unfinished words, which leaving the box
- *  finishes. */
-const sendPress =    (h           , send           , inFrame         , pressed   ) =>
-  actionPress(h, "symbol", `${send.className} lf-compose-submit`.trim(), send.label, {
-    action: send.action,
-  })
-    .attr("data-lf-disc", inFrame ? "" : undefined)
-    .attr("data-lf-tone", "accent")
-    .attr("aria-disabled", send.disabled ? "true" : "false")
-    .attr("data-lf-empty", send.empty ? "" : undefined)
-    .attr("hidden", send.hidden ? "" : undefined)
-    .attr("aria-keyshortcuts", send.keys)
-    // The key that sends from the box is the box's own, which sends rather than pressing
-    // Send, so the box says it beside Send, with the key that makes a new line where
-    // Return sends (annotations/preview.js).
-    .prop("lfPreview", () => ({
-      keys: [send.binding === null ? [] : [send.binding]],
-      detail: [
-        send.line &&
-          ((h               ) => [
-            `${NEW_LINE} `,
-            KeySequence(h, keySequenceModel(neutralSteps([send.line]))),
-          ]),
-      ],
-    }))
-    .on("mousedown", () => undefined, send.composing ? {} : keepsFocus)
-    .on("click", pressed);
+/** The submit control's state is the same in a field and in a message heading. */
+export const submitAttributes = (send           ) =>
+  ({
+    "aria-label": send.label,
+    "aria-disabled": send.disabled ? "true" : "false",
+    "data-lf-tone": "accent",
+    "data-lf-empty": send.empty ? "" : undefined,
+    hidden: send.hidden ? "" : undefined,
+    "aria-keyshortcuts": send.keys,
+  })         ;
+
+// A box previews its own send key and, where Return sends, the key for a new line.
+export const submitPreview = (send           ) => ({
+  keys: [send.binding === null ? [] : [send.binding]],
+  detail: [
+    send.line &&
+      ((h               ) => [
+        `${NEW_LINE} `,
+        KeySequence(h, keySequenceModel(neutralSteps([send.line]))),
+      ]),
+  ],
+});
 
 // A drawing's press opens it in the media viewer (records/media.js), which reads what
 // the press says of the page behind the ink.
@@ -428,7 +421,19 @@ export const CompositionFrame = Html.component({
         .children(
           props.sentMedia ? shelf(h, props) : null,
           send
-            ? sendPress(h, send, true, FrameMessage.PressedSend()).onMount(ArmSend({}))
+            ? actionPress(
+                h,
+                "symbol",
+                `${send.className} lf-compose-submit`.trim(),
+                send.label,
+                { action: send.action },
+              )
+                .attrs(submitAttributes(send))
+                .attr("data-lf-disc", "")
+                .prop("lfPreview", () => submitPreview(send))
+                .on("mousedown", () => undefined, send.composing ? {} : keepsFocus)
+                .on("click", FrameMessage.PressedSend())
+                .onMount(ArmSend({}))
             : null,
           dictation ? microphone(h, dictation) : null,
           h.kbd

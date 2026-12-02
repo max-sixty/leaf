@@ -17,7 +17,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Keys, Outputs, declare, defineWidget } from "/runtime/effect-widget.js";
+import { Contribute, Outputs, declare, defineWidget } from "/runtime/effect-widget.js";
 import { frameFor } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -343,8 +343,8 @@ export const SortFilm = Html.component({
     return h.div
       .style({ display: "contents" })
       .onMount(
-        Keys({
-          scope: {
+        Contribute({
+          keys: {
             title: "In the sort film",
             rows: [
               {

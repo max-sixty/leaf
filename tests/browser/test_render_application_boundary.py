@@ -87,9 +87,8 @@ THREAD_READER_DECLARATION = {
 
 THREAD_FILTER = r"""
 import { Command, Component, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget } from '/runtime/effect-widget.js';
+import { defineWidget, OpenThread } from '/runtime/effect-widget.js';
 import { nameOf, readThreads } from '/runtime/widget-api.js';
-import { OpenThread } from '/runtime/widget-services.js';
 const Message = UiSchema.TaggedEnum({
   Filtered: { query: Schema.String },
   Opened: { thread: Schema.String },
@@ -1177,9 +1176,13 @@ def arrived(page, thread_id):
 
 THREAD_ACTIONS = r"""
 import { Command, Component, Effect, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget } from '/runtime/effect-widget.js';
+import {
+  defineWidget,
+  ReactToMessage,
+  ReplyInThread,
+  ResolveThread,
+} from '/runtime/effect-widget.js';
 import { readThreads } from '/runtime/widget-api.js';
-import { ReactToMessage, ReplyInThread, ResolveThread } from '/runtime/widget-services.js';
 import { keeps } from '/runtime/lib/keeps.js';
 import { strictRef } from '/runtime/lib/effect-helpers.js';
 const HostNode = strictRef((value) => value instanceof HTMLElement);
@@ -1371,7 +1374,7 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
     reader = page.locator("#reader")
     expect(reader.locator('.lf-msg[data-lf-event="root"]')).to_be_visible()
     expect(reader.locator("#channel")).to_have_count(0)
-    issue(page, "OpenObligation", {"id": "widget:channel"})
+    issue(page, "Navigate", {"to": {"obligation": "widget:channel"}})
     page.wait_for_function(
         "() => document.querySelector('#reader').message === 'key-middle'"
     )
@@ -1483,7 +1486,7 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
     asked = page.evaluate(
         "() => api.readObligations().user.find(item => item.source.kind === 'widget').id"
     )
-    issue(page, "OpenObligation", {"id": asked})
+    issue(page, "Navigate", {"to": {"obligation": asked}})
     expect(workspace.locator("lf-option#email")).to_be_visible()
     assert page.evaluate(
         "document.querySelector('#workspace').contains(document.querySelector('#email'))"
@@ -1849,6 +1852,58 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
         if event.get("author") == "user" and event["kind"] != "comment"
     ] == ["reply", "reply", "resolve", "unresolve", "resolve", "reply", "reply", "undo"]
 
+    # `/runtime/threads.js`: `readThreads()` keeps stable object identity across repeated
+    # reads, and `ThreadAction` `edit` admits a matching `base` (`content_version`) while
+    # refusing a stale `base` after an intervening edit and preserving the newer words.
+    same_identity = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      return readThreads() === readThreads();
+    }""")
+    assert same_identity is True
+    base_version = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      const root = readThreads().threads.find(t => t.id === 'thread-action-root').root;
+      return root.content_version;
+    }""")
+    assert base_version is not None
+    with sending(page, "a fresh edit through ThreadAction"):
+        fresh_edit = issue(
+            page,
+            "ThreadAction",
+            {
+                "action": {
+                    "kind": "edit",
+                    "thread": "thread-action-root",
+                    "message": "thread-action-root",
+                    "text": "Updated approach.",
+                    "base": base_version,
+                }
+            },
+        )
+    assert fresh_edit == "admitted"
+    round_trip(page)
+    stale_edit = issue(
+        page,
+        "ThreadAction",
+        {
+            "action": {
+                "kind": "edit",
+                "thread": "thread-action-root",
+                "message": "thread-action-root",
+                "text": "Stale overwrite.",
+                "base": base_version,
+            }
+        },
+    )
+    assert stale_edit == "refused"
+    consume_browser_errors(page, http_error_console(400))
+    current_text = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      const root = readThreads().threads.find(t => t.id === 'thread-action-root').root;
+      return root.body.text.trim();
+    }""")
+    assert current_text == "Updated approach."
+
 
 def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
     browser, serve
@@ -1868,7 +1923,10 @@ def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
         "content": "empty",
         "shadow": True,
     }
-    module = (companion / "widgets/lf-conversation-workspace.js").read_text()
+    module = (
+        'import { Effect } from "/vendor/effect-ui.js";\n'
+        + (companion / "widgets/lf-conversation-workspace.js").read_text()
+    )
     module = module.replace(
         "          reader,",
         "          NestedReader(h).attr('inert', '').onMount(NestReader()).children(reader),",

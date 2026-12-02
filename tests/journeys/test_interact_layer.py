@@ -224,69 +224,6 @@ def test_page_packages_are_explicit_and_survive_reinitialization(tmp_path, monke
     assert composed(page) == composed(baseline)
 
 
-def test_an_idiom_declares_no_mark(tmp_path, monkeypatch):
-    """An idiom carries author-facing words and no mark: delivery paints each mark from
-    the element's tag, so a mark an idiom declared would paint nothing. A layer whose
-    idiom declares one, or whose selector cannot be matched, is refused at init."""
-    monkeypatch.chdir(tmp_path)
-    layer = tmp_path / ".leaf"
-    layer.mkdir()
-
-    def init(selector, declaration, page):
-        (layer / "registry.json").write_text(
-            json.dumps(
-                {
-                    selector: {
-                        "description": "d",
-                        "example": '<p class="hazard">Warning</p>',
-                        **declaration,
-                    }
-                }
-            )
-        )
-        return CliRunner().invoke(
-            cli_model.cli,
-            ["page", "init", "--package", "./.leaf", str(tmp_path / page)],
-        )
-
-    for selector in (".hazard", "table", "lf-options.selected"):
-        result = init(selector, {}, "plain")
-        assert result.exit_code == 0, result.output
-    for selector, declaration, page in (
-        (
-            ".hazard",
-            {
-                "inline": True,
-            },
-            "inline",
-        ),
-        (
-            ".hazard",
-            {
-                "space": "wide",
-            },
-            "room",
-        ),
-        (".hazard::before", {}, "pseudo"),
-        (".hazard[", {}, "invalid-selector-without-marks"),
-        (
-            ".hazard",
-            {
-                "example": "",
-            },
-            "empty-example",
-        ),
-        (
-            ".hazard",
-            {"example": '<p class="hazard">Warning</p>', "instructions": " "},
-            "empty-instructions",
-        ),
-    ):
-        result = init(selector, declaration, page)
-        assert result.exit_code != 0
-        assert f"idiom {selector!r}" in result.output
-
-
 def test_package_continues_when_the_project_root_is_the_page(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     runner = CliRunner()
@@ -437,7 +374,7 @@ cli.cli.main(args=sys.argv[1:], standalone_mode=False)
         widget = f"lf-parallel-{index}"
         with packages_model.package_write_lock(package):
             other = (
-                package / "runtime" / "nested"
+                package / "vendor" / "nested"
                 if index == 0
                 else tmp_path / f"other-{index}"
             )
@@ -766,8 +703,8 @@ def test_package_init_widget_merges_an_existing_package(tmp_path, monkeypatch):
     instructions = package / "instructions" / "author.md"
     instructions.parent.mkdir()
     instructions.write_text("Keep this package instructions.\n")
-    helper = package / "runtime" / "existing-helper.js"
-    helper.parent.mkdir()
+    helper = package / "widgets" / "existing-helper.js"
+    helper.parent.mkdir(exist_ok=True)
     helper.write_text("export const existing = true;\n")
     theme = (package / "defaults.css").read_bytes()
 

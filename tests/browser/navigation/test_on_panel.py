@@ -828,7 +828,7 @@ def test_a_completed_obligation_stays_reachable_through_on_me(browser, serve, wi
     panel_settled(page, open=False)
 
     page.locator("h1").focus()
-    issue(page, "OpenObligation", {"id": "widget:only"})
+    issue(page, "Navigate", {"to": {"obligation": "widget:only"}})
     expect(page.locator("#only-decision")).to_be_focused()
 
 
@@ -859,7 +859,7 @@ def test_going_to_an_obligation_by_name_says_its_place_in_on_me(browser, serve):
     )
 
     def open_obligation(id_):
-        issue(page, "OpenObligation", {"id": id_})
+        issue(page, "Navigate", {"to": {"obligation": id_}})
 
     page.keyboard.press("m")
     expect(page.locator("#ask-1")).to_be_focused()

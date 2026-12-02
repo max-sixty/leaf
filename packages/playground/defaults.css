@@ -9,9 +9,9 @@
  * panes and draws them.
  *
  * Each region is drawn once. The playground itself is no card: the stage is the
- * preview's own well, and each rail pane is a panel as a sidebar page draws its regions
- * (`section.lf-panel`), so a candidate the page draws on the stage is the only
- * surface inside the well rather than a card in a well in a card. */
+ * preview's own well, and each rail pane is a plain region, so a candidate the page
+ * draws on the stage is the only surface inside the well rather than a card in a well
+ * in a card. */
 lf-playground {
   --lf-block-frame: 1;
   display: grid;
@@ -496,10 +496,6 @@ lf-playground-output output {
 }
 .lf-playground-instruction-title {
   margin: 0;
-}
-/* The seat of Leaf's copy control, which the head lays out as its own child. */
-.lf-playground-copy-seat {
-  display: contents;
 }
 .lf-playground-instruction-body {
   min-block-size: 0;

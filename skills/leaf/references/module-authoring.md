@@ -16,7 +16,7 @@ Each capability a package leans on Leaf for has one form:
 | What Leaf must know before any module runs     | A key of the tag's declaration                         | `packages.md`, "A widget"                  |
 | What changes while the page runs               | A prop, a Command, a shared `UiAtom`, or a declaration | `module-widgets.md`                        |
 | What a widget and a page's author both need    | An element Leaf defines on every page                  | `module-state.md`, "Time readings"         |
-| What only Leaf can do or know                  | A function, a Command service, or a shared `UiAtom`    | "Functions"; `widget-services.js`          |
+| What only Leaf can do or know                  | A function, a Command service, or a shared `UiAtom`    | "Functions"; `effect-widget.js`            |
 | A theme's choice                               | A custom property the sheet reads                      | `package-themes.md`, "Theme tokens"        |
 | A fact about where the widget's box stands     | A custom property Leaf or a Layout sets                | `packages.md`, "Styles and composition"    |
 | What the widget's box tells Leaf               | A custom property the sheet sets                       | `package-themes.md`, "A theme change"      |
@@ -33,9 +33,10 @@ page words or obligations, holding scroll or focus, keeping a draft), import fro
 `/runtime/widget-api.js` ("Functions"): read through them in `options.inputs`, and call
 them from a Command when no Leaf Command service covers the act (`module-widgets.md`).
 Of Leaf's other runtime modules, import only those listed in `$public-modules` in
-`browser/runtime/kernel-registry.json`: `effect-widget.js`, `widget-services.js`,
-`portable-api.js` ("A widget that also runs off Leaf"), and `/runtime/lib/` ("Shared web
-code"). Each module's header gives its contract.
+`browser/runtime/kernel-registry.json`: `effect-widget.js`, `threads.js`
+(`module-annotations.md`, "Threads module"), `portable-api.js` ("A widget that also runs
+off Leaf"), and `/runtime/lib/` ("Shared web code"). Each module's header gives its
+contract.
 
 Don't reach into Leaf's chrome DOM to read or style its elements, and don't copy a
 runtime helper. To check whether a node stands inside Leaf's chrome (such as a widget in
@@ -69,7 +70,7 @@ In [module-reading.md](module-reading.md):
 - "Reading the page": `says`, `named`, `phrasing`, `elementById`.
 - "Naming": `nameOf`, `titledElement`, `anchorLabel`.
 - "Markdown": `pageLinks`.
-- "Code": `langForPath`, `dressCode`, `copyControl`.
+- "Code": `langForPath`, `dressCode`, `PresentCopy`.
 - "Media URLs": `scopedMediaUrl`.
 - "Reading and opening obligations": `readObligations`, `answerWords`.
 - "Work hierarchies": `readWork`.
@@ -138,7 +139,7 @@ page script", lists.
 - Put each state in its proper home (`module-state.md`, "Where a widget keeps its
   state"): recorded gestures via `RecordAction`, transient interaction in Model, per-tab
   view choices via `KeepInTab`.
-- Declare keyboard routes from the view with `Keys` (`module-input.md`, "Commands and
+- Declare keyboard routes from the view with `Contribute` (`module-input.md`, "Commands and
   keyboard routes").
 - Move focus with `HtmlCommand.focus` or `focusDestination`, never `element.focus()`
   (`module-input.md`, "Focus and layers").
@@ -356,9 +357,10 @@ geometry or style another package's internals.
 ## A widget that also runs off Leaf
 
 A widget that also runs on a plain page without Leaf imports `/runtime/portable-api.js`
-(never `widget-api.js`, which can't load off Leaf), `effect-widget.js`, `widget-services.js`, and
-`/runtime/lib/`. See [`portable-api.js`](../../../browser/runtime/portable-api.js) for
-the portable exports. The host page serves `browser/runtime/` and `browser/vendor/`
+(never `widget-api.js`, which can't load off Leaf), `effect-widget.js`, `threads.js`,
+and `/runtime/lib/`. See [`portable-api.js`](../../../browser/runtime/portable-api.js)
+and [`threads.js`](../../../browser/runtime/threads.js) for the portable exports. The
+host page serves `browser/runtime/` and `browser/vendor/`
 (from `leaf --root`) at `/runtime/` and `/vendor/` (or maps them with an import map),
 loads the widget module, gives it a box, and links `portable.css` beside `/widgets/`
 (`packages.md`, "Styles and composition").

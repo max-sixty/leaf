@@ -22,7 +22,7 @@
  * has it, saved or not, as its `text` output, so a reading bound to it, such as a
  * Markdown preview, follows their typing once it rests (`heldText`). The component
  * states both with `Outputs` (`filesOf`, `textOf`). A reveal of a
- * binding (`NavigateToDatum`, a link to `#<editor>:<binding>`) opens that file. Which
+ * binding (`Navigate`, a link to `#<editor>:<binding>`) opens that file. Which
  * file is open is how this tab looks at the files, not a change to them, so it enters
  * no log; a reload opens the one its address names, else the first. Each file keeps
  * its own text, selection, history and scroll while another is open, and leaving a
@@ -100,8 +100,12 @@ import {
   defineWidget,
   declare,
   HoldPresentation,
-  Keys,
+  Contribute,
   Outputs,
+  Announce,
+  KeepInTab,
+  ReadFile,
+  SaveFile,
 } from "/runtime/effect-widget.js";
 import {
   afterPresentation,
@@ -110,7 +114,6 @@ import {
   keptInTab,
   onCurrentLocation,
 } from "/runtime/widget-api.js";
-import { Announce, KeepInTab, ReadFile, SaveFile } from "/runtime/widget-services.js";
 import {
   actionPress,
   offerAttributes,
@@ -1107,8 +1110,8 @@ function draw(h             , model       , props       ) {
         .attr("aria-label", "The file changed on disk")
         .on("toggle", ({ open }) => Msg.MenuChanged({ open }))
         .onMount(
-          Keys     ({
-            scope: {
+          Contribute     ({
+            keys: {
               title: "In the file's conflict menu",
               rows: [
                 ...ChoiceKey.literals.map((key, index) => ({

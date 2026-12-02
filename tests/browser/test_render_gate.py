@@ -292,9 +292,7 @@ def test_the_gate_names_an_undeclared_attribute_only_where_the_schema_is_closed(
 
 
 def _panel(name: str) -> str:
-    return (
-        f'<section class="lf-panel" id="{name}"><h2>{name}</h2><p>Words.</p></section>'
-    )
+    return f'<section id="{name}"><h2>{name}</h2><p>Words.</p></section>'
 
 
 # Four drawings in the idiom. The first is drawn wider than the column holds, so the fit
@@ -3389,12 +3387,12 @@ FRAMED_TABLES_PAGE = leaf_page(
 <lf-option id="asked-late" label="Late"><strong>Late</strong> Move it to 10:00.</lf-option>
 </lf-options>
 </lf-group>
-<section class="lf-panel" id="checks">
+<section id="checks">
 <h2>Checks</h2>
 <table id="framed"><thead><tr><th>Check</th><th>Observed</th></tr></thead>
 <tbody><tr><th scope="row">Error rate</th><td><code>0.11%</code> / below <code>0.50%</code></td></tr></tbody></table>
 </section>
-<section class="lf-panel" id="wide-checks">
+<section id="wide-checks">
 <h2>Sessions</h2>
 <table id="wide-framed"><tr>{cells}</tr></table>
 </section>
@@ -3785,7 +3783,7 @@ def test_a_widened_wrapper_that_takes_its_words_off_the_column_is_advised(
 ):
     """A text block starts at its holder's edge, so a wrapper reaching before the prose
     moves its words off the column, on a page the rest of which stands on it. A wide
-    wrapper keeps the prose's start edge, a figure's caption stays on the column, and a
+    wrapper keeps the prose's start edge, a figure's caption is exempt, and a
     widget in the figure that declares a width of its own, as a board or a diagram
     does, is no words. A plain box that declares a width keeps the words it holds at
     its own edge, so it still takes them off the column."""

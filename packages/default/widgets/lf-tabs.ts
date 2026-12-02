@@ -4,7 +4,7 @@
  * What it draws. The component draws the strip of tabs in defineWidget's box before the
  * authored panels, which stay where the author put them, so the strip comes first in
  * reading and focus order and nothing is drawn around the panels. The keys on a tab
- * (`Keys`) are the strip's own scope, so they apply where focus is on a tab and never in
+ * (`Contribute`) are the strip's own scope, so they apply where focus is on a tab and never in
  * a panel, which keys drawn on the view's own node would, since that node stands for
  * the whole set. So the view's own node is a box of its own, of no layout (`display:
  * contents`), and the strip is laid out among the panels, as a grid item of a side list
@@ -154,7 +154,7 @@ import {
   scrollIntoView,
   viewMembers,
 } from "/runtime/widget-api.js";
-import { Keys, defineWidget } from "/runtime/effect-widget.js";
+import { Contribute, defineWidget } from "/runtime/effect-widget.js";
 import type { DrawnKeys } from "/runtime/effect-widget.js";
 import { offerAttributes, selectableAttributes } from "/runtime/lib/controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -904,7 +904,7 @@ export const TabSet = Html.component({
       )
       .attr("data-lf-down", down ? "" : undefined)
       .attr("data-lf-selection-travel", model.travel ? "" : undefined)
-      .onMount(Keys({ scope: tabKeys(props, model) }))
+      .onMount(Contribute({ keys: tabKeys(props, model) }))
       .children(
         Edge(h, "start"),
         ...tabs,

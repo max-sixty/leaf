@@ -13,11 +13,8 @@
      `unfolded` Set on change, and advancing `openingId` iff the top route key changes.
    - `createPanelStore(doc)` stores `PanelUiState` in one `Atom.keepAlive` Atom inside
      `documentRuntimeFor(doc).registry` (so `documentRuntime.close()` resets it cleanly),
-     plus a temporary read-only Preact `trail` mirror updated only when `trail` changes
-     for legacy Preact trackers (`scopes.ts`, `presentation.ts`) until those
-     callers move onto Effect reactivity. */
+     exposing `atom`, `trailAtom`, `read()`, and `dispatch()`. */
 import { Atom } from "/vendor/effect-ui.js";
-import { signal,                     } from "/vendor/signals-core.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import {
   panelRouteKey,
@@ -206,8 +203,24 @@ export function reducePanel(state              , action             )           
   }
 }
 
+/** The panel's nominated primary-reader route identity, or null when the top view
+ *  nominates no thread or asked-message outlets. Changes only when outlets may change
+ *  (never on query, expand, or fold toggles). */
+export function panelNominationKey(state              )                {
+  const top = state.trail.at(-1);
+  if (!top) return null;
+  if (top.view === "thread") return `thread:${top.thread}`;
+  if (top.view === "queue") return `queue:${state.queueTab}`;
+  return null;
+}
 
-
+/** Opening-scoped nomination stamp written to `.lf-fp-view[data-lf-nomination]` so
+ *  primary-reader nominations match only the committed DOM of the current opening and
+ *  queue tab (and skip outgoing DOM during synchronous superseding). */
+export function panelNominationStamp(state              )                {
+  const key = panelNominationKey(state);
+  return key ? `${state.openingId}:${key}` : null;
+}
 
 
 
@@ -228,7 +241,6 @@ export function createPanelStore(doc          )             {
   const { registry } = documentRuntimeFor(doc);
   const stateAtom = Atom.make              (INITIAL_PANEL_STATE).pipe(Atom.keepAlive);
   const trailAtom = Atom.make((get) => get(stateAtom).trail);
-  const trailMirror = signal                       (INITIAL_PANEL_STATE.trail);
 
   const read = () => registry.get(stateAtom);
   const dispatch = (action             )                      => {
@@ -238,14 +250,12 @@ export function createPanelStore(doc          )             {
       return { prev, next, changed: false };
     }
     registry.set(stateAtom, next);
-    if (next.trail !== prev.trail) trailMirror.value = next.trail;
     return { prev, next, changed: true };
   };
 
   return {
     atom: stateAtom,
     trailAtom,
-    trail: trailMirror,
     read,
     dispatch,
   };

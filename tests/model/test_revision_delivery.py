@@ -1,7 +1,6 @@
 """Captured dependency addresses are independent of the document's public URL."""
 
 import json
-import struct
 from urllib.parse import unquote, urljoin, urlsplit
 
 import pytest
@@ -47,7 +46,6 @@ def test_declared_markdown_body_is_delivered_formatted_with_exact_source_retaine
                 "content": "markdown",
             }
         },
-        {},
     )
     document = SourceDocument(marked)
     [host] = document.tree.find_all("lf-editable")
@@ -78,7 +76,6 @@ def test_delivered_markdown_refuses_unsafe_links_and_images_before_runtime_loads
                 "content": "markdown",
             }
         },
-        {},
     )
     body = SourceDocument(delivered).tree.select_one(".lf-markdown-body")
     assert body is not None
@@ -705,19 +702,11 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
     declares, and a stylesheet cannot read the registry, so the document arrives with
     each declaration painted on the element: the first paint lays out a board's room and
     a package's pane before any script runs. An occurrence's own `data-width`,
-    `data-bound` or `data-height` says it for that occurrence. An element naming page
-    media carries the box that holds all of it, read from the images, so a frame stands
-    in their shape before they decode. A mark is its tag's, so a selector idiom declares
+    `data-bound` or `data-height` says it for that occurrence. A mark is its tag's, so a selector idiom declares
     none. A reading role also gives its element an ARIA role, named by its `label`, so
     a pane or a group needs no module to say what it is, and an element that writes
     its own name keeps it. Markup inside a template is inert, and everything else in
     the source stays as written."""
-
-    def png(width, height):
-        return Resource(
-            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", width, height),
-            "image/png",
-        )
 
     registry = {
         "lf-zone": {
@@ -755,7 +744,6 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
         '<table id="native"></table>'
         '<pre data-bound="start">log</pre>'
         '<lf-plot id="plot"></lf-plot><lf-plot id="tall" data-height="240"></lf-plot>'
-        '<lf-pair id="pair" before="/media/a.png" after="/media/b.png"></lf-pair>'
         "<template><lf-zone id=later label=Later><p>x</p></lf-zone></template>"
         "</main></body></html>"
     )
@@ -764,7 +752,7 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
         1,
         None,
         executable="sha256:fixture",
-        resources={"/media/a.png": png(1200, 750), "/media/b.png": png(1100, 800)},
+        resources={},
         registry=registry,
         delivery=Delivery(address=ADDRESS),
     )
@@ -793,10 +781,6 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
     assert marks[("pre", None)] == {"data-lf-bound": "start"}
     assert marks[("lf-plot", "plot")] == {"data-lf-height": "400"}
     assert marks[("lf-plot", "tall")] == {"data-lf-height": "240"}
-    assert marks[("lf-pair", "pair")] == {
-        "data-lf-media-width": "1200",
-        "data-lf-media-height": "800",
-    }
     assert marks[("lf-zone", "later")] == {}
     assert marks[("lf-set", "kit")] == {"data-lf-reading-role": "group"}
     assert {
@@ -819,11 +803,8 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
         ' data-lf-bound="start"',
         ' data-lf-height="400"',
         ' data-lf-height="240"',
-        ' data-lf-media-width="1200" data-lf-media-height="800"',
     ):
         delivered = delivered.replace(mark, "", 1)
-    # Media is addressed at the page root, which is the rebase's change rather than a mark.
-    delivered = delivered.replace(f"{PAGE_ROOT}/media/", "/media/")
     assert (
         source.removeprefix("<!doctype html><html><head>").split("</head>")[1]
         in delivered
@@ -841,7 +822,6 @@ def test_markdown_prepaint_has_task_checkboxes_bare_links_and_literal_html():
                 "content": "markdown",
             }
         },
-        {},
     )
     body = SourceDocument(delivered).tree.select_one(".lf-markdown-body")
     assert body is not None
@@ -875,7 +855,6 @@ def test_a_markdown_body_first_paints_the_text_its_module_reads(body, painted):
     delivered = mark_declared(
         f'<lf-editable id="notes"><pre>{body}</pre></lf-editable>',
         {"lf-editable": {"content": "markdown"}},
-        {},
     )
     rendering = SourceDocument(delivered).tree.select_one(".lf-markdown-body")
     assert rendering is not None
@@ -897,7 +876,7 @@ def test_source_fallback_marks_derive_from_open_registry_content_declarations():
             "verbatim": True,
         },
     }
-    delivered = mark_declared(source, registry, {})
+    delivered = mark_declared(source, registry)
     soup = SourceDocument(delivered).tree
     find_result_9 = soup.find(id="source")
     assert find_result_9 is not None
@@ -939,7 +918,6 @@ def test_an_authored_override_holds_only_where_it_means_something():
                 "height": 400,
             }
         },
-        {},
     )
     soup = SourceDocument(delivered).tree
     find_result_15 = soup.find(id="chart")
@@ -967,7 +945,7 @@ def test_exhibit_paint_follows_the_occurrence_condition():
         }
     }
     source = '<lf-sample id="quote"></lf-sample><lf-sample id="working" interactive></lf-sample>'
-    tree = SourceDocument(mark_declared(source, registry, {})).tree
+    tree = SourceDocument(mark_declared(source, registry)).tree
     find_result_19 = tree.find(id="quote")
     assert find_result_19 is not None
     assert "data-lf-exhibit" in find_result_19.attrs

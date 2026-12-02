@@ -80,7 +80,6 @@ import { offerAction, selectableAttributes } from "../../lib/controls.js";
 import { showAction } from "../../lib/icon-paths.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
 import {
-  KeySequence,
   keySequenceModel,
   neutralSteps,
   paintKeySequence,
@@ -101,8 +100,14 @@ import {
 import { announce, NOTICE_PRESS } from "../../transport/notifications.js";
 import { uploadMedia } from "../../transport/layer-client.js";
 import { drawingThumbnail } from "./drawing-context.js";
-import { attachedPicture, BoxHint, CompositionFrame, NEW_LINE } from "./field-frame.js";
-
+import {
+  attachedPicture,
+  BoxHint,
+  CompositionFrame,
+  NEW_LINE,
+  submitAttributes,
+  submitPreview,
+} from "./field-frame.js";
 
 
 
@@ -540,21 +545,8 @@ export function wireInput(
         sendProps.label,
         { action: sendProps.action },
       );
-      button.setAttribute("data-lf-tone", "accent");
       const entry = { button, latest: sendProps };
-      button.lfPreview = () => {
-        const { binding, line } = entry.latest;
-        return {
-          keys: [binding === null ? [] : [binding]],
-          detail: [
-            line &&
-              ((h               ) => [
-                `${NEW_LINE} `,
-                KeySequence(h, keySequenceModel(neutralSteps([line]))),
-              ]),
-          ],
-        };
-      };
+      button.lfPreview = () => submitPreview(entry.latest);
       button.addEventListener("mousedown", (event) => {
         if (!entry.latest.composing) event.preventDefault();
       });
@@ -567,11 +559,8 @@ export function wireInput(
     }
     const { button } = seatedSend;
     showAction(button, sendProps.action, "lf-action-icon");
-    keeps(button, "aria-label", sendProps.label);
-    keeps(button, "aria-disabled", sendProps.disabled ? "true" : "false");
-    keeps(button, "data-lf-empty", sendProps.empty ? "" : null);
-    keeps(button, "hidden", sendProps.hidden ? "" : null);
-    keeps(button, "aria-keyshortcuts", sendProps.keys);
+    for (const [attribute, value] of Object.entries(submitAttributes(sendProps)))
+      keeps(button, attribute, value);
   };
   // The picture `addMedia` attached to a sent message since the last paint, which the
   // next paint's draw brings into view while the attachment is still the user's latest

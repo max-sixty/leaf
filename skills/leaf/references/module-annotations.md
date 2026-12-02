@@ -4,20 +4,20 @@ Read with [module-authoring.md](module-authoring.md).
 
 ## Margin contributions
 
-A widget puts its actions and statuses in the page's margin with `Margin`, from
-`/runtime/effect-widget.js`, a Mount on a node its view draws:
-`h.div.onMount(Margin({ contribution }))`. Leaf draws the contribution's entries beside
+A widget puts its actions and statuses in the page's margin as the `margin` of
+`Contribute`, from `/runtime/effect-widget.js`, a Mount on a node its view draws:
+`h.div.onMount(Contribute({ margin }))`. Leaf draws the contribution's entries beside
 the widget's element, in its margin cluster and in Page Map, where the margin's keyboard
 routes and `t` reach them, and inserts nothing into the page's content. The view builds
-`contribution` from its Model on each draw, and Leaf draws the entries again whenever it
+`margin` from its Model on each draw, and Leaf draws the entries again whenever it
 differs. Pressing an entry sends its `message` to the component, whose `update` does the
-work, as a click's message does. A widget states one contribution, and a node takes one
-Mount, so where `Keys` stands on a node, `Margin` stands on another. For example, in
+work, as a click's message does. A widget states one contribution, and the
+`Contribute` that states it may give the widget's keys too. For example, in
 `lf-notes`, whose Model holds `editing`, whose `disabled` prop says whether Save can
 act, and whose `update` handles each message:
 
 ```js
-import { Margin } from "/runtime/effect-widget.js";
+import { Contribute } from "/runtime/effect-widget.js";
 
 const notesEntries = (model, disabled) =>
   model.editing
@@ -42,8 +42,8 @@ const notesEntries = (model, disabled) =>
 view: (h, model) =>
   h.div
     .onMount(
-      Margin({
-        contribution: {
+      Contribute({
+        margin: {
           subject: "Notes",
           entries: notesEntries(model, h.props.disabled),
         },
@@ -52,13 +52,13 @@ view: (h, model) =>
     .children(/* the notes */),
 ```
 
-`contribution` is data, never controls: the entries available in the widget's current
+`margin` is data, never controls: the entries available in the widget's current
 state, each a plain object. Each entry needs a `key`, a `label`, and one of a `glyph`
 (text), an `action` (one of Leaf's actions, whose symbol it shows; `module-reading.md`,
 "Icons") or an `icon` (a Leaf icon, for an entry that shows what it holds rather than
 what it does). `behavior`, `tone`, `rank` and `state` default to an ordinary primary
 action, and each but a status names the `message` its press sends. A key the widget
-binds to an entry's effect, such as Save's, is a row of `Keys` that sends the entry's
+binds to an entry's effect, such as Save's, is a row of `Contribute`'s `keys` that sends the entry's
 message (`module-input.md`, "Commands and keyboard routes"), so the key and a press
 reach the effect through one message. The entry shows neither the key nor the row's
 `when`, so the view gives it the `disabled` that the row's `when` reads.
@@ -149,6 +149,41 @@ the visual shows.
 
 ## Threads
 
+### Threads module
+
+Import Thread capabilities from `/runtime/threads.js`, which loads safely on plain HTML
+pages off Leaf (returning an empty offline reading and no-op Commands/Mounts) as well as
+on live Leaf pages:
+
+- `readThreads` reads the page's threads or a region's placed threads, plus lazy
+  `composing` (`{anchor, seated, exact}` for an open comment box), `commentable`, and
+  (when scoped to a region) `outdated`.
+- `OpenThread` opens a thread at `"thread"`, `"reply"`, or a specific `message` turn.
+- `ComposeThread` opens Leaf's comment box on the widget or its unique projected `datum`.
+- `ThreadAction` executes one of five mutations in `{action}` (`start`, `reply`, `edit`
+  with `base` set to the message's `content_version`, `resolve`, or `react`), returning
+  `"admitted"`, `"refused"`, or `"unrecorded"`.
+- `ThreadSeat` is a Mount placed on an empty element to seat Leaf's inline thread cards
+  and comment box for this widget or its `datum` (with optional `hold` label); unmounting
+  rescues active composers and reply editors synchronously.
+- `PrimaryReader` and `ThreadPart` are Mounts for a page's primary conversation reader:
+  `PrimaryReader` emits `Open` and held `Threads` events (each carrying a `token` the
+  component echoes back in `ready` to acknowledge its committed layout, plus optional
+  `release` counter to release held news), and each empty keyed outlet mounts
+  `ThreadPart` with `kind: "thread" | "message" | "reply"`.
+
+```js
+import {
+  ComposeThread,
+  OpenThread,
+  PrimaryReader,
+  ThreadAction,
+  ThreadPart,
+  ThreadSeat,
+  readThreads,
+} from "/runtime/threads.js";
+```
+
 ### Reading and acting on Threads from a widget
 
 `readThreads()` returns the `{phase, threads}` Leaf's Threads list reads, and a render
@@ -201,7 +236,7 @@ A widget's own Resolve or Reopen, and its reactions:
 
 ```js
 import { Command } from "/vendor/effect-ui.js";
-import { ReactToMessage, ResolveThread } from "/runtime/widget-services.js";
+import { ReactToMessage, ResolveThread } from "/runtime/effect-widget.js";
 
 update: {
   Settled: ($, { thread, resolved }) =>
@@ -245,15 +280,9 @@ draft; the package keeps layout, order, selection, scroll and disclosure. The us
 with its frame extending slightly beyond the message's edges, so a scroller holding message
 parts keeps about 12px of padding beside them (the worked example's `.reader`).
 
-A widget that draws the conversation's head itself, as Leaf's floating panel does,
-passes `parts.thread` a third argument, `{head, reply, quote, scroller, landing,
-drawn}`, each part optional:
+The optional third argument to `parts.thread` controls how the conversation is
+placed and drawn.
 
-- `head: {news, controls, unread}` names places on the widget's head line. The notice
-  of news the thread holds back stands in `news`, and Resolve, or Reopen, in `controls`;
-  without them, both stand beside the first message's head. Next unread, offered where
-  the thread's opening leaves a reply unread, stands in `unread`, and without that place
-  nowhere.
 - `reply: {outlet, options}` names where the reply box stands, at the thread's end
   without `outlet`, with the options `parts.reply` takes, except that `hint` is called
   with `{resolved, attention}`: the thread as it is drawn, held news included, so the
@@ -283,9 +312,9 @@ other view holds, so the user goes on writing there.
 `parts.reply` takes `{hint, accessibleName, sent}`. A send leaves the user on the
 thread, and `sent()` then runs in place of Leaf's landing of the new turn. The reply box
 stands in a resolved thread too, and a reply there reopens it. The collection
-holds back changes that would move what the user sees behind a notice, which a whole
-conversation stands as a card does, or where its `head` names, and message parts at
-the end of the first part's head, while `readThreads()` stays current for counts. A
+holds back changes that would move what the user sees. A whole conversation shows
+its notice beside the first message's head. Among individual message parts, the notice
+stands at the end of the first part's head. `readThreads()` stays current for counts. A
 feed of single turns supplies Resolve and Reopen through `ResolveThread`.
 
 Call the handle's `update()` after a local layout change, or `update({release: true})`

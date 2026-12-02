@@ -16,7 +16,7 @@ const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { setMounted } = await import("/runtime/host/mounted.js");
 const { Effect } = await import("/vendor/effect-ui.js");
 const { FetchFromConnection, ReadFile, SaveFile } =
-  await import("/runtime/widget-services.js");
+  await import("/runtime/effect-widget.js");
 const { leafServices } = await import("/runtime/host/leaf-services.js");
 setMounted(/** @type {any} */ ({ fetchConnection, readFile, saveFile }));
 /** @param {any} command */

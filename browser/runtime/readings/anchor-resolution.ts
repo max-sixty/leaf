@@ -132,7 +132,7 @@ function currentDatums(
   );
 }
 
-const projectedDatum = (source: Element | null, key: string) => {
+export const projectedDatum = (source: Element | null, key: string) => {
   const matches = currentDatums(source, key);
   return matches.length === 1 ? (matches[0] ?? null) : null;
 };
@@ -196,7 +196,7 @@ export const addressedFocus = (source: Element, key: string) =>
 // anything reads it. A visual part drawn only in another state is drawn now, as
 // a visual's `lfParts.reveal` promises; a lazy datum answers with its hydration promise. Every
 // travel to a part of a widget asks this, for a thread's anchor (`revealAnchor`) and a
-// module's `NavigateToDatum` key alike, so neither route reaches a part the other
+// module's `Navigate` datum alike, so neither route reaches a part the other
 // cannot.
 export function revealAddressed(source: Element, key: string) {
   if (revealVisualPart(source, key)) return null;

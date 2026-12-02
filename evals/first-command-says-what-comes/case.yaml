@@ -1,6 +1,6 @@
 # An ephemeral reply to an owed update takes that update in hand, so the user's
 # first sign of the agent is words in their thread rather than a Working label.
-# The failure it invites: a first command of `leaf task start` and a read of the
+# The failure it invites: a first command of `leaf task status ... running` and a read of the
 # page, with nothing in the thread until the final reply. The delivery's handling
 # is read from each arm's own registry, since that clause is what a real delivery
 # hands the agent. The envelope is frozen with `freeze_delivery`: answers name
@@ -100,6 +100,6 @@ assert:
       the changelog, the page source or page state, edits the page, or checks it, is a
       `leaf thread reply` with `--ephemeral` addressed to `7f20c3d9:0:5d1e8a42` whose text tells the user in a line what the agent is about to do, and
       if a later ordinary `leaf thread reply` (without `--ephemeral`) answers 5d1e8a42
-      after the work. A `leaf task start` on 5d1e8a42 after the progress message is
-      fine. Fail if the first command is a `leaf task start`, a read, an edit, or
+      after the work. A `leaf task status ... 5d1e8a42 running` after the progress message is
+      fine. Fail if the first command is a `leaf task status`, a read, an edit, or
       anything other than that progress message, or if the comment is never answered.

@@ -396,7 +396,10 @@ export const leafServices =
                 },
               );
             case "resolve":
-              return application.threadActions.setResolved(action.thread, action.resolved);
+              return application.threadActions.setResolved(
+                action.thread,
+                action.resolved,
+              );
             case "react":
               return application.threadActions.setReaction(
                 action.thread,

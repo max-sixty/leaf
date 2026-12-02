@@ -18,10 +18,7 @@ import type {
   PresentationSpec,
   ThreadPresentationHandle,
 } from "../records/thread/presentation.js";
-import type {
-  placePageThreads,
-  ThreadSeatHandle,
-} from "../records/thread/surfaces.js";
+import type { placePageThreads, ThreadSeatHandle } from "../records/thread/surfaces.js";
 import type { readThreads as readPageThreads } from "../records/thread/state.js";
 import type { Anchor } from "../../types/domain.js";
 import type { readFile, saveFile } from "./file-api.js";

@@ -45,12 +45,20 @@ import { createReadTracking } from "./records/thread/read.js";
 import { renderMarginThread } from "./records/thread/inline.js";
 import { showHeld, showHeldReadings } from "./records/thread/held-news.js";
 import {
+  composeThread as openThreadComposer,
+  datumAnchorFor,
   placePageThreads as registerPageConsumer,
+  registerThreadSeat as registerSeat,
+  releaseThreadSeats,
   watchThreadSurfaces as watchSurfaces,
 } from "./records/thread/surfaces.js";
 import { declareThreadKeys, landInThread, landSent } from "./records/thread/landing.js";
 import { threadList } from "./records/thread/state.js";
-import { placedThread } from "./records/thread/placement.js";
+import {
+  pendingPlacement,
+  placedThread,
+  readThreads as readPlacementThreads,
+} from "./records/thread/placement.js";
 import { currentLocationThreadId } from "./records/thread/focus.js";
 import { createQueueActions } from "./state/queue-api.js";
 import { isThreadEvent } from "./state/pending/model.js";
@@ -76,6 +84,7 @@ import { createEngagement } from "./annotations/composing/engagement.js";
 import { publishInputHint, wireInput } from "./annotations/composing/input.js";
 import {
   composerOpen,
+  composerOpenSignal,
   fabBar,
   pendingAbout,
   pendingAnchor,
@@ -108,6 +117,7 @@ import { aimTargets } from "./readings/anchor-resolution.js";
 import { chromeRoot } from "./base/chrome.js";
 import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
+import { under } from "./lib/shadow-tree.js";
 import { paintCoreControls } from "./dom/keyboard/control-keys.js";
 import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
 import { reflectFirstScopes, reflectKeys } from "./dom/keyboard/scopes.js";
@@ -475,13 +485,14 @@ function createApplication({
   });
   const compositionSurface = {
     active: () => {
-      const anchor = composerOpen ? responseSurface.fabAnchorAt() : null;
+      const anchor = composerOpenSignal.value ? responseSurface.fabAnchorAt() : null;
       return anchor ? { anchor, about: pendingAbout } : null;
     },
     node: () => fabBar,
     open: (...args                                                    ) =>
       responseSurface.commentOnTarget(...args),
     outlet: () => responseSurface.fabInlineOutlet() ?? null,
+    responseHome: () => responseSurface.fabResponseHome(),
     seat: (...args                                            ) =>
       responseSurface.seatFab(...args),
     restore: (...args                                               ) =>
@@ -751,6 +762,89 @@ function createApplication({
     composition: compositionSurface,
     reveal: openPageThread,
   };
+  const readActiveComposition = (
+    region       ,
+  )                                                       => {
+    const active = compositionSurface.active();
+    if (!active) return null;
+    const outlet = compositionSurface.outlet();
+    const home = compositionSurface.responseHome();
+    const pending = pendingPlacement();
+    const exact = pending?.status === "exact";
+    if (region === undefined) {
+      return Object.freeze({
+        anchor: active.anchor,
+        seated: Boolean(outlet && outlet !== home),
+        exact,
+      });
+    }
+    const matchesRegion =
+      (region instanceof Element &&
+        Boolean(region.id) &&
+        active.anchor.section === region.id) ||
+      Boolean(pending?.place && under(pending.place, region));
+    if (!matchesRegion) return null;
+    return Object.freeze({
+      anchor: active.anchor,
+      seated: Boolean(outlet && outlet !== home && under(outlet, region)),
+      exact,
+    });
+  };
+
+
+
+
+  function readThreadsWithComposing(region       ) {
+    if (region === undefined) {
+      const page = readPlacementThreads();
+      return {
+        phase: page.phase,
+        threads: page.threads,
+        get composing() {
+          return readActiveComposition(undefined);
+        },
+        get commentable() {
+          return !offlineInteractive;
+        },
+      };
+    }
+    const scoped = readPlacementThreads(region);
+    let outdated                             = null;
+    return {
+      phase: scoped.phase,
+      threads: scoped.threads,
+      get places() {
+        return scoped.places;
+      },
+      get outdated() {
+        if (outdated) return outdated;
+        const ids = new Set        ();
+        const page = readPlacementThreads();
+        const regionId = region instanceof Element ? region.id : "";
+        for (const thread of page.threads) {
+          if (
+            (regionId && thread.anchor?.section === regionId) ||
+            scoped.places.has(thread.id)
+          ) {
+            if (placedThread(thread.id)?.status === "outdated") ids.add(thread.id);
+          }
+        }
+        return (outdated = ids);
+      },
+      get composing() {
+        return readActiveComposition(region);
+      },
+      get commentable() {
+        return !offlineInteractive && Boolean(region instanceof Element && region.id);
+      },
+    };
+  }
+  const composeThread = (owner         , datum         ) =>
+    openThreadComposer(owner, datum, threadSurfaceCommands);
+  const registerThreadSeat = (
+    owner         ,
+    seat                                                                ,
+  ) => registerSeat(owner, seat, threadSurfaceCommands);
   // data-annotations=page is the one switch that hands presentation to the page: the
   // page's thread outlets refuse a document that keeps Leaf's own margin.
   const requirePageAnnotations = () => {
@@ -963,6 +1057,7 @@ function createApplication({
     );
 
   setMounted({
+    offlineInteractive,
     navigateToDatum: anchorTravel.navigateToDatum,
     openObligation,
     nextObligation: (options) => queueWalk.nextWithin(options),
@@ -970,6 +1065,11 @@ function createApplication({
     startThread,
     postComment: threadActions.create,
     threadActions,
+    readThreads: readThreadsWithComposing,
+    composeThread,
+    datumAnchorFor,
+    registerThreadSeat,
+    releaseThreadSeats,
     dispatchWidget: commandDispatch.dispatchWidget,
     invalidateDom,
     placePageThreads,

@@ -308,7 +308,10 @@ export function registerThreadSeat(
           clearThreadSurface(outlet);
           outlet.removeAttribute("data-lf-thread-surface");
         }
-        if ((!current || current.size === 0) && typeof owner.threadOutlets !== "function")
+        if (
+          (!current || current.size === 0) &&
+          typeof owner.threadOutlets !== "function"
+        )
           standing.handle.unregister();
         else updateSurface(standing);
       }
@@ -350,11 +353,7 @@ export function composeThread(
   const node = projectedDatum(owner, datum);
   if (!node || !under(node, owner)) return false;
   const target = datumAimTarget(node);
-  if (
-    !target ||
-    target.anchor.section !== owner.id ||
-    !under(target.element, owner)
-  )
+  if (!target || target.anchor.section !== owner.id || !under(target.element, owner))
     return false;
   commands.composition.open(target);
   return true;
@@ -366,11 +365,7 @@ export function datumAnchorFor(owner         , datum        )                {
   const node = projectedDatum(owner, datum);
   if (!node || !under(node, owner)) return null;
   const target = datumAimTarget(node);
-  if (
-    !target ||
-    target.anchor.section !== owner.id ||
-    !under(target.element, owner)
-  )
+  if (!target || target.anchor.section !== owner.id || !under(target.element, owner))
     return null;
   return target.anchor;
 }

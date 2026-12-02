@@ -76,9 +76,7 @@ const OFFLINE_REGION                       = Object.freeze({
  *  reading. */
 
 
-export function readThreads(
-  region       ,
-)                                            {
+export function readThreads(region       )                                            {
   const application = mounted();
   if (!application) return region === undefined ? OFFLINE_PAGE : OFFLINE_REGION;
   return region === undefined

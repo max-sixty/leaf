@@ -220,7 +220,10 @@ test("ThreadSeat registers, updates, and unregisters synchronously on unmount", 
   const events = [];
   const tag = nextTag();
   const Msg = UiSchema.TaggedEnum({
-    Swap: { datum: Schema.optional(Schema.String), hold: Schema.optional(Schema.String) },
+    Swap: {
+      datum: Schema.optional(Schema.String),
+      hold: Schema.optional(Schema.String),
+    },
     Hide: {},
   });
   const Comp = Html.component({
@@ -257,7 +260,13 @@ test("ThreadSeat registers, updates, and unregisters synchronously on unmount", 
   await withMounted(
     {
       registerThreadSeat: (owner, seat) => {
-        events.push(["register", owner.id, seat.datum, seat.hold, seat.outlet.isConnected]);
+        events.push([
+          "register",
+          owner.id,
+          seat.datum,
+          seat.hold,
+          seat.outlet.isConnected,
+        ]);
         return {
           update: (next) => events.push(["update", next.datum, next.hold]),
           unregister: () => events.push(["unregister", seat.outlet.isConnected]),
@@ -271,7 +280,9 @@ test("ThreadSeat registers, updates, and unregisters synchronously on unmount", 
       document.body.append(el);
       try {
         await settled();
-        assert.deepEqual(events, [["register", "seat-widget", "line:1", "Send & pause", true]]);
+        assert.deepEqual(events, [
+          ["register", "seat-widget", "line:1", "Send & pause", true],
+        ]);
         el.swap = { datum: "line:2" };
         await settled();
         assert.deepEqual(events.at(-1), ["update", "line:2", null]);
@@ -383,9 +394,12 @@ test("PrimaryReader declines page reveals synchronously, waits for layout commit
         };
         const makeParts = () => ({
           signal: new AbortController().signal,
-          thread: (key, outlet) => nominated.push(["thread", key, outlet.getAttribute("data-part-key")]),
-          message: (key, msg, outlet) => nominated.push(["message", key, msg, outlet.getAttribute("data-part-key")]),
-          reply: (key, outlet) => nominated.push(["reply", key, outlet.getAttribute("data-part-key")]),
+          thread: (key, outlet) =>
+            nominated.push(["thread", key, outlet.getAttribute("data-part-key")]),
+          message: (key, msg, outlet) =>
+            nominated.push(["message", key, msg, outlet.getAttribute("data-part-key")]),
+          reply: (key, outlet) =>
+            nominated.push(["reply", key, outlet.getAttribute("data-part-key")]),
         });
         await registeredSpec.render(collection, makeParts());
         assert.deepEqual(nominated, [["thread", "t1", "t1"]]);
@@ -427,7 +441,10 @@ test("ThreadSeat, PrimaryReader, and ThreadPart require no services and work in 
       update: { Opened: ($, { thread }) => $.evolve({ opened: thread }) },
       view: (h, model) =>
         h.div.children(
-          h.span.key("opened").attr("data-opened", "").children(model.opened ?? ""),
+          h.span
+            .key("opened")
+            .attr("data-opened", "")
+            .children(model.opened ?? ""),
           h.div.key("seat").onMount(ThreadSeat({ datum: "d1" })),
           h.section
             .key("reader")

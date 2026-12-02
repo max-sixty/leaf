@@ -1089,8 +1089,6 @@ test("hearing a paragraph put in the frame costs the same however many parts are
   assert.equal(large, small, `${small} steps beside 100 parts, ${large} beside 1000`);
 });
 
-// A message is one piece: a change anywhere in it forgets its reading, in its chrome
-// too, and while the card holding it is out of the chrome.
 // A decision on a suggestion retires its slots wherever an element bears its holder's
 // id, on the page and in a declared tree, and the readings of the words around each
 // follow it, as they do when the holder takes another id as the decision is undone.
@@ -1180,6 +1178,8 @@ test("hearing a batch of nodes nested in a datum costs what the batch holds", ()
   assert.ok(large <= 4 * small + 8, `${small} listed for 32 nested, ${large} for 128`);
 });
 
+// A message is one piece: a change anywhere in it forgets its reading, in its chrome
+// too, and while the card holding it is out of the chrome.
 test("a message's reading follows a change anywhere in it", () => {
   freshVocabulary(true);
   document.body.innerHTML =

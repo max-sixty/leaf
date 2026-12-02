@@ -592,10 +592,7 @@ export const ThreadInbox = Html.component({
 
 /** @param {ReturnType<typeof readThreads>["threads"][number]} thread */
 const projectThread = (thread) => {
-  const rootText = thread.root.edited?.pending
-    ? thread.root.text.trim()
-    : thread.root.body.text.trim() || thread.root.text.trim();
-  const title = rootText || thread.key;
+  const title = thread.root.body.text.trim() || thread.root.text.trim() || thread.key;
   return {
     key: thread.key,
     title,
@@ -604,9 +601,7 @@ const projectThread = (thread) => {
       key: turn.key,
       author: turn.author,
       label: turn.author === "user" ? "You" : (turn.agent ?? "Agent"),
-      text: turn.edited?.pending
-        ? turn.text.trim()
-        : turn.body.text.trim() || turn.text,
+      text: turn.body.text.trim() || turn.text,
       rawText: turn.text ?? turn.body.text,
       edited: Boolean(turn.edited),
       contentVersion: turn.content_version ?? null,

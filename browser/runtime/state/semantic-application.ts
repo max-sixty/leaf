@@ -244,6 +244,7 @@ export type SemanticDocument = {
       string,
       {
         text: string;
+        version?: string;
         heldElsewhere?: string;
         document?: { thread: string; message: string };
       }
@@ -1508,7 +1509,7 @@ export function createSemanticApplication({
       const thread = isThreadEvent(event)
         ? { ...threadForAttempt(event, timestamp), plainText }
         : event.kind === "edit"
-          ? editForAttempt(event, timestamp)
+          ? { ...editForAttempt(event, timestamp), plainText }
           : null;
       const undoTarget =
         event.kind === "undo"

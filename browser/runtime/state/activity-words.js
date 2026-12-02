@@ -7,6 +7,7 @@
 import { capitalized, counted } from "../lib/words.js";
 import { ago } from "./presence.js";
 import { itemNoun } from "./queues.js";
+import { kept } from "./kept.js";
 import { agentSays, leafSays, wordsText } from "../base/voice.js";
 
 
@@ -438,26 +439,30 @@ function queueKinds(items                      ) {
     return [leafSays(`${count} (`), ...titles, leafSays(")")];
   });
 }
-function queueWords({ on_user: onUser, on_agent: onAgent }        , agent        ) {
-  const named = (items                      , whom        ) =>
-    items.length
-      ? [
-          leafSays(`Waiting on ${whom}: `),
-          ...queueKinds(items).flatMap((kind, index) => [
-            ...(index ? [leafSays(", ")] : []),
-            ...kind,
-          ]),
-          leafSays("."),
-        ]
-      : [];
-  const onMe = named(onUser, "me");
-  const onAgentParts = named(onAgent, agent);
-  return [
-    ...onMe,
-    ...(onMe.length && onAgentParts.length ? [leafSays(" ")] : []),
-    ...onAgentParts,
-  ];
-}
+// Kept while the queues reading and the agent's name stand (state/kept.js), so a status
+// read again for a change that moved neither counts no item again.
+const queueWords = kept(
+  ({ on_user: onUser, on_agent: onAgent }        , agent        ) => {
+    const named = (items                      , whom        ) =>
+      items.length
+        ? [
+            leafSays(`Waiting on ${whom}: `),
+            ...queueKinds(items).flatMap((kind, index) => [
+              ...(index ? [leafSays(", ")] : []),
+              ...kind,
+            ]),
+            leafSays("."),
+          ]
+        : [];
+    const onMe = named(onUser, "me");
+    const onAgentParts = named(onAgent, agent);
+    return Object.freeze([
+      ...onMe,
+      ...(onMe.length && onAgentParts.length ? [leafSays(" ")] : []),
+      ...onAgentParts,
+    ]);
+  },
+);
 const WITHOUT_QUEUES = new Set(["broken", "refused", "faulted", "unreachable"]);
 
 // Each reading of a reached page the user acts on differently, by a name of its own,
@@ -484,25 +489,30 @@ const statusKind = (
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
 // beside the page's `queues` (`readQueues`) and the `agent` they wait on: the leaf's
 // `tone`, the row's `summary`, the `explanation` and
-// what it `adds` to the summary, and whether the status `asks` the user to act.
+// what it `adds` to the summary, and whether the status `asks` the user to act. The
+// explanation names each open to-do, so it is joined only when a seat reads it: most
+// reads of a status ask only its tone or summary.
 export function statusModel(status        , queues        , agent        ) {
   const { kind, tone, summary, adds, asks = false } = status;
-  let { explanation } = status;
-  const explanationParts = [...(status.explanationParts ?? textParts(explanation))];
-  const addsParts = [...(status.addsParts ?? textParts(adds))];
-  const counted = WITHOUT_QUEUES.has(kind) ? [] : queueWords(queues, agent);
-  if (counted.length) {
-    appendParts(explanationParts, counted);
-    explanation = wordsText(explanationParts);
-  }
+  const explain = () => {
+    const parts = [...(status.explanationParts ?? textParts(status.explanation))];
+    const counted = WITHOUT_QUEUES.has(kind) ? [] : queueWords(queues, agent);
+    if (!counted.length) return { parts, text: status.explanation };
+    appendParts(parts, counted);
+    return { parts, text: wordsText(parts) };
+  };
   return Object.freeze({
     tone,
     summary,
     summaryParts: status.summaryParts ?? textParts(summary),
-    explanationParts,
-    addsParts,
+    get explanationParts() {
+      return explain().parts;
+    },
+    addsParts: [...(status.addsParts ?? textParts(adds))],
     asks,
-    explanation,
+    get explanation() {
+      return explain().text;
+    },
     adds,
   });
 }

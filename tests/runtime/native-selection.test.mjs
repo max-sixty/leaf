@@ -70,6 +70,18 @@ test("words selected inside an open shadow tree are put back when its host moves
   );
 });
 
+test("a caret inside a closed shadow tree is left to its element as it moves", async (t) => {
+  const { node } = await page(t);
+  const host = document.createElement("div");
+  const root = host.attachShadow({ mode: "closed" });
+  root.innerHTML = "<p>Words in an editor</p>";
+  node.append(host);
+  const text = /** @type {Text} */ (root.querySelector("p").firstChild);
+  await runEnds();
+  getSelection().setBaseAndExtent(text, 3, text, 3);
+  assert.equal(holdSelection([node]), null);
+});
+
 test("words Leaf selects are held in the same run of script", async (t) => {
   const { node, text } = await page(t);
   assert.equal(holdSelection([node]), null);

@@ -259,7 +259,8 @@ import { reloadDocument } from "../transport/layer-client.js";
 // in, which outlasts the view's drawing (`returnPlace`). Plain endpoints keep a removed
 // passage from being silently retargeted by a live Range. The selection's ends are read
 // where the page draws them, anchor first (`drawnEnds`), so the words come back as the
-// user selected them, inside a shadow tree too, with the same working end.
+// user selected them, inside an open shadow tree too, and with the same working end
+// wherever the platform reports which end that is.
 export function readPlace(focus                 = deepFocus())               {
   const place = placeOf(focus);
   const selection = getSelection();

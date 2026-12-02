@@ -1,7 +1,8 @@
 /* Compiled from native-selection.ts by build/typescript.mjs; edit that file. */ /* Native selection endpoints and the provenance of programmatic writes. Passage
- * capture and control activation share one composed range (`pageRange`), and code that
- * puts the user's selection back reads it where the page draws it (`drawnEnds`); none
- * reads Chromium's retargeted light-DOM endpoints as the selected words. */
+ * capture and control activation share one composed range (`pageRange`). Code that holds
+ * the user's selection across a change to the page, or hands it back later, reads it
+ * where the page draws it (`drawnEnds`). None reads Chromium's retargeted light-DOM
+ * endpoints as the selected words. */
 import { declaredRoot } from "./shadow.js";
 import {
   composedParentNode,
@@ -84,17 +85,10 @@ const declaredRootAt = (node      , offset        , end         ) => {
 // itself whether the caret counts where it stands, as inside what focus is on, in a
 // thread or on screen. A reader of the selected words asks `pageRange` instead.
 //
-// The point is where the page draws the caret, however deep in open shadow trees, so a
-// caret in an age's words stands in the age's own text in every engine, where the
-// selection's own `focusNode` names a node beside the age in Chromium. The platform
-// names an end inside a shadow tree only once it is handed that tree's root
-// (`getComposedRanges`). Otherwise it moves the start out before the host holding it
-// and the end past that host, so a caret there comes back as a range round the host. So
-// each host found at an end has its root handed over in turn (`drawnRange`), once for
-// each level of nesting, and an end that stays at the edge once the host's root is
-// handed over stands beside the host, not in it. Every open root counts, declared or not,
-// since this asks where the caret is drawn, as a pointer's composed path does. A caret
-// inside a closed root stays at its host's edge, so its element is the host's container.
+// The point is where the page draws the caret (`drawnRange`), so a caret in an age's
+// words stands in the age's own text in every engine, where the selection's own
+// `focusNode` names a node beside the age in Chromium. A caret inside a closed root
+// stays at its host's edge, so its element is the host's container.
 export function userCaret()
 
 
@@ -114,9 +108,16 @@ export function userCaret()
     letter: letterAt(node, offset),
   };
 }
-// The selection's ends where the page draws them, as one composed range, or null. Each
-// host found at either end has its root handed over in turn, as `userCaret` says, so an
-// end in an open shadow tree is named in that tree.
+// The selection's ends where the page draws them, however deep in open shadow trees, as
+// one composed range, or null. The platform names an end inside a shadow tree only once
+// it is handed that tree's root (`getComposedRanges`). Otherwise it moves the start out
+// before the host holding it and the end past that host, so a caret there comes back as
+// a range round the host. So each host found at either end has its root handed over in
+// turn, once for each level of nesting, and an end that stays at the edge once the
+// host's root is handed over stands beside the host, not in it. Every open root counts,
+// declared or not, since this asks where the selection is drawn, as a pointer's composed
+// path does. A closed root can't be handed over, so a caret inside one comes back as a
+// range round its host.
 function drawnRange(sel           ) {
   const shadowRoots = new Set            ();
   for (;;) {
@@ -130,15 +131,16 @@ function drawnRange(sel           ) {
     for (const root of roots) shadowRoots.add(root);
   }
 }
-// The selection's anchor and focus where the page draws them (`drawnRange`), or null.
-// Code that reads the user's selection to put it back later reads it here: Chromium's
-// own anchor and focus name an end inside an open shadow tree by a point beside the
-// outermost host, and putting that back selects the host rather than the words.
-// On macOS Chromium reports no direction for a mouse's selection inside a shadow tree,
-// and puts both of its own ends at one point there, so such a selection comes back
-// forward.
+// The selection's anchor and focus where the page draws them (`drawnRange`), or null,
+// for code that holds the user's selection across a change to the page or hands it back
+// later. Chromium's own anchor and focus name an end inside an open shadow tree by a
+// point beside the outermost host, so putting them back leaves a caret beside the host
+// rather than the selected words. A caret stays a caret, at the start of a range round a
+// host the walk couldn't enter. On macOS, Chromium and WebKit report no direction for a
+// mouse's selection inside a shadow tree and put both of their own ends at one point
+// there, so such a selection is put back forward.
 export function drawnEnds(selection           ) {
-  const range = drawnRange(selection);
+  const range = selection.rangeCount ? drawnRange(selection) : null;
   return range && directedEnds(selection, range);
 }
 // `range`'s ends as the selection's anchor and focus.
@@ -147,6 +149,7 @@ function directedEnds(
   range             ,
 )                                              {
   const start               = [range.startContainer, range.startOffset];
+  if (selection.type === "Caret") return [start, start];
   const end               = [range.endContainer, range.endOffset];
   return selectionBackward(selection) ? [end, start] : [start, end];
 }
@@ -204,15 +207,14 @@ export const selectionEnds = (selection           ) => {
 
 // The page selection where moving `placed` would reset it, and what puts it back.
 // Moving a node resets any live range with an end inside it, `moveBefore` included,
-// as the DOM's move algorithm runs the live range pre-remove steps. So a selection
-// with an end inside one of the nodes about to move, or inside an open shadow tree
-// whose host one of them holds, is read before they move, and its ends go back
-// through `selectEnds` once both stand again. The ends are read where the page draws
-// them (`drawnRange`), since Chromium's own anchor and focus name an end inside an
-// open shadow tree by a point beside the outermost host, outside the host itself.
-// Nodes placed inside a shadow stage can hold an end too, so they stay in `moving`. An
-// editor in a closed shadow tree, as `leaf-text` is, keeps its own caret through
-// `connectedMoveCallback`. Only a connected node can hold an end.
+// as the DOM's move algorithm runs the live range pre-remove steps, and Chromium also
+// drops a selection inside the shadow tree of a host it moves. So a selection with an
+// end inside one of the nodes about to move, or inside an open shadow tree whose host
+// one of them holds, is read where the page draws it before they move, and its ends go
+// back through `selectEnds` once both stand again. A node placed inside a shadow stage
+// can hold an end, as a light-DOM node can. A caret inside a closed shadow tree, as in
+// `leaf-text`, is left to its element, which keeps it through `connectedMoveCallback`.
+// Only a connected node can hold an end.
 //
 // Where the page holds no selection, Chromium recalculates style and lays the page out
 // for any read of it (`rangeCount`, its ends, `getComposedRanges`). As a page starts,
@@ -235,7 +237,8 @@ export function holdSelection(placed                )                      {
     return null;
   }
   const range = drawnRange(selection);
-  if (!range) return null;
+  // A caret comes back as a range round a host whose shadow tree is closed.
+  if (!range || (!range.collapsed && selection.type === "Caret")) return null;
   const { startContainer, startOffset, endContainer, endOffset } = range;
   const inside = (node      ) => {
     for (let at              = node; at; at = composedParentNode(at))

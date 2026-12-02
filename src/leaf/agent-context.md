@@ -15,8 +15,8 @@ digest pruning rules, see `skills/leaf/references/event-batches.md`.
 
 ### Prompt and tool-boundary hooks
 
-- **Triggers**: `UserPromptSubmit`, `PostToolBatch`, `PostToolUse`,
-  `PreInvocation`, Pi `message_end` and `turn_end`.
+- **Hook events**: `UserPromptSubmit`, `PostToolBatch`, `PostToolUse`,
+  `PreInvocation`, `message_end`, `turn_end` (Pi).
 - **Carries**: An inline delivery envelope (events, thread digests, and
   handling clauses indexed from `browser/runtime/kernel-registry.json`) or a
   pointer to `leaf delivery read`; multi-line `clerk` and `summary_fork` notices
@@ -40,7 +40,7 @@ digest pruning rules, see `skills/leaf/references/event-batches.md`.
 
 ### Stop hook
 
-- **Triggers**: `Stop`, Pi `agent_before_settle`.
+- **Hook events**: `Stop`, `agent_before_settle` (Pi).
 - **Carries**: Continuation remedies for owed updates, due active to-dos,
   unready or unwritable page findings, or unwatched pages; pointer reminders for
   already-acknowledged owed updates; and inline or pointer delivery whenever
@@ -61,7 +61,8 @@ digest pruning rules, see `skills/leaf/references/event-batches.md`.
 
 ### SessionStart after compaction
 
-- **Triggers**: `SessionStart` with `source == "compact"` (`compact` matcher in
+- **Hook events**: `SessionStart`.
+- **Condition**: Fires with `source == "compact"` (`compact` matcher in
   `hooks/hooks.json`, unfiltered in `hooks/codex.json`).
 - **Carries**: The post-compaction skill-reload notice (`reload_skill`), which
   tells an agent holding a page to reread `skills/leaf/SKILL.md` only if its
@@ -165,7 +166,7 @@ expires, Leaf sends a pointer for `leaf delivery read` instead.
 
 ## Bounds
 
-Every code constant that bounds context size, hook confirmation, wake retries,
+Named code constants that bound context size, hook confirmation, wake retries,
 or reminder cadence:
 
 | Constant                                       | Value   | What it bounds                                                                                                                                                      |

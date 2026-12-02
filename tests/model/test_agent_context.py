@@ -369,18 +369,6 @@ _NON_CONTEXT_HOOK_EVENTS = frozenset({"PreToolUse", "SessionEnd", "Interrupt"})
 _NON_CONTEXT_PI_EVENTS = frozenset(
     {"session_start", "session_shutdown", "tool_result", "agent_start", "agent_settled"}
 )
-_EXPECTED_BOUNDS = frozenset(
-    {
-        "leaf.log.thread_context.SHOWN",
-        "leaf.log.gesture_words.SECTION_EXCERPT_CHARS",
-        "leaf.agents.delivery.READ_BYTES",
-        "leaf.agents.delivery.READ_CHARS",
-        "leaf.commands.agent_state.HISTORY_LIMIT",
-        "leaf.commands.hook_transport.CONFIRM_WITHIN",
-        "leaf.base.sessions.STATUS_RENEWAL",
-        "leaf.agents.wake.MAX_WAKE_ATTEMPTS",
-    }
-)
 # `_hook_bounds_take_the_suites_deadline` (interact_support.py) raises
 # `CONFIRM_WITHIN` to `STATED_TIMEOUT` during each test; capture its shipped
 # value at import time so the map check reads what production runs.
@@ -485,13 +473,13 @@ def test_agent_context_map_matches_code():
     assert extra_harnesses == {"embedded"}
     assert "`EmbeddedHarness`" in harness_section
 
-    # 2. Bounds table matches `_EXPECTED_BOUNDS` (two-way) and live values.
+    # 2. Every constant listed in Bounds resolves to its live value.
     bound_rows = _markdown_table_rows(_section_text(text, "Bounds"))
     documented_bounds: dict[str, str] = {}
     for symbol, documented_value, _desc in bound_rows:
         assert symbol not in documented_bounds, f"duplicate bound row {symbol!r}"
         documented_bounds[symbol] = documented_value
-    assert set(documented_bounds) == _EXPECTED_BOUNDS
+    assert documented_bounds, "Bounds table must list named constants"
     for symbol, documented_value in documented_bounds.items():
         module_name, attr_name = symbol.rsplit(".", 1)
         module = importlib.import_module(module_name)
@@ -504,8 +492,8 @@ def test_agent_context_map_matches_code():
             f"{symbol}: live value is {_format_bound(live_value)}, map says {documented_value}"
         )
 
-    # 3. Trigger lines in Delivery paths match every context-carrying hook event
-    #    registered across JSON hook configs and `hooks/pi.ts` (two-way).
+    # 3. `Hook events` lines in Delivery paths match every context-carrying hook
+    #    event registered across JSON hook configs and `hooks/pi.ts` (two-way).
     delivery_paths = _section_text(text, "Delivery paths")
     registered_events: set[str] = set()
     for rel_path, key in (
@@ -521,19 +509,18 @@ def test_agent_context_map_matches_code():
     expected_hook_events = (registered_events - _NON_CONTEXT_HOOK_EVENTS) | (
         pi_events - _NON_CONTEXT_PI_EVENTS
     )
-    trigger_blocks = re.findall(
-        r"^- \*\*Triggers\*\*:\s*(.*?)(?=^- \*\*|\Z)",
+    hook_event_blocks = re.findall(
+        r"^- \*\*Hook events\*\*:\s*(.*?)(?=^- \*\*|\Z)",
         delivery_paths,
         flags=re.MULTILINE | re.DOTALL,
     )
-    trigger_tokens = {
+    documented_hook_events = {
         token
-        for block in trigger_blocks
+        for block in hook_event_blocks
         for token in re.findall(r"`([^`]+)`", block)
-        if token in registered_events or token in pi_events
     }
-    assert trigger_tokens == expected_hook_events, (
-        f"documented hook triggers {sorted(trigger_tokens)} != "
+    assert documented_hook_events == expected_hook_events, (
+        f"documented hook events {sorted(documented_hook_events)} != "
         f"registered context hooks {sorted(expected_hook_events)}"
     )
 

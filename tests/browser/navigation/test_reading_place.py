@@ -552,11 +552,10 @@ ITEMS_LAYER = {
 }
 ITEMS_WIDGETS = {
     "lf-items.js": """
-import {once} from '/runtime/lib/once.js';
 customElements.define('lf-items', class extends HTMLElement {
   #item = null;
   connectedCallback() {
-    if (once(this)) this.#draw('a');
+    if (!this._init) { this._init = true; this.#draw('a'); }
   }
   #draw(item) {
     this.#item = item;

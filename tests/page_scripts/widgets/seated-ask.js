@@ -3,7 +3,6 @@ import { effect, signal } from "/vendor/signals-core.js";
 import { threadSurface, whileConnected } from "/runtime/widget-api.js";
 import { offer, offerAction } from "/runtime/lib/controls.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
-import { once } from "/runtime/lib/once.js";
 import { CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 
 export function defineSeatedObligation() {
@@ -21,7 +20,8 @@ export function defineSeatedObligation() {
       }
 
       connectedCallback() {
-        if (once(this)) {
+        if (!this._init) {
+          this._init = true;
           this.press = offer("button", "lf-settle", "Accept");
           this.press.onclick = () => {
             this.settled();

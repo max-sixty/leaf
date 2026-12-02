@@ -133,10 +133,9 @@ BOUNDED_WORKSPACE_PAGE = leaf_page(
 SKETCH_DECLARATION = {**element_declaration("lf-sketch"), "height": True}
 SKETCH_WIDGET = """
 import {PendingTaskEvent} from '/runtime/lib/pending-task.js';
-import {once} from '/runtime/lib/once.js';
 customElements.define('lf-sketch', class extends HTMLElement {
   connectedCallback() {
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     this.dispatchEvent(new PendingTaskEvent(new Promise((drawn) =>
       requestAnimationFrame(() => requestAnimationFrame(() => {
         const drawing = document.createElement('div');
@@ -1196,12 +1195,11 @@ def _author_callout_writing_an_undeclared_attribute(tmp_path):
     add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
     module = tmp_path / ".leaf" / "widgets" / "lf-callout.js"
     module.write_text(
-        'import { once } from "/runtime/lib/once.js";\n'
         "customElements.define(\n"
         '  "lf-callout",\n'
         "  class extends HTMLElement {\n"
         "    connectedCallback() {\n"
-        "      if (!once(this)) return;\n"
+        "      if (this._init) return; this._init = true;\n"
         '      this.setAttribute("mood", "unsettled");\n'
         "    }\n"
         "  },\n"
@@ -3458,10 +3456,9 @@ def test_the_squeeze_reading_follows_words_into_an_open_shadow_root(
     module = tmp_path / ".leaf" / "widgets" / "lf-callout.js"
     module.write_text(
         'import { shadowStage } from "/runtime/widget-api.js";\n'
-        'import { once } from "/runtime/lib/once.js";\n'
         'customElements.define("lf-callout", class extends HTMLElement {\n'
         "  connectedCallback() {\n"
-        "    if (!once(this)) return;\n"
+        "    if (this._init) return; this._init = true;\n"
         "    const text = this.textContent;\n"
         '    this.textContent = "";\n'
         '    const span = document.createElement("span");\n'
@@ -4316,10 +4313,9 @@ def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
     registry_path.write_text(json.dumps(entries, indent=2))
     (tmp_path / ".leaf" / "widgets" / "lf-callout.js").write_text(
         'import { shadowStage } from "/runtime/widget-api.js";\n'
-        'import { once } from "/runtime/lib/once.js";\n'
         'customElements.define("lf-callout", class extends HTMLElement {\n'
         "  connectedCallback() {\n"
-        "    if (!once(this)) return;\n"
+        "    if (this._init) return; this._init = true;\n"
         "    const content = document.createElement('span');\n"
         "    content.textContent = this.textContent;\n"
         "    this.textContent = '';\n"

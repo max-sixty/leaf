@@ -54,13 +54,12 @@ THREAD_READER = r"""
 import { effect } from '/vendor/signals-core.js';
 import { nameOf, readThreads, whileConnected } from '/runtime/widget-api.js';
 import { keepsText } from '/runtime/lib/keeps.js';
-import { once } from '/runtime/lib/once.js';
 import { CONNECT } from '/runtime/lib/widget-events.js';
 customElements.define('lf-thread-reader', class extends HTMLElement {
   #pre = null;
   connectedCallback() {
     this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     this.#pre = document.createElement('pre');
     this.append(this.#pre);
     whileConnected(this, () => effect(() => {
@@ -884,9 +883,8 @@ def test_widget_controller_owns_presentation_across_values_and_lifetimes(
         }
         modules["widgets/lf-controller-stage.js"] = """\
 import { shadowStage } from '/runtime/widget-api.js';
-import { once } from '/runtime/lib/once.js';
 customElements.define('lf-controller-stage', class extends HTMLElement {
-  connectedCallback() { if (once(this)) shadowStage(this, [...this.children]); }
+  connectedCallback() { if (!this._init) { this._init = true; shadowStage(this, [...this.children]); } }
 });
 """
     source = LIVE_V1.replace(

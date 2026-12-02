@@ -65,7 +65,7 @@ test("Enter and Space on a link or button inside a container stay native", () =>
     assert.deepEqual(press(" "), native);
     assert.equal(acted, 3);
 
-    // So does a span offered as one: the press is its own (role-button-press.js).
+    // So does a span offered as one: the press is its own (lib/controls.js).
     words.focus();
     assert.deepEqual(press("Enter"), native);
     assert.deepEqual(press(" "), native);

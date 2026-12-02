@@ -2,7 +2,6 @@
  * Its offset is authoritative; deep stages animated words in a shadow root, and
  * bare deliberately omits their element so the page must refuse presentation. */
 import { motion, shadowStage } from "/runtime/widget-api.js";
-import { once } from "/runtime/lib/once.js";
 import { CONNECT } from "/runtime/lib/widget-events.js";
 
 customElements.define(
@@ -19,7 +18,8 @@ customElements.define(
     }
 
     connectedCallback() {
-      if (once(this)) {
+      if (!this._init) {
+        this._init = true;
         // `deep` renders the same words from inside the widget's own root, and moves
         // them there: an animation a document-level reading cannot see.
         if (this.hasAttribute("deep")) {

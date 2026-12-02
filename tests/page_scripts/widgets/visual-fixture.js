@@ -1,5 +1,4 @@
 /* A visual stating its parts (`lfParts`), drawn together or revealed in stages. */
-import { once } from "/runtime/lib/once.js";
 
 export function defineVisualFixture({
   tag = "lf-test-visual",
@@ -10,7 +9,8 @@ export function defineVisualFixture({
     tag,
     class extends HTMLElement {
       connectedCallback() {
-        if (!once(this)) return;
+        if (this._init) return;
+        this._init = true;
         this.innerHTML = `<svg viewBox="0 0 240 120" width="240" height="120">
       <g id="outer">
         <rect id="outer-surface" x="10" y="10" width="220" height="100" rx="8"

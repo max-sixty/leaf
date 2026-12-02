@@ -79,7 +79,6 @@ def requested_documents(page):
 
 OFFLINE_WIDGET = """\
 import { keepsText } from "/runtime/lib/keeps.js";
-import { once } from "/runtime/lib/once.js";
 import { CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 
 customElements.define("lf-offline-test", class extends HTMLElement {
@@ -87,7 +86,7 @@ customElements.define("lf-offline-test", class extends HTMLElement {
   #state;
 
   connectedCallback() {
-    if (once(this)) {
+    if (!this._init) { this._init = true;
       const root = this.attachShadow({ mode: "open" });
       root.innerHTML =
         '<style>#local { color: rgb(12, 34, 56); }</style>' +

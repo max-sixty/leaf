@@ -650,9 +650,10 @@ export function createSelectionComposer({
         const outside =
           syncComposer.value() !== record.text ||
           JSON.stringify(record.drawing ?? null) !== JSON.stringify(pendingDrawing);
-        // What the page's threads draw of the composer (leaf.js, `readThreadDraft`):
-        // where it stands, what it is about and its drawing, which another tab's words
-        // alone leave as they were.
+        // What the page's threads draw of the composer (`ThreadDraft`,
+        // records/thread/anchor-placement.js): where it stands, what it is about and its
+        // drawing, which another tab's words alone leave as they were. Settling closes
+        // the box above, which presents them itself.
         const drawn = () =>
           JSON.stringify([pendingAnchor, pendingAbout, pendingDrawing]);
         const was = drawn();

@@ -304,20 +304,20 @@ html[data-lf-draw-mode] {
      the field the words stand in, which stands where the card's first message will. So
      its frame (annotation-chrome.css) reserves above it the card's head line and the
      room the card's transcript keeps above its turns (`--lf-card-line`, surfaces.css),
-     and the first message's head row and the gap under it, and below it the card's
-     reply row less that padding. */
+     and the first message's head row and the gap under it, and below it the last
+     message's half-gap and the card's reply row less that padding. */
   :is(.lf-fab-bar, .lf-margin-preview) {
     --lf-comment-frame-top: calc(
       var(--lf-card-line) + var(--lf-msg-head-height) + var(--lf-msg-body-gap)
     );
-    /* The card's reply row at rest: its field a message's gap under the words
-       (surfaces.css), and its box's band past the field to the card's foot
-       (response.css). The editor's frame reserves the row beneath them, so a box that
-       fills the window becomes a card of the same height. */
-    --lf-comment-reply-row: calc(
-      var(--lf-msg-gap) + var(--lf-compose-h) + var(--lf-thread-pad)
+    /* The card's reply row at rest: its field plus the card's padding above and below it
+       (response.css). The editor's frame reserves the last message's half-gap and this
+       row beneath the words, so a box that fills the window becomes a card of the same
+       height. */
+    --lf-comment-reply-row: calc(var(--lf-compose-h) + 2 * var(--lf-thread-pad));
+    --lf-comment-frame-bottom: calc(
+      var(--lf-msg-gap) / 2 + var(--lf-comment-reply-row) - var(--lf-thread-pad)
     );
-    --lf-comment-frame-bottom: calc(var(--lf-comment-reply-row) - var(--lf-thread-pad));
   }
   /* Each drawing stands in a paint stand over what it was drawn on (drawing-ink.js),
      anchored to it, so a stroke crosses content boundaries without becoming part of the

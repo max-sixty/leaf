@@ -483,21 +483,21 @@ summary {
     outline-offset: 0px;
   }
 }
-/* A seat's messages paint their ground out to the card's sides, top and foot, inside
-   its frame's 1px line (`--lf-transcript-start`, below); the card clips them to its
-   rounded corners and paints its 1px frame over them on `::after`. */
+/* A seat's messages paint their ground out to the card's sides, top and reply box,
+   inside its frame's 1px line (`--lf-transcript-start`, below); the last message keeps
+   its half-gap down to the reply box so no paper strip stands between them, and the
+   card clips them to its rounded corners and paints its 1px frame over them on
+   `::after`. */
 [data-lf-thread-surface] .lf-thread-transcript {
   --lf-transcript-start: calc(
     var(--lf-thread-text-inset) + var(--lf-thread-frame) - 1px
   );
   --lf-transcript-end: calc(var(--lf-thread-frame) - 1px);
   --lf-transcript-top: calc(var(--lf-thread-frame) - 1px);
-  --lf-transcript-foot: calc(var(--lf-thread-frame) - 1px);
 }
 [data-lf-thread-surface] .lf-thread-reply {
   margin-inline: calc(-1 * var(--lf-thread-pad));
-  margin-block: calc(var(--lf-msg-gap) - var(--lf-thread-pad))
-    calc(-1 * var(--lf-thread-pad));
+  margin-block-end: calc(-1 * var(--lf-thread-pad));
 }
 .lf-page-thread::after {
   border-radius: inherit;
@@ -530,9 +530,10 @@ summary {
      room kept for it. */
   --lf-msg-head-height: max(28px, var(--lf-t-working-label) * var(--lf-ui-lh));
   --lf-msg-body-gap: 4px;
-  /* The room between a message's last line and what follows it in the conversation,
-     the next message, a checkpoint, the working step or the reply box: far more than a
-     head's gap to its words, so each head reads with the message under it. */
+  /* The room between a message's last line and the next turn in the conversation (the
+     next message, a checkpoint or the working step): far more than a head's gap to its
+     words, so each head reads with the message under it. The reply box sits half this
+     gap below the last message, filled whole by that message's ground band. */
   --lf-msg-gap: 24px;
   /* The room a thread's own controls take beside the line they stand on: a head's
      height, or a finger's width under one. */
@@ -547,7 +548,7 @@ summary {
   --lf-news-width: 5rem;
   /* The room a margin card's transcript keeps inside the card's edges, at its sides
      and under the card's head line: what the card's padding and border leave inside
-     the card's own ring (annotation-chrome.css, at `--lf-transcript-room`). */
+     the card's own ring (annotation-chrome.css). */
   --lf-transcript-edge-room: calc(var(--lf-thread-frame) - var(--lf-focus-ring-w));
   /* How far a margin card's first message stands below the card's top: its head line
      and that room under it. Beside its passage, the card stands that message, not its
@@ -605,10 +606,11 @@ summary {
    agent's. The user's messages stand on the ground the reply box takes while they type
    (response.css, `--lf-field-ground`), and the agent's messages and working step on
    paper, in every view, so the user's read the lighter in either scheme. Each paints
-   its ground over half the gap on either side of it and out to its view's sides; the
-   first also over the room its view keeps above it, and the last over its half of the
-   room below it. Each view says how far its sides and those rooms stand from the words
-   (`--lf-transcript-start`, `-end`, `-top`, `-foot`). A message paints them as a
+   its ground over half the gap on either side of it and out to its view's sides (so the
+   last message's half-gap meets the reply box flush, with no bare paper strip between
+   them); the first also paints over the room its view keeps above it. Each view says
+   how far its sides and top room stand from the words (`--lf-transcript-start`, `-end`,
+   `-top`). A message paints them as a
    border image, a ring outside its box, so every box and word stands where it did, and
    a landing, a scroll's reach and a reading of the messages' boxes measure what they
    did. What else a transcript holds, a summary and the messages it folds, keeps its
@@ -667,14 +669,6 @@ summary {
 .lf-thread-transcript
   > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working):first-child {
   --lf-msg-above: var(--lf-transcript-top, 0px);
-}
-.lf-thread-transcript
-  > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working):nth-last-child(
-    1 of .lf-msg,
-    .lf-thread-checkpoint,
-    .lf-thread-working
-  ) {
-  --lf-msg-below: var(--lf-transcript-foot, 0px);
 }
 /* A forced palette keeps a border image, which would paint the ground under the
    system's own colours, and every ground is the system's canvas there. */

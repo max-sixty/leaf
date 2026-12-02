@@ -1254,18 +1254,18 @@
     outline-offset: var(--lf-focus-ring-inset);
   }
   /* A thread that continues past either edge of its view fades out there rather than
-     cutting a line in half. Each fade lies over the view's padding where the thread
-     ends, so it shows only where words run on; the lower padding is 4px deeper than
-     other views' for it. The user chose the top fade and the lower one; rejected: the
-     lower edge cut, and a fade a line tall, which read no
-     differently. New reply's foot stands at the lower edge on a ground of its own,
-     which fades what passes under it. */
+     cutting a line in half. The top fade lies over the view's padding; the lower fade
+     appears only while turns continue past the view's foot (`data-lf-more-below`), so
+     at the end of a thread the last message's half-gap band meets the bottom row flush
+     with no faded strip. New reply's foot stands at the lower edge on a ground of its
+     own, which fades what passes under it. */
   .lf-fp-view[data-lf-route="thread"] {
-    --lf-fp-fade-end: 12px;
+    --lf-fp-fade-end: 0px;
     --lf-fp-view-pad-end: 10px;
     /* The room under the thread's last message, which with the view's padding makes
-       a message's gap (surfaces.css) over the field, as over a next message. */
-    --lf-fp-transcript-end: calc(var(--lf-msg-gap) - var(--lf-fp-view-pad-end));
+       the message's half-gap (`--lf-msg-gap / 2`, surfaces.css) over the field, filled
+       whole by its ground band. */
+    --lf-fp-transcript-end: calc(var(--lf-msg-gap) / 2 - var(--lf-fp-view-pad-end));
     padding-block: 10px var(--lf-fp-view-pad-end);
     mask-image: linear-gradient(
       to bottom,
@@ -1275,8 +1275,8 @@
       transparent 100%
     );
   }
-  .lf-fp-view[data-lf-route="thread"][data-lf-awaits] {
-    --lf-fp-fade-end: 0px;
+  .lf-fp-view[data-lf-route="thread"][data-lf-more-below]:not([data-lf-awaits]) {
+    --lf-fp-fade-end: 12px;
   }
   /* New reply (thread-card.js, `#fitAnswer`) on the panel's ground, which runs down to
      the view's edge through the view's padding, which the foot's margin gives back, as
@@ -1810,19 +1810,18 @@
      card's runs to the card's, so each message's head, and its controls, its last
      item, end react and copy under the view head's ✕, and each message ends its words
      the thread's inset inside it, as it starts them. Its first author stands 16px
-     under the quote, the quote head's 12px included, and its last words a message's
-     gap over the field (`--lf-fp-transcript-end`, above). */
+     under the quote, the quote head's 12px included, and its last words half a message's
+     gap over the field (`--lf-fp-transcript-end`, above), filled whole by its ground. */
   .lf-fp-messages > .lf-page-thread {
     padding: 0;
   }
   .lf-fp-messages .lf-thread-transcript {
     padding-block: var(--lf-sp-1) var(--lf-fp-transcript-end);
-    /* How far its messages paint their ground (surfaces.css): to the view's sides,
-       over the room above them, and over half the gap to the field below. */
+    /* How far its messages paint their ground (surfaces.css): to the view's sides and
+       over the room above them; the last message keeps its half-gap down to the field. */
     --lf-transcript-start: var(--lf-fp-text-edge);
     --lf-transcript-end: var(--lf-thread-pad);
     --lf-transcript-top: var(--lf-sp-1);
-    --lf-transcript-foot: calc(var(--lf-msg-gap) / 2);
   }
   .lf-fp-messages .lf-msg,
   .lf-fp-messages .lf-thread-working {

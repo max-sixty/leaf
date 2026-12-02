@@ -2109,8 +2109,8 @@ def test_a_thread_s_view_is_as_tall_as_its_messages(browser, serve):
     settled(page)
     short = page.evaluate(THREAD_FIT)
     assert not short["scrolls"]
-    # Nothing stands under its message but a message's gap over the field.
-    assert short["below"] - short["gap"] < 10, short
+    # Nothing stands under its message but half a message's gap over the field.
+    assert short["below"] - short["gap"] / 2 < 10, short
 
     page.keyboard.press("Escape")
     open_threads(page)

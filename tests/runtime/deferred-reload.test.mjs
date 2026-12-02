@@ -38,26 +38,57 @@ prefocused.type = "text";
 document.body.append(prefocused);
 prefocused.focus();
 
-const { isTyping, whenNotTyping } = await import("/runtime/dom/focus.js");
+const { isTyping, onCurrentLocation, whenNotTyping } =
+  await import("/runtime/dom/focus.js");
 const { admitResponse, deliveryReloading, postEvent, revealLayer } =
   await import("/runtime/transport/layer-client.js");
 revealLayer();
 
-const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 20));
+// `promise`, or a failure naming `what` where it hasn't settled in ten seconds, far
+// longer than any step here takes, so a step that never comes fails rather than hangs.
+function within(promise, what) {
+  let timer;
+  const expired = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} never happened`)), 10_000);
+  });
+  return Promise.race([promise, expired]).finally(() => clearTimeout(timer));
+}
+
+// A `whenNotTyping` reader that does `work`, with the count of its runs and `ran`,
+// which settles at its first. Await `ran` through `within`, which starts its deadline.
+function typingEnd(work = () => {}) {
+  const { promise, resolve } = Promise.withResolvers();
+  const reader = { runs: 0, ran: promise };
+  whenNotTyping(() => {
+    reader.runs += 1;
+    work();
+    resolve();
+  });
+  return reader;
+}
+
+// The next move of the user's that Leaf hears (`onCurrentLocation`), and the task after
+// it, by when any `whenNotTyping` reader that move started has run. Ask for it before
+// the move: Leaf hears focus land on a node as it lands.
+function nextLocation() {
+  const { promise, resolve } = Promise.withResolvers();
+  const stop = onCurrentLocation(() => {
+    stop();
+    setTimeout(resolve);
+  });
+  return within(promise, "the user's move");
+}
 
 test("whenNotTyping fires when pre-existing focus blurs to document.body", async () => {
   try {
-    let fired = 0;
     assert.equal(isTyping(), true);
-    whenNotTyping(() => {
-      fired += 1;
-    });
-    assert.equal(fired, 0);
+    const ended = typingEnd();
+    assert.equal(ended.runs, 0);
 
     prefocused.blur();
-    await nextTurn();
+    await within(ended.ran, "the reader's run after the blur");
     assert.equal(isTyping(), false);
-    assert.equal(fired, 1);
+    assert.equal(ended.runs, 1);
   } finally {
     prefocused.remove();
   }
@@ -71,31 +102,30 @@ test("whenNotTyping defers across focused text inputs and IME composition", asyn
   document.body.append(first, second, button);
 
   try {
-    let fired = 0;
     first.focus();
     assert.equal(isTyping(), true);
-    whenNotTyping(() => {
-      fired += 1;
-    });
-    assert.equal(fired, 0);
+    const ended = typingEnd();
+    assert.equal(ended.runs, 0);
 
     // Moving focus to another text input keeps the hold active.
+    let moved = nextLocation();
     second.focus();
-    await nextTurn();
+    await moved;
     assert.equal(isTyping(), true);
-    assert.equal(fired, 0);
+    assert.equal(ended.runs, 0);
 
     // IME composition holds even if focus leaves before compositionend.
     second.dispatchEvent(new window.Event("compositionstart", { bubbles: true }));
+    moved = nextLocation();
     button.focus();
-    await nextTurn();
+    await moved;
     assert.equal(isTyping(), true);
-    assert.equal(fired, 0);
+    assert.equal(ended.runs, 0);
 
     second.dispatchEvent(new window.Event("compositionend", { bubbles: true }));
-    await nextTurn();
+    await within(ended.ran, "the reader's run after compositionend");
     assert.equal(isTyping(), false);
-    assert.equal(fired, 1);
+    assert.equal(ended.runs, 1);
   } finally {
     button.blur();
     first.remove();
@@ -110,19 +140,17 @@ test("detaching a composing node releases typing state and fires whenNotTyping",
   document.body.append(field, button);
 
   try {
-    let fired = 0;
     field.focus();
     field.dispatchEvent(new window.Event("compositionstart", { bubbles: true }));
-    whenNotTyping(() => {
-      fired += 1;
-    });
+    const ended = typingEnd();
     assert.equal(isTyping(), true);
+    assert.equal(ended.runs, 0);
 
     field.remove();
     button.focus();
-    await nextTurn();
+    await within(ended.ran, "the reader's run after the field left");
     assert.equal(isTyping(), false);
-    assert.equal(fired, 1);
+    assert.equal(ended.runs, 1);
   } finally {
     button.blur();
     field.remove();
@@ -142,7 +170,7 @@ test("notifyTypingEnded skips cancelled callbacks and pauses if an earlier callb
     const ran = [];
     first.focus();
     let cancelSkipped = () => {};
-    whenNotTyping(() => {
+    const firstReader = typingEnd(() => {
       ran.push("first");
       cancelSkipped();
       second.focus();
@@ -150,17 +178,19 @@ test("notifyTypingEnded skips cancelled callbacks and pauses if an earlier callb
     cancelSkipped = whenNotTyping(() => {
       ran.push("skipped");
     });
-    whenNotTyping(() => {
+    const thirdReader = typingEnd(() => {
       ran.push("third");
     });
 
+    // The pass that runs the first reader stops in the same task, once that reader has
+    // put the user back in a text input, so the third has not run by the first's end.
     button.focus();
-    await nextTurn();
+    await within(firstReader.ran, "the first reader's run");
     assert.deepEqual(ran, ["first"]);
     assert.equal(isTyping(), true);
 
     button.focus();
-    await nextTurn();
+    await within(thirdReader.ran, "the third reader's run");
     assert.deepEqual(ran, ["first", "third"]);
   } finally {
     button.blur();
@@ -171,10 +201,12 @@ test("notifyTypingEnded skips cancelled callbacks and pauses if an earlier callb
 });
 
 test("a release-change reload defers while focused, short-circuits postEvent, and reloads on blur", async (t) => {
-  const reload = t.mock.method(location, "reload", () => {});
+  const reloaded = Promise.withResolvers();
+  const reload = t.mock.method(location, "reload", () => reloaded.resolve());
   const field = document.createElement("textarea");
+  const other = document.createElement("textarea");
   const button = document.createElement("button");
-  document.body.append(field, button);
+  document.body.append(field, other, button);
 
   try {
     field.focus();
@@ -184,20 +216,25 @@ test("a release-change reload defers while focused, short-circuits postEvent, an
     assert.equal(deliveryReloading(), false);
     assert.equal(admitResponse(answer), false);
     assert.equal(deliveryReloading(), true);
-    await nextTurn();
-    assert.equal(reload.mock.callCount(), 0);
 
     const callsBefore = fetchCalls;
     const posted = await postEvent({ kind: "comment", text: "deferred" });
     assert.equal(posted, null);
     assert.equal(fetchCalls, callsBefore);
 
+    // Moving to another text field keeps the reload waiting for the user to stop typing.
+    const moved = nextLocation();
+    other.focus();
+    await moved;
+    assert.equal(reload.mock.callCount(), 0);
+
     button.focus();
-    await nextTurn();
+    await within(reloaded.promise, "the reload");
     assert.equal(reload.mock.callCount(), 1);
   } finally {
     button.blur();
     field.remove();
+    other.remove();
     button.remove();
   }
 });

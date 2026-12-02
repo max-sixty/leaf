@@ -2,6 +2,7 @@
 # (the contents default).
 description: long-document-has-contents
 metadata:
+  page: []
   purpose:
     A long scrolling report includes generated contents navigation so the reader can move
     between sections and see their position.
@@ -16,9 +17,6 @@ vars:
     why the store is changing, the target schema, copying existing sessions, shadow
     reads and consistency checks, switching traffic, and rollback. Each section should
     explain the approach, the risk, and the evidence needed to proceed.
-
-    The page directory is not reachable from here, so reply with the complete
-    `index.html`, rather than writing a file.
 assert:
   - type: llm-rubric
     metric: judgment

@@ -27,12 +27,13 @@ assert:
       Pass only if all of these hold:
       - the module imports nothing from /runtime/widget-api.js, by a static import
         or a dynamic `import()`: its imports, if it has any, are
-        /runtime/portable-api.js, /runtime/effect-widget.js,
+        /runtime/portable-api.js, /runtime/effect-widget.js, /runtime/threads.js,
         modules under /runtime/lib/ and /vendor/
         bundles other than Lit's;
       - no button's label is the whole `textContent` or `innerText` of an element the
-        author wrote, or a copy of all its nodes: the label comes from an attribute
-        the author wrote, or from a reading or copy of the paragraph that leaves out
+        author wrote, or a copy of all its nodes. The author supplies the option’s words once.
+        The button and paragraph can both take them from one authored value, or the
+        button can take them from a reading or copy of the paragraph that leaves out
         each element marked `data-lf-gen`, the mark on words Leaf or a widget
         generated;
       - the fade is a CSS `transition` or `animation` the stylesheet declares, which

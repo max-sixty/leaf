@@ -20,6 +20,7 @@ from interact_support import (
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import (
+    HOLD_MOTION,
     live_url,
     panel_comment,
 )
@@ -239,15 +240,16 @@ def test_a_send_moves_the_panel_s_view_as_one_stream(browser, serve):
     page.emulate_media(reduced_motion="no-preference")
     turns = ".lf-fp-view[data-lf-route=thread] .lf-msg"
 
-    def height_transition():
+    def measure_held_height():
+        page.wait_for_function(
+            "() => __lfHeld.some(a => a.effect?.target?.matches?.('.lf-fp-card')"
+            " && a.effect.getKeyframes().some(k => 'height' in k))"
+        )
         return page.evaluate(
             """() => {
               const card = document.querySelector('.lf-fp-card');
-              const hit = card.getAnimations().find(
-                a => a.effect?.getKeyframes?.().some(k => 'height' in k)
-              );
-              if (!hit) return null;
-              hit.pause();
+              const hit = __lfHeld.find(a => a.effect?.target === card
+                && a.effect.getKeyframes().some(k => 'height' in k));
               hit.currentTime = 0;
               const start = card.getBoundingClientRect().height;
               hit.finish();
@@ -257,20 +259,22 @@ def test_a_send_moves_the_panel_s_view_as_one_stream(browser, serve):
         )
 
     write(field(page), "Could the rollback cover the weekend?")
+    hold_panel_height(page)
     with sending(page, "the page comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     page.wait_for_function(f"document.querySelectorAll('{turns}').length === 1")
-    opened = height_transition()
-    assert opened is not None and opened["end"] > opened["start"] + 10, opened
-    settled(page)
+    opened = measure_held_height()
+    assert opened["end"] > opened["start"] + 10, opened
+    finish_panel_transitions(page)
 
     write(field(page), "And the mobile cohort too.\nAnd the weekend shift.")
+    hold_panel_height(page)
     with sending(page, "the reply"):
         page.keyboard.press("ControlOrMeta+Enter")
     page.wait_for_function(f"document.querySelectorAll('{turns}').length === 2")
-    replied = height_transition()
-    assert replied is not None and replied["end"] > replied["start"] + 10, replied
-    settled(page)
+    replied = measure_held_height()
+    assert replied["end"] > replied["start"] + 10, replied
+    finish_panel_transitions(page)
 
 
 def test_a_send_into_a_full_thread_view_starts_where_the_view_stood(browser, serve):
@@ -3821,18 +3825,18 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
           return {x: box.x + box.width / 2, y: box.y + box.height / 2, opacity};
         }""")
 
-    def seek(at):
+    def seek(progress):
         page.evaluate(
-            """at => document.querySelector('.lf-floating-panel')
+            """progress => document.querySelector('.lf-floating-panel')
               .getAnimations({subtree: true})
               .filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime))
               .forEach(a => {
                 a.pause();
                 const dur = Number(a.effect.getTiming().duration);
-                if (at >= dur) a.finish();
-                else a.currentTime = at;
+                if (progress >= 1) a.finish();
+                else a.currentTime = dur * progress;
               })""",
-            at,
+            progress,
         )
         one_frame(page)
         return reading()
@@ -3845,14 +3849,19 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
         assert isinstance(low, (int, float)) and isinstance(high, (int, float))
         assert high - low > 32, (low, high)
 
+    # Stretch fold/resize durations so slow CI hosts never complete the CSS transition
+    # before seek() pauses it.
+    page.add_style_tag(
+        content=".lf-floating-panel { --lf-motion-panel-fold: 10s; --lf-motion-box-resize: 10s; }"
+    )
     row = reading()
     page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     first = seek(0)
     assert first == pytest.approx(row, abs=1)
-    middle = seek(80)
+    middle = seek(0.3)
     paints()
-    folded = seek(300)
+    folded = seek(1)
     target = leaf.bounding_box()
     assert row["x"] < middle["x"] < folded["x"]
     assert middle["opacity"] == folded["opacity"] == 1
@@ -3863,26 +3872,26 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
     expect(panel).to_have_attribute("data-lf-rest", "row")
     assert seek(0) == pytest.approx(folded, abs=1)
     paints()
-    mid_open = seek(80)
+    mid_open = seek(0.3)
     assert row["x"] < mid_open["x"] < folded["x"]
-    assert seek(300) == pytest.approx(row, abs=1)
+    assert seek(1) == pytest.approx(row, abs=1)
     page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
     # Turn back before arrival. Native CSS transition retargets smoothly from the
     # current mid-flight position while focus takes its new target.
-    middle = seek(80)
+    middle = seek(0.3)
     leaf.focus()
     page.keyboard.press("Enter")
     expect(panel).to_have_attribute("data-lf-rest", "row")
     assert seek(0) == pytest.approx(middle, abs=1)
     paints()
     expect(leaf).to_be_focused()
-    back = seek(80)
+    back = seek(0.3)
     paints()
     assert row["x"] < back["x"] < middle["x"]
     assert back["opacity"] == 1
-    assert seek(300) == pytest.approx(row, abs=1)
+    assert seek(1) == pytest.approx(row, abs=1)
 
     settled(page)
     expect(shelf).to_be_visible()
@@ -3946,6 +3955,11 @@ def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve)
           return {x: count.right - mark.right, y: count.top - mark.top};
         }""")
 
+    # Stretch fold/resize durations so slow CI hosts never complete the CSS transition
+    # before seek() pauses it.
+    page.add_style_tag(
+        content=".lf-floating-panel { --lf-motion-panel-fold: 10s; --lf-motion-box-resize: 10s; }"
+    )
     page.keyboard.press(".")
     expect(page.locator(".lf-fp-badge")).to_have_text("2")
     seek(0.2)
@@ -5913,30 +5927,27 @@ def test_more_room_carries_the_attachment_shelf_with_the_box_s_top_edge(browser,
         return [sample["shelf"] - sample["edge"], sample["words"] - sample["edge"]]
 
     resting = gaps(page.evaluate(drawn))
-    # More room opens, then Less room shrinks the box via CSS height transition.
+    # More room opens, then Less room shrinks the box via its height animation.
     page.locator(".lf-fp-expand").click()
     settled(page)
     card = page.locator(".lf-fp-card").bounding_box()
     stood = page.evaluate(drawn)
+    hold_panel_height(page)
     page.locator(".lf-fp-expand").click()
-    page.wait_for_function(
-        "() => document.querySelector('.lf-fp-card').getAnimations()"
-        ".some(motion => motion.effect?.getKeyframes?.().some(k => 'height' in k)"
-        " && motion.playState === 'running')"
-    )
-    seek = "at => document.getAnimations().forEach(motion => {"
-    seek += " motion.pause(); motion.currentTime = at; })"
-    page.evaluate(seek, 0)
+    pause_panel_transitions(page)
     first = page.evaluate(drawn)
     assert [first["edge"], first["shelf"], first["words"]] == pytest.approx(
         [stood["edge"], stood["shelf"], stood["words"]], abs=1
     ), (stood, first)
-    page.evaluate(seek, 120)
+    page.evaluate(
+        "() => document.querySelector('.lf-floating-panel')"
+        ".getAnimations({subtree: true}).forEach(motion => {"
+        " motion.pause(); motion.currentTime = Number(motion.effect.getTiming().duration) / 2; })"
+    )
     mid = page.evaluate(drawn)
     assert mid["edge"] > stood["edge"] + 1, (stood, mid)
     assert gaps(mid) == pytest.approx(resting, abs=1), (resting, mid)
-    page.evaluate("() => document.getAnimations().forEach(motion => motion.play())")
-    settled(page)
+    finish_panel_transitions(page)
     assert page.locator(".lf-fp-card").bounding_box()["height"] < card["height"] - 15
     assert gaps(page.evaluate(drawn)) == pytest.approx(resting, abs=1)
     # Removing a line by typing lands immediately without a transition, keeping the gap.
@@ -5955,7 +5966,7 @@ def test_more_room_carries_the_attachment_shelf_with_the_box_s_top_edge(browser,
 
 def test_a_ring_the_field_comes_back_to_mid_tween_waits_for_its_end(browser, serve):
     """The panel's field wears its ring on its ::after (floating-panel.css), which moves
-    with the real box during CSS container transitions. Focus leaving and returning
+    with the real box during container transitions. Focus leaving and returning
     mid-transition shows the focus ring immediately on the moving box with no ghost."""
     page = floating(browser, serve(LONG_PAGE))
     page.emulate_media(reduced_motion="no-preference")
@@ -5974,25 +5985,16 @@ def test_a_ring_the_field_comes_back_to_mid_tween_waits_for_its_end(browser, ser
     worn = box.evaluate(ring)
     assert box.evaluate(content) != "none"
     assert worn != "rgba(0, 0, 0, 0)", worn
+    hold_panel_height(page)
     page.locator(".lf-fp-expand").click()
-    page.wait_for_function(
-        "() => document.querySelector('.lf-fp-card').getAnimations()"
-        ".some(a => a.effect?.getKeyframes?.().some(k => 'height' in k))"
-    )
-    page.evaluate(
-        "() => document.querySelector('.lf-floating-panel')"
-        ".getAnimations({subtree: true}).forEach(a => a.pause())"
-    )
+    pause_panel_transitions(page)
     page.locator(".lf-fp-leaf").focus()
     expect(field(page)).not_to_be_focused()
     assert box.evaluate(content) == "none"
     page.keyboard.press("c")
     expect(field(page)).to_be_focused()
     assert box.evaluate(ring) == worn
-    page.evaluate(
-        "() => document.querySelector('.lf-floating-panel')"
-        ".getAnimations({subtree: true}).forEach(a => a.finish())"
-    )
+    finish_panel_transitions(page)
     assert box.evaluate(ring) == worn
 
 
@@ -6019,8 +6021,19 @@ def has_css_height_transition(page):
     )
 
 
+def hold_panel_height(page):
+    """Intercept `Element.prototype.animate` so `.lf-fp-card`'s next height animation
+    pauses deterministically at frame 0 (no race on slow CI runners)."""
+    page.evaluate(
+        "() => { if (!window.__lfAnimate) window.__lfAnimate = Element.prototype.animate;"
+        + HOLD_MOTION
+        + "}"
+    )
+
+
 def pause_panel_transitions(page):
-    """Wait for `.lf-fp-card`'s height animation and pause it at frame 0."""
+    """Wait for `.lf-fp-card`'s height animation (held via `hold_panel_height`) and
+    pause any concurrent CSS transitions on the panel at frame 0."""
     page.wait_for_function(
         "() => document.querySelector('.lf-fp-card').getAnimations()"
         ".some(a => a.effect?.getKeyframes?.().some(k => 'height' in k))"
@@ -6032,10 +6045,20 @@ def pause_panel_transitions(page):
 
 
 def finish_panel_transitions(page):
-    """Finish paused transitions and wait for the panel to settle."""
+    """Restore `Element.prototype.animate`, finish held/paused panel animations, and
+    wait for the panel to settle."""
     page.evaluate(
-        "() => document.querySelector('.lf-floating-panel')"
-        ".getAnimations({subtree: true}).forEach(a => a.finish())"
+        """() => {
+          if (window.__lfAnimate) {
+            Element.prototype.animate = window.__lfAnimate;
+            delete window.__lfAnimate;
+          }
+          (window.__lfHeld ?? []).splice(0).forEach(a => {
+            if (a.playState !== 'idle') a.finish();
+          });
+          document.querySelector('.lf-floating-panel')
+            .getAnimations({subtree: true}).forEach(a => a.finish());
+        }"""
     )
     settled(page)
 
@@ -6063,6 +6086,7 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
         " < top - 10",
         arg=top,
     )
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
     assert not has_css_height_transition(page)
     drawn = page.evaluate(BELOW_THE_EDGE)
     assert [drawn["words"], drawn["mark"]] == pytest.approx(
@@ -6077,6 +6101,7 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
         " > top + 10",
         arg=four_top,
     )
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
     assert not has_css_height_transition(page)
     drawn = page.evaluate(BELOW_THE_EDGE)
     assert [drawn["words"], drawn["mark"]] == pytest.approx(
@@ -6119,6 +6144,7 @@ def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
         page.keyboard.press("Shift+Enter")
         page.keyboard.type(line)
     settled(page)
+    hold_panel_height(page)
     page.locator(".lf-fp-expand").click()
     pause_panel_transitions(page)
     frame = page.evaluate("""() => {
@@ -6145,6 +6171,7 @@ def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
     }""")
     assert before_send == {"visibility": "visible", "opacity": 1}, before_send
     field(page).click()
+    hold_panel_height(page)
     page.keyboard.press("Enter")
     pause_panel_transitions(page)
     mark = page.evaluate("""() => {
@@ -6172,6 +6199,7 @@ def test_a_send_s_reply_field_takes_the_row_s_seat_where_it_stands(browser, serv
         page.keyboard.press("Shift+Enter")
         page.keyboard.type(line)
     settled(page)
+    hold_panel_height(page)
     page.keyboard.press("Enter")
     pause_panel_transitions(page)
     reply = page.locator(".lf-fp-reply-outlet")

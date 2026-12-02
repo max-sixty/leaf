@@ -139,8 +139,7 @@ def test_live_revision_retains_the_runtime_favicon(browser, serve):
 def test_a_margin_reply_stands_on_its_cards_face(browser, serve, scheme):
     """The thread and its reply row paint no ground of their own as focus enters and
     leaves the thread, so the card's opaque face shows behind them: no band above the
-    field, no focus tint, and nothing over the field's ring while the card's surface
-    draws it (dom/box-motion.js).
+    field, no focus tint, and nothing over the field's ring.
     """
     url = serve(LONG_PAGE)
     panel_comment(serve.page_dir, "Keep the first paragraph.", {"section": "p0"})
@@ -190,8 +189,6 @@ def test_a_compact_comment_keeps_no_room_for_send_under_a_mouse(browser, serve):
     expect(field).to_be_focused()
 
     def resting_box():
-        # Layout already has its final width while Send still rides the box's
-        # growth (dom/box-motion.js). Compare their geometry only once it rests.
         rendered(page)
         wait_for_probe(page, "restingIn", ".lf-fab-bar")
         return field.bounding_box()

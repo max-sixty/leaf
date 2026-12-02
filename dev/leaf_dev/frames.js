@@ -1,6 +1,6 @@
 /* Reads the page after every frame it draws, for a reader that judges how the page
- * changes from one frame to the next: `leaf-dev probe --frames` and the box-motion
- * journey (tests/page_scripts/motion_frames.js).
+ * changes from one frame to the next: `leaf-dev probe --frames` and the floating-box
+ * motion journey (tests/page_scripts/motion_frames.js).
  *
  * `lfFrames.begin(read)` calls `read()` in a task each frame posts once its frame
  * callbacks have run, so the reading shows what that frame drew. A read inside a frame

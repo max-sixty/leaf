@@ -214,12 +214,6 @@ CARD_AT_REST = (
     " && Number.isFinite(a.effect?.getComputedTiming().endTime))"
 )
 
-# Every motion held at its first frame is finished, until the card rests.
-CARD_RELEASED = (
-    "() => { window.__lfHeld.splice(0).forEach(motion => motion.finish());"
-    " return (" + CARD_AT_REST + ")(); }"
-)
-
 
 # The card's visible outline from its face's bounding box: its top and its foot.
 CARD_OUTLINE = """card => {

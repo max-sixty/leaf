@@ -1470,13 +1470,25 @@
         animation === ending && effect.getComputedTiming().progress === null;
       const origin = origins.get(animation);
       const binding = translationBindings.get(animation);
-      // A CSS transition ends at its destination computed style rather than returning to
-      // an animate() origin; credit its final step directly on normal completion.
+      // A CSS transition ends at its destination keyframe rather than returning to an
+      // animate() origin; verify the destination keyframe when resolvable, and accept
+      // unresolved calc() endpoints directly on normal completion.
       const finishedCssTransition =
         returning &&
         typeof CSSTransition === "function" &&
         animation instanceof CSSTransition &&
         endedBy.get(animation)?.how === "finished";
+      const finishedTarget = finishedCssTransition
+        ? effect.getKeyframes().at(-1)
+        : null;
+      const matchesReturn = (property, current) => {
+        if (!finishedCssTransition)
+          return sameTranslation(property, origin?.[property], current);
+        const dest = finishedTarget?.[property];
+        if (dest === undefined || animationTranslation(property, dest) === null)
+          return true;
+        return sameTranslation(property, dest, current);
+      };
       const values = Object.fromEntries(
         animationProperties(animation)
           .filter(
@@ -1488,12 +1500,7 @@
                 effect.target.style.translate === binding ||
                 returning) &&
               (!returning ||
-                finishedCssTransition ||
-                sameTranslation(
-                  property,
-                  origin?.[property],
-                  animatedValue(effect.target, style, property),
-                )),
+                matchesReturn(property, animatedValue(effect.target, style, property))),
           )
           .map((property) => [property, animatedValue(effect.target, style, property)]),
       );
@@ -3624,9 +3631,16 @@
   // positioned box at or below `box` holds it, as a diff line holds its comment button.
   const unplacedBy = (element, box, at, axis) => {
     let placed = true;
-    for (let inner = element; inner !== box; inner = paintAt(inner, at).parent) {
+    const visited = new Set();
+    let inner = element;
+    while (inner && inner !== box) {
+      if (visited.has(inner)) return { reason: "receiver-out-of-flow", node: inner };
+      visited.add(inner);
       const style = paintAt(inner, at);
-      if (style.display === "contents") continue;
+      if (style.display === "contents") {
+        inner = style.parent;
+        continue;
+      }
       if (style.position === "fixed") {
         // A fixed box anchored to `box` (or a descendant of `box`) on `axis` via CSS
         // Anchor Positioning follows that anchor's animated size.
@@ -3643,6 +3657,7 @@
         return { reason: "receiver-out-of-flow", node: inner };
       if (style.position === "absolute") placed = false;
       else if (!placed && style.position !== "static") placed = true;
+      inner = style.parent;
     }
     return placed || paintAt(box, at).position !== "static"
       ? null
@@ -4358,9 +4373,12 @@
       return false;
     };
     // A node first read during the run, read again after it left the page or in a
-    // popover that opened again, or moved by a scroll this frame is judged from the
-    // frame that read it then.
-    const fresh = (node) => !readIn(before, node) || reopened(node, before.at);
+    // popover that opened again, newly shown (such as in a modal dialog that opened),
+    // or moved by a scroll this frame is judged from the frame that read it then.
+    const fresh = (node) =>
+      !readIn(before, node) ||
+      reopened(node, before.at) ||
+      (!paintAt(node, before.at)?.shown && Boolean(paintAt(node, after.at)?.shown));
     for (const node of after.nodes)
       if (fresh(node) || scrolls(node)) {
         arrived.set(node, after);

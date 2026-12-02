@@ -1357,33 +1357,54 @@ export function createFloatingPanel({
     const byPress = pressLed();
     const intent = retainUserIntent();
     const needsPresent = Boolean(reading || (before && viewOf(before).nominate));
-    if (changed && needsPresent) deferHeightCount += 1;
-    const painted = paint();
+    let deferred = changed && needsPresent;
+    const releaseDeferred = (play         ) => {
+      if (!deferred) return;
+      deferred = false;
+      deferHeightCount = Math.max(0, deferHeightCount - 1);
+      if (play && deferHeightCount === 0 && opening === targetOpening)
+        playPendingHeight({ includeSend: true });
+    };
+    if (deferred) deferHeightCount += 1;
+    let painted               ;
+    try {
+      painted = paint();
+    } catch (error) {
+      releaseDeferred(false);
+      throw error;
+    }
     // The reader draws what the view arriving holds, and lets go of what the one
     // going held: a thread's messages, or the obligations On shows as messages.
-    const drawn = painted.then(() => {
-      if (opening !== targetOpening) {
-        if (changed && needsPresent)
-          deferHeightCount = Math.max(0, deferHeightCount - 1);
-        return;
-      }
-      const arriving = changed ? shownView() : null;
-      if (arriving && !isSending())
-        playMotion(arriving, [{ opacity: 0 }, { opacity: 1 }], {
-          duration: fadeMs(),
-          easing: "linear",
-        });
-      const presented = needsPresent ? present({ release: reading }) : null;
-      if (focus && intent()) focusView(after, presented, stoodIn, part, byPress);
-      if (changed && needsPresent) {
-        void Promise.resolve(presented).finally(() => {
-          deferHeightCount = Math.max(0, deferHeightCount - 1);
-          if (deferHeightCount === 0 && opening === targetOpening)
-            playPendingHeight({ includeSend: true });
-        });
-      }
-      return presented;
-    });
+    const drawn = painted.then(
+      () => {
+        if (opening !== targetOpening) {
+          releaseDeferred(false);
+          return;
+        }
+        const arriving = changed ? shownView() : null;
+        if (arriving && !isSending())
+          playMotion(arriving, [{ opacity: 0 }, { opacity: 1 }], {
+            duration: fadeMs(),
+            easing: "linear",
+          });
+        let presented                      ;
+        try {
+          presented = needsPresent ? present({ release: reading }) : null;
+        } catch (error) {
+          releaseDeferred(false);
+          throw error;
+        }
+        if (focus && intent()) focusView(after, presented, stoodIn, part, byPress);
+        if (deferred) {
+          void Promise.resolve(presented).finally(() => releaseDeferred(true));
+        }
+        return presented;
+      },
+      (error) => {
+        releaseDeferred(false);
+        throw error;
+      },
+    );
     return drawn;
   }
   function focusView(
@@ -1910,7 +1931,7 @@ export function createFloatingPanel({
     const folded = prefs().rest === "mark" && !top && !search;
     const wasFolded = host.dataset.lfRest === "mark";
     if (host.dataset.lfRest !== undefined && folded !== wasFolded)
-      captureHeight("fold");
+      captureHeight(folded ? "fold" : "resize");
     keeps(host, "data-lf-search", searchModeOf(search) || null);
     keeps(host, "data-lf-rest", folded ? "mark" : "row");
     keeps(host, "data-lf-open", top ? top.view : null);

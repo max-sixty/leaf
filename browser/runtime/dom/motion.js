@@ -224,16 +224,15 @@ export function createHeightTransition(
   const clear = () => {
     const anim = current;
     current = null;
-    if (anim) anim.cancel();
+    if (anim) {
+      active.delete(anim);
+      anim.cancel();
+    }
     if (target !== null) {
       target = null;
       onTarget?.(null);
     }
   };
-
-  onMotionPreferenceChange((reduced) => {
-    if (reduced && current) current.finish();
-  });
 
   return {
     capture(fromHeight) {
@@ -244,6 +243,7 @@ export function createHeightTransition(
       if (captured !== null) return;
       const measured = elementBorderFrame(el).height;
       if (measured > 0) captured = measured;
+      else if (current !== null) clear();
     },
     play({
       durationToken = "--lf-motion-box-resize",
@@ -261,6 +261,7 @@ export function createHeightTransition(
       if (current) {
         const prev = current;
         current = null;
+        active.delete(prev);
         prev.cancel();
       }
       const to = elementBorderFrame(el).height;
@@ -285,8 +286,10 @@ export function createHeightTransition(
         duration,
         easing: motionEasing(easingToken, el),
       });
+      active.add(anim);
       current = anim;
       const done = () => {
+        active.delete(anim);
         if (current !== anim) return;
         current = null;
         target = null;
@@ -299,7 +302,10 @@ export function createHeightTransition(
       captured = null;
       clear();
     },
-    active: () => current !== null,
+    active: () =>
+      current !== null &&
+      current.playState !== "finished" &&
+      current.playState !== "idle",
     targetHeight: () => target,
   };
 }

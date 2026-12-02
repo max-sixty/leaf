@@ -912,7 +912,7 @@ export function createThreadPreview({
   const THREAD_SIDES = { right: "right", left: "left", bottom: "below", top: "above" };
   // Feed the shared placement policy the current conversation and native draft;
   // fitting and landing below retain the transcript's reading through that geometry.
-  /** @param delivered box-motion's size delivery asked for it (`measureThreadCard`) */
+  /** @param delivered a size-observer delivery asked for it (`measureThreadCard`) */
   function placeThreadPreview(delivered = false) {
     const session = previewSession;
     if (!session || !session.control?.isConnected) return false;

@@ -455,9 +455,7 @@
   }
   .lf-margin-preview[data-lf-carried] > .lf-margin-preview-card {
     border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
-    transition:
-      height var(--lf-motion-box-resize) var(--lf-motion-ease),
-      border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
+    transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
   }
   @media (hover: hover) {
     .lf-fab-bar:has(> .lf-surface-grip:hover):not([data-lf-control-focus])
@@ -467,9 +465,7 @@
     }
     .lf-margin-preview:has(> .lf-surface-grip:hover) > .lf-margin-preview-card {
       border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
-      transition:
-        height var(--lf-motion-box-resize) var(--lf-motion-ease),
-        border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
+      transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
     }
   }
   [data-lf-carried],

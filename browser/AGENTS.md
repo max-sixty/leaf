@@ -110,8 +110,9 @@ rule draws at once is drawn.
   box, the panel's view or a margin card, the growth may carry the box's secondary
   controls, such as Resolve or a message's pencil, from under a pointer resting on one;
   the words the user is writing and their Send stay (the user's choice). A view that
-  scrolls glides to its end (`records/thread/thread-card.js`), and a newly arriving
-  message fades in smoothly (`@starting-style` in `styles/components/response.css`).
+  scrolls glides to its end (`records/thread/thread-card.js`), and a message this tab
+  sends (`[data-lf-attempt]`) enters smoothly (`@starting-style` in
+  `styles/components/response.css`).
   Check: `test_news_just_after_a_press_moves_nothing`. Owners: `records/thread/held-news.js`,
   and `threadsListing` in `panel/threads-controller.ts` for the rows of Threads.
 - **What the reader reads stays put through re-renders and revisions.** The browser's

@@ -1208,11 +1208,11 @@ callback means the gap has closed.
 
 Playwright Chromium 153.0.8010.12 rejected `overflow-clip-margin: calc(2px + 5px)`
 on 2026-10-26, leaving the computed margin `0px`, while Playwright Firefox accepted
-it. A text field's clip margin (`annotations/composing/text-field.js`, `.lf-field`) therefore
-reads one custom property, `var(--lf-field-reach, 2px)`, rather than adding a
-motion's reach to the caret's 2px. Recheck by setting the calc value on an element
-and reading `getComputedStyle(element).overflowClipMargin`; once it reads `7px`, the
-reach can add to the caret's margin.
+it. A text field's clip margin (`annotations/composing/text-field.js`, `.lf-field`)
+therefore uses a plain `2px` length rather than a `calc(...)` expression. Recheck by
+setting the calc value on an element and reading
+`getComputedStyle(element).overflowClipMargin`; once it reads `7px`, `calc()` can be
+used in `overflow-clip-margin`.
 
 ### Fixed layers missing from Firefox screencast frames
 

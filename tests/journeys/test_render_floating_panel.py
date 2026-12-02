@@ -12,6 +12,7 @@ from browser.test_render_floating_panel import (
     finish_panel_transitions,
     floating,
     has_css_height_transition,
+    hold_panel_height,
     pause_panel_transitions,
     risen,
     settled,
@@ -795,6 +796,7 @@ def test_more_room_over_a_scrolled_draft_animates_height_and_backspace_lands_at_
         page.keyboard.press("Shift+Enter")
         page.keyboard.type(f"Line {extra}")
     settled(page)
+    hold_panel_height(page)
     page.locator(".lf-fp-expand").click()
     pause_panel_transitions(page)
     assert field(page).evaluate("box => box.scrollHeight <= box.clientHeight")

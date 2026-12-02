@@ -2155,10 +2155,8 @@ def panel_settled(page, open=True, view=None):
     `leaves`). The panel stands over the page, so opening or closing a view moves
     nothing else; its own clip and fade are the one motion, finished rather than waited
     out, for the reason `scroll_settled` gives a scroll: a test holding the clock still
-    would otherwise wait forever. The box's motion starts only in the rendering update
-    after its layout changes, when its size delivery reads the change
-    (dom/box-motion.js), and until that update a motion not yet started looks the same
-    as a finished one. So the wait also holds until the runtime reads the rendering the
+    would otherwise wait forever. The box's motion starts once its layout commits, and
+    until it starts a motion not yet started looks the same as a finished one. So the wait also holds until the runtime reads the rendering the
     change started as settled (`updatesSettled`, runtime/base/rendering.js), which
     takes that update and a quiet one after it. An occluded child gets no animation
     frames and reads as settled at once, so a native timer polls the same reading

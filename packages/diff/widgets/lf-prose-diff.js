@@ -177,7 +177,18 @@ const RenderDiff = Mount.makeStream(
                 ]);
                 if (seq !== renderSeq) return;
                 const result = diffProseFragments(beforeFrag, afterFrag, document);
-                const tree = buildFoldedProseTree(result.blocks, document);
+                const openFoldKeys = new Set        ();
+                for (const fold of readFolds()) {
+                  const key = fold.dataset.foldKey;
+                  if (fold.open && key) openFoldKeys.add(key);
+                }
+                const tree = buildFoldedProseTree(
+                  result.blocks,
+                  document,
+                  1,
+                  3,
+                  openFoldKeys,
+                );
                 node.replaceChildren(tree);
                 dressCode(node);
                 const folds = readFolds();

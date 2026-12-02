@@ -161,4 +161,62 @@ test("folds long runs of unchanged blocks outside 1-block context", () => {
   assert.equal(folds[0]?.querySelector("summary")?.textContent, "4 unchanged blocks");
   assert.equal(folds[1]?.querySelector("summary")?.textContent, "3 unchanged blocks");
   assert.equal(box.querySelectorAll(":scope > p").length, 3);
+
+  // Restoring open folds by data-fold-key preserves reader-expanded sections across edits elsewhere.
+  const firstKey = folds[0]?.dataset.foldKey;
+  assert.ok(firstKey);
+  const afterEdit = frag(
+    Array.from({ length: 10 }, (_, i) =>
+      i === 5 ? `<p>Paragraph ${i} changed again.</p>` : `<p>Paragraph ${i} stays.</p>`,
+    ).join(""),
+  );
+  const res2 = diffProseFragments(before, afterEdit, document);
+  const folded2 = buildFoldedProseTree(
+    res2.blocks,
+    document,
+    1,
+    3,
+    new Set([firstKey]),
+  );
+  const box2 = document.createElement("div");
+  box2.append(folded2);
+  const folds2 = [...box2.querySelectorAll("details.lf-prose-diff-fold")];
+  assert.equal(folds2.length, 2);
+  assert.equal(folds2[0]?.open, true);
+  assert.equal(folds2[1]?.open, false);
+});
+
+test("detects indentation-only changes in code blocks nested in lists and blockquotes", () => {
+  const before = frag(`
+    <ul>
+      <li>
+        <p>First line wraps cleanly here.</p>
+        <pre><code>def f():\n    return 1\n</code></pre>
+      </li>
+    </ul>
+    <blockquote>
+      <pre><code>key:\n  val: 1\n</code></pre>
+    </blockquote>
+  `);
+  const after = frag(`
+    <ul>
+      <li>
+        <p>First line wraps\ncleanly here.</p>
+        <pre><code>def f():\n        return 1\n</code></pre>
+      </li>
+    </ul>
+    <blockquote>
+      <pre><code>key:\n    val: 1\n</code></pre>
+    </blockquote>
+  `);
+  const res = diffProseFragments(before, after, document);
+  assert.equal(res.changedBlocks, 2);
+  const box = containerOf(res);
+  // Reflow-only sibling paragraph inside the list item still produces zero diff marks.
+  assert.equal(box.querySelectorAll("li > p del, li > p ins").length, 0);
+  // Both nested code blocks report the indentation diff.
+  assert.equal(box.querySelector("li pre del")?.textContent, "    return 1\n");
+  assert.equal(box.querySelector("li pre ins")?.textContent, "        return 1\n");
+  assert.equal(box.querySelector("blockquote pre del")?.textContent, "  val: 1\n");
+  assert.equal(box.querySelector("blockquote pre ins")?.textContent, "    val: 1\n");
 });

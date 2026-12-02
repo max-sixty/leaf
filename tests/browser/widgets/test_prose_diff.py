@@ -105,6 +105,38 @@ def test_prose_diff_renders_coalesced_markdown_preserves_tables_and_folds_unchan
     toggle.click()
     expect(folds.first).not_to_have_attribute("open", "")
 
+    # Opening a fold directly persists across a live update to another block.
+    folds.first.locator("summary").click()
+    expect(folds.first).to_have_attribute("open", "")
+    expect(toggle).to_have_attribute("aria-label", "Collapse all 1 unchanged section")
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "after-doc",
+        {
+            "name": "README.md",
+            "text": AFTER_MD.replace("right moment", "ideal moment"),
+        },
+    )
+    expect(
+        diff.locator(".lf-prose-diff-body > p", has_text="Without sparkjoy").locator(
+            "ins"
+        )
+    ).to_have_text(["have", "ideal moment"])
+    expect(folds.first).to_have_attribute("open", "")
+    expect(toggle).to_have_attribute("aria-label", "Collapse all 1 unchanged section")
+    # Restore original AFTER_MD and close fold for the remaining assertions.
+    page_data_model.cmd_data_set(
+        serve.page_dir, "after-doc", {"name": "README.md", "text": AFTER_MD}
+    )
+    expect(
+        diff.locator(".lf-prose-diff-body > p", has_text="Without sparkjoy").locator(
+            "ins"
+        )
+    ).to_have_text(["have", "right moment"])
+    expect(folds.first).to_have_attribute("open", "")
+    toggle.click()
+    expect(folds.first).not_to_have_attribute("open", "")
+
     # Reflow-only paragraph produces zero <del>/<ins>; edited paragraph coalesces phrases
     # and flags the *important* -> **important** formatting change cleanly.
     reflow_p = diff.locator(

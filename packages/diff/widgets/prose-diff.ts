@@ -357,6 +357,11 @@ function sameNormalizedHtml(beforeEl: Element, afterEl: Element): boolean {
   if (beforeEl.tagName === "PRE") {
     return (beforeEl.textContent ?? "") === (afterEl.textContent ?? "");
   }
+  // A nested code block's whitespace is content: compare exactly and let the caller
+  // recurse to the `<pre>` above.
+  if (beforeEl.querySelector("pre") || afterEl.querySelector("pre")) {
+    return beforeEl.outerHTML === afterEl.outerHTML;
+  }
   const normalize = (html: string) => html.replace(/\s+/g, " ").trim();
   return normalize(beforeEl.outerHTML) === normalize(afterEl.outerHTML);
 }
@@ -835,14 +840,25 @@ export function diffProseFragments(
   };
 }
 
+function foldKeyHash(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
 /** Group unchanged runs away from changes into native `<details>` folds, keeping
  * `context` unchanged blocks beside every change and folding only runs of at least
- * `minFold` hidden blocks. */
+ * `minFold` hidden blocks. Any fold whose `data-fold-key` is in `openFoldKeys` starts
+ * open so reader-expanded disclosures survive redraws. */
 export function buildFoldedProseTree(
   blocks: readonly ProseDiffBlock[],
   doc: Document = document,
   context: number = 1,
   minFold: number = 3,
+  openFoldKeys?: ReadonlySet<string>,
 ): DocumentFragment {
   const fragment = doc.createDocumentFragment();
   if (!blocks.length) return fragment;
@@ -861,6 +877,7 @@ export function buildFoldedProseTree(
     for (let j = start; j <= end; j++) visible[j] = true;
   }
 
+  const seenFoldKeys = new Map<string, number>();
   let i = 0;
   while (i < blocks.length) {
     if (visible[i]) {
@@ -874,8 +891,17 @@ export function buildFoldedProseTree(
     if (count < minFold) {
       for (let k = i; k < j; k++) fragment.append(blocks[k]!.node);
     } else {
+      const firstBlock = blocks[i]!.node;
+      const fp = blockFingerprint(firstBlock);
+      const baseKey = `${firstBlock.tagName}:${fp.length}:${foldKeyHash(fp)}`;
+      const seen = (seenFoldKeys.get(baseKey) ?? 0) + 1;
+      seenFoldKeys.set(baseKey, seen);
+      const foldKey = seen === 1 ? baseKey : `${baseKey}#${seen}`;
+
       const details = doc.createElement("details");
       details.className = "lf-prose-diff-fold";
+      details.dataset.foldKey = foldKey;
+      if (openFoldKeys?.has(foldKey)) details.open = true;
       const summary = doc.createElement("summary");
       summary.className = "lf-prose-diff-fold-summary lf-disclosure-marker";
       summary.textContent = `${count} unchanged blocks`;

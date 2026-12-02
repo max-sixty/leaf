@@ -1156,7 +1156,7 @@
     color: var(--lf-muted);
   }
   /* A view's chooser: its symbol, an icon press's size and face, under the select that
-     takes the press (panel/floating-panel.js, `chooser`), which wears the ring. */
+     takes the press (panel/panel-view.js, `.lf-fp-chooser`), which wears the ring. */
   .lf-fp-chooser {
     position: relative;
     display: grid;
@@ -1423,7 +1423,7 @@
     padding-inline-start: 6px;
   }
   /* The versions share one end column, as wide as Compare or Showing, whichever is
-     wider, each word set against the row's end (panel/floating-panel.js, `versionsList`).
+     wider, each word set against the row's end (panel/versions-list.js, `versionsListView`).
      A version's press spans the row, so its wash and the shown version's mark run
      across it; Compare stands over the press's end as a press of its own, and Showing
      lets a press on it through to the version's. The version's name, Compare and

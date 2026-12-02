@@ -237,7 +237,7 @@ export function createGoToSequence({
   // (dom/widget-elements.js, `drawnByWidget`). An age takes no focus, so in Safari, which
   // has no caret browsing, this is the keyboard's way to when it was. A row the panel
   // or an activity list draws says its age's time in its own preview instead
-  // (panel/floating-panel.js, `ageLine`), so a list of rows adds no hints, and so does a
+  // (panel/threads-controller.js, `ageLine`), so a list of rows adds no hints, and so does a
   // message's head. Arriving stands in for Tab (`step`), so the age previews its clock
   // time at once, which is what the user went there for.
   const pageAges = (): Element[] =>

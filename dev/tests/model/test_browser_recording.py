@@ -1,4 +1,4 @@
-"""The probe records real Leaf and ordinary web journeys, including failures."""
+"""A recording's GIF keeps every frame whole when startup frames differ in size."""
 
 from PIL import Image
 

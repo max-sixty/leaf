@@ -342,8 +342,9 @@ samples. Fetching mutates no page state; publish derivations via outputs or `lea
 ### LLM generation
 
 `Generate` (`{input, schema, instructions?}`) requests structured JSON matching `schema`
-from the host's active harness claim (Codex: Luna; Claude Code: Haiku, requiring a running
-claimant session; Antigravity: Hydrogen; Pi: user-configured model). For portable schemas,
+from the host's active harness claim (Codex: Luna; Claude Code: Haiku; Antigravity:
+Hydrogen; Pi: the session's active model). Claude Code and Pi require a running claimant
+session. For portable schemas,
 use an object root, mark all properties `required`, set `additionalProperties: false`, and
 use nullable types for optional fields (Leaf checks schema validity locally; the harness
 reports unsupported features, and Claude Code/Pi validate output against the schema and

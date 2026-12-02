@@ -71,20 +71,12 @@
  * a separate navigator; a datum reveal selects it without changing file or line
  * identities.
  *
- * Thread outlets. `threadOutlets` seats each thread on a line or a file in an outlet
- * the view draws after that line, or at the file's foot, an element with no children of
- * the view's own. The Mount that declares it (`Connect`) sends the component the datum
- * keys Leaf's targets name that it doesn't draw yet, the update keeps in the Model
- * which outlets to draw, and the Mount answers Leaf's call once that draw has
- * committed, with null for a target whose datum isn't drawn, and with nulls for a call
- * still waiting as it leaves. An outlet goes only once Leaf's placement commits
- * without it (`onCommit`), after Leaf has moved its composer and cards out, so the
- * user writing in one keeps their focus, words and caret: `threadSurface(…).release`
- * would bring the composer back through a hide that blurs it in Chromium, and has no
- * way to move a card. So until then an outlet whose line a revision drops stands at
- * its rows' foot, and a file whose rows a revision takes away, by turning it to
- * metadata, refusing it or leaving it out, keeps its last rows (`kept`, `leaving`),
- * where nothing new is seated.
+ * Thread outlets. Each line or file with a non-outdated thread or active exact comment
+ * composer renders an empty outlet section mounting `ThreadSeat({ datum })` from
+ * `/runtime/threads.js`. Unmounting a seat rescues any active composer or live reply
+ * editor synchronously before DOM removal so focus, caret, and unsent words survive
+ * patch refreshes without blur. Unresolved threads in collapsed gaps auto-expand their
+ * gap and retain that expansion in `model.threadExpanded` across remote resolution.
  *
  * Notes. Each authored lf-diff-note stays where the author wrote it, in the light DOM,
  * and shows through a slot of its own the view draws under its line (`Present` names

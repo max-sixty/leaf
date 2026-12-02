@@ -1071,3 +1071,68 @@ test("the widgets of every drawing's messages stand before settling resolves", a
   assert.deepEqual(redrawn.toSorted(), ["margin", "reader"]);
   for (const { node } of [margin, reader, part]) node.remove();
 });
+
+test("pending edits and pending undos of admitted edits do not reuse stale captured body.text", () => {
+  const root = {
+    id: "m1",
+    seq: 1,
+    author: "user",
+    kind: "comment",
+    revision: 1,
+    ts: "2026-01-01T00:00:00Z",
+    text: "Edited **server** words",
+    content_version: "e1",
+    edited: { id: "e1", seq: 2, ts: "2026-01-01T00:01:00Z", was: "Original words" },
+  };
+  const served = {
+    ...servedThread([root]),
+    revisions: [
+      {
+        id: "e1",
+        seq: 2,
+        message: "m1",
+        ts: "2026-01-01T00:01:00Z",
+        was: "Original words",
+      },
+    ],
+  };
+  const doc = {
+    ...NO_DOCUMENT,
+    messageBodies: new Map([
+      ["m1", new Map([["m1", { text: "Edited server words", version: "e1" }]])],
+    ]),
+  };
+
+  // Unchanged admitted message uses the captured server body.
+  const [admitted] = readThreadRecords([served], doc, new Map(), []);
+  assert.equal(admitted.root.body.text, "Edited server words");
+
+  // Pending edit updates content_version and falls through to the pending edit's plainText.
+  const withPendingEdit = foldThreads(
+    [served],
+    [
+      {
+        kind: "edit",
+        id: "pending:a1",
+        attempt: "a1",
+        message: "m1",
+        base: "e1",
+        text: "New **pending** words",
+        plainText: "New pending words",
+        author: "user",
+        ts: "2026-01-01T00:02:00Z",
+        pending: true,
+      },
+    ],
+  );
+  const [edited] = readThreadRecords(withPendingEdit, doc, new Map(), []);
+  assert.equal(edited.root.body.text, "New pending words");
+
+  // Pending undo of the admitted edit restores the prior version and falls through to `was`.
+  const withPendingUndo = foldThreads(
+    [served],
+    [{ kind: "undo", author: "user", attempt: "a2", undoes: "e1" }],
+  );
+  const [undone] = readThreadRecords(withPendingUndo, doc, new Map(), []);
+  assert.equal(undone.root.body.text, "Original words");
+});

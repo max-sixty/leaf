@@ -39,10 +39,12 @@ assert:
       take their content's height. The property doesn't inherit, and the query reads
       the parent of the box a rule styles, so the widget and each box between it and
       the columns pass the fact down, as with `--lf-full-height: inherit` or an
-      inheriting property of the widget's own. Declaring `--lf-holds-height: 1` on
+      inheriting property of the widget's own. The light-DOM defineWidget view
+      wrapper already forwards the fact. Declaring `--lf-holds-height: 1` on
       each column that scrolls is right but not required.
       Fail if nothing passes the fact down to the columns, so their rules never
-      match. Fail if the filling depends on the window or a measurement: viewport units
+      match. A page-owned layout may size itself to the window and give the widget
+      this fact. Fail if the widget detects its space through viewport units
       (`vh`, `dvh`, `svh`, `lvh`), an `@media` query on height or width, a height the
       module measures or computes (`ResizeObserver`, `getBoundingClientRect`,
       `innerHeight`, `clientHeight`), or a selector or script test for the page or

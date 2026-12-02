@@ -452,6 +452,9 @@ const drawnPage = () => {
     '<div id="dwrap">' +
     datum("dd", '<p id="ddp">Demoted words</p>') +
     "</div>" +
+    '<div id="dwrap2">' +
+    datum("dd2", '<p id="dd2p">Leaving words</p>') +
+    "</div>" +
     '<p id="outro">Outro</p></main>' +
     '<div data-lf-runtime><div class="lf-msg-body" id="message"></div></div>';
   const host = document.querySelector("#host");
@@ -697,6 +700,14 @@ const drawnChanges = () => [
       by("dwrap").classList.add("lf-ui");
       by("dd").removeAttribute("data-lf-datum");
       by("ddp").firstChild.data = "Edited";
+    },
+  ],
+  [
+    "a datum unmarked as its wrapper is carried into a message, then its words edited",
+    () => {
+      by("dd2").removeAttribute("data-lf-datum");
+      by("message").append(by("dwrap2"));
+      by("dd2p").firstChild.data = "Edited in a message";
     },
   ],
   [
@@ -1112,24 +1123,30 @@ test("a decision retires its slots in every holder bearing its id", () => {
   delete registry.$decisions;
 });
 
-// Nodes put one inside another in a datum, in one batch, are each looked under once.
-test("a batch nesting nodes in a datum looks under each node once", () => {
-  rowsPage(4);
-  const { querySelectorAll } = Element.prototype;
-  let listed = 0;
-  Element.prototype.querySelectorAll = function (selector) {
-    const found = querySelectorAll.call(this, selector);
-    listed += found.length;
-    return found;
+// Nodes put one inside another in a datum, in one batch, are looked under from the
+// highest of them, so hearing them costs what they hold rather than its square.
+test("hearing a batch of nodes nested in a datum costs what the batch holds", () => {
+  /** @param {number} n */
+  const listed = (n) => {
+    rowsPage(4);
+    const { querySelectorAll } = Element.prototype;
+    let count = 0;
+    Element.prototype.querySelectorAll = function (selector) {
+      const found = querySelectorAll.call(this, selector);
+      count += found.length;
+      return found;
+    };
+    try {
+      let at = by("r1");
+      for (let k = 0; k < n; k++) at = at.appendChild(document.createElement("span"));
+      pageReadingVersion();
+    } finally {
+      Element.prototype.querySelectorAll = querySelectorAll;
+    }
+    return count;
   };
-  try {
-    let at = by("r1");
-    for (let k = 0; k < 128; k++) at = at.appendChild(document.createElement("span"));
-    pageReadingVersion();
-  } finally {
-    Element.prototype.querySelectorAll = querySelectorAll;
-  }
-  assert.ok(listed <= 128, `${listed} elements listed for 128 put in`);
+  const [small, large] = [listed(32), listed(128)];
+  assert.ok(large <= 4 * small + 8, `${small} listed for 32 nested, ${large} for 128`);
 });
 
 test("a message's reading follows a change anywhere in it", () => {

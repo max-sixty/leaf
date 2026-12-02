@@ -1349,20 +1349,24 @@ let readingVocabulary: string | undefined;
 let readingSettled: string | undefined;
 // The settlements the reading was made under.
 let readingHolders: Settlements | null = null;
-// The holders whose settlement differs between `before` and `after`, or null where the
-// id of one isn't borne by one element of its tag alone, in the document or any stage
-// in it, however deep, since every element bearing it retires its slots (`retiredSlot`).
+// The holders whose settlement differs between `before` and `after`: every element of
+// its tag that bears its id, in the document or a stage on the page however deep, since
+// each one retires its slots (`retiredSlot`); or null where some settlement has none.
 function movedHolders(before: Settlements, after: Settlements): Element[] | null {
   const moved: Element[] = [];
+  const trees = [document, ...liveStages().filter((stage) => stage.host.isConnected)];
   for (const id of new Set([...before.keys(), ...after.keys()])) {
     const [was, now] = [before.get(id), after.get(id)];
     if (JSON.stringify(was) === JSON.stringify(now)) continue;
     const named = `#${CSS.escape(id)}`;
-    const [holder, ...others] = [document, ...liveStages()].flatMap((tree) =>
-      [...tree.querySelectorAll(named)].filter((element) => element.isConnected),
+    const tags = [was?.tag, now?.tag];
+    const holders = trees.flatMap((tree) =>
+      [...tree.querySelectorAll(named)].filter((element) =>
+        tags.includes(element.localName),
+      ),
     );
-    if (!holder || others.length || holder.localName !== (now ?? was)?.tag) return null;
-    moved.push(holder);
+    if (!holders.length) return null;
+    moved.push(...holders);
   }
   return moved;
 }
@@ -1582,14 +1586,19 @@ type Reach = "in" | "under" | "at";
 // and a part under a new part is one no longer: `node` joins `beneath`, which a batch of
 // changes reads once (`forgetPartsBeneath`). A change at `node` takes the piece whose
 // walk reads `node` too, where `node` is a part's or a stretch's root, since that walk
-// reads where each stands, the context it enters each in and whether it is one.
+// reads where each stands, the context it enters each in and whether it is one; and the
+// piece its parent stands in, since a reading of the parent's children reads it there,
+// where a slot shows it in another piece.
 function forgetPiece(node: Node, reach: Reach, beneath: Set<Node>) {
   const part = readingPart(node);
   const stretch = part ? null : readingStretch(node);
   if (part) forgetPart(part);
   else forgetStretch(stretch);
-  if (reach !== "in") beneath.add(node);
-  if (reach === "at" && (part ?? stretch) === node) forgetStretch(stretchOver(node));
+  if (reach === "in") return;
+  beneath.add(node);
+  if (reach !== "at") return;
+  if ((part ?? stretch) === node) forgetStretch(stretchOver(node));
+  if (node.parentNode) forgetPiece(node.parentNode, "in", beneath);
 }
 function forgetPart(part: Element) {
   parts.delete(part);
@@ -1609,28 +1618,19 @@ function forgetStretch(root: Element | null) {
   partRoots = null;
 }
 // Forgets each part and stretch that stands under any of `nodes` as the walk comes
-// down (`readingChildren`): under one in its own tree or in a declared tree under it. A
-// node that holds a slot of the declared tree it stands in stands over what the slot
-// shows, which is its host's children, so the pieces go from that host down instead, and
-// from that host's host where the host holds a slot in turn, as slots pass on what they
-// show. Each node itself goes whatever it is now, since a marker it lost may be the
-// change, and what stands under the nodes is found from the highest of them down, so a
-// batch costs the nodes it changed and what they hold, however many pieces are kept.
+// down (`readingChildren`), under one in its own tree or in a declared tree under it,
+// and each element there that was one, whatever its markers say now, since losing one
+// may be the change. A node that holds a slot of the declared tree it stands in stands
+// over what the slot shows, which is its host's children, so the pieces go from that
+// host down instead, and from that host's host where the host holds a slot in turn, as
+// slots pass on what they show. What stands under the nodes is found from the highest of
+// them down, so a batch costs the nodes it changed and what they hold, however many
+// pieces are kept.
 function forgetPartsBeneath(nodes: ReadonlySet<Node>) {
-  // The tags a module draws, which find the stretches.
-  const drawn = Object.keys(registry.$modules ?? {}).join(", ") || ":not(*)";
   const forgetRoot = (node: Node) => {
     if (!isElement(node)) return;
     forgetPart(node);
     if (isStretch(node)) forgetStretch(node);
-  };
-  const under = (node: Node) => {
-    if (!isElement(node) && !isShadowRoot(node)) return;
-    if (isElement(node) && !node.firstElementChild && !declaredRoot(node)) return;
-    for (const tree of treesUnder(node, declaredRoot)) {
-      for (const part of tree.querySelectorAll(DATUM)) forgetPart(part);
-      for (const root of tree.querySelectorAll(drawn)) forgetStretch(root);
-    }
   };
   const tops = new Set<Node>();
   for (let at of nodes) {
@@ -1639,16 +1639,37 @@ function forgetPartsBeneath(nodes: ReadonlySet<Node>) {
       forgetRoot((at = host));
     tops.add(at);
   }
-  // Whether the walk down from another of them reaches `node`.
-  const reached = (node: Node) => {
-    for (let at = node.parentNode; at;) {
-      if (tops.has(at)) return true;
-      const host = shadowHost(at);
-      at = host ? (declaredRoot(host) === at ? host : null) : at.parentNode;
+  const reached = overOneOf(tops, (at) => {
+    const host = shadowHost(at);
+    return host ? (declaredRoot(host) === at ? host : null) : at.parentNode;
+  });
+  for (const top of tops) {
+    if (!isElement(top) && !isShadowRoot(top)) continue;
+    if (isElement(top) && !top.firstElementChild && !declaredRoot(top)) continue;
+    if (reached(top)) continue;
+    for (const tree of treesUnder(top, declaredRoot))
+      for (const element of tree.querySelectorAll("*")) forgetRoot(element);
+  }
+}
+// Asks whether one of `nodes` stands over a node, climbing by `up`: each node a climb
+// passes is answered once for all the asks, so asking it of a batch costs the batch.
+function overOneOf(nodes: ReadonlySet<Node>, up: (node: Node) => Node | null) {
+  const answered = new Map<Node, boolean>();
+  return (node: Node) => {
+    const climbed: Node[] = [];
+    let over = false;
+    for (let at = up(node); at; at = up(at)) {
+      const known = answered.get(at);
+      if (known !== undefined) {
+        over = known;
+        break;
+      }
+      climbed.push(at);
+      if ((over = nodes.has(at))) break;
     }
-    return false;
+    for (const at of climbed) answered.set(at, over);
+    return over;
   };
-  for (const top of tops) if (!reached(top)) under(top);
 }
 // The pieces a record of the page's changes touches where it lands: the one its target
 // stands in; for a marker on an element, everything under it; and for anything that
@@ -1698,12 +1719,9 @@ const overSlots = new WeakSet<Element>();
 // slot is found from the highest of `nodes` over it, and each element marked once.
 function markSlots(nodes: ReadonlySet<Node>) {
   const marked = new Set<Element>();
+  const reached = overOneOf(nodes, (at) => at.parentNode);
   for (const node of nodes) {
-    if (!isElement(node) && !isShadowRoot(node)) continue;
-    let reached = false;
-    for (let at = node.parentNode; at && !reached; at = at.parentNode)
-      reached = nodes.has(at);
-    if (reached) continue;
+    if ((!isElement(node) && !isShadowRoot(node)) || reached(node)) continue;
     const slots = node.querySelectorAll("slot");
     for (const slot of isHTML(node, "slot") ? [node, ...slots] : slots)
       for (let at = slot.parentElement; at && !marked.has(at); at = at.parentElement) {
@@ -2126,9 +2144,7 @@ function catchUpReading() {
  * time where no document reads the element: chrome, a node since detached, a node of a
  * parsed revision. A reading of the words under it reads them by walking down from it
  * (`textNodesUnder`), which reads the version of each piece it enters, so it stands
- * while those pieces stand too. A declared host's child stands where a slot shows it,
- * which may be another piece, so a reading that weighs one of those children says so of
- * that child as well. A kept reading is answered before asking where the
+ * while those pieces stand too. A kept reading is answered before asking where the
  * element stands: it was kept only while its document read the element, and anything
  * that moves the element out of that, its removal or chrome arriving over it, is a
  * change that forgets a piece it read. */

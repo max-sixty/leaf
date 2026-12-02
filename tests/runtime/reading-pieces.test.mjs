@@ -1285,3 +1285,21 @@ test("a message's reading follows a change anywhere in it", () => {
     "a stage redrawn while its card was out",
   );
 });
+
+// Text no reading reads, such as a key badge's digit in a widget's chrome, can change on
+// every keystroke, so rewriting it keeps every reading of the page, and with it every
+// reading derived from the page, such as On Me's places. A label the chrome declares as
+// the page's words is read, so rewriting it still moves the page's reading.
+test("rewriting text no reading reads leaves the page's reading standing", () => {
+  freshVocabulary();
+  document.body.innerHTML =
+    '<main><p>Option <span id="badge" class="lf-ui">1</span></p>' +
+    '<p class="lf-ui">Chrome <span id="label" data-lf-said>Label</span></p></main>';
+  const before = pageReadingVersion();
+  by("badge").textContent = "2";
+  by("badge").firstChild.data = "3";
+  assert.equal(pageReadingVersion(), before, "a badge's digit rewritten");
+  by("label").textContent = "Renamed";
+  assert.notEqual(pageReadingVersion(), before, "a declared label rewritten");
+  assert.match(pageText().raw, /Renamed/);
+});

@@ -1394,6 +1394,24 @@ const readsIn = (scope         )                                  => {
 // (`hear`).
 const movesWalk = (record                ) =>
   record.type !== "attributes" || namesSettlement(record) || markerMoves(record);
+// Whether a record changes only text that no reading reads, as a key badge's digit
+// written into a widget's chrome is (key-badges/command-hints.js): its words change and
+// no element comes or goes. Asked within the nearest frame over the text, which counts
+// the fewest marks, so where that frame's readings all leave the text out, so does every
+// reading framed further out. Only chrome (`.lf-ui`) leaves text out of the `unsilenced`
+// reading, so text with none over it in its own tree is read without the climb.
+function textNoneRead(record                ) {
+  if (record.type === "attributes") return false;
+  if (
+    record.type === "childList" &&
+    ![...record.addedNodes, ...record.removedNodes].every(isText)
+  )
+    return false;
+  const holder = isElement(record.target) ? record.target : record.target.parentElement;
+  if (!holder?.closest(".lf-ui")) return false;
+  const ctx = contextAt(holder, frameOf(holder));
+  return !Object.values(READINGS).some((reads) => reads(ctx));
+}
 // A settlement is found by its holder's id (`retiredSlot`), so an id one names, coming or
 // going, moves what the holder's slots say.
 const namesSettlement = (record                ) => {
@@ -1837,7 +1855,7 @@ function hear(records                           ) {
     // Every record of the page's is read for the pieces it touches.
     if (!scope || (moved.has(scope) && scope !== page)) continue;
     // A piece's own change forgets it wherever it lands in the piece.
-    if (!movesWalk(record)) continue;
+    if (!movesWalk(record) || textNoneRead(record)) continue;
     // A message's reading is kept by the message, wherever its card stands.
     if (scope !== page) {
       moved.add(scope);

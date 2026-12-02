@@ -98,7 +98,7 @@ const Written = Html.component({
   update: {},
   view: (h) =>
     h.div.children(
-      ...h.props.words.map((word, index) =>
+      h.props.words.map((word, index) =>
         h.p.key(String(index)).onMount(Writes({ word })),
       ),
     ),
@@ -130,7 +130,7 @@ const Rows = Html.component({
   update: {},
   view: (h) =>
     h.div.children(
-      ...h.props.names.map((name) =>
+      h.props.names.map((name) =>
         h.button.key(name).attr("data-name", name).children(name),
       ),
     ),

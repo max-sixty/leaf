@@ -18,6 +18,8 @@ import { mounted, type MountedApplication } from "./mounted.js";
 import { tabStore, widgetKey } from "../state/tab-store.js";
 import { ANNOUNCE, sendGesture } from "../lib/widget-events.js";
 import { exceptionError } from "../lib/exception.js";
+import { strictRef } from "../lib/effect-helpers.js";
+import { isElement } from "../lib/shadow-tree.js";
 
 /** What became of a recorded gesture. */
 const Delivery = Schema.Literals(["admitted", "refused", "unrecorded"]);
@@ -60,7 +62,7 @@ export class TakeBack extends Command.Service<TakeBack>()("leaf/TakeBack", {
 /** Where `Navigate` takes the user: one of these, told apart by its own field. */
 const Destination = Schema.Union([
   Schema.Struct({ obligation: Schema.String }),
-  Schema.Struct({ nextOnMeIn: Schema.instanceOf(Element) }),
+  Schema.Struct({ nextOnMeIn: strictRef(isElement) }),
   Schema.Struct({
     datum: Schema.String,
     reference: Schema.String,

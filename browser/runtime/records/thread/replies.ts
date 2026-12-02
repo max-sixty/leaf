@@ -315,7 +315,7 @@ const pressContext = (target: EventTarget | undefined) => {
   const thread = closestAcross(node, THREAD);
   return thread ? replyDraftContext(threadPart(thread, "reply")) : null;
 };
-// A press away puts the composition away (focus.js, `onPressAway`); a drag into
+// A press away puts the composition away (dom/press.js, `onPressAway`); a drag into
 // or out of its thread leaves it standing.
 onPressAway(
   ([node]) =>

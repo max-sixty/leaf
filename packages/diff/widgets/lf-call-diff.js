@@ -428,8 +428,8 @@ export const CallDiff = Html.component({
           .key("meta")
           .class("lf-call-line")
           .attrs(marks(records.meta))
-          .children(...words(records.meta)),
-        ...records.groups.flatMap(({ root, children }) => [
+          .children(words(records.meta)),
+        records.groups.flatMap(({ root, children }) => [
           // Source navigation and disclosure are separate controls: a link nested in
           // summary disappears from some accessibility readings. The summary stays the
           // tight root datum, and its source control stands beside it rather than
@@ -454,17 +454,17 @@ export const CallDiff = Html.component({
                 .class("lf-call-line lf-call-group-summary lf-disclosure-marker")
                 .attrs(marks(root))
 
-                .children(...words(root, groupLabel([root, ...children]))),
+                .children(words(root, groupLabel([root, ...children]))),
               h.div
                 .class("lf-call-group-body lf-text-scroller")
                 .attr("data-lf-scroll", "")
                 .children(
-                  ...children.map((record) =>
+                  children.map((record) =>
                     h.div
                       .key(record.key)
                       .class("lf-call-line")
                       .attrs(marks(record))
-                      .children(...words(record)),
+                      .children(words(record)),
                   ),
                 ),
             ),

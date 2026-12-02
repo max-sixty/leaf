@@ -24,6 +24,9 @@ export const isElement = (node         )                  =>
   isNode(node) && node.nodeType === node.ELEMENT_NODE;
 export const isText = (node                         )               =>
   node != null && node.nodeType === node.TEXT_NODE;
+// An HTML element, of the named tag where one is given, in any window. The untagged
+// signature comes last, since a guard passed as a value, as to `strictRef`, takes its
+// type from the last one.
 
 
 

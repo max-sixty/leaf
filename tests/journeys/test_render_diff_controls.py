@@ -573,7 +573,7 @@ def test_file_tree_lands_at_the_file_start_after_reading_down(browser, serve, sc
             + ("" if pane else '<p style="min-height:1200px">Review context</p>'),
             head="""<style>
               #regions { display:grid; grid-template-columns:240px minmax(0,1fr); }
-              #files { --lf-pane-top:0px; margin:0; padding:0; }
+              #files { --lf-top-start:0px; margin:0; padding:0; }
               #patch { margin:0; }
               aside#files-pane { position:sticky; top:var(--lf-top); align-self:start; }
               aside #files { --lf-file-tree-height:250px; }

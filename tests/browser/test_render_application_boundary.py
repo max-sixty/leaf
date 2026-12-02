@@ -120,7 +120,7 @@ const ThreadFilter = Html.component({
         .value(model.query)
         .on('input', ({ value }) => Message.Filtered({ query: value })),
       h.ul.children(
-        ...shown.map(thread =>
+        shown.map(thread =>
           h.li.key(thread.key).children(
             h.button.on('click', Message.Opened({ thread: thread.key })).children(thread.name),
           ),
@@ -1903,6 +1903,192 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
       return root.body.text.trim();
     }""")
     assert current_text == "Updated approach."
+
+
+def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
+    browser, serve
+):
+    """The shipped headless `lf-thread-inbox` widget renders threads without registering
+    a PrimaryReader or ThreadSeat and exercises start, reply, edit (including stale-base
+    conflict refusal), resolve/reopen, react, and message-targeted OpenThread."""
+    from render_harness import ROOT
+
+    companion = ROOT / "examples/developer/feature-gallery.page"
+    registry = {
+        "lf-thread-inbox": json.loads((companion / "registry.json").read_text())[
+            "lf-thread-inbox"
+        ]
+    }
+    url = serve(
+        leaf_page(
+            "Headless inbox",
+            '<h1>Headless inbox</h1><lf-thread-inbox id="inbox"></lf-thread-inbox>',
+        ),
+        layer_registry=registry,
+        layer_widgets={
+            "lf-thread-inbox.js": (companion / "widgets/lf-thread-inbox.js").read_text()
+        },
+    )
+    for event in [
+        {
+            "id": "inbox-root",
+            "attempt": "inbox-root-key",
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Should we ship the **cache** [change](https://example.com)?\n\nBenchmarks attached.",
+        },
+        {
+            "id": "inbox-agent",
+            "attempt": "inbox-agent-key",
+            "kind": "reply",
+            "author": "agent",
+            "revision": 1,
+            "parent": "inbox-root",
+            "text": "Benchmarks are flat.",
+        },
+    ]:
+        append_carried_log_record(serve.page_dir, event)
+
+    page = open_page(browser, url)
+    inbox = page.locator("#inbox")
+    expect(inbox.locator(".turn")).to_have_count(2)
+
+    # 1. Keyboard Edit focuses the multiline textarea seeded with raw Markdown;
+    # immediate Save without changes closes cleanly, returns focus to Edit, and
+    # leaves Markdown untouched with no network write or conflict.
+    root_turn = inbox.locator('.turn[data-turn="inbox-root-key"]')
+    edit_button = root_turn.get_by_role("button", name="Edit")
+    edit_button.focus()
+    page.keyboard.press("Enter")
+    edit_input = root_turn.get_by_role("textbox", name="Edit message")
+    expect(edit_input).to_be_focused()
+    expect(edit_input).to_have_value(
+        "Should we ship the **cache** [change](https://example.com)?\n\nBenchmarks attached."
+    )
+    root_turn.get_by_role("button", name="Save").click()
+    expect(edit_button).to_be_focused()
+    expect(root_turn.get_by_role("alert")).to_have_count(0)
+
+    # Now make a real edit (admitted), verifying pending words draw before the server answers.
+    edit_button.click()
+    edit_input = root_turn.get_by_role("textbox", name="Edit message")
+    edit_input.fill("Ship the cache change today?")
+    held_edit = []
+    page.route("**/api/event", lambda route: held_edit.append(route))
+    root_turn.get_by_role("button", name="Save").click()
+    holding(page, held_edit, 1, "the headless edit")
+    expect(root_turn.locator(".turn-body")).to_have_text("Ship the cache change today?")
+    held_edit[0].continue_()
+    page.unroute("**/api/event")
+    round_trip(page)
+    expect(root_turn.locator(".turn-body")).to_have_text("Ship the cache change today?")
+
+    # Open edit capturing current base, let an intervening edit land, then attempt stale save.
+    root_turn.get_by_role("button", name="Edit").click()
+    base_version = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      return readThreads().threads.find(t => t.id === 'inbox-root').root.content_version;
+    }""")
+    with sending(page, "an intervening edit from another tab"):
+        assert (
+            issue(
+                page,
+                "ThreadAction",
+                {
+                    "action": {
+                        "kind": "edit",
+                        "thread": "inbox-root",
+                        "message": "inbox-root-key",
+                        "text": "Newer words from another tab.",
+                        "base": base_version,
+                    }
+                },
+            )
+            == "admitted"
+        )
+    round_trip(page)
+    root_turn.get_by_role("textbox", name="Edit message").fill("Stale overwrite")
+    root_turn.get_by_role("button", name="Save").click()
+    expect(root_turn.get_by_role("alert")).to_contain_text("message changed")
+    consume_browser_errors(page, http_error_console(400))
+    expect(root_turn.locator(".turn-body")).to_have_text(
+        "Newer words from another tab."
+    )
+
+    # 2. Passive edit while hovering a control in .turns holds still until Show updates.
+    agent_turn = inbox.locator('.turn[data-turn="inbox-agent-key"]')
+    jump_btn = agent_turn.get_by_role("button", name="Jump")
+    jump_btn.hover()
+    before_box = jump_btn.bounding_box()
+    current_version = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      return readThreads().threads.find(t => t.id === 'inbox-root').root.content_version;
+    }""")
+    with sending(page, "a long passive edit while hovering a lower turn"):
+        assert (
+            issue(
+                page,
+                "ThreadAction",
+                {
+                    "action": {
+                        "kind": "edit",
+                        "thread": "inbox-root",
+                        "message": "inbox-root-key",
+                        "text": "Line 1\n\nLine 2\n\nLine 3\n\nLine 4",
+                        "base": current_version,
+                    }
+                },
+            )
+            == "admitted"
+        )
+    round_trip(page)
+    after_box = jump_btn.bounding_box()
+    assert before_box is not None and after_box is not None
+    assert abs(after_box["y"] - before_box["y"]) < 1
+    show_updates = inbox.get_by_role("button", name="Show updates")
+    expect(show_updates).to_be_visible()
+    show_updates.click()
+    expect(root_turn.locator(".turn-body")).to_contain_text("Line 4")
+
+    # 3. Reply draws immediately while in flight, then react, resolve, and reopen.
+    inbox.get_by_role("textbox", name="Reply to thread").fill("Sounds good, shipping.")
+    held_reply = []
+    page.route("**/api/event", lambda route: held_reply.append(route))
+    inbox.get_by_role("button", name="Reply").click()
+    holding(page, held_reply, 1, "the headless reply")
+    expect(inbox.locator(".turn")).to_have_count(3)
+    held_reply[0].continue_()
+    page.unroute("**/api/event")
+    round_trip(page)
+    expect(inbox.locator(".turn")).to_have_count(3)
+
+    react_btn = agent_turn.get_by_role("button", name="React 👍")
+    with sending(page, "a headless reaction"):
+        react_btn.click()
+    expect(react_btn).to_have_attribute("aria-pressed", "true")
+
+    with sending(page, "a headless resolve"):
+        inbox.get_by_role("button", name="Resolve").click()
+    expect(inbox.get_by_role("button", name="Reopen")).to_be_visible()
+    with sending(page, "a headless reopen"):
+        inbox.get_by_role("button", name="Reopen").click()
+    expect(inbox.get_by_role("button", name="Resolve")).to_be_visible()
+
+    # 4. Start a brand new thread headlessly.
+    inbox.get_by_role("textbox", name="New inbox thread").fill("Second topic")
+    with sending(page, "a headless start"):
+        inbox.get_by_role("button", name="Start").click()
+    expect(inbox.locator(".list li")).to_have_count(2)
+
+    # 5. Jump to a specific message turn via OpenThread({ thread, message }) and assert
+    # focus lands on that exact message (dropping `message` would land on the thread/reply).
+    agent_turn.get_by_role("button", name="Jump").click()
+    expect(
+        page.locator(
+            f'{PANEL_THREAD}[data-lf-thread="inbox-root"] .lf-msg[data-lf-event="inbox-agent"]'
+        )
+    ).to_be_focused()
 
 
 def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(

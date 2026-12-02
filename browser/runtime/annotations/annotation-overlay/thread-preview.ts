@@ -922,7 +922,7 @@ export function createThreadPreview({
     // Floating UI follows what moves what the card stands by, so a card with no room yet
     // is placed once something gives it some. Element resize is skipped on `autoUpdate`
     // because `observeFace` watches `face` directly without re-solving during a CSS
-    // height transition; a reference resize still triggers through `observeReference`.
+    // height transition; a reference resize still triggers through `cardAutoUpdate`.
     const watch = (ui: Awaited<ReturnType<typeof floatingUi>>) =>
       placementDriver.watch(
         element,

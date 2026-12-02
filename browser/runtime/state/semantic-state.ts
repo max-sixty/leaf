@@ -3,6 +3,7 @@
    network promises stay out of the root, in the modules that own them. Importing this
    module mounts no view and starts no delivery. */
 import { batch, computed, effect, signal, untracked } from "/vendor/signals-core.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import {
   createPresentationCoordinator,
   createPresentationPipeline,
@@ -41,14 +42,22 @@ const pipeline = createPresentationPipeline({
   bindJob: bindQueuedWork,
 });
 
-export const applicationState = createSemanticApplication({ presentation });
+export const applicationState = createSemanticApplication({
+  presentation,
+  registry: documentRuntime.registry,
+});
 export const readApplication = applicationState.read;
+// A selection of one part of the root, exposing both its Effect `atom` (in
+// `documentRuntime.registry`) and its Preact-compatible `read()` / `subscribe()`.
+export const selectPart = <T>(
+  derive: (root: ReturnType<typeof readApplication>) => T,
+) => applicationState.select(derive);
 // A reader of one part of the root, through its own selection. A key or button
 // reflection tracks what it reads (dom/keyboard/scopes.js), and a region's paint
 // follows it (`applicationPresenter`), so each reads again only when that part moves. An accessor that reads the whole root would make every
 // reflection read again on every publication.
 export const readPart = <T>(derive: (root: ReturnType<typeof readApplication>) => T) =>
-  applicationState.select(derive).read;
+  selectPart(derive).read;
 // What the page calls its agent: the name the server's answer gives, or "the agent"
 // before one has arrived. Every surface naming the agent's side reads it here.
 const agent = readPart((root) => root.authoritative?.agent ?? null);

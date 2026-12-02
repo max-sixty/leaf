@@ -31,7 +31,6 @@ import {
   Command,
   Component,
   Effect,
-  Equivalence,
   Html,
   Mount,
   Option,
@@ -57,6 +56,8 @@ import { bodyText } from "/runtime/lib/data-body.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { codeLanguage, syntax, tokenLines } from "/runtime/lib/syntax-tokens.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 
 // An input event from the followed widget may come from script. Only the document's
 // reading of the user's own gestures counts as taking or giving up the pane.
@@ -165,9 +166,7 @@ export function rowsOf(
   };
 }
 
-const ElementNode = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
+const ElementNode = strictRef(isHTML);
 const ReadingProps = {
   notes: Schema.Array(Schema.Struct({ at: Schema.Number, node: ElementNode })),
   playhead: Schema.optional(Schema.NullOr(Schema.String)),
@@ -354,7 +353,7 @@ function drawRow(
           "data-lf-elided": `${count} line${count === 1 ? "" : "s"}`,
         })
         .children(
-          ...notes.map((index) => drawNote(h, index, "caption", noteNodes[index])),
+          notes.map((index) => drawNote(h, index, "caption", noteNodes[index])),
         ),
     ];
   }
@@ -363,7 +362,7 @@ function drawRow(
       .attr("data-lf-line", String(from))
       .attr("style", inset)
       .children(
-        ...row.tokens.map(({ text, style }) =>
+        row.tokens.map(({ text, style }) =>
           style
             ? h.span.attr("data-lf-syn", "").attr("style", style).children(text)
             : text,
@@ -476,7 +475,7 @@ export const Code = Html.component({
           .prop("lfCopy", () => source)
           .onMount(ConnectCode({ host, notes, playhead }))
           .children(
-            ...rows.flatMap((row, index) => {
+            rows.flatMap((row, index) => {
               const to = row.kind === "elided" ? row.to : row.from;
               const at = marked(row.from, to);
               const mark = at ? (markedAny ? "marked" : "first") : null;
@@ -490,7 +489,7 @@ export const Code = Html.component({
                 notes.map(({ node }) => node),
               );
             }),
-            ...foot.map((index) => drawNote(h, index, "note", notes[index]?.node)),
+            foot.map((index) => drawNote(h, index, "note", notes[index]?.node)),
           ),
         interactive
           ? h.div

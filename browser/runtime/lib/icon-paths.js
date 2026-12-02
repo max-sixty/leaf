@@ -170,7 +170,7 @@ const iconAttributes = (icon        , className        ) => ({
   "data-lf-icon": icon,
 });
 
-const drawShape =      (h             , shape          )                  => {
+const drawShape =      (h             , shape          )                    => {
   switch (shape[0]) {
     case "path":
       return h.path.attrs(shape[1]);
@@ -179,9 +179,7 @@ const drawShape =      (h             , shape          )                  => {
     case "rect":
       return h.rect.attrs(shape[1]);
     case "g":
-      return h.g
-        .attrs(shape[1])
-        .children(...shape[2].map((child) => drawShape(h, child)));
+      return h.g.attrs(shape[1]).children(shape[2].map((child) => drawShape(h, child)));
   }
 };
 
@@ -189,7 +187,7 @@ const drawShape =      (h             , shape          )                  => {
 export const iconSvg =      (h             , icon        , className        ) =>
   h.svg
     .attrs(iconAttributes(icon, className))
-    .children(...iconShapes(icon).map((shape) => drawShape(h, shape)));
+    .children(iconShapes(icon).map((shape) => drawShape(h, shape)));
 
 const buildShape = (shape          )             => {
   const node = document.createElementNS(SVG, shape[0]);

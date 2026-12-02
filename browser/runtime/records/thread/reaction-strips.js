@@ -135,7 +135,7 @@ export const reactionStrip =      (
         .attr("role", "group")
         .attr("aria-label", "Reactions for this reply")
         .children(
-          ...reactions.choices.map(({ emoji, inForce }) =>
+          reactions.choices.map(({ emoji, inForce }) =>
             h.button
               .key(emoji)
               .attrs(pressAttributes("reaction", "lf-react"))

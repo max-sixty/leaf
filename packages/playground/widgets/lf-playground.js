@@ -138,7 +138,6 @@ import {
   Command,
   Component,
   Effect,
-  Equivalence,
   Html,
   Mount,
   Queue,
@@ -173,8 +172,9 @@ import { actionPress, offerAction, pressAttributes } from "/runtime/lib/controls
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
-import { under } from "/runtime/lib/shadow-tree.js";
+import { isHTML, under } from "/runtime/lib/shadow-tree.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { SameNode, strictRef } from "/runtime/lib/effect-helpers.js";
 import "./lf-playground-output.js";
 
 
@@ -254,12 +254,7 @@ const words = (value                  , between = " ") =>
 
 // ---------- fields ----------
 
-const Control = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
-const AnyNode = Schema.instanceOf(Node).pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
+const Control = strictRef(isHTML);
 const FieldKind = Schema.Literals([
   "radios",
   "checkbox",
@@ -499,7 +494,7 @@ const Props = Schema.Struct({
   fields: Schema.Array(Field),
   presets: Schema.Array(Preset),
   asides: Schema.Array(Control),
-  stage: Schema.Array(AnyNode),
+  stage: Schema.Array(SameNode),
   output: Control,
   slots: Schema.Array(Schema.Struct({ node: Control, name: Schema.String })),
   pageSubmit: Schema.NullOr(Control),

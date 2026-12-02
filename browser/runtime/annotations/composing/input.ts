@@ -246,7 +246,7 @@ export function wireInput(
     // passing notice's Undo: its word and the keys of the command that makes it, read
     // as the entering word and its key are, and pressed where they read by a pointer,
     // since it stands where the box's own words do and goes when they go
-    // (field-frame.js, `RestPress`). It stands only while one of its keys would make it now, so never
+    // (`paintRestPress`). It stands only while one of its keys would make it now, so never
     // on a touchscreen, which is shown no keys: there a word alone reads as status
     // rather than a control, the user judged, and the panel's menu and lists reach each
     // press's result.

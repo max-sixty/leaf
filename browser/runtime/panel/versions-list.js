@@ -21,7 +21,7 @@ import { menuRow } from "./menu-row.js";
 import { PanelRowRef } from "./panel-helpers.js";
 
 const VersionRow = Schema.Struct({
-  // The version's key (floating-panel.js, `versionKey`).
+  // The version's key (menu-controller.js, `versionKey`).
   key: Schema.String,
   // Its stamp's number, null for a draft, and whether it is the page's active
   // revision, which showing it reads.

@@ -515,6 +515,8 @@ export function createPanelThreadController({
       clearQuery();
       refit();
       open({ view: "threads" }, { reopen: true, focus: false });
+      // Threads open on no search already leave the panel's state as it was, so the
+      // room `refit` let go of is drawn here.
       void paint();
     }
     return present({ release: true }).then(() => true);

@@ -11,11 +11,13 @@
      preserving parent `PanelRoute` object identity (for `places.get(parent)` and On Me
      seating), preserving the empty `trail` reference on no-op closes, allocating a new
      `unfolded` Set on change, and advancing `openingId` iff the top route key changes.
-   - `createPanelStore(doc)` stores `PanelUiState` in one `Atom.keepAlive` Atom inside
-     `documentRuntimeFor(doc).registry` (so `documentRuntime.close()` resets it cleanly),
-     exposing `atom`, `trailAtom`, `read()`, and `dispatch()`. */
+   - `createPanelStore(doc)` holds `PanelUiState` in one state atom (`createStateAtom`)
+     inside `documentRuntimeFor(doc).registry` (so `documentRuntime.close()` resets it
+     cleanly), exposing `atom`, `trailAtom`, `peek()`, `read()` and `dispatch()`, its
+     two reads named as `createStateAtom`'s are. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
+import { createStateAtom } from "../base/state-atom.js";
 import {
   panelRouteKey,
   panelRouteOver,
@@ -235,28 +237,26 @@ export function panelNominationStamp(state              )                {
 
 
 
+
+
+
+
 /** Creates the floating panel's document-scoped Effect Atom store in `doc`'s shared
  *  `AtomRegistry`. */
 export function createPanelStore(doc          )             {
-  const { registry } = documentRuntimeFor(doc);
-  const stateAtom = Atom.make              (INITIAL_PANEL_STATE).pipe(Atom.keepAlive);
-  const trailAtom = Atom.make((get) => get(stateAtom).trail);
-
-  const read = () => registry.get(stateAtom);
+  const state = createStateAtom(INITIAL_PANEL_STATE, {
+    registry: documentRuntimeFor(doc).registry,
+  });
   const dispatch = (action             )                      => {
-    const prev = read();
+    const prev = state.peek();
     const next = reducePanel(prev, action);
-    if (next === prev) {
-      return { prev, next, changed: false };
-    }
-    registry.set(stateAtom, next);
-    return { prev, next, changed: true };
+    return { prev, next, changed: state.set(next) };
   };
-
   return {
-    atom: stateAtom,
-    trailAtom,
-    read,
+    atom: state.atom,
+    trailAtom: Atom.make((get) => get(state.atom).trail),
+    peek: state.peek,
+    read: state.read,
     dispatch,
   };
 }

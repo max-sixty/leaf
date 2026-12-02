@@ -185,7 +185,6 @@ export interface PanelKeyboardControllerOptions {
   closeThreadSearch: () => void;
   leafOpensNow: () => keyof typeof LEAF_PRESSES;
   refit: () => void;
-  paint: () => Promise<void>;
 }
 
 export function createPanelKeyboardController({
@@ -209,7 +208,6 @@ export function createPanelKeyboardController({
   closeThreadSearch,
   leafOpensNow,
   refit,
-  paint,
 }: PanelKeyboardControllerOptions) {
   const menuSearching = () => getTrail().at(-1)?.view === "menu";
   const versionsShown = () => getTrail().at(-1)?.view === "versions";
@@ -238,7 +236,6 @@ export function createPanelKeyboardController({
             out: () => {
               clearQuery();
               refit();
-              void paint();
             },
           }
         : menuSearching()

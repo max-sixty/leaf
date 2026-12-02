@@ -259,9 +259,9 @@ test("createPanelStore backs state in documentRuntime.registry and keeps trailAt
 
     // documentRuntime.close() resets the Atom back to INITIAL_PANEL_STATE.
     store.dispatch({ _tag: "Open", route: { view: "menu" } });
-    assert.equal(store.read().trail.length, 1);
+    assert.equal(store.peek().trail.length, 1);
     runtime.close();
-    assert.equal(store.read(), INITIAL_PANEL_STATE);
+    assert.equal(store.peek(), INITIAL_PANEL_STATE);
   } finally {
     stopAtom();
     stopTrailAtom();
@@ -361,9 +361,9 @@ test("leaving a nominating route or queue tab synchronously supersedes suspended
     holdRoom: () => false,
     refit: () => {},
     observeThreadView: () => () => {},
-    getTrail: () => store.read().trail,
-    getOpening: () => ({ id: store.read().openingId }),
-    getNomination: () => panelNominationStamp(store.read()),
+    getTrail: () => store.peek().trail,
+    getOpening: () => ({ id: store.peek().openingId }),
+    getNomination: () => panelNominationStamp(store.peek()),
     viewOf: (route) => {
       if (route.view === "thread")
         return {
@@ -385,7 +385,7 @@ test("leaving a nominating route or queue tab synchronously supersedes suspended
   });
   controller.mount();
 
-  let observed = store.read();
+  let observed = store.peek();
   const stopSub = runtime.registry.subscribe(store.atom, (next) => {
     const prev = observed;
     observed = next;

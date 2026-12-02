@@ -166,10 +166,13 @@ one of these facts. A rendering may expose state, such as `data-lf-state` for CS
 render checks, but no code reads it back.
 
 A presenter (`applicationPresenter` in `state/semantic-state.js`) follows what it
-reads, a part of the state it selected or a signal such as the clock, and its comment
-says which changes repaint it. So a presenter reads each value of Leaf's own that its
-output depends on through a selector or a signal, and the code that changes such a
-value publishes the state or sets the signal and calls no renderer. A change to the
+reads, a part of the state it selected or a state atom such as the clock, and its
+comment says which changes repaint it. So each value of Leaf's own that a presenter's
+output, or a view's, depends on is read through a selector of the state or, where no
+selector covers it, held in a state atom (`createStateAtom`, `base/state-atom.js`),
+and a value derived from those is computed where it is read. No new Preact signal is
+added; an existing one stays until its readers move. The code that changes such a
+value publishes the state or sets the atom, and calls no renderer. A change to the
 page that every document region may show is presented with `presentDocument()`.
 Document-wide renderers paint in the fixed stage order `DOCUMENT_STAGES` in
 `state/semantic-state.js` declares. Code that needs the DOM a change leads to waits

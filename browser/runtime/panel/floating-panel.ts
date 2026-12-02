@@ -275,7 +275,6 @@ import { onUserCount, readQueues } from "../state/queue-api.js";
 import { placedThread } from "../records/thread/placement.js";
 import type { createObligationView } from "../records/obligations/view.js";
 import { holdPagePlace } from "../records/current-target.js";
-import { UPGRADE } from "../readings/presentation.js";
 import { gestureAtom, noticeWords } from "../transport/notifications.js";
 import { stanceWords } from "./page-keys/status-context.js";
 import { playMotion } from "../dom/motion.js";
@@ -390,8 +389,8 @@ export function createFloatingPanel({
   host.setAttribute("role", "region");
   host.setAttribute("aria-label", "Leaf");
   const store = createPanelStore(host.ownerDocument);
-  const getTrail = () => store.read().trail;
-  const getQueueTab = () => store.read().queueTab;
+  const getTrail = () => store.peek().trail;
+  const getQueueTab = () => store.peek().queueTab;
   const shownThreadAtom: Atom.Atom<string | null> = Atom.make((get) => {
     const key = get(store.trailAtom).at(-1)?.thread;
     if (!key) return null;
@@ -450,7 +449,6 @@ export function createFloatingPanel({
       case "ToggledExpand": {
         store.dispatch({ _tag: "ToggleExpand" });
         opening.room = null;
-        paint();
         return;
       }
       case "UpdatedQuery":
@@ -460,7 +458,6 @@ export function createFloatingPanel({
         }
         store.dispatch({ _tag: "SetQuery", query: event.value });
         refit({ instant: true });
-        paint();
         return;
       case "PressedExit":
         fieldExit(activeSearch(), getTrail().at(-1) ?? null)?.press();
@@ -499,7 +496,7 @@ export function createFloatingPanel({
         selectArrangement(event.value);
         return;
       case "ToggledFind":
-        if (!store.read().searching) findThreads();
+        if (!store.peek().searching) findThreads();
         else closeThreadSearch();
         return;
       case "ErrorsEvent":
@@ -594,7 +591,7 @@ export function createFloatingPanel({
       activeEditor,
       searchMode: search,
       searchPrompt,
-      query: initial ? "" : store.read().query,
+      query: initial ? "" : store.peek().query,
       mode,
       modePreview,
       exit: rowPress ? heldExit : nextExit,
@@ -748,7 +745,7 @@ export function createFloatingPanel({
     top: PanelRoute | null = getTrail().at(-1) ?? null,
     words = Boolean(draftOf(fieldInput())),
   ) => {
-    const { threadExpanded, fieldExpanded } = store.read();
+    const { threadExpanded, fieldExpanded } = store.peek();
     return (
       !activeSearch() &&
       (top?.view === "thread" ? threadExpanded : fieldExpanded && words)
@@ -799,7 +796,7 @@ export function createFloatingPanel({
       ? "page"
       : menuSearching()
         ? "menu"
-        : store.read().searching && showing({ view: "threads" })
+        : store.peek().searching && showing({ view: "threads" })
           ? "threads"
           : "";
   // The search field survives a change of scope. Focus it after the new name and
@@ -1022,7 +1019,7 @@ export function createFloatingPanel({
   // such as a thread opened from Threads or a list from the menu, so the leaf that opened
   // it closes it.
   const onViewStands = () => getTrail().some((level) => ON_VIEW.has(level.view));
-  let opening = createOpening(store.read().openingId);
+  let opening = createOpening(store.peek().openingId);
   function stageBody(route: PanelRoute): PanelStageProps["body"] {
     switch (route.view) {
       case "errors":
@@ -1046,7 +1043,7 @@ export function createFloatingPanel({
   function stageProps(route: PanelRoute): PanelStageProps {
     const thread = threadOf(route);
     const landing = takeLandingKeys();
-    const nomination = panelNominationStamp(store.read());
+    const nomination = panelNominationStamp(store.peek());
     return {
       openingKey: String(opening.id),
       ...(nomination !== null ? { nomination } : {}),
@@ -1292,7 +1289,7 @@ export function createFloatingPanel({
     const stoodIn = drawnThreadId(closestAcross(focused(), THREAD));
     const reading = [before, after].some((route) => route?.thread);
     onQueueTransition(before, after, getTrail());
-    const nextOpeningId = store.read().openingId;
+    const nextOpeningId = store.peek().openingId;
     const changed = nextOpeningId !== opening.id;
     if (changed) opening = createOpening(nextOpeningId);
     // Taking the panel away from a thread ends the editing session of its reply, as a
@@ -1457,7 +1454,7 @@ export function createFloatingPanel({
     observeThreadView,
     getTrail,
     getOpening: () => opening,
-    getNomination: () => panelNominationStamp(store.read()),
+    getNomination: () => panelNominationStamp(store.peek()),
     viewOf,
     open,
     back,
@@ -1471,7 +1468,7 @@ export function createFloatingPanel({
 
   // Synchronously reflect panel route/tab transitions into keyboard scopes (`scopes.ts`)
   // and supersede any in-flight thread presentation pass when leaving a nominating route.
-  let observedState = store.read();
+  let observedState = store.peek();
   registry.subscribe(store.atom, (next) => {
     const prev = observedState;
     observedState = next;
@@ -1496,7 +1493,7 @@ export function createFloatingPanel({
     errorsProps,
     heardErrors,
   } = createMenuController({
-    getQuery: () => store.read().query,
+    getQuery: () => store.peek().query,
     getOpening: () => opening,
     getStatus: status,
     observeFeedback,
@@ -1514,14 +1511,13 @@ export function createFloatingPanel({
     getTop: () => getTrail().at(-1),
     paint,
     replaceErrorsRoute: (id) => {
-      if (store.dispatch({ _tag: "ReplaceErrors", id }).changed) schedulePaint();
+      store.dispatch({ _tag: "ReplaceErrors", id });
     },
   });
 
   function toggleFoldGroup(key: string) {
     store.dispatch({ _tag: "ToggleFoldGroup", key });
     refit();
-    paint();
   }
   const {
     clearDrawn,
@@ -1531,10 +1527,10 @@ export function createFloatingPanel({
     threadsProps,
     heardThreads,
   } = createThreadsController({
-    getQuery: () => store.read().query,
+    getQuery: () => store.peek().query,
     getOpening: () => opening,
     showingThreads: () => showing({ view: "threads" }),
-    getUnfolded: () => store.read().unfolded,
+    getUnfolded: () => store.peek().unfolded,
     toggleFoldGroup,
     unfoldGroup: (key) => {
       store.dispatch({ _tag: "UnfoldGroup", key });
@@ -1623,7 +1619,7 @@ export function createFloatingPanel({
     onMe,
     getQueueTab,
     selectQueueTab: (tab) => store.dispatch({ _tag: "SelectQueueTab", tab }).changed,
-    getUnfolded: () => store.read().unfolded,
+    getUnfolded: () => store.peek().unfolded,
     toggleFoldGroup,
     getTop: () => getTrail().at(-1),
     getOpening: () => opening,
@@ -1652,10 +1648,7 @@ export function createFloatingPanel({
   // Threads' own search, which its search button and `/` in Threads open: a fresh
   // search the first time, and the one standing, words kept, after that.
   function findThreads() {
-    if (store.dispatch({ _tag: "OpenThreadsSearch" }).changed) {
-      refit();
-      paint();
-    }
+    if (store.dispatch({ _tag: "OpenThreadsSearch" }).changed) refit();
     focusSearch();
   }
   // The view's head line, in two parts. First its name: the way back to the list it
@@ -1727,10 +1720,9 @@ export function createFloatingPanel({
       open({ view: tab }, { replace: true, focus: false });
       return;
     }
-    const turned = chooseQueueTab(tab);
+    chooseQueueTab(tab);
     if (!showing({ view: "queue" }))
       open({ view: "queue" }, { replace: true, focus: false });
-    else if (turned) paint();
   }
   // A view's foot, as its head line is in two parts: its tabs, then what stands beside
   // them, ended by its Close; a view outside ON_VIEW has no foot.
@@ -1743,7 +1735,7 @@ export function createFloatingPanel({
           : "menu";
     const aux: PanelControlsProps["aux"] =
       top.view === "threads"
-        ? { kind: "find", pressed: store.read().searching }
+        ? { kind: "find", pressed: store.peek().searching }
         : top.view === "queue"
           ? queueControlsAux()
           : null;
@@ -1768,9 +1760,9 @@ export function createFloatingPanel({
 
   // A paint can blur what it removes, and the blur asks for a paint; that one runs
   // once this has finished rather than inside it. Every live paint runs synchronously
-  // inside one Preact signal effect so the legacy signal readings it draws repaint on
-  // the next microtask when any signal moves, while `committed` chains post-commit
-  // sequencing onto `panelView.committed()`.
+  // inside one Preact signal effect, so a change to what it read, the panel's state
+  // (`store`) or another state atom or signal, repaints on the next microtask, while
+  // `committed` chains post-commit sequencing onto `panelView.committed()`.
   let mounted = false;
   let scheduled: Promise<void> | null = null;
   let committed: Promise<void> = Promise.resolve();
@@ -1837,6 +1829,7 @@ export function createFloatingPanel({
           return;
         }
         first = false;
+        store.read();
         paintPanel();
       });
     } catch (error) {
@@ -1909,7 +1902,7 @@ export function createFloatingPanel({
     const words = Boolean(draftOf(input));
     drafted = words;
     drawnWriting = writesIn(input);
-    if (store.read().fieldExpanded && !hasPageDraft())
+    if (store.peek().fieldExpanded && !hasPageDraft())
       store.dispatch({ _tag: "ClearFieldExpanded" });
     const wide = expandedNow(top, words);
     markRoom(top, words);
@@ -2106,7 +2099,7 @@ export function createFloatingPanel({
     viewOf,
     getTrail,
     getOpening: () => opening,
-    getQuery: () => store.read().query,
+    getQuery: () => store.peek().query,
     clearQuery: () => {
       store.dispatch({ _tag: "SetQuery", query: "" });
     },
@@ -2121,7 +2114,6 @@ export function createFloatingPanel({
     leafOpensNow: () =>
       leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null, fieldInput())),
     refit,
-    paint,
   });
 
   function mount(parent: Element) {
@@ -2131,8 +2123,6 @@ export function createFloatingPanel({
     });
     mountBoxMotion(parent);
     mountThreadPresentation();
-    // Upgrade turns the status to its loading words without a publication.
-    document.addEventListener(UPGRADE, () => paint(), { once: true });
     registry.subscribe(gestureAtom, (next) => {
       if (next.beat !== answered) schedulePaint();
     });
@@ -2195,13 +2185,12 @@ export function createFloatingPanel({
     ) => {
       const top = getTrail().at(-1);
       const route = list && ({ view: list.view } as PanelRoute);
-      const turned = list?.tab ? chooseQueueTab(list.tab) : false;
+      if (list?.tab) chooseQueueTab(list.tab);
       if (threadOf(top) && route && getTrail().at(-2)?.view === route.view)
         return backTo(list, intent);
       if (threadOf(top)) close();
       if (route && !showing(route)) open(route, { focus: false });
       if (!list) return whenCommitted();
-      if (turned) paint();
       const drawn = present().then(
         () => new Promise((settled) => afterSettling(() => settled(undefined))),
       );

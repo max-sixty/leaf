@@ -1,8 +1,9 @@
 /* What another tab's change to the draft an open comment box shows costs the page's
    threads, heard as a look hears it, by reading `/api/drafts` (records/drafts.js,
-   `hearReading`; annotations/composing/selection.js, `watchComposer`): one paint where
-   the change moves what they draw, such as the box's drawing or the drafts list, and
-   none for its words alone. */
+   `hearReading`; annotations/composing/selection.js, `watchComposer`): the threads read
+   the box's draft (`composerDraft`) and the drafts list, and paint once where the change
+   moves either, such as the box's drawing, and not for its words alone. The composer
+   asks them for no paint of its own. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -36,20 +37,24 @@ const selection = await import("/runtime/annotations/composing/selection.js");
 const { applicationPresenter } = await import("/runtime/state/semantic-state.js");
 
 // The threads as their presenter reads the drafts: a region whose paint reads the drafts
-// list and records the drawing the comment box holds, which it draws on the page.
+// list and the comment box's draft, and records the box's drawing, which it draws on the
+// page.
 let paints = [];
 const threads = applicationPresenter({
   region: "thread",
   reading: () => true,
   paint: () => {
-    paints.push(selection.pendingDrawing);
+    paints.push(selection.composerDraft().drawing);
     return draftsReading();
   },
 });
-// A composer whose page answers nothing but presents the threads.
+// A composer whose page answers nothing and counts each time the composer asks the
+// threads to paint, which it never should for a draft: each paint counted is one the
+// presenter's own reading claimed.
+let asked = 0;
 const composer = selection.createSelectionComposer(
   new Proxy(
-    { refreshThread: () => threads.present() },
+    { refreshThread: () => void (asked += 1) },
     { get: (given, key) => given[key] ?? (() => null) },
   ),
 );
@@ -85,11 +90,13 @@ const elsewhere = async (drafts) => {
   await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
-test("words another tab types in an open comment paint no thread; a stroke paints them once", async () => {
+test("words another tab types in an open comment paint no thread; a stroke or the box closing paints them once", async () => {
   const anchor = { section: "remote-words" };
   composer.openComposer(anchor, "Words");
   const ctx = composerCtx(anchor);
   await elsewhere({ [ctx]: { words: "Words", anchor } });
+  // The threads as the page drew them, following what that paint read.
+  await threads.present();
   paints = [];
   for (const words of ["Words.", "Words..", "Words..."])
     await elsewhere({ [ctx]: { words, anchor } });
@@ -105,4 +112,10 @@ test("words another tab types in an open comment paint no thread; a stroke paint
     [composerCtx(other)]: { words: "Elsewhere", anchor: other },
   });
   assert.deepEqual(paints, [stroke(2)]);
+  // The box going down takes its mark off the page's threads, which paint once.
+  paints = [];
+  composer.hideComposer();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(paints, [stroke(2)]);
+  assert.equal(asked, 0);
 });

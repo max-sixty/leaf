@@ -57,7 +57,7 @@
    depends on it.
 
    The rules name the elements holding the words the highlights paint, which the runtime
-   marks `data-lf-marked-words` (annotations/anchor-paint.js, `holdWords`), so a mark reads its
+   marks `data-lf-marked-words` (lib/keeps.js, `holdWords`), so a mark reads its
    colours on the element its words stand in: words marked in a dark panel on a light
    page wear the dark scheme's ink and wash, and a `--lf-mark` set on a section, or on a
    widget's host, recolours the marks inside it. A rule matching every element cost a
@@ -79,6 +79,31 @@
 [data-lf-marked-words]::highlight(lf-pending) {
   background-color: var(--lf-mark-pending);
   color: var(--lf-mark-pending-text);
+}
+/* Page search matches (annotations/composing/target-picker.js): every match on the page
+   takes a warm highlight wash (`lf-search-match`, priority 4), and the match the search
+   currently stands on paints above it in the user's green (`lf-search-active`,
+   priority 5), so the active match stands out among many matches on plain prose, code,
+   diff pills and comment marks alike. Both set an explicit ink colour so words stay
+   legible over syntax colours and WebKit keeps the highlight's ink
+   (notes/browser-support.md, "A highlight that sets no colour in WebKit"). */
+[data-lf-search-words]::highlight(lf-search-match) {
+  background-color: var(--lf-hi-tint);
+  color: var(--lf-ink);
+}
+[data-lf-search-words]::highlight(lf-search-active) {
+  background-color: var(--lf-ok);
+  color: var(--lf-paper);
+}
+@media (forced-colors: active) {
+  [data-lf-search-words]::highlight(lf-search-match) {
+    background-color: Mark;
+    color: MarkText;
+  }
+  [data-lf-search-words]::highlight(lf-search-active) {
+    background-color: Highlight;
+    color: HighlightText;
+  }
 }
 /* A line of code in a box of its own, marked `data-lf-pre-line` by its owner: a code
    block's line (readings/code-lines.js), a draft's code line (field-editor-preview.js) and a file

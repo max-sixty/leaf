@@ -7182,16 +7182,17 @@ def test_a_search_match_across_blocks_marks_and_selects_each_piece(
         """() => {
           const late = document.getElementById('late');
           const second = (late?.shadowRoot ?? document).getElementById('second');
-          const blocks = [document.getElementById('first'), second]
-            .map((block) => block.getBoundingClientRect());
-          const marks = [...document.querySelectorAll('.lf-page-search-match')]
-            .map((mark) => mark.getBoundingClientRect())
-            .filter((box) => box.width && box.height);
-          return blocks.map((block) => marks.filter((box) =>
-            box.top >= block.top - 1 && box.bottom <= block.bottom + 1).length);
+          const elements = [document.getElementById('first'), second];
+          const ranges = [...(CSS.highlights.get('lf-search-active') ?? [])];
+          return elements.map((el) => ({
+            marked: el.hasAttribute('data-lf-search-words'),
+            ranges: ranges.filter((r) => el.contains(r.startContainer)).length,
+          }));
         }"""
     )
-    assert boxes[0] >= 1 and boxes[1] >= 1, boxes
+    assert boxes == [{"marked": True, "ranges": 1}, {"marked": True, "ranges": 1}], (
+        boxes
+    )
     page.keyboard.press("Enter")
     selected = page.evaluate(
         """() => {

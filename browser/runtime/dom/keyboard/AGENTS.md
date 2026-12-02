@@ -83,8 +83,9 @@ the letters and digits typed while focus is in it, whether or not it prevents th
 text field and a select keep theirs (`text-entry.js`). Its items claim nothing more, so
 the arrows pressed on one reach the scope the widget declares, and so does Enter on one
 that is no link or button, whose activation press stays its own. A row that `waits`, as
-Escape letting go of a control in the page, is read last, on the window, after every listener the page has, and only if none
-prevented the key (`panel/page-keys/controller.js`).
+Escape letting go of a control in the page, is read last, on the window, after every
+listener the page has, and only if none prevented the key
+(`panel/page-keys/controller.js`).
 
 ## Escape
 

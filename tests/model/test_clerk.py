@@ -939,17 +939,18 @@ def test_the_fork_fixes_a_few_stale_words_and_tells_the_agent(
     )
 
 
-def _briefed(page, brief: str | None = None, declined: str | None = None) -> str:
+def _briefed(
+    page, brief: str | None = None, summary: str = "The cutoff has moved."
+) -> str:
     """The fork's answer naming one stale passage it gives no few-word fix for, with
-    a brief for the repair agent or why no repair agent should make the repair."""
+    a brief for the repair agent, or none and why in its `summary`."""
     finding = {
         "kind": "stale",
         "page": str(page),
-        "summary": "The cutoff has moved.",
+        "summary": summary,
         "quote": "The cutoff is in jobs/cutoff.py now.",
         "edit": None,
         "brief": brief,
-        "declined": declined,
     }
     return json.dumps({"asks": [], "findings": [finding]})
 
@@ -1011,13 +1012,15 @@ def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
     activate_source(claimed)
     hook(capsys, "UserPromptSubmit")
     question = asked()
-    users_call = "Which plan leads is the user's call."
+    users_call = (
+        "The plan the page leads with is stale; which leads is the user's call."
+    )
     declined = clerk_model.take_answer(
-        "s1", _briefed(page, declined=users_call), question["basis"]
+        "s1", _briefed(page, summary=users_call), question["basis"]
     )
     assert "do" not in declined
     [line] = declined["told"]
-    assert f"The check started no repair: {users_call}\nLeaf changed nothing" in line
+    assert f"{users_call}{_rests()}\nLeaf changed nothing" in line
 
     [step] = clerk_model.take_answer("s1", _briefed(page, MOVED), question["basis"])[
         "do"

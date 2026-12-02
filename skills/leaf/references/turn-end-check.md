@@ -70,17 +70,16 @@ already passed on. Name:
   writes. Leaf makes the change and tells the agent, which can undo it.
 
   Where the fix needs more, leave `edit` null and give a `brief` for a page-repair
-  agent that Leaf starts to make it. That agent can grep, read and edit the files in
-  the page's directory, starting from its `index.html`, and has none of this
-  conversation. It can't change Leaf's records, such as a thread, a to-do or a
-  to-do's status line, and leaves alone a page whose `index.html` is built from
-  another file, which would overwrite its edit. The brief says what to change and gives every fact the repair needs
-  that only this conversation holds, stated exactly: numbers, names, ids, links,
-  dates and outcomes. Leave out what the page's files already hold. Where the repair
-  needs a choice only the agent or the user can make, a fact this conversation
-  doesn't hold, a change to Leaf's records or a page built from another file, give
-  no brief and say why in `declined`. Leaf tells the agent what the
-  repair changed, or what it left undone, and the agent can undo it.
+  agent that Leaf starts to make it. That agent can grep, read and edit the page's
+  `index.html` and its files under `page/`, and has none of this conversation. The
+  brief says what to change and gives every fact the repair needs that only this
+  conversation holds, stated exactly: numbers, names, ids, links, dates and outcomes.
+  Leave out what the page's files already hold. Where the repair needs a choice only
+  the agent or the user can make, a fact this conversation doesn't hold, a change to
+  Leaf's records, such as a thread, a to-do or its status line, or an edit to a page
+  whose `index.html` is built from another file, which would overwrite it, give no
+  brief and say why in the summary. Leaf tells the agent what the repair changed, or
+  what it left undone, and the agent can undo it.
 
 - `settled`: an On Me item the user has answered elsewhere, such as in chat, or
   that the work has made moot. The agent retires a page question in a new version
@@ -98,5 +97,5 @@ already passed on. Name:
 
 For each, give its `kind`, the `page`, a `summary` the agent can act on without
 rereading the conversation, as `quote` the words it rests on, the agent's or the
-user's, so the agent can find the original message, and its `edit`, `brief` and
-`declined`, each null except for a stale passage's repair.
+user's, so the agent can find the original message, and its `edit` and `brief`,
+each null except for a stale passage's repair.

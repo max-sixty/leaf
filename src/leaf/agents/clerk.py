@@ -16,19 +16,17 @@ message, which it acts on or forks off, so for those findings alone the fork is 
 advisor they otherwise rejected. Only the agent opens a to-do on its own list, since
 that list holds work the user wants done.
 
-The user first rejected a clerk agent that rewrites the page, and let the fork fix
-only a few words itself, such as a lede that still says work is running; a fix that
-needed more went to the agent, which Leaf woke for it. They reversed that, choosing
-that Leaf start an agent of its own on such a passage, the page-repair agent
-(`hooks/agents/page-repair.md`), and wake the session for none of its upkeep. Woken,
-the agent repaired more of the stale passages a trial replayed, but each wake spends
-a turn of the agent the user is working with on Leaf's bookkeeping. Briefed by the
-fork with the facts only the conversation holds, the repair agent there made no
-claim the conversation didn't support, and the agent still hears every word it changed and
+The fork fixes a stale passage itself only where a few words fix it, such as a lede
+that still says work is running. For a fix that needs more, Leaf starts an agent of
+its own on the passage, the page-repair agent (`hooks/agents/page-repair.md`), rather
+than waking the session (`carrier.py`). The user chose that because each wake spends
+a turn of the agent they are working with on Leaf's bookkeeping, though a woken agent
+repaired more of the stale passages a trial replayed. Briefed by the fork with the
+facts only the conversation holds, the repair agent in that trial made no claim the
+conversation didn't support, and the agent still hears every word it changed and
 keeps, edits or reverts it as it would its own edit. So the fork writes, for each
-stale passage it can't fix in a few words, a brief for the repair agent, or why no
-such agent should make the repair, and what the repair agent leaves undone reaches
-the agent as a finding does.
+stale passage it can't fix in a few words, a brief for the repair agent, and what the
+repair agent leaves undone reaches the agent as a finding does.
 
 The user expects the turn-end check, Leaf's other forks (`forks.py`,
 `summary_fork.py`), the instructions the harness carries (`carrier.py`) and the queue
@@ -40,11 +38,10 @@ Four principles, the user's, bound what the fork may do:
 
 - It adds attention, and one actor kept to the page. The fork is the agent looking
   again at its own bookkeeping; it does none of the user's work. The one actor Leaf
-  adds is the repair agent, which edits only the page's own files, starts only while
-  no turn has opened since the fork read the conversation, and writes nothing once
-  one has (`hooks/claude-code.ts`, `refusal`), since that turn's agent may be
-  changing the same files. The user chose it over waking the agent, for the reason
-  above.
+  adds is the repair agent, which touches only the page's source and companions,
+  starts only while no turn has opened since the fork read the conversation, and is
+  denied every call once one has (`hooks/claude-code.ts`), since that turn's agent
+  may be changing the same files.
 - The user never meets it. What it writes is the agent's own record, authored by the
   agent's session with nothing marking the fork, and it adds no mark, message, status
   or control of its own: the user rejected marking its to-dos "added by Leaf" as a
@@ -222,9 +219,10 @@ generator file if needed.
 
 A stale finding that needs more than a few words carries instead the fork's brief
 for the repair agent: what to change, and every fact the repair needs that only the
-conversation holds, since the repair agent has none of it. Or it carries why no
-repair agent should make the repair (`declined`), such as a choice only the agent or
-the user can make, a change to Leaf's own records or a page built from another file.
+conversation holds, since the repair agent has none of it. Where no repair agent
+should make the repair, as for a choice only the agent or the user can make, a change
+to Leaf's own records or a page built from another file, the finding carries no
+brief, and its summary says why.
 While no turn has opened since the fork read the conversation, Leaf starts one repair
 agent for each page with briefs (`repair`), so two never edit one page's source at
 once. Once it ends, Leaf publishes the source as an agent's save is published and
@@ -252,13 +250,12 @@ lines: the questions stay On Me and `leaf page state` lists them, but the agent 
 told. Confirming the lines from the transcript, as `delivery.confirm_entered` does
 for input, would close that gap.
 
-None of these lines wakes the session, as the user chose: Leaf's upkeep of the page
-waits for the agent's next step, even a finding only the agent can act on. The turn
-that ends a stretch of work is the one most likely to leave a page stale, and its next
-step may be the user's return, by when they have read the page; the repair agent
-closes part of that gap for stale passages. A line another part of Leaf queues may
-still wake an idle session (`queue`'s `wake`), as a renewal Leaf held back does
-(`vendoring.follow_copy`).
+None of these lines wakes the session (`carrier.py`), even for a finding only the
+agent can act on. The turn that ends a stretch of work is the one most likely to leave
+a page stale, and its next step may be the user's return, by when they have read the
+page; the repair agent closes part of that gap for stale passages. A line another part
+of Leaf queues may still wake an idle session (`queue`'s `wake`), as a renewal Leaf
+held back does (`vendoring.follow_copy`).
 
 Each page the session holds records its part of the turn-end check in a
 `turn_end_check` observation. The instruction id (`run`), fork usage, and time
@@ -421,10 +418,8 @@ ANSWER = {
                         ]
                     },
                     # Where a stale passage needs more than a few words, the repair
-                    # agent's brief (`repair`), or why no repair agent should make
-                    # the repair.
+                    # agent's brief (`repair`).
                     "brief": {"anyOf": [{"type": "null"}, _WORDS]},
-                    "declined": {"anyOf": [{"type": "null"}, _WORDS]},
                 },
                 "required": ["kind", "page", "summary", "quote"],
                 "additionalProperties": False,
@@ -472,8 +467,7 @@ def answer_form() -> str:
         + " or ".join(f'"{kind}"' for kind in FOUND)
         + ', "page": "<page path>", "summary": "<summary>", "quote": "<the words it '
         'rests on>", "edit": {"words": "<the page\'s words>", "replacement": "<the '
-        'new words>"} or null, "brief": "<the repair agent\'s brief>" or null, '
-        '"declined": "<why no repair agent should make the repair>" or null}]}'
+        'new words>"} or null, "brief": "<the repair agent\'s brief>" or null}]}'
     )
 
 
@@ -1021,7 +1015,6 @@ def apply_answer(
                         elif stale and not edit and item.get("brief"):
                             briefed.append(item)
                             continue
-                        declined = item.get("declined") if stale and not edit else None
                         lines.append(
                             _found(
                                 path,
@@ -1029,7 +1022,6 @@ def apply_answer(
                                 session_id,
                                 current,
                                 [fixed] if fixed else None,
-                                declined and f"The check started no repair: {declined}",
                             )
                         )
                     # After the fixes, so the repair's words leave out theirs.

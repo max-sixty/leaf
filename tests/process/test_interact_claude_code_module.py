@@ -625,7 +625,6 @@ def test_a_briefed_stale_passage_starts_a_repair_agent_kept_to_the_page(
         "quote": "The cutoff is in jobs/cutoff.py now.",
         "edit": None,
         "brief": brief,
-        "declined": None,
     }
     reply = json.dumps({"asks": [], "findings": [finding]})
     driven = ClaudeCode(spawn, "cc-repair", {"forkAnswer": reply})

@@ -985,6 +985,12 @@ export type HeldReadingState<T> = {
   readonly pending: boolean;
 };
 
+const afterOwnerCommit = (owner: Element) =>
+  Effect.flatMap(afterCommit, () => {
+    const committed = committedOf.get(owner);
+    return committed ? Effect.promise(committed) : Effect.void;
+  });
+
 /** Define a Mount factory that holds a region's reading while growth would move what
  *  the reader sees (records/thread/held-news.js), emitting `{ shown, pending }` as
  *  args, viewport visibility, or `ShowHeld` change.
@@ -994,14 +1000,9 @@ export type HeldReadingState<T> = {
  *  until the page's first answer is applied before holding); supply `shown` when the
  *  component's Model already owns what is drawn, such as tab-restored rows (eligible
  *  once the page's state is ready, with `null` admitting `current` immediately).
- *  `regions` defaults to `[mount]`, resolved after commit, and `moves` defaults to
- *  `shown !== current`. Off Leaf, emits `{ shown: current(args), pending: false }`. */
-const afterOwnerCommit = (owner: Element) =>
-  Effect.flatMap(afterCommit, () => {
-    const committed = committedOf.get(owner);
-    return committed ? Effect.promise(committed) : Effect.void;
-  });
-
+ *  `regions` defaults to `[mount]`, resolved once Effect UI commits the draw, and
+ *  `moves` defaults to `shown !== current`. Off Leaf, emits
+ *  `{ shown: current(args), pending: false }`. */
 export function HoldReading<const In extends UiCommand.ArgsInput, T>(
   args: In,
   options: HeldReadingOptions<UiCommand.ArgsOf<In>, T>,

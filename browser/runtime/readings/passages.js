@@ -1399,12 +1399,15 @@ const movesWalk = (record                ) =>
 // no element comes or goes. Asked within the nearest frame over the text, which counts
 // the fewest marks, so where that frame's readings all leave the text out, so does every
 // reading framed further out. Only chrome (`.lf-ui`) leaves text out of the `unsilenced`
-// reading, so text with none over it in its own tree is read without the climb.
+// reading, so text with none over it in its own tree is read without the climb. Text
+// coming or going among a declared host's children can change what its slots draw, as
+// the first assigned text takes the place of a slot's fallback, so that is a change too.
 function textNoneRead(record                ) {
   if (record.type === "attributes") return false;
   if (
     record.type === "childList" &&
-    ![...record.addedNodes, ...record.removedNodes].every(isText)
+    (declaresHost(isElement(record.target) ? record.target : null) ||
+      ![...record.addedNodes, ...record.removedNodes].every(isText))
   )
     return false;
   const holder = isElement(record.target) ? record.target : record.target.parentElement;

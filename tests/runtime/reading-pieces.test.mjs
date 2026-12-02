@@ -1303,3 +1303,17 @@ test("rewriting text no reading reads leaves the page's reading standing", () =>
   assert.notEqual(pageReadingVersion(), before, "a declared label rewritten");
   assert.match(pageText().raw, /Renamed/);
 });
+
+// Text added among a declared host's children takes the place of a slot's fallback, so the
+// page's words change though the text itself is chrome no reading reads.
+test("unread text assigned over a slot's fallback moves the page's reading", () => {
+  freshVocabulary();
+  document.body.innerHTML = '<main><lf-staged id="host" class="lf-ui"></lf-staged></main>';
+  const staged = document.createElement("template");
+  staged.innerHTML = "<p><slot>Fallback words</slot></p>";
+  shadowStage(by("host"), [...staged.content.childNodes]);
+  assert.match(pageText().raw, /Fallback words/);
+  by("host").append("Unread");
+  assert.doesNotMatch(says(document.body), /Fallback words/);
+  assert.doesNotMatch(pageText().raw, /Fallback words/);
+});

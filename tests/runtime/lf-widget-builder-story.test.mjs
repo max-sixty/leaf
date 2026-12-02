@@ -32,10 +32,14 @@ test("One request starts two independent arms and a failed arm leaves the other 
         status: node(),
       },
       regions: { leaf: region(), html: region() },
-      initialRequest: null,
       exhibit: false,
     });
+    // The tab keeps the words in the request field as the Model holds them
+    // (lf-widget-builder.js, `members`), and a submit leaves them.
+    assert.equal(story.model.draft, null);
+    story.send({ _tag: "Typed", text: "Build a picker" }).expectNone();
     story.send({ _tag: "Submitted", input: "Build a picker", at: 12 });
+    assert.equal(story.model.draft, "Build a picker");
     const [leaf, html] = story.pending.map(({ command }) => command);
     assert.deepEqual(
       [leaf, html].map(({ args }) => args.input),

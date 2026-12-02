@@ -21,7 +21,6 @@
    tests/smoke/test_plain_page.py holds the portable widgets to that. A portable widget
    also imports the library's modules (lib/), each of which loads in any document. */
 export { whileConnected, frameFor } from "./dom/arrivals.js";
-export { keptInTab } from "./state/tab-store.js";
 
 export { shadowStage } from "./dom/shadow-stage.js";
 

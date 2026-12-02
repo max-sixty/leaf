@@ -21,11 +21,11 @@
  * beside the body in a sidebar track with room for words, an open outline; in a reading
  * column with room in its start gutter under a mouse, a fixed reading map. The disclosure's open state is the browser's, the reader's own choice,
  * as root AGENTS.md has open disclosures: the view writes `open` only as the
- * disclosure arrives, and the Model keeps no copy of the fold. It arrives as the reader
+ * disclosure arrives, and draws nothing from a fold made after. It arrives as the reader
  * left it in this tab, else as the author's `open` says: each fold the reader makes,
  * heard with `toggle`, is kept for the tab where it differs from the author's
- * (`KeepInTab`, module-state.md, "State only this tab keeps"), so contents that mount
- * again, as after a reload, open as the reader left them. Where the form hides its
+ * (the `fold` member, module-state.md, "State only this tab keeps"), so contents that
+ * mount again, as after a reload, open as the reader left them. Where the form hides its
  * summary, the outline stands open (`FollowPosture` opens it through the node), which
  * is no choice of the reader's, and returning to flow restores the reader's choice,
  * unless a focused link needs to remain reachable.
@@ -99,7 +99,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   comparisonChanges,
-  keptInTab,
   landingInsets,
   named,
   nameOf,
@@ -108,7 +107,7 @@ import {
   titledElement,
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
-import { defineWidget, KeepInTab } from "/runtime/effect-widget.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { closestAcross, isElement } from "/runtime/lib/shadow-tree.js";
@@ -881,9 +880,9 @@ export const TocSearch = createSearchCountsFamily({
 const TocProps = Schema.Struct({
   main: Main,
   outline: OutlineSchema,
-  // The author's `open`, and the reader's choice this tab kept, null where it kept none.
+  // The author's `open`.
   open: Schema.Boolean,
-  savedOpen: Schema.NullOr(Schema.Boolean),
+  kept: widgetProps.kept,
   sections: Schema.Array(
     Schema.Struct({
       key: Schema.String,
@@ -901,6 +900,9 @@ const TocModel = Schema.Struct({
   // Whether the disclosure arrives open, read once: from then on its fold is the
   // browser's.
   open: Schema.Boolean,
+  // The reader's last fold where it differs from the author's `open`, which the tab
+  // keeps (`members`), and none where it doesn't or they made none.
+  fold: Schema.Literals(["", "open", "closed"]),
   // The row the reader is in, and the rows the map leaves off, by index.
   current: Schema.Number,
   offMap: Schema.Array(Schema.Number),
@@ -1060,22 +1062,22 @@ export const Toc = Html.component({
     },
   },
 }).make({
-  init: ($) => ({
-    open: $.props.savedOpen ?? $.props.open,
-    current: 0,
-    offMap: [],
-  }),
+  init: ($) => {
+    const kept = $.props.kept?.fold;
+    const fold = kept === "open" || kept === "closed" ? kept : "";
+    return {
+      open: fold ? fold === "open" : $.props.open,
+      fold,
+      current: 0,
+      offMap: [],
+    };
+  },
   update: {
     Read: ($, { current }) => $.evolve({ current }),
     Fitted: ($, { offMap }) => $.evolve({ offMap }),
     // The reader's fold, kept where it differs from the author's.
     Folded: ($, { open }) =>
-      $.run(
-        KeepInTab.make({
-          name: "open",
-          value: open === $.props.open ? null : open ? "open" : "closed",
-        }),
-      ),
+      $.evolve({ fold: open === $.props.open ? "" : open ? "open" : "closed" }),
   },
   view: (h, model) => {
     const rows = h.props.sections;
@@ -1248,6 +1250,7 @@ function stableOutline(
 }
 
 defineWidget("lf-toc", Toc, {
+  members: { fold: { get: ({ fold }) => fold, kept: true } },
   inputs: (element, reread, signal) => {
     const { main, sections } = readOutline(element, named);
     // Each row's link follows its destination's id, lent or authored, and the outline
@@ -1265,12 +1268,10 @@ defineWidget("lf-toc", Toc, {
             changes: comparisonChanges(main),
           })
         : new Map();
-    const kept = keptInTab(element, "open");
     return {
       main,
       outline: stableOutline(element, main, sections),
       open: element.hasAttribute("open"),
-      savedOpen: kept === null ? null : kept === "open",
       sections: sections.map((section) => ({
         ...section,
         marks: marks.get(section.heading) ?? NO_MARKS,

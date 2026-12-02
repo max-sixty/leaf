@@ -61,7 +61,7 @@ In this file:
 
 In [module-state.md](module-state.md):
 
-- "State only this tab keeps": `keptInTab`, `viewMembers`, `openingView`, `keepView`.
+- "State only this tab keeps": `viewMembers`, `openingView`, `keepView`.
 - "Editing a bound file": `boundFile`.
 
 In [module-reading.md](module-reading.md):
@@ -134,7 +134,7 @@ page script", lists.
   skip no-op DOM writes ("Scheduling paints", "Writes that change nothing").
 - Put each state in its proper home (`module-state.md`, "Where a widget keeps its
   state"): recorded gestures via `RecordAction`, transient interaction in Model, per-tab
-  view choices via `KeepInTab`.
+  view choices in a `kept` member.
 - Declare keyboard routes from the view with `Contribute` (`module-input.md`, "Commands and
   keyboard routes").
 - Move focus with `HtmlCommand.focus` or `focusDestination`, never `element.focus()`
@@ -371,7 +371,7 @@ Leaf too:
   `@media (prefers-reduced-motion: no-preference)`.
 
 On a plain host, `state` stays `undefined`, Leaf Commands record nothing, server
-requests fail, `keptInTab` returns `null`, `langForPath` uses shipped defaults, and Leaf
+requests fail, the `kept` prop holds nothing, `langForPath` uses shipped defaults, and Leaf
 binds no keys, previews, comment targets, or announcements. Buttons that must work off
 Leaf handle their own `click` listener (with a command row naming `control` and no
 `run`, using `aria-disabled` for availability; `module-input.md`, "Command rows").

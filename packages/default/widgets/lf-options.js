@@ -93,7 +93,7 @@
  * collapses to one line naming the chosen option, with every option — the chosen one
  * included — behind a disclosure. Nothing is deleted, so the ids, the anchors on them,
  * and check's id-survival rule are all untouched; what's reclaimed is the height. Open
- * or closed is view state for this user, remembered per browser tab (`KeepInTab`)
+ * or closed is view state for this user, kept in the browser tab (`members`)
  * like a lf-tabs tab: opening a settled group is reading, not editing, so it sends no
  * action and no version carries it. Collapsed options wear hidden="until-found", so
  * find-in-page and the runtime's reveal() (a click on a comment's quote) both open the
@@ -142,12 +142,11 @@
  *   DOM record above, gives each option its face (the `face` property, which the
  *   option's widget declares, as a host sets `state`), and hears the host's events —
  *   a click on an option's own words, an invoker command, `beforematch` — as
- *   messages. The component states the group's `choice` output with `Outputs` in
- *   `subscriptions`. The add field is
- *   an editor Leaf hosts, so a Mount of its own builds it (lf-options-addition.js). */
+ *   messages. The group's `choice` output is a member of its element (`members`).
+ *   The add field is an editor Leaf hosts, so a Mount of its own builds it
+ *   (lf-options-addition.js). */
 import {
   Command,
-
   Effect,
   Html,
   Mount,
@@ -163,17 +162,14 @@ import {
   focusDestination,
   named,
   nameOf,
-  keptInTab,
   scrollIntoView,
 } from "/runtime/widget-api.js";
 import {
   Contribute,
-  Outputs,
   defineWidget,
   widgetProps,
 
 
-  KeepInTab,
   RecordAction,
   TakeBack,
 } from "/runtime/effect-widget.js";
@@ -271,13 +267,13 @@ const OptionsProps = Schema.Struct({
   offered: Schema.Boolean,
   card: Schema.Boolean,
   options: Schema.Array(Authored),
-  remembered: Schema.Boolean,
   changes: Schema.Number,
 });
 
 
 const OptionsModel = Schema.Struct({
-  open: Schema.NullOr(Schema.Boolean),
+  // Whether a settled group stands open, which the tab keeps (`members`).
+  open: Schema.Boolean,
   chose: Schema.NullOr(Schema.Array(Schema.String)),
   numbered: Schema.Array(Schema.String),
 });
@@ -340,9 +336,6 @@ const choiceOutput = (
   };
 };
 
-
-const settledOpen = (model              , props              ) =>
-  model.open ?? props.remembered;
 
 // Digits name identities, not places in the visible order: the author's choices and
 // the auxiliary actions take theirs first, and a command that appears later, an option
@@ -507,14 +500,6 @@ const choose = (next          , says        ) =>
     Command.asNoop,
   );
 
-const openSettled = (
-  $                                                                     ,
-  open         ,
-) =>
-  $.evolve({ open }).run(
-    KeepInTab.make({ name: "settled", value: open ? "1" : "0" }).pipe(Command.asNoop),
-  );
-
 
 
 
@@ -540,7 +525,7 @@ export const Options = Html.component({
   message: OptionsMessage,
 }).make({
   init: ($) => ({
-    open: null,
+    open: $.props.kept?.settledOpen === true,
     chose: null,
     numbered: identitiesOf(
       $.props,
@@ -600,24 +585,15 @@ export const Options = Html.component({
             }).pipe(Command.asNoop),
           );
     },
-    ToggledSettled: ($) => openSettled($, !settledOpen($.model, $.props)),
-    Revealed: ($) => (settledOpen($.model, $.props) ? $.model : openSettled($, true)),
+    ToggledSettled: ($) => $.evolve({ open: !$.model.open }),
+    Revealed: ($) => ($.model.open ? $.model : $.evolve({ open: true })),
   },
-  subscriptions: ({ props }) => [
-    Outputs({
-      choice: choiceOutput(
-        allOptions(props),
-        new Set(pickedIds(props)),
-        available(props.state, "choose"),
-      ),
-    }),
-  ],
   view: (h, model) => {
     const props = h.props;
     const { state, multiple, settled, choosable, offered, card } = props;
     const options = allOptions(props);
     const picked = new Set(pickedIds(props));
-    const open = settledOpen(model, props);
+    const { open } = model;
     const collapsed = settled && !open;
     const answered = isAnswered(state);
     const form = card ? "card" : "row";
@@ -934,6 +910,17 @@ defineWidget("lf-options", Options, {
       );
     },
   },
+  members: {
+    choice: {
+      get: (_model, props) =>
+        choiceOutput(
+          allOptions(props),
+          new Set(pickedIds(props)),
+          available(props.state, "choose"),
+        ),
+    },
+    settledOpen: { get: ({ open }) => open, kept: true },
+  },
   inputs: (host) => {
     // Quoted material is exhibited, not offered: a sample shows what a decision looks
     // like without taking one. Every other group takes the user's pick.
@@ -960,7 +947,6 @@ defineWidget("lf-options", Options, {
         selected: option.hasAttribute("selected"),
         ref: named.size > 1 ? reference(option, host) : null,
       })),
-      remembered: keptInTab(host, "settled") === "1",
       changes: settled ? comparisonChanges(host).length : 0,
     };
   },

@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { AsyncResult, Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { KeepInTab } from "/runtime/effect-widget.js";
 import {
   evidenceOf,
-  savedInspection,
+  inspectionOf,
   Shot,
 } from "../../packages/default/widgets/shot-component.js";
 
@@ -17,11 +16,12 @@ const attrs = (after = "/after.png", facts = metadata) => ({
 });
 const host = Equal.byReferenceUnsafe(document.createElement("lf-shot"));
 host.id = "pair";
-const props = (saved = null, opening = "slider", attributes = attrs()) => ({
+/** @param {unknown} [inspection] What the tab kept of the reader's inspection. */
+const props = (inspection, opening = "slider", attributes = attrs()) => ({
   host,
   attributes,
   opening,
-  saved,
+  kept: { inspection },
   optionsId: "shot-options",
 });
 const captureOf = ({ sources, metadata }) => ({
@@ -104,7 +104,6 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
     assert.equal(reads("mask"), null);
     story.loaded("reading", reading);
     story.send({ _tag: "ViewChosen", view: "pixels" });
-    story.resolve(KeepInTab, Component.noop);
     assert.deepEqual(story.subscriptions, ["HoldPresentation"]);
     assert.equal(reads("mask"), "/after.png");
     const mask = { url: "data:image/png;base64,bmV3", paper: null };
@@ -114,7 +113,7 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
     // While a replacement's frames load, the reading and the mask still read the frames
     // drawn, and once they load, the replacement's.
     const revised = attrs("/revised.png");
-    story.props(props(null, "slider", revised));
+    story.props(props(undefined, "slider", revised));
     assert.deepEqual(story.subscriptions, ["HoldPresentation"]);
     assert.equal(reads("capture"), "/revised.png");
     assert.equal(reads("reading"), "/after.png");
@@ -127,7 +126,7 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
     assert.deepEqual(story.subscriptions, []);
 
     // A refused pair is reported as the widget's failure, and nothing reads it.
-    story.props(props(null, "slider", attrs("/wide.png")));
+    story.props(props(undefined, "slider", attrs("/wide.png")));
     story.loadFailed("capture", "before is 600px wide and after is 1200px");
     const report = story.pending.find(
       ({ command }) => command.name === "ReportShotRefusal",
@@ -138,32 +137,37 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
     );
     story.resolve(report.command, Component.noop);
     assert.equal(reads("reading"), null);
-    story
-      .send({ _tag: "ViewChosen", view: "slider" })
-      .resolve(KeepInTab, Component.noop);
+    story.send({ _tag: "ViewChosen", view: "slider" });
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("the slider toggles its endpoints without undoing a drag or forgetting its position", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Shot, props());
     story.keepPending("capture");
-    // Each message that moves the divider or the view keeps the inspection for the tab.
-    const send = (message) => story.send(message).resolve(KeepInTab, Component.noop);
+    // What the tab keeps of the inspection, after each message that moves the divider
+    // or the view.
+    const kept = () => inspectionOf(story.model, props());
     const press = () => story.send({ _tag: "DividerPressed", onHandle: false });
-    const click = () => send({ _tag: "SliderClicked" });
+    const click = () => story.send({ _tag: "SliderClicked" });
     press();
     click();
     assert.equal(story.model.position, 100);
+    assert.deepEqual(kept(), { position: 100 });
     press();
     click();
     assert.equal(story.model.position, 0);
+    assert.deepEqual(kept(), { position: 0 });
     press();
-    send({ _tag: "DividerRead", position: 23 });
-    // A click that ends a drag moves nothing, so it keeps nothing.
-    story.send({ _tag: "SliderClicked" });
-    send({ _tag: "ViewChosen", view: "pair" });
-    send({ _tag: "ViewChosen", view: "slider" });
+    story.send({ _tag: "DividerRead", position: 23 });
+    assert.deepEqual(kept(), { position: 23 });
+    // A click that ends a drag moves nothing, so it keeps nothing more.
+    click();
+    assert.deepEqual(kept(), { position: 23 });
+    story.send({ _tag: "ViewChosen", view: "pair" });
+    assert.deepEqual(kept(), { view: "pair", position: 23 });
+    story.send({ _tag: "ViewChosen", view: "slider" });
     assert.equal(story.model.position, 23);
+    assert.deepEqual(kept(), { position: 23 });
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("a shot keeps each choice that differs from where it opens, and opens in them again", () =>
@@ -176,30 +180,22 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
       assert.ok(found, `expected ${name}`);
       return found.command;
     };
-    // What the latest choice kept for the tab, settled.
-    const kept = () => {
-      const keep = pending(story, "leaf/KeepInTab");
-      assert.equal(keep.args.name, "inspection");
-      story.resolve(keep, Component.noop);
-      return keep.args.value;
-    };
+    // What the tab keeps after the latest choice (shot-component.ts, `inspectionOf`).
+    const kept = () => inspectionOf(story.model, props());
     // A scale chosen alone keeps the scale alone, so the pair still opens in the view
     // its author names.
     story.send({ _tag: "ScaleChosen", scale: "actual" });
     story.resolve(pending(story, "HtmlCommand.focus"), Component.noop);
-    assert.deepEqual(savedInspection(kept()), { scale: "actual" });
+    assert.deepEqual(kept(), { scale: "actual" });
     story.send({ _tag: "ScaleChosen", scale: "fit" });
     story.resolve(pending(story, "HtmlCommand.focus"), Component.noop);
-    assert.equal(kept(), null);
+    assert.deepEqual(kept(), {});
     story.send({ _tag: "ViewChosen", view: "pair" });
-    kept();
     story.send({ _tag: "OutlinesChanged", outlines: true });
-    kept();
     story.send({ _tag: "FullFrameChanged", full: true });
-    kept();
     story.send({ _tag: "ScaleChosen", scale: "actual" });
     story.resolve(pending(story, "HtmlCommand.focus"), Component.noop);
-    const saved = savedInspection(kept());
+    const saved = kept();
     assert.deepEqual(saved, {
       view: "pair",
       scale: "actual",
@@ -218,6 +214,18 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
     const authored = yield* Story.make(Shot, props({ scale: "actual" }, "pair"));
     authored.keepPending("capture");
     assert.deepEqual([authored.model.view, authored.model.scale], ["pair", "actual"]);
-    assert.equal(savedInspection("not json"), null);
-    assert.equal(savedInspection(null), null);
+    // Where the author names the view the reader chose, the tab keeps only the choices
+    // that still differ.
+    assert.deepEqual(inspectionOf(again.model, props(saved, "pair")), {
+      scale: "actual",
+      full: true,
+      outlines: true,
+    });
+    // What the tab holds that reads as no inspection, or nothing, opens the pair as
+    // its author says.
+    for (const unreadable of ["not an inspection", { view: "sideways" }, {}, null]) {
+      const opened = yield* Story.make(Shot, props(unreadable));
+      opened.keepPending("capture");
+      assert.deepEqual([opened.model.view, opened.model.scale], ["slider", "fit"]);
+    }
   }).pipe(Effect.scoped, Effect.runSync));

@@ -25,3 +25,7 @@ export {
   UiSchema,
 } from "effect/ui";
 export { BrowserHost, Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
+// The service alone, which the widget adapter provides for each root that declares
+// members (runtime/effect-widget.js, "Members"). The module's wire schema, encoder and
+// socket stay out of the bundle.
+export { MessageLog } from "effect/ui/MessageLog";

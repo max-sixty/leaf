@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { defineWidget, KeepInTab } from "/runtime/effect-widget.js";
+import { defineWidget } from "/runtime/effect-widget.js";
 import {
   Code,
   ColorCode,
@@ -22,20 +22,16 @@ const props = {
   notes: [],
   interactive: true,
   initialWrapTitle: () => "wrap lines",
-  savedWrap: null,
-  savedNotes: "hidden",
+  kept: { notesShown: false },
 };
 
-test("the reading controls keep their choices and restore the sideways position", () =>
+// The tab keeps `wrap` and `notesShown` as the Model holds them (lf-code.ts, `members`).
+test("the reading controls start from what the tab kept, hold the reader's choices and restore the sideways position", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Code, props);
     assert.equal(story.model.notesShown, false);
     story.send({ _tag: "PressedNotes" });
-    story.expectExact(
-      KeepInTab.make({ name: "notes", value: "shown" }),
-      RefreshCodeLayout.make({}),
-    );
-    story.resolve(KeepInTab, Component.noop);
+    story.expectExact(RefreshCodeLayout.make({}));
     story.resolve(RefreshCodeLayout, Component.noop);
     assert.equal(story.model.notesShown, true);
 
@@ -47,11 +43,7 @@ test("the reading controls keep their choices and restore the sideways position"
       wrapped: false,
       horizontal: 48,
     });
-    story.expectExact(
-      KeepInTab.make({ name: "wrap", value: "true" }),
-      RefreshCodeLayout.make({ horizontal: undefined }),
-    );
-    story.resolve(KeepInTab, Component.noop);
+    story.expectExact(RefreshCodeLayout.make({ horizontal: undefined }));
     story.resolve(RefreshCodeLayout, Component.noop);
     assert.equal(story.model.wrap, true);
 
@@ -61,11 +53,7 @@ test("the reading controls keep their choices and restore the sideways position"
       wrapped: true,
       horizontal: 0,
     });
-    story.expectExact(
-      KeepInTab.make({ name: "wrap", value: "false" }),
-      RefreshCodeLayout.make({ horizontal: 48 }),
-    );
-    story.resolve(KeepInTab, Component.noop);
+    story.expectExact(RefreshCodeLayout.make({ horizontal: 48 }));
     story.resolve(RefreshCodeLayout, Component.noop);
     assert.equal(story.model.wrap, false);
   }).pipe(Effect.scoped, Effect.runSync));

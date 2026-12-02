@@ -5,7 +5,7 @@
  * Previous and Next, the Left and Right arrows, Home and End, a row of the step list
  * and a press on a mark all set the step. The step is tab-local view state, the
  * Model's `current`, never a page event: two readers stepping the same page don't
- * disagree about anything Leaf records. It is kept for the tab (`KeepInTab`) by the
+ * disagree about anything Leaf records. It is kept for the tab (`members`) by the
  * time it stands at, so a revision that adds a step before it keeps the reader at
  * the same moment. A step moves only the playhead, which stands at its new time at
  * once, since a reader steps in runs and a held arrow repeats (browser/AGENTS.md,
@@ -43,9 +43,7 @@ import {
   widgetProps,
   type DrawnKeys,
   Announce,
-  KeepInTab,
 } from "/runtime/effect-widget.js";
-import { keptInTab } from "/runtime/portable-api.js";
 import {
   actionPress,
   offerAttributes,
@@ -294,13 +292,19 @@ const TimelineProps = Schema.Struct({
   ...widgetProps,
   label: Schema.String,
   reading: TimelineReading,
-  // The time of the step the tab last stood at, if it kept one.
-  saved: Schema.NullOr(Schema.Number),
 });
 const TimelineModel = Schema.Struct({
   current: Schema.Number,
   ruler: Schema.NullOr(Schema.Struct({ width: Schema.Number, font: Schema.String })),
 });
+
+/** The time of the step the timeline stands at, which the tab keeps (`members`), and
+ * nothing while it has no step. */
+export const timeOf = (
+  { current }: typeof TimelineModel.Type,
+  { reading }: typeof TimelineProps.Type,
+) => reading.steps[clamp(current, reading)]?.time;
+
 // Previous, Next, Home and End are the presses whose step is said aloud; a row or a
 // mark is pressed where the reader already sees the step, and Leaf following a
 // comment says where it went itself.
@@ -477,10 +481,11 @@ export const Timeline = Html.component({
   model: TimelineModel,
   message: TimelineMessage,
 }).make({
-  init: ($) => ({
+  // The timeline opens at the step whose time the tab kept, or at its first.
+  init: ({ props: { reading, kept } }) => ({
     current: Math.max(
       0,
-      $.props.reading.steps.findIndex((step) => step.time === $.props.saved),
+      reading.steps.findIndex((step) => step.time === kept?.time),
     ),
     ruler: null,
   }),
@@ -496,9 +501,7 @@ export const Timeline = Html.component({
     const current = clamp(message.step, reading);
     const selected = reading.steps[current];
     if (current === $.model.current || !selected) return $.model;
-    const step = $.evolve({ current }).run(
-      KeepInTab.make({ name: "time", value: String(selected.time) }),
-    );
+    const step = $.evolve({ current });
     if (message._tag !== "PressedStepControl") return step;
     const events = selected.events
       .map((index) => describe(reading, reading.events[index]!))
@@ -733,9 +736,9 @@ export const Timeline = Html.component({
 });
 
 defineWidget("lf-timeline", Timeline, {
+  members: { time: { get: timeOf, kept: true } },
   inputs: (element) => ({
     label: element.getAttribute("aria-label") ?? "Timeline",
     reading: readTimeline(element),
-    saved: time(keptInTab(element, "time")),
   }),
 });

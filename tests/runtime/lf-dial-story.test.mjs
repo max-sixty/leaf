@@ -13,6 +13,7 @@ const finishMeasurement = (story, host, scope) => {
   assert.deepEqual(story.model.sizes, sizes);
 };
 
+// The tab keeps `depth` as the Model holds it (lf-dial.ts, `members`).
 test("a new depth turns the page and is kept in the tab, while refolding only turns", () =>
   Effect.gen(function* () {
     const host = document.createElement("lf-dial");
@@ -21,7 +22,7 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
     const story = yield* Story.make(Dial, {
       host,
       scope,
-      stored: "skim",
+      kept: { depth: "skim" },
     });
     assert.equal(story.model.depth, "skim");
     finishMeasurement(story, host, scope);
@@ -35,10 +36,7 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
       assert.deepEqual(turn.args, { host, scope, depth });
       story.resolve(turn, { _tag: "Turned", depth });
       assert.equal(story.model.depth, depth);
-      const [{ command: keep }] = story.pending;
-      assert.equal(keep.name, "leaf/KeepInTab");
-      assert.deepEqual(keep.args, { name: "depth", value: depth });
-      story.resolve(keep, undefined);
+      story.expectNone();
     }
 
     story.send({ _tag: "GapPressed", gap: "report:0" });
@@ -58,11 +56,13 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
 test("the dial holds its preview through the press that aims at a new depth", () =>
   Effect.gen(function* () {
     const host = document.createElement("lf-dial");
+    // A kept word that is none of the dial's depths leaves it at Read, its default.
     const story = yield* Story.make(Dial, {
       host,
       scope: host,
-      stored: "read",
+      kept: { depth: "everything" },
     });
+    assert.equal(story.model.depth, "read");
     finishMeasurement(story, host, host);
     const first = { serial: 1, depth: "read", columns: [] };
     const second = { serial: 2, depth: "skim", columns: [] };

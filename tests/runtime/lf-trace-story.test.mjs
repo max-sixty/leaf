@@ -7,10 +7,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { KeepInTab } from "/runtime/effect-widget.js";
-import { leafServices } from "/runtime/host/leaf-services.js";
-import { Trace } from "../../packages/playwright/widgets/lf-trace.js";
+import { Effect, Equal } from "/vendor/effect-ui.js";
+import { keepMember, keptMembers } from "/runtime/state/tab-store.js";
+import { Trace, keptOf } from "../../packages/playwright/widgets/lf-trace.js";
 
 const sha = "a".repeat(64);
 /** @param {string} id @param {number} timestamp @param {string} callId @param {string} phase */
@@ -103,7 +102,6 @@ const props = {
   value: recording,
   bookmarks: [],
   quoted: false,
-  saved: null,
 };
 
 /** @param {(s: any) => void} steps @param {object} [given] */
@@ -115,21 +113,16 @@ const story = (steps, given = {}) =>
 /** How the story looks at the scope it shows. @param {any} model */
 const here = (model) => model.views[model.scope ?? ""] ?? {};
 
-/** What the story's last message kept in the tab, settled. @param {any} s */
-const kept = (s) => {
-  const keeps = s.pending.filter(
-    (/** @type {any} */ { command }) => command.name === "leaf/KeepInTab",
-  );
-  keeps.forEach(() => s.resolve(KeepInTab, Component.noop));
-  return keeps.map((/** @type {any} */ { command }) => JSON.parse(command.args.value));
-};
+/** What the tab keeps of the story's Model, or undefined where it keeps what it holds
+ *  (lf-trace.ts, `keptOf`). @param {any} s */
+const kept = (s) => /** @type {any} */ (keptOf(s.model));
 
 test("a step moves the playhead to the next capture, and the tab keeps where it stands", () =>
   story((s) => {
     assert.equal(here(s.model).selected, phase("click", "before"));
     s.send({ _tag: "Stepped", delta: 1 });
     assert.equal(here(s.model).selected, phase("click", "action"));
-    const [view] = kept(s);
+    const view = kept(s);
     assert.equal(here(view).selected, phase("click", "action"));
     assert.equal(view.archive, sha);
     // A playhead between captures steps back to the capture it shows first.
@@ -138,26 +131,24 @@ test("a step moves the playhead to the next capture, and the tab keeps where it 
       [here(s.model).selected, here(s.model).cursorTime],
       [phase("click", "action"), 250],
     );
-    kept(s);
     s.send({ _tag: "Stepped", delta: -1 });
     assert.deepEqual(
       [here(s.model).selected, here(s.model).cursorTime],
       [phase("click", "action"), null],
     );
-    kept(s);
   }));
 
 test("playback runs while the Model plays, waits on the image on screen, and ends at the last capture", () =>
   story((s) => {
     s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
-    kept(s);
     assert.deepEqual(s.subscriptions, []);
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     assert.equal(s.model.playing, true);
     assert.ok(s.subscriptions.includes("effect/ui/html/animationFrame"));
-    // Playing, the tab keeps nothing: playback in flight starts over.
-    assert.deepEqual(kept(s), []);
+    // Playing, the tab keeps what it holds: playback in flight starts over.
+    assert.equal(kept(s), undefined);
     s.send({ _tag: "Ticked", delta: 300 });
+    assert.equal(kept(s), undefined);
     assert.equal(here(s.model).cursorTime, 410);
     assert.equal(here(s.model).selected, phase("click", "after"));
     // The image on screen trails the clock by more than MAX_LAG until the next frame
@@ -175,13 +166,12 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     assert.equal(s.model.playing, false);
     assert.deepEqual(s.subscriptions, []);
     // Where playback stopped is the user's place, which the tab keeps.
-    assert.equal(here(kept(s)[0]).cursorTime, 1110);
+    assert.equal(here(kept(s)).cursorTime, 1110);
   }));
 
 test("a frame that fails to decode takes no capture's place, and playback moves past it", () =>
   story((s) => {
     s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
-    kept(s);
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "Ticked", delta: 300 });
     s.send({ _tag: "DecodedFrame", id: "i3", decoded: false });
@@ -193,23 +183,20 @@ test("a frame that fails to decode takes no capture's place, and playback moves 
 test("pausing keeps where playback stood for the tab", () =>
   story((s) => {
     s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
-    kept(s);
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "Ticked", delta: 50 });
-    assert.deepEqual(kept(s), []);
+    assert.equal(kept(s), undefined);
     s.send({ _tag: "Paused" });
-    assert.equal(here(kept(s)[0]).cursorTime, 160);
+    assert.equal(here(kept(s)).cursorTime, 160);
   }));
 
 test("a press on Play carries what it saw as the pointer went down across a clock change", () =>
   story((s) => {
     s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
-    kept(s);
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "PressedPlay", pointerId: 3 });
     // Playback ends before the click that ends the press.
     s.send({ _tag: "Paused" });
-    kept(s);
     s.send({ _tag: "ClickedPlay", pointerId: 3, pointer: true });
     assert.equal(s.model.playing, false);
   }));
@@ -219,18 +206,15 @@ test("a moment from the list settles on its capture, names its key, and brings i
     (s) => {
       assert.equal(here(s.model).selected, phase("goto", "after"));
       s.send({ _tag: "Stepped", delta: -4 });
-      kept(s);
       s.send({ _tag: "PressedMoment", index: 0 });
       assert.equal(here(s.model).selected, phase("goto", "after"));
       assert.equal(s.model.chosenBookmark, 0);
       assert.deepEqual(s.model.travel, { bookmark: 0, visit: 1 });
       s.emitted({ _tag: "lf-trace-moment", key: "done" });
-      kept(s);
       // A second visit before the first lands replaces it.
       s.send({ _tag: "PressedMoment", index: 0 });
       assert.deepEqual(s.model.travel, { bookmark: 0, visit: 2 });
       s.emitted({ _tag: "lf-trace-moment", key: "done" });
-      kept(s);
     },
     {
       bookmarks: [
@@ -242,16 +226,13 @@ test("a moment from the list settles on its capture, names its key, and brings i
 test("the timeline zooms within its measured box, and a fit shows the whole recording", () =>
   story((s) => {
     s.send({ _tag: "MeasuredTimeline", width: 500, font: "600 12px sans-serif" });
-    kept(s);
     s.send({ _tag: "PressedZoom", kind: "in" });
     assert.equal(here(s.model).zoom, 2);
-    kept(s);
     s.send({ _tag: "PressedZoom", kind: "fit" });
     assert.deepEqual([here(s.model).zoom, here(s.model).start], [1, 0]);
-    kept(s);
   }));
 
-const saved = JSON.stringify({
+const saved = {
   archive: sha,
   scope: "s",
   chosenBookmark: null,
@@ -265,13 +246,13 @@ const saved = JSON.stringify({
     },
   },
   pace: "review",
-});
+};
 
 // The same view, zoomed to twice the fit.
-const zoomed = JSON.stringify({
-  ...JSON.parse(saved),
-  views: { s: { ...JSON.parse(saved).views.s, image: { width: 2, x: 0, y: 0 } } },
-});
+const zoomed = {
+  ...saved,
+  views: { s: { ...saved.views.s, image: { width: 2, x: 0, y: 0 } } },
+};
 
 test("a view the tab kept for this recording is where it opens", () =>
   story(
@@ -280,20 +261,18 @@ test("a view the tab kept for this recording is where it opens", () =>
       assert.equal(s.model.pace, "review");
       assert.equal(here(s.model).zoom, 2);
     },
-    { saved },
+    { kept: { view: saved } },
   ));
 
 test("a view the tab kept waits for its recording to arrive", () =>
   story(
     (s) => {
       s.send({ _tag: "ChosePace", pace: "review" });
-      kept(s);
       s.props((given) => ({ ...given, value: recording }));
       s.send({ _tag: "Stepped", delta: 0 });
-      kept(s);
       assert.equal(here(s.model).selected, phase("goto", "before"));
     },
-    { saved, value: undefined },
+    { kept: { view: saved }, value: undefined },
   ));
 
 test("a paired moment lands once a later delivery of the archive holds its target", () =>
@@ -301,7 +280,6 @@ test("a paired moment lands once a later delivery of the archive holds its targe
     (s) => {
       const before = here(s.model).selected;
       s.send({ _tag: "Paired", key: "later" });
-      kept(s);
       assert.equal(here(s.model).selected, before);
       s.props((given) => ({
         ...given,
@@ -316,11 +294,9 @@ test("a paired moment lands once a later delivery of the archive holds its targe
         ],
       }));
       s.send({ _tag: "Stepped", delta: 0 });
-      kept(s);
       assert.equal(here(s.model).selected, phase("goto", "after"));
       assert.equal(s.model.pairing, null);
       s.send({ _tag: "Paired", key: null });
-      kept(s);
       assert.equal(s.model.compared, null);
     },
     {
@@ -364,12 +340,9 @@ test("a page with no image shows none, so no capture stands for it", () =>
   story(
     (s) => {
       s.send({ _tag: "ChoseScope", scope: "page" });
-      kept(s);
       s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
-      kept(s);
       assert.equal(s.model.shown, "i1");
       s.send({ _tag: "ChoseScope", scope: "blank" });
-      kept(s);
       assert.equal(here(s.model).selected, phase("type", "before"));
       assert.deepEqual([s.model.shown, s.model.viewed], [null, false]);
     },
@@ -377,12 +350,11 @@ test("a page with no image shows none, so no capture stands for it", () =>
   ));
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
-/** Keep `value` as the trace `element`'s view for the tab, as its `KeepInTab` does.
- *  @param {Element} element @param {string | null} value */
-const keep = (element, value) =>
-  Effect.runSync(
-    KeepInTab.make({ name: "view", value }).effect.pipe(leafServices(element)),
-  );
+/** Keep `view` as the trace `element`'s view for the tab, as Leaf keeps its `view`
+ *  member, or null for none it can read.
+ *  @param {Element} element @param {object | null} view */
+const keep = (element, view) =>
+  keepMember(element, "view", keptMembers(element, ["view"]).view, view);
 // Gives happy-dom's form internals the validity the scope chooser's radios read, and
 // says how to take it back.
 const formInternals = () => {
@@ -475,10 +447,8 @@ test("a moment the user chooses replaces a pairing still waiting for its target"
   story(
     (s) => {
       s.send({ _tag: "Paired", key: "earlier" });
-      kept(s);
       s.send({ _tag: "PressedMoment", index: 0 });
       s.emitted({ _tag: "lf-trace-moment", key: "chosen" });
-      kept(s);
       s.props((given) => ({
         ...given,
         value: { ...recording },
@@ -493,7 +463,6 @@ test("a moment the user chooses replaces a pairing still waiting for its target"
         ],
       }));
       s.send({ _tag: "Stepped", delta: 0 });
-      kept(s);
       assert.deepEqual(
         [here(s.model).selected, s.model.compared],
         [phase("click", "after"), "chosen"],
@@ -512,10 +481,9 @@ test("a fit asked for before the recording arrives replaces the view the tab kep
       s.send({ _tag: "SetInspection", view: null });
       s.props((given) => ({ ...given, value: recording }));
       s.send({ _tag: "Stepped", delta: 0 });
-      kept(s);
       assert.equal(here(s.model).image, null);
     },
-    { value: undefined, saved: zoomed },
+    { value: undefined, kept: { view: zoomed } },
   ));
 
 test("a member asked to fit before its recording arrives reports the fit", async () => {

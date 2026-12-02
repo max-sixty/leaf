@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { Announce, KeepInTab } from "/runtime/effect-widget.js";
+import { Announce } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
 import {
   Diff,
@@ -20,6 +20,7 @@ import {
   Land,
   ReturnFocus,
   expansionForLine,
+  foldsOf,
   pressLanding,
   toExpandedMap,
 } from "../../packages/diff/widgets/lf-diff.js";
@@ -44,9 +45,6 @@ const props = {
   commentable: true,
   notes: [],
   value: patch("a.py") + patch("b.py"),
-  savedQuery: null,
-  savedFolds: null,
-  savedExpanded: null,
 };
 
 /** @param {(s: any) => void} steps @param {object} [given] */
@@ -54,13 +52,6 @@ const story = (steps, given = {}) =>
   Effect.gen(function* () {
     steps(yield* Story.make(Diff, { ...props, ...given }));
   }).pipe(Effect.scoped, Effect.runSync);
-
-/** Settle what the story's last message kept in the tab. @param {any} s */
-const kept = (s) => {
-  for (const { command } of s.pending)
-    if (command.name === "leaf/KeepInTab") s.resolve(KeepInTab, Component.noop);
-  return s;
-};
 
 /** The files a story holds a rendering for, by path. @param {any} s */
 const rendering = (s) =>
@@ -75,10 +66,10 @@ test("each open file is rendered as it arrives, and a closed one as it opens", (
   story(
     (s) => {
       assert.deepEqual(rendering(s), []);
-      kept(s.send(DiffMessage.ToggledFile({ path: "b.py", open: true })));
+      s.send(DiffMessage.ToggledFile({ path: "b.py", open: true }));
       assert.deepEqual(rendering(s), ["b.py"]);
       // A file closed before its rows arrive renders nothing more.
-      kept(s.send(DiffMessage.ToggledFile({ path: "b.py", open: false })));
+      s.send(DiffMessage.ToggledFile({ path: "b.py", open: false }));
       assert.deepEqual(rendering(s), []);
     },
     { collapsed: true },
@@ -91,7 +82,7 @@ test("a file closed across a revision opens without the rows its earlier parse d
       // Rows of another parse, as a revision leaves them under a closed file.
       const earlier = { fileKey: "earlier", overflow: "wrap", digits: 1, rows: [] };
       s.send(DiffMessage.RenderedFile({ path: "b.py", rendering: earlier }));
-      kept(s.send(DiffMessage.ToggledFile({ path: "b.py", open: true })));
+      s.send(DiffMessage.ToggledFile({ path: "b.py", open: true }));
       assert.equal(s.model.rendered["b.py"], undefined);
       assert.deepEqual(rendering(s), ["b.py"]);
     },
@@ -119,12 +110,11 @@ const returned = (s, toSearch) => {
   assert.equal(command.args.host, host);
   assert.equal(command.args.toSearch, toSearch);
   s.resolve(ReturnFocus, Component.noop);
-  kept(s);
 };
 
 test("Escape clears a live query and returns to the filter, then leaves it", () =>
   story((s) => {
-    kept(s.send(DiffMessage.Searched({ query: "b.py", hold: "320px" })));
+    s.send(DiffMessage.Searched({ query: "b.py", hold: "320px" }));
     assert.deepEqual([s.model.query, s.model.hold], ["b.py", "320px"]);
     returned(s.send(DiffMessage.PressedClearFilter()), true);
     assert.deepEqual([s.model.query, s.model.hold], ["", ""]);
@@ -133,33 +123,44 @@ test("Escape clears a live query and returns to the filter, then leaves it", () 
 
 test("Expand all folds the files the filter shows, and says the fold it made", () =>
   story((s) => {
-    kept(s.send(DiffMessage.Searched({ query: "a.py", hold: "" })));
+    s.send(DiffMessage.Searched({ query: "a.py", hold: "" }));
     s.send(DiffMessage.PressedFoldAll())
       .expectExact(FoldAll.make({ paths: ["a.py"] }))
       .resolve(FoldAll, DiffMessage.FoldedAll({ paths: ["a.py"], open: false }))
-      .expectExact(
-        Announce.make({ words: "Collapsed all files" }),
-        KeepInTab.make({ name: "folds", value: '{"a.py":false}' }),
-      )
-      .resolve(Announce, Component.noop)
-      .resolve(KeepInTab, Component.noop);
+      .expectExact(Announce.make({ words: "Collapsed all files" }))
+      .resolve(Announce, Component.noop);
     assert.deepEqual(s.model.folds, { "a.py": false });
+    assert.deepEqual(foldsOf(s.model, props), { "a.py": false });
     assert.deepEqual(rendering(s), ["b.py"]);
   }));
 
+// The tab keeps `filter` and `expanded` as the Model holds its query and expansions,
+// and `folds` as `foldsOf` gives them (lf-diff.ts, `members`).
 test("the filter's words and the user's folds are kept in the tab, and start the diff", () => {
-  story((s) =>
-    s
-      .send(DiffMessage.Searched({ query: "b.py", hold: "" }))
-      .expectExact(KeepInTab.make({ name: "filter", value: "b.py" }))
-      .resolve(KeepInTab, Component.noop)
-      .send(DiffMessage.ToggledFile({ path: "a.py", open: false }))
-      .expectExact(KeepInTab.make({ name: "folds", value: '{"a.py":false}' }))
-      .resolve(KeepInTab, Component.noop),
-  );
+  story((s) => {
+    s.send(DiffMessage.Searched({ query: "b.py", hold: "" })).expectNone();
+    assert.equal(s.model.query, "b.py");
+    s.send(DiffMessage.ToggledFile({ path: "a.py", open: false })).expectNone();
+    assert.deepEqual(foldsOf(s.model, props), { "a.py": false });
+  });
   // A file drawn open says so as it arrives, which keeps nothing.
-  story((s) =>
-    s.send(DiffMessage.ToggledFile({ path: "a.py", open: true })).expectNone(),
+  story((s) => {
+    s.send(DiffMessage.ToggledFile({ path: "a.py", open: true })).expectNone();
+    assert.deepEqual(s.model.folds, { "a.py": true });
+    assert.deepEqual(foldsOf(s.model, props), {});
+  });
+  // A collapsed diff has its files closed, so there the tab keeps a file the user
+  // opened, and none they closed again.
+  story(
+    (s) => {
+      s.send(DiffMessage.ToggledFile({ path: "a.py", open: true }));
+      s.send(DiffMessage.ToggledFile({ path: "b.py", open: true }));
+      s.send(DiffMessage.ToggledFile({ path: "b.py", open: false }));
+      assert.deepEqual(foldsOf(s.model, { ...props, collapsed: true }), {
+        "a.py": true,
+      });
+    },
+    { collapsed: true },
   );
   story(
     (s) => {
@@ -167,7 +168,7 @@ test("the filter's words and the user's folds are kept in the tab, and start the
       assert.deepEqual(s.model.folds, { "a.py": false });
       assert.deepEqual(rendering(s), ["b.py"]);
     },
-    { savedQuery: "b.py", savedFolds: '{"a.py":false}' },
+    { kept: { filter: "b.py", folds: { "a.py": false } } },
   );
 });
 
@@ -208,7 +209,6 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
             key: JSON.stringify(["b.py", "old", 1]),
           }),
         );
-      kept(s);
       assert.equal(s.model.step.path, "b.py");
       assert.equal(s.model.folds["b.py"], true);
       assert.ok(s.subscriptions.includes(`step-hold:${s.model.step.id}`));
@@ -216,14 +216,12 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
       s.send(DiffMessage.CheckedStep({ id: s.model.step.id, stands: false }));
       assert.equal(s.model.step, null);
       assert.ok(!s.subscriptions.some((key) => key.startsWith("step-")));
-      kept(
-        s.send(
-          DiffMessage.FoundStep({
-            unit: "hunk",
-            path: "a.py",
-            key: '["a.py","old",1]',
-          }),
-        ),
+      s.send(
+        DiffMessage.FoundStep({
+          unit: "hunk",
+          path: "a.py",
+          key: '["a.py","old",1]',
+        }),
       );
       s.send(DiffMessage.CheckedStep({ id: s.model.step.id, stands: true }))
         .expectExact(
@@ -316,16 +314,10 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
         start: 13,
         end: 32,
       }),
-    )
-      .expectExact(
-        KeepInTab.make({
-          name: "expanded",
-          value: JSON.stringify({
-            "a.py": [{ start: 13, end: 32 }],
-          }),
-        }),
-      )
-      .resolve(KeepInTab, Component.noop);
+    );
+    assert.deepEqual(s.model.expanded, {
+      "a.py": [{ start: 13, end: 32 }],
+    });
     s.send(
       DiffMessage.PressedExpand({
         path: "a.py",
@@ -334,20 +326,16 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
         start: 34,
         end: 53,
       }),
-    )
-      .expectExact(
-        KeepInTab.make({
-          name: "expanded",
-          value: JSON.stringify({
-            "a.py": [
-              { start: 13, end: 32 },
-              { start: 34, end: 53 },
-            ],
-          }),
-        }),
-      )
-      .resolve(KeepInTab, Component.noop);
-    // A reveal already covered by the current ranges keeps the model and writes nothing.
+    );
+    const two = s.model.expanded;
+    assert.deepEqual(two, {
+      "a.py": [
+        { start: 13, end: 32 },
+        { start: 34, end: 53 },
+      ],
+    });
+    // A reveal already covered by the current ranges keeps the model, so the tab keeps
+    // what it holds.
     s.send(
       DiffMessage.ExpandedForLine({
         path: "a.py",
@@ -355,6 +343,7 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
         end: 25,
       }),
     ).expectNone();
+    assert.equal(s.model.expanded, two);
     // Bridging the remaining line collapses both ranges into one.
     s.send(
       DiffMessage.ExpandedForLine({
@@ -362,16 +351,7 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
         start: 33,
         end: 33,
       }),
-    )
-      .expectExact(
-        KeepInTab.make({
-          name: "expanded",
-          value: JSON.stringify({
-            "a.py": [{ start: 13, end: 53 }],
-          }),
-        }),
-      )
-      .resolve(KeepInTab, Component.noop);
+    );
     assert.deepEqual(s.model.expanded, {
       "a.py": [{ start: 13, end: 53 }],
     });
@@ -383,13 +363,15 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
       });
     },
     {
-      savedExpanded: JSON.stringify({
-        "a.py": [
-          { start: 20, end: 32 },
-          { start: 13, end: 19 },
-          { start: 10, end: 5 },
-        ],
-      }),
+      kept: {
+        expanded: {
+          "a.py": [
+            { start: 20, end: 32 },
+            { start: 13, end: 19 },
+            { start: 10, end: 5 },
+          ],
+        },
+      },
     },
   );
 });
@@ -467,7 +449,9 @@ test("a draw of the diff that changes no file hands each file's component the pr
           rendering: { ...drawn([1], null), fileKey: path },
         }),
       );
-    const draw = () => Diff.view(s.model, props);
+    // Each draw is of another Model object, as a draw after an update is, so each
+    // derives the files afresh rather than reading the last derivation.
+    const draw = () => Diff.view({ ...s.model }, props);
     const [first, second] = [draw(), draw()];
     for (const path of ["a.py", "b.py"]) {
       const [was, is] = [first, second].map((view) => keyed(view, path, true));
@@ -584,7 +568,7 @@ test("a press lands the user only while its gesture stands, on rows of the parse
 test("a press records the parse it was made on and waits on its hold", () =>
   story((s) => {
     arrive(s, drawn([1], { chunked: true }));
-    kept(s.send(press("both", 2, 4)));
+    s.send(press("both", 2, 4));
     assert.equal(s.model.pressed.fileKey, "a.py");
     s.send(DiffMessage.CheckedStep({ id: s.model.pressed.id, stands: true }));
     assert.equal(s.model.pressed, null);
@@ -622,8 +606,8 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
       assert.ok(first, "app.py is drawn as it arrives");
       assert.ok(s.subscriptions.includes('HoldPresentation:"app.py"'));
       // Two reveals in one task, as for threads in two of the file's gaps.
-      kept(s.send(DiffMessage.ExpandedForLine({ path: "app.py", start: 2, end: 4 })));
-      kept(s.send(DiffMessage.ExpandedForLine({ path: "app.py", start: 30, end: 32 })));
+      s.send(DiffMessage.ExpandedForLine({ path: "app.py", start: 2, end: 4 }));
+      s.send(DiffMessage.ExpandedForLine({ path: "app.py", start: 30, end: 32 }));
       s.send(
         DiffMessage.ExpandedForLine({ path: "app.py", start: 3, end: 3 }),
       ).expectNone();

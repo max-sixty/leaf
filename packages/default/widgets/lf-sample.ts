@@ -385,9 +385,6 @@ export const SampleComponent = Html.component({
   },
 });
 
-const readOnly = () => {
-  throw new TypeError("Sample readings are read-only");
-};
 defineWidget("lf-sample", SampleComponent, {
   properties: ["threadTarget", "restoreLocation"],
   inputs: (host) => ({
@@ -399,7 +396,7 @@ defineWidget("lf-sample", SampleComponent, {
     restoreLocation: null,
   }),
   members: {
-    loadState: { get: ({ loadState }) => loadState, set: readOnly },
-    focusedContent: { get: ({ focusedContent }) => focusedContent, set: readOnly },
+    loadState: { get: ({ loadState }) => loadState },
+    focusedContent: { get: ({ focusedContent }) => focusedContent },
   },
 });

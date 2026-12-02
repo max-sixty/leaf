@@ -20,8 +20,8 @@
  * page's server gives it and keyed by its binding, with the open one `current`, so a
  * navigator beside it lists them, and the open file's name and its text as the reader
  * has it, saved or not, as its `text` output, so a reading bound to it, such as a
- * Markdown preview, follows their typing once it rests (`heldText`). The component
- * states both with `Outputs` (`filesOf`, `textOf`). A reveal of a
+ * Markdown preview, follows their typing once it rests (`heldText`). Both are
+ * members of its element (`filesOf`, `textOf`). A reveal of a
  * binding (`Navigate`, a link to `#<editor>:<binding>`) opens that file. Which
  * file is open is how this tab looks at the files, not a change to them, so it enters
  * no log; a reload opens the one its address names, else the first. Each file keeps
@@ -101,18 +101,12 @@ import {
   declare,
   HoldPresentation,
   Contribute,
-  Outputs,
   Announce,
-  KeepInTab,
   ReadFile,
   SaveFile,
+  widgetProps,
 } from "/runtime/effect-widget.js";
-import {
-  boundFile,
-  focusDestination,
-  keptInTab,
-  onCurrentLocation,
-} from "/runtime/widget-api.js";
+import { boundFile, focusDestination, onCurrentLocation } from "/runtime/widget-api.js";
 import {
   actionPress,
   offerAttributes,
@@ -134,7 +128,7 @@ const Draft = Schema.Struct({
   text: Schema.String,
   sent: Schema.NullOr(Schema.String),
 });
-const decodeDraft = Schema.decodeUnknownOption(Schema.fromJsonString(Draft));
+const decodeDraft = Schema.decodeUnknownOption(Draft);
 const Failure = Schema.Struct({
   kind: Schema.Literals(["read", "save"]),
   message: Schema.String,
@@ -181,7 +175,7 @@ const Props = Schema.Struct({
   bindings: Schema.NonEmptyArray(Schema.String),
   labels: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   writable: Schema.Boolean,
-  initialDrafts: Schema.Record(Schema.String, Draft),
+  kept: widgetProps.kept,
 });
 
 const Jump = Schema.Struct({ id: Schema.Number, line: Schema.NullOr(Schema.Number) });
@@ -292,14 +286,44 @@ function withFile(model       , file          )        {
     : { ...model, closed: { ...model.closed, [file.binding]: file } };
 }
 
-const keep = (file          ) =>
-  KeepInTab.make({
-    name: file.binding,
-    value:
+// The drafts the tab kept, by binding, as it holds them. The editor takes up those
+// of the files it names where it may write them, and the Model answers for those
+// from then on; every other one stays the tab's.
+const keptRecord = ({ kept }       )                          =>
+  typeof kept?.drafts === "object" && kept.drafts !== null ? { ...kept.drafts } : {};
+const takesUp = ({ bindings, writable }       , binding        ) =>
+  writable && bindings.includes(binding);
+
+// What the tab keeps (`members`): the words of each file that are not yet the
+// file's own, by binding, so a reload gives them back. Leaf keeps the record an entry
+// to a key, so a keystroke writes the open file's draft alone, whatever the other
+// files hold. A draft the editor didn't take up is given as the tab holds it, so the
+// words come back when the file does, or when the editor may write it again.
+export const draftsOf = ({ open, closed }       , props       ) => ({
+  ...Object.fromEntries(
+    Object.entries(keptRecord(props)).filter(([binding]) => !takesUp(props, binding)),
+  ),
+  ...Object.fromEntries(
+    [open, ...Object.values(closed)].flatMap((file) =>
       file.base && unsettled(file)
-        ? JSON.stringify({ base: file.base, text: file.text, sent: file.sent })
-        : null,
-  }).pipe(Command.asNoop);
+        ? [[file.binding, { base: file.base, text: file.text, sent: file.sent }]]
+        : [],
+    ),
+  ),
+});
+
+// The drafts the editor takes up, by binding.
+const keptDrafts = (props       ) =>
+  Object.fromEntries(
+    Object.entries(keptRecord(props)).flatMap(([binding, kept]) =>
+      takesUp(props, binding)
+        ? Option.match(decodeDraft(kept), {
+            onNone: () => [],
+            onSome: (draft) => [[binding, draft]         ],
+          })
+        : [],
+    ),
+  );
 
 const announce = (words        ) => Announce.make({ words }).pipe(Command.asNoop);
 
@@ -359,7 +383,6 @@ const saveFile = (
 
 
 
-
 function begin(
   model       ,
   file          ,
@@ -408,7 +431,7 @@ function begin(
   const returnFocus = () => focusOnStatus(props.host, returnFrom);
   const commands                =
     saving && against
-      ? [keep(next), saveFile(binding, against.revision, file.text, returnFocus)]
+      ? [saveFile(binding, against.revision, file.text, returnFocus)]
       : [readFile(binding, returnFocus)];
   if (saving ? !file.slow : !file.base)
     commands.push(WaitForFile.make({ binding, id: request.id }));
@@ -464,7 +487,6 @@ function ended(
   const commands                                      = [
     Command.interrupt(WaitForFile, { binding: file.binding }),
   ];
-  if (unsettled(file) || unsettled(settled)) commands.push(keep(settled));
   if (open && next.slow && !slow && !settled.failure && !settled.latest)
     commands.push(announce("Changes saved."));
   // Each failed request is news. A disk version already announced is still the
@@ -584,19 +606,20 @@ export const FileEditor = Html.component({
   init: ($) => {
     const { props } = $;
     const [binding, ...bindings] = props.bindings;
+    const drafts = keptDrafts(props);
     let model        = {
-      open: initialFile(binding, props.initialDrafts[binding]),
+      open: initialFile(binding, drafts[binding]),
       closed: Object.fromEntries(
-        bindings.map((key) => [key, initialFile(key, props.initialDrafts[key])]),
+        bindings.map((key) => [key, initialFile(key, drafts[key])]),
       ),
       opening: true,
       initialRead: "waiting",
       jump: null,
       sequence: 0,
       typing: false,
-      heldText: props.initialDrafts[binding]?.text ?? null,
+      heldText: drafts[binding]?.text ?? null,
       adoptions: Object.fromEntries(
-        Object.entries(props.initialDrafts).map(([key, { text }]) => [
+        Object.entries(drafts).map(([key, { text }]) => [
           key,
           { kind: "replace", text },
         ]),
@@ -617,7 +640,7 @@ export const FileEditor = Html.component({
     }
     return $.set(model).run(...commands);
   },
-  subscriptions: ({ model, props }) => [
+  subscriptions: ({ model }) => [
     watchFile(model.open.binding),
     model.initialRead === "waiting" && HoldPresentation(),
     model.initialRead !== "done" && HoldPresentation(undefined, { until: "arrived" }),
@@ -636,7 +659,6 @@ export const FileEditor = Html.component({
           ),
         ),
       ),
-    Outputs({ files: filesOf(model, props), text: textOf(model, props) }),
   ],
   update: {
     Typed: ($, { binding, text }) => {
@@ -647,7 +669,7 @@ export const FileEditor = Html.component({
       return $.set({
         ...model,
         typing: model.open.binding === binding || model.typing,
-      }).run(keep(next));
+      });
     },
     Rested: ($, { binding, generation }) => {
       const { open } = $.model;
@@ -859,7 +881,6 @@ export const FileEditor = Html.component({
         ? begin(model, taken, $.props, "read")
         : { model, commands: [] };
       return $.set(next.model).run(
-        keep(taken),
         CloseChoices.make({ restore: false }),
         SayPreview.make(),
         ...next.commands,
@@ -1190,6 +1211,11 @@ function draw(h             , model       , props       ) {
 
 defineWidget("lf-file-editor", FileEditor, {
   shadow: true,
+  members: {
+    files: { get: filesOf },
+    text: { get: textOf },
+    drafts: { get: draftsOf, kept: true },
+  },
   inputs: (host) => {
     const [first, ...rest] = new Set(
       (host.getAttribute("binding") ?? "").split(/\s+/).filter(Boolean),
@@ -1203,16 +1229,6 @@ defineWidget("lf-file-editor", FileEditor, {
       writable,
       labels: Object.fromEntries(
         bindings.map((binding) => [binding, boundFile(binding).label]),
-      ),
-      initialDrafts: Object.fromEntries(
-        writable
-          ? bindings.flatMap((binding) =>
-              Option.match(decodeDraft(keptInTab(host, binding)), {
-                onNone: () => [],
-                onSome: (draft) => [[binding, draft]],
-              }),
-            )
-          : [],
       ),
     };
   },

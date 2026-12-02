@@ -30,8 +30,8 @@ outside:
   `Command.make` taking the nodes it acts on so Stories still observe the effect.
 - **Where state lives**: the Model holds transient interaction state (such as a drag
   under way) and closes when the element leaves the page. Durable user choices go through
-  `RecordAction`, and per-tab view preferences (such as a collapsed group or step) go
-  through `KeepInTab` and `keptInTab`
+  `RecordAction`, and per-tab view preferences (such as a collapsed group or step) are
+  `kept` members ("Members")
   ([module-state.md, "Where a widget keeps its state"](module-state.md#where-a-widget-keeps-its-state)).
 
 `/vendor/effect-ui.js` exports the modules listed in
@@ -96,7 +96,7 @@ a shadow root.
 - **`record.property`.** A widget that holds a string value in a property records without
   `RecordAction`. Declare `{ "attr": "value", "property": "value" }` (plus `"event"` if
   not `change`) on the verb's `record`, and expose the property in `options.members`
-  (`get` reads the Model; `set` returns the message updating it). Leaf writes the
+  (`get` reads the Model and props; `set` returns the message updating it). Leaf writes the
   recorded string (or `""` when unset) to the property, records `{value}` when the
   component emits the event, ignores events fired during its own set or with no value
   change, and restores the recorded value when unavailable or refused. Leaf does not
@@ -110,12 +110,24 @@ a shadow root.
 
 ## Declarations, views, and failures
 
-- **View and subscription declarations (`Contribute`, `Outputs`).** State keyboard
+- **View declarations (`Contribute`).** State keyboard
   scopes (`keys`; `module-input.md`, "Commands and keyboard routes"; rows press a
   `control` selector or send a `message` to `update`) and margin entries (`margin`;
   `module-annotations.md`, "Margin contributions"; actions send a `message`) with
-  `Contribute` on drawn nodes in `view`, and widget outputs with `Outputs` in `subscriptions`
-  (`package-data.md`, "Widget outputs").
+  `Contribute` on drawn nodes in `view`.
+- **Members (`options.members`).** A member is a property of the element that reads
+  the component's Model and props: `{ get(model, props), set?, kept? }` under its name.
+  Use one for an output another widget binds (`package-data.md`, "Widget outputs"), a
+  value a page script reads or sets, and what the tab keeps (`module-state.md`, "State
+  only this tab keeps"). Leaf reads the members after every update the component takes,
+  so the widget lists no Subscription and issues no Command for them. A member with
+  neither `set` nor `kept` is an output: the element says `change` when it gives another
+  value, which may be before the draw that shows the value commits. A member a script
+  sets says nothing as it moves, so tell the page what the user did to it with an event
+  of the component's own, and a kept member says nothing either. Where a reader should
+  hear less often than the Model moves, have `get` give the coarser value. A member can't take the name of a property every element has, such as
+  `id`. [`effect-widget.js`](../../../browser/runtime/effect-widget.js), "Members", has
+  the rest.
 - **Element and node declarations (`declare`, `.prop`, `options.statics`).** Set
   element-level hooks Leaf reads (such as `lfParts` in a `shadow: true`
   widget) with `declare(node, {…})` from a Mount on a drawn node; `declare` returns a
@@ -177,7 +189,7 @@ a shadow root.
   `Subscription.make(name, deps, build)` stream), and for a listener, guard, hold, or
   DOM-less declaration that lasts while a Model or query state holds, returned only in
   that state even when it sends no message, such as a `beforeunload` warning while a
-  draft is unsaved, `Outputs` (`package-data.md`, "Widget outputs"), or
+  draft is unsaved, or
   `HoldPresentation` while a query loads (`module-state.md`, "Asynchronous reads").
 - **`options.inputs(element, reread, signal)`**: for DOM changes no signal carries (such
   as an authored child's attributes), register a listener or observer inside `inputs`
@@ -215,7 +227,7 @@ a shadow root.
 
 This section describes the custom-element transport protocol under `defineWidget`. A
 `defineWidget` component reaches most of it through `RecordAction`,
-`TakeBack`, `Contribute`, `Outputs`, and `declare`; what none of those covers, such
+`TakeBack`, `Contribute`, `options.members`, and `declare`; what none of those covers, such
 as `lf-hold`, `drawn`, or `lf-walk`, it dispatches from a Mount as described here.
 
 - **Dispatching `lf-` events.** From a Mount node, find the host element with

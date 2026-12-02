@@ -106,6 +106,7 @@ import {
   readObligations,
   subjectPlace,
 } from "../records/obligations/place.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { mirrored, type AtomRead } from "../base/state-atom.js";
 import {
   planAtom,
@@ -261,19 +262,17 @@ export function createQueueWalk({
   // announces look items up rather than reading the page for each item (AGENTS.md,
   // "Responsiveness").
   const seats = keptEach((item: QueueItem) => seatFor(mirrored, item));
-  // A reader of On Me's seats for one reading of the view, which reads each item's seat
-  // once. Where an item stands is read from the page, so the view follows the page as
-  // it is presented (`presentDocument`), as well as the placement and the records
-  // `seatFor` reads through `get`.
-  const seatsWith = (get: AtomRead) => {
-    get(documentChangesAtom);
-    const read = new Map<QueueItem, Seat>();
-    return (item: QueueItem) => {
-      let seat = read.get(item);
-      if (!seat) read.set(item, (seat = seatFor(get, item)));
-      return seat;
-    };
-  };
+  // Each item's seat as On Me's views read it, one atom for each item, which its groups
+  // and its rows share. Where an item stands is read from the page, so the seat follows
+  // the page as it is presented (`presentDocument`), as well as the placement and the
+  // records `seatFor` reads through `get`.
+  const seatAtom = Atom.family((item: QueueItem) =>
+    Atom.make((get) => {
+      get(documentChangesAtom);
+      return seatFor(get, item);
+    }),
+  );
+  const seatsWith = (get: AtomRead) => (item: QueueItem) => get(seatAtom(item));
 
   // Items of any list in the walk's order: by where each is arrived at on the page, and
   // those with no place there after, in the list's own order.
@@ -315,7 +314,7 @@ export function createQueueWalk({
   // draws on another item's card (`carried`, record ids), so a question a decision's
   // card carries, standing on a row of its own once the decision is answered, moves no
   // group while the card holds it.
-  // The view reads its seats for each reading (`seatsWith`); the walk's stops, kept
+  // The view reads its seats through `get` (`seatsWith`); the walk's stops, kept
   // themselves, read the walk's (`seats`).
   const onMeGroupsWith = (
     get: AtomRead,

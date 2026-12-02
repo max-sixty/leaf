@@ -2891,6 +2891,11 @@ def test_a_reader_of_the_layer_inputs_lists_every_sheet_the_layer_reads(
     after = set(layer_model.input_paths(inputs))
     assert after == before - {old.resolve()} | {new.resolve()}
 
+    part.write_text('p { broken; } @import "new.css";')
+    assert set(layer_model.input_paths(inputs)) == after
+    with pytest.raises(Refused, match=r"part\.css syntax error"):
+        layer_model.stylesheet(part, package)
+
 
 def test_a_copy_of_a_package_keeps_the_sheets_its_sheets_import(tmp_path, monkeypatch):
     """A package that splits a sheet with `@import` composes the same from a page's

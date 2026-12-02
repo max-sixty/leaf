@@ -21,7 +21,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, Keys, Outputs } from "/runtime/effect-widget.js";
+import { declare, defineWidget, Contribute, Outputs } from "/runtime/effect-widget.js";
 
 import { frameFor, scrollIntoView, shownWindow } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
@@ -524,8 +524,8 @@ export const MergeFilm = Html.component({
     return h.div
       .style({ display: "contents" })
       .onMount(
-        Keys({
-          scope: {
+        Contribute({
+          keys: {
             title: "In the merge film",
             escape: "inner",
             rows: filmKeys(word, Boolean(part)),

@@ -116,7 +116,7 @@ const DraftRowView =      (
           " ",
           h.span
             .class("lf-fp-note")
-            .children(...(gone ? voicedNodes(h, leafSays(about)) : [about])),
+            .children(gone ? voicedNodes(h, leafSays(about)) : [about]),
         ),
       h.span.class("lf-row-end").children(kind),
     );
@@ -161,7 +161,7 @@ const ThreadRowView =      (
       ),
       h.span
         .class("lf-fp-label lf-row-main")
-        .children(...threadHeadingNodes(h, { pending, name, titled: false })),
+        .children(threadHeadingNodes(h, { pending, name, titled: false })),
       h.span
         .class("lf-row-end")
         .children(
@@ -238,7 +238,7 @@ export const threadsListView =      (
       : []),
   ];
   return h.div.class("lf-fp-list lf-rows").children(
-    ...BandedGroups(
+    BandedGroups(
       h,
       drafts.length ? [{ key: "drafts", title: "Drafts", items: drafts }] : [],
       (draft) =>
@@ -264,7 +264,7 @@ export const threadsListView =      (
               ? "Nothing matches."
               : `${NO_OPEN_THREADS}. Comment below to start one.`,
           ),
-    ...BandedGroups(
+    BandedGroups(
       h,
       threadGroups,
       (row) =>

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { RecordAction, KeepInTab, TakeBack } from "/runtime/widget-services.js";
+import { KeepInTab, RecordAction, TakeBack } from "/runtime/effect-widget.js";
 import { Options, ReachAnother } from "../../packages/default/widgets/lf-options.js";
 
 /** @param {string} id @param {string} label */

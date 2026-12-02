@@ -8,6 +8,7 @@
  */
 import { hasObligationSource } from "./obligations/source.js";
 import { VERB_WRITERS } from "./kernel-facts.js";
+
 import { createApplicationPublisher, share, shareFold } from "../base/snapshot.js";
 import {
   coordinateOf,
@@ -212,6 +213,7 @@ function advance(
  * the other records the user answers at its place. `localQueues` joins the current
  * obligation record before publication (`CurrentQueueItem`), which says where the item
  * stands: whether the agent has it in hand, and how a done one ended. */
+
 
 
 
@@ -858,7 +860,11 @@ function widgetReading(
 
 export function createSemanticApplication({
   presentation,
-}                                           = {}) {
+  registry,
+}
+
+
+  = {}) {
   // The fold, and each step of it that reads the whole page, run again only where an
   // argument it is given changed (`state/kept.js`). A step left alone hands back what it made
   // last time, which the publisher has shared before and so need not compare again
@@ -921,7 +927,7 @@ export function createSemanticApplication({
     ),
     semanticEpoch: 0,
   };
-  const publisher = createApplicationPublisher(initial);
+  const publisher = createApplicationPublisher(initial, { registry });
   const widgets = publisher.select(widgetIndex);
   // Read by every widget's selection in place of the root, so a publication that moves
   // none of these parts, such as a comment's, reads no widget again.
@@ -1286,9 +1292,10 @@ export function createSemanticApplication({
       return publisher.publish(next);
     } finally {
       publicationDepth -= 1;
-      // Signals subscribers run synchronously. A subscriber may publish again in the
-      // same stack, so only the outermost return seals the newest barrier opened by
-      // that stack; sealing the older publication cannot acknowledge its replacement.
+      // Subscribers (both Effect Atoms and Preact mirrors) run synchronously. A
+      // subscriber may publish again in the same stack, so only the outermost return
+      // seals the newest barrier opened by that stack; sealing the older publication
+      // cannot acknowledge its replacement.
       if (presentation && publicationDepth === 0 && activePresentation) {
         const current = activePresentation;
         activePresentation = null;
@@ -1508,7 +1515,7 @@ export function createSemanticApplication({
       const thread = isThreadEvent(event)
         ? { ...threadForAttempt(event, timestamp), plainText }
         : event.kind === "edit"
-          ? editForAttempt(event, timestamp)
+          ? { ...editForAttempt(event, timestamp), plainText }
           : null;
       const undoTarget =
         event.kind === "undo"

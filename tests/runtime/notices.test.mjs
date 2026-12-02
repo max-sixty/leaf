@@ -4,12 +4,17 @@
    each seat occupant (`idle`, `notice`, `step`) releases its own timer and watch on exit. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 
+import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { effect, signal } from "/vendor/signals-core.js";
 import {
   NOTICE_MS,
   answerStep,
   answeringStep,
+  gesture,
+  gestureAtom,
+  gestureReading,
   liveEl,
   notice,
   noticeReading,
@@ -209,4 +214,36 @@ test("repeated answerStep extends the step window without bouncing answeringStep
   assert.equal(answeringStep(), true);
   t.mock.timers.tick(NOTICE_MS / 2);
   assert.deepEqual(transitions, [false, true, false]);
+});
+
+test("gestureAtom notifies document-registry subscribers on repeated identical moments with distinct beats", async (t) => {
+  const { registry } = documentRuntimeFor(document);
+  const startBeat = gestureReading().beat;
+  const seen = [];
+  const stop = registry.subscribe(gestureAtom, (next) => {
+    seen.push(next);
+  });
+  t.after(stop);
+
+  gesture("notice");
+  gesture("notice");
+  gesture("walk");
+
+  assert.deepEqual(seen, [
+    { moment: "notice", beat: startBeat + 1 },
+    { moment: "notice", beat: startBeat + 2 },
+    { moment: "walk", beat: startBeat + 3 },
+  ]);
+  assert.deepEqual(gestureReading(), { moment: "walk", beat: startBeat + 3 });
+
+  // An isolated document keeps its own gesture beat alive across idle turns without
+  // subscribers, and resets cleanly when its DocumentRuntime closes.
+  const otherDoc = document.implementation.createHTMLDocument("other");
+  assert.deepEqual(gestureReading(otherDoc), { moment: null, beat: 0 });
+  gesture("error", otherDoc);
+  await setImmediate();
+  assert.deepEqual(gestureReading(otherDoc), { moment: "error", beat: 1 });
+  assert.equal(seen.length, 3);
+  documentRuntimeFor(otherDoc).close();
+  assert.deepEqual(gestureReading(otherDoc), { moment: null, beat: 0 });
 });

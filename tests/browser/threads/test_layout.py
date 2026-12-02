@@ -30,7 +30,7 @@ from render_harness import (
     write,
 )
 
-from browser.margin import MARGIN_EDITOR_ROOTS
+from browser.margin import CARD_AT_REST, MARGIN_EDITOR_ROOTS
 from browser.threads import (
     LANDING_WORDS,
     _shadow_tree_widget,
@@ -143,6 +143,10 @@ def named_in_place(page, serve, request, root):
 
     expect(heading.locator(".lf-thread-name-untitled")).to_be_visible()
     rendered(page)
+    # A message just sent rises into place on a transition that `rendered` doesn't wait
+    # for, so the first read waits for the card's motion to end; read mid-rise, the
+    # words stand below where they settle.
+    page.wait_for_function(CARD_AT_REST)
     before = where()
     claim_for_codex(serve.page_dir, request)
     told(page)
@@ -954,15 +958,16 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
     selector, inside a condition too, and reach nothing outside the chrome, even by a
     selector naming the page around it. A page's
     own rule naming a part sets the tokens there and nothing else, which the guard
-    rolls back as it does any light page rule (styles/chrome-guard.css). A face set on a
-    part reaches the words there, since each part resolves the fonts again (base.css).
+    rolls back as it does any light page rule (styles/chrome-guard.css). A face or a
+    corner set on a part reaches the words and the surface there, since each part
+    resolves the fonts and corners again (styles/tokens.css).
     A rule keyed on the page around the chrome reaches a part through `&`, and the
     parts the chrome carries are the ones package-themes.md documents."""
     package = tmp_path / "chrome-look"
     package.mkdir()
     (package / "chrome.css").write_text(
-        '[part~="panel"] { font-family: cursive; --lf-r-l: 0px; }'
-        'html & [part~="card"] { --lf-r-l: 5px; }'
+        '[part~="panel"] { font-family: cursive; --lf-r: 0px; }'
+        'html & [part~="card"] { --lf-r: 5px; }'
         '@media screen { [part~="composer"] { letter-spacing: 3px; } }'
         "p { color: rgb(255, 0, 0); }"
         "body:has(&) { border-top: 9px solid rgb(255, 0, 0); }"
@@ -993,7 +998,7 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
             font: cs(document.querySelector('[part~="composer"]'))
                 .getPropertyValue('--lf-font-message').trim().split(' ').at(-1),
             card: cs(document.querySelector('.lf-chrome [part~="card"]'))
-                .getPropertyValue('--lf-r-l').trim(),
+                .getPropertyValue('--lf-r').trim(),
             parts: [...new Set([...document.querySelectorAll('.lf-chrome [part]')]
                 .flatMap(e => e.getAttribute('part').split(' ')))].sort(),
             prose: cs(document.querySelector('main p')).color,

@@ -71,20 +71,12 @@
  * a separate navigator; a datum reveal selects it without changing file or line
  * identities.
  *
- * Thread outlets. `threadOutlets` seats each thread on a line or a file in an outlet
- * the view draws after that line, or at the file's foot, an element with no children of
- * the view's own. The Mount that declares it (`Connect`) sends the component the datum
- * keys Leaf's targets name that it doesn't draw yet, the update keeps in the Model
- * which outlets to draw, and the Mount answers Leaf's call once that draw has
- * committed, with null for a target whose datum isn't drawn, and with nulls for a call
- * still waiting as it leaves. An outlet goes only once Leaf's placement commits
- * without it (`onCommit`), after Leaf has moved its composer and cards out, so the
- * user writing in one keeps their focus, words and caret: `threadSurface(…).release`
- * would bring the composer back through a hide that blurs it in Chromium, and has no
- * way to move a card. So until then an outlet whose line a revision drops stands at
- * its rows' foot, and a file whose rows a revision takes away, by turning it to
- * metadata, refusing it or leaving it out, keeps its last rows (`kept`, `leaving`),
- * where nothing new is seated.
+ * Thread outlets. Each line or file with a non-outdated thread or active exact comment
+ * composer renders an empty outlet section mounting `ThreadSeat({ datum })` from
+ * `/runtime/threads.js`. Unmounting a seat rescues any active composer or live reply
+ * editor synchronously before DOM removal so focus, caret, and unsent words survive
+ * patch refreshes without blur. Unresolved threads in collapsed gaps auto-expand their
+ * gap and retain that expansion in `model.threadExpanded` across remote resolution.
  *
  * Notes. Each authored lf-diff-note stays where the author wrote it, in the light DOM,
  * and shows through a slot of its own the view draws under its line (`Present` names
@@ -130,12 +122,13 @@ import {
   declare,
   defineWidget,
   HoldPresentation,
-  Keys,
+  Contribute,
   Outputs,
   widgetProps,
+  Announce,
+  KeepInTab,
 } from "/runtime/effect-widget.js";
 
-import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import {
   actionPress,
   offerAttributes,
@@ -149,7 +142,7 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { ensureSyntaxLanguage } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { closestAcross } from "/runtime/lib/shadow-tree.js";
+import { closestAcross, isHTML } from "/runtime/lib/shadow-tree.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   applyPatch,
@@ -1096,7 +1089,7 @@ async function renderFile(
 // The component's data
 // ---------------------------------------------------------------------------
 
-const ElementNode = Schema.instanceOf(HTMLElement);
+const ElementNode = strictRef(isHTML);
 const isObject = (value         )                  =>
   typeof value === "object" && value !== null;
 const UnifiedDiff = Schema.declare(
@@ -2218,7 +2211,7 @@ function pathParts(h   , path        ) {
     parts.length
       ? h.span
           .class("lf-diff-dir lf-diff-dir-ancestor")
-          .children(...parts.flatMap((part) => [`${part}/`, h.wbr]))
+          .children(parts.flatMap((part) => [`${part}/`, h.wbr]))
       : null,
     parent !== undefined
       ? h.span.class("lf-diff-dir lf-diff-dir-parent").children(`${parent}/`)
@@ -2234,13 +2227,13 @@ function filePath(h   , { path, previousPath }             ) {
     .class("lf-diff-path")
     .onMount(WatchPath())
     .children(
-      ...(previousPath
+      previousPath
         ? [
-            h.span.class("lf-diff-source-path").children(...pathParts(h, previousPath)),
+            h.span.class("lf-diff-source-path").children(pathParts(h, previousPath)),
             h.span.class("lf-diff-arrow").children(" → "),
-            h.span.class("lf-diff-destination-path").children(...pathParts(h, path)),
+            h.span.class("lf-diff-destination-path").children(pathParts(h, path)),
           ]
-        : pathParts(h, path || UNNAMED)),
+        : pathParts(h, path || UNNAMED),
     );
 }
 
@@ -2259,7 +2252,7 @@ function gutter(h   , row         , coordinate                , opener         )
     return h.span
       .attrs(offerAttributes("span", "lf-diff-line-number"))
       .attr("data-lf-echo", "")
-      .children(...cells);
+      .children(cells);
   return h.button
     .attrs(
       pressAttributes(
@@ -2275,7 +2268,7 @@ function gutter(h   , row         , coordinate                , opener         )
       "click",
       DiffMessage.PressedLineComment({ path: coordinate.path, key: row.key }),
     )
-    .children(...cells);
+    .children(cells);
 }
 
 // A source line's row: its numbers, and the line Pierre highlighted, which is the datum.
@@ -2394,7 +2387,7 @@ function separatorRow(h   , row              , path        ) {
         .class("lf-diff-separator-bar")
         .children(
           h.span.class("lf-diff-separator-count").children(count),
-          h.span.class("lf-diff-separator-actions").children(...actions),
+          h.span.class("lf-diff-separator-actions").children(actions),
         ),
     );
 }
@@ -2450,7 +2443,7 @@ function fileRows(
               "style",
               `--lf-diff-digits: ${digits}ch; --lf-diff-gutter: calc(${2 * digits + 2}ch + 28px);`,
             )
-            .children(...rows),
+            .children(rows),
         ),
     );
 }
@@ -2551,7 +2544,7 @@ function fileEntry(h   , props           ) {
                   lineNotes,
                 )
               : null,
-          ...listed(footNotes).map((slot) => noteSlot(h, slot)),
+          listed(footNotes).map((slot) => noteSlot(h, slot)),
         )
     : h.div
         .key("metadata")
@@ -2618,7 +2611,9 @@ function tools(h   , derived         , query        ) {
     value: query,
     input: (input) => input.ref(SearchRef).prop("value", query).onMount(Search()),
     onClear: DiffMessage.PressedClearFilter(),
-    trailing: [
+  })
+    .key("search")
+    .children(
       h.span
         .class("lf-diff-progress")
         .attr("data-lf-gen", "1")
@@ -2635,12 +2630,11 @@ function tools(h   , derived         , query        ) {
       )
         .attr("inert", folds.length ? undefined : "")
         .on("click", DiffMessage.PressedFoldAll()),
-    ],
-  }).key("search");
+    );
   return h.div
     .key("tools")
     .style({ display: "contents" })
-    .onMount(Keys({ scope: { title: "In a diff review", rows: [leave] } }))
+    .onMount(Contribute({ keys: { title: "In a diff review", rows: [leave] } }))
     .children(field);
 }
 
@@ -2927,7 +2921,7 @@ function view(h   , props           , model           ) {
             `<lf-diff> failed: ${failed.message}`,
             failed.text ? h.pre.children(failed.text) : null,
           ),
-        ...files(h, props, model, derived, places),
+        files(h, props, model, derived, places),
       )
     : !ready
       ? // Until the files stand drawn, the authored source shows through, while
@@ -2941,17 +2935,17 @@ function view(h   , props           , model           ) {
               .key("empty")
               .attrs(offerAttributes("p", "lf-rows-empty"))
               .children("No changes."),
-            ...files(h, props, model, derived, places),
+            files(h, props, model, derived, places),
           )
         : body.children(
             derived.tools ? tools(h, derived, model.query) : null,
-            ...files(h, props, model, derived, places),
+            files(h, props, model, derived, places),
           );
   const held = sourceOf(props);
   const compared = held !== null && held.before !== undefined;
   return h.div
     .style({ display: "contents" })
-    .onMount(Keys({ scope: keysOf(props, model, derived) }))
+    .onMount(Contribute({ keys: keysOf(props, model, derived) }))
     .children(
       drawn,
       ready || failed
@@ -2978,7 +2972,7 @@ function view(h   , props           , model           ) {
               }),
             )
             .children(
-              ...places
+              places
                 .filter((place) => place.path === null)
                 .map((place) => noteSlot(h, place.slot)),
             )

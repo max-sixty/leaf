@@ -207,7 +207,7 @@ export function createFieldController({
   writeOnPage,
   paint,
   whenCommitted,
-  setCaretToField,
+  focusPageField,
   onReplySent,
 }                        ) {
   // The errors the field can say now, newest first (transport/errors.js): about
@@ -474,7 +474,7 @@ export function createFieldController({
       ? h.span
           .key("standing")
           .class("lf-fp-standing")
-          .children(...panelStatusNodes(h, lead))
+          .children(panelStatusNodes(h, lead))
       : null,
     ...panelStatusNodes(h, rest),
   ];
@@ -588,8 +588,8 @@ export function createFieldController({
           // (records/draft-delivery.js, `sendMessage`).
           () => {
             if (getTrailLength() && getTop() !== route) return;
-            setCaretToField();
             void paint();
+            focusPageField(document.documentElement);
           },
         );
         if (!handle) return;

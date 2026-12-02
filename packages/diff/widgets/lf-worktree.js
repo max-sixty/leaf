@@ -54,7 +54,7 @@ const Worktree = Html.component({
             h.span
               .class("lf-worktree-stats")
               .children(
-                ...(status === "unavailable"
+                status === "unavailable"
                   ? []
                   : [
                       h.span.children(`${files} ${files === 1 ? "file" : "files"}`),
@@ -65,7 +65,7 @@ const Worktree = Html.component({
                             .class("lf-worktree-binary")
                             .children(`${binary} binary`)
                         : null,
-                    ]),
+                    ],
               ),
           ),
         h.div

@@ -109,12 +109,13 @@ import {
 import {
   declare,
   defineWidget,
-  Keys,
+  Contribute,
   widgetProps,
 
 
+  KeepInTab,
+
 } from "/runtime/effect-widget.js";
-import { KeepInTab,                   } from "/runtime/widget-services.js";
 import {
   alreadyShown,
   onUserInput,
@@ -132,6 +133,7 @@ import {
   radioGroup,
 } from "/runtime/lib/controls.js";
 import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -805,9 +807,7 @@ const Model = Schema.Struct({
 
 
 const Itself = strictRef((_value         )                    => true);
-const Host = strictRef(
-  (value         )                       => value instanceof HTMLElement,
-);
+const Host = strictRef(isHTML);
 const Delivery = strictRef(
   (value         )                     =>
     typeof value === "object" && value !== null && "archive" in value,
@@ -2279,7 +2279,7 @@ function TreeRows(
 ) {
   const tree = checkpointOf(at?.action, at?.phase)?.tree;
   return h.ul.class("lf-trace-nodes").children(
-    ...(index && at && tree
+    index && at && tree
       ? tree.nodes.map((node, place) => {
           const datum = nodeId(index, at.action, at.phase, node);
           return h.li
@@ -2304,7 +2304,7 @@ function TreeRows(
               h.code.class("lf-trace-node-path").children(`path ${node.path}`),
             );
         })
-      : []),
+      : [],
   );
 }
 
@@ -2331,7 +2331,7 @@ function MomentList(
     .class("lf-trace-bookmark-list lf-rows")
     .attr("hidden", all.length ? undefined : "")
     .children(
-      ...all.map((one) => {
+      all.map((one) => {
         const at =
           one.scope && index ? timeOf(index, one.time, one.stream) : "Unavailable";
         // The spaces between the row's parts keep its words apart in the text its
@@ -2360,7 +2360,7 @@ function MomentList(
         const row = one.scope
           ? drawn.on("click", Message.PressedMoment({ index: one.index }))
           : drawn;
-        return quoted ? row : row.onMount(Keys     ({ scope: momentKeys(one) }));
+        return quoted ? row : row.onMount(Contribute     ({ keys: momentKeys(one) }));
       }),
       h.p
         .class("lf-rows-empty")
@@ -2371,7 +2371,7 @@ function MomentList(
 }
 
 // A moment row's keys, one scope for as long as the moment is the same, so a draw of
-// the list that moves the playhead's moments hands each row's `Keys` the scope it holds.
+// the list that moves the playhead's moments hands each row's `Contribute` the scope it holds.
 const momentScopes = new WeakMap                        ();
 function momentKeys(one        ) {
   let scope = momentScopes.get(one);
@@ -2561,8 +2561,8 @@ function draw(h             , props       , stored       ) {
     const keyed =
       standing && !quoted
         ? canvas.onMount(
-            Keys     ({
-              scope: {
+            Contribute     ({
+              keys: {
                 title: "In a captured image",
                 rows: [
                   ["trace.image.left", "ArrowLeft", "pan image left", -PAN, 0],
@@ -2994,8 +2994,8 @@ function draw(h             , props       , stored       ) {
                               ? "Loading captured image…"
                               : "No captured image is available at or before this timeline point.",
                         ),
-                      ...(shown ? [surface(shown, true)] : []),
-                      ...(picture.pending ? [surface(picture.pending, false)] : []),
+                      shown ? surface(shown, true) : null,
+                      picture.pending ? surface(picture.pending, false) : null,
                       h.span
                         .class("lf-trace-input-badge")
                         .attrs({
@@ -3077,7 +3077,7 @@ function draw(h             , props       , stored       ) {
                       Message.ToggledScale({ open: newState === "open" }),
                     )
                     .children(
-                      ...(
+                      (
                         [
                           ["fit", "Fit", "Fit image", fitView],
                           [
@@ -3207,7 +3207,9 @@ function draw(h             , props       , stored       ) {
   // Element command scopes leave with their element; a quoted recording takes no input.
   return quoted
     ? body
-    : body.onMount(Keys     ({ scope: { title: "In a Playwright recording", rows } }));
+    : body.onMount(
+        Contribute     ({ keys: { title: "In a Playwright recording", rows } }),
+      );
 }
 
 // The component ---------------------------------------------------------------------

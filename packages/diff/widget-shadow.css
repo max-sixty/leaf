@@ -373,7 +373,7 @@ span.lf-diff-line-number {
    sticky header under it where the window scrolls, and the pane's own top edge where a workspace
    pane does (layouts.css), so the header stops where the box holding it starts showing
    rows. The header stacks too, so the file's fold, which does not itself scroll, takes
-   `--lf-top` past it from the value the file met (`--lf-top-outer`), and the header
+   `--lf-top` past it from the value the file met (`--lf-diff-top-outer`), and the header
    keeps that value. Opaque already (the summary's
    background), because the rows pass underneath it.
    Screen only: paper has no scroll to pin against. And only where the view says the
@@ -381,10 +381,10 @@ span.lf-diff-line-number {
    scrolls in the panel's list rather than in the document. */
 @media screen {
   :host(lf-diff.lf-rendered) .lf-diff-body[data-lf-pinned] .lf-diff-file {
-    --lf-top-outer: var(--lf-top);
+    --lf-diff-top-outer: var(--lf-top);
   }
   :host(lf-diff.lf-rendered) .lf-diff-body[data-lf-pinned] .lf-diff-file > details {
-    --lf-top: calc(var(--lf-top-outer) + var(--lf-diff-head-h));
+    --lf-top: calc(var(--lf-diff-top-outer) + var(--lf-diff-head-h));
   }
   :host(lf-diff.lf-rendered)
     .lf-diff-body[data-lf-pinned]
@@ -393,7 +393,7 @@ span.lf-diff-line-number {
     > summary {
     position: sticky;
     --lf-head-inset: 0px;
-    --lf-top: var(--lf-top-outer);
+    --lf-top: var(--lf-diff-top-outer);
     top: var(--lf-top, 0px);
     /* Stand over the line numbers (2) that scroll under the pinned name. */
     z-index: 3;

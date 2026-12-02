@@ -196,7 +196,7 @@ lf-text-document.lf-rendered > pre {
     --lf-holds-height: 1;
     --lf-top: var(--lf-top-start);
     --lf-top-covered: var(--lf-top-start);
-    --lf-landing-room: var(--lf-landing-room-start);
+    --lf-landing-room: 0px;
     --lf-track-scroll-behavior: flow;
   }
   lf-text-document:not([preview])[data-lf-bound] {
@@ -366,7 +366,7 @@ lf-text-document iframe.lf-text-document-preview {
 [data-lf-reading-role="pane"] > lf-text-document {
   margin: 0;
   padding: 0;
-  --lf-pane-top: 0px;
+  --lf-top-start: 0px;
   & .lf-text-document-view {
     border: 0;
     border-radius: 0;

@@ -59,7 +59,7 @@
    Each grouping orders its items within a group by page order (`inWalkOrder`), but a
    goal's by its steps' order.
 
-   The walk can also step within one region of the page (`NextOnMe`, as an
+   The walk can also step within one region of the page (`Navigate`, as an
    `lf-tally`'s Next On Me presses it): its stops are then the obligations waiting on the user
    that the region holds (`readObligations(region)`, records/obligations/place.js), stepped by the same current location and
    page order, and its position counts them alone. A press from outside the region, such as
@@ -642,7 +642,7 @@ export function createQueueWalk({
   const arriveAtItem = (item           ) => arriveAt(stopOf(item));
 
   // A press naming one obligation outright, as a Page Map row or
-  // `OpenObligation` does, arrives where the walk would and says where the
+  // `Navigate` does, arrives where the walk would and says where the
   // obligation stands in On Me as `m` landing there would, so every route counts the one
   // list. It says so only where the stop the user then stands on is the obligation's
   // own: one On Me doesn't hold, answered or left with the agent, can stand inside a
@@ -708,10 +708,10 @@ export function createQueueWalk({
     wentTo = held ? { key: null, place: obligationPlace(held).source } : null;
   });
 
-  // The walk within a region that a widget's `NextOnMe` steps.
+  // The walk within a region that a widget's `Navigate` steps.
   function nextWithin({ within, dir = 1 }                                   ) {
     if (!(within instanceof Element))
-      throw new TypeError("leaf: NextOnMe needs an element `within`");
+      throw new TypeError("leaf: Navigate needs an element `nextOnMeIn`");
     const here = walkOrigin();
     const toward = dir < 0 ? -1 : 1;
     if (

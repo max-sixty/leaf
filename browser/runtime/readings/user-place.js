@@ -247,7 +247,7 @@ export function readingAt(column         )                         {
 // Put `held`'s top at `top` (scroll-containers.js, `returnTo`), and say whether that
 // moved anything.
 function returnPlace(held                 , top        ) {
-  const boxes = [...scrollersOf(placeHolder(held))].map((box) => ({
+  const boxes = [...scrollersOf(held)].map((box) => ({
     box,
     was: box.scrollTop,
   }));
@@ -425,7 +425,7 @@ const caretPlace = (node         )               => {
   if (!caret) return null;
   const holder = placeHolder(caret);
   if (!holder || !seenRect(caret, new Map())) return null;
-  const [scroller] = scrollersOf(holder);
+  const [scroller] = scrollersOf(caret);
   return scroller && !stuckBox(holder, scroller) ? caret : null;
 };
 // The element under a pointer resting over the window, where one does.
@@ -472,11 +472,10 @@ export function holdUserPlace() {
     if (acted) return;
     const still = new Set();
     for (const { place, focus, hold } of holds) {
-      const holder = placeHolder(place);
-      const carriers = [...carriersOf(holder)];
+      const carriers = [...carriersOf(place)];
       if (carriers.some((box) => browserScrolls(box) || chosenSince(box, choices)))
         return;
-      const [scroller] = scrollersOf(holder);
+      const [scroller] = scrollersOf(place);
       if ((focus && focused() !== node) || still.has(scroller)) continue;
       if (hold()) return;
       still.add(scroller);

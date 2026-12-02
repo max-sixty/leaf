@@ -29,10 +29,10 @@ Changes to the watcher's Python, schemas or dependencies need an explicit restar
 the current preview stays served until then.
 
 `--base` serves a base runtime's preview beside this working tree's: the merge base
-with `main`, or the commit it names (`leaf_dev.arms.choose_arms`). The head preview
-follows runtime edits as any preview does. Both read the head's authored source,
-following its edits, unless `--authored` has the base read its own copy
-(`leaf_dev.arms.own_source`). Each invocation owns fresh preview slots, named after the
+with `main`, or the commit it names. The head preview serves this working tree in
+place, so it follows runtime edits as any preview does. Both read the head's authored
+source, following its edits, unless `--authored` has the base read its own copy
+(`leaf_dev.arms.arm_source`). Each invocation owns fresh preview slots, named after the
 source and the run, and the base's files stay under `.tmp/preview-base`. The two
 previews end together.
 
@@ -1069,7 +1069,14 @@ def serve_versions(source: Path, base: str, authored: bool, user: bool) -> None:
     process of its own (`--base`)."""
     from threading import Thread
 
-    from leaf_dev.arms import choose_arms, own_source, run_directory
+    from leaf_dev.arms import (
+        Arm,
+        arm_commit,
+        arm_source,
+        merge_base,
+        new_arm,
+        run_directory,
+    )
 
     if authored and not source.is_relative_to(ROOT):
         raise click.UsageError("--authored needs a source inside this checkout")
@@ -1078,7 +1085,12 @@ def serve_versions(source: Path, base: str, authored: bool, user: bool) -> None:
     except RuntimeError as error:
         raise click.ClickException(str(error)) from error
     directory = run_directory(ROOT / ".tmp" / "preview-base")
-    arms = choose_arms(base, directory)
+    # Unlike every other command's head, this one is the working tree in place,
+    # since a preview follows the edits made to it.
+    arms = {
+        "base": new_arm(base or merge_base(), directory),
+        "head": Arm(ROOT, arm_commit(None)),
+    }
     prefix = f"{source.stem}-{directory.name}"
     processes = []
     readers = []
@@ -1102,7 +1114,7 @@ def serve_versions(source: Path, base: str, authored: bool, user: bool) -> None:
                     "leaf-dev",
                     "preview",
                     "--source",
-                    str(own_source(arm, source) if authored else source),
+                    str(arm_source(arms, name, source, authored=authored)),
                     "--runtime",
                     str(arm.directory),
                     "--slot",

@@ -71,7 +71,6 @@ import {
   Command,
   Component,
   Effect,
-  Equivalence,
   Html,
   HtmlCommand,
   Layer,
@@ -83,8 +82,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { HoldPresentation, Keys, widgetProps } from "/runtime/effect-widget.js";
-import { KeepInTab } from "/runtime/widget-services.js";
+import {
+  HoldPresentation,
+  Contribute,
+  widgetProps,
+  KeepInTab,
+} from "/runtime/effect-widget.js";
 import {
   afterPresentation,
   focusDestination,
@@ -98,7 +101,13 @@ import {
   pressAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
-import { afterCommit, listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import {
+  afterCommit,
+  listenEvents,
+  noop,
+  strictRef,
+} from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
@@ -114,9 +123,7 @@ import {
 import { fitShotGeometry } from "./shot-geometry.js";
 
 
-const NodeRef = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
+const NodeRef = strictRef(isHTML);
 const View = Schema.Literals(["slider", "pair", "pixels"]);
 const Side = Schema.Literals(["before", "after"]);
 const Scale = Schema.Literals(["fit", "actual"]);
@@ -909,9 +916,8 @@ export const Shot = Html.component({
                 // The scope describes Web Awesome's native bindings. The comparison's
                 // Mount reads the events that the library dispatches.
                 .onMount(
-                  Keys({
-                    scope:
-                      model.view === "slider" ? dividerKeys : { title: null, rows: [] },
+                  Contribute({
+                    keys: model.view === "slider" ? dividerKeys : undefined,
                   }),
                 )
                 .children(

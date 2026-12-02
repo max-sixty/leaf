@@ -5,7 +5,7 @@
  * passage inside one, or a part of a widget, such as a projected datum or a visual
  * part. A thread travels to its anchor's place, a fragment link to its element or to
  * the part a widget's key names, an obligation to its own arrival region, and a
- * module's `NavigateToDatum` to the part its reference names (`navigateToDatum`). Every route shares three
+ * module's `Navigate` to the part its reference names (`navigateToDatum`). Every route shares three
  * steps: `revealAddressed` draws the part (`revealAnchor` each part an anchor names),
  * `reveal` opens what holds it and what takes focus, and `clearFor` puts away a surface that would stand
  * over it where it lands (panel/floating-panel.js). Each
@@ -558,14 +558,6 @@ export function createAnchorTravel({
     }
     return arrived;
   }
-
-  // Reading-region membership also covers fixed chrome, but its viewport position does
-  // not move with that region, so a fixed boundary ends the scrollers that move it
-  // (`scrollersOf`); a scroller inside that boundary still owns its ordinary descendants.
-
-  // Hydration may outlive its gesture. After it settles, validate the retained intent
-  // and synchronously repaint before reading placement. The second refresh after reveal
-  // handles outlets or fallback placement whose geometry appears only when opened.
 
   // The threads a travel is taking the user to, each with the intents that may still
   // land it. Drawing a thread's part can take it off the margin entry or card the user

@@ -18,7 +18,8 @@
  * dependency-cruiser read the compiled `.js`.
  *
  * Run `node build/typescript.mjs` to write every changed output after an edit, as the
- * pre-commit hook does; `node build/typescript.mjs --check` checks freshness without
+ * pre-commit hook does; `node build/typescript.mjs --check [DIRECTORY]` checks the
+ * freshness of this tree's outputs, or of a copy's such as a `leaf-dev` arm, without
  * writing; `node build/typescript.mjs --list` prints the `.ts` module paths;
  * `pnpm run build:browser` writes them too, and `pnpm run check:browser` refuses a
  * stale, diverged or orphaned one.
@@ -164,15 +165,16 @@ export async function checkTypescriptOutputs(directory = root) {
 
 /** Write every changed output, and remove each compiled module whose source is gone. */
 async function main(args) {
-  if (args.length === 1 && args[0] === "--check") {
-    await checkTypescriptOutputs();
+  if (args[0] === "--check" && args.length <= 2) {
+    await checkTypescriptOutputs(args[1] ?? root);
     return;
   }
   if (args.length === 1 && args[0] === "--list") {
     for (const name of await typescriptModules()) console.log(name);
     return;
   }
-  if (args.length) throw new Error("Usage: node build/typescript.mjs [--check|--list]");
+  if (args.length)
+    throw new Error("Usage: node build/typescript.mjs [--check [DIRECTORY]|--list]");
   const outputs = await typescriptOutputs();
   for (const name of await staleCompiledModules(outputs))
     await rm(path.join(root, name));

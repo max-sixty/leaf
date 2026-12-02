@@ -12,7 +12,6 @@
  * A failed drawing shows its diagnostic over its source. */
 import {
   Effect,
-  Equivalence,
   Html,
   Mount,
   Queue,
@@ -22,8 +21,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 
-import { declare, defineWidget, Keys } from "/runtime/effect-widget.js";
-import { Announce } from "/runtime/widget-services.js";
+import { declare, defineWidget, Contribute, Announce } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
@@ -38,10 +36,10 @@ import {
 import { ChartDrawing, compile, POINT, pointKey, pointWords } from "./chart-drawing.js";
 import { cross, datumOf, datumWords, sayPoint, shapeOf } from "./chart-points.js";
 
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 
-const Host = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
+const Host = strictRef(isHTML);
 const Props = Schema.Struct({ host: Host, source: Schema.String });
 const PointIndex = Schema.Struct({ series: Schema.Number, n: Schema.Number });
 const PointKey = Schema.NullOr(PointIndex);
@@ -631,7 +629,7 @@ export const Chart = Html.component({
     const commands = rows(info);
     return commands.length
       ? h.div
-          .onMount(Keys({ scope: { title: "On a chart", rows: commands } }))
+          .onMount(Contribute({ keys: { title: "On a chart", rows: commands } }))
           .children(drawing)
       : h.div.children(drawing);
   },

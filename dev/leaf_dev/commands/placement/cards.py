@@ -79,6 +79,7 @@ import json
 import traceback
 from dataclasses import dataclass, replace
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import click
 from playwright.sync_api import Page
@@ -1071,8 +1072,8 @@ def placements(names, engine, base) -> None:
         (out / f"fixture-{layout}.html").write_text(fixture(layout))
     tiles: dict[Window, list[str]] = {}
     failed = False
-    with launch(engine) as browser:
-        arms = choose_arms(base, scratch)
+    with launch(engine) as browser, TemporaryDirectory(dir=scratch) as built:
+        arms = choose_arms(base, Path(built))
         with (out / "readings.jsonl").open("w") as readings:
             for case, window in runs:
                 key = f"{case.name}-{window.size[0]}x{window.size[1]}"

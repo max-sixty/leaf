@@ -933,13 +933,13 @@ const EntryView = (
           return detail.length ? { detail } : null;
         })
         .on("click", CommandReferenceMessage.PressedCommand({ id: entry.id }))
-        .children(...cells)
+        .children(cells)
     : h.div
         .attrs(offerAttributes("div", actionClass("row", rowClass)))
         .attr("role", "option")
         .attr("data-lf-command", entry.id)
         .attr("aria-disabled", "true")
-        .children(...cells);
+        .children(cells);
   return h.div
     .key(`entry:${entry.id}`)
     .attr("role", "group")

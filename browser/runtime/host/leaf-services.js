@@ -1,6 +1,6 @@
 /* Compiled from leaf-services.ts by build/typescript.mjs; edit that file. */ /* Leaf's widget Command services (`Command.Service`) and their internal host provider
    (`leafServices`). Package authors import the service classes from the public entry
-   point `/runtime/widget-services.js` and issue Commands (`$.run(X.make(args))`), while
+   point `/runtime/effect-widget.js` and issue Commands (`$.run(X.make(args))`), while
    `defineWidget` (`effect-widget.js`) provides `leafServices(element)` to each mounted
    widget root so calls reach the Leaf hosting that element. Stories substitute fake
    implementations (`X.toLayer(fn)`) without constructing the host layer themselves.
@@ -18,6 +18,8 @@ import { mounted,                         } from "./mounted.js";
 import { tabStore, widgetKey } from "../state/tab-store.js";
 import { ANNOUNCE, sendGesture } from "../lib/widget-events.js";
 import { exceptionError } from "../lib/exception.js";
+import { strictRef } from "../lib/effect-helpers.js";
+import { isElement } from "../lib/shadow-tree.js";
 
 /** What became of a recorded gesture. */
 const Delivery = Schema.Literals(["admitted", "refused", "unrecorded"]);
@@ -57,27 +59,22 @@ export class TakeBack extends Command.Service          ()("leaf/TakeBack", {
   success: Delivery,
 }) {}
 
-export class OpenObligation extends Command.Service                ()(
-  "leaf/OpenObligation",
-  { args: { id: Schema.String } },
-) {}
+/** Where `Navigate` takes the user: one of these, told apart by its own field. */
+const Destination = Schema.Union([
+  Schema.Struct({ obligation: Schema.String }),
+  Schema.Struct({ nextOnMeIn: strictRef(isElement) }),
+  Schema.Struct({
+    datum: Schema.String,
+    reference: Schema.String,
+    success: Schema.String,
+    missing: Schema.String,
+    focus: Schema.optional(Schema.Boolean),
+  }),
+]);
 
-export class NextOnMe extends Command.Service          ()("leaf/NextOnMe", {
-  args: { within: Schema.instanceOf(Element) },
+export class Navigate extends Command.Service          ()("leaf/Navigate", {
+  args: { to: Destination },
 }) {}
-
-export class NavigateToDatum extends Command.Service                 ()(
-  "leaf/NavigateToDatum",
-  {
-    args: {
-      reference: Schema.String,
-      key: Schema.String,
-      success: Schema.String,
-      missing: Schema.String,
-      focus: Schema.optional(Schema.Boolean),
-    },
-  },
-) {}
 
 export class Announce extends Command.Service          ()("leaf/Announce", {
   args: { words: Schema.String },
@@ -247,8 +244,6 @@ export class SaveFile extends Command.Service          ()("leaf/SaveFile", {
 
 
 
-
-
 /** Where a thread a widget starts stands (`events.md`, "Anchors"). */
 
 /** The JSON Schema a generation's response matches. */
@@ -281,16 +276,6 @@ const requested =    (asked                                                 ) =>
 const staticServices = Effect.runSync(
   Layer.buildWithScope(
     Layer.mergeAll(
-      OpenObligation.toLayer(({ id }) =>
-        Effect.sync(() => {
-          void mounted()?.openObligation(id);
-        }),
-      ),
-      NextOnMe.toLayer(({ within }) =>
-        Effect.sync(() => {
-          void mounted()?.nextObligation({ within });
-        }),
-      ),
       Announce.toLayer(({ words }) =>
         Effect.sync(() => {
           window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: words }));
@@ -429,16 +414,20 @@ export const leafServices =
       Effect.provideService(TakeBack, (args) =>
         delivered(() => sendGesture(element, "lf-undo", stripUndefined(args))),
       ),
-      Effect.provideService(
-        NavigateToDatum,
-        ({ reference, key, success, missing, focus = false }) =>
-          Effect.sync(() => {
-            mounted()?.navigateToDatum(element, reference, key, {
-              focus,
-              success,
-              missing,
+      Effect.provideService(Navigate, ({ to }) =>
+        Effect.sync(() => {
+          const application = mounted();
+          if (!application) return;
+          if ("obligation" in to) void application.openObligation(to.obligation);
+          else if ("nextOnMeIn" in to)
+            void application.nextObligation({ within: to.nextOnMeIn });
+          else
+            application.navigateToDatum(element, to.reference, to.datum, {
+              focus: to.focus ?? false,
+              success: to.success,
+              missing: to.missing,
             });
-          }),
+        }),
       ),
       Effect.provideService(KeepInTab, ({ name, value }) =>
         Effect.sync(() => {

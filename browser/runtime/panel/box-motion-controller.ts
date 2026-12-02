@@ -148,6 +148,7 @@ const inRewrite = (node: Node | null): boolean =>
   Boolean(node && closestAcross(node, ".lf-msg:has(> .lf-msg-body > .lf-msg-editor)"));
 
 export interface BoxMotionControllerOptions {
+  restBox: HTMLElement;
   host: HTMLElement;
   card: HTMLElement;
   head: HTMLElement;
@@ -157,12 +158,13 @@ export interface BoxMotionControllerOptions {
   openView: () => HTMLElement | null;
   shownView: () => HTMLElement | null;
   readCorner: () => void;
-  paint: () => unknown;
   onNewsPress: (route: RouteFor<"thread">, view: HTMLElement) => void;
   onRefit: () => void;
+  onRoomHeld: () => void;
 }
 
 export function createBoxMotionController({
+  restBox,
   host,
   card,
   head,
@@ -172,9 +174,9 @@ export function createBoxMotionController({
   openView,
   shownView,
   readCorner,
-  paint,
   onNewsPress,
   onRefit,
+  onRoomHeld,
 }: BoxMotionControllerOptions) {
   const fadeMs = () => motionTime("--lf-motion-view-in", host);
 
@@ -207,21 +209,22 @@ export function createBoxMotionController({
       announceReach();
       if (h === null && waitRoom) {
         waitRoom = false;
-        if (holdRoom()) paint();
+        holdRoom();
       }
     },
   });
 
-  // Where the panel card rests once any height transition completes, so `declareCover`
-  // and `announceReach` know its final cover immediately without firing every frame.
+  // The fixed rest box follows the destination of the CSS width and left transitions.
+  // The height transition supplies its destination in the card's own layout pixels.
   const restRect = (): DOMRect => {
+    const { left, width } = restBox.getBoundingClientRect();
     const rect = card.getBoundingClientRect();
     const target = heightMotion.targetHeight();
-    if (target === null) return rect;
+    if (target === null) return new DOMRect(left, rect.top, width, rect.height);
     const { height } = elementBorderFrame(card);
     const scaleY = height > 0 ? rect.height / height : 1;
     const h = target * scaleY;
-    return new DOMRect(rect.left, rect.bottom - h, rect.width, h);
+    return new DOMRect(left, rect.bottom - h, width, h);
   };
 
   function playHeight(kind: "fold" | "expand" | "resize" | "send") {
@@ -365,14 +368,21 @@ export function createBoxMotionController({
   // that grows the view, which missed each one added after it, as the folds did; and
   // every press in the view holding it, which kept an awaited answer from growing it
   // after a click on the words.
+  // The single writer of `.lf-fp-view`'s `style.height` for the current opening's held
+  // `room`: applies held heights and clears them after `refit()`, `ToggledExpand`, or
+  // send, without fighting Effect UI's prop diffing.
+  function syncRoom(view: HTMLElement | null = shownView()) {
+    if (!view) return;
+    const room = getOpening().room;
+    const next = room !== null ? `${room}px` : "";
+    if (view.style.height !== next) view.style.height = next;
+  }
+
   const holdThread = (height: number | null, { immediate = false } = {}): boolean => {
     const opening = getOpening();
     if (!getTop()?.thread || opening.room !== null || height === null) return false;
     opening.room = height;
-    if (immediate) {
-      const view = openView();
-      if (view) view.style.height = `${height}px`;
-    }
+    if (immediate) syncRoom(openView());
     return true;
   };
 
@@ -395,12 +405,12 @@ export function createBoxMotionController({
       if (!press || route?.view !== "thread" || press.matches(".lf-fp-head-expand"))
         return;
       const view = openView();
-      // Drawn once the script that made the press ends, still before the frame: a
+      // Written once the script that made the press ends, still before the frame: a
       // press that leaves the thread, as Back does, takes the hold with the view, so
       // the hold never writes a height the view going away would lose in the same
       // script.
-      if (holdThread(heightOf(view))) afterScript(() => paint());
-      if (press.closest(".lf-fp-news-outlet") && view) onNewsPress(route, view);
+      if (holdThread(heightOf(view))) afterScript(() => syncRoom(openView()));
+      if (press.matches(".lf-thread-news") && view) onNewsPress(route, view);
     },
     { capture: true },
   );
@@ -437,7 +447,7 @@ export function createBoxMotionController({
     if (Math.abs(holding(view) - press.holds) < 0.5) return;
     const above = contentTop(press.node, view) - press.at;
     if (Math.abs(above) < 0.5) {
-      if (holdThread(press.height, { immediate: true })) paint();
+      holdThread(press.height, { immediate: true });
       return;
     }
     press.keep();
@@ -460,15 +470,11 @@ export function createBoxMotionController({
     if (writing === opening.rewriting) return;
     if (writing) {
       opening.rewriting = holdThread(stood, { immediate: true });
-      if (!opening.rewriting) return;
     } else {
       opening.rewriting = false;
       opening.room = null;
-      if (view) view.style.height = "";
+      syncRoom(view);
     }
-    // At once, since the same move measures the view the hold sizes: entering a rewrite
-    // reveals it, and leaving one asks whether the view covers where focus returns.
-    paint();
   });
 
   // A list takes its room as soon as it stands at what it fits: in the paint that
@@ -479,14 +485,18 @@ export function createBoxMotionController({
   // to the height it stands at, so the room written in the paint that adds a row above
   // the rows in sight would move every row in sight by the row's height.
   let refitting = false;
-  function holdRoom(): boolean {
+  function holdRoom({ fit = true } = {}): boolean {
     const top = getTop();
     const opening = getOpening();
     if (!top || top.thread || opening.room !== null || refitting) return false;
     if (!opening.drawn) return false;
     const view = shownView();
     if (!view || view.querySelector(".lf-fp-asked:empty")) return false;
-    opening.room = heightOf(view);
+    const height = heightOf(view);
+    if (height === null) return false;
+    opening.room = height;
+    syncRoom(view);
+    if (fit) onRoomHeld();
     return true;
   }
 
@@ -514,7 +524,7 @@ export function createBoxMotionController({
         return;
       }
       waitRoom = false;
-      if (holdRoom()) paint();
+      holdRoom();
     });
   }
 
@@ -541,6 +551,7 @@ export function createBoxMotionController({
     captureHeight,
     playPendingHeight,
     extendViewMotion,
+    syncRoom,
     holdThread,
     holdRoom,
     refit,

@@ -25,6 +25,7 @@ import { growthIsSeen } from "./dom/geometry.js";
 import { mounted, requireMounted, type MountedApplication } from "./host/mounted.js";
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
+import { PresentCopy as presentCopy } from "./transport/copy-control.js";
 export * from "./portable-api.js";
 
 // `elementById(address, from)`: the element an id, a widget's `id:key` or a fragment
@@ -93,7 +94,18 @@ export {
   whenNear,
   whileInterfaceConnected,
 } from "./readings/presentation.js";
-export { copyControl } from "./transport/copy-control.js";
+// Attach clipboard feedback to the button a widget drew for its current value.
+export function PresentCopy({
+  value,
+  success,
+  error,
+}: {
+  value: string;
+  success: string;
+  error: string;
+}) {
+  return presentCopy({ value, success, error });
+}
 // The members a widget shows one at a time: Leaf remembers the one shown, names it in
 // the address where the widget's views are the page's, and keeps the user's place in
 // each view of the page's flow (records/views.js).

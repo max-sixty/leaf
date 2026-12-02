@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { Announce, KeepInTab, ReadFile, SaveFile } from "/runtime/widget-services.js";
+import { Announce, KeepInTab, ReadFile, SaveFile } from "/runtime/effect-widget.js";
 import {
   FileEditor,
   FileEditorMessage as Msg,

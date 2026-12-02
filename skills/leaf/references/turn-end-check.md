@@ -69,8 +69,8 @@ passed on. Name:
   made; the agent revises the page.
 - `settled`: an On Me item the user has answered elsewhere, such as in chat, or
   that the work has made moot. The agent retires a page question in a new version
-  with the attribute its `awaits.retired` names, such as `settled`, since markup
-  answers nothing, or resolves the thread that asks it.
+  by changing an attribute so its `awaits.when` no longer matches, as setting
+  `settled` does, since markup answers nothing, or resolves the thread that asks it.
 - `unshown`: work the agent promised the user, or set running, such as a
   background job or a subagent, that no page shows as owed or under way. Leave out
   servers, watchers and wait loops that only serve the agent's own checks. The

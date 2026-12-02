@@ -1023,7 +1023,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
     expect(words).to_have_text("Reply…")
     agent({"kind": "resolve", "parent": root})
-    notice = page.locator(".lf-fp-news-outlet .lf-thread-news")
+    notice = page.locator(".lf-fp-head .lf-thread-news")
     expect_preview_words(notice, "Resolved")
     expect(page.locator(".lf-fp-head .lf-resolve")).to_be_visible()
     expect(words).to_have_text("Reply…")
@@ -1378,10 +1378,18 @@ def test_page_search_stands_with_its_controls_at_the_panel(browser, serve):
     still edits it, and the query stays on the panel's bottom row at every width. A press on the
     marked match selects it."""
     page = floating(browser, serve(LONG_PAGE))
+    page.evaluate("""() => {
+      document.addEventListener('focusin', event => {
+        if (event.target.matches('input[type=search]'))
+          window.searchFocusName = event.target.getAttribute('aria-label');
+      });
+    }""")
     page.locator("body").focus()
     page.keyboard.press("/")
     search = page.locator(".lf-page-search")
     expect(search).to_be_visible()
+    expect(search.get_by_role("searchbox")).to_be_focused()
+    assert page.evaluate("window.searchFocusName") == "Search page text"
     expect(page.locator('.lf-fp-exit[aria-label="Close search"]')).to_be_visible()
     box = search.bounding_box()
     row = page.locator(".lf-fp-row").bounding_box()
@@ -1475,6 +1483,13 @@ def test_whatever_the_field_holds_the_row_keeps_its_line(browser, serve, touch):
     page.locator("body").focus()
     page.keyboard.press("/")
     expect(page.locator(".lf-page-search")).to_be_visible()
+    shared = page.get_by_role("searchbox", name="Search page text")
+    shared.fill("two words ")
+    expect(page.locator(".lf-page-search-status")).to_have_attribute(
+        "aria-label", "No matches"
+    )
+    expect(shared).to_have_value("two words ")
+    search_field = shared.element_handle()
     heights["page search"] = row.bounding_box()["height"]
     page.keyboard.press("Escape")
     expect(page.locator(".lf-page-search")).to_be_hidden()
@@ -1483,6 +1498,9 @@ def test_whatever_the_field_holds_the_row_keeps_its_line(browser, serve, touch):
     rows = threads_rows(page)
     page.get_by_role("button", name="Find a thread or message").click()
     expect(page.locator("input.lf-fp-search")).to_be_visible()
+    thread_search = page.get_by_role("searchbox", name="Search threads")
+    expect(thread_search).to_have_value("")
+    assert thread_search.evaluate("(node, shared) => node === shared", search_field)
     heights["threads search"] = row.bounding_box()["height"]
     page.keyboard.press("Escape")
     expect(page.locator("input.lf-fp-search")).to_be_hidden()
@@ -2689,7 +2707,7 @@ def test_an_arrival_the_opening_view_will_cover_puts_it_away(browser, serve):
 
 def test_a_page_s_own_conversation_reader_takes_the_panel_s_threads(browser, serve):
     """A package that draws the page's conversations itself keeps that place under the
-    panel (host/application.js, `registerThreadPresentation`, `yields`): the page starts
+    panel (records/thread/presentation.js, `registerThreadPresentation`, `yielded`): the page starts
     without a fault, and a thread opened from the panel's Threads opens in the
     package's reader rather than above the row."""
     from render_cases_interaction import package_workspace
@@ -2706,7 +2724,7 @@ def test_a_page_s_own_conversation_reader_takes_the_panel_s_threads(browser, ser
 
 def test_a_conversation_reader_arriving_later_takes_the_open_thread(browser, serve):
     """A page's own reader registered while the panel shows a thread takes that thread
-    (host/application.js, `yielded`): the panel's view goes and the reader is asked to show
+    (records/thread/presentation.js, `yielded`): the panel's view goes and the reader is asked to show
     it, at the message the user was located on, rather than the panel standing open on a
     conversation it no longer draws."""
     url = serve(LONG_PAGE)
@@ -2782,9 +2800,8 @@ def test_a_package_s_whole_thread_takes_its_notice_where_a_card_does(browser, se
     assert page.evaluate("() => window.reader.primary")
 
 
-# A package's reader that stands a thread's head controls and reply box apart, in its
-# own shadow tree, beside the outlet that holds the thread, and asks for its quote
-# (`parts.thread`'s `head`, `reply` and `quote`).
+# A package reader places the reply box beside the whole thread in its shadow tree
+# and asks the thread to show its quote.
 APART_READER = """async (outside) => {
   const api = await window.__lfWidgetApi();
   const host = document.createElement('div');
@@ -2797,14 +2814,11 @@ APART_READER = """async (outside) => {
   window.reader = api.registerThreadPresentation(host, {
     render: (collection, parts) => {
       for (const thread of collection.threads) {
-        const news = document.createElement('span');
-        const controls = document.createElement('span');
         const outlet = document.createElement('div');
         const reply = document.createElement('div');
-        root.replaceChildren(news, controls, outlet, reply);
+        root.replaceChildren(outlet, reply);
         parts.thread(thread.key, outlet, {
-          head: { news: outside ? stray : news, controls },
-          reply: { outlet: reply },
+          reply: { outlet: outside ? stray : reply },
           quote: true,
         });
       }
@@ -2825,8 +2839,7 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
 ):
     """Every place a package names for a thread's parts is held to what its outlet is:
     one outside the widget refuses the update, and one in the widget's shadow tree takes
-    the part through a slot, so the document's styles reach Resolve, the notice and the
-    reply box as they reach the messages. The quote the package asks for reads as the
+    the part through a slot, so the document's styles reach the reply box and the messages. The quote the package asks for reads as the
     panel's does, in three lines under the label that opens them whole. Reopen there
     lands in the reply box, wherever the package stands it, as a card's does."""
     url = serve(LONG_PAGE)

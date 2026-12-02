@@ -45,11 +45,13 @@
 
    The moments the panel's leaf answers with a gesture (`Moment`) pass through here too
    (`gesture`), each with its ordinal, so the leaf plays once for each, a repeat
-   included (panel/floating-panel.js, `GESTURES`). A notice of the user's own command is
+   included (panel/box-motion-controller.js, `GESTURES`). A notice of the user's own command is
    one; each other moment's producer gives it, news as it arrives rather than when its
    notice shows. */
+import { Atom } from "/vendor/effect-ui.js";
 import { el } from "../lib/elements.js";
 import { effect, signal, untracked } from "/vendor/signals-core.js";
+import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/focus-targets.js";
@@ -144,13 +146,21 @@ const noticePresentation
 
 export const noticeReading = () => noticePresentation.value;
 
-// The latest moment the leaf answers, with its ordinal among them (`beat`).
-const gestures                                                            = signal(
-  Object.freeze({ moment: null, beat: 0 }),
+
+const INITIAL_GESTURE              = Object.freeze({ moment: null, beat: 0 });
+const writableGestureAtom = Atom.make             (INITIAL_GESTURE).pipe(
+  Atom.keepAlive,
 );
-export const gestureReading = () => gestures.value;
-export function gesture(moment        ) {
-  gestures.value = Object.freeze({ moment, beat: gestures.peek().beat + 1 });
+
+// The latest moment the leaf answers, with its ordinal among them (`beat`), held in the
+// document's shared `AtomRegistry` (`base/effect-runtime.ts`).
+export const gestureAtom                         = writableGestureAtom;
+export const gestureReading = (doc           = document)              =>
+  documentRuntimeFor(doc).registry.get(writableGestureAtom);
+export function gesture(moment        , doc           = document) {
+  const { registry } = documentRuntimeFor(doc);
+  const current = registry.get(writableGestureAtom);
+  registry.set(writableGestureAtom, Object.freeze({ moment, beat: current.beat + 1 }));
 }
 
 // A notice is Leaf's news, so a notice given as a string is Leaf's words; one that

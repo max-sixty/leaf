@@ -5,13 +5,13 @@ Read with [module-authoring.md](module-authoring.md).
 ## Commands and keyboard routes
 
 A widget declares keyboard commands as a scope object (`lfCommands`) on the element they
-apply to. In a `defineWidget` view, attach `Keys` from `/runtime/effect-widget.js` to a
-node with no other Mount, built from the Model:
+apply to. In a `defineWidget` view, build the scope from the Model and pass it as `keys`
+to `Contribute`, a Mount from `/runtime/effect-widget.js`, on a node the view draws:
 
 ```javascript
 h.div.onMount(
-  Keys({
-    scope: {
+  Contribute({
+    keys: {
       title: "On a timeline",
       rows: [
         {
@@ -27,9 +27,11 @@ h.div.onMount(
 );
 ```
 
-On the view's outermost node, `Keys` covers the whole widget element; on an inner node,
-only that node. `Keys` applies the scope after commit, updates when it changes, and
-removes it on unmount.
+On the view's outermost node, the keys cover the whole widget element; on an inner
+node, only that node. `Contribute` applies the scope after commit, updates when it
+changes, and removes it when a draw leaves `keys` out or the node unmounts. The same
+`Contribute` may also give the widget's margin entries (`module-annotations.md`, "Margin
+contributions").
 
 A scope has:
 
@@ -51,7 +53,7 @@ scope object only once—re-dispatching `lf-commands` with the same object rerea
 titles and availability, so pass a new object to change rows or titles.
 
 Setting the same scope object on multiple elements (e.g. a widget and its editor) and
-dispatching `lf-commands` on each shares one scope without duplicating it; each `Keys`
+dispatching `lf-commands` on each shares one scope without duplicating it; each `Contribute`
 Mount creates its own scope. A margin entry's key sends the entry's message
 (`module-annotations.md`, "Margin contributions"). Code drawing its own nodes (page scripts
 or imperative mounts) sets `lfCommands` and dispatches `lf-commands` directly:
@@ -94,17 +96,17 @@ classifier.dispatchEvent(
   `routes` when one row's keys perform distinct subcommands—each route has `id`, `title`,
   `binding` or `contextKeys`, and optional `when`.
 - **Action**: declare at most one of `run()` (key-independent), `runKey(binding)` (receives
-  the invoked binding), or `message` (for `Keys` views—sends a component message to
+  the invoked binding), or `message` (for `Contribute` keys—sends a component message to
   `update`). A row with none describes a browser/outer action, or clicks its `control`.
-- **Control and availability**: `control` is the activating element (in `Keys`, a CSS
-  selector matched at or under the `Keys` node). A list-wide shortcut stays on the list's
-  scope; a command local to one row goes in a `Keys` on that row so every row shares the
+- **Control and availability**: `control` is the activating element (in `Contribute`, a CSS
+  selector matched at or under its node). A list-wide shortcut stays on the list's
+  scope; a command local to one row goes in a `Contribute` on that row so every row shares the
   same selector (Chromium caches only a few hundred parsed selectors, so cycling through
   more triggers re-parsing). `when` (boolean or predicate) gates availability, `reach`
   explains why it is unavailable in the command reference (e.g. `in an open draft editor`),
   `runFromCommandReference: false` hides execution from the reference, and `ready` holds
   startup queueing (`module-authoring.md`, "Startup and presentation"). Leaf re-evaluates
-  `when` and computed fields on page-reading changes; re-render `Keys` or re-dispatch
+  `when` and computed fields on page-reading changes; re-render `Contribute` or re-dispatch
   `lf-commands` when widget-local state changes.
 - **Native button wiring**: each button press has one route—the button's own click or its
   row's `run`/`runKey`/`message`, never both. Where a view handles its button's click
@@ -135,8 +137,12 @@ Inside a Thread outlet (`module-annotations.md`, "Widget-local Thread placement"
 annotation presentation"), keys go to scopes inside and on the outlet, then directly to the
 page, skipping enclosing widgets. A scope only claims keys whose rows act (`run`, `runKey`,
 `message`, or clickable `control`). Unavailable rows still claim their keys so keys don't
-fall through to outer meanings, except an unavailable Escape, which falls through. Text
-fields keep editing keys ahead of widget scopes.
+fall through to outer meanings, except an unavailable Escape, which falls through. A
+focused text field, select or option (`role="option"`) keeps its characters and
+editing keys (Enter, deletion, arrows, Home/End, Page Up/Down) ahead of the scopes of
+widgets around it. So a row that must answer one of those keys there goes in a scope
+on the focused control itself; with `Contribute`, the control is an inner node of the
+view ("Commands and keyboard routes").
 
 Built-in layer rules need no declaration: type-ahead ARIA widgets (`page-behavior.md`) hold
 letters and digits; open popovers stop Escape; modal dialogs block page keys except the
@@ -163,9 +169,9 @@ when available, so register each command once.
 
 Set `bindingBadge` on a row or route to display its shortcut: pass an empty element
 positioned over/beside its control, or `null` for an automatic corner badge (falls back to
-a chip if occupied). Leaf adds `lf-binding-seat` (absolutely positioned,
-`pointer-events: none`) and `lf-key-badge` (`module-controls.md`, "Faces for a widget's
-parts") and fills the key while active. `leaf package check --render` flags `contextKeys`
+a chip if occupied). Leaf positions the element absolutely, lets the pointer through it,
+gives it `lf-key-badge` (`module-controls.md`, "Faces for a widget's parts") and fills
+the key while active. `leaf package check --render` flags `contextKeys`
 with no badge (`shows-context-keys`, [packages.md, "Seeing it"](packages.md#seeing-it)).
 
 ### Walks

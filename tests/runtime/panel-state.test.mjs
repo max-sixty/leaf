@@ -5,6 +5,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
+import { createBoxMotionController } from "/runtime/panel/box-motion-controller.js";
+import { createOpening } from "/runtime/panel/panel-routes.js";
 import {
   INITIAL_PANEL_STATE,
   createPanelStore,
@@ -518,7 +520,6 @@ test("FloatingPanelView stamps data-lf-nomination on .lf-fp-view matching panelN
       route: "thread",
       threadId: "id-A",
       rises: true,
-      room: null,
       body: { kind: "thread", threadKey: "tA" },
     },
     controls: null,
@@ -541,4 +542,68 @@ test("FloatingPanelView stamps data-lf-nomination on .lf-fp-view matching panelN
   const stageView = host.querySelector(".lf-fp-view");
   assert.ok(stageView);
   assert.equal(stageView.dataset.lfNomination, stamp);
+});
+
+test("box-motion-controller syncRoom clears held height on refit and re-locks the new natural height", async (t) => {
+  const host = document.createElement("div");
+  const card = document.createElement("div");
+  const head = document.createElement("div");
+  const stage = document.createElement("div");
+  const view = document.createElement("div");
+  stage.append(view);
+  card.append(head, stage);
+  host.append(card);
+  document.body.append(host);
+  t.after(() => host.remove());
+
+  let naturalHeight = 240;
+  view.getBoundingClientRect = () => ({
+    top: 0,
+    left: 0,
+    width: 320,
+    height: view.style.height ? Number.parseFloat(view.style.height) : naturalHeight,
+    right: 320,
+    bottom: view.style.height ? Number.parseFloat(view.style.height) : naturalHeight,
+  });
+
+  const opening = createOpening(1);
+  opening.drawn = true;
+  let roomHeldCalls = 0;
+  const controller = createBoxMotionController({
+    restBox: host,
+    host,
+    card,
+    head,
+    stage,
+    getTop: () => ({ view: "menu" }),
+    getOpening: () => opening,
+    openView: () => null,
+    shownView: () => view,
+    readCorner: () => {},
+    onNewsPress: () => {},
+    onRefit: () => {},
+    onRoomHeld: () => {
+      roomHeldCalls += 1;
+    },
+  });
+
+  // Initial hold locks the list's natural height without needing a follow-up paint.
+  assert.equal(controller.holdRoom({ fit: false }), true);
+  assert.equal(opening.room, 240);
+  assert.equal(view.style.height, "240px");
+  assert.equal(roomHeldCalls, 0);
+
+  // Refitting clears opening.room; syncRoom() clears the inline height so the view
+  // measures at its new natural height on the next frame and invokes onRoomHeld.
+  naturalHeight = 140;
+  controller.refit({ instant: true });
+  assert.equal(opening.room, null);
+  controller.syncRoom();
+  assert.equal(view.style.height, "");
+
+  // Wait for nextRender's animation frame to re-lock the new natural height.
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  assert.equal(opening.room, 140);
+  assert.equal(view.style.height, "140px");
+  assert.equal(roomHeldCalls, 1);
 });

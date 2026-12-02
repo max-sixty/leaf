@@ -122,10 +122,10 @@ def test_what_the_user_does_in_a_thread_acknowledges_what_it_said(page_dir, serv
     assert _unread(answer["state"], root) == {}
 
     [edit] = thread_model.cmd_edit(page_dir, later, "Done, and tested.")
-    assert state_json(page_dir)["threads"][0]["unread"] == [later]
+    assert state_json(page_dir, "--all")["threads"][0]["unread"] == [later]
     status, answer = _post_read(server, {"message": later, "version": edit["id"]})
     assert status == 200, answer
-    assert state_json(page_dir)["threads"][0]["unread"] == []
+    assert state_json(page_dir, "--all")["threads"][0]["unread"] == []
 
 
 def test_read_refuses_unknown_or_wrong_message_versions(page_dir, server):

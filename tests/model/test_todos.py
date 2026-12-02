@@ -1125,7 +1125,7 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
     written(leaf("task", "status", page_dir, held["id"], "done"))
     written(leaf("task", "status", page_dir, created["id"], "dropped"))
     assert "held" not in delivered()
-    state = state_json(page_dir)
+    state = state_json(page_dir, "--all")
     assert {
         record["id"]: (record["state"], record["waiting_on"])
         for record in state["obligations"]
@@ -2337,7 +2337,9 @@ def test_explicit_message_obligations_need_no_html(page_dir, route):
         },
     )
     [item] = [
-        item for item in state_json(page_dir)["obligations"] if item["id"] == identity
+        item
+        for item in state_json(page_dir, "--all")["obligations"]
+        if item["id"] == identity
     ]
     assert standing_model.answered(item)
     assert item["answer"] == {
@@ -2602,3 +2604,36 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     written(leaf("task", "status", page_dir, rtid, "done", "--text", "Landed"))
     assert reading().states[rtid] == "closed"
     assert rtid not in reading().starts
+
+
+def test_task_status_accepts_update_prefix_and_reports_ended_todo_on_start(page_dir):
+    """`leaf task status ... running` accepts the `update:<id>` form that
+    `leaf page state` emits, and starting an already-ended to-do returns
+    `ended-todo` rather than `unowed-start`."""
+    publish(page_dir)
+    todo = written(leaf("task", "create", page_dir, "page", "--title", "Ship fix"))
+    tid = todo["id"]
+    written(leaf("task", "status", page_dir, tid, "done", "--text", "Done"))
+
+    [ended_finding] = command_findings(
+        "task", "status", page_dir, tid, "running", "--text", "Again"
+    )
+    assert ended_finding.code == "ended-todo"
+    assert "already ended (done)" in str(ended_finding)
+
+    comment = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Fix this"},
+    )
+    started = written(
+        leaf(
+            "task",
+            "status",
+            page_dir,
+            f"update:{comment['id']}",
+            "running",
+            "--text",
+            "Investigating",
+        )
+    )
+    assert started["kind"] == "start" and started["item"] == comment["id"]

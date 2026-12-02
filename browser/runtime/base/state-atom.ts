@@ -23,6 +23,13 @@ import { documentRuntime } from "./effect-runtime.js";
  *  dependencies across graphs. */
 export const untrackedRead: <T>(read: () => T) => T = untracked;
 
+/** Reader accepted by Effect-native derived helpers, satisfied by both `Atom.make`'s
+ *  `get` context and `readAtom` for one-shot reads. */
+export type AtomRead = <A>(atom: Atom.Atom<A>) => A;
+
+/** Read `atom` once from `documentRuntime.registry` without subscribing. */
+export const readAtom: AtomRead = (atom) => documentRuntime.registry.get(atom);
+
 export type StateAtom<T> = Readonly<{
   atom: Atom.Atom<T>;
   read: () => T;

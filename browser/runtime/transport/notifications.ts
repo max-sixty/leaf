@@ -50,9 +50,8 @@
    notice shows. */
 import { Atom } from "/vendor/effect-ui.js";
 import { el } from "../lib/elements.js";
-import { effect, untracked } from "/vendor/signals-core.js";
-import { documentRuntimeFor } from "../base/effect-runtime.js";
-import { createStateAtom } from "../base/state-atom.js";
+import { documentRuntime, documentRuntimeFor } from "../base/effect-runtime.js";
+import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/focus-targets.js";
@@ -78,19 +77,20 @@ type SemanticBackground = {
   ) => readonly SemanticNews[];
   format: (value: readonly SemanticNews[]) => Words;
 };
+export type NoticePremise = (get: AtomRead) => boolean;
 type Background =
   | SemanticBackground
   | {
       key: "text";
       value: Words;
-      stands: (() => boolean) | null;
+      stands: NoticePremise | null;
       press: NoticePress | null;
     };
 export type NoticePress = {
   action: string;
   command: string | null;
   run?: () => unknown;
-  stands: () => boolean;
+  stands: NoticePremise;
 };
 
 export const liveEl = el("div", "lf-ui lf-live");
@@ -186,10 +186,10 @@ const presentNotice = (
 };
 
 function premisesHold(
-  stands: (() => boolean) | null,
+  stands: NoticePremise | null,
   press: NoticePress | null,
 ): boolean {
-  return untracked(() => (stands?.() ?? true) && (press?.stands() ?? true));
+  return (stands?.(readAtom) ?? true) && (press?.stands(readAtom) ?? true);
 }
 
 function leaveSeat(requeueBackground: boolean) {
@@ -240,7 +240,7 @@ function showNotice(
   msg: Words,
   background: Background | null = null,
   press: NoticePress | null = null,
-  stands: (() => boolean) | null = null,
+  stands: NoticePremise | null = null,
   about: string | null = null,
   holds: boolean = false,
 ) {
@@ -265,13 +265,17 @@ function showNotice(
   if (!background) gesture("notice");
   const premises = [stands, press?.stands].filter((premise) => premise != null);
   if (seat === current && premises.length) {
-    // A notice another has replaced is no longer this watch's to retire, and an
-    // effect that retires synchronously inside `effect(...)` disposes itself
-    // without overwriting a replacement seat's watch.
-    const dispose = effect(() => {
-      if (!premises.every((premise) => premise()) && seat === current)
-        untracked(retireNotice);
-    });
+    // A notice another has replaced is no longer this watch's to retire, and a
+    // subscription that retires synchronously on subscribe disposes itself without
+    // overwriting a replacement seat's watch.
+    const standingAtom = Atom.make((get) => premises.every((premise) => premise(get)));
+    const dispose = documentRuntime.registry.subscribe(
+      standingAtom,
+      (stillStands) => {
+        if (!stillStands && seat === current) retireNotice();
+      },
+      { immediate: true },
+    );
     if (seat === current) current.stopWatching = dispose;
     else dispose();
   }
@@ -323,7 +327,7 @@ function showBackground(entry: Background | undefined) {
 
 const textBackground = (
   message: Words,
-  stands: (() => boolean) | null,
+  stands: NoticePremise | null,
   press: NoticePress | null,
 ): Background => ({
   key: "text",
@@ -355,7 +359,7 @@ function queueBackground(entry: Background, front = false) {
 // User commands own the next brief interval. Background arrivals wait behind one,
 // while a command can interrupt an arrival and let it return after the acknowledgement.
 // A held status line coalesces each producer's news; the live region announces it now.
-// `stands` says whether what the words say still holds, by signals it reads; a notice
+// `stands` says whether what the words say still holds, by atoms it reads; a notice
 // offering a press stands while its press does too. `about` names the fact where the
 // user stands that the notice reports a change to (the header). `holds` keeps a notice
 // past its time until the user's next input, as one with a press stays (above).
@@ -374,7 +378,7 @@ export function notice(
     announce?: boolean;
     group?: SemanticBackground | null;
     press?: NoticePress | null;
-    stands?: (() => boolean) | null;
+    stands?: NoticePremise | null;
     about?: string | null;
     holds?: boolean;
   } = {},

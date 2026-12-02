@@ -9,7 +9,8 @@ export const threadList = () => readThreads().threads;
 // Whether any thread stands open, which the `t` walk's readiness and a Resolve's next
 // step ask (records/thread/folding.js): the open threads' order is the walk's business, and
 // sorting them for a count cost a sort of every thread per input.
-export const anyOpenThread = () => threadList().some((thread) => !thread.resolved);
+export const anyOpenThread = (state = threadState()) =>
+  state.collection.threads.some((thread) => !thread.resolved);
 // What the open threads' list says while it holds none: that there are none once the
 // server's reading is in, or that they can't be had while the server is offline.
 // Threads' empty text and the `t` walk both say them.

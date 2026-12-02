@@ -963,6 +963,9 @@ const savedWritingPlaces = (): [WritingPlace | null, WritingPlace[]] => {
   }
 };
 let [writingPlace, earlierPlaces] = savedWritingPlaces();
+// Reactive presence alone — every keystroke and caret move updates `writingPlace`'s
+// selection, while `RESUME_WRITING` only cares whether a writing place stands.
+const hasWritingPlace = createStateAtom(writingPlace !== null);
 export const currentWritingPlace = () => writingPlace;
 export const findWritingPlace = (ctx: string) =>
   [writingPlace, ...earlierPlaces].find((place) => place?.context === ctx) ?? null;
@@ -974,7 +977,7 @@ export const findWritingPlace = (ctx: string) =>
 export const RESUME_WRITING: NoticePress = {
   action: "resume-writing",
   command: "writing.resume",
-  stands: () => writingPlace !== null,
+  stands: (get) => get(hasWritingPlace.atom),
 };
 export function noticeDraftKept() {
   notice("Draft kept", { press: writingPlace && RESUME_WRITING });
@@ -996,6 +999,7 @@ export const keepWritingPlace = (place: WritingPlace | null) => {
     ].slice(-8);
   writingPlace = place;
   storeWritingPlace();
+  hasWritingPlace.set(writingPlace !== null);
 };
 // Remove `ctx` from the writing-place stack, falling back to the latest earlier place
 // that still holds draft words or owner-reported content (`holdsContent`).
@@ -1012,6 +1016,7 @@ export function dropWritingPlace(
       writingPlace = place;
   }
   storeWritingPlace();
+  hasWritingPlace.set(writingPlace !== null);
 }
 // The end of a draft's words: its length, which the editor clamps to the end of its
 // words, since any attached images follow them.

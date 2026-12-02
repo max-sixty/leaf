@@ -19,7 +19,7 @@
 
    `chooseThreadsInPanel` is the one writer. Readers ask `threadsInPanel()`; a renderer
    that reads it repaints when it changes. */
-import { createStateAtom } from "../../base/state-atom.js";
+import {                createStateAtom } from "../../base/state-atom.js";
 import { tabStore } from "../../state/tab-store.js";
 import { notice } from "../../transport/notifications.js";
 import { windowHoldsCard } from "../../readings/content-layout.js";
@@ -52,7 +52,7 @@ function keep(on         ) {
 export function chooseThreadsInPanel(on         , back               ) {
   if (!wouldChoose(on)) return;
   keep(on);
-  const stands = () => inPanel.read() === on;
+  const stands = (get          ) => get(inPanel.atom) === on;
   notice(on ? IN_PANEL : BESIDE_PASSAGES, {
     press: {
       action: on ? "show-on-page" : "open-in-panel",

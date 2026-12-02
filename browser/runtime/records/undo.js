@@ -136,7 +136,7 @@ import {
   readApplication,
   whenDocumentPresented,
 } from "../state/semantic-state.js";
-import { runtime } from "../state/context.js";
+import { runtime, runtimeAtoms } from "../state/context.js";
 import { pageCommand } from "../dom/keyboard/register.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { PENDING } from "../state/thread/identity.js";
@@ -175,7 +175,7 @@ import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
-import { createStateAtom } from "../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../base/state-atom.js";
 
 
 
@@ -410,23 +410,25 @@ export function createUndo({
   // The edit this page last discarded, while it can be taken back (`keepDiscard`).
   const discard = createStateAtom                (null);
   // The attempts of the gestures on their way to the log, less those it refused.
-  const sending = () =>
-    readApplication().unresolved.flatMap((entry) =>
+  const sendingFrom = (unresolved                                                  ) =>
+    unresolved.flatMap((entry) =>
       entry.state === "refused" ? [] : [entry.event.attempt],
     );
+  const sending = () => sendingFrom(readAtom(runtimeAtoms.unresolved));
   // The attempts of the gestures the page can still take back: on their way to the
   // log, on the undo list, or the edit last discarded. One taken back is in none. Null
   // between versions, when the page holds no undo list.
-  function takeable() {
-    const { view } = readApplication().effective;
+  function takeableWith(get          ) {
+    const view = get(runtimeAtoms.view);
     if (!view) return null;
-    const discarded = discard.read();
+    const discarded = get(discard.atom);
     return new Set([
       ...view.undo.map(({ event }) => event.attempt),
-      ...sending(),
+      ...sendingFrom(get(runtimeAtoms.unresolved)),
       ...(discarded ? [discarded.attempt] : []),
     ]);
   }
+  const takeable = () => takeableWith(readAtom);
   // Kept while its gesture can still be taken back.
 
   const gestures = new Map                      ();
@@ -711,7 +713,7 @@ export function createUndo({
     get command() {
       return next()?.attempt === attempt ? "history.undo" : null;
     },
-    stands: () => takeable()?.has(attempt) ?? true,
+    stands: (get) => takeableWith(get)?.has(attempt) ?? true,
   });
 
   // A box's Discard or Escape is a gesture of the user's (the header), kept until

@@ -106,6 +106,9 @@ import {
 
 
 
+
+
+
 export function createPanelThreadController({
   host,
   head,
@@ -123,6 +126,7 @@ export function createPanelThreadController({
   observeThreadView,
   getTrail,
   getOpening,
+  getNomination,
   viewOf,
   open,
   back,
@@ -294,7 +298,10 @@ export function createPanelThreadController({
   // conversation: a thread the page shows keeps the message's widgets (messages.js,
   // `HOLDS`).
   function nominateAsked(collection                   , parts                 ) {
-    const outlets = stage.querySelectorAll             (".lf-fp-asked");
+    const expected = getNomination();
+    const view = stage.querySelector             (".lf-fp-view");
+    if (!expected || !view || view.dataset.lfNomination !== expected) return;
+    const outlets = view.querySelectorAll             (".lf-fp-asked");
     for (const outlet of outlets) {
       const { lfThread: key, lfMessage: message } = outlet.dataset;
       const thread = collection.threads.find((candidate) => candidate.key === key);
@@ -308,11 +315,18 @@ export function createPanelThreadController({
     collection                   ,
     parts                 ,
   ) {
+    const expected = getNomination();
     const contents = viewContents();
     const thread = collection.threads.find(
       (candidate) => candidate.key === route.thread || candidate.id === route.thread,
     );
-    if (!contents || !thread) return;
+    if (
+      !expected ||
+      !contents ||
+      !thread ||
+      contents.view.dataset.lfNomination !== expected
+    )
+      return;
     const { view, outlet } = contents;
     const heads = headOutlets();
     parts.thread(thread.key, outlet, {
@@ -350,6 +364,13 @@ export function createPanelThreadController({
         if (holdRoom()) return paint();
       })
       .catch(() => {});
+  }
+
+  // Synchronously supersede an in-flight presentation pass when the panel leaves a
+  // nominating route, interrupting stale preparation before the next view commits.
+  function supersede() {
+    if (!presentation) return;
+    void presentation.update().catch(() => {});
   }
 
   // A thread's reply and Resolve stand outside its view, in the field and on the view's
@@ -698,6 +719,7 @@ export function createPanelThreadController({
     nominateAsked,
     nominateThread,
     present,
+    supersede,
     hasPrimaryReader: () => presentation?.primary !== false,
     isPackageReader: () => Boolean(presentation && !presentation.primary),
     arriveAt,

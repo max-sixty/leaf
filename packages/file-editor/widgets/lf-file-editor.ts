@@ -294,15 +294,22 @@ function withFile(model: Model, file: OpenFile): Model {
 // What the tab keeps (`members`): the words of each file that are not yet the
 // file's own, by binding, so a reload gives them back. Leaf keeps the record an entry
 // to a key, so a keystroke writes the open file's draft alone, whatever the other
-// files hold.
-export const draftsOf = ({ open, closed }: Model) =>
-  Object.fromEntries(
+// files hold. A draft the tab kept for a file the editor doesn't name now stays the
+// tab's, so the words come back if the file does.
+export const draftsOf = ({ open, closed }: Model, { bindings, kept }: Props) => ({
+  ...Object.fromEntries(
+    Object.entries(
+      typeof kept?.drafts === "object" && kept.drafts !== null ? kept.drafts : {},
+    ).filter(([binding]) => !bindings.includes(binding)),
+  ),
+  ...Object.fromEntries(
     [open, ...Object.values(closed)].flatMap((file) =>
       file.base && unsettled(file)
         ? [[file.binding, { base: file.base, text: file.text, sent: file.sent }]]
         : [],
     ),
-  );
+  ),
+});
 
 // The drafts the tab kept for the files the editor may write, by binding.
 const keptDrafts = ({ bindings, writable, kept }: Props) => {

@@ -314,9 +314,9 @@ Widgets expose browser-local derived values to other widgets by declaring
 `"outputs": {"files": {"contract": "file-list"}}` (the key is a read-only element property
 name and cannot collide with built-in element properties like `id`). Return the full value
 or `null` when absent, and emit `change` on the element when the value changes. In
-`defineWidget`, an output is a member with neither `set` nor `kept`: Leaf reads it after
-each update and says `change` for it (`module-widgets.md`, "Members"; a property a verb
-records keeps its `set`, "`record.property`"):
+`defineWidget`, an output is a member, and Leaf says `change` for it
+(`module-widgets.md`, "Members"; a property a verb records keeps its `set`,
+"`record.property`"):
 
 ```js
 defineWidget("lf-review", Review, {

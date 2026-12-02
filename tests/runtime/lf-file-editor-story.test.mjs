@@ -17,12 +17,13 @@ const base = { label: "notes.md", revision: "original", text: "Original\n" };
 test("a lost receipt is settled by a read before sending later typing", () =>
   Effect.gen(function* () {
     const host = Equal.byReferenceUnsafe(document.createElement("lf-file-editor"));
-    const story = yield* Story.make(FileEditor, {
+    const props = {
       host,
       bindings: [binding],
       labels: { [binding]: base.label },
       writable: true,
-    });
+    };
+    const story = yield* Story.make(FileEditor, props);
     const typed = (text) => story.send(Msg.Typed({ binding, text }));
     const submitted = "First draft\n";
     const later = "First draft with later typing\n";
@@ -32,7 +33,7 @@ test("a lost receipt is settled by a read before sending later typing", () =>
     assert.equal(story.model.heldText, submitted);
     // The tab keeps the words while they are not yet the file's own, with the words a
     // save sent.
-    assert.deepEqual(draftsOf(story.model), {
+    assert.deepEqual(draftsOf(story.model, props), {
       [binding]: { base, text: submitted, sent: submitted },
     });
     story.expectHas(
@@ -42,7 +43,7 @@ test("a lost receipt is settled by a read before sending later typing", () =>
     typed(later).fail(SaveFile, new Error("The response was lost."));
     story.resolve(Announce, Component.noop);
     story.resolve(SayPreview, Component.noop);
-    assert.deepEqual(draftsOf(story.model), {
+    assert.deepEqual(draftsOf(story.model, props), {
       [binding]: { base, text: later, sent: submitted },
     });
     assert.equal(story.model.open.sent, submitted);
@@ -63,6 +64,15 @@ test("a lost receipt is settled by a read before sending later typing", () =>
     story.resolve(SaveFile, { ...written, revision: "later", text: later });
     story.expectNone();
     assert.equal(story.model.open.sent, null);
-    // Saved words are the file's own, so the tab keeps none.
-    assert.deepEqual(draftsOf(story.model), {});
+    // Saved words are the file's own, so the tab keeps none. A draft it kept for a
+    // file this editor doesn't name stays as the tab had it.
+    assert.deepEqual(draftsOf(story.model, props), {});
+    const other = { base, text: "Elsewhere\n", sent: null };
+    assert.deepEqual(
+      draftsOf(story.model, {
+        ...props,
+        kept: { drafts: { other, [binding]: other } },
+      }),
+      { other },
+    );
   }).pipe(Effect.scoped, Effect.runSync));

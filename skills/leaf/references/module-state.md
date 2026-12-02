@@ -44,13 +44,14 @@ Users undo with ⌘Z / Ctrl+Z or the Leaf menu. Signal async widget rendering wi
 
 - **Kept members (`kept: true`)**: mark a member in `options.members` `kept`
   (`module-widgets.md`, "Members") and Leaf keeps the JSON value its `get` gives, per
-  widget `id` in this tab, whenever an update leaves it another value. A `get` that gives
-  `undefined` keeps what the tab holds, for a value saved only in some states, such as a
-  clock kept as it comes to rest. A record is kept an entry to a key, so a change to
-  one entry, such as one file's draft, writes that entry alone. The next root reads what
-  the tab held as its `kept` prop, by member name, to seed `init` (`module-authoring.md`,
-  "First paint"); each value arrives as `unknown`, so check it before use. A root's
-  starting values are never written, and id-less elements store nothing.
+  widget `id` in this tab, whenever an update the component takes leaves it another
+  value. A `get` that gives `undefined` keeps what the tab holds, for a value saved only
+  in some states, such as a clock kept as it comes to rest. A record is kept an entry to
+  a key, so a change to one entry, such as one file's draft, writes that entry alone.
+  The next root reads what the tab held as its `kept` prop, by member name, to seed
+  `init` (`module-authoring.md`, "First paint"); each value arrives as `unknown`, so
+  check it before use. What a root starts with is never written, nor is a value that
+  only a new prop moved, and id-less elements store nothing.
 - **Native disclosures (`data-lf-open-key`)**: put a stable non-empty `data-lf-open-key` on
   a widget-drawn `<details>` (refused in page markup; unnamed only—not in a `name` group)
   so Leaf persists its fold per widget `id` in light or shadow DOM (for disclosures drawn

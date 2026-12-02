@@ -2824,3 +2824,81 @@ test("an element with no id keeps nothing", async () => {
     el.remove();
   }
 });
+
+test("a set a script made before the root stood is kept, and nothing else the root starts with", async () => {
+  const el = /** @type {HTMLElement & {send: unknown}} */ (
+    document.createElement(keeperTag)
+  );
+  el.id = "ahead";
+  el.send = KeptMessage.Toggled();
+  document.body.append(el);
+  try {
+    await settled();
+    assert.equal(el.querySelector("button")?.textContent, "wrapped");
+    // `drafts`, which the message left as the root started it, is not written.
+    assert.deepEqual(keptMembers(el, keptNames), { wrap: true, atRest: true });
+  } finally {
+    el.remove();
+  }
+});
+
+test("a kept value that only a set of props moved is not kept, and a member reads the props the view holds", async () => {
+  /** @type {unknown} */
+  let drawnFrom;
+  /** @type {unknown} */
+  let readFrom;
+  const Noted = Html.component({
+    name: "Noted",
+    props: Schema.Struct({
+      ...widgetProps,
+      note: Schema.String,
+      list: Schema.Array(Schema.Number),
+    }),
+    model: Schema.Struct({ presses: Schema.Number }),
+    message: BumpMessage,
+  }).make({
+    init: () => ({ presses: 0 }),
+    update: { Bumped: ($) => $.evolve({ presses: $.model.presses + 1 }) },
+    view: (h) => {
+      drawnFrom = h.props;
+      return h.button.on("click", BumpMessage.Bumped()).children(h.props.note);
+    },
+  });
+  const note = signal("authored");
+  const again = signal(0);
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Noted, {
+    // A fresh, equal list at each reading, as an inputs reading of the page gives.
+    inputs: () => (void again.value, { note: note.value, list: [1, 2] }),
+    members: {
+      note: {
+        get: (/** @type {unknown} */ _model, /** @type {{note: string}} */ props) => {
+          readFrom = props;
+          return props.note;
+        },
+        kept: true,
+      },
+    },
+  });
+  const el = /** @type {HTMLElement & {note: string}} */ (document.createElement(tag));
+  el.id = "noted";
+  document.body.append(el);
+  try {
+    await settled();
+    note.value = "revised";
+    await settled();
+    assert.equal(el.note, "revised");
+    assert.deepEqual(keptMembers(el, ["note"]), {});
+    // The inputs read again to equal props, which Effect UI doesn't take: the root
+    // holds the props it held, and those are the ones the member is given.
+    again.value = 1;
+    await settled();
+    // An update that leaves the value as the props set it keeps nothing either.
+    /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
+    await settled();
+    assert.deepEqual(keptMembers(el, ["note"]), {});
+    assert.equal(readFrom, drawnFrom);
+  } finally {
+    el.remove();
+  }
+});

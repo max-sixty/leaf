@@ -7,7 +7,9 @@
    nomination) read and decide: `trail`, `openingId`, `query`, `searching`, `queueTab`,
    `threadExpanded`, `fieldExpanded`, `unfolded`, and the opening-scoped fields
    `threadHead`, `menuLines`, and `openItem` (reset automatically whenever `openingId`
-   advances).
+   advances); and the panel-lived `rowPress`, whether a row's press is running its
+   command (`floating-panel.ts`, `putAwayThen`), and `copyRefused`, whether the
+   clipboard refused a copy (`menu-controller.ts`).
 
    - `reducePanel(state, action)` is pure and publishes one coherent state per action:
      preserving parent `PanelRoute` object identity (for `places.get(parent)` and On Me
@@ -45,6 +47,8 @@ export interface PanelUiState {
   readonly threadHead: DrawnThreadHead | null;
   readonly menuLines: HeldMenuLines | null;
   readonly openItem: string | null;
+  readonly rowPress: boolean;
+  readonly copyRefused: boolean;
 }
 
 export type PanelAction =
@@ -73,7 +77,9 @@ export type PanelAction =
       readonly explain: number;
     }
   | { readonly _tag: "ToggleOpenItem"; readonly key: string }
-  | { readonly _tag: "SetOpenItem"; readonly key: string | null };
+  | { readonly _tag: "SetOpenItem"; readonly key: string | null }
+  | { readonly _tag: "PressRow"; readonly pressing: boolean }
+  | { readonly _tag: "RefuseCopy" };
 
 const EMPTY_TRAIL: readonly PanelRoute[] = Object.freeze([]);
 const EMPTY_UNFOLDED: ReadonlySet<string> = new Set();
@@ -90,6 +96,8 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   threadHead: null,
   menuLines: null,
   openItem: null,
+  rowPress: false,
+  copyRefused: false,
 });
 
 function withTrail(
@@ -259,6 +267,12 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
     case "SetOpenItem":
       if (action.key !== null && state.trail.at(-1)?.view !== "queue") return state;
       return action.key === state.openItem ? state : { ...state, openItem: action.key };
+    case "PressRow":
+      return action.pressing === state.rowPress
+        ? state
+        : { ...state, rowPress: action.pressing };
+    case "RefuseCopy":
+      return state.copyRefused ? state : { ...state, copyRefused: true };
   }
 }
 

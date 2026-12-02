@@ -242,7 +242,8 @@ let chromeMounts = 0;
  *  draw the user keeps their place in `container` (`keepAcross`, with `keep`), and its
  *  promise resolves once that draw has committed and focus has settled. `send` gives the
  *  root a message, its draw kept the same way, and `committed` resolves once the latest
- *  draw has committed.
+ *  draw has committed. `latest` is the owner's work after its draws, which runs once
+ *  the latest of them has committed (`keepAcross`).
  *  `close` frees `container` at once, and the owner calls it before it drops
  *  `container`, since Effect UI keeps every container whose root is open, with all it
  *  holds, for the page's life. `onEmit` hears the root's events. A throw in it is the owner's defect,
@@ -266,14 +267,16 @@ export function mountChrome                           (
   {
     onFailure,
     keep,
+    latest,
     onEmit,
   }
+
 
 
     = {},
 )                         {
   const scope = Scope.makeUnsafe();
-  const keeper = keepAcross(container, keep);
+  const keeper = keepAcross(container, keep, latest);
   let root                                          = null;
   return {
     draw(props       )                {

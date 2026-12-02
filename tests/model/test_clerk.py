@@ -725,31 +725,46 @@ def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
 
 
 def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
-    """A writer reply Leaf can't read asks nothing; the agent hears the fork's notes
-    and why, as a line it owes, so it asks the user itself. A report with no reply,
-    as from a failed call or the module's report after Leaf's step failed, applies
-    nothing, so it can't apply the answer twice."""
+    """A writer that gives no reply Leaf can read, as from a failed call or a reply
+    with no JSON, asks nothing: the agent hears the fork's notes and why, as a line
+    it owes, so it asks the user itself, and the answer's findings still apply. The
+    module's report after Leaf's own step failed applies nothing, since that step
+    may have applied part of the answer already."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     question = asked()
-    [step] = clerk_model.take_answer(
-        "s1", reply(page, "LRU or TTL"), question["basis"]
-    )["do"]
-    failed = clerk_model.written("s1", {"basis": step["basis"], "failed": "api-error"})
-    assert (failed["wrote"], failed["told"], clerk_model.queued("s1")) == ([], [], [])
+    answer = json.loads(reply(page, "LRU or TTL"))
+    answer["findings"] = [
+        {
+            "kind": "unshown",
+            "page": str(page),
+            "summary": "The benchmark job runs, and no page shows it.",
+            "quote": "I started the benchmark",
+            "edit": None,
+        }
+    ]
+    [step] = clerk_model.take_answer("s1", json.dumps(answer), question["basis"])["do"]
+    retold = {"failed": "Leaf's step failed: boom", "step_failed": True}
+    skipped = clerk_model.written("s1", {"basis": step["basis"], **retold})
+    assert (skipped["wrote"], skipped["told"], clerk_model.queued("s1")) == ([], [], [])
     [note] = read_interactions(claimed, types=("turn_end_check",))
-    assert note["failed"] == "Leaf applied nothing from this report: api-error"
-    assert "writer" in note
-    done = clerk_model.written(
-        "s1", {"basis": step["basis"], "text": "I can't write that."}
+    assert note["failed"] == (
+        "Leaf applied nothing from this report: Leaf's step failed: boom"
     )
-    assert done["wrote"] == []
-    [line] = done["told"]
-    assert 'Leaf would have asked the user "LRU or TTL" On Me in' in line
-    assert "from these notes" in line and "no JSON object" in line
-    assert "> LRU or TTL: which would you like?" in line
-    assert cmd_page_state(claimed)["queues"]["on_user"] == []
-    assert clerk_model.waking("s1") == [line]
+    assert "writer" in note
+    for report, why in [
+        ({"failed": "api-error"}, "the writer gave no reply: api-error"),
+        ({"text": "I can't write that."}, "no JSON object"),
+    ]:
+        done = clerk_model.written("s1", {"basis": step["basis"], **report})
+        assert done["wrote"] == []
+        unasked, found = done["told"]
+        assert 'Leaf would have asked the user "LRU or TTL" On Me in' in unasked
+        assert "from these notes" in unasked and why in unasked
+        assert "> LRU or TTL: which would you like?" in unasked
+        assert "The benchmark job runs, and no page shows it." in found
+        assert cmd_page_state(claimed)["queues"]["on_user"] == []
+        assert clerk_model.waking("s1")[-2:] == [unasked, found]
 
 
 def test_a_message_written_after_another_turn_opened_asks_nothing(claimed, capsys):

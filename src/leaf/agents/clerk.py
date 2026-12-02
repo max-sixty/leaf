@@ -122,12 +122,12 @@ state, `1`–`9` answer it, and a reply in words leaves it open, passing it to t
 agent until the agent answers. Any other ask, such as what an error the user saw
 said, is the message with an obligation: On Me lists it until the user replies or
 settles it, and their reply reaches the agent as any reply does. Where Leaf refuses the
-message (`check_markup`), or the writer gives none, the writer has no next attempt, so
-Leaf asks nothing and hands the agent the message or the notes and why, as a line the
-agent owes, and the agent asks. A writer call that fails applies none of the answer,
-findings included, and only the check's note says why, as when the fork fails. The
-module's report after a Leaf step fails also has no text, so applying on such a
-report could apply the answer twice. An ask
+message (`check_markup`), or the writer gives none, as when its call fails, the writer
+has no next attempt, so Leaf asks nothing and hands the agent the message or the notes
+and why, as a line the agent owes, and the agent asks. The answer's findings still
+apply. The module's report after Leaf's own step failed (`step_failed`,
+`carrier.py`) applies nothing and notes why, since that step may have applied part of
+the answer already. An ask
 that asks an earlier question again, such as a step the user took that didn't work
 or a choice they closed without picking, names it, and Leaf asks it in its thread
 (`thread.ask_again`), a question first asked in words under its own id, as the
@@ -971,11 +971,10 @@ def written(session_id: str, payload: dict) -> dict:
     `text`, a thread for each ask (`WRITTEN`), or why there is none (`failed`), with
     the fork's answer, the turn it read and its run in its `basis` (`writer`). Each
     ask takes the title and message of the thread that names it, keeping the fork's
-    in `notes`, and an ask no thread names, or more than one, reaches the agent as
-    one it owes (`_ask`).
-    The check's note holds the writer's usage and time (`writer`). A report with no
-    text applies nothing and only notes why, as a fork's failure does, since the
-    module also reports so once more when the step that applied the answer failed.
+    in `notes`, and an ask no thread names, or more than one, or every ask where the
+    writer gave no text, reaches the agent as one it owes (`_ask`).
+    The check's note holds the writer's usage and time (`writer`). The module's
+    report after this step failed (`step_failed`) applies nothing and only notes why.
     Returns what Leaf wrote, changed and told, and a line for the module's debug
     log."""
     from leaf.agents.carrier import run_facts
@@ -986,8 +985,8 @@ def written(session_id: str, payload: dict) -> dict:
     asked = {"turn": held["turn"], "opened": held["opened"]} if "turn" in held else None
     answer, run = held["answer"], held["run"]
     wrote = run_facts(payload)
-    if payload.get("text") is None:
-        failed = f"Leaf applied nothing from this report: {payload.get('failed')}"
+    if payload.get("step_failed"):
+        failed = f"Leaf applied nothing from this report: {payload['failed']}"
         for page_dir in owned_pages(session_id):
             path = str(page_dir)
             mine = {
@@ -997,13 +996,16 @@ def written(session_id: str, payload: dict) -> dict:
             noted = {**mine, **run, "writer": wrote, "failed": failed}
             _note(page_dir, session_id, asked, noted)
         return {"wrote": [], "changed": [], "told": [], "log": f"the clerk: {failed}"}
-    try:
-        replied = read_answer(payload["text"], WRITTEN)["threads"]
-        named = Counter(thread["ask"] for thread in replied)
-        threads = {t["ask"]: t for t in replied if named[t["ask"]] == 1}
-        unwritten = "the writer wrote no thread for it, or more than one"
-    except Refused as error:
-        threads, unwritten = {}, f"the writer's reply was refused: {error}"
+    if payload.get("text") is None:
+        threads, unwritten = {}, f"the writer gave no reply: {payload.get('failed')}"
+    else:
+        try:
+            replied = read_answer(payload["text"], WRITTEN)["threads"]
+            named = Counter(thread["ask"] for thread in replied)
+            threads = {t["ask"]: t for t in replied if named[t["ask"]] == 1}
+            unwritten = "the writer wrote no thread for it, or more than one"
+        except Refused as error:
+            threads, unwritten = {}, f"the writer's reply was refused: {error}"
     asks = [
         {
             **ask,

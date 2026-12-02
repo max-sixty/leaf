@@ -823,9 +823,9 @@ def test_a_line_fork_whose_step_leaf_could_not_take_posts_nothing(
     page_dir, monkeypatch, spawn, sessionless
 ):
     """Where Leaf's step for the line fork's answer fails, as when Leaf's process
-    does, the module reports the instruction once more as failed, and Leaf records
-    that the line fork failed and posts nothing, while the message stays the
-    session's input."""
+    does, the module reports the instruction once more as failed, marked as Leaf's
+    own failure, and Leaf records that the line fork failed and posts nothing, while
+    the message stays the session's input."""
     driven = ClaudeCode(
         spawn,
         "cc-unrouted",
@@ -856,6 +856,12 @@ def test_a_line_fork_whose_step_leaf_could_not_take_posts_nothing(
     )
     assert routed["outcome"] == "failed", routed
     assert routed["why"].startswith("the fork failed: Leaf's step failed"), routed
+    retold = wait_for(
+        lambda: driven.steps.get(timeout=STATED_TIMEOUT),
+        lambda report: "failed" in report,
+        failure="the module never reported the step's failure",
+    )
+    assert retold["step_failed"] is True, retold
     assert not [
         event
         for event in events_model.read_events(page_dir)

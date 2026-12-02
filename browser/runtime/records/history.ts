@@ -136,7 +136,12 @@
  * `replaceEntry`, as travel and a switch between the page's views do, is not a fragment
  * navigation and is never claimed. */
 
-import { pageRange, selectEnds, selectionBackward } from "../dom/native-selection.js";
+import {
+  drawnEnds,
+  pageRange,
+  selectEnds,
+  selectionBackward,
+} from "../dom/native-selection.js";
 import { setScroll } from "../dom/arrivals.js";
 import {
   deepFocus,
@@ -252,21 +257,17 @@ export type ThreadClaim = (
 // place-keeping commands hand it back. `focus` is the node they had focused, when the
 // reading comes after focus has left it. `thread` is the thread view that node stood
 // in, which outlasts the view's drawing (`returnPlace`). Plain endpoints keep a removed
-// passage from being silently retargeted by a live Range. pageRange shares the
-// declared-shadow reading used for commenting; the selection's direction also keeps its
-// working end.
+// passage from being silently retargeted by a live Range. The selection's ends are read
+// where the page draws them, anchor first (`drawnEnds`), so the words come back as the
+// user selected them, inside a shadow tree too, with the same working end.
 export function readPlace(focus: Element | null = deepFocus()): WorkingPlace {
   const place = placeOf(focus);
   const selection = getSelection();
-  const range = selection?.rangeCount ? pageRange(selection) : null;
-  let ends: [HeldSelectionEnd, HeldSelectionEnd] | null = null;
-  if (range) {
-    ends = [
-      [new WeakRef(range.startContainer), range.startOffset],
-      [new WeakRef(range.endContainer), range.endOffset],
-    ];
-    if (selection && selectionBackward(selection, range)) ends.reverse();
-  }
+  const held = selection && drawnEnds(selection);
+  const ends: [HeldSelectionEnd, HeldSelectionEnd] | null = held && [
+    [new WeakRef(held[0][0]), held[0][1]],
+    [new WeakRef(held[1][0]), held[1][1]],
+  ];
   return {
     focus: focus && new WeakRef(focus),
     place: place && new WeakRef(place),

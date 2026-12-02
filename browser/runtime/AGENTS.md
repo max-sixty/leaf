@@ -223,6 +223,7 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | The link that opens a message's thread on that message                                                | `records/thread/address.js` `messageLink`                                              |
 | Which member a widget shows of several, its name in the address, and the user's place in each         | `records/views.js` `keepView`, `entryView`                                             |
 | Where the user's caret stands, and its element, through open shadow trees                             | `dom/native-selection.js` `userCaret`                                                  |
+| The user's selection where the page draws it, anchor first, to put back later                         | `dom/native-selection.js` `drawnEnds`                                                  |
 | The page place focus or the caret identifies, or none                                                 | `records/current-target.js` `currentLocationOrigin`                                    |
 | Where a page walk starts, whether the user is on a stop or at it, and how each walk steps             | `records/current-target.js` `walkOrigin`, `stepFrom`, `stepWalk`                       |
 | The obligation the user is in, answered or not, and the question a thread's view asks them            | `records/current-target.js` `obligationIn`, `questionAsked`                            |

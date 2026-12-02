@@ -49,6 +49,27 @@ test("words selected after a run that found none are held in the next", async (t
   assert.equal(typeof holdSelection([node]), "function");
 });
 
+test("words selected inside an open shadow tree are put back when its host moves", async (t) => {
+  const { node } = await page(t);
+  const host = document.createElement("div");
+  host.attachShadow({ mode: "open" }).innerHTML = "<p>Words inside a shadow tree</p>";
+  node.append(host);
+  const text = /** @type {Text} */ (host.shadowRoot.querySelector("p").firstChild);
+  await runEnds();
+  getSelection().setBaseAndExtent(text, 6, text, 12);
+  const restore = holdSelection([host]);
+  assert.equal(typeof restore, "function");
+  // Chromium drops a selection inside a host's shadow tree as the host moves.
+  getSelection().removeAllRanges();
+  document.body.append(host);
+  restore();
+  const [range] = getSelection().getComposedRanges({ shadowRoots: [host.shadowRoot] });
+  assert.deepEqual(
+    [range.startContainer, range.startOffset, range.endContainer, range.endOffset],
+    [text, 6, text, 12],
+  );
+});
+
 test("words Leaf selects are held in the same run of script", async (t) => {
   const { node, text } = await page(t);
   assert.equal(holdSelection([node]), null);

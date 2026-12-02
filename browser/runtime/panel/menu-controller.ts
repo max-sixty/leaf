@@ -31,11 +31,17 @@ import {
   type PanelRoute,
   type RouteFor,
 } from "./panel-routes.js";
+import type { HeldMenuLines } from "./panel-state.js";
 import type { VersionsListEvents, VersionsListProps } from "./versions-list.js";
 
 type PageControlEntry = ReturnType<typeof pageControls>[number];
 type VersionRowEntry = ReturnType<typeof versionsReading>["rows"][number];
 type VersionActivation = Parameters<typeof versionPicker.activate>[0];
+
+export interface MenuReading {
+  readonly props: MenuViewProps;
+  readonly seats: readonly MenuRowItem[] | null;
+}
 
 export interface MenuStatusModel {
   summaryParts: readonly StatusWord[];
@@ -46,6 +52,8 @@ export interface MenuStatusModel {
 export interface MenuControllerOptions {
   getQuery: () => string;
   getOpening: () => Opening;
+  getMenuLines: () => HeldMenuLines | null;
+  holdMenuLines: (summary: number, explain: number) => void;
   getStatus: () => MenuStatusModel;
   observeFeedback: ObserveFeedbackFn;
   unseenErrors: () => boolean;
@@ -58,7 +66,6 @@ export interface MenuControllerOptions {
   getLeaf: () => HTMLElement;
   runPress: (press: Omit<NoticePress, "stands">) => void;
   getTop: () => PanelRoute | undefined;
-  paint: () => unknown;
   replaceErrorsRoute: (id: number | null) => void;
 }
 
@@ -75,6 +82,8 @@ const groupOf = (entry: PageControlEntry): string =>
 export function createMenuController({
   getQuery,
   getOpening,
+  getMenuLines,
+  holdMenuLines,
   getStatus,
   observeFeedback,
   unseenErrors,
@@ -87,7 +96,6 @@ export function createMenuController({
   getLeaf,
   runPress,
   getTop,
-  paint,
   replaceErrorsRoute,
 }: MenuControllerOptions) {
   // The menu offers a copy shortcut only where a copy can work
@@ -159,7 +167,7 @@ export function createMenuController({
 
   // The menu: the On view's first tab, either its state over seated rows or what its
   // search finds while the field holds words (`panel/menu-view.ts`).
-  function menuProps(): MenuViewProps {
+  function menuProps(): MenuReading {
     const words = getQuery().trim();
     const all = pageControls();
     if (words) {
@@ -223,10 +231,13 @@ export function createMenuController({
         })),
       ];
       return {
-        status: null,
-        rows: found,
-        searchQuery: words,
-        observeFeedback,
+        props: {
+          status: null,
+          rows: found,
+          searchQuery: words,
+          observeFeedback,
+        },
+        seats: null,
       };
     }
     // The panel's own views lead, in the order the user reaches for them; the rest of
@@ -272,19 +283,27 @@ export function createMenuController({
       ...(fold ? [menuControlRow(fold)] : []),
     ];
     const now = new Map(offered.map((row) => [row.key, row]));
-    const opening = getOpening();
-    const seats = (opening.menuSeats ??= offered);
+    const held = getOpening().menuSeats;
+    const seats = held ?? offered;
     return {
-      status: {
-        summary: summaryParts,
-        explain: adds ? addsParts : [],
-        heldLines: opening.menuLines,
-        ready: Boolean(statusReading()),
+      props: {
+        status: {
+          summary: summaryParts,
+          explain: adds ? addsParts : [],
+          heldLines: getMenuLines(),
+          ready: Boolean(statusReading()),
+        },
+        rows: seats.map((seat) => now.get(seat.key) ?? disableMenuRow(seat)),
+        searchQuery: null,
+        observeFeedback,
       },
-      rows: seats.map((seat) => now.get(seat.key) ?? disableMenuRow(seat)),
-      searchQuery: null,
-      observeFeedback,
+      seats: held ? null : offered,
     };
+  }
+
+  function noteMenuSeats(rows: readonly MenuRowItem[]) {
+    const opening = getOpening();
+    if (!opening.menuSeats) opening.menuSeats = [...rows];
   }
 
   function groupProps(group: string): MenuViewProps {
@@ -357,10 +376,7 @@ export function createMenuController({
       // everything as it is. Rejected: holding the head's height and scrolling what runs
       // past it, which still moves the words a re-wrap carries across its edge.
       case "HeldLines": {
-        const opening = getOpening();
-        if (opening.menuLines || getTop()?.view !== "menu") return;
-        opening.menuLines = { summary: event.summary, explain: event.explain };
-        paint();
+        holdMenuLines(event.summary, event.explain);
         return;
       }
     }
@@ -441,6 +457,7 @@ export function createMenuController({
 
   return {
     menuProps,
+    noteMenuSeats,
     groupProps,
     heardMenu,
     showVersion,

@@ -218,6 +218,72 @@ test("unfolded allocates a fresh Set on change and UnfoldGroup / SelectQueueTab 
   assert.equal(reducePanel(t3, { _tag: "CloseThreadsSearch" }), t3);
 });
 
+test("opening-scoped threadHead, menuLines, and openItem stay guarded and reset on opening or queue-tab transitions", () => {
+  // SetThreadHead ignores stale openingId, shares structurally equal readings, and resets on route change.
+  const t1 = reducePanel(INITIAL_PANEL_STATE, {
+    _tag: "Open",
+    route: { view: "thread", thread: "t-1" },
+  });
+  const head = { resolved: false, news: 0, settlement: null, unread: 1 };
+  assert.equal(
+    reducePanel(t1, { _tag: "SetThreadHead", openingId: t1.openingId - 1, head }),
+    t1,
+  );
+  const t2 = reducePanel(t1, { _tag: "SetThreadHead", openingId: t1.openingId, head });
+  assert.deepEqual(t2.threadHead, head);
+  assert.equal(
+    reducePanel(t2, {
+      _tag: "SetThreadHead",
+      openingId: t2.openingId,
+      head: { ...head },
+    }),
+    t2,
+  );
+  assert.equal(
+    reducePanel(t2, { _tag: "SetThreadHead", openingId: t2.openingId, head: null })
+      .threadHead,
+    null,
+  );
+  const tNext = reducePanel(t2, {
+    _tag: "Open",
+    route: { view: "thread", thread: "t-2" },
+    replace: true,
+  });
+  assert.equal(tNext.threadHead, null);
+
+  // HoldMenuLines only latches once while menu is on top, and resets when leaving menu.
+  assert.equal(reducePanel(t1, { _tag: "HoldMenuLines", summary: 2, explain: 1 }), t1);
+  const m1 = reducePanel(INITIAL_PANEL_STATE, {
+    _tag: "Open",
+    route: { view: "menu" },
+  });
+  const m2 = reducePanel(m1, { _tag: "HoldMenuLines", summary: 2, explain: 1 });
+  assert.deepEqual(m2.menuLines, { summary: 2, explain: 1 });
+  assert.equal(reducePanel(m2, { _tag: "HoldMenuLines", summary: 4, explain: 3 }), m2);
+  assert.equal(reducePanel(m2, { _tag: "Close" }).menuLines, null);
+
+  // openItem only writes while queue is on top, toggles/sets idempotently, clears on
+  // queue tab switch, and resets when openingId advances.
+  assert.equal(reducePanel(m1, { _tag: "ToggleOpenItem", key: "item-1" }), m1);
+  assert.equal(reducePanel(m1, { _tag: "SetOpenItem", key: "item-1" }), m1);
+  const q1 = reducePanel(INITIAL_PANEL_STATE, {
+    _tag: "Open",
+    route: { view: "queue" },
+  });
+  const q2 = reducePanel(q1, { _tag: "ToggleOpenItem", key: "item-1" });
+  assert.equal(q2.openItem, "item-1");
+  assert.equal(reducePanel(q2, { _tag: "SetOpenItem", key: "item-1" }), q2);
+  assert.equal(
+    reducePanel(q2, { _tag: "ToggleOpenItem", key: "item-1" }).openItem,
+    null,
+  );
+  assert.equal(
+    reducePanel(q2, { _tag: "SelectQueueTab", tab: "agent" }).openItem,
+    null,
+  );
+  assert.equal(reducePanel(q2, { _tag: "Close" }).openItem, null);
+});
+
 test("createPanelStore backs state in documentRuntime.registry and keeps trailAtom selective", () => {
   const doc = document.implementation.createHTMLDocument("panel-store");
   const runtime = documentRuntimeFor(doc);
@@ -363,6 +429,9 @@ test("leaving a nominating route or queue tab synchronously supersedes suspended
     observeThreadView: () => () => {},
     getTrail: () => store.peek().trail,
     getOpening: () => ({ id: store.peek().openingId }),
+    setThreadHead: (openingId, head) => {
+      store.dispatch({ _tag: "SetThreadHead", openingId, head });
+    },
     getNomination: () => panelNominationStamp(store.peek()),
     viewOf: (route) => {
       if (route.view === "thread")

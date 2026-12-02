@@ -235,9 +235,13 @@ import {
   panelNominationStamp,
 } from "./panel-state.js";
 import { contentTop, createBoxMotionController } from "./box-motion-controller.js";
-import { createMenuController } from "./menu-controller.js";
+import { createMenuController, type MenuReading } from "./menu-controller.js";
 import { createThreadsController } from "./threads-controller.js";
-import { createQueueController, tabLabel } from "./queue-controller.js";
+import {
+  createQueueController,
+  tabLabel,
+  type QueueReading,
+} from "./queue-controller.js";
 import { createFieldController, passing, pressReading } from "./field-controller.js";
 import { createPanelThreadController } from "./panel-thread-controller.js";
 import {
@@ -448,7 +452,9 @@ export function createFloatingPanel({
       }
       case "ToggledExpand": {
         store.dispatch({ _tag: "ToggleExpand" });
-        opening.room = null;
+        const top = getTrail().at(-1);
+        if (top?.view === "thread") opening.room = null;
+        else if (top) refit();
         return;
       }
       case "UpdatedQuery":
@@ -523,7 +529,11 @@ export function createFloatingPanel({
   // The leaf's count keeps its room even when empty; a count arriving moves nothing
   // beside it. The corner mark presses the fold command's row, as the menu does, so
   // its press is announced and logged like the key's.
-  function panelProps(initial = false): FloatingPanelProps {
+  function panelProps(initial = false): {
+    props: FloatingPanelProps;
+    menuSeats: MenuReading["seats"];
+    queueReading: QueueReading | null;
+  } {
     const top = initial ? null : (getTrail().at(-1) ?? null);
     const search = initial ? "" : activeSearch();
     const searchLabel = `Search ${search}`;
@@ -572,37 +582,39 @@ export function createFloatingPanel({
       ? { label: exit.label, disabled: Boolean(exit.disabled) }
       : null;
     const nextBadges = { unseen, news, newsOnUser, kept, onUser };
-    if (!rowPress) {
-      heldExit = nextExit;
-      heldBadges = nextBadges;
-    }
     const activeEditor = initial ? null : top?.thread ? replyOutlet : pageEditor().box;
+    const stage = initial || !top ? null : stageProps(top);
     return {
-      resolved:
-        !initial &&
-        Boolean(
-          top?.thread && (opening.threadHead?.resolved ?? threadOf(top)?.resolved),
-        ),
-      head: top ? headProps(top, closeAtFoot, search) : null,
-      joinedNotice: initial ? null : joinedNoticeProps(),
-      stage: initial || !top ? null : stageProps(top),
-      controls: top && closeAtFoot ? controlsProps(top, search) : null,
-      expanded: initial ? false : expandedNow(top, Boolean(draftOf(input))),
-      activeEditor,
-      searchMode: search,
-      searchPrompt,
-      query: initial ? "" : store.peek().query,
-      mode,
-      modePreview,
-      exit: rowPress ? heldExit : nextExit,
-      leaf: {
-        name: leafName,
-        tone: statusModel.tone || "",
-        expanded: folded ? null : !initial && onViewStands(),
+      props: {
+        resolved:
+          !initial &&
+          Boolean(
+            top?.thread &&
+            (store.peek().threadHead?.resolved ?? threadOf(top)?.resolved),
+          ),
+        head: top ? headProps(top, closeAtFoot, search) : null,
+        joinedNotice: initial ? null : joinedNoticeProps(),
+        stage: stage?.props ?? null,
+        controls: top && closeAtFoot ? controlsProps(top, search) : null,
+        expanded: initial ? false : expandedNow(top, Boolean(draftOf(input))),
+        activeEditor,
+        searchMode: search,
+        searchPrompt,
+        query: initial ? "" : store.peek().query,
+        mode,
+        modePreview,
+        exit: rowPress ? heldExit : nextExit,
+        leaf: {
+          name: leafName,
+          tone: statusModel.tone || "",
+          expanded: folded ? null : !initial && onViewStands(),
+        },
+        badges: rowPress ? heldBadges : nextBadges,
+        peek,
+        callbacks: panelCallbacks,
       },
-      badges: rowPress ? heldBadges : nextBadges,
-      peek,
-      callbacks: panelCallbacks,
+      menuSeats: stage?.menuSeats ?? null,
+      queueReading: stage?.queueReading ?? null,
     };
   }
   // A press that changes the view brings other controls under a pointer that hasn't
@@ -656,7 +668,7 @@ export function createFloatingPanel({
   const panelView = mountChrome(FloatingPanelView, host, {
     onEmit: heardPanel,
   });
-  void panelView.draw(panelProps(true));
+  void panelView.draw(panelProps(true).props);
   const shell = (name: string) => {
     const node = host.querySelector(`.lf-fp-${name}`);
     if (!(node instanceof HTMLElement))
@@ -846,6 +858,7 @@ export function createFloatingPanel({
     stanceHolds,
     errorsWaiting,
     pageOfferChanged,
+    notePageOffer,
     hasPageDraft,
     pageEditor,
     replyOutlet,
@@ -1020,38 +1033,87 @@ export function createFloatingPanel({
   // it closes it.
   const onViewStands = () => getTrail().some((level) => ON_VIEW.has(level.view));
   let opening = createOpening(store.peek().openingId);
-  function stageBody(route: PanelRoute): PanelStageProps["body"] {
+  function stageBody(route: PanelRoute): {
+    body: PanelStageProps["body"];
+    menuSeats: MenuReading["seats"];
+    queueReading: QueueReading | null;
+  } {
     switch (route.view) {
       case "errors":
-        return { kind: "errors", props: errorsProps(route) };
+        return {
+          body: { kind: "errors", props: errorsProps(route) },
+          menuSeats: null,
+          queueReading: null,
+        };
       case "versions":
-        return { kind: "versions", props: versionsProps() };
+        return {
+          body: { kind: "versions", props: versionsProps() },
+          menuSeats: null,
+          queueReading: null,
+        };
       case "leaves":
-        return { kind: "leaves", props: pagesProps() };
-      case "menu":
-        return { kind: "menu", props: menuProps() };
+        return {
+          body: { kind: "leaves", props: pagesProps() },
+          menuSeats: null,
+          queueReading: null,
+        };
+      case "menu": {
+        const menu = menuProps();
+        return {
+          body: { kind: "menu", props: menu.props },
+          menuSeats: menu.seats,
+          queueReading: null,
+        };
+      }
       case "group":
-        return { kind: "menu", props: groupProps(route.group.name) };
+        return {
+          body: { kind: "menu", props: groupProps(route.group.name) },
+          menuSeats: null,
+          queueReading: null,
+        };
       case "threads":
-        return { kind: "threads", props: threadsProps() };
-      case "queue":
-        return { kind: "queue", props: queueProps() };
+        return {
+          body: { kind: "threads", props: threadsProps() },
+          menuSeats: null,
+          queueReading: null,
+        };
+      case "queue": {
+        const queue = queueProps();
+        return {
+          body: { kind: "queue", props: queue.props },
+          menuSeats: null,
+          queueReading: queue,
+        };
+      }
       case "thread":
-        return { kind: "thread", threadKey: threadOf(route)?.key ?? route.thread };
+        return {
+          body: { kind: "thread", threadKey: threadOf(route)?.key ?? route.thread },
+          menuSeats: null,
+          queueReading: null,
+        };
     }
   }
-  function stageProps(route: PanelRoute): PanelStageProps {
+  function stageProps(route: PanelRoute): {
+    props: PanelStageProps;
+    menuSeats: MenuReading["seats"];
+    queueReading: QueueReading | null;
+  } {
     const thread = threadOf(route);
-    const landing = takeLandingKeys();
+    const landing = landingKeys();
     const nomination = panelNominationStamp(store.peek());
+    const { body, menuSeats, queueReading } = stageBody(route);
     return {
-      openingKey: String(opening.id),
-      ...(nomination !== null ? { nomination } : {}),
-      route: route.view,
-      threadId: thread?.id ?? null,
-      rises: Boolean(route.thread),
-      ...(landing ? { landingKeys: [...landing] } : {}),
-      body: stageBody(route),
+      props: {
+        openingKey: String(opening.id),
+        ...(nomination !== null ? { nomination } : {}),
+        route: route.view,
+        threadId: thread?.id ?? null,
+        rises: Boolean(route.thread),
+        ...(landing ? { landingKeys: [...landing] } : {}),
+        body,
+      },
+      menuSeats,
+      queueReading,
     };
   }
 
@@ -1291,7 +1353,10 @@ export function createFloatingPanel({
     onQueueTransition(before, after, getTrail());
     const nextOpeningId = store.peek().openingId;
     const changed = nextOpeningId !== opening.id;
-    if (changed) opening = createOpening(nextOpeningId);
+    if (changed) {
+      opening = createOpening(nextOpeningId);
+      clearLandingKeys();
+    }
     // Taking the panel away from a thread ends the editing session of its reply, as a
     // press elsewhere does (records/thread/replies.js), keeping the draft: the field no longer
     // draws that reply, and a session left standing would carry the user back to it.
@@ -1454,6 +1519,9 @@ export function createFloatingPanel({
     observeThreadView,
     getTrail,
     getOpening: () => opening,
+    setThreadHead: (openingId, head) => {
+      store.dispatch({ _tag: "SetThreadHead", openingId, head });
+    },
     getNomination: () => panelNominationStamp(store.peek()),
     viewOf,
     open,
@@ -1485,6 +1553,7 @@ export function createFloatingPanel({
   // ---------- the leaf's menu ----------
   const {
     menuProps,
+    noteMenuSeats,
     groupProps,
     heardMenu,
     showVersion,
@@ -1495,6 +1564,10 @@ export function createFloatingPanel({
   } = createMenuController({
     getQuery: () => store.peek().query,
     getOpening: () => opening,
+    getMenuLines: () => store.peek().menuLines,
+    holdMenuLines: (summary, explain) => {
+      store.dispatch({ _tag: "HoldMenuLines", summary, explain });
+    },
     getStatus: status,
     observeFeedback,
     unseenErrors: () => errorsWaiting(fieldReading(null, fieldInput())),
@@ -1509,7 +1582,6 @@ export function createFloatingPanel({
       pressReading(press).run();
     },
     getTop: () => getTrail().at(-1),
-    paint,
     replaceErrorsRoute: (id) => {
       store.dispatch({ _tag: "ReplaceErrors", id });
     },
@@ -1522,7 +1594,8 @@ export function createFloatingPanel({
   const {
     clearDrawn,
     noteDrawnRows,
-    takeLandingKeys,
+    landingKeys,
+    clearLandingKeys,
     joinedNoticeProps,
     threadsProps,
     heardThreads,
@@ -1607,6 +1680,7 @@ export function createFloatingPanel({
     selectArrangement,
     queueControlsAux,
     onTransition: onQueueTransition,
+    noteQueueState,
     queueProps,
     heardQueue,
   } = createQueueController({
@@ -1619,6 +1693,13 @@ export function createFloatingPanel({
     onMe,
     getQueueTab,
     selectQueueTab: (tab) => store.dispatch({ _tag: "SelectQueueTab", tab }).changed,
+    getOpenItem: () => store.peek().openItem,
+    toggleOpenItem: (key) => {
+      store.dispatch({ _tag: "ToggleOpenItem", key });
+    },
+    setOpenItem: (key) => {
+      store.dispatch({ _tag: "SetOpenItem", key });
+    },
     getUnfolded: () => store.peek().unfolded,
     toggleFoldGroup,
     getTop: () => getTrail().at(-1),
@@ -1668,13 +1749,14 @@ export function createFloatingPanel({
     let onPage = null;
     if (thread) {
       const inMessage = Boolean(placedThread(thread.id)?.message);
-      opening.onPageSeat ||=
-        Boolean(thread.anchor) && (inMessage || showsOnPage(thread.key));
-      if (opening.onPageSeat) onPage = { inMessage, disabled: !thread.anchor };
+      const hasSeat =
+        opening.onPageSeat ||
+        (Boolean(thread.anchor) && (inMessage || showsOnPage(thread.key)));
+      if (hasSeat) onPage = { inMessage, disabled: !thread.anchor };
     }
     return {
       threadId: thread?.id ?? null,
-      threadHead: opening.threadHead,
+      threadHead: store.peek().threadHead,
       backLabel: parent ? `Back to ${titleOf(parent)}` : null,
       title: titleOf(top),
       threadHeading: thread ? threadHeadingWords(thread) : null,
@@ -1829,8 +1911,11 @@ export function createFloatingPanel({
           return;
         }
         first = false;
-        store.read();
-        paintPanel();
+        try {
+          paintPanel();
+        } finally {
+          store.read();
+        }
       });
     } catch (error) {
       releasePanelRendering();
@@ -1922,7 +2007,17 @@ export function createFloatingPanel({
     const gestures = beat !== answered ? moment : null;
     answered = beat;
 
-    void panelView.draw(panelProps());
+    const { props, menuSeats, queueReading } = panelProps();
+    void panelView.draw(props);
+    if (!rowPress) {
+      heldExit = props.exit;
+      heldBadges = props.badges;
+    }
+    notePageOffer();
+    clearLandingKeys();
+    if (props.head?.onPage) opening.onPageSeat = true;
+    if (menuSeats) noteMenuSeats(menuSeats);
+    if (queueReading) noteQueueState(queueReading);
     noteDrawnRows();
     if (gestures) gestureLeaf(gestures);
   }
@@ -2098,7 +2193,7 @@ export function createFloatingPanel({
     views: VIEWS,
     viewOf,
     getTrail,
-    getOpening: () => opening,
+    getOpenItem: () => store.peek().openItem,
     getQuery: () => store.peek().query,
     clearQuery: () => {
       store.dispatch({ _tag: "SetQuery", query: "" });

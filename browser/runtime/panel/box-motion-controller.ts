@@ -23,7 +23,7 @@ import {
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
 import { createHeightTransition, playMotion } from "../dom/motion.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { atLayoutPrecision } from "../lib/keeps.js";
+import { atLayoutPrecision, layoutPx } from "../lib/keeps.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { holdPlaceOf } from "../readings/user-place.js";
@@ -371,10 +371,13 @@ export function createBoxMotionController({
   // The single writer of `.lf-fp-view`'s `style.height` for the current opening's held
   // `room`: applies held heights and clears them after `refit()`, `ToggledExpand`, or
   // send, without fighting Effect UI's prop diffing.
+  const syncedRooms = new WeakMap<HTMLElement, number | null>();
   function syncRoom(view: HTMLElement | null = shownView()) {
     if (!view) return;
     const room = getOpening().room;
-    const next = room !== null ? `${room}px` : "";
+    if (syncedRooms.get(view) === room) return;
+    syncedRooms.set(view, room);
+    const next = room !== null ? layoutPx(room) : "";
     if (view.style.height !== next) view.style.height = next;
   }
 

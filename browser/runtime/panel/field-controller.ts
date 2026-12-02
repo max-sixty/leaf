@@ -356,12 +356,17 @@ export function createFieldController({
     isLatestVersionOffered() ? OPEN_LATEST : onUserCount() ? NEXT_ON_ME : null;
   let shownOffer: FieldPress | null = null;
   let offerShownAt = -1;
+  const resolvedOffer = (): FieldPress | null =>
+    !hasPointer() || inputCount() !== offerShownAt ? pageOffer() : shownOffer;
   function pagePress(): BoxPress | null {
+    const offer = resolvedOffer();
+    return offer ? pressReading(offer) : null;
+  }
+  function notePageOffer() {
     if (!hasPointer() || inputCount() !== offerShownAt) {
       shownOffer = pageOffer();
       offerShownAt = inputCount();
     }
-    return shownOffer ? pressReading(shownOffer) : null;
   }
   const pageOfferChanged = () => shownOffer !== pageOffer();
 
@@ -750,6 +755,7 @@ export function createFieldController({
     stanceHolds,
     errorsWaiting,
     pageOfferChanged,
+    notePageOffer,
     hasPageDraft: () => Boolean(draftOf(general?.input)),
     pageEditor,
     replyOutlet,

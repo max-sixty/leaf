@@ -2,22 +2,27 @@
    (`floating-panel.ts`, `panel-view.ts`, `queue-controller.ts`, `threads-controller.ts`,
    `menu-controller.ts`, `panel-keyboard-controller.ts`).
 
-   Owns the eight panel UI state fields that both component gestures and external callers
-   (Go-to doors, Escape rung, history traversal, thread reveal) read and decide:
-   `trail`, `openingId`, `query`, `searching`, `queueTab`, `threadExpanded`,
-   `fieldExpanded`, and `unfolded`.
+   Owns the reactive panel UI state fields that both component gestures and external
+   callers (Go-to doors, Escape rung, history traversal, thread reveal, thread head
+   nomination) read and decide: `trail`, `openingId`, `query`, `searching`, `queueTab`,
+   `threadExpanded`, `fieldExpanded`, `unfolded`, and the opening-scoped fields
+   `threadHead`, `menuLines`, and `openItem` (reset automatically whenever `openingId`
+   advances).
 
    - `reducePanel(state, action)` is pure and publishes one coherent state per action:
      preserving parent `PanelRoute` object identity (for `places.get(parent)` and On Me
      seating), preserving the empty `trail` reference on no-op closes, allocating a new
-     `unfolded` Set on change, and advancing `openingId` iff the top route key changes.
+     `unfolded` Set on change, advancing `openingId` iff the top route key changes, and
+     resetting opening-scoped fields when `openingId` advances.
    - `createPanelStore(doc)` holds `PanelUiState` in one state atom (`createStateAtom`)
      inside `documentRuntimeFor(doc).registry` (so `documentRuntime.close()` resets it
      cleanly), exposing `atom`, `trailAtom`, `peek()`, `read()` and `dispatch()`, its
      two reads named as `createStateAtom`'s are. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
+import { share } from "../base/snapshot.js";
 import { createStateAtom } from "../base/state-atom.js";
+
 import {
   panelRouteKey,
   panelRouteOver,
@@ -25,6 +30,23 @@ import {
 
 
 } from "./panel-routes.js";
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -65,6 +87,9 @@ export const INITIAL_PANEL_STATE               = Object.freeze({
   threadExpanded: false,
   fieldExpanded: false,
   unfolded: EMPTY_UNFOLDED,
+  threadHead: null,
+  menuLines: null,
+  openItem: null,
 });
 
 function withTrail(
@@ -100,6 +125,9 @@ function withTrail(
         : false;
   const fieldExpanded = overrides.fieldExpanded ?? state.fieldExpanded;
   const unfolded = overrides.unfolded ?? state.unfolded;
+  const threadHead = keyChanged ? null : state.threadHead;
+  const menuLines = keyChanged ? null : state.menuLines;
+  const openItem = keyChanged ? null : state.openItem;
 
   if (
     trail === state.trail &&
@@ -107,7 +135,10 @@ function withTrail(
     searching === state.searching &&
     threadExpanded === state.threadExpanded &&
     fieldExpanded === state.fieldExpanded &&
-    unfolded === state.unfolded
+    unfolded === state.unfolded &&
+    threadHead === state.threadHead &&
+    menuLines === state.menuLines &&
+    openItem === state.openItem
   ) {
     return state;
   }
@@ -119,6 +150,9 @@ function withTrail(
     threadExpanded,
     fieldExpanded,
     unfolded,
+    threadHead,
+    menuLines,
+    openItem,
   };
 }
 
@@ -181,7 +215,9 @@ export function reducePanel(state              , action             )           
         ? state
         : { ...state, searching: false, query: "" };
     case "SelectQueueTab":
-      return action.tab === state.queueTab ? state : { ...state, queueTab: action.tab };
+      return action.tab === state.queueTab
+        ? state
+        : { ...state, queueTab: action.tab, openItem: null };
     case "ToggleExpand": {
       const top = state.trail.at(-1);
       return top?.view === "thread"
@@ -202,6 +238,27 @@ export function reducePanel(state              , action             )           
       next.add(action.key);
       return { ...state, unfolded: next };
     }
+    case "SetThreadHead": {
+      if (action.openingId !== state.openingId) return state;
+      const reading = share(state.threadHead, action.head);
+      return reading === state.threadHead ? state : { ...state, threadHead: reading };
+    }
+    case "HoldMenuLines": {
+      if (state.menuLines !== null || state.trail.at(-1)?.view !== "menu") return state;
+      return {
+        ...state,
+        menuLines: Object.freeze({ summary: action.summary, explain: action.explain }),
+      };
+    }
+    case "ToggleOpenItem":
+      if (state.trail.at(-1)?.view !== "queue") return state;
+      return {
+        ...state,
+        openItem: state.openItem === action.key ? null : action.key,
+      };
+    case "SetOpenItem":
+      if (action.key !== null && state.trail.at(-1)?.view !== "queue") return state;
+      return action.key === state.openItem ? state : { ...state, openItem: action.key };
   }
 }
 

@@ -34,10 +34,10 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 
-import { Adopt, SameNode } from "../../readings/effect-root.js";
+import { Adopt } from "../../readings/effect-root.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { counted } from "../../lib/words.js";
-import { noop } from "../../lib/effect-helpers.js";
+import { SameNode, noop } from "../../lib/effect-helpers.js";
 import { restArming } from "../../lib/rest-arming.js";
 import { DeclareKeys, DeclaredKeysSchema } from "../../dom/keyboard/scopes.js";
 import {

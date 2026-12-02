@@ -663,9 +663,13 @@ two-line selector can reach every page.
 
 Keep an addition when its benefit is concrete and no cheaper change buys the same, as
 with a fix in a primitive that every caller gains from. Otherwise make the cheaper
-change, or ask for it in review. When the fix for a review finding would add another
-branch, flag or condition, first ask whether the finding shows the change's approach
-is wrong.
+change, or ask for it in review. A review tests each claim a contract makes with a
+case of its own. Where a claim fails only on a path nothing in the tree takes, the
+change narrows the claim to exclude that path rather than handling it, unless package
+authors can take the path and a break there would pass silently into something the
+user relies on ("Leaf's role"). When the fix for a review finding would
+add another branch, flag or condition, first ask whether the finding shows the
+change's approach is wrong.
 
 ## Regular maintenance
 

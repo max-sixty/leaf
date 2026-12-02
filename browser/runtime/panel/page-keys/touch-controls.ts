@@ -29,6 +29,9 @@ import {
 } from "../../dom/keyboard/bindings.js";
 import { innermostStance, invokePress } from "../../dom/keyboard/dispatch.js";
 import { touchPresses } from "../../dom/keyboard/register.js";
+import { untrackedRead } from "../../base/state-atom.js";
+import { runtimeAtoms } from "../../state/context.js";
+import { clockPulseAtom } from "../../state/presence.js";
 
 // Each press's latest reading, by the command it invokes, and how its row reads now.
 type TouchPress = ReturnType<typeof touchPresses>[number];
@@ -58,12 +61,21 @@ function place(press: TouchPress) {
     command: press.id,
     label: () => face()?.label ?? "",
     // The row's value is read where the menu paints, so one that says how long ago, as
-    // Undo's does, follows the page's clock (state/presence.js, `clockValue`) rather than
-    // standing as the repaint frame last read it. The row previews no description: its
+    // Undo's does, follows the page's clock (`clockPulseAtom`) while it has a value rather
+    // than standing as the repaint frame last read it. The row previews no description: its
     // words say what pressing it does, and the command reference explains the command.
     // The user chose that over the rows for Select mode and Design
     // mode explaining the mode over the page on every hover.
-    value: () => (face() ? (word(record.press.row.touchValue) ?? "") : ""),
+    value: (get) => {
+      if (!face()) return "";
+      if (record.press.row.touchValue) {
+        get(runtimeAtoms.view);
+        get(runtimeAtoms.unresolved);
+      }
+      const value = untrackedRead(() => word(record.press.row.touchValue) ?? "");
+      if (value && record.press.row.touchValue) get(clockPulseAtom);
+      return value;
+    },
     shortcut: () => face()?.shortcut ?? [],
     // A page command says which of a menu's groups it belongs with (`menu`).
     group: press.row.menu ?? "page",

@@ -7,7 +7,7 @@
    line wears or a place's excerpt, drawn by an Effect UI view function the face calls
    with its builder (`Draw`). A run of words may nest runs. */
 
-import type { View } from "@effect/ui";
+import type { View } from "effect/ui";
 import type { Html } from "/vendor/effect-ui.js";
 import type { Box } from "./box.js";
 import type { Said } from "./voice.js";

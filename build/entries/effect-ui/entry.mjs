@@ -23,5 +23,5 @@ export {
   Subscription,
   UiAtom,
   UiSchema,
-} from "@effect/ui";
-export { BrowserHost, Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html";
+} from "effect/ui";
+export { BrowserHost, Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";

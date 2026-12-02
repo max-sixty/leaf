@@ -3,6 +3,7 @@
    tracks standing rows so arriving news holds still behind the notice, and handles
    emitted thread/draft/fold events. */
 import type { Route } from "../base/preview-declaration.js";
+import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { type Words, wordsText } from "../base/voice.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { leavePageModes } from "../dom/page-modes.js";
@@ -10,9 +11,14 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { draftAnchor, draftSends, draftsReading } from "../records/drafts.js";
+import {
+  draftAnchor,
+  draftSends,
+  draftsAtom,
+  draftsReading,
+} from "../records/drafts.js";
 import type { createWritingResume } from "../records/draft-resume.js";
-import { gesturedOn, newsCount } from "../records/thread/held-news.js";
+import { newsCount } from "../records/thread/held-news.js";
 import {
   anchorLabel,
   draftPreview,
@@ -25,14 +31,15 @@ import {
   threadPreview,
 } from "../records/thread/messages.js";
 import {
+  placedVersionAtom,
   resolveThreadPlace,
   savedDraftPlace,
   threadPlace,
 } from "../records/thread/placement.js";
-import { readThreads } from "../records/thread/state.js";
+import { type readThreads, threadStateAtom } from "../records/thread/state.js";
 import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
-import { clockTime, shortAgo } from "../state/presence.js";
-import { agentName } from "../state/semantic-state.js";
+import { clockTime, shortAgoWith } from "../state/presence.js";
+import { agentAtom, agentName } from "../state/semantic-state.js";
 import {
   isNews,
   lastChange,
@@ -93,8 +100,9 @@ export function createThreadsController({
   const clearLandingKeys = () => {
     pendingLandingKeys = null;
   };
-  const threads = () => readThreads().threads;
-  const inventoried = () => readThreads().phase === "ready";
+  const threads = (get: AtomRead = readAtom) => get(threadStateAtom).collection.threads;
+  const inventoried = (get: AtomRead = readAtom) =>
+    get(threadStateAtom).collection.phase === "ready";
 
   function clearDrawn() {
     const opening = getOpening();
@@ -109,10 +117,11 @@ export function createThreadsController({
   // (`threadsListing`). A search reads every thread's name, its messages and summaries
   // as they read, and the words it is about, as its head quotes them (`threadPassage`),
   // and lists matches as one list. The threads come in the log's order.
-  function shownThreads() {
+  function shownThreads(get: AtomRead) {
     const words = getQuery().trim().toLowerCase();
+    const list = threads(get);
     return words
-      ? threads().filter((thread) =>
+      ? list.filter((thread) =>
           [
             threadName(thread),
             anchorLabel(threadPassage(thread), thread.root.about),
@@ -123,7 +132,7 @@ export function createThreadsController({
             .toLowerCase()
             .includes(words),
         )
-      : threads();
+      : list;
   }
 
   // A row joining Threads while the list stands, a thread the agent starts, or a row
@@ -141,7 +150,7 @@ export function createThreadsController({
   // row's own place, which a long list scrolls out of sight. The browser reads nothing
   // ahead of the server: a held row draws the thread as the server now reads it, in its
   // old place. A row the user's own gesture moves, as their reply, their resolve or its
-  // Undo, moves at once (`gesturedOn`), and a press that changes what the list shows, a
+  // Undo, moves at once (`threadStateAtom`'s `gestured`), and a press that changes what the list shows, a
   // tab or a search, or the next opening, draws it whole (`refit`, `transition`). A row
   // news moves up within its section stays where it stood until then, and the notice
   // doesn't count it: no row joined or left a section. Rejected: holding only rows that
@@ -154,16 +163,17 @@ export function createThreadsController({
   // with the age it says, as Done's do in On Me. The user chose that over the page's
   // order, the one the `t` walk steps through (records/thread/placement.js), down which
   // Resolved's ages read out of order.
-  function threadsListing() {
+  function threadsListing(get: AtomRead = readAtom) {
     const searched = Boolean(getQuery().trim());
     const drawn = getOpening().drawnRows;
+    const gestured = get(threadStateAtom).gestured;
     const rows: { thread: ThreadRecord; section: string; at: number }[] = [];
     const joined: { thread: ThreadRecord; was: string | null; now: string }[] = [];
-    for (const thread of shownThreads()) {
+    for (const thread of shownThreads(get)) {
       const now = searched ? "found" : thread.resolved ? "resolved" : "open";
       const held = drawn?.get(thread.key);
       const was = drawn ? (held?.section ?? null) : now;
-      const acted = gesturedOn(thread);
+      const acted = gestured.includes(thread.id);
       const at = held && !acted ? held.at : lastChange(thread);
       if (was === now || acted) rows.push({ thread, section: now, at });
       else {
@@ -192,11 +202,14 @@ export function createThreadsController({
   // Comment to another target, and for its rows to hold still as Threads' do; Drafts as
   // a filter was rejected with the other filters, which a second row of tabs would have
   // to hold.
-  function draftsListing() {
+  function draftsListing(get: AtomRead = readAtom) {
     const words = getQuery().trim().toLowerCase();
-    const rows = draftsReading().map((draft) => {
+    const saved = get(draftsAtom);
+    const state = saved.length ? get(threadStateAtom) : null;
+    if (saved.length) get(placedVersionAtom);
+    const rows = saved.map((draft) => {
       const inThread = draft.part === "reply" || draft.part === "rewrite";
-      const thread = inThread ? threadByKey(draft.name) : null;
+      const thread = inThread && state ? threadByKey(draft.name, state) : null;
       const about = draft.part === "comment" ? (draft.payload?.about ?? null) : null;
       const anchor = draftAnchor(draft);
       return {
@@ -311,10 +324,10 @@ export function createThreadsController({
   }
 
   // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts).
-  function joinedNoticeProps(): JoinedNoticeProps | null {
+  function joinedNoticeProps(get: AtomRead = readAtom): JoinedNoticeProps | null {
     if (!showingThreads()) return null;
-    const { joined } = threadsListing();
-    const drafts = draftsListing().joined.length;
+    const { joined } = threadsListing(get);
+    const drafts = draftsListing(get).joined.length;
     const facts = [
       ...(drafts ? [counted(drafts, "new draft")] : []),
       ...joinedFacts(joined),
@@ -347,9 +360,9 @@ export function createThreadsController({
     },
   };
 
-  function threadsProps(): ThreadsListProps {
-    const { rows, searched } = threadsListing();
-    const drafts = draftsListing().rows.map((draft) => ({
+  function threadsProps(get: AtomRead = readAtom): ThreadsListProps {
+    const { rows, searched } = threadsListing(get);
+    const drafts = draftsListing(get).rows.map((draft) => ({
       key: draft.key,
       context: draft.context,
       said: draft.said,
@@ -357,8 +370,9 @@ export function createThreadsController({
       gone: draft.gone,
       kind: draft.kind,
     }));
+    const agent = get(agentAtom);
     const threadRow = (thread: ThreadRecord) => {
-      const attention = threadAttention(thread, agentName());
+      const attention = threadAttention(thread, agent);
       const word = thread.resolved ? RESOLVED : (attention?.word ?? null);
       const resolvedTs = thread.resolved?.ts ?? null;
       return {
@@ -369,7 +383,7 @@ export function createThreadsController({
         userTurn: attention?.turn === "user",
         status: word,
         resolvedAge: resolvedTs
-          ? { datetime: resolvedTs, text: shortAgo(resolvedTs) }
+          ? { datetime: resolvedTs, text: shortAgoWith(get, resolvedTs) }
           : null,
       };
     };
@@ -381,14 +395,15 @@ export function createThreadsController({
     const resolved = resolvedOpen
       ? resolvedRows.map(({ thread }) => threadRow(thread))
       : [];
-    const phase = readThreads().phase;
+    const collection = get(threadStateAtom).collection;
+    const phase = collection.phase;
     return {
       drafts,
       open,
-      openCount: searched ? open.length : threadCounts(threads()).open,
+      openCount: searched ? open.length : threadCounts(collection.threads).open,
       resolved,
       hasResolved: resolvedRows.length > 0,
-      resolvedCount: threads().filter((thread) => thread.resolved).length,
+      resolvedCount: collection.threads.filter((thread) => thread.resolved).length,
       resolvedOpen,
       searched,
       phase: phase === "ready" ? "ready" : phase === "offline" ? "offline" : "loading",

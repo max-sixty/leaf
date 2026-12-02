@@ -5,8 +5,8 @@
    and what each interaction emits back to `floating-panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator, Story } from "@effect/ui/testing";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Effect, Equal } from "/vendor/effect-ui.js";
 import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";

@@ -1286,7 +1286,7 @@ const topLevelAwaitRule = {
 
 // Effect UI's `.children` takes a list as one argument and flattens it, so a view passes
 // `rows`, or `head, rows`, as Effect UI's own guidance says ("Arrays are accepted
-// directly. Do not spread", in `@effect/ui`'s ai-docs on view functions). A spread
+// directly. Do not spread", in `effect/ui`'s ai-docs on view functions). A spread
 // copies the list into the call's arguments, and a long enough list exceeds the
 // engine's limit on how many arguments a call takes. It is a rule of its own for the
 // reason `topLevelAwaitRule` gives.

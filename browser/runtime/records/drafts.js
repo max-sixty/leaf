@@ -856,6 +856,7 @@ export const draftContexts = () => [...draftCache.keys()];
 // view reads the draft's words where it draws them (`loadDraft`).
 const listing = new Map                     ();
 const listed = createStateAtom                        (Object.freeze([]));
+export const draftsAtom = listed.atom;
 export const draftsReading = listed.read;
 // What a listing shows of a draft's payload: where it is, whether it suggests, what it
 // is about and its drawing.

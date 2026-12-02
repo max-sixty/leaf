@@ -426,10 +426,9 @@
        a `:has()` whose argument starts with a descendant combinator for the restyle,
        so each rule asks that first, whether any row anywhere in the table opens with a
        name, which a table without one fails once, and only then the exact question,
-       which keeps a table nested in a cell read for itself. The table of captures
-       below asks the same way. An `@scope` rooted on the table also answers once, but a
-       scope's root names a class, id or attribute, never a type alone
-       (leaf-css/has-typed-subject).
+       which keeps a table nested in a cell read for itself. An `@scope` rooted on the
+       table also answers once, but a scope's root names a class, id or attribute,
+       never a type alone (leaf-css/has-typed-subject).
        Each rule below names its cells' types, in a `:where()` that adds no weight,
        because its subject follows the table's `:has()`: when such a subject names no
        type, class, id or attribute, Chromium restyles every element under any one whose
@@ -488,27 +487,6 @@
     @media (forced-colors: active) {
       img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
         outline: 1px solid CanvasText;
-      }
-    }
-    /* A table of captures (authoring-evidence.md, "Source files and media") labels each
-       axis once, so its heads are the only words saying which capture is which: a column's
-       stands centred over its captures in the row names' ink, and a row's name stands level
-       with its capture's middle rather than at its top edge. A head's longest word still
-       sets its column's least width, so a long head draws its captures a little larger
-       than their neighbours ("Documentation reviewed" over one of three equal
-       captures); breaking heads anywhere evened the scale but split "Documentation"
-       mid-word on a phone. A table is one of captures where a cell of its own rows holds
-       nothing but an image, linked or not, so a table nested in a cell is read for itself. */
-    table:has(td > img:only-child, td > a:only-child > img:only-child):has(
-        > * > tr > td > img:only-child,
-        > * > tr > td > a:only-child > img:only-child
-      ) {
-      & > * > tr > :is(th, td) {
-        vertical-align: middle;
-      }
-      & > * > tr > th:not([scope="row"]) {
-        text-align: center;
-        color: var(--lf-ink);
       }
     }
     /* A bounded block of blocks (base.css, `[data-lf-bound]`) keeps a region mark's room

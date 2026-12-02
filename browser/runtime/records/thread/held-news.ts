@@ -162,7 +162,7 @@ type MessageReading = ReturnType<typeof messageReading>;
 // application publisher says which thread each stands in (`thread.gestured`). Their
 // words from another tab, or a turn a seat first draws after the log answered it, arrive
 // like the agent's.
-export const gesturedOn = (thread: { id: string }) =>
+const gesturedOn = (thread: { id: string }) =>
   threadState().gestured.includes(thread.id);
 
 // Whether the user acts in the thread a seat draws under `key` (`gesturedOn`).

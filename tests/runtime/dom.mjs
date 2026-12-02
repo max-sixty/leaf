@@ -9,7 +9,7 @@
    Node resolves the runtime's imports through the same composed paths as a served
    page (`tests/served-paths.mjs`), but for Effect UI: a test loads the package the
    vendored bundle is built from (`build/entries/effect-ui/entry.mjs`), under the
-   bundle's `production` condition, so a widget and `@effect/ui/testing` share one copy
+   bundle's `production` condition, so a widget and `effect/ui/testing` share one copy
    of it, as an app's components and their tests do.
 
    This is not Chrome, and which readings may be asked of it is `tests/AGENTS.md`'s,

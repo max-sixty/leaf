@@ -4,7 +4,7 @@
    chrome.css's, and a browser's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator, Scene } from "@effect/ui/testing";
+import { Locator, Scene } from "effect/ui/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import {

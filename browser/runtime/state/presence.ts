@@ -3,7 +3,7 @@
 // accidentally render against a second clock.
 import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import { computed } from "/vendor/signals-core.js";
-import { createStateAtom } from "../base/state-atom.js";
+import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import type { Preview } from "../base/preview-declaration.js";
 import type { ServedState } from "../../types/contract.js";
 
@@ -113,6 +113,14 @@ const age = (ts: string | null | undefined, compact: boolean) =>
   clockValue((now) => formatAge(ts, now, compact));
 export const ago = (ts: string | null | undefined) => age(ts, false);
 export const shortAgo = (ts: string | null | undefined) => age(ts, true);
+export const agoWith = (get: AtomRead, ts: string | null | undefined) => {
+  get(clockPulseAtom);
+  return formatAge(ts, serverNow(), false);
+};
+export const shortAgoWith = (get: AtomRead, ts: string | null | undefined) => {
+  get(clockPulseAtom);
+  return formatAge(ts, serverNow(), true);
+};
 // The figure and unit of an age, none under 45 seconds. The rounded figure picks the
 // unit, so 59 minutes and 40 seconds reads "1h", never "60m".
 const elapsed = (then: number, now: number): [number, "m" | "h" | "d"] | null => {

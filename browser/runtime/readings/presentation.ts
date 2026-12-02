@@ -62,6 +62,7 @@ import { activityTransitionAt } from "../state/presence.js";
 import { renderingState } from "../base/rendering.js";
 import { nearObserver } from "../dom/geometry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
+import { pageControlsChanged } from "../base/page-controls.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../base/page-paint.js";
 import type { ServedState } from "../../types/contract.js";
 
@@ -76,6 +77,7 @@ const { promise: presented, resolve: resolvePresented }: PromiseWithResolvers<vo
   Promise.withResolvers();
 export function markPagePresented() {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.presented, "1");
+  pageControlsChanged();
   resolvePresented();
 }
 

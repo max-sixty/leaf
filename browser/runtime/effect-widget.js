@@ -285,8 +285,8 @@
      the user back only while their focus is lost, so a nested widget's hold and this
      one need no order between them.
    - A row the widget moves to another parent, and whose user should stay on their
-     control with their words and caret, it writes as a keep-alive child
-     (`h.keepAlive`): its nodes move with it, and the hold puts the user back on theirs.
+     control with their words and caret, it binds with `Component.childMany` and places through `h.children`. Its nodes
+     move with it, and the hold puts the user back on theirs.
    - A draw the component's own message starts has no hold (Effect UI's limits,
      below), so where it removes or moves the user's row, the update that does it
      says where the user goes, with `HtmlCommand.focus` on a ref to the control they
@@ -336,7 +336,7 @@
      draws it starts, and a draw from the component's own messages is said by the
      widget's Mount (Declarations), and holds the user's place by no key.
      So the component says where the user goes (Focus, typed words and moves, above).
-     A keep-alive row that asks to move issues `HtmlCommand.focus` on its own control,
+     A bound row that asks to move issues `HtmlCommand.focus` on its own control,
      since a ref reaches only the instance that issues the Command.
    - `HtmlCommand` reaches its node through a ref, so it can't name the widget's
      element or a node a Mount built; a Mount puts the user on those with
@@ -346,7 +346,7 @@
      node (`including`), as a tab strip's is, goes through `scrollIntoView` from the
      widget's own Command, which finds the node through `Renderer.Refs` once its
      update's draw has committed (lf-tabs.js).
-   - A keep-alive child moved to another parent keeps its nodes and the words in them,
+   - A bound child moved to another parent keeps its nodes and the words in them,
      but focus in it drops to the body: the kernel takes the nodes out of the old
      parent before it puts them in the new one, and `insert` uses `moveBefore` only
      within one parent. The adapter's hold puts the user back for a draw it starts;

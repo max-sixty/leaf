@@ -321,21 +321,6 @@ capabilities or incompatibilities worth acting on. Read
 `references/model-releases.md` beside this skill for starting links, bump
 policy, and the issue bar.
 
-## Nightly: move Effect UI to its npm release
-
-While `package.json` on `main` still pins the standalone `@effect/ui` snapshot,
-finish the migration to `effect/ui`, which ships in the npm package `effect`
-starting with 4.2.0. Check the candidate's npm publication time against
-`pnpm-workspace.yaml`'s `minimumReleaseAge`. Leave the migration until a release
-with those exports is old enough.
-
-Continue the open migration pull request with its prepared consumer changes, or
-open one if needed. Remove the snapshot dependency, rebuild the lock and browser
-bundles with the eligible release, and run the repository checks and the screenshot
-comparison's browser tests. Remove this section in the migration and mark its
-pull request ready for review. Dependabot's weekly npm update then covers the UI
-with the rest of `effect`.
-
 ## Nightly: regular maintenance
 
 In the rolling survey, apply `AGENTS.md`'s "Regular maintenance" to each file

@@ -12,5 +12,6 @@ test("pnpm moves to the newest release old enough for minimumReleaseAge", () => 
     "1.11.0": "2026-11-24T00:00:00Z",
   };
   assert.equal(maturePnpm(time, 3 * 24 * 60, now), "1.10.0");
+  assert.equal(maturePnpm(time, 0, now), "1.11.0");
   assert.throws(() => maturePnpm(time, 60 * 24 * 60, now), /No pnpm release/);
 });

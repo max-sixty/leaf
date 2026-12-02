@@ -68,7 +68,7 @@ import {
   pageReadingVersion,
 } from "../../readings/passages.js";
 import { readQueues, type CurrentQueueItem } from "../../state/queue-api.js";
-import { readPart } from "../../state/semantic-state.js";
+import { readPart, selectPart } from "../../state/semantic-state.js";
 import { under } from "../../lib/shadow-tree.js";
 import { kept, keptEach } from "../../state/kept.js";
 import { filedAbove, resolveThreadPlace } from "../thread/placement.js";
@@ -79,7 +79,9 @@ import type {
 } from "../../state/semantic-application.js";
 import type { ServedSubject } from "../../../types/contract.js";
 
-const pageObligations = readPart((root) => root.effective.obligations);
+const pageObligationsPart = selectPart((root) => root.effective.obligations);
+export const obligationsAtom = pageObligationsPart.atom;
+const pageObligations = pageObligationsPart.read;
 /** The page's reading less its index, holding what one region holds, each placed
  * obligation's element inside the region, and whether the region's markup asks the user
  * something. */

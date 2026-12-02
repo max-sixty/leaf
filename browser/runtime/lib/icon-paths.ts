@@ -7,7 +7,7 @@
    (`offerAction`, `actionPress`, `nameAction`, controls.js), so each action looks the
    same wherever it is offered; an icon an action doesn't name marks what something is
    or holds, such as a kind or a state. */
-import type { View } from "@effect/ui";
+import type { View } from "effect/ui";
 import type { Html } from "/vendor/effect-ui.js";
 
 type SvgAttrs = Readonly<Record<string, string>>;

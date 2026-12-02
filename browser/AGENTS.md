@@ -731,7 +731,7 @@ leaves the view no harder to work on, and follows this rule:
   package interface any `widget-api.js` function or protocol event whose last use
   it drops.
 - **A port names in its commit what it made easier** to build, verify or maintain,
-  such as logic now under a Story test (`@effect/ui/testing`). The Effect UI form
+  such as logic now under a Story test (`effect/ui/testing`). The Effect UI form
   costs lines of its own: the Schemas of the props, Model and messages, and the
   Command, Subscription or Mount that each effect's lifetime gives it (below). A port
   pays that cost rather than working against it, counting only the scaffolding each
@@ -770,7 +770,7 @@ A port that can't meet this rule stops before it lands, and its author raises it
 the maintainer.
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
-as Effect UI's own guidance has them (`node_modules/@effect/ui/CLAUDE.md`), so a test
+as Effect UI's own guidance has them (`node_modules/effect/AGENTS.md`), so a test
 sees each one: a Story sees the Commands `init` and `update` return and delivers a
 Subscription's messages, and a Scene sees the args of each Mount the view issues
 (`expectMount`). What the component can derive from its props and Model, it derives
@@ -812,7 +812,7 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   component's header says how a caller asks for the
   same target again, what a newer target does to one the Mount is still acting on, and
   what a fresh Mount does with a target already standing, as Effect UI's guidance asks
-  (`node_modules/@effect/ui/CLAUDE.md`, "Who owns the state").
+  (`node_modules/effect/ai-docs/src/90_ui/05_state/LLMS.md`, "Who owns the state").
 - The view draws what its nodes say about the component, from its props and Model, and
   leaves Leaf's own marks on them, such as where focus stands (`data-lf-focus`), to
   Leaf, and a native disclosure's fold to the browser. Where what a node says depends on

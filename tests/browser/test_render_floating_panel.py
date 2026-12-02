@@ -6063,6 +6063,53 @@ def finish_panel_transitions(page):
     settled(page)
 
 
+def test_closing_a_view_keeps_the_bottom_row_still(browser, serve):
+    """Closing an open view shrinks `.lf-fp-card`'s top edge down to the row while
+    keeping `.lf-fp-row` and `.lf-fp-leaf` pinned to the card's bottom edge across
+    every frame (never bouncing up to the old view's top edge)."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    page.emulate_media(reduced_motion="no-preference")
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    view = page.locator(panel_view("thread"))
+    expect(view.locator(".lf-msg")).to_contain_text("Is the window long enough?")
+    settled(page)
+
+    measure = """() => ({
+      cardTop: document.querySelector('.lf-fp-card').getBoundingClientRect().top,
+      rowTop: document.querySelector('.lf-fp-row').getBoundingClientRect().top,
+      leafTop: document.querySelector('.lf-fp-leaf').getBoundingClientRect().top,
+    })"""
+    stood = page.evaluate(measure)
+
+    hold_panel_height(page)
+    page.locator(".lf-fp-head .lf-fp-close").click()
+    pause_panel_transitions(page)
+    frame0 = page.evaluate(measure)
+    assert [frame0["rowTop"], frame0["leafTop"]] == pytest.approx(
+        [stood["rowTop"], stood["leafTop"]], abs=1
+    ), (stood, frame0)
+
+    page.evaluate(
+        "() => document.querySelector('.lf-floating-panel')"
+        ".getAnimations({subtree: true}).forEach(motion => {"
+        " motion.pause(); motion.currentTime = Number(motion.effect.getTiming().duration) / 2; })"
+    )
+    mid = page.evaluate(measure)
+    assert mid["cardTop"] > stood["cardTop"] + 5, (stood, mid)
+    assert [mid["rowTop"], mid["leafTop"]] == pytest.approx(
+        [stood["rowTop"], stood["leafTop"]], abs=1
+    ), (stood, mid)
+
+    finish_panel_transitions(page)
+    rest = page.evaluate(measure)
+    assert [rest["rowTop"], rest["leafTop"]] == pytest.approx(
+        [stood["rowTop"], stood["leafTop"]], abs=1
+    ), (stood, rest)
+
+
 def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serve):
     """In the bottom-anchored panel, both adding a line and removing one move the box's
     top edge, words and more-room mark together in the frame the key lands with no

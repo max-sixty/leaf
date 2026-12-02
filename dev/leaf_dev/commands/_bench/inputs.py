@@ -1368,7 +1368,9 @@ INPUTS: dict[str, Input] = {
     "draft": Input(
         type_letter, 20, open_draft, leave=drop_draft, each=False, after=60, needs="h1"
     ),
-    "draft-start": Input(type_letter, 8, empty_draft, leave=drop_draft, after=60, needs="h1"),
+    "draft-start": Input(
+        type_letter, 8, empty_draft, leave=drop_draft, after=60, needs="h1"
+    ),
     "open": Input(press, 4, aim_at_line, paints=True, after=400, needs="#patch"),
     "fold": Input(
         press,

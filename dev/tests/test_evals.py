@@ -389,7 +389,8 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
                     "{{leaf_fixture}}", test["vars"]["leaf_fixture"]
                 )
             )
-            assert list(directory.parent.iterdir()) == [directory]
+            for shared in (directory.parent, directory.parent.parent):
+                assert shared.stat().st_mode & 0o444 == 0
             assert (directory / "media").is_dir() == (
                 test["metadata"]["case"] == "assessment-surfaces-pending-decisions"
             )

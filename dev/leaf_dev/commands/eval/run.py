@@ -151,7 +151,7 @@ def native_provider(
     packages it could select: Claude Code through `leaf page instructions`, `leaf page
     vocabulary` and `leaf package list` alone, Codex through the plugin's `leaf` tool,
     which runs any `leaf` command outside its read-only sandbox."""
-    working_dir = str(work / "{{leaf_fixture}}" / "work")
+    working_dir = str(work / "{{leaf_fixture}}")
     if harness == ClaudeCodeHarness.name:
         child = claude_child(work)
         reading = [
@@ -392,12 +392,16 @@ def prepare(
                                 model,
                             )
                         else:
-                            # The agent's cwd, named for nothing in its label.
-                            (scratch / "work").mkdir(parents=True, exist_ok=True)
+                            # A probe can reach its own arm and case by their opaque
+                            # names. Listing a directory must not reveal its peers.
+                            (scratch / "work").mkdir(
+                                mode=0o300, parents=True, exist_ok=True
+                            )
                             work = Path(tempfile.mkdtemp(dir=scratch / "work"))
                             configured, skill = native_provider(
                                 harness, payload, work, model
                             )
+                            work.chmod(0o300)
                             probe_roots[label] = work, payload
                             if skill is not None and not instructions:
                                 skills[label] = str(skill)
@@ -434,8 +438,8 @@ def prepare(
                     sample["vars"]["leaf_fixture"] = fixture
                     for label in labels:
                         work, payload = probe_roots[label]
-                        directory = work / fixture / "work"
-                        directory.mkdir(parents=True)
+                        directory = work / fixture
+                        directory.mkdir()
                         stage_task_files(task, directory)
                         if "page" in metadata:
                             config = providers[label]["config"]

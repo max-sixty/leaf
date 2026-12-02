@@ -77,7 +77,7 @@ from leaf.source.layer import other_serving_leaf, payload_provenance
 
 if TYPE_CHECKING:
     from leaf.base.record_types import ServiceRecord
-    from leaf.base.server import PageAddress
+    from leaf.base.server import PageAddress, RunningService
 
 # The side that closes a TCP connection first keeps its address in TIME_WAIT, for
 # 30 s on macOS. A server is that side for the keep-alive connections it closes or
@@ -541,6 +541,23 @@ def _announce_server(page_dir: Path, url: str) -> bool:
     return True
 
 
+def check_reuse_flags(
+    existing: RunningService, host: str | None, persistent: bool
+) -> None:
+    """Refuse serve flags (`--host`, `--lifetime persistent`) that conflict with a
+    running server (`_reuse_server`, `vendoring.renew_for_serve`)."""
+    if host and urlsplit(existing["url"]).hostname != host.lower():
+        raise Refused(
+            f"already serving at {existing['url']}; "
+            "leaf server stop first, then re-run with --host"
+        )
+    if persistent and existing["lifetime"] != "persistent":
+        raise Refused(
+            f"already serving as a session server at {existing['url']}; "
+            "leaf server stop first, then re-run with --lifetime persistent"
+        )
+
+
 def _reuse_server(page_dir: Path, host: str | None, persistent: bool) -> str | None:
     """Read a compatible running server's URL, or say a fresh bind is needed.
 
@@ -553,16 +570,7 @@ def _reuse_server(page_dir: Path, host: str | None, persistent: bool) -> str | N
     if not existing:
         return None
     layer_metadata(page_dir)
-    if host and urlsplit(existing["url"]).hostname != host.lower():
-        raise Refused(
-            f"already serving at {existing['url']}; "
-            "leaf server stop first, then re-run with --host"
-        )
-    if persistent and existing["lifetime"] != "persistent":
-        raise Refused(
-            f"already serving as a session server at {existing['url']}; "
-            "leaf server stop first, then re-run with --lifetime persistent"
-        )
+    check_reuse_flags(existing, host, persistent)
     return existing["url"]
 
 
@@ -625,6 +633,22 @@ def preparing_delivery(harness: Harness) -> contextlib.AbstractContextManager:
     return preparing_adapter(harness)
 
 
+def claim_for_harness(
+    page_dir: Path, harness: Harness, *, manual_delivery: bool = False
+) -> None:
+    """Prepare `harness`'s delivery and publish its claim on `page_dir`."""
+    claim = prepare_claim(harness, page_dir)
+    preparation = (
+        contextlib.nullcontext() if manual_delivery else preparing_delivery(harness)
+    )
+    with (
+        preparation,
+        PageTransaction(page_dir) as page,
+        page.publishing_claim(claim),
+    ):
+        pass
+
+
 def cmd_claim(page_dir: Path, *, manual_delivery: bool = False) -> dict:
     """Connect delivery before publishing ownership, without starting a server.
 
@@ -636,16 +660,7 @@ def cmd_claim(page_dir: Path, *, manual_delivery: bool = False) -> dict:
     harness = session_harness()
     if harness is None:
         raise Refused("only an agent session can claim a page")
-    claim = prepare_claim(harness, page_dir)
-    preparation = (
-        contextlib.nullcontext() if manual_delivery else preparing_delivery(harness)
-    )
-    with (
-        preparation,
-        PageTransaction(page_dir) as page,
-        page.publishing_claim(claim),
-    ):
-        pass
+    claim_for_harness(page_dir, harness, manual_delivery=manual_delivery)
     return {"session": harness.session}
 
 

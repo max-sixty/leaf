@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 3424
-      handling_bytes: 1871
+      total_bytes: 3452
+      handling_bytes: 1899
       threads_bytes: 505
       events_bytes: 529
     reply_with_dead_progress_and_summary:
-      total_bytes: 4172
-      handling_bytes: 1990
+      total_bytes: 4200
+      handling_bytes: 2018
       threads_bytes: 1084
       events_bytes: 498
     resolve_only:
@@ -23,15 +23,15 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 668
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 10887
+  delivery_clauses_distinct_total_chars: 10908
   typical_event_clause_chars:
-    comment_untitled: 1811
-    reply_titled: 1828
-    reaction_on_reply: 2431
-    action_page_obligation: 801
-    action_in_thread: 1879
+    comment_untitled: 1839
+    reply_titled: 1856
+    reaction_on_reply: 2459
+    action_page_obligation: 810
+    action_in_thread: 1907
     resolve: 476
-    edit_rewrite: 2125
+    edit_rewrite: 2153
   delivery_framing_chars:
     inline_opening: 79
     pointer_opening_one: 121
@@ -52,15 +52,15 @@ budget_summary:
     clerk_owed: 273
     summary_fork_told: 300
     summary_fork_handed: 170
-    status_reminder_with_line: 194
-    status_reminder_without_line: 183
-    restart_lapsed: 294
+    status_reminder_with_line: 203
+    status_reminder_without_line: 192
+    restart_lapsed: 303
     unloaded_module: 309
   remedies_chars:
     attention_opening: 21
     answer_instruction: 109
     owed_update: 88
-    stalled_todo: 286
+    due_todo: 342
     unpicked_claude: 96
     unpicked_codex_listening: 148
     unpicked_codex_unwatched: 117
@@ -72,12 +72,12 @@ budget_summary:
     wake_input_with_quote: 127
     wake_input_bare: 87
     wake_owed: 109
-    wake_stalled_todo: 94
+    wake_due_todo: 130
     wake_told: 100
     nudge_claude_input: 99
     nudge_antigravity_input: 117
     nudge_antigravity_owed: 74
-    nudge_antigravity_stalled: 92
+    nudge_antigravity_due: 90
   fork_prompts_static_chars:
     line_fork_idle: 985
     line_fork_running: 1046
@@ -246,7 +246,7 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the version you handed over, as
   c29:
-    chars: 1322
+    chars: 1350
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
@@ -262,13 +262,13 @@ delivery_clauses_index:
       - {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}
     opening: 'The widget is in a thread message: continue the work the'
   c32:
-    chars: 447
+    chars: 431
     applies_to: [answering.reply, answering.markup]
     when:
       - {"required": ["held"]}
-    opening: Your to-dos in the batch's `held` wait on what each
+    opening: Your to-dos in the batch's `held` are on hold for what
   c33:
-    chars: 587
+    chars: 596
     applies_to: [answering.markup]
     when: [always]
     opening: It answers the page's obligation, which waits on you
@@ -357,17 +357,17 @@ lifecycle_notices:
     of m1 through m4.
   status_reminder_with_line: >-
     Leaf: your status on <page> has read "Running integration tests" for 4 min.
-    Restate it with `leaf task start <page> u1 --text "<what you are doing now>"`,
-    in new words if your work has moved on.
+    Restate it with `leaf task status <page> u1 running --text "<what you are doing
+    now>"`, in new words if your work has moved on.
   status_reminder_without_line: >-
     Leaf: <page> has shown no status line from you for 4 min while you work on its
-    updates. Say what you are doing with `leaf task start <page> <update id> --text
-    "<what you are doing>"`.
+    updates. Say what you are doing with `leaf task status <page> <update id> running
+    --text "<what you are doing>"`.
   restart_lapsed: >-
     ; your start on u1, u2 lapsed: no agent of yours carried it into this turn from
     the one that wrote it, or it predates the pickup of a newer update in its thread.
     Answer once that work is done, or, while it runs, start it again with `leaf
-    task start <page> <id> --text "<what is still running>"`
+    task status <page> <id> running --text "<what is still running>"`
   unloaded_module: >-
     Leaf: Claude Code didn't load Leaf's hooks module in this session, so Leaf's
     line above the prompt is gone, and so is the work Leaf does from this conversation,
@@ -382,11 +382,12 @@ remedies:
     reads a thread's history.
   owed_update: >-
     <page>: 1 acknowledged user update with no answer (`leaf thread reply <delivery>:0:c1`).
-  stalled_todo: >-
-    <page>: 1 stalled to-do (t1 (Rebuild the banner)) whose work stopped without
-    finishing. Resume with `leaf task start <page> <id> --text "<what you are doing>"`,
-    park with `leaf task wait <page> <id> --on "<what>"`, or end with `leaf task
-    end <page> <id> done|dropped --text "<detail>"`.
+  due_todo: >-
+    <page>: 1 active to-do (t1 (Rebuild the banner)) not currently running. Start
+    with `leaf task status <page> <id> running --text "<what you are doing>"`, defer
+    with `leaf task status <page> <id> later`, hold with `leaf task status <page>
+    <id> on-hold --text "<what>"`, or end with `leaf task status <page> <id> done|dropped
+    --text "<detail>"`.
   unpicked_claude: >-
     <page>: 1 update you haven't picked up. Leaf's hook puts them in your context
     at your next turn.
@@ -420,9 +421,9 @@ wakes_and_nudges:
   wake_owed: >-
     <page> has an update still owed an answer; Leaf's prompt hook names it in your
     context with this notification
-  wake_stalled_todo: >-
-    <page> has a stalled to-do; Leaf's prompt hook names it in your context with
-    this notification
+  wake_due_todo: >-
+    <page> has an active to-do waiting to be picked up or finished; Leaf's prompt
+    hook names it in your context with this notification
   wake_told: >-
     Leaf has word of work you now owe; Leaf's prompt hook puts it in your context
     with this notification
@@ -434,9 +435,9 @@ wakes_and_nudges:
     The user wrote “Add the camera first.”
   nudge_antigravity_owed: >-
     [Leaf: unanswered update] leaf: <page> has an update still owed an answer.
-  nudge_antigravity_stalled: >-
-    [Leaf: stalled to-do] leaf: <page> has a stalled to-do whose work stopped without
-    finishing.
+  nudge_antigravity_due: >-
+    [Leaf: active to-do] leaf: <page> has an active to-do waiting to be picked up
+    or finished.
 
 fork_prompts:
   line_fork_idle: |-

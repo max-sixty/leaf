@@ -59,7 +59,8 @@
    the page wherever the address it was copied from does. Rejected: the share address
    (panel/page-about.js), whose key grants access to every page on the machine, which
    the menu's row says and a link handed around shouldn't carry unannounced. */
-import { effect, untracked } from "/vendor/signals-core.js";
+
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { replaceEntry } from "../history.js";
 import { raiseError } from "../../transport/errors.js";
 import { threadNamed } from "./state.js";
@@ -84,9 +85,11 @@ export function messageLink(id        ) {
 
 export function createThreadAddress({
   shown,
+  registry = documentRuntime.registry,
   putAway,
   openPageThread,
 }
+
 
 
 
@@ -104,7 +107,7 @@ export function createThreadAddress({
   // `url` naming the thread that stands open now, or none: the one composition of the
   // parameter, which every entry history writes takes (records/history.js, `nameThread`).
   function name(url     ) {
-    const open = untracked(shown)?.id ?? null;
+    const open = registry.get(shown)?.id ?? null;
     if (named(url) === open) return url;
     const renamed = new URL(url);
     if (open) renamed.searchParams.set(THREAD_PARAM, open);
@@ -114,17 +117,21 @@ export function createThreadAddress({
   // Each change of the thread that stands open renames the entry the user is on.
   function followOpenThread() {
     let last                           ;
-    return effect(() => {
-      const open = shown()?.id ?? null;
-      const changed = last !== undefined && open !== last;
-      last = open;
-      if (changed) replaceEntry();
-    });
+    return registry.subscribe(
+      shown,
+      (next) => {
+        const open = next?.id ?? null;
+        const changed = last !== undefined && open !== last;
+        last = open;
+        if (changed) replaceEntry();
+      },
+      { immediate: true },
+    );
   }
 
   const claim              = (url, record, intent) => {
     const id = named(url);
-    const open = shown();
+    const open = registry.get(shown);
     const kept = record?.thread ?? null;
     const list = record?.list ?? null;
     if (!id)

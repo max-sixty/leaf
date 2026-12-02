@@ -184,7 +184,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `_write` in passages.py), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 68,
+    "protocol": 69,
     "draft": {
       "description": "The selection composer's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's section, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, names the protocol at which this payload's shape last changed; the composer reads only its current format.",
       "since": 52,
@@ -556,7 +556,7 @@
     "answering": {
       "reply": [
         {
-          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved edit and makes it live before posting. The declaration says whose move your answer leaves, which completing what was asked doesn't settle. `--obligation` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply on On Me even where the decision itself is already there. When your answer asks a question with listable choices, put them in your reply instead of `--obligation`, in a widget that asks, such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice: the user answers with a press, and the choice waits on them by itself (`references/threads.md`, \"Ask for a pick\"). `--todo \"<what you owe>\"` when it is yours beyond this turn, with `--waiting-on \"<what>\"` if blocked externally. `--done` when nobody has a next move. `--no-reply` (no text) to settle quietly when no message is needed, as for 👍 or \"thanks!\"."
+          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved edit and makes it live before posting. The declaration says whose move your answer leaves, which completing what was asked doesn't settle. `--obligation` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply on On Me even where the decision itself is already there. When your answer asks a question with listable choices, put them in your reply instead of `--obligation`, in a widget that asks, such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice: the user answers with a press, and the choice waits on them by itself (`references/threads.md`, \"Ask for a pick\"). `--todo \"<what you owe>\"` when it is yours beyond this turn, with `--later` for deferred work or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move. `--no-reply` (no text) to settle quietly when no message is needed, as for 👍 or \"thanks!\"."
         },
         {
           "text": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or section, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`)."
@@ -579,16 +579,16 @@
         },
         {
           "when": { "required": ["held"] },
-          "text": "Your to-dos in the batch's `held` wait on what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that to-do: take its work up now, starting the to-do as well as this input with `leaf task start <page> <id> --text \"<the work, in a line>\"`, which ends its wait, and once the work is done end it with `leaf task end <page> <id> done --text \"<where the result is>\"`. Leave held a to-do this input doesn't free."
+          "text": "Your to-dos in the batch's `held` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that to-do: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a to-do this input doesn't free."
         }
       ],
       "markup": [
         {
-          "text": "It answers the page's obligation, which waits on you until the markup records the answer. Before starting the work it selects or unblocks, name it with `leaf task start <page> <event-id> --text \"<the work, in a line>\"`; then do it and write the answer into the markup. Once the work is done, make the question a record of the decision (`references/authoring-revisions.md`, \"Keep the current page current\"), such as an `lf-options` marked `settled` with what came of it beside it, and stamp a version. An option the user added needs no writing in; the page keeps it where the user put it."
+          "text": "It answers the page's obligation, which waits on you until the markup records the answer. Before starting the work it selects or unblocks, name it with `leaf task status <page> <event-id> running --text \"<the work, in a line>\"`; then do it and write the answer into the markup. Once the work is done, make the question a record of the decision (`references/authoring-revisions.md`, \"Keep the current page current\"), such as an `lf-options` marked `settled` with what came of it beside it, and stamp a version. An option the user added needs no writing in; the page keeps it where the user put it."
         },
         {
           "when": { "required": ["held"] },
-          "text": "Your to-dos in the batch's `held` wait on what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that to-do: take its work up now, starting the to-do as well as this input with `leaf task start <page> <id> --text \"<the work, in a line>\"`, which ends its wait, and once the work is done end it with `leaf task end <page> <id> done --text \"<where the result is>\"`. Leave held a to-do this input doesn't free."
+          "text": "Your to-dos in the batch's `held` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that to-do: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a to-do this input doesn't free."
         }
       ]
     },
@@ -892,6 +892,7 @@
               "pattern": "\\S",
               "not": { "pattern": "[\\r\\n]" }
             },
+            "lane": { "enum": ["active", "later", "on_hold"] },
             "waiting_on": {
               "type": "string",
               "minLength": 1,
@@ -980,6 +981,7 @@
                   { "required": ["unannounced"] },
                   { "required": ["failure"] },
                   { "required": ["todo"] },
+                  { "required": ["lane"] },
                   { "required": ["waiting_on"] },
                   { "required": ["obligation"] },
                   { "required": ["anchor"] }
@@ -990,7 +992,17 @@
               "properties": { "author": { "const": "agent" } },
               "not": { "required": ["failure"] }
             },
-            "waiting_on": { "required": ["todo"] },
+            "lane": {
+              "required": ["todo"],
+              "not": {
+                "properties": { "lane": { "const": "on_hold" } },
+                "not": { "required": ["waiting_on"] }
+              }
+            },
+            "waiting_on": {
+              "required": ["todo", "lane"],
+              "properties": { "lane": { "const": "on_hold" } }
+            },
             "failure": {
               "required": ["text", "responds"],
               "properties": { "author": { "const": "agent" } }
@@ -1018,6 +1030,9 @@
             "anyOf": [
               {
                 "required": ["todo"]
+              },
+              {
+                "required": ["lane"]
               },
               {
                 "required": ["waiting_on"]
@@ -1270,6 +1285,7 @@
             },
             "agent": { "type": "string", "minLength": 1 },
             "session": { "type": "string", "minLength": 1 },
+            "lane": { "enum": ["active", "later", "on_hold"] },
             "waiting_on": {
               "type": "string",
               "minLength": 1,
@@ -1288,7 +1304,19 @@
             "subject",
             "title"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "dependentSchemas": {
+            "lane": {
+              "not": {
+                "properties": { "lane": { "const": "on_hold" } },
+                "not": { "required": ["waiting_on"] }
+              }
+            },
+            "waiting_on": {
+              "required": ["lane"],
+              "properties": { "lane": { "const": "on_hold" } }
+            }
+          }
         }
       },
       "start": {
@@ -1391,7 +1419,7 @@
           "additionalProperties": false
         }
       },
-      "todo_wait": {
+      "todo_status": {
         "record": {
           "type": "object",
           "properties": {
@@ -1399,9 +1427,10 @@
             "id": { "type": "string", "minLength": 1 },
             "ts": { "type": "string", "minLength": 1 },
             "author": { "const": "agent" },
-            "kind": { "const": "todo_wait" },
+            "kind": { "const": "todo_status" },
             "seq": { "type": "integer", "minimum": 1 },
             "todo": { "type": "string", "minLength": 1 },
+            "lane": { "enum": ["active", "later", "on_hold"] },
             "waiting_on": {
               "type": "string",
               "minLength": 1,
@@ -1420,7 +1449,17 @@
             "kind",
             "seq",
             "todo",
-            "waiting_on"
+            "lane"
+          ],
+          "oneOf": [
+            {
+              "properties": { "lane": { "const": "on_hold" } },
+              "required": ["waiting_on"]
+            },
+            {
+              "properties": { "lane": { "enum": ["active", "later"] } },
+              "not": { "required": ["waiting_on"] }
+            }
           ],
           "additionalProperties": false
         }

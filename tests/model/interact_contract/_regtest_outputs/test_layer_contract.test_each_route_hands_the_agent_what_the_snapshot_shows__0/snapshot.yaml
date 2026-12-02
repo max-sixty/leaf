@@ -123,9 +123,9 @@ leaf wait:
             id="…">` holding an `<lf-option id="…">` per choice: the user answers
             with a press, and the choice waits on them by itself (`references/threads.md`,
             "Ask for a pick"). `--todo "<what you owe>"` when it is yours beyond
-            this turn, with `--waiting-on "<what>"` if blocked externally. `--done`
-            when nobody has a next move. `--no-reply` (no text) to settle quietly
-            when no message is needed, as for 👍 or "thanks!".
+            this turn, with `--later` for deferred work or `--on-hold "<what>"`
+            if blocked externally. `--done` when nobody has a next move. `--no-reply`
+            (no text) to settle quietly when no message is needed, as for 👍 or "thanks!".
           h3: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its
@@ -207,10 +207,10 @@ Claude Code hook:
               as `<lf-options id="…">` holding an `<lf-option id="…">` per choice:
               the user answers with a press, and the choice waits on them by itself
               (`references/threads.md`, "Ask for a pick"). `--todo "<what you owe>"`
-              when it is yours beyond this turn, with `--waiting-on "<what>"` if
-              blocked externally. `--done` when nobody has a next move. `--no-reply`
-              (no text) to settle quietly when no message is needed, as for 👍 or
-              "thanks!".
+              when it is yours beyond this turn, with `--later` for deferred work
+              or `--on-hold "<what>"` if blocked externally. `--done` when nobody
+              has a next move. `--no-reply` (no text) to settle quietly when no
+              message is needed, as for 👍 or "thanks!".
             h3: >-
               Replies render as Markdown in a narrow card; keep points in short
               paragraphs or list items and fence code or markup. The thread already
@@ -295,9 +295,9 @@ Codex queue:
             id="…">` holding an `<lf-option id="…">` per choice: the user answers
             with a press, and the choice waits on them by itself (`references/threads.md`,
             "Ask for a pick"). `--todo "<what you owe>"` when it is yours beyond
-            this turn, with `--waiting-on "<what>"` if blocked externally. `--done`
-            when nobody has a next move. `--no-reply` (no text) to settle quietly
-            when no message is needed, as for 👍 or "thanks!".
+            this turn, with `--later` for deferred work or `--on-hold "<what>"`
+            if blocked externally. `--done` when nobody has a next move. `--no-reply`
+            (no text) to settle quietly when no message is needed, as for 👍 or "thanks!".
           h3: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its
@@ -381,9 +381,9 @@ Codex App Server:
                 id="…">` per choice: the user answers with a press, and the choice
                 waits on them by itself (`references/threads.md`, "Ask for a pick").
                 `--todo "<what you owe>"` when it is yours beyond this turn, with
-                `--waiting-on "<what>"` if blocked externally. `--done` when nobody
-                has a next move. `--no-reply` (no text) to settle quietly when no
-                message is needed, as for 👍 or "thanks!".
+                `--later` for deferred work or `--on-hold "<what>"` if blocked externally.
+                `--done` when nobody has a next move. `--no-reply` (no text) to
+                settle quietly when no message is needed, as for 👍 or "thanks!".
               h3: >-
                 Replies render as Markdown in a narrow card; keep points in short
                 paragraphs or list items and fence code or markup. The thread already

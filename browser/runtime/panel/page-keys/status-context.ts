@@ -29,7 +29,7 @@ const same = (a: StatusContext, b: StatusContext) =>
   a.walk?.target === b.walk?.target;
 
 const context = createStateAtom<StatusContext>(EMPTY, { equals: same });
-export const statusContextReading = context.read;
+export const statusContextAtom = context.atom;
 /** What a stance says of itself: its `says`, or else its title. */
 export const stanceWords = (scope: Scope | null | undefined) =>
   (scope ? word(scope.says ?? scope.title) : null) ?? null;

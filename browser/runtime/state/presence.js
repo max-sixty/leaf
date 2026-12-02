@@ -2,7 +2,7 @@
 // measured offset here, beside the readings that depend on it, so no seat can
 // accidentally render against a second clock.
 import { computed } from "/vendor/signals-core.js";
-import { createStateAtom } from "../base/state-atom.js";
+import {                createStateAtom } from "../base/state-atom.js";
 
 
 
@@ -73,6 +73,14 @@ const age = (ts                           , compact         ) =>
   clockValue((now) => formatAge(ts, now, compact));
 export const ago = (ts                           ) => age(ts, false);
 export const shortAgo = (ts                           ) => age(ts, true);
+export const agoWith = (get          , ts                           ) => {
+  get(clockPulseAtom);
+  return formatAge(ts, serverNow(), false);
+};
+export const shortAgoWith = (get          , ts                           ) => {
+  get(clockPulseAtom);
+  return formatAge(ts, serverNow(), true);
+};
 // The figure and unit of an age, none under 45 seconds. The rounded figure picks the
 // unit, so 59 minutes and 40 seconds reads "1h", never "60m".
 const elapsed = (then        , now        )                                   => {

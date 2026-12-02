@@ -520,7 +520,8 @@ def test_a_turn_end_forks_the_conversation_for_the_clerk(
 ):
     """As a main-loop turn the model answered ends in a session holding a live page,
     the module forks the conversation with the clerk's question and hands the answer
-    back, and Leaf asks what it names On Me, in a thread of its own. A subagent's turn, or an interrupted
+    back, makes the completion that writes the thread for each ask it names, and
+    Leaf asks it On Me, in a thread of its own. A subagent's turn, or an interrupted
     one, forks nothing."""
     page = page_dir.resolve()
     reply = json.dumps(
@@ -529,7 +530,7 @@ def test_a_turn_end_forks_the_conversation_for_the_clerk(
                 {
                     "page": str(page),
                     "title": "The retry limit",
-                    "text": "Should the retry limit be 3 or 5?",
+                    "text": "Ask whether the retry limit should be 3 or 5.",
                     "passage": "",
                     "again": "",
                     "quote": "Should the retry limit be 3 or 5?",
@@ -538,7 +539,17 @@ def test_a_turn_end_forks_the_conversation_for_the_clerk(
             "findings": [],
         }
     )
-    driven = ClaudeCode(spawn, "cc-fork", {"forkAnswer": reply})
+    message = "Should the retry limit be 3 or 5?"
+    thread = json.dumps(
+        {
+            "threads": [
+                {"ask": 1, "title": "The retry limit for uploads", "text": message}
+            ]
+        }
+    )
+    driven = ClaudeCode(
+        spawn, "cc-fork", {"forkAnswer": reply, "completeReply": thread}
+    )
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
     server_rows_model.RowPublisher(page_dir, server_id).refresh()
@@ -563,6 +574,14 @@ def test_a_turn_end_forks_the_conversation_for_the_clerk(
         lambda line: line.startswith("Leaf: the clerk"),
         failure=lambda: f"the clerk never reported: {list(driven.diagnostics.queue)}",
     )
+    assert "asked the writer for the asks' threads" in told, told
+    written = driven.completions.get(timeout=STATED_TIMEOUT)
+    assert "Ask whether the retry limit should be 3 or 5." in written["prompt"]
+    told = wait_for(
+        lambda: driven.debug.get(timeout=STATED_TIMEOUT),
+        lambda line: line.startswith("Leaf: the clerk"),
+        failure=lambda: f"the clerk never wrote: {list(driven.diagnostics.queue)}",
+    )
     assert "wrote 1 record, changed 0 passages and told the agent 1 line" in told, told
     assert driven.forks.empty()
     [asked] = [
@@ -570,9 +589,10 @@ def test_a_turn_end_forks_the_conversation_for_the_clerk(
         for event in events_model.read_events(page_dir)
         if event["kind"] == "comment"
     ]
-    assert (asked["author"], asked["title"], asked["obligation"]) == (
+    assert (asked["author"], asked["title"], asked["text"], asked["obligation"]) == (
         "agent",
-        "The retry limit",
+        "The retry limit for uploads",
+        message,
         True,
     )
     [note] = read_interactions(page_dir, types=("turn_end_check",))
@@ -803,9 +823,9 @@ def test_a_line_fork_whose_step_leaf_could_not_take_posts_nothing(
     page_dir, monkeypatch, spawn, sessionless
 ):
     """Where Leaf's step for the line fork's answer fails, as when Leaf's process
-    does, the module reports the instruction once more as failed, and Leaf records
-    that the line fork failed and posts nothing, while the message stays the
-    session's input."""
+    does, the module reports the instruction once more as failed, marked as Leaf's
+    own failure, and Leaf records that the line fork failed and posts nothing, while
+    the message stays the session's input."""
     driven = ClaudeCode(
         spawn,
         "cc-unrouted",
@@ -836,6 +856,12 @@ def test_a_line_fork_whose_step_leaf_could_not_take_posts_nothing(
     )
     assert routed["outcome"] == "failed", routed
     assert routed["why"].startswith("the fork failed: Leaf's step failed"), routed
+    retold = wait_for(
+        lambda: driven.steps.get(timeout=STATED_TIMEOUT),
+        lambda report: "failed" in report,
+        failure="the module never reported the step's failure",
+    )
+    assert retold["step_failed"] is True, retold
     assert not [
         event
         for event in events_model.read_events(page_dir)

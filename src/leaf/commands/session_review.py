@@ -276,6 +276,8 @@ def _read_page(
                 if isinstance(ms := row.get("elapsedMs"), int | float):
                     clerk_s.append(float(ms) / 1000)
                 _add_tokens(clerk_tokens, row)
+                # The completion that wrote the check's asks (`clerk.written`).
+                _add_tokens(clerk_tokens, row.get("writer") or {})
             elif rtype == "fork_outcome":
                 fork_outcomes[str(row.get("outcome") or "unknown")] += 1
                 if why := row.get("why"):

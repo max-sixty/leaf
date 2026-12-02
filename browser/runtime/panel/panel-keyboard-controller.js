@@ -56,8 +56,8 @@ import { tabLabel } from "./queue-controller.js";
 
 const prefs = () => window.lfChrome;
 
-export function isLatestVersionOffered()          {
-  const { latest } = versionsReading();
+export function isLatestVersionOffered(reading = versionsReading())          {
+  const { latest } = reading;
   return latest.shown !== null && !latest.disabled;
 }
 

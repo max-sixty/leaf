@@ -105,7 +105,14 @@ import {
   readObligations,
   subjectPlace,
 } from "../records/obligations/place.js";
-import { readPlan, readQueues, type CurrentQueueItem } from "../state/queue-api.js";
+import type { AtomRead } from "../base/state-atom.js";
+import {
+  planAtom,
+  queuesAtom,
+  readPlan,
+  readQueues,
+  type CurrentQueueItem,
+} from "../state/queue-api.js";
 import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { threadIn } from "../records/thread/focus.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
@@ -200,12 +207,8 @@ export const ON_ME_GROUPINGS: readonly Grouping[] = Object.freeze([
   "plan",
 ]);
 const chosenGrouping = userChoice("lf-on-me-grouping", ON_ME_GROUPINGS);
-export const groupingLabel = (grouping: Grouping) =>
-  grouping === "plan"
-    ? `By ${agentName()}`
-    : grouping === "kind"
-      ? "By kind"
-      : "By place";
+export const groupingLabel = (grouping: Grouping, agent: string = agentName()) =>
+  grouping === "plan" ? `By ${agent}` : grouping === "kind" ? "By kind" : "By place";
 // The ids of the items a plan step names, its own and its steps', in the plan's order;
 // and whether a step, or one under it, names something asked of the user.
 export const namedIn = (step: PlanStep): string[] => [
@@ -263,6 +266,9 @@ export function createQueueWalk({
 
   // How On Me groups now: the user's choice, else By <agent> where the plan gives the
   // user a step, which stays so as the user answers it, else By place.
+  const groupingWith = (get: AtomRead) =>
+    chosenGrouping.readWith(get) ??
+    ((get(planAtom)?.steps ?? []).some(givesUser) ? "plan" : "place");
   const grouping = () =>
     chosenGrouping.read() ??
     ((readPlan()?.steps ?? []).some(givesUser) ? "plan" : "place");
@@ -274,13 +280,11 @@ export function createQueueWalk({
   // Everything On Me has held on this page: what waits on the user and what the user
   // finished. It only grows as they answer, so an order read from it holds still while
   // the list empties.
-  const heldOnMe = () => {
-    const reading = readQueues();
-    return [
-      ...reading.on_user,
-      ...reading.done.filter((item) => item.owner === "user"),
-    ];
-  };
+  const heldOnMeFrom = (reading: ReturnType<typeof readQueues>) => [
+    ...reading.on_user,
+    ...reading.done.filter((item) => item.owner === "user"),
+  ];
+  const heldOnMe = () => heldOnMeFrom(readQueues());
   // `items` in On Me's groups (`grouping`), each a `title` over its items, and `leads`,
   // the items that lead their walk stops: the list's one order, which the walk follows
   // too. The groups and their order are read from
@@ -298,9 +302,11 @@ export function createQueueWalk({
     items: readonly QueueItem[],
     by: Grouping = grouping(),
     carried: Set<string> = new Set(),
+    get: AtomRead | null = null,
   ) {
+    const heldItems = get ? heldOnMeFrom(get(queuesAtom)) : heldOnMe();
     const keyed = new Map(
-      [...heldOnMe().filter((item) => !carried.has(item.id)), ...items].map((item) => [
+      [...heldItems.filter((item) => !carried.has(item.id)), ...items].map((item) => [
         item.id,
         item,
       ]),
@@ -326,7 +332,8 @@ export function createQueueWalk({
       groups.set(identity, created);
       return created;
     }
-    const goals = by === "plan" ? (readPlan()?.steps ?? []) : [];
+    const goals =
+      by === "plan" ? ((get ? get(planAtom) : readPlan())?.steps ?? []) : [];
     const planGroups = goals.map((goal, at) =>
       group(`goal:${at}`, `goal:${at}`, goal.title ?? `Goal ${at + 1}`, namedIn(goal)),
     );
@@ -759,6 +766,7 @@ export function createQueueWalk({
   const onMe = Object.freeze({
     groups: onMeGroups,
     grouping,
+    groupingWith,
     choose: (value: Grouping | null) => chosenGrouping.write(value),
     place: itemPlace,
     lists: (node: Element | null) =>

@@ -35,6 +35,7 @@ import { landingRoom } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
+import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
 import { decisionControls, nativePress } from "../../dom/keyboard/bindings.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
@@ -62,7 +63,12 @@ import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
 import { threadLanding } from "../thread/placement.js";
-import { obligationPlace, obligationSource, readObligations } from "./place.js";
+import {
+  obligationPlace,
+  obligationsAtom,
+  obligationSource,
+  readObligations,
+} from "./place.js";
 import { inChrome } from "../../base/ui-marks.js";
 import type { AnswerableObligation } from "../../state/obligations/source.js";
 import type { ObligationRecord } from "../../state/semantic-application.js";
@@ -126,11 +132,11 @@ export function createObligationView({
     });
     return obligationNodes(item);
   }
-  const answeringAll = new Set<string>();
+  const answeringAll = createStateAtom<ReadonlySet<string>>(new Set());
   const bulkAnswers = new Map<string, string>();
   async function answerAll(outcome: string) {
-    if (answeringAll.has(outcome)) return;
-    answeringAll.add(outcome);
+    if (answeringAll.peek().has(outcome)) return;
+    answeringAll.set(new Set([...answeringAll.peek(), outcome]));
     void syncObligations();
     try {
       // Resolve the current open inventory at activation. A control can survive several
@@ -156,7 +162,9 @@ export function createObligationView({
         await Reflect.apply(answer, source, [outcome]);
       }
     } finally {
-      answeringAll.delete(outcome);
+      const next = new Set(answeringAll.peek());
+      next.delete(outcome);
+      answeringAll.set(next);
       void syncObligations();
     }
   }
@@ -189,15 +197,16 @@ export function createObligationView({
       if (bulkAnswers.has(outcome)) continue;
       const label = capitalized(outcome);
       bulkAnswers.set(outcome, label);
-      const waiting = () =>
-        readObligations().user.filter((item) => obligationEntry(item)?.all === outcome)
-          .length;
+      const waiting = (get: AtomRead) =>
+        get(obligationsAtom).user.filter(
+          (item) => obligationEntry(item)?.all === outcome,
+        ).length;
       registerPageControl({
         key: `blanket:${outcome}`,
         rank: PAGE_CONTROL_RANK.blanket,
-        label: () => `${label} all (${waiting()})`,
-        offered: () => waiting() > 0,
-        disabled: () => answeringAll.has(outcome),
+        label: (get) => `${label} all (${waiting(get)})`,
+        offered: (get) => waiting(get) > 0,
+        disabled: (get) => get(answeringAll.atom).has(outcome),
         group: "page",
         press: () => void answerAll(outcome),
       });

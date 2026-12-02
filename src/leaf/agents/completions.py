@@ -36,6 +36,7 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from leaf.agents.carrier import complete
 from leaf.base.state import Record, described, flocked, object_schema, session_file
 
 if TYPE_CHECKING:
@@ -149,12 +150,11 @@ def listed(session_id: str) -> list[dict]:
     requests still waiting (`pending`): the completion to make, whose report
     comes back to `replied`."""
     return [
-        {
-            "id": f"complete:{asked['id']}",
-            "do": "complete",
-            "request": asked["request"],
-            "basis": {"kind": "completion", "completion": asked["id"]},
-        }
+        complete(
+            f"complete:{asked['id']}",
+            asked["request"],
+            {"kind": "completion", "completion": asked["id"]},
+        )
         for asked in pending(session_id)
     ]
 

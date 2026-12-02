@@ -10,8 +10,8 @@
    change re-reads this list alone, and never this page's state. */
 import { Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { createStateAtom } from "../base/state-atom.js";
-import { pageUrl, runtime } from "../state/context.js";
+import {                createStateAtom } from "../base/state-atom.js";
+import { pageUrl, runtimeAtoms } from "../state/context.js";
 import { authoredTitle } from "../base/tab-title.js";
 import { pagePresented } from "../base/page-paint.js";
 import { activityFacts, leafRow } from "../state/activity-words.js";
@@ -114,12 +114,15 @@ const onLines = (facts                            ) => facts.filter(Boolean).joi
 // neighbour. A neighbour's row is its page, keyed by `page_key`, and its link is wherever
 // that page is served now. A server restarted on another port keeps the row, and the
 // focus on it, where they were; only the destination changes.
-const listedPages = (state                    ) =>
+const listedPages = (
+  state                    ,
+  currentNeighbours                      = neighbours.read(),
+) =>
   state === null
     ? []
     : [
         { key: "self", href: null, title: authoredTitle(), entry: state },
-        ...neighbours.read().map((entry) => ({
+        ...currentNeighbours.map((entry) => ({
           key: entry.page_key,
           href: entry.url,
           title: entry.title,
@@ -129,9 +132,12 @@ const listedPages = (state                    ) =>
 
 // Each page the list holds, as a row says it: its tone and line in the shape of the
 // page's own status, and the whole account its hover gives.
-export const leavesRows = (state                    ) =>
+export const leavesRows = (
+  state                    ,
+  currentNeighbours                      = neighbours.read(),
+) =>
   Object.freeze(
-    listedPages(state).map(({ key, href, title, entry }) => {
+    listedPages(state, currentNeighbours).map(({ key, href, title, entry }) => {
       const { tone, line, parts } = leafRow(entry);
       // The rest of the canonical agent obligations the line summarizes, expanded for
       // the row's hover. A raw cursor count cannot say whether those words are queued,
@@ -152,14 +158,18 @@ export const leavesRows = (state                    ) =>
     }),
   );
 
+export const leavesRowsWith = (get          ) =>
+  leavesRows(get(runtimeAtoms.state), get(neighbours.atom));
+
 // The list's row among the page's controls counts the pages its press lists, this page
 // included, so one neighbour says two.
 registerPageControl({
   key: "leaves",
   rank: PAGE_CONTROL_RANK.leaves,
   label: "All pages",
-  value: () => String(listedPages(runtime.state).length),
+  value: (get) =>
+    String(listedPages(get(runtimeAtoms.state), get(neighbours.atom)).length),
   command: "navigation.panel.leaves",
-  offered: leavesOffered,
+  offered: (get) => pagePresented() && get(neighbours.atom).length > 0,
   group: "navigate",
 });

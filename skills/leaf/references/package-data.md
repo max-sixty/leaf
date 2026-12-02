@@ -117,7 +117,10 @@ Record kinds fix a closed payload object (all fields required):
 
 - `body`: `{value}` string replacing the widget body.
 - `attribute`: `{value}` array of distinct member ids marked by boolean attribute
-  `record.attr`.
+  `record.attr` (Leaf elements, plus native elements HTML marks with `record.attr`, such
+  as `checked` checkboxes and radios). Optional `record.property` (plus `event` if not
+  `change`) binds each member's boolean property with no module code (`module-widgets.md`,
+  "`record.property`").
 - `value` (default when `kind` is omitted, e.g. `{"attr": "verdict"}`): `{value}` matching
   the string or string-enum schema of `record.attr` in `attributes` (numbers are stored as
   digit strings). Optional `record.property` (plus `event` if not `change`) lets Leaf sync

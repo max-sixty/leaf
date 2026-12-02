@@ -13,10 +13,11 @@ const queuesPart = selectPart((root) => root.effective.queues);
 export const queuesAtom = queuesPart.atom;
 export const readQueues = queuesPart.read;
 // What waits on the user, as the panel's badge and the tab's title count it: one reading.
-export const onUserCount = () => {
-  const queues = readQueues();
-  return queues.phase === "ready" ? queues.on_user.length : 0;
-};
+const onUserCountPart = selectPart((root) =>
+  root.effective.queues.phase === "ready" ? root.effective.queues.on_user.length : 0,
+);
+export const onUserCountAtom = onUserCountPart.atom;
+export const onUserCount = onUserCountPart.read;
 export const readPlan = readPart((root) => root.effective.plan);
 
 export type CurrentQueueItem = ReturnType<typeof readQueues>["on_user"][number];

@@ -18,7 +18,7 @@ import { announce, gesture } from "../transport/notifications.js";
 import { agentAtom, agentName, selectPart } from "../state/semantic-state.js";
 import { clockPulseAtom } from "../state/presence.js";
 import { UPGRADE } from "../readings/presentation.js";
-import { queuesAtom, readQueues } from "../state/queue-api.js";
+import { onUserCountAtom, queuesAtom, readQueues } from "../state/queue-api.js";
 import { paintTabTitle } from "../base/tab-title.js";
 import { holdingError } from "../transport/errors.js";
 
@@ -53,38 +53,6 @@ function computeStatus(
   return { status, model: statusModel(status, queues, agent) };
 }
 
-
-
-
-
-
-const sameParts = (a                       , b                       ) =>
-  a.length === b.length &&
-  a.every(
-    (part, i) =>
-      part.text === b[i]?.text &&
-      part.voice === b[i]?.voice &&
-      part.source?.item === b[i]?.source?.item &&
-      part.source?.event_id === b[i]?.source?.event_id,
-  );
-const sameStatusEntry = (a                    , b                    )          =>
-  untrackedRead(() => {
-    if (a === b) return true;
-    if (!a || !b) return false;
-    const aWork = "actionableWork" in a.status ? a.status.actionableWork : null;
-    const bWork = "actionableWork" in b.status ? b.status.actionableWork : null;
-    return (
-      a.status.kind === b.status.kind &&
-      aWork === bWork &&
-      a.model.tone === b.model.tone &&
-      a.model.summary === b.model.summary &&
-      a.model.adds === b.model.adds &&
-      a.model.asks === b.model.asks &&
-      sameParts(a.model.summaryParts, b.model.summaryParts) &&
-      sameParts(a.model.explanationParts, b.model.explanationParts) &&
-      sameParts(a.model.addsParts, b.model.addsParts)
-    );
-  });
 const statusEntryAtom                                = Atom.make((get) => {
   const answer = get(reachPart.atom);
   const isUpgraded = get(upgraded.atom);
@@ -93,10 +61,6 @@ const statusEntryAtom                                = Atom.make((get) => {
   const agent = get(agentAtom) || "the agent";
   get(clockPulseAtom);
   return untrackedRead(() => computeStatus(answer, isUpgraded, state, queues, agent));
-}).pipe(Atom.withEquality(sameStatusEntry));
-const onUserCountAtom                    = Atom.make((get) => {
-  const queues = get(queuesAtom);
-  return queues.phase === "ready" ? queues.on_user.length : 0;
 });
 function currentStatus() {
   return computeStatus(

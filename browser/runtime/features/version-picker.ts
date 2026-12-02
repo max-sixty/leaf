@@ -271,6 +271,18 @@ function menuRows(
 // view deliberately retains the rows it is already showing while its popover stands;
 // the candidate rows below keep advancing, so dismissal can commit them without
 // replaying an accepted state or consulting the rendered DOM as authority.
+const offeredRevision = (
+  base: ComparisonBase | null,
+  seen: StampedVersion | null,
+  versions: typeof runtime.versions,
+  revision: number | null,
+) =>
+  (
+    base ??
+    seenBaseFor(seen, revision) ??
+    versions.findLast((entry) => revision !== null && entry.revision < revision)
+  )?.revision ?? null;
+
 function pickerModel(inputs: PickerInputs) {
   const {
     state,
@@ -289,12 +301,7 @@ function pickerModel(inputs: PickerInputs) {
   const sourceFailed = LIVE_ROOT && Boolean(state?.source_error);
   const { base, on } = inputs.comparison;
   const seen = seenBaseFor(inputs.lastSeen, revision);
-  const offeredRev =
-    (
-      base ??
-      seen ??
-      versions.findLast((entry) => revision !== null && entry.revision < revision)
-    )?.revision ?? null;
+  const offeredRev = offeredRevision(base, inputs.lastSeen, versions, revision);
   return Object.freeze({
     picker: Object.freeze({ offered, token: versionToken(currentStamp) }),
     latest: Object.freeze({
@@ -334,11 +341,12 @@ function pickerModel(inputs: PickerInputs) {
 // version the user last saw while the page has changed since, else the newest version
 // older than the one being read; null where none is older.
 export const offeredVersion = () =>
-  (
-    readComparisonSelection().base ??
-    seenBaseFor(lastSeen.read(), runtime.currentRevision) ??
-    runtime.versions.findLast((entry) => comparable(entry.revision))
-  )?.revision ?? null;
+  offeredRevision(
+    readComparisonSelection().base,
+    lastSeen.read(),
+    runtime.versions,
+    runtime.currentRevision,
+  );
 
 const currentPickerInputs = (): PickerInputs => ({
   state: runtime.state,
@@ -374,25 +382,13 @@ export const versionsReading = () => pickerModel(currentPickerInputs());
 export const versionsAtom: Atom.Atom<ReturnType<typeof pickerModel>> = Atom.make(
   (get) => {
     const bound = get(boundComparisonAtom);
-    const active = get(runtimeAtoms.active);
-    const revision = get(runtimeAtoms.revision);
-    const live = get(runtimeAtoms.live);
-    const stamp = get(runtimeAtoms.stamp);
-    const shownActive = active && revision === active.revision ? active : null;
-    const currentStamp = live && shownActive ? shownActive.version : stamp;
-    const currentLabel =
-      live && shownActive
-        ? shownActive.label
-        : currentStamp === null
-          ? null
-          : `v${currentStamp}`;
     return pickerModel({
       state: get(runtimeAtoms.state),
-      active,
+      active: get(runtimeAtoms.active),
       browser: get(runtimeAtoms.browser),
-      revision,
-      currentStamp,
-      currentLabel,
+      revision: get(runtimeAtoms.revision),
+      currentStamp: get(runtimeAtoms.currentStamp),
+      currentLabel: get(runtimeAtoms.currentLabel),
       versions: get(runtimeAtoms.versions),
       revisionLabels: get(runtimeAtoms.revisionLabels),
       lastSeen: get(lastSeen.atom),

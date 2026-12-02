@@ -126,8 +126,18 @@ export const runtimeResource = (path        ) => {
 const activePart = selectPart((root) => root.authoritative?.active ?? null);
 const browserPart = selectPart((root) => root.authoritative?.browser ?? null);
 const revisionPart = selectPart((root) => root.document.revision);
-const livePart = selectPart((root) => root.document.live);
-const stampPart = selectPart((root) => root.document.stamp ?? null);
+const currentStampPart = selectPart((root) => {
+  const active = root.authoritative?.active ?? null;
+  const shown = active && root.document.revision === active.revision ? active : null;
+  return root.document.live && shown ? shown.version : (root.document.stamp ?? null);
+});
+const currentLabelPart = selectPart((root) => {
+  const active = root.authoritative?.active ?? null;
+  const shown = active && root.document.revision === active.revision ? active : null;
+  if (root.document.live && shown) return shown.label;
+  const stamp = root.document.stamp ?? null;
+  return stamp === null ? null : `v${stamp}`;
+});
 const statePart = selectPart((root) => root.authoritative);
 const versionsPart = selectPart((root) => root.authoritative?.versions ?? []);
 const revisionLabelsPart = selectPart((root) => root.authoritative?.revision_labels);
@@ -136,8 +146,8 @@ export const runtimeAtoms = Object.freeze({
   active: activePart.atom,
   browser: browserPart.atom,
   revision: revisionPart.atom,
-  live: livePart.atom,
-  stamp: stampPart.atom,
+  currentStamp: currentStampPart.atom,
+  currentLabel: currentLabelPart.atom,
   state: statePart.atom,
   versions: versionsPart.atom,
   revisionLabels: revisionLabelsPart.atom,
@@ -147,8 +157,9 @@ const part = {
   active: activePart.read,
   browser: browserPart.read,
   revision: revisionPart.read,
-  live: livePart.read,
-  stamp: stampPart.read,
+  live: readPart((root) => root.document.live),
+  currentStamp: currentStampPart.read,
+  currentLabel: currentLabelPart.read,
   data: readPart((root) => root.data),
   seq: readPart((root) => root.authoritative?.browser.basis.through_seq ?? null),
   reading: readPart((root) => root.authoritative?.reading ?? null),
@@ -187,19 +198,13 @@ export const runtime = {
     return shownActive() !== null;
   },
   get currentLabel() {
-    const active = part.live() ? shownActive() : null;
-    return active
-      ? active.label
-      : runtime.currentStamp === null
-        ? null
-        : `v${runtime.currentStamp}`;
+    return part.currentLabel();
   },
   get currentRevision() {
     return part.revision();
   },
   get currentStamp() {
-    const active = part.live() ? shownActive() : null;
-    return active ? active.version : part.stamp();
+    return part.currentStamp();
   },
   get data() {
     return part.data();

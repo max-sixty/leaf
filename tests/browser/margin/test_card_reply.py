@@ -2164,6 +2164,84 @@ def test_a_growing_draft_over_its_words_holds_the_reply_s_foot(browser, serve):
     )
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_card_the_window_s_head_holds_over_its_section_grows_down_as_it_is_written_in(
+    engine, request, serve
+):
+    """A section holding a table as wide as the page leaves its card no room beside it,
+    and one taller than the window none over it, so the window's head holds the card
+    over the section's words. Written in there, the card keeps its reply's first line
+    and its transcript where they stand, and each new line grows it down, as beside
+    its words; a send then gives the lines back, and the reply's first line still
+    stands where it did. Capped at its height, as a card clear above its words is,
+    it would take each line from the transcript. Scrolled back until the section's
+    top has room above it, the card stands clear of the section again."""
+    browser = request.getfixturevalue(engine)
+    cells = "".join(
+        f"<tr><th scope='row'>Region {n}</th><td>{'Moved to the new cluster. ' * 6}</td>"
+        f"<td>{'Watching its error budget. ' * 6}</td></tr>"
+        for n in range(1, 30)
+    )
+    source = leaf_page(
+        "Room for a conversation",
+        '<h1>Room for a conversation</h1><div style="height: 100vh"></div>'
+        '<section id="open"><h2>The question</h2><p>What should this cost?</p>'
+        f'<table data-width="available"><tbody>{cells}</tbody></table></section>'
+        '<div style="height: 100vh"></div>',
+    )
+    page = open_page(browser, serve(source, events=[LONG_THREAD_ROOT]))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 864)
+    section = page.locator("#open")
+    section.evaluate("node => scrollBy(0, node.getBoundingClientRect().top - 60)")
+    rendered(page)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_have_attribute("data-lf-thread-placement", "above")
+    editor = preview.locator(".lf-thread-reply leaf-text")
+    expect(editor).to_be_focused()
+    editor.type("words")
+    rendered(page)
+    transcript = preview.locator(".lf-thread-transcript")
+
+    def read():
+        return {
+            **page.evaluate(CARD_AND_REPLY),
+            "transcript": transcript.evaluate("list => list.scrollTop"),
+            "section": section.evaluate("node => node.getBoundingClientRect().top"),
+        }
+
+    held = read()
+    assert held["cardTop"] == pytest.approx(held["head"], abs=0.5), held
+    assert held["cardBottom"] > held["section"], held
+    readings = [held]
+    for _ in range(4):
+        editor.press("Shift+Enter")
+        editor.type("more")
+        rendered(page)
+        readings.append(read())
+    for earlier, now in pairwise(readings):
+        assert now["placement"] == "above", now
+        for edge in ("cardTop", "turn", "editorTop", "transcript"):
+            assert now[edge] == pytest.approx(held[edge], abs=0.5), (edge, held, now)
+        for edge in ("cardBottom", "editorBottom"):
+            assert now[edge] > earlier[edge] + 10, (edge, earlier, now)
+
+    editor.press("Enter")
+    expect(preview.locator(".lf-page-thread")).to_be_focused()
+    rendered(page)
+    sent = read()
+    for edge in ("cardTop", "cardBottom", "editorTop"):
+        assert sent[edge] == pytest.approx(held[edge], abs=0.5), (edge, held, sent)
+
+    page.evaluate("document.scrollingElement.scrollBy(0, -700)")
+    scroll_settled(page)
+    rendered(page)
+    clear = read()
+    assert clear["cardTop"] > clear["head"] + 10, clear
+    assert clear["cardBottom"] < clear["section"], clear
+
+
 def test_scrolling_a_drafting_card_leaves_its_editor_s_height_alone(browser, serve):
     """The editor's height follows its words and the room the card has, never the
     scroll: a scroll carries the card whole, so a draft that fits keeps its lines."""

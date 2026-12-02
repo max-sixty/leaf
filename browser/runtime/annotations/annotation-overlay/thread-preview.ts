@@ -44,7 +44,14 @@
    the card drop, which moves both its edges and slides it out from under the
    pointer. A message's rewrite, whose field stands in the transcript, holds the top
    as well, so the rewrite grows down. Below its subject the card keeps its top even
-   while the user writes, so it never grows up over the words it is about.
+   while the user writes, so it never grows up over the words it is about. Over its
+   subject it keeps its foot while the user writes too. What they type grows the card
+   up, and once the card fills the room above those words, the draft takes its room
+   from the transcript. A card that already covers those words, as where the window's
+   head holds it over a section taller than the window, grows down as the user types
+   instead (comment-placement.js, `stood`). Its send gives back the lines the draft
+   took, and its transcript scrolls to the sent turn, where a card beside its subject
+   grows down past the box.
    Nothing else chooses the line, whatever the user pressed, and the card remembers no
    press or send (`keptLine`). News at the thread's end shows at once where that line
    keeps still what the user is on, and waits otherwise (`endNewsMoves`;
@@ -982,9 +989,10 @@ export function createThreadPreview({
         if (!stillCurrent()) return null;
         // Adoption keeps the editor's attachment, so the card Send grows out of the
         // box stands where it stood. Otherwise the card keeps the line the header's rule
-        // names, rising beside its subject where that is its top. Beside its subject
-        // it says at every placement how much of it stands under its reply box's top
-        // (`under`), so the first line a draft gains already grows it down.
+        // names, rising beside its subject where that is its top. It says at every
+        // placement how much of it stands under its reply box's top (`under`), so the
+        // first line a draft gains already grows it down beside its subject, or over
+        // words it covers.
         const held = keptLine(side);
         const line = seat.adopted ? attachedEdge(side) : held.line;
         const rises = !seat.adopted && line === "top" && held.beside;
@@ -1093,7 +1101,7 @@ export function createThreadPreview({
             }
           },
           keeps: line,
-          under: held.beside ? underReply : null,
+          under: underReply,
           rises,
         });
         watch(ui);

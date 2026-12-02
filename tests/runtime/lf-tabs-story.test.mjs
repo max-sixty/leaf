@@ -495,7 +495,19 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   });
   assert.equal(registry.get(innerAtom), innerAt2);
 
-  // Second streaming slice appends shadow match in inactive tab-3 and match in inactive part-b.
+  // Second streaming slice appends shadow match in inactive tab-3.
+  publishPageSearch({
+    open: true,
+    query: "copper",
+    finding: true,
+    active: 4,
+    matches: allMatches.slice(0, 5),
+  });
+  const innerAt4 = registry.get(innerAtom);
+  assert.deepEqual(innerAt4, { open: true, counts: [2, 0, 1], active: 2 });
+
+  // Third streaming slice appends match in inactive part-b (outside inner-tabs):
+  // partsAtom updates while innerAtom keeps the exact same state reference.
   publishPageSearch({
     open: true,
     query: "copper",
@@ -508,11 +520,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
     counts: [5, 1],
     active: 0,
   });
-  assert.deepEqual(registry.get(innerAtom), {
-    open: true,
-    counts: [2, 0, 1],
-    active: 2,
-  });
+  assert.equal(registry.get(innerAtom), innerAt4);
   assert.equal(registry.get(otherAtom), EMPTY_TAB_SEARCH);
 
   // Stepping active into part-b marks part-b active and clears active on inner-tabs.

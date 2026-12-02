@@ -69,12 +69,14 @@ export function makeSearchIndex(
     previous                   ,
     from        ,
   )                    => {
-    const counts = previous.slice();
+    let counts                  = null;
     for (let i = from; i < matches.length; i++) {
       const idx = indexOf(matches[i] );
-      if (idx >= 0) counts[idx] = (counts[idx] ?? 0) + 1;
+      if (idx < 0) continue;
+      counts ??= previous.slice();
+      counts[idx] = (counts[idx] ?? 0) + 1;
     }
-    return counts;
+    return counts ?? previous;
   };
   return {
     indexOf,
@@ -132,7 +134,7 @@ export function createSearchCountsFamily                                        
             return {
               index: previous.index,
               counts,
-              hasAny: previous.hasAny || counts.some((n) => n > 0),
+              hasAny: previous.hasAny || counts !== previous.counts,
               counted: matches.length,
               first: previous.first,
             };

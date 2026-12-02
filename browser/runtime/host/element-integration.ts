@@ -242,6 +242,7 @@ function host(element: Element) {
         ? [
             {
               verb,
+              kind: record.kind,
               event: record.event ?? "change",
               ...holding(element, verb, record.property, record),
             },
@@ -388,10 +389,13 @@ function host(element: Element) {
   };
   // The user's change of a recorded property, recorded as its verb's action. The
   // event may come from a control inside the element, where the property's readers
-  // (data.js) don't hear it, so Leaf tells them after recording the change.
-  for (const { verb, event, held, stated, write } of properties)
-    element.addEventListener(event, () => {
-      if (setting) return;
+  // (data.js) don't hear it, so Leaf tells them after recording the change. For an
+  // attribute record, the property lives on descendant members, so a non-bubbling
+  // `change` dispatched on the host itself (such as `Outputs` announcing a new output)
+  // is never a member change.
+  for (const { verb, kind, event, held, stated, write } of properties)
+    element.addEventListener(event, (ev) => {
+      if (setting || (kind === "attribute" && ev.target === element)) return;
       const reading = controller?.read() ?? null;
       const value = held();
       if (!same(value, stated(reading))) {

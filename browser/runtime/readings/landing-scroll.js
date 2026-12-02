@@ -677,6 +677,8 @@ function* innerMoves(
   let inside = true;
   const shown = shownFor(where);
   const start = placeHolder(shown);
+  // A fixed element stands still while every box around it scrolls.
+  if (!(shown instanceof Range) && fixedInWindow(shown)) return;
   for (
     let box = shown instanceof Range ? start : renderedParent(shown);
     box instanceof Element;

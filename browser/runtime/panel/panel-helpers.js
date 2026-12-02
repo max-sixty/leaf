@@ -9,7 +9,7 @@
      with the shared read-tracking owner while a view draws it and releases it when the
      view stops drawing it.
    - `PanelAge`: draws a `<time>` element carrying `agePreview` from pre-computed
-     relative age text (computed inside the owner's signal effect so clock ticks stay
+     relative age text (computed inside the owner's frame atom so clock ticks stay
      subscribed).
    - `BandedGroups`: draws keyed `.lf-rows-group` sections with sticky count bands and
      optional foldable disclosure headings (`.lf-fp-settled`). */
@@ -173,7 +173,7 @@ export const PanelAge =      (
 export const BandedGroups =         (
   h             ,
   groups                           ,
-  renderRow                                                     ,
+  renderRow                                                       ,
   onToggle                       ,
 ) =>
   groups.map((group) => {
@@ -206,6 +206,6 @@ export const BandedGroups =         (
                   h.span.class("lf-row-end").children(String(count)),
                 ],
           ),
-        ...(folded ? [] : group.items.map((item) => renderRow(item, group))),
+        folded ? [] : group.items.map((item) => renderRow(item, group)),
       );
   });

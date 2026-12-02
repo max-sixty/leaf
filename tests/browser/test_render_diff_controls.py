@@ -188,9 +188,10 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
     A one-file view keeps every other file in the page, hidden until found, so the
     picked file's node exists while it is closed: the arrival asks the diff to show it
     rather than reading the node's existence as the file being drawn."""
+    extra_lines = "".join(f"+line {i}\n" for i in range(40))
     patch = "".join(
         f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
-        f"@@ -1 +1 @@\n-old\n+{path} new\n"
+        f"@@ -1 +1,41 @@\n-old\n+{path} new\n{extra_lines}"
         for path in ("app.py", "lib.py")
     )
     page = open_page(
@@ -198,8 +199,14 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
         serve(
             leaf_page(
                 "Pick a file",
-                '<h1>Review</h1><lf-file-tree id="files" for="patch"></lf-file-tree>'
-                f'<lf-diff id="patch" view="file"><pre>{escape(patch)}</pre></lf-diff>',
+                '<header id="mast">Review</header><h1>Pick a file</h1>'
+                '<lf-file-tree id="files" for="patch"></lf-file-tree>'
+                '<p style="min-height:100vh">Review context</p>'
+                f'<lf-diff id="patch" view="file"><pre>{escape(patch)}</pre></lf-diff>'
+                '<p style="min-height:100vh">Decision</p>',
+                head="<style>#mast { position: fixed; top: 0; height: 64px; "
+                "background: white; z-index: 5; } [id] { scroll-margin-top: 72px; } "
+                "#patch { display: block; max-height: 240px; overflow-y: auto; }</style>",
             )
         ),
     )
@@ -207,9 +214,28 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
     picked = lines.filter(has_text="lib.py new")
     expect(lines.filter(has_text="app.py new")).to_be_visible()
     expect(picked).to_be_hidden()
-    page.locator("#files").get_by_role("treeitem", name="lib.py", exact=True).click()
+    item = page.locator("#files").get_by_role("treeitem", name="lib.py", exact=True)
+    item.click()
     expect(picked).to_be_visible()
     page.wait_for_url(re.compile(r"#patch:"))
+    scroll_settled(page)
+    header = page.locator("#patch .lf-diff-file:not([hidden]) summary").first
+    mast = page.locator("#mast").bounding_box()
+    assert header.bounding_box()["y"] >= mast["y"] + mast["height"]
+
+    # The viewer itself scrolls. Choosing the same file from the tree again
+    # reaches its opening even after reading farther down in that file.
+    pane = page.locator("#patch")
+    pane.evaluate("el => { el.scrollTop = 400; }")
+    assert picked.bounding_box()["y"] < pane.bounding_box()["y"]
+    item.click()
+    expect(picked).to_be_in_viewport()
+    scroll_settled(page)
+    assert (
+        picked.bounding_box()["y"]
+        >= header.bounding_box()["y"] + header.bounding_box()["height"]
+    )
+
     page.reload()
     expect(picked).to_be_visible()
     expect(lines.filter(has_text="app.py new")).to_be_hidden()

@@ -8,7 +8,7 @@
    on the page's own news rather than by reading it on a timer.
 
    `boundFile` reads what Leaf's state says of a file; `readFile` and `saveFile` ask
-   the page's server, under a widget's `ReadFile` and `SaveFile` (widget-services.js). */
+   the page's server, under a widget's `ReadFile` and `SaveFile` (effect-widget.js). */
 import { pageUrl, serverReachable } from "../state/context.js";
 import { LayerRefused, RequestError, requestJson } from "../transport/layer-client.js";
 import { applicationState, readPart } from "../state/semantic-state.js";

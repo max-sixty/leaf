@@ -29,6 +29,7 @@
 import {
   comparisonBase,
   comparisonChanges,
+  comparisonChangesAtom,
   endComparison,
   selectedBase,
   type Change,
@@ -134,7 +135,7 @@ export function createChangeWalk() {
           comparisonChanges().length
             ? step(binding === "h" ? 1 : -1)
             : notice("No changes marked", {
-                stands: () => !comparisonChanges().length,
+                stands: (get) => !get(comparisonChangesAtom).length,
               }),
       },
       {

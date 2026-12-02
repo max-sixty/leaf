@@ -1,4 +1,4 @@
-/* A text document's update as stories (`Story`, @effect/ui/testing): what the press
+/* A text document's update as stories (`Story`, effect/ui/testing): what the press
    under its readings does, what the measures its drawing reports change, and what a
    double-click in the preview of an editor's file asks of Leaf, with no page behind
    it; and, as a scene, what its view names while a new value is still drawing. The
@@ -6,9 +6,9 @@
    (tests/browser/widgets/test_code_and_documents.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator, Scene, Story } from "@effect/ui/testing";
+import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { NavigateToDatum } from "/runtime/widget-services.js";
+import { Navigate } from "/runtime/effect-widget.js";
 import {
   ReadingsMount,
   ShowWhole,
@@ -64,15 +64,17 @@ test("a double-click in an editor's preview puts the editor's caret on its line"
       TextDocumentMessage.EditedAtLine({ key: "readme", line: 3, name: "README.md" }),
     )
       .expectExact(
-        NavigateToDatum.make({
-          reference: "for",
-          key: "readme:3",
-          success: "",
-          missing: "README.md is no longer available.",
-          focus: true,
+        Navigate.make({
+          to: {
+            reference: "for",
+            datum: "readme:3",
+            success: "",
+            missing: "README.md is no longer available.",
+            focus: true,
+          },
         }),
       )
-      .resolve(NavigateToDatum, Component.noop);
+      .resolve(Navigate, Component.noop);
     assert.deepEqual(s.model, rest);
   }));
 

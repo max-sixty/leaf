@@ -25,8 +25,6 @@ export { keptInTab } from "./state/tab-store.js";
 
 export { shadowStage } from "./dom/shadow-stage.js";
 
-export { threadSurface } from "./records/thread/surface-handles.js";
-
 export { asSearchField } from "./dom/control-labels.js";
 
 export { focusDestination } from "./dom/focus.js";

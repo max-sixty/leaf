@@ -2,7 +2,7 @@
    delivered it, the interactive export's payload, and read-only views of the semantic
    root. Accepted facts are never installed here independently of application
    publication. */
-import { readPart } from "./semantic-state.js";
+import { readPart, selectPart } from "./semantic-state.js";
 import type { AuthoredAllocations } from "../../types/contract.js";
 import type { SemanticDocument } from "./semantic-application.js";
 
@@ -122,25 +122,63 @@ export const runtimeResource = (path: string) => {
   return resource + located.hash;
 };
 
-// Each part the getters below read, through its own selection (`readPart`).
+// Each part the getters below read, through its own selection (`selectPart` / `readPart`).
+const activePart = selectPart((root) => root.authoritative?.active ?? null);
+const browserPart = selectPart((root) => root.authoritative?.browser ?? null);
+const revisionPart = selectPart((root) => root.document.revision);
+const currentStampPart = selectPart((root) => {
+  const active = root.authoritative?.active ?? null;
+  const shown = active && root.document.revision === active.revision ? active : null;
+  return root.document.live && shown ? shown.version : (root.document.stamp ?? null);
+});
+const currentLabelPart = selectPart((root) => {
+  const active = root.authoritative?.active ?? null;
+  const shown = active && root.document.revision === active.revision ? active : null;
+  if (root.document.live && shown) return shown.label;
+  const stamp = root.document.stamp ?? null;
+  return stamp === null ? null : `v${stamp}`;
+});
+const statePart = selectPart((root) => root.authoritative);
+const versionsPart = selectPart((root) => root.authoritative?.versions ?? []);
+const revisionLabelsPart = selectPart((root) => root.authoritative?.revision_labels);
+const seenPart = selectPart((root) => root.authoritative?.seen ?? null);
+const viewPart = selectPart((root) => root.effective.view);
+const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
+const unresolvedPart = selectPart((root) => root.unresolved);
+
+export const runtimeAtoms = Object.freeze({
+  active: activePart.atom,
+  browser: browserPart.atom,
+  revision: revisionPart.atom,
+  currentStamp: currentStampPart.atom,
+  currentLabel: currentLabelPart.atom,
+  state: statePart.atom,
+  versions: versionsPart.atom,
+  revisionLabels: revisionLabelsPart.atom,
+  seen: seenPart.atom,
+  view: viewPart.atom,
+  undo: undoPart.atom,
+  unresolved: unresolvedPart.atom,
+});
+
 const part = {
-  active: readPart((root) => root.authoritative?.active ?? null),
-  browser: readPart((root) => root.authoritative?.browser ?? null),
-  revision: readPart((root) => root.document.revision),
+  active: activePart.read,
+  browser: browserPart.read,
+  revision: revisionPart.read,
   live: readPart((root) => root.document.live),
-  stamp: readPart((root) => root.document.stamp ?? null),
+  currentStamp: currentStampPart.read,
+  currentLabel: currentLabelPart.read,
   data: readPart((root) => root.data),
   seq: readPart((root) => root.authoritative?.browser.basis.through_seq ?? null),
   reading: readPart((root) => root.authoritative?.reading ?? null),
-  state: readPart((root) => root.authoritative),
+  state: statePart.read,
   phase: readPart((root) => root.phase),
-  versions: readPart((root) => root.authoritative?.versions ?? []),
-  seen: readPart((root) => root.authoritative?.seen ?? null),
+  versions: versionsPart.read,
+  seen: seenPart.read,
   workflows: readPart((root) => root.effective.workflows),
-  view: readPart((root) => root.effective.view),
-  undo: readPart((root) => root.effective.view?.undo ?? []),
+  view: viewPart.read,
+  undo: undoPart.read,
   events: readPart((root) => root.authoritative?.events ?? []),
-  revisionLabels: readPart((root) => root.authoritative?.revision_labels),
 };
 
 // Whether a host capability, such as a bound file, a connection or the model, can
@@ -168,19 +206,13 @@ export const runtime = {
     return shownActive() !== null;
   },
   get currentLabel() {
-    const active = part.live() ? shownActive() : null;
-    return active
-      ? active.label
-      : runtime.currentStamp === null
-        ? null
-        : `v${runtime.currentStamp}`;
+    return part.currentLabel();
   },
   get currentRevision() {
     return part.revision();
   },
   get currentStamp() {
-    const active = part.live() ? shownActive() : null;
-    return active ? active.version : part.stamp();
+    return part.currentStamp();
   },
   get data() {
     return part.data();
@@ -226,5 +258,3 @@ export const runtime = {
     return part.events();
   },
 };
-
-export const revisionLabel = (revision: number) => part.revisionLabels()?.[revision];

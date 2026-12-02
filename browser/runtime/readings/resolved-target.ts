@@ -163,16 +163,20 @@ export const targetRange = (resolved: ResolvedTarget | null | undefined) => {
   return rangeOf(segments);
 };
 
+// The node a range's start stands on: a text node directly, or the child at an element
+// boundary rather than the container itself.
+export const rangeContext = (range: Range) =>
+  range.startContainer.nodeType === Node.TEXT_NODE
+    ? range.startContainer
+    : (range.startContainer.childNodes[range.startOffset] ?? range.startContainer);
+
 // A selection's geometry. It attaches to the first line its words are drawn in, as a
 // passage does (`passageGeometry`), never to the box of an element it starts across,
 // whose padding stands above and before that line.
 export function rangeGeometry(range: Range) {
   return {
     range,
-    contextNode:
-      range.startContainer.nodeType === Node.TEXT_NODE
-        ? range.startContainer
-        : (range.startContainer.childNodes[range.startOffset] ?? range.startContainer),
+    contextNode: rangeContext(range),
     box: range.getBoundingClientRect(),
     attachment:
       segmentLines(segmentsIn(range)).find(

@@ -502,8 +502,9 @@ def panel_status_cut(page: Page) -> None:
     )
     as_agent(
         "task",
-        "start",
+        "status",
         asked["id"],
+        "running",
         "--text",
         "Editing the README for your 17 comments: cuts, headings, the checks and data"
         " line; checking what Claude Code's idle compaction and cache lifetime do",
@@ -663,7 +664,7 @@ def on_agent_plan(page: Page) -> None:
     ]
     as_agent(
         "task",
-        "end",
+        "status",
         reproduce["item"],
         "done",
         "--text",
@@ -671,8 +672,9 @@ def on_agent_plan(page: Page) -> None:
     )
     as_agent(
         "task",
-        "start",
+        "status",
         patch["item"],
+        "running",
         "--text",
         "Backing off the resend on a stalled socket",
     )
@@ -1937,12 +1939,20 @@ def on_agent_running(page: Page) -> None:
     )
     as_agent(
         "task",
-        "start",
+        "status",
         fixing,
+        "running",
         "--text",
         "Scoring the draft against main on the ask cases, three runs of each variant",
     )
-    as_agent("task", "start", asked["id"], "--text", "Cutting the install section")
+    as_agent(
+        "task",
+        "status",
+        asked["id"],
+        "running",
+        "--text",
+        "Cutting the install section",
+    )
     wait_until_ready(page, PageClient(served.address).state())
     on_agent(page)
 
@@ -3080,7 +3090,12 @@ def agent_at_work(page: Page) -> None:
         }
     )
     as_agent(
-        "task", "start", asked["id"], "--text", "Rewriting the supervisor's paragraph"
+        "task",
+        "status",
+        asked["id"],
+        "running",
+        "--text",
+        "Rewriting the supervisor's paragraph",
     )
     wait_until_ready(page, client.state(), through="state")
     page.locator(".lf-at-work-bar").wait_for()

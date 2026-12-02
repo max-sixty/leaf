@@ -1814,7 +1814,8 @@ def watch_sources(shifts: bool) -> str:
             return import(new URL(path, new URL(boot, location.href)).href);
           };
           window.__lfWidgetApi = () => entry('runtime/widget-api.js');
-          window.__lfWidgetServices = () => entry('runtime/widget-services.js');
+          window.__lfWidgetServices = () => entry('runtime/effect-widget.js');
+          window.__lfThreadsApi = () => entry('runtime/threads.js');
           window.__lfCheckApi = () => entry('runtime/check-api.js');
           window.__lfOverlayApi = () => entry('runtime/annotations/annotation-overlay/check-api.js');
           window.__lfClientApi = () => entry('runtime/transport/layer-client.js');
@@ -2108,7 +2109,7 @@ def panel_field(page):
 
 def field_press(page):
     """The press the panel field's end offers while the field says its words at rest
-    (annotations/composing/field-frame.js, `RestPress`), the moment's own: a notice's, such as a
+    (annotations/composing/input.js, `paintRestPress`), the moment's own: a notice's, such as a
     Resolve's Next thread, a stance's Close, or the page's own, Open latest or Next On
     Me (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and the key that
     makes it the `kbd` after it."""
@@ -2267,15 +2268,16 @@ def show_done(page):
 
 
 def issue(page, service, args=None):
-    """Issue the Command `service` of Leaf's services (`widget-services.js`) with `args`
+    """Issue the Command `service` of Leaf's services (`effect-widget.js`) with `args`
     on the page's body, as a widget's component issues it, and return what it succeeded
     with: a delivery's word, or None for a Command that says nothing."""
     return page.evaluate(
         """async ([service, args]) => {
           const services = await window.__lfWidgetServices();
+          const command = services[service] ?? (await window.__lfThreadsApi())[service];
           const {leafServices} = await window.__lfCheckApi();
           const {Effect} = await window.__lfVendorImport('effect-ui.js');
-          const result = await Effect.runPromise(services[service].make(args).effect.pipe(
+          const result = await Effect.runPromise(command.make(args).effect.pipe(
             leafServices(document.body)));
           return typeof result === 'string' ? result : null;
         }""",
@@ -2288,7 +2290,7 @@ def issue(page, service, args=None):
 # inventory has arrived. It leaves the reading as
 # `window.__lfOpenThreads` for a wait to poll.
 OPEN_THREAD_COUNT = """async () => {
-  const { readThreads } = await window.__lfWidgetApi();
+  const { readThreads } = await window.__lfThreadsApi();
   const { threadCounts } = await window.__lfCheckApi();
   window.__lfOpenThreads = () => {
     const reading = readThreads();
@@ -2332,7 +2334,7 @@ def panel_menu(page, at=None, *, touch=False):
     `leaf_dev.browser.open_menu` reaches by the leaf and the Menu tab; a list the menu
     leads to opens as a view over it, whose way back returns to the menu. A row's
     `data-lf-row` is its key among the page's control rows (base/page-controls.js). The menu
-    holds the rows it opened with while it stands (panel/floating-panel.js, `holdMenu`), a row
+    holds the rows it opened with while it stands (panel/menu-controller.ts, `menuSeats`), a row
     news took away staying disabled and one news offered waiting for the next opening,
     so a reading of it is a reading of the moment it opened. A mouse's press on a leaf
     that opens the menu leaves the user in the menu's search."""

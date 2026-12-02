@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator, Scene, Story } from "@effect/ui/testing";
+import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { defineWidget } from "/runtime/effect-widget.js";
-import { KeepInTab } from "/runtime/widget-services.js";
+import { defineWidget, KeepInTab } from "/runtime/effect-widget.js";
 import {
   Code,
   ColorCode,

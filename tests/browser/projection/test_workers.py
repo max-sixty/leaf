@@ -64,7 +64,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     url = serve(REPORT_PAGE)
     d = serve.page_dir
     page = open_page(browser, live_url(url))
-    fraction = page.locator("#t-feeders > .work-progress")
+    fraction = page.locator("#t-feeders > [data-lf-gen] .work-progress")
     expect(fraction).to_contain_text("1/2 done")
     # Nothing waits on the user.
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
@@ -125,7 +125,9 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     task = page.locator("#t-parser")
     expect(task).to_have_attribute("status", "active")
     expect(task).not_to_have_attribute("data-lf-reported", "1")
-    expect(page.locator("#t-feeders > .work-progress")).to_contain_text("1/2 done")
+    expect(page.locator("#t-feeders > [data-lf-gen] .work-progress")).to_contain_text(
+        "1/2 done"
+    )
 
     # The diff's state half, mirror-image: v1's markup also said `active`, but
     # the user last saw v1 wearing the report's `done`, so the overrule is a
@@ -382,9 +384,10 @@ def test_the_report_feed_reads_reports_by_typed_target(browser, serve):
         cli_model.cli,
         [
             "task",
-            "start",
+            "status",
             str(d),
             thread["id"],
+            "running",
             "--text",
             "checking the user's question",
         ],

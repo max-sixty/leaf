@@ -129,7 +129,7 @@ import { sizeObserver } from "../../lib/frame-pass.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { offer, offerAction } from "../../lib/controls.js";
 import { raiseError } from "../../transport/errors.js";
-import { signal } from "/vendor/signals-core.js";
+import { createStateAtom } from "../../base/state-atom.js";
 import type { MessageHandle } from "./messages.js";
 import type { createThreadActions } from "./actions.js";
 import type { WireInput } from "../composition-input.js";
@@ -167,9 +167,9 @@ const sending = new Set<string>();
 // MessageHandle.present). Which of the user's messages can be rewritten is read off the
 // views a reader drew, so the reply box's ↑ row reads this to be reflected again
 // whenever a draw may have changed that (dom/keyboard/scopes.js), whichever reader drew.
-const drawn = signal(0);
+const drawn = createStateAtom(0);
 export const messageDrawn = () => {
-  drawn.value = drawn.peek() + 1;
+  drawn.set(drawn.peek() + 1);
 };
 
 // Whether `view` draws the editor for message `id`: the view holding it, or the first to
@@ -323,7 +323,7 @@ export function threadRewrites({
     },
     editLast: {
       available: () => {
-        void drawn.value;
+        drawn.read();
         return Boolean(lastEditable());
       },
       open: () => lastEditable()?.openEdit({ walked: true }),

@@ -5,8 +5,9 @@
  * (base/page-controls.js) whose press copies its text, derived from the state reading where
  * it is read, so a presentation follows the reading. */
 import { pageIdentity } from "../state/page-identity.js";
-import { SHARE_ROOT, runtime, shareUrl } from "../state/context.js";
+import { SHARE_ROOT, runtime, runtimeAtoms, shareUrl } from "../state/context.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import type { AtomRead } from "../base/state-atom.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { raiseError } from "../transport/errors.js";
 import type { ServedProvenance, ServedReading } from "../../types/contract.js";
@@ -69,26 +70,26 @@ export function claimantDiagnostics(state: ServedReading) {
     `running: ${state.session_alive !== false}`,
   ].join("\n");
 }
-const claimed = () => {
-  const state = runtime.state;
+const claimed = (get: AtomRead) => {
+  const state = get(runtimeAtoms.state);
   return state?.claim_session ? state : null;
 };
 registerPageControl({
   key: "claimant",
   rank: PAGE_CONTROL_RANK.claimant,
   label: "agent session",
-  copies: () => {
-    const state = claimed();
+  copies: (get) => {
+    const state = claimed(get);
     return state ? claimantDiagnostics(state) : "";
   },
-  offered: () => !!claimed(),
+  offered: (get) => !!claimed(get),
   group: "about",
 });
 
 // The developer preview's identity: which checkout is serving this page. A user preview
 // claims the page, so every press on it, the agent's own screenshots included, comes
 // back to the session as user input; that is the mode worth marking.
-const preview = () => runtime.state?.preview ?? null;
+const preview = (get: AtomRead) => get(runtimeAtoms.state)?.preview ?? null;
 function previewDiagnostics(preview: NonNullable<ServedReading["preview"]>) {
   const identity = pageIdentity();
   const producer = identity.layer?.producer ?? {};
@@ -116,11 +117,13 @@ registerPageControl({
   key: "preview",
   rank: PAGE_CONTROL_RANK.preview,
   label: "preview diagnostics",
-  copies: () => {
-    const reading = preview();
-    return reading ? previewDiagnostics(reading) : "";
+  copies: (get) => {
+    const reading = preview(get);
+    if (!reading) return "";
+    get(runtimeAtoms.revision);
+    return previewDiagnostics(reading);
   },
-  offered: () => Boolean(preview()),
+  offered: (get) => Boolean(preview(get)),
   group: "about",
 });
 
@@ -144,7 +147,8 @@ function layerIdentity(identity: ReturnType<typeof pageIdentity>) {
     ? `sha256:${fingerprint.replace(/^sha256:/, "").slice(0, 12)}`
     : null;
 }
-const layerShown = () => {
+const layerShown = (get: AtomRead) => {
+  get(runtimeAtoms.state);
   const identity = pageIdentity();
   return Boolean(identity.layer && !identity.preview && layerIdentity(identity));
 };
@@ -168,7 +172,11 @@ registerPageControl({
   key: "layer",
   rank: PAGE_CONTROL_RANK.layer,
   label: "Leaf version",
-  copies: () => (layerShown() ? layerDiagnostics() : ""),
+  copies: (get) => {
+    if (!layerShown(get)) return "";
+    get(runtimeAtoms.revision);
+    return layerDiagnostics();
+  },
   offered: layerShown,
   group: "about",
 });

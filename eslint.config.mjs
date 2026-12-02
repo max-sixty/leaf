@@ -43,6 +43,8 @@ const publicRuntimeModules = publicRuntimePaths
 const runtimePrimitives = [
   "base/anchor-coordinate.js",
   "base/chrome.js",
+  "base/effect-runtime.js",
+  "base/state-atom.js",
   "dom/dom-children.js",
   "dom/dom-move.js",
   "dom/focus.js",
@@ -436,7 +438,7 @@ const runtimeLayers = [
       "validation.js",
       "widget-api.js",
       "effect-widget.js",
-      "widget-services.js",
+      "threads.js",
       "portable-api.js",
       "stage-integration.js",
       "age.js",
@@ -1282,6 +1284,25 @@ const topLevelAwaitRule = {
   },
 };
 
+// Effect UI's `.children` takes a list as one argument and flattens it, so a view passes
+// `rows`, or `head, rows`, as Effect UI's own guidance says ("Arrays are accepted
+// directly. Do not spread", in `effect/ui`'s ai-docs on view functions). A spread
+// copies the list into the call's arguments, and a long enough list exceeds the
+// engine's limit on how many arguments a call takes. It is a rule of its own for the
+// reason `topLevelAwaitRule` gives.
+const childrenArraysRule = {
+  meta: { type: "problem", schema: [] },
+  create: (context) => ({
+    'CallExpression[callee.computed=false][callee.property.name="children"] > SpreadElement':
+      (node) =>
+        context.report({
+          node,
+          message:
+            "Pass the list to `.children` as one argument, as `.children(rows)` or `.children(head, rows)`: Effect UI flattens an array argument.",
+        }),
+  }),
+};
+
 // A notice's or an error's words name no key: the step they point to is a press the
 // panel's field offers (panel/field-readings.js, `press`). The rule reads every string a
 // module writes for the form such words took before, a dash or a semicolon and then a
@@ -1321,6 +1342,7 @@ const architecturePlugin = {
     moves: movesRule,
     "layer-returns": layerReturnsRule,
     "top-level-await": topLevelAwaitRule,
+    "children-arrays": childrenArraysRule,
     "spelled-keys": spelledKeysRule,
     "import-layers": importLayersRule,
     "browser-globals": browserGlobalsRule,
@@ -1877,7 +1899,8 @@ export default [
           ],
           patterns: [
             {
-              regex: "^/runtime/(?!widget-api\\.js$|check-api\\.js$|lib/[^/\\\\%]+$)",
+              regex:
+                "^/runtime/(?!widget-api\\.js$|threads\\.js$|check-api\\.js$|lib/[^/\\\\%]+$)",
               message:
                 "Render checks use the public API, the library or the diagnostic adapter.",
             },
@@ -1945,6 +1968,13 @@ export default [
     ],
     plugins: { architecture: architecturePlugin },
     rules: { "architecture/top-level-await": "error" },
+  },
+  {
+    // Every JS and TS file (`childrenArraysRule`). ESLint reads no script inline in an
+    // HTML page, so a view written there goes unchecked.
+    files: ["**/*.{js,mjs,ts}"],
+    plugins: { architecture: architecturePlugin },
+    rules: { "architecture/children-arrays": "error" },
   },
   {
     // The settled reading answers only for the rendering callbacks and size observers it

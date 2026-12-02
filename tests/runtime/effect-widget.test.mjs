@@ -4,7 +4,7 @@
    an `lf-action`, are the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import {
   Command,
   Component,
@@ -18,17 +18,16 @@ import {
 } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import {
+  Contribute,
   HoldPresentation,
-  Keys,
-  Margin,
   Outputs,
   Outlet,
   authoredChildren,
   declare,
   defineWidget,
   widgetProps,
+  RecordAction,
 } from "/runtime/effect-widget.js";
-import { RecordAction } from "/runtime/widget-services.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
@@ -1138,7 +1137,7 @@ test("a revision that adds or reorders the authored members leaves the drawing b
 });
 
 // A widget that draws the items `state.shelves` names, each list on a shelf of its
-// own, each item a field keyed by its name. With `kept`, each item is a keep-alive
+// own, each item a field keyed by its name. With `kept`, each item is a bound
 // child, which Effect UI moves between shelves with its nodes.
 const ShelfItem = Html.component({
   name: "ShelfItem",
@@ -1155,6 +1154,15 @@ const Shelves = Html.component({
   props: Schema.Struct({ ...widgetProps }),
   model: Schema.Struct({}),
   message: Schema.Never,
+  children: ({ props }) => {
+    const state = /** @type {{ shelves: string[][], kept?: boolean }} */ (props.state);
+    return {
+      items: Component.childMany(ShelfItem, {
+        keys: state.kept ? state.shelves.flat() : [],
+        props: (name) => ({ name }),
+      }),
+    };
+  },
 }).make({
   init: () => ({}),
   update: {},
@@ -1164,15 +1172,11 @@ const Shelves = Html.component({
     );
     const items = (/** @type {string[]} */ list) =>
       kept
-        ? h.keepAlive(
-            ({ key, props }) =>
-              /** @type {any} */ (props).state.shelves.flat().includes(key),
-            (s) => list.map((name) => ShelfItem(s, { key: name, props: { name } })),
-          )
+        ? list.map((name) => h.children.items(name))
         : list.map((name) => h.input.key(name).attr("data-lf-datum", name));
     return h.div.children(
-      ...shelves.map((list, shelf) =>
-        h.section.key(`shelf-${shelf}`).children(...items(list)),
+      shelves.map((list, shelf) =>
+        h.section.key(`shelf-${shelf}`).children(items(list)),
       ),
     );
   },
@@ -1245,10 +1249,10 @@ test("a row a new state moves or removes lands the user on the row, never on a c
       update: {},
       view: (h) =>
         h.div.children(
-          .../** @type {{shelves: string[][]}} */ (h.props.state).shelves.map(
+          /** @type {{shelves: string[][]}} */ (h.props.state).shelves.map(
             (items, shelf) =>
               h.section.key(`shelf-${shelf}`).children(
-                ...items.map((item) =>
+                items.map((item) =>
                   h.div
                     .key(item)
                     .attr("data-lf-datum", item)
@@ -1307,11 +1311,11 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
       view: (h) => {
         const state = /** @type {{shelves?: string[][]}} */ (h.props.state);
         return h.div.children(
-          ...(state?.shelves ?? [["a", "b"], []]).map((items, shelf) =>
+          (state?.shelves ?? [["a", "b"], []]).map((items, shelf) =>
             h.section
               .key(`shelf-${shelf}`)
               .children(
-                ...items.map((item) =>
+                items.map((item) =>
                   h.button.key(item).class("edit").attr("data-lf-datum", item),
                 ),
               ),
@@ -1428,7 +1432,7 @@ test("a new state that empties the list leaves the user on the widget, not the b
   }
 });
 
-test("a keep-alive item a new state moves to another shelf keeps its node and the words in it", async () => {
+test("a bound item a new state moves to another shelf keeps its node and the words in it", async () => {
   const { el, pending, item } = shelves({ shelves: [["moved"], []], kept: true });
   const before = /** @type {HTMLInputElement} */ (item("moved"));
   before.value = "unsent";
@@ -1458,7 +1462,7 @@ const Tally = Html.component({
   view: (h, /** @type {{presses: number}} */ model) =>
     h.div.children(
       h.button.on("click", Pressed.Pressed()).children(String(model.presses)),
-      .../** @type {{items: string[]}} */ (h.props.state).items.map((name) =>
+      /** @type {{items: string[]}} */ (h.props.state).items.map((name) =>
         h.input.key(name).attr("data-lf-datum", name),
       ),
     ),
@@ -1551,8 +1555,8 @@ const Stepping = Html.component({
     h.button
       .on("click", Stepped.ClickedStep())
       .onMount(
-        Keys({
-          scope: {
+        Contribute({
+          keys: {
             title: "Here",
             rows: [{ id: "first", title: "First step", when: model.step > 0 }],
           },
@@ -1604,8 +1608,8 @@ const Noting = Html.component({
   view: (h, /** @type {{shown: boolean}} */ model) =>
     h.div
       .onMount(
-        Margin({
-          contribution: {
+        Contribute({
+          margin: {
             subject: "Note",
             entries: [
               {
@@ -1670,18 +1674,18 @@ const Twice = Html.component({
     const entry = { key: "show", icon: "question", label: "Show" };
     return h.div.children(
       h.span.onMount(
-        Margin({
-          contribution: {
+        Contribute({
+          margin: {
             entries: [model.shown ? entry : { ...entry, message: Shown.PressedShow() }],
           },
         }),
       ),
-      h.span.onMount(Margin({ contribution: {} })),
+      h.span.onMount(Contribute({ margin: {} })),
     );
   },
 });
 
-test("a widget's second Margin and an entry that sends nothing are refused on its element, and its first contribution stands", async () => {
+test("a widget's second margin contribution and an entry that sends nothing are refused on its element, and its first contribution stands", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Twice);
   setMounted(
@@ -1704,12 +1708,80 @@ test("a widget's second Margin and an entry that sends nothing are refused on it
     document.body.append(el);
     await drawn();
     assert.equal(offered().length, 1);
-    assert.match(refused.join("\n"), /one Margin/);
+    assert.match(refused.join("\n"), /one margin contribution/);
     offered()[0]?.registration.activate("show");
     await drawn();
     assert.match(refused.join("\n"), /sends no message/);
     assert.equal(offered().length, 1);
     assert.equal(offered()[0]?.reading.entries[0]?.key, "show");
+  } finally {
+    el.remove();
+    setMounted(/** @type {any} */ (null));
+  }
+});
+
+// A widget whose one node states its keys and its margin entry, then, a step on, its
+// keys alone, and a step further its margin entry alone. Each step's press is the
+// entry's or the key's.
+const Both = Html.component({
+  name: "Both",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ step: Schema.Number }),
+  message: Shown,
+}).make({
+  init: () => ({ step: 0 }),
+  update: { PressedShow: ($) => ({ step: $.model.step + 1 }) },
+  view: (h, /** @type {{step: number}} */ model) =>
+    h.div.onMount(
+      Contribute({
+        ...(model.step < 2 && {
+          keys: {
+            title: "On a note",
+            rows: [{ id: "note.step", title: "Step", message: Shown.PressedShow() }],
+          },
+        }),
+        ...(model.step !== 1 && {
+          margin: {
+            entries: [
+              {
+                key: "step",
+                icon: "question",
+                label: "Step",
+                message: Shown.PressedShow(),
+              },
+            ],
+          },
+        }),
+      }),
+    ),
+});
+
+test("one node states a widget's keys and margin entries, and a draw that leaves one out withdraws only it", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Both);
+  setMounted(
+    /** @type {import("/runtime/host/mounted.js").MountedApplication} */ (
+      /** @type {unknown} */ ({ registerContribution })
+    ),
+  );
+  const el = document.createElement(tag);
+  el.id = "both";
+  const offered = () =>
+    [...contributionEntries()].filter((source) => source.target() === el);
+  const drawn = () => new Promise((resolve) => setTimeout(resolve));
+  try {
+    document.body.append(el);
+    await drawn();
+    assert.equal(el.lfCommands?.title, "On a note");
+    assert.equal(offered().length, 1);
+    offered()[0]?.registration.activate("step");
+    await drawn();
+    assert.deepEqual(offered(), []);
+    assert.equal(el.lfCommands?.title, "On a note");
+    el.lfCommands?.rows[0]?.run?.();
+    await drawn();
+    assert.equal(el.lfCommands, null);
+    assert.equal(offered().length, 1);
   } finally {
     el.remove();
     setMounted(/** @type {any} */ (null));
@@ -1757,7 +1829,7 @@ const Rows = Html.component({
   view: (h, /** @type {{open: string[], later: string[]}} */ model) =>
     h.div.children(
       h.section.children(
-        ...model.open.map((name) =>
+        model.open.map((name) =>
           h.button
             .key(name)
             .ref(Row.at(name))
@@ -1773,9 +1845,7 @@ const Rows = Html.component({
         ),
       ),
       h.section.children(
-        ...model.later.map((name) =>
-          h.button.key(name).ref(Row.at(name)).children(name),
-        ),
+        model.later.map((name) => h.button.key(name).ref(Row.at(name)).children(name)),
       ),
     ),
 });

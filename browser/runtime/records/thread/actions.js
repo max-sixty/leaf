@@ -86,11 +86,13 @@ export function createThreadActions({
   ) => {
     const thread = threadNamed(key);
     if (!thread) return null;
-    const message = thread.msgs.find((item) => item.id === messageId);
+    const message = thread.msgs.find(
+      (item) => item.id === messageId || item.key === messageId,
+    );
     if (!message || !editable(message) || text === message.text) return null;
     return post({
       kind: "edit",
-      message: messageId,
+      message: message.id,
       text,
       ...(base !== undefined && { base }),
       ...(attempt && { attempt }),

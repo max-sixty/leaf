@@ -498,7 +498,7 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
         site / "examples" / "notification-playground"
     )
     assert (
-        f'from "{notification["assets"]}/{notification_revision}/runtime/widget-api.js"'
+        f'from "{notification["assets"]}/{notification_revision}/runtime/effect-widget.js"'
         in notification_document
     )
 

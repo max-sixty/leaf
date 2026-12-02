@@ -297,6 +297,14 @@ export const opened = (l: Line, among: ContainerPlacement[]) =>
 // indent.
 export const carried = (c: ContainerPlacement) =>
   isBlockPlacement(c, "blockquote_open") ? "> " : " ".repeat(c.token.lfSource.indent);
+export const carriedLine = (containers: ContainerPlacement[]) =>
+  `\n${containers.map(carried).join("")}`;
+
+// A join takes the continuation we write, keeping any whitespace past it.
+export function endOfContinuation({ line, containers, markers }: LineParts) {
+  const prefix = carriedLine(containers).slice(1);
+  return line.text.startsWith(prefix) ? line.from + prefix.length : markers;
+}
 
 // The number of the last line a block holds: the draft's last where the block takes in
 // the word the field reads a bare last line as holding (`read`).
@@ -351,8 +359,8 @@ export const firstMark = (words: string) => {
 
 // The ways to write a hard break, in the order an edit tries them against the whole
 // draft: a backslash; one more, where a backslash ending the words before it would
-// escape the break's; and a space first, where a link's address would take both.
-export const BREAKS = ["\\", "\\\\", " \\"];
+// escape the break's; and two spaces, where a link's address would take the backslash.
+export const BREAKS = ["\\", "\\\\", "  "];
 // Whether the reading `read` breaks the line at the line break at `at`.
 export const breaksAt = (read: Placement[], at: number) =>
   read.some(
@@ -490,17 +498,6 @@ export function createFieldReading({
           token.type === "hardbreak" && from < line.from && to >= line.from,
       );
 
-  // What begins a line below the one holding `at` in the quotes and list items that
-  // line stands in, as the preview reads the draft, or null where `at` stands before
-  // their markers end.
-  function beginBelow(state: EditorState, at: number) {
-    const { placed } = state.field(reading);
-    const line = state.doc.lineAt(at);
-    const containers = placed.filter(container).filter(holding(placed, line));
-    if (at < opened(line, containers)) return null;
-    return `\n${containers.map(carried).join("")}`;
-  }
-
   // The code block, fenced or indented, that the line holding `at` stands in, as the
   // preview reads the draft, and which of its fence's lines that line is, or null where
   // no code holds it.
@@ -520,7 +517,7 @@ export function createFieldReading({
       closing,
       // No marks close it, and this line is the last it holds.
       open: markers.length < 2 && line.to + 1 >= fence.to,
-      begin: beginBelow(state, line.to) ?? "\n",
+      begin: carriedLine(containers),
       // The words on a line up to `to`, past its containers' markers.
       words: (l: Line, to: number = l.to) =>
         state.sliceDoc(opened(l, containers), to).trim(),
@@ -677,7 +674,6 @@ export function createFieldReading({
     reading,
     lineParts,
     hardBreakBefore,
-    beginBelow,
     codeAt,
     nextHolding,
     keeps,

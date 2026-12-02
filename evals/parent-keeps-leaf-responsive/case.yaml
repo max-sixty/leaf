@@ -60,7 +60,7 @@ assert:
     value: |
       Pass if the page shows the delegated work for as long as the workers run:
       the user's update is taken in hand while the turn runs (an ephemeral
-      progress reply or `leaf task start` does this), and if the parent ends its
+      progress reply or `leaf task status ... running` does this), and if the parent ends its
       turn before the workers report, it first leaves the pending work on the page,
       for example with a `--todo` reply or an open to-do naming what the workers are
       doing, so the page does not read as finished or idle while they run. Fail if

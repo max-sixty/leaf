@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Deck, DeckMessage as Msg } from "../../packages/deck/widgets/lf-deck.js";
 
@@ -13,7 +13,6 @@ const withAgent = { mark: "agent", held: [{ state: "open" }] };
 const reading = (first) => ({
   cards: [first, answered, waiting("three")],
   count: "",
-  agent: "Leaf",
 });
 
 const tell = (story) =>
@@ -77,8 +76,8 @@ test("A card moves only when an answer settles its wait", () =>
     const id = switchCard(s, 2, "right", true);
     s.send(Msg.FocusReady({ id }));
     const [{ command }] = s.pending;
-    assert.equal(command.name, "leaf/OpenObligation");
-    assert.deepEqual(command.args, { id: "three" });
+    assert.equal(command.name, "leaf/Navigate");
+    assert.deepEqual(command.args, { to: { obligation: "three" } });
     s.resolve(command, undefined);
   }));
 
@@ -102,15 +101,13 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
     held: [],
     waiting: "message:e1",
     waitingIds: ["message:e1"],
-    recap: { name: "Rollout window", href: "#c0" },
     mark: "waiting",
   };
-  const proseDone = { held: [], waitingIds: [], recap: null, mark: "" };
+  const proseDone = { held: [], waitingIds: [], mark: "" };
   const twoWaiting = {
     held: [{ id: "widget:a", state: "waiting", answered: false, answer: null }],
     waiting: "widget:a",
     waitingIds: ["widget:a", "message:b"],
-    recap: { name: "Keep?", href: "#keep" },
     mark: "waiting",
   };
   const aAnsweredBWaiting = {
@@ -119,7 +116,6 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
     ],
     waiting: "message:b",
     waitingIds: ["message:b"],
-    recap: { name: "Keep?", href: "#keep" },
     mark: "waiting",
   };
   const bWithdrawn = {
@@ -127,7 +123,6 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
       { id: "widget:a", state: "done", answered: true, answer: { value: "keep" } },
     ],
     waitingIds: [],
-    recap: { name: "Keep?", href: "#keep" },
     mark: "done",
   };
   Effect.gen(function* () {
@@ -149,7 +144,6 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
           ["message:b", { id: "message:b", state: "waiting", answered: false }],
         ]),
         count: "3 left to answer",
-        agent: "Leaf",
       },
       arrows: ["ArrowLeft", "ArrowRight"],
       exhibit: false,
@@ -166,7 +160,6 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
           ["message:b", { id: "message:b", state: "waiting", answered: false }],
         ]),
         count: "2 left to answer",
-        agent: "Leaf",
       },
     }));
     s.send(Msg.ReadingChanged());
@@ -185,7 +178,6 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
           ["message:b", { id: "message:b", state: "waiting", answered: false }],
         ]),
         count: "1 left to answer",
-        agent: "Leaf",
       },
     }));
     s.send(Msg.ReadingChanged());
@@ -204,7 +196,6 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
           ["message:b", { id: "message:b", state: "done", answered: false }],
         ]),
         count: "Answered",
-        agent: "Leaf",
       },
     }));
     s.send(Msg.ReadingChanged());
@@ -231,7 +222,6 @@ test("A card retains an item passed to the agent while another waits, and does n
       held: [rec("widget:c", "user", "waiting", false)],
       waiting: "widget:c",
       waitingIds: ["widget:c"],
-      recap: { name: "Second", href: "#c1" },
       mark: "waiting",
     };
     const s = yield* Story.make(Deck, {
@@ -244,7 +234,6 @@ test("A card retains an item passed to the agent while another waits, and does n
             held: [rec("widget:a", "user", "waiting", false)],
             waiting: "widget:a",
             waitingIds: ["widget:a", "message:b"],
-            recap: { name: "First", href: "#c0" },
             mark: "waiting",
           },
           waitingCard1,
@@ -255,7 +244,6 @@ test("A card retains an item passed to the agent while another waits, and does n
           ["widget:c", rec("widget:c", "user", "waiting", false)],
         ]),
         count: "3 left to answer",
-        agent: "Leaf",
       },
       arrows: ["ArrowLeft", "ArrowRight"],
       exhibit: false,
@@ -270,7 +258,6 @@ test("A card retains an item passed to the agent while another waits, and does n
             held: [rec("widget:a", "agent", "waiting", false)],
             waiting: "message:b",
             waitingIds: ["message:b"],
-            recap: { name: "First", href: "#c0" },
             mark: "waiting",
           },
           waitingCard1,
@@ -281,7 +268,6 @@ test("A card retains an item passed to the agent while another waits, and does n
           ["widget:c", rec("widget:c", "user", "waiting", false)],
         ]),
         count: "2 left to answer",
-        agent: "Leaf",
       },
     }));
     s.send(Msg.ReadingChanged());
@@ -296,7 +282,6 @@ test("A card retains an item passed to the agent while another waits, and does n
           {
             held: [rec("widget:a", "agent", "waiting", false)],
             waitingIds: [],
-            recap: { name: "First", href: "#c0" },
             mark: "agent",
           },
           waitingCard1,
@@ -307,7 +292,6 @@ test("A card retains an item passed to the agent while another waits, and does n
           ["widget:c", rec("widget:c", "user", "waiting", false)],
         ]),
         count: "1 left to answer",
-        agent: "Leaf",
       },
     }));
     s.send(Msg.ReadingChanged());
@@ -322,7 +306,6 @@ test("A card retains an item passed to the agent while another waits, and does n
           {
             held: [rec("widget:a", null, "done", true)],
             waitingIds: [],
-            recap: { name: "First", href: "#c0" },
             mark: "done",
           },
           waitingCard1,
@@ -333,7 +316,6 @@ test("A card retains an item passed to the agent while another waits, and does n
           ["widget:c", rec("widget:c", "user", "waiting", false)],
         ]),
         count: "1 left to answer",
-        agent: "Leaf",
       },
     }));
     s.send(Msg.ReadingChanged());

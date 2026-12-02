@@ -2,7 +2,10 @@
    pure folds publish synchronously, and the presenters that paint it. DOM nodes and
    network promises stay out of the root, in the modules that own them. Importing this
    module mounts no view and starts no delivery. */
+import { Atom } from "/vendor/effect-ui.js";
 import { batch, computed, effect, signal, untracked } from "/vendor/signals-core.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { createStateAtom } from "../base/state-atom.js";
 import {
   createPresentationCoordinator,
   createPresentationPipeline,
@@ -41,18 +44,27 @@ const pipeline = createPresentationPipeline({
   bindJob: bindQueuedWork,
 });
 
-export const applicationState = createSemanticApplication({ presentation });
+export const applicationState = createSemanticApplication({
+  presentation,
+  registry: documentRuntime.registry,
+});
 export const readApplication = applicationState.read;
+// A selection of one part of the root, exposing both its Effect `atom` (in
+// `documentRuntime.registry`) and its Preact-compatible `read()` / `subscribe()`.
+export const selectPart = <T>(
+  derive: (root: ReturnType<typeof readApplication>) => T,
+) => applicationState.select(derive);
 // A reader of one part of the root, through its own selection. A key or button
 // reflection tracks what it reads (dom/keyboard/scopes.js), and a region's paint
 // follows it (`applicationPresenter`), so each reads again only when that part moves. An accessor that reads the whole root would make every
 // reflection read again on every publication.
 export const readPart = <T>(derive: (root: ReturnType<typeof readApplication>) => T) =>
-  applicationState.select(derive).read;
+  selectPart(derive).read;
 // What the page calls its agent: the name the server's answer gives, or "the agent"
 // before one has arrived. Every surface naming the agent's side reads it here.
-const agent = readPart((root) => root.authoritative?.agent ?? null);
-export const agentName = () => agent() || "the agent";
+const agentPart = selectPart((root) => root.authoritative?.agent || "the agent");
+export const agentAtom = agentPart.atom;
+export const agentName = agentPart.read;
 // Whether a session holds the page's claim, by the server's reading: false before one
 // has arrived.
 export const pageClaimed = readPart(
@@ -95,12 +107,11 @@ export type Resume = <A extends unknown[], R>(
 //
 // Recording sees only synchronous code. A paint that suspends wraps each synchronous
 // stretch in `resume`, as a `.then` callback or a stretch inside an Effect; reads in a
-// continuation it does not wrap are not followed. A paint's reads of values outside the
-// state, such as the time it shows (`clockValue`), are followed too,
-// and a change to one repaints the region. Anything else the paint takes from outside
-// the state, such as a draft or the page's own nodes, is not followed: whoever changes
-// it calls the returned `present()`, which paints what `reading` returns even if that
-// has not changed.
+// continuation it does not wrap are not followed. A paint's reads of signals outside the
+// state, such as the time it shows (`clockValue`), are followed too, and a change to one
+// repaints the region; nothing else the paint reads is followed. The returned
+// `present()` runs `reading` again and asks for a paint of what it returns, unless that
+// is null, even where it has not changed.
 //
 // The returned `committed()` is the region's own DOM commit. It settles at once when the
 // region owes no paint, and settles after its synchronous paint stretch when claimed.
@@ -219,15 +230,20 @@ export const applicationPresenter = <T>({
 // a reactive render that reads one follows it and repaints when the nodes it drew from
 // change, as the floating panel's quote does when a datum's label does. The regions
 // it calls hear it after they have claimed, which owes them nothing more.
-const documentChanges = signal(0);
-export const documentChanged = () => documentChanges.value;
+const documentChanges = createStateAtom(0);
+export const documentChangesAtom = documentChanges.atom;
+export const documentChanged = documentChanges.read;
 
-/** Claim every document-wide region before native signal notifications run. */
+/** Claim every document-wide region before reactive notifications run. */
 export const presentDocument = () =>
   batch(() => {
-    tick(documentChanges);
-    for (const present of documentPresenters) void present();
-    return pipeline.passed();
+    let passed!: Promise<void>;
+    Atom.batch(() => {
+      documentChanges.set(documentChanges.peek() + 1);
+      for (const present of documentPresenters) void present();
+      passed = pipeline.passed();
+    });
+    return passed;
   });
 
 // The page has caught up with the root it is reading: every presenter the current

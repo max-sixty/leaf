@@ -33,7 +33,7 @@
    is them working there: a hold that inputs voided would drop the user from the box
    they are typing in whenever a render replaced it. Rejected: merging the placement
    count and `inputCount` into one, which would void a hold on every keystroke. */
-import { signal } from "/vendor/signals-core.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { MODIFIER_KEYS, TAB_STOP } from "./control-selectors.js";
 import { eventSource } from "../base/pointer.js";
 import {
@@ -233,6 +233,15 @@ function lendStop(destination: Element, options: FocusOptions) {
     if (destination.getAttribute("tabindex") === "-1")
       destination.removeAttribute("tabindex");
   };
+  // A blur that the same script undoes, as when a change removes the node the user was
+  // on inside the element and a hold returns them to it, leaves the stop in place
+  // rather than taking it back and lending it again.
+  const leave = () =>
+    queueMicrotask(() => {
+      if (!lent.has(destination)) return;
+      if (landedOn(destination)) whenLeft(destination, leave);
+      else giveBack();
+    });
   lent.add(destination);
   destination.setAttribute("tabindex", "-1");
   nativeFocusTarget(destination).focus(options);
@@ -240,7 +249,7 @@ function lendStop(destination: Element, options: FocusOptions) {
     giveBack();
     return;
   }
-  whenLeft(destination, giveBack);
+  whenLeft(destination, leave);
 }
 
 // A press on a label can blur the element the user was on to the body, or let a
@@ -295,8 +304,9 @@ function landLabelPress() {
 // cannot subscribe a render to itself. Keyboard reflection follows where the user is
 // through this revision, either explicitly or by reading inside `followingFocus`, where
 // asking `focused` subscribes the reading: a move then reads again only what asked.
-const currentLocation = signal(0);
-export const focusRevision = () => currentLocation.value;
+const currentLocation = createStateAtom(0);
+export const focusRevisionAtom = currentLocation.atom;
+export const focusRevision = currentLocation.read;
 let following = 0;
 export function followingFocus<T>(read: () => T): T {
   following += 1;
@@ -562,7 +572,7 @@ function publish(node: Element | null, cause: CurrentLocationCause) {
   departed = false;
   const left = published?.deref() ?? null;
   const reading = ++readings;
-  currentLocation.value = reading;
+  currentLocation.set(reading);
   // A drop leaves the place where readers last heard the user was, so the next
   // reading, the owner putting them back there included, is told against it.
   if (cause === "drop") departed = true;

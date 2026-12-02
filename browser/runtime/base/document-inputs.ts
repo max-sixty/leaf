@@ -73,7 +73,8 @@
     if (details instanceof HTMLDetailsElement) noteChange(details);
   };
   // The runtime and its typing checks ask the same question of a control's role.
-  // Selects and custom options keep typeahead without being text editors.
+  // A select takes letters without being a text editor: they step its choice. An
+  // option takes only the letters its list types ahead with (dom/keyboard/text-entry.js).
   const textField = "leaf-text";
   const textBox = `textarea, ${textField}`;
   const typedTypes = new Set([
@@ -98,9 +99,7 @@
       (node instanceof HTMLElement && node.isContentEditable) ||
       (node instanceof HTMLInputElement && typedTypes.has(node.type)));
   const takesLetters: DocumentInputs["takesLetters"] = (node) =>
-    typesText(node) ||
-    (node instanceof Element &&
-      (node.localName === "select" || node.getAttribute("role") === "option"));
+    typesText(node) || (node instanceof Element && node.localName === "select");
   // The state a reload carries for a control and puts back (records/carry.js; prepaint.js,
   // `handingOn`), each where the control holds it: whether a disclosure is open; the
   // tick of a checkbox or radio; the values of the options chosen in a select, several

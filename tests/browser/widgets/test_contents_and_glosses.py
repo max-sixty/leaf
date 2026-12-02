@@ -1113,7 +1113,7 @@ def test_the_lens_follows_the_scroll_in_every_engine(request, serve, engine):
     ("layout", "holder"),
     [
         # A sidebar page's track, as pr-walkthrough holds its contents.
-        ("sidebar", '<section class="lf-panel">{toc}</section>'),
+        ("sidebar", "<section>{toc}</section>"),
         # A column's margin sidebar holding the map beside other notes.
         ("column", "{toc}<p>Owner: platform.</p>"),
     ],
@@ -2190,7 +2190,7 @@ def test_page_search_marks_matching_contents_sections_and_tracks_the_active_matc
     sidebar = leaf_page(
         "sidebar search toc",
         '<header><h1>Title</h1></header><aside id="rail">'
-        '<div class="layout-track"><section class="lf-panel">'
+        '<div class="layout-track"><section>'
         '<lf-toc id="contents"></lf-toc></section></div></aside>'
         f'<div id="body">{sections}</div>',
         layout="sidebar",

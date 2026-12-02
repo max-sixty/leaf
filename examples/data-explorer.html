@@ -113,7 +113,7 @@
       } from "/vendor/effect-ui.js";
       import { defineWidget } from "/runtime/effect-widget.js";
       import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
-      import { noop } from "/runtime/lib/effect-helpers.js";
+      import { noop, SameNode } from "/runtime/lib/effect-helpers.js";
 
       const RELEASES = [
         { service: "Checkout", region: "europe", risk: 72, owner: "payments" },
@@ -170,10 +170,9 @@
         rows: Schema.Array(FilterRow),
         order: Schema.Array(Schema.String),
       });
-      const ElementNode = Schema.declare((value) => value instanceof Element);
       const Props = Schema.Struct({
-        host: ElementNode,
-        playground: Schema.NullOr(ElementNode),
+        host: SameNode,
+        playground: Schema.NullOr(SameNode),
         filters: Filters,
         limit: Schema.Number,
         ready: Schema.Boolean,
@@ -205,7 +204,7 @@
 
       const SetFilters = Command.make(
         "ReleaseQuery.setFilters",
-        { args: { playground: Schema.NullOr(ElementNode), filters: Filters } },
+        { args: { playground: Schema.NullOr(SameNode), filters: Filters } },
         ({ playground, filters }) =>
           Effect.sync(() => {
             if (playground) playground.values = { filters };
@@ -234,7 +233,7 @@
             .value(selected)
             .on("change", ({ value }) => onChange(value))
             .children(
-              ...options.map(([value, words]) =>
+              options.map(([value, words]) =>
                 h.option.key(value).attr("value", value).children(words),
               ),
             ),
@@ -351,7 +350,7 @@
                   .children("Add filter"),
               ),
             h.div.class("query-rows").children(
-              ...filters.order.map((id, index) => {
+              filters.order.map((id, index) => {
                 const row = byId.get(id);
                 // The row is a named group, so its buttons need not repeat which filter
                 // they act on: "Move up" in the group "Filter 2".
@@ -427,18 +426,18 @@
                       h.tr.children(
                         h.th.children("Service"),
                         h.th.children("Region"),
-                        h.th.class("lf-numeric").children("Risk"),
+                        h.th.attr("align", "right").children("Risk"),
                         h.th.children("Owner"),
                       ),
                     ),
                     h.tbody.children(
-                      ...filtered.map((release) =>
+                      filtered.map((release) =>
                         h.tr
                           .key(release.service)
                           .children(
                             h.td.children(release.service),
                             h.td.children(release.region),
-                            h.td.class("lf-numeric").children(String(release.risk)),
+                            h.td.attr("align", "right").children(String(release.risk)),
                             h.td.children(release.owner),
                           ),
                       ),

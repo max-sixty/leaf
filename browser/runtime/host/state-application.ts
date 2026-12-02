@@ -50,9 +50,16 @@ import type { CompletedState } from "../transport/layer-client.js";
 // message's are its island's, and any other's its words as a label reads them. A
 // thread's are kept together while its messages' are, so its record stands while its
 // messages do (state/thread/model.js, `readThreadRecords`).
-const plainBody = keptEach((_message: object, text: string): CapturedBody => ({
-  text,
-}));
+const plainBody = keptEach(
+  (_message: object, text: string, version: string | undefined): CapturedBody => ({
+    text,
+    ...(version !== undefined && { version }),
+  }),
+);
+const versionedBody = keptEach(
+  (_message: object, body: CapturedBody, version: string | undefined): CapturedBody =>
+    version === undefined ? body : { ...body, version },
+);
 const threadBodies = keptEach(
   (thread: { msgs: readonly { id: string }[] }, ...bodies: CapturedBody[]) =>
     new Map(thread.msgs.map((message, at) => [message.id, bodies[at]!])),
@@ -165,7 +172,9 @@ export function createStateApplication({
           thread,
           ...thread.msgs.map((message) => {
             const prepared = preparedFor.get(message);
-            return prepared ? prepared.body : plainBody(message, messageText(message));
+            return prepared
+              ? versionedBody(message, prepared.body, message.content_version)
+              : plainBody(message, messageText(message), message.content_version);
           }),
         ),
       ]),

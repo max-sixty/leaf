@@ -420,9 +420,9 @@ lf-tabs[data-lf-views] > lf-tab {
       @container not style(--lf-full-height: 1) {
         lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
           position: sticky;
-          top: calc(var(--lf-top-outer) + var(--lf-landing-room));
+          top: calc(var(--lf-tabs-top-outer) + var(--lf-landing-room));
           max-block-size: calc(
-            100dvh - var(--lf-top-outer) - 2 * var(--lf-landing-room)
+            100dvh - var(--lf-tabs-top-outer) - 2 * var(--lf-landing-room)
           );
           align-self: start;
           overflow: hidden auto;
@@ -723,13 +723,13 @@ lf-tabs[data-lf-views] > lf-tab {
    * and passes its stated row height to the headers inside its panel. Every set
    * passes on the slot it met, which a side list's column sticks at (above). */
     lf-tabs {
-      --lf-top-outer: var(--lf-top);
+      --lf-tabs-top-outer: var(--lf-top);
     }
     lf-tabs:not([list="side"]) {
       isolation: isolate;
     }
     lf-tabs:not([list="side"]) > lf-tab {
-      --lf-top: calc(var(--lf-top-outer) + var(--lf-tabstrip-h));
+      --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
     }
     lf-tabs:not([list="side"]) > [data-lf-gen] .lf-tabstrip {
       position: sticky;
@@ -866,7 +866,7 @@ lf-tabs[data-lf-views] > lf-tab {
         }
         @container lf-shell (width < 640px) {
           :scope:is(lf-parts) {
-            --lf-top-outer: var(--lf-top);
+            --lf-tabs-top-outer: var(--lf-top);
           }
         }
       }
@@ -904,7 +904,7 @@ lf-tabs[data-lf-views] > lf-tab {
             grid-row: auto;
           }
           :scope:is(lf-parts) > lf-part {
-            --lf-top: calc(var(--lf-top-outer) + var(--lf-tabstrip-h));
+            --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
           }
           :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] .lf-tabstrip {
             block-size: var(--lf-tabstrip-h);

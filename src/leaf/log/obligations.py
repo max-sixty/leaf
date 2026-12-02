@@ -53,8 +53,8 @@ as settled wherever it shows. The user asked for this over an agent end of its o
 (`todo_end` on the question's id, read as answered elsewhere or dropped with the agent's
 note), which added an ending, a line under the question and a Done row, and left threads
 it ended open. A page widget's question the user answered elsewhere, as in chat, is
-retired by a revision that sets its `awaits.retired` attribute: markup answers
-nothing."""
+retired by a revision that stops its `awaits.when` matching, as `settled` does an
+`lf-options`: markup answers nothing."""
 
 import hashlib
 import json

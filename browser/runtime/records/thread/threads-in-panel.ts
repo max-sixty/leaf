@@ -19,17 +19,17 @@
 
    `chooseThreadsInPanel` is the one writer. Readers ask `threadsInPanel()`; a renderer
    that reads it repaints when it changes. */
-import { signal } from "/vendor/signals-core.js";
+import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
 import { tabStore } from "../../state/tab-store.js";
 import { notice } from "../../transport/notifications.js";
 import { windowHoldsCard } from "../../readings/content-layout.js";
 import { THREADS_IN_PANEL_KEY } from "../../state/restore-state.js";
 
-const inPanel = signal(false);
+const inPanel = createStateAtom(false);
 
-export const threadsInPanel = () => inPanel.value;
+export const threadsInPanel = inPanel.read;
 // Whether a press choosing `on` would change the choice now, as its preview says.
-export const wouldChoose = (on: boolean) => on !== inPanel.value && windowHoldsCard();
+export const wouldChoose = (on: boolean) => on !== inPanel.read() && windowHoldsCard();
 
 // What each choice leaves holding, as its notice says it. The press that makes the
 // choice previews the same words with "from now on".
@@ -37,7 +37,7 @@ export const IN_PANEL = "Threads open in the panel";
 export const BESIDE_PASSAGES = "Threads open beside their passages";
 
 function keep(on: boolean) {
-  inPanel.value = on;
+  inPanel.set(on);
   tabStore.set(THREADS_IN_PANEL_KEY, on ? "panel" : null);
 }
 
@@ -52,7 +52,7 @@ function keep(on: boolean) {
 export function chooseThreadsInPanel(on: boolean, back: () => unknown) {
   if (!wouldChoose(on)) return;
   keep(on);
-  const stands = () => inPanel.value === on;
+  const stands = (get: AtomRead) => get(inPanel.atom) === on;
   notice(on ? IN_PANEL : BESIDE_PASSAGES, {
     press: {
       action: on ? "show-on-page" : "open-in-panel",

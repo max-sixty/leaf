@@ -12,13 +12,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+import { defineWidget, ShowHeld } from "/runtime/effect-widget.js";
 import { withHeldReading } from "./held-reading.js";
+import { SameNode } from "/runtime/lib/effect-helpers.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { readReports, readWork } from "/runtime/widget-api.js";
-import { ShowHeld } from "/runtime/widget-services.js";
 
-const ElementNode = Schema.instanceOf(HTMLElement);
 const Report = Schema.Struct({
   text: Schema.String,
   heard: Schema.NullOr(Schema.String),
@@ -26,7 +25,7 @@ const Report = Schema.Struct({
 
 const Reading = Schema.NullOr(Report);
 const Status = {
-  host: ElementNode,
+  host: SameNode,
   stateWord: Schema.NullOr(Schema.String),
   report: Reading,
 };

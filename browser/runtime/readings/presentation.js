@@ -62,6 +62,7 @@ import { activityTransitionAt } from "../state/presence.js";
 import { renderingState } from "../base/rendering.js";
 import { nearObserver } from "../dom/geometry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
+import { pageControlsChanged } from "../base/page-controls.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../base/page-paint.js";
 
 
@@ -76,6 +77,7 @@ const { promise: presented, resolve: resolvePresented }                         
   Promise.withResolvers();
 export function markPagePresented() {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.presented, "1");
+  pageControlsChanged();
   resolvePresented();
 }
 
@@ -174,17 +176,26 @@ export function onAllNear(hear            ) {
 // moving (`activityTransitionAt`), all on the server's clock. The `state` stage below
 // compares these with the answer a reader holds.
 let appliedState                                                            = null;
+// Dispatches `applied` as the page applies its first answer. A listener that throws is
+// reported through the window's `error` event, like any other, and the rest still hear.
+export const firstAnswer = new window.EventTarget();
 
 /** Record `state` as applied. Called once per answer, after its document's presentation
  *     pass and every data subscriber it told have finished. */
 export function markStateApplied(state             ) {
+  const first = appliedState === null;
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.reading, state.reading);
   appliedState = {
     reading: state.reading,
     taken: state.taken,
     lapses: activityTransitionAt(state),
   };
+  if (first) firstAnswer.dispatchEvent(new Event("applied"));
 }
+
+/** Whether the page has applied an answer, so its widgets hold the server's reading and
+ *  data rather than their authored ones. */
+export const stateApplied = () => appliedState !== null;
 
 const stamp = (name                                   ) =>
   document.body.getAttribute(PAGE_PAINT_ATTRIBUTE[name]);

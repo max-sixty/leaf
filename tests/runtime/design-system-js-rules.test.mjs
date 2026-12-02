@@ -16,12 +16,9 @@ const file = (rel) => fileURLToPath(new URL(`../../${rel}`, import.meta.url));
 const runtimeFile = file("browser/runtime/probe.js");
 const pkgFile = file("packages/example/widgets/lf-example.js");
 
-test("press-role admits dressed presses and refuses undressed templates, DOM buttons, copy controls and Effect UI views", () => {
+test("press-role admits dressed presses and refuses undressed templates, DOM buttons and Effect UI views", () => {
   const dressed = `
-    { class M { #copyControl() { return copyControl("lf-x", { role: "symbol" }); } go() { this.#copyControl(); } } }
     { offerActionElement(document.createElement("button"), "symbol"); }
-    { copyControl("lf-x", { role: "symbol" }); }
-    { copyControl("lf-x", { trigger: true }); }
     { const button = document.createElement("button"); offerActionElement(button, "word", "lf-x"); }
     { html\`<button class=\${\`\${actionClass("word", "lf-x")} lf-ui\`}>\`; }
     { selectableOffer("button", "lf-x", undefined, "row"); }

@@ -77,6 +77,7 @@ import { queryAllUnder } from "../../dom/shadow.js";
 import { composedParentNode } from "../../lib/shadow-tree.js";
 import { keeps } from "../../lib/keeps.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
+import { dataStamped } from "../../readings/anchor-resolution.js";
 
 // The nodes a projection stamped under its root, in the trees that hold the page's
 // words: the ones anchor resolution can find (`pageQueryAll`), so what a replacement
@@ -171,6 +172,19 @@ export function createDataProjection({ invalidateDom }: { invalidateDom: () => v
   function projectMarked(root: Element, snapshot: DrawnSnapshot | null) {
     if (!root.id)
       throw new TypeError(`<${root.localName}> needs an id to name its drawn data`);
+    // Readers of the widget's data find it afresh once the stamp ends, however it ends:
+    // one a write of it woke, as a datum's own attribute callback is, read a stamp half
+    // made, and a duplicate key cuts one short (readings/anchor-resolution.js,
+    // `dataStamped`).
+    try {
+      stamp(root, snapshot);
+    } finally {
+      dataStamped(root);
+    }
+    applyProjection(root);
+  }
+
+  function stamp(root: Element, snapshot: DrawnSnapshot | null) {
     const who = `<${root.localName} id=${root.id}>`;
     const stampBasis = (node: Element) => {
       keeps(node, PAGE_PAINT_ATTRIBUTE.source, snapshot?.source ?? null);
@@ -230,7 +244,6 @@ export function createDataProjection({ invalidateDom }: { invalidateDom: () => v
         node.removeAttribute("data-lf-origin");
         unmirror(node);
       }
-    applyProjection(root);
   }
 
   function unmirror(node: Element) {

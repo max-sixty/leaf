@@ -4,8 +4,8 @@
    suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator } from "@effect/ui/testing";
-import { HtmlScene } from "@effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
+import { HtmlScene } from "effect/ui/html/testing";
 import { Effect, Equal } from "/vendor/effect-ui.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
 import {

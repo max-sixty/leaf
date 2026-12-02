@@ -40,7 +40,7 @@
      a warning with `data-lf-tone="warn"` takes the warning's ink. One standing among
      quieter words (`data-lf-hint`) wears their face: a passing notice's Undo among a
      box's empty words at the floating panel field's end, as the word and key that
-     enter the box do (annotations/composing/field-frame.js, `RestPress`), a summary's count at its
+     enter the box do (annotations/composing/input.js, `paintRestPress`), a summary's count at its
      head, set as a message's time is (records/thread/transcript.js), and a quote's label
      where it opens the whole quote (records/thread/thread-card.js). One that opens the
      item its words name elsewhere (`data-lf-link`), as a promise's word opens its row

@@ -14,6 +14,8 @@ from render_harness import (
     wait_for_revision,
 )
 
+from leaf.source.render_checks import wait_until_ready
+
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
@@ -130,3 +132,54 @@ def test_activity_prints_complete_history_even_when_closed_or_held(browser, serv
     page.emulate_media(media="screen")
     expect(control).to_have_text("Activity changed")
     expect(target).to_be_focused()
+
+
+def test_activity_holds_what_arrived_while_away_against_the_rows_its_tab_kept(
+    browser, serve
+):
+    """A feed the reader left open draws the rows its tab kept as the page loads again,
+    and an arrival since then waits behind its control rather than growing the feed."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "History",
+                '<h1>History</h1><section id="recent"><h2>Recent</h2>'
+                '<lf-activity id="feed"></lf-activity></section><section id="policy">'
+                '<h2>Policy</h2><p id="reading">Keep this visible line.</p></section>',
+            )
+        )
+    )
+    page = open_page(browser, url)
+    control = page.locator("#feed .lf-activity-news")
+    rows = page.locator("#feed .lf-activity-row")
+    first = append_command(
+        serve.page_dir,
+        {
+            "revision": 1,
+            "kind": "comment",
+            "author": "user",
+            "anchor": {"section": "policy"},
+            "text": "First incoming update",
+        },
+    )
+    told(page)
+    control.click()
+    expect(control).to_have_text("Hide activity")
+    expect(rows).to_have_count(2)
+    # The tab is away while the arrival lands, so only the new document's first answer
+    # can carry it.
+    page.goto("about:blank")
+    append_command(
+        serve.page_dir,
+        {
+            "revision": 1,
+            "kind": "reply",
+            "author": "agent",
+            "parent": first["id"],
+            "text": "An arrival while the tab was away, long enough to grow the feed.",
+        },
+    )
+    page.goto(url)
+    wait_until_ready(page)
+    expect(control).to_have_text("Show 1 new")
+    expect(rows).to_have_count(2)

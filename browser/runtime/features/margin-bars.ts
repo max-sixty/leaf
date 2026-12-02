@@ -67,14 +67,15 @@
    round the marker the browser draws in its list's inset, and a table cell's bar
    stands at its table's edge rather than in the cell before it. Layout, resize and a
    change in the target's size place it again. */
-import { effect, signal } from "/vendor/signals-core.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import {
   CHANGE_CARD,
   changeRedline,
   changeSince,
   closeChangeCard,
-  comparisonChanges,
-  openedChange,
+  comparisonChangesAtom,
+  openedChangeAtom,
   toggleChangeCard,
 } from "./version.js";
 import { gapHolder } from "./version-comparison.js";
@@ -117,7 +118,7 @@ const CARD_INSET = 13;
 /** What the chrome mounts: the stands the bars stand in. */
 export const marginBarLayer = el("div", "lf-ui lf-margin-bars");
 
-const outlined = signal<Change | null>(null);
+const outlined = Atom.make<Change | null>(null).pipe(Atom.keepAlive);
 // Each gap's stand-in, by its change, and the change each stands in for.
 const proxies = new Map<Change, HTMLElement>();
 const proxied = new WeakMap<Element, Change>();
@@ -125,7 +126,7 @@ const proxied = new WeakMap<Element, Change>();
 export const removalProxy = (change: Change) => proxies.get(change) ?? null;
 /** Outline the change the user points at, or nothing. */
 export function outlineChange(change: Change | null) {
-  outlined.value = change;
+  documentRuntime.registry.set(outlined, change);
 }
 
 // What a block draws (dom/geometry.js, `inkedBox`), reaching over a list marker beside it,
@@ -404,37 +405,40 @@ export function createMarginBars(
     }
     show("work", places);
   });
-  effect(() => {
-    const changes = comparisonChanges();
-    show("change", new Set(changes.flatMap((change) => change.blocks)));
-    const empty = new Set(changes.filter((change) => !change.blocks.length));
-    let changed = false;
-    for (const change of gaps.keys())
-      if (!empty.has(change)) {
-        gaps.delete(change);
-        const proxy = proxies.get(change);
-        if (proxy) unshelve(change.at, proxy);
-        proxies.delete(change);
-        changed = true;
-      }
-    for (const change of empty)
-      if (!gaps.has(change)) {
-        const node = el("span", "lf-change-bar");
-        keeps(node, "data-lf-for", change.at.id || null);
-        node.dataset.lfGap = change.gap ?? "";
-        gaps.set(change, node);
-        const proxy = offerAction("proxy", "lf-change-gap", changeSince(change));
-        proxy.tabIndex = -1;
-        keeps(proxy, "aria-controls", CHANGE_CARD);
-        keeps(proxy, "aria-expanded", "false");
-        proxy.addEventListener("click", () => toggleChangeCard(change));
-        shelve(change.at, proxy, () => null, { presents: false });
-        proxies.set(change, proxy);
-        proxied.set(proxy, change);
-        changed = true;
-      }
-    if (changed) redraw();
-  });
+  documentRuntime.registry.subscribe(
+    comparisonChangesAtom,
+    (changes) => {
+      show("change", new Set(changes.flatMap((change) => change.blocks)));
+      const empty = new Set(changes.filter((change) => !change.blocks.length));
+      let changed = false;
+      for (const change of gaps.keys())
+        if (!empty.has(change)) {
+          gaps.delete(change);
+          const proxy = proxies.get(change);
+          if (proxy) unshelve(change.at, proxy);
+          proxies.delete(change);
+          changed = true;
+        }
+      for (const change of empty)
+        if (!gaps.has(change)) {
+          const node = el("span", "lf-change-bar");
+          keeps(node, "data-lf-for", change.at.id || null);
+          node.dataset.lfGap = change.gap ?? "";
+          gaps.set(change, node);
+          const proxy = offerAction("proxy", "lf-change-gap", changeSince(change));
+          proxy.tabIndex = -1;
+          keeps(proxy, "aria-controls", CHANGE_CARD);
+          keeps(proxy, "aria-expanded", "false");
+          proxy.addEventListener("click", () => toggleChangeCard(change));
+          shelve(change.at, proxy, () => null, { presents: false });
+          proxies.set(change, proxy);
+          proxied.set(proxy, change);
+          changed = true;
+        }
+      if (changed) redraw();
+    },
+    { immediate: true },
+  );
   // Focus on a gap's stand-in opens what folds the gap away, brings the gap into view
   // and rings it.
   onCurrentLocation((node) => {
@@ -450,11 +454,15 @@ export function createMarginBars(
     ringed = change;
     redraw();
   });
-  effect(() => {
-    pointed = outlined.value;
-    keeps(outline, "data-lf-gap", pointed && !pointed.blocks.length ? "" : null);
-    redraw();
-  });
+  documentRuntime.registry.subscribe(
+    outlined,
+    (next) => {
+      pointed = next;
+      keeps(outline, "data-lf-gap", pointed && !pointed.blocks.length ? "" : null);
+      redraw();
+    },
+    { immediate: true },
+  );
   // Clicking outside the open change card closes it, leaving presses on the card
   // itself or on a Change trigger to toggle normally.
   function dismissCardOnPointer(event: PointerEvent) {
@@ -471,20 +479,23 @@ export function createMarginBars(
       return;
     closeChangeCard();
   }
-  effect(() => {
-    const change = openedChange();
-    for (const [each, proxy] of proxies)
-      keeps(proxy, "aria-expanded", String(each === change));
-    if (card?.change === change) return;
-    const had = Boolean(card);
-    const node = change ? cardFor(change) : null;
-    card = change && node ? { change, node } : null;
-    if (Boolean(card) !== had) {
-      if (card) document.addEventListener("pointerdown", dismissCardOnPointer, true);
-      else document.removeEventListener("pointerdown", dismissCardOnPointer, true);
-    }
-    redraw();
-  });
+  documentRuntime.registry.subscribe(
+    openedChangeAtom,
+    (change) => {
+      for (const [each, proxy] of proxies)
+        keeps(proxy, "aria-expanded", String(each === change));
+      if (card?.change === change) return;
+      const had = Boolean(card);
+      const node = change ? cardFor(change) : null;
+      card = change && node ? { change, node } : null;
+      if (Boolean(card) !== had) {
+        if (card) document.addEventListener("pointerdown", dismissCardOnPointer, true);
+        else document.removeEventListener("pointerdown", dismissCardOnPointer, true);
+      }
+      redraw();
+    },
+    { immediate: true },
+  );
   // The card is a step Escape takes back (dom/keyboard/AGENTS.md, "Escape").
   pageRung("change card", () =>
     card ? { title: "close the change", out: closeChangeCard } : null,

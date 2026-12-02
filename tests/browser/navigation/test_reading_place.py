@@ -525,7 +525,7 @@ def test_history_returns_a_widgets_named_control_across_a_revision(
 # does, so a part of another item is in no element until its item is drawn, and every
 # item's parts would share their ids. It answers keys such as `b/3`, part 3 of item b,
 # through the hooks every route reads (readings/anchor-resolution.js, `revealAddressed` and
-# `addressedElements`); a referrer travels to one with `NavigateToDatum`.
+# `addressedElements`); a referrer travels to one with `Navigate`.
 ITEMS_LAYER = {
     "lf-items": {
         "description": "Items drawn one at a time, each part addressed by item/part.",
@@ -581,8 +581,7 @@ customElements.define('lf-items', class extends HTMLElement {
 """,
     "lf-item-link.js": """
 import {Command, Component, Html, Schema, UiSchema} from '/vendor/effect-ui.js';
-import {defineWidget} from '/runtime/effect-widget.js';
-import {NavigateToDatum} from '/runtime/widget-services.js';
+import {defineWidget, Navigate} from '/runtime/effect-widget.js';
 const Message = UiSchema.TaggedEnum({Clicked: {}});
 const ItemLink = Html.component({
   name: 'ItemLink',
@@ -593,8 +592,8 @@ const ItemLink = Html.component({
   init: () => ({}),
   update: {
     Clicked: ($) => $.run(
-      NavigateToDatum.make({
-        reference: 'for', key: $.props.key, success: '', missing: '', focus: true,
+      Navigate.make({
+        to: {datum: $.props.key, reference: 'for', success: '', missing: '', focus: true},
       }).pipe(Command.map(() => Component.noop)),
     ),
   },
@@ -611,18 +610,22 @@ def test_a_url_naming_a_widget_key_reaches_its_part(browser, serve):
     """A URL fragment names a part of a widget by the widget's id and a key, which the
     widget draws however the URL is reached. A fresh load, a followed link, and Back and
     Forward to an entry whose item the user has since left land on the part; a reload of
-    the URL `NavigateToDatum` writes draws its item under the restored offset."""
+    the URL `Navigate` writes draws its item under the restored offset."""
     url = live_url(
         serve(
             leaf_page(
                 "Items",
                 """
+<header id="mast">Review</header>
 <h1 id="top">Items</h1>
 <p><a id="to-part" href="#items:a/2">Part 2 of item a</a></p>
 <lf-item-link id="jump" for="items" key="b/1"></lf-item-link>
 <lf-items id="items"></lf-items>
 <div style="height:1600px"></div>
 """,
+                head="<style>#mast { position: fixed; inset: 0 0 auto; height: 64px; "
+                "background: white; z-index: 1 } main { padding-top: 64px } "
+                "#items { scroll-margin-top: 64px }</style>",
             ),
             layer_registry=ITEMS_LAYER,
             layer_widgets=ITEMS_WIDGETS,
@@ -633,12 +636,15 @@ def test_a_url_naming_a_widget_key_reaches_its_part(browser, serve):
         return page.locator(f'#items [data-item="{item}"][data-part="{number}"]')
 
     def landed(item, number):
-        # At the window's top, where the fragment rule lands a target, rather than a
-        # 400px part or more below it, where landing on the widget's top leaves it.
+        # Each part lands below the mast that the addressed widget clears, including
+        # a part far down in the widget where landing on its opening would miss it.
         target = part(item, number)
         expect(target).to_be_in_viewport()
         scroll_settled(page)
-        assert 0 <= target.bounding_box()["y"] < 200
+        mast_bottom = page.locator("#mast").evaluate(
+            "el => el.getBoundingClientRect().bottom"
+        )
+        assert mast_bottom <= target.bounding_box()["y"] < 200
 
     page = open_page(browser, url + "#items:b/3")
     landed("b", 3)

@@ -41,6 +41,9 @@ Each boundary shared across modules or runtimes has its reference beside the cod
   reactions;
 - `leaf/layer-registry.md`: composition, the layer record and the page protocol;
 - `leaf/session-lifetime.md`: claims, watchers and service lifetime;
+- `leaf/agent-context.md`: hooks, adapter and App Server deliveries, wakes, forks,
+  and CLI pulls that put text into an agent's context, their bounds, and the
+  context budget catalogue;
 - `leaf/validation.md`: where each input is validated, static and browser checks, and
   file-side passages.
 

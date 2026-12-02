@@ -62,7 +62,7 @@ export function createCommandDispatch() {
       return applicationState.enqueue(
         event,
         saidNow(),
-        isThreadEvent(event) ? messageText(event) : undefined,
+        isThreadEvent(event) || event.kind === "edit" ? messageText(event) : undefined,
         writeLaunchesAgent(),
       );
     },

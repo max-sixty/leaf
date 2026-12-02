@@ -1,10 +1,10 @@
-/* The update of the view of a thread's messages as a story (`Story`, @effect/ui/testing):
+/* The update of the view of a thread's messages as a story (`Story`, effect/ui/testing):
    what each press on a message and on a fold asks of its owner, with no transcript,
    thread or page behind it. What the owner does with each event, and the drawing
    itself, are the browser suite's (tests/browser/threads/). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import {
   LandOnFoldToggle,

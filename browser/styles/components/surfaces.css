@@ -408,10 +408,8 @@ summary {
 /* The shared boxes of a thread a widget seats in an outlet of its own. The same
    Thread view may be seated inside a widget's shadow tree, so this whole vocabulary
    is in this file. */
-/* A box a thread draws one of its parts in where its container stands the part
-   apart, as the floating panel stands Resolve on its head line (thread-card.js,
-   `apart`), lays out as what it holds, in the container's place. */
-.lf-thread-apart {
+/* A thread's reply box lays its editor directly into the container's field. */
+.lf-thread-reply-outlet {
   display: contents;
 }
 /* The thread's view, which its node holds (thread-view.js), and the boxes it keeps a

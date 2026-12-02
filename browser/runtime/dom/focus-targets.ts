@@ -25,7 +25,7 @@
    is a newer one, wherever focus is; a move that only counted placements would pull
    the user back to its destination after they had gone on typing elsewhere. */
 import { inputs } from "../base/inputs.js";
-import { signal } from "/vendor/signals-core.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { TEXT_BOX, TAB_STOP } from "./control-selectors.js";
 import {
   eachRenderedElement,
@@ -219,20 +219,20 @@ export function blurFocused() {
 // through `onDocumentKeyboardFocus`.
 const readsKeyboardFocus = () =>
   document.hasFocus() && deepFocus()?.localName !== "iframe";
-const keyboardFocus = signal(readsKeyboardFocus());
+const keyboardFocus = createStateAtom(readsKeyboardFocus());
+export const documentHoldsKeysAtom = keyboardFocus.atom;
 const keyboardFocusReaders: Set<(focused: boolean) => unknown> = new Set();
 export const onDocumentKeyboardFocus = (read: (focused: boolean) => unknown) => {
   keyboardFocusReaders.add(read);
   return () => keyboardFocusReaders.delete(read);
 };
 export const documentHoldsKeys = () => {
-  void keyboardFocus.value;
+  keyboardFocus.read();
   return readsKeyboardFocus();
 };
 export function syncKeyboardFocus() {
   const next = readsKeyboardFocus();
-  if (next === keyboardFocus.peek()) return;
-  keyboardFocus.value = next;
+  if (!keyboardFocus.set(next)) return;
   for (const read of keyboardFocusReaders) {
     try {
       read(next);
@@ -293,7 +293,8 @@ export const caretAtKey = (node: Element) => keyCarets?.get(node) ?? null;
 // Where a printed key becomes text in the box.
 export const typesText = inputs.typesText;
 
-// Select options retain typeahead when an open custom list moves focus into an option.
+// Where a printed key is the control's: a text box, or a select, whose letters step its
+// choice.
 export const takesLetters = inputs.takesLetters;
 
 // Radio, range and select controls own their arrow navigation before a containing

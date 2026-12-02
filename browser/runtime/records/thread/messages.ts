@@ -278,7 +278,7 @@ export const viewHeadingNodes = <Msg>(
 ) =>
   words.titled || words.pending
     ? threadHeadingNodes(h, words)
-    : [h.span.class("lf-thread-name-untitled").children(...voicedNodes(h, UNTITLED))];
+    : [h.span.class("lf-thread-name-untitled").children(voicedNodes(h, UNTITLED))];
 
 // A message's opening line, as a preview reads it: its first line of words, else
 // Drawing for one drawn without words.
@@ -357,7 +357,7 @@ export function threadPreview(
     (h) =>
       h.span
         .attr("data-lf-turn", turn ?? undefined)
-        .children(lead, ...voicedNodes(h, words));
+        .children(lead, voicedNodes(h, words));
   if (threads.length === 1) {
     const last = turns(only).at(-1) ?? only.root;
     const opening = last.id === only.root.id && only.title == null;
@@ -791,7 +791,7 @@ export function messageReading(
     // The message as its Copy control copies it: its Markdown as written, any HTML in
     // it included. A reaction has none.
     markdown: kind === "reaction" ? null : (message.text ?? ""),
-    // Whether a link can name the message (`#linkControl`): one the log holds, which
+    // Whether a link can name the message (transcript.js, `linkable`): one the log holds, which
     // one this tab is still sending isn't.
     linkable: !message.pending,
     // Where this drawing ranks among those that may hold the message's widgets

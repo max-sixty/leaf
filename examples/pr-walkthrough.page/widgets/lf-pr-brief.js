@@ -12,11 +12,11 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { SameNode } from "/runtime/lib/effect-helpers.js";
 import { loadMarkdown, markdownReady, renderMarkdown } from "/runtime/lib/markdown.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { dressCode, pageLinks } from "/runtime/widget-api.js";
 
-const Host = Schema.instanceOf(HTMLElement);
 const PullRequest = Schema.Struct({
   repository: Schema.String,
   number: Schema.Number,
@@ -58,7 +58,7 @@ const TONES = new Map([
 // dressing, and leaves with the root.
 const Present = Mount.makeStream(
   "PresentPrBrief",
-  { args: { host: Host, value: Value, drawable: Schema.Boolean } },
+  { args: { host: SameNode, value: Value, drawable: Schema.Boolean } },
   (/** @type {HTMLElement} */ node, { host }, changes) =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -97,7 +97,11 @@ const Present = Mount.makeStream(
 
 const PrBrief = Html.component({
   name: "PrBrief",
-  props: Schema.Struct({ ...widgetProps, host: Host, value: Schema.optional(Value) }),
+  props: Schema.Struct({
+    ...widgetProps,
+    host: SameNode,
+    value: Schema.optional(Value),
+  }),
   model: Schema.Struct({ ready: Schema.Boolean, failedFor: Value }),
   message: Message,
 }).make({

@@ -6,12 +6,10 @@ import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js"
 import { bindings, cycledRow, hasRows } from "../../dom/keyboard/bindings.js";
 import { saying } from "../../dom/keyboard/control-keys.js";
 import { counted } from "../../lib/words.js";
-import { searchField } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
-import { offerAction } from "../../lib/controls.js";
-import { holdWords, keeps, keepsText } from "../../lib/keeps.js";
+import { holdWords } from "../../lib/keeps.js";
 import { LAYOUT } from "../../lib/widget-events.js";
-import { signal } from "/vendor/signals-core.js";
+import { createStateAtom } from "../../base/state-atom.js";
 
 import {
   pageReadingVersion,
@@ -38,7 +36,6 @@ import {
   openLayer,
   openerOf,
 } from "../../dom/focus-layers.js";
-import { focusDestination } from "../../dom/focus.js";
 import {
   createHintSession,
   HINT_KEYS,
@@ -75,11 +72,8 @@ import {
 
 
 
-
 // Hints are paint only; page search highlights paint through the CSS Custom Highlight
-// Registry (`marks.css`). The floating panel seats the search's own native field and
-// match controls in its main row, keeping the comment editor intact while search owns
-// the field.
+// Registry (`marks.css`). The floating panel draws the field and match controls in its main row.
 export const targetPickerHintLayer = el("div", "lf-ui lf-target-picker-hints");
 targetPickerHintLayer.setAttribute("aria-hidden", "true");
 const hintRoot = el("div", "lf-key-chips");
@@ -87,78 +81,6 @@ targetPickerHintLayer.append(hintRoot);
 const SEARCH_MATCH = "lf-search-match";
 const SEARCH_ACTIVE = "lf-search-active";
 const SEARCH_WORDS = RUNTIME_PAINT_ATTRIBUTE.searchWords;
-const pageSearchInput = searchField("lf-page-search-box", {
-  name: "page-search",
-  label: "Search page text",
-  placeholder: "Find text…",
-});
-pageSearchInput.maxLength = 160;
-// The box the search's count draws in, which lends the count to the panel's row
-// (chrome.css).
-const pageSearchCount = el("span", "lf-page-search-count");
-// The box walks its own matches, as a browser's find bar does: up and down beside the
-// count they move, the walk's one control for a finger and a mouse. A press leaves focus
-// in the field, so a phone's keyboard stays up and the next letter still edits the query.
-// Tab is their key, so they are no stop of its own.
-const matchStep = (action                                 ) => {
-  const control = offerAction("symbol", "lf-page-search-step", undefined, { action });
-  control.tabIndex = -1;
-  control.addEventListener("mousedown", (event) => event.preventDefault());
-  return control;
-};
-const previousMatchControl = matchStep("previous-match");
-const nextMatchControl = matchStep("next-match");
-const pageSearchControls = [pageSearchCount, previousMatchControl, nextMatchControl];
-const noMatches = "No matches";
-const searching = "Searching";
-// Where the user stands among the matches, as every walk says it.
-const searchCount = (position        , total        ) => `${position} of ${total}`;
-
-// The search's count: where the user stands among the matches, on screen and to a
-// listener, from whether the field holds a query, how many matches have arrived, the
-// one the search stands on (-1 before it lands) and whether it is still finding more.
-// While the search runs the count grows where it stands, and before it lands the slot,
-// as wide as "99 of 99", shows an ellipsis. The count is busy meanwhile, so a screen
-// reader says it once the search ends rather than at each slice.
-
-
-
-
-
-export function searchCountReading({
-  query,
-  total,
-  active,
-  finding,
-}
-
-
-
-
- )                     {
-  const landing = finding && active < 0;
-  return {
-    text: !query ? "" : landing ? "…" : searchCount(total ? active + 1 : 0, total),
-    label: !query
-      ? null
-      : landing
-        ? searching
-        : total
-          ? `Match ${active + 1} of ${total}${finding ? " so far" : ""}`
-          : noMatches,
-    busy: query && finding,
-  };
-}
-const pageSearchStatus = el("span", "lf-page-search-status");
-pageSearchStatus.setAttribute("role", "status");
-pageSearchCount.append(pageSearchStatus);
-
-function paintSearchStatus(reading                    ) {
-  keeps(pageSearchStatus, "aria-label", reading.label);
-  keeps(pageSearchStatus, "aria-busy", reading.busy ? "true" : null);
-  keepsText(pageSearchStatus, reading.text);
-}
-
 // Target choosing and whole-page text search. `s` opens a viewport-local map of
 // the same stable addressables and visual parts Alt-click reaches, then opens Comment on the
 // chosen target; `/` opens the page's text search directly or from that map. The leaf
@@ -214,36 +136,35 @@ export function createTargetPicker({
   updateFab,
   readTargets,
   armChanged,
-  searchInPanel,
+  searchPanel,
 }                     ) {
-  const searchQuery = () => pageSearchInput.value?.trim() ?? "";
   const canChoose = () => anchoringIsReady();
 
   // Mode predicates feed tracked keyboard controls and the shared panel, so mode
   // changes publish themselves even when accepting a match retains its list.
-  const pickerMode = signal("closed");
-  const targetPickerOpen = () => pickerMode.value !== "closed";
-  const pageSearchOpen = () => pickerMode.value === "search";
-  // The search's matches are a signal because the walk's rows read them for the arrows'
-  // availability, which follows the signals it reads (dom/keyboard/scopes.js): a query
+  const pickerMode = createStateAtom("closed");
+  const targetPickerOpen = () => pickerMode.read() !== "closed";
+  const pageSearchOpen = () => pickerMode.read() === "search";
+  // The search's matches are a state atom because the walk's rows read them for the arrows'
+  // availability, which follows what it reads (dom/keyboard/scopes.js): a query
   // that arrives with no key, as a paste does, offers the arrows all the same.
-  const matches                  = signal([]);
+  const matches = createStateAtom         ([]);
   let matchesIn                = null; // the page reading `matches` were found in (`pageReadingVersion`)
   let matchesFor = ""; // the query they match
   let active = -1;
   // A search's matches arrive a slice at a time (readings/passage-search.js, `pageMatches`): the first
   // slice in the task the query changed in, each later one in a task of its own, so no
   // search holds the page while it reads documents the page hasn't read or checks a
-  // million matches. `matches` holds what has arrived, in reading order. Its signal
+  // million matches. `matches` holds what has arrived, in reading order. Its state atom
   // changes as the first match arrives, and the array grows in place after. `pending`
-  // finds the rest, a signal as it starts and ends: with the first match, all the arrows'
+  // finds the rest, a state atom as it starts and ends: with the first match, all the arrows'
   // availability reads (`searchStands`). A step or a choice takes matches at once until
   // it can be answered as it would be with every match in (`settle`).
-  const pending                                        = signal(null);
+  const pending = createStateAtom                               (null);
   // Whether a step or a choice has a search to answer it: one with matches in, or one
   // still finding them, which `settle` finishes. A change to the page starts the search
   // again with none in (`restart`), so the matches alone don't say.
-  const searchStands = () => matches.value.length > 0 || pending.value !== null;
+  const searchStands = () => matches.read().length > 0 || pending.read() !== null;
   // Where the search lands once it can tell: the match the search stood on before the
   // page changed, found again, else the match at its index; for a new query, the first
   // match at or below the top of the window, else the first. `show` brings it into view.
@@ -369,7 +290,7 @@ export function createTargetPicker({
   ) {
     if (on && (!anchoringIsReady() || (mode === "hints" && !canChoose()))) return;
     if (on) {
-      openLayer(pageSearchInput);
+      openLayer(pickerMode);
       enterPageMode("target-picker", () => closeTargetPicker(), {
         nestIn: "design",
         keepsView: mode === "search",
@@ -380,20 +301,19 @@ export function createTargetPicker({
     leavePageMode("target-picker");
     // An opener of nowhere hands back nothing, and `handBack` lets the user go.
     const landing = restore && targetPickerOpen();
-    const opener = openerOf(pageSearchInput);
+    const opener = openerOf(pickerMode);
     closeLayer(() => paintTargetPicker(on, mode), landing && (() => handBack(opener)));
   }
   function paintTargetPicker(on         , mode                    ) {
     if (on) clearMatches();
     searchReturnsToHints = false;
-    pageSearchInput.value = "";
     if (on && mode === "search") {
       hints.disarm();
       setPageSearch(true);
       return;
     }
-    pickerMode.value = on ? "hints" : "closed";
-    presentSearchField();
+    pickerMode.set(on ? "hints" : "closed");
+    searchPanel.present();
     if (on) {
       hints.arm((found) =>
         announce(
@@ -410,35 +330,25 @@ export function createTargetPicker({
     repaint();
   }
 
-  function presentSearchField() {
-    searchInPanel({
-      input: pageSearchInput,
-      controls: pageSearchControls,
-      open: pageSearchOpen(),
-    });
-  }
   function clearMatches() {
     searchRun++;
-    matches.value = [];
+    matches.set([]);
     matchesIn = null;
     matchesFor = "";
     active = -1;
-    pending.value = null;
+    pending.set(null);
     landing = null;
   }
   // Whether a step from match `at` goes back past the first while the search runs.
   const stillFinding = (at        , direction      ) =>
-    pending.value !== null && direction < 0 && at === 0;
+    pending.read() !== null && direction < 0 && at === 0;
   function setPageSearch(on         ) {
-    pickerMode.value = on ? "search" : "hints";
-    presentSearchField();
+    pickerMode.set(on ? "search" : "hints");
+    searchPanel.present();
     if (on) {
-      focusDestination(pageSearchInput, "move");
-      presentSearchStatus();
       publishSearch();
       announce("Search the page.");
     } else {
-      pageSearchInput.value = "";
       clearMatches();
       clearSearchPaint();
       publishSearch();
@@ -461,17 +371,6 @@ export function createTargetPicker({
 
   function matchRect(segments       , reading                   = room()) {
     return firstShown(segments, reading);
-  }
-
-  function presentSearchStatus() {
-    paintSearchStatus(
-      searchCountReading({
-        query: searchQuery() !== "",
-        total: matches.value.length,
-        active,
-        finding: pending.value !== null,
-      }),
-    );
   }
 
   function sameMatch(left       , right       ) {
@@ -523,7 +422,7 @@ export function createTargetPicker({
   }
 
   function matchWalkPosition(query        ) {
-    const selected = matches.value[active];
+    const selected = matches.read()[active];
     if (!query || !selected || !matchIsRangeable(selected)) return null;
     // An open search owns its highlighted match. An accepted search owns a native
     // selection instead; leaving that selection retires both its readout and refresh.
@@ -531,7 +430,7 @@ export function createTargetPicker({
     return {
       target: matchIdentity(query, selected),
       position: active + 1,
-      total: matches.value.length,
+      total: matches.read().length,
       qualifier: "",
     };
   }
@@ -545,9 +444,9 @@ export function createTargetPicker({
     searchRun++;
     matchesIn = pageReadingVersion();
     matchesFor = query;
-    pending.value = query ? pageMatches(query) : null;
+    pending.set(query ? pageMatches(query) : null);
     landing = query ? to : null;
-    matches.value = [];
+    matches.set([]);
     active = -1;
     findMore(true);
   }
@@ -557,7 +456,7 @@ export function createTargetPicker({
     find(
       matchesFor,
       landing ?? {
-        was: matches.value[active] ?? null,
+        was: matches.peek()[active] ?? null,
         index: Math.max(active, 0),
         show: false,
       },
@@ -568,33 +467,32 @@ export function createTargetPicker({
   // is drawn each slice, and the page repaints on the first slice, when matches arrive,
   // when the search lands and when it ends.
   function findMore(first          = false)       {
-    const search = pending.value;
+    const search = pending.peek();
     if (search && pageReadingVersion() !== matchesIn) {
       // A search the field no longer shows, as after Enter, stops where the page
       // changed; `n` searches again (`repeatSearch`).
       if (!pageSearchOpen()) {
-        pending.value = null;
+        pending.set(null);
         return;
       }
       return restart();
     }
-    const before = matches.value.length;
+    const before = matches.peek().length;
     const landed = search !== null && take(() => false, performance.now() + SLICE_MS);
-    presentSearchStatus();
     publishSearch();
-    if (landed || !pending.value || first || matches.value.length > before) repaint();
-    if (pending.value) setTimeout(() => pending.value === search && findMore());
+    if (landed || !pending.peek() || first || matches.peek().length > before) repaint();
+    if (pending.peek()) setTimeout(() => pending.peek() === search && findMore());
   }
 
   // Takes the standing search's matches until `enough` holds of them or the clock passes
   // `until`, landing it as soon as a match tells where; whether it landed.
   function take(enough                             , until        ) {
-    const search = pending.value                          ;
-    const found = matches.value;
+    const search = pending.peek()                          ;
+    const found = matches.peek();
     const from = found.length;
     for (let next = search.next(); ; next = search.next()) {
       if (next.done) {
-        pending.value = null;
+        pending.set(null);
         break;
       }
       if (next.value) {
@@ -604,11 +502,11 @@ export function createTargetPicker({
       }
       if (enough(found) || performance.now() >= until) break;
     }
-    if (found.length && !from) matches.value = [...found];
+    if (found.length && !from) matches.set([...found]);
     if (!landing) return false;
-    if (active < 0 && !pending.value && found.length)
+    if (active < 0 && !pending.peek() && found.length)
       active = landing.was ? Math.min(landing.index, found.length - 1) : 0;
-    if (active < 0 && pending.value) return false;
+    if (active < 0 && pending.peek()) return false;
     const { show } = landing;
     landing = null;
     if (repeatedSearch && !pageSearchOpen() && active >= 0)
@@ -628,10 +526,10 @@ export function createTargetPicker({
   // back past the first match is the one step whose match comes last, so while the
   // search runs it stays put (`stillFinding`) rather than wait for all of it.
   function settle(more                              = () => true) {
-    if (pending.value && pageReadingVersion() !== matchesIn) restart();
+    if (pending.peek() && pageReadingVersion() !== matchesIn) restart();
     else refreshMatches();
     const enough = (found         ) => (active >= 0 || !landing) && more(found);
-    if (!pending.value || enough(matches.value)) return;
+    if (!pending.peek() || enough(matches.peek())) return;
     take(enough, Infinity);
   }
 
@@ -642,11 +540,10 @@ export function createTargetPicker({
   // Once the field has closed, only `n` searches again (`repeatSearch`), so a page an
   // agent keeps revising runs no search the user has finished with.
   function refreshMatches() {
-    const query = searchQuery();
-    if (!pageSearchOpen() || !query || pageReadingVersion() === matchesIn) return false;
-    const current = matches.value[active] ?? null;
+    const query = matchesFor;
+    if (!pageSearchOpen() || !query || pageReadingVersion() === matchesIn) return;
+    const current = matches.peek()[active] ?? null;
     find(query, { was: current, index: Math.max(active, 0), show: false });
-    return true;
   }
 
   function scheduleSearchRefresh() {
@@ -654,7 +551,7 @@ export function createTargetPicker({
     refreshScheduled = true;
     setTimeout(() => {
       refreshScheduled = false;
-      if (pageSearchOpen() && !pending.value && pageReadingVersion() !== matchesIn)
+      if (pageSearchOpen() && !pending.peek() && pageReadingVersion() !== matchesIn)
         refreshMatches();
     });
   }
@@ -663,41 +560,38 @@ export function createTargetPicker({
   // under it. The read handed to the shared walk remains a cheap cached lookup.
   function refreshMatchWalk() {
     if (walkPosition()?.kind !== "page-search") return;
-    if (refreshMatches() && pageSearchOpen()) presentSearchStatus();
+    refreshMatches();
     repaint();
   }
 
-  function search() {
-    find(searchQuery(), { was: null, index: 0, show: true });
+  function search(value        ) {
+    find(value.trim(), { was: null, index: 0, show: true });
   }
 
   // A match out of sight is brought into it where its words start (features/anchor-travel.js,
   // `scrollToPassage`).
   function showMatch() {
-    const segments = matches.value[active];
+    const segments = matches.peek()[active];
     if (!segments || matchRect(passageStart(segments))) return;
     scrollToPassage(segments, "instant");
   }
 
   function moveMatch(direction      ) {
     settle((found) => direction < 0 || active + 1 < found.length);
-    const found = matches.value;
+    const found = matches.peek();
     if (!hasRows(found)) {
-      presentSearchStatus();
       publishSearch();
       return;
     }
     if (stillFinding(active, direction)) {
-      presentSearchStatus();
       publishSearch();
-      return notice(searching);
+      return notice("Searching");
     }
     const selected = cycledRow(found, found[active], direction);
     active = found.indexOf(selected);
-    presentSearchStatus();
     publishSearch();
     showMatch();
-    const query = searchQuery();
+    const query = matchesFor;
     const said =
       beginWalk("page-search", "Match", () => matchWalkPosition(query)) ?? matchPlace();
     announce(`${said}: ${sentence(matchDescription(selected))}`);
@@ -735,9 +629,9 @@ export function createTargetPicker({
 
   function chooseMatch() {
     settle();
-    const segments = matches.value[active];
+    const segments = matches.peek()[active];
     if (!segments) return;
-    repeatedSearch = { query: searchQuery(), index: active };
+    repeatedSearch = { query: matchesFor, index: active };
     // Closing the prompt transfers the match to a native selection. Its position stays
     // live until that selection is left, just as a subsequent n/N landing does.
     setTargetPicker(false);
@@ -758,7 +652,8 @@ export function createTargetPicker({
   }
   // The active match's place, for a listener where the walk can't place the match it
   // landed on, as where the selection that should hold it holds other words.
-  const matchPlace = () => walkPositionLabel("Match", active + 1, matches.value.length);
+  const matchPlace = () =>
+    walkPositionLabel("Match", active + 1, matches.read().length);
 
   function repeatSearch(direction      ) {
     const repetition = repeatedSearch;
@@ -768,7 +663,7 @@ export function createTargetPicker({
     if (matchesFor !== repetition.query || pageReadingVersion() !== matchesIn)
       find(repetition.query, null);
     settle((found) => found.length > index + (direction > 0 ? 1 : 0));
-    const found = matches.value;
+    const found = matches.peek();
     if (!hasRows(found)) {
       repeatedSearch = null;
       active = -1;
@@ -776,7 +671,7 @@ export function createTargetPicker({
       return repaint();
     }
     const from = Math.min(index, found.length - 1);
-    if (stillFinding(from, direction)) return notice(searching);
+    if (stillFinding(from, direction)) return notice("Searching");
     const selected = cycledRow(found, found[from], direction);
     active = found.indexOf(selected);
     repetition.index = active;
@@ -844,7 +739,7 @@ export function createTargetPicker({
       publishPageSearch(EMPTY_PAGE_SEARCH);
       return;
     }
-    const found = matches.value;
+    const found = matches.peek();
     if (publishedRun !== searchRun || found.length < publishedRanges.length) {
       publishedRun = searchRun;
       publishedRanges = [];
@@ -860,7 +755,7 @@ export function createTargetPicker({
     publishPageSearch({
       open: true,
       query: matchesFor,
-      finding: pending.value !== null,
+      finding: pending.peek() !== null,
       active,
       matches: publishedSnapshot,
     });
@@ -895,11 +790,11 @@ export function createTargetPicker({
   // a fresh pass outside the render frame so `searchableWords()` reads styles outside
   // paint.
   function paintSearchMatches() {
-    if (matchesFor && !pending.value && pageReadingVersion() !== matchesIn) {
+    if (matchesFor && !pending.peek() && pageReadingVersion() !== matchesIn) {
       scheduleSearchRefresh();
       return;
     }
-    const found = matches.value;
+    const found = matches.peek();
     if (!found.length) return clearSearchPaint();
     const reset = paintedRun !== searchRun || found.length < paintedCount;
     const addNew = () => {
@@ -1025,7 +920,7 @@ export function createTargetPicker({
     title: "In the target picker",
     says: "Select",
     escape: "inner",
-    at: () => pickerMode.value === "hints",
+    at: () => pickerMode.read() === "hints",
     // The page owns search, even when target hints are standing over it. Exempt the
     // binding read from that row so one declaration drives both entry routes and every
     // keyboard projection.
@@ -1078,13 +973,13 @@ export function createTargetPicker({
             id: "page.search.match.previous",
             binding: "Shift+Tab",
             title: "Go to the previous search match",
-            control: previousMatchControl,
+            control: searchPanel.previous,
           },
           {
             id: "page.search.match.next",
             binding: "Tab",
             title: "Go to the next search match",
-            control: nextMatchControl,
+            control: searchPanel.next,
           },
         ],
         title: "matches",
@@ -1115,7 +1010,7 @@ export function createTargetPicker({
   function onMarkedMatch(ev            ) {
     if (!pageSearchOpen() || ev.button !== 0) return false;
     refreshMatches();
-    const segments = matches.value[active];
+    const segments = matches.peek()[active];
     if (!segments) return false;
     const path = ev.composedPath();
     const { clientX: x, clientY: y } = ev;
@@ -1135,13 +1030,6 @@ export function createTargetPicker({
   }
 
   function mount() {
-    paintSearchStatus(
-      searchCountReading({ query: false, total: 0, active: -1, finding: false }),
-    );
-    // Connect the native input at startup, hidden in the panel, so its first shadow
-    // render is ready before a search gesture asks for focus (including on a phone).
-    presentSearchField();
-    pageSearchInput.addEventListener("input", search);
     const mouseEvents                                                 = [
       "mousedown",
       "mouseup",
@@ -1184,6 +1072,8 @@ export function createTargetPicker({
     choosing: () => hints.armed() && !pageSearchOpen(),
     paintTargetPickerHints,
     targetPickerOpen,
+    pageSearchOpen,
+    search,
     closeTargetPicker,
     mount,
   };

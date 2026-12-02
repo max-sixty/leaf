@@ -26,7 +26,7 @@ test("words draw in their speakers' faces, and a run wears one voice only when a
   }).make({
     init: () => ({}),
     update: {},
-    view: (h) => h.div.children(...voicedNodes(h, run)),
+    view: (h) => h.div.children(voicedNodes(h, run)),
   });
   const host = document.createElement("div");
   const root = mountChrome(Seat, host);

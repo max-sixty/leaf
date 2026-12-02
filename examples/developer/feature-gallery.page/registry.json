@@ -6,6 +6,13 @@
     "shadow": true,
     "example": "<lf-conversation-workspace id=\"reader-example\"></lf-conversation-workspace>"
   },
+  "lf-thread-inbox": {
+    "description": "A headless conversation inbox reading and acting on Leaf threads through /runtime/threads.js without registering a PrimaryReader or ThreadSeat.",
+    "attributes": { "required": ["id"] },
+    "content": "empty",
+    "shadow": true,
+    "example": "<lf-thread-inbox id=\"inbox-example\"></lf-thread-inbox>"
+  },
   "lf-margin-entry-gallery": {
     "description": "A developer exhibit of page-edge controls and status indicators across their supported states.",
     "attributes": { "required": ["id"] },

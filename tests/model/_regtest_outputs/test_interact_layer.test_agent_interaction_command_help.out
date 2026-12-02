@@ -39,8 +39,10 @@ Usage: leaf page state [OPTIONS] PAGE [MESSAGE_OR_WIDGET]
 
   Print the page as it is now, as one JSON object: the active revision's file,
   the current widget actions and workers' reports, the user's On Me list and
-  yours, thread summaries, versions, presence, and bound data. Read the active
-  revision's HTML beside it for the document.
+  yours, open thread summaries, versions, presence, and bound data. By default,
+  whole-page state omits finished obligations, resolved threads, and stale
+  browser sessions (listing omitted counts under `omitted`); pass --all for the
+  complete history. Read the active revision's HTML beside it for the document.
 
   MESSAGE_OR_WIDGET narrows the output to what it names. A message, or a widget
   in one, names its thread: the output is that thread with a page of its
@@ -55,6 +57,8 @@ Options:
                          its start)  [x>=0]
   --limit INTEGER RANGE  how many of a thread's messages to print (default: 50)
                          [1<=x<=100]
+  --all                  include finished obligations, resolved threads, and
+                         stale browser sessions
   --help                 Show this message and exit.
 
 ## leaf page claim --help

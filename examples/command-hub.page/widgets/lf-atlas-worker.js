@@ -1,19 +1,8 @@
 /* The worker puts its name and remit in a native disclosure. Its shadow view draws
  * the current state beside the authored name and the report before the remit. The
- * browser owns the fold; HeldReading lets the report stay still while it is read. */
-import {
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Option,
-  Renderer,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
-import { defineWidget, ShowHeld } from "/runtime/effect-widget.js";
-import { withHeldReading } from "./held-reading.js";
+ * browser owns the fold; `HoldReading` lets the report stay still while it is read. */
+import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
+import { defineWidget, HoldReading, ShowHeld } from "/runtime/effect-widget.js";
 import { SameNode } from "/runtime/lib/effect-helpers.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { readReports, readWork } from "/runtime/widget-api.js";
@@ -29,53 +18,49 @@ const Status = {
   stateWord: Schema.NullOr(Schema.String),
   report: Reading,
 };
-const DisclosureArgs = Schema.Struct({ ...Status, shown: Reading });
 const sameReport = Schema.toEquivalence(Reading);
 const Message = UiSchema.TaggedEnum({
   ShowLatest: {},
-  ReportRead: { report: Report },
+  ReportRead: { report: Reading, pending: Schema.Boolean },
 });
 
-const BodyRef = Html.ref("AtlasWorker.body", "div");
+const HoldReport = HoldReading(
+  { report: Reading, shown: Reading },
+  {
+    current: ({ report }) => report,
+    shown: ({ shown }) => shown,
+    regions: (mount) => [...mount.querySelectorAll(":scope > .atlas-worker-body")],
+    moves: (shown, current) => current !== null && !sameReport(shown, current),
+  },
+);
 
-// A visible report stays put until the shared control releases it. The latest
-// ready report belongs to this disclosure's Mount, which also tells the plan
-// whether there is anything to release.
-const WorkerDisclosure = Mount.makeStream(
-  "AtlasWorkerDisclosure",
-  { args: DisclosureArgs },
-  (_details, { host }, changes) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const body = Option.getOrNull(yield* refs.lookup(BodyRef));
-        const regions = body ? [body] : [];
-        const reports = withHeldReading(
-          host,
-          changes,
-          () => regions,
-          /** @param {typeof DisclosureArgs.Type} args
-           *  @param {import("/runtime/widget-api.js").HeldReading<typeof Reading.Type>} held */
-          ({ report, shown, stateWord }, held) => {
-            if (stateWord !== null) keeps(host, "state", stateWord);
-            if (report === null) return Component.noop;
-            const unchanged = sameReport(shown, report);
-            const pending = held.hold(report, unchanged ? report : shown) !== report;
-            if (host.hasAttribute("data-atlas-pending") !== pending) {
-              host.toggleAttribute("data-atlas-pending", pending);
-              host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
-            }
-            return pending || unchanged
-              ? Component.noop
-              : Message.ReportRead({ report });
-          },
-        );
-        const requests = Stream.fromEventListener(host, "atlas-show-latest").pipe(
-          Stream.as(Message.ShowLatest()),
-        );
-        return Stream.merge(reports, requests);
-      }),
-    ),
+const SyncWorker = Mount.makeStream(
+  "SyncAtlasWorker",
+  {
+    args: {
+      host: SameNode,
+      stateWord: Schema.NullOr(Schema.String),
+      pending: Schema.Boolean,
+    },
+  },
+  (_frame, { host }, changes) => {
+    const sync = changes.pipe(
+      Stream.tap(({ stateWord, pending }) =>
+        Effect.sync(() => {
+          if (stateWord !== null) keeps(host, "state", stateWord);
+          if (host.hasAttribute("data-atlas-pending") !== pending) {
+            host.toggleAttribute("data-atlas-pending", pending);
+            host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
+          }
+        }),
+      ),
+      Stream.drain,
+    );
+    const requests = Stream.fromEventListener(host, "atlas-show-latest").pipe(
+      Stream.as(Message.ShowLatest()),
+    );
+    return Stream.merge(sync, requests);
+  },
 );
 
 export const AtlasWorker = Html.component({
@@ -84,19 +69,28 @@ export const AtlasWorker = Html.component({
     ...Status,
     quiet: Schema.Boolean,
   }),
-  model: Schema.Struct({ report: Reading }),
+  model: Schema.Struct({ report: Reading, pending: Schema.Boolean }),
   message: Message,
 }).make({
-  init: ({ props }) => ({ report: props.report }),
+  init: ({ props }) => ({ report: props.report, pending: false }),
   update: {
-    ReportRead: ($, { report }) => $.evolve({ report }),
+    ReportRead: ($, { report, pending }) => {
+      const nextReport = report ?? $.model.report;
+      return $.model.pending === pending && sameReport($.model.report, nextReport)
+        ? $
+        : $.evolve({ report: nextReport, pending });
+    },
     ShowLatest: ($) => $.run(ShowHeld.make()),
   },
-  view: (h, { report }) => {
+  view: (h, { report, pending }) => {
     const { host, stateWord, quiet } = h.props;
     const disclosure = h.details
       .onMount(
-        WorkerDisclosure({ host, stateWord, report: h.props.report, shown: report }),
+        HoldReport({ report: h.props.report, shown: report }).pipe(
+          Mount.map(({ shown, pending: nextPending }) =>
+            Message.ReportRead({ report: shown, pending: nextPending }),
+          ),
+        ),
       )
       .children(
         h.summary.attr("part", "summary").children(
@@ -110,7 +104,6 @@ export const AtlasWorker = Html.component({
             .children(`${stateWord ?? ""}${quiet ? " · quiet" : ""}`),
         ),
         h.div
-          .ref(BodyRef)
           .class("atlas-worker-body")
           .attr("part", "body")
           .children(
@@ -127,7 +120,10 @@ export const AtlasWorker = Html.component({
             h.slot,
           ),
       );
-    return h.div.attr("part", "frame").children(disclosure);
+    return h.div
+      .attr("part", "frame")
+      .onMount(SyncWorker({ host, stateWord, pending }))
+      .children(disclosure);
   },
 });
 

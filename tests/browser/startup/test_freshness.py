@@ -480,7 +480,7 @@ def test_a_pending_offline_paint_does_not_block_a_recovery_read(browser, serve):
     page = open_page(browser, serve(LONG_PAGE))
     page.evaluate(
         """async () => {
-          const {clockValue} = await window.__lfWidgetApi();
+          const {clockValue} = await window.__lfCheckApi();
           const {effect} = await window.__lfVendorImport('signals-core.js');
           const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
           window.probeVersion = 0;
@@ -720,3 +720,59 @@ def test_a_page_whose_module_failed_to_load_asks_its_server_once_more(
     consume_browser_errors(
         page, lost, "registry.json", "net::ERR_INTERNET_DISCONNECTED"
     )
+
+
+def test_a_failing_clock_selector_on_calibration_does_not_abort_state_application(
+    browser, serve
+):
+    """A derived Clock reader that throws during server clock calibration is isolated
+    so the same server state response still finishes presentation."""
+    page = open_page(browser, serve(LONG_PAGE))
+    page.evaluate(
+        """async () => {
+          const { Atom, Html, Schema, UiAtom } = await window.__lfVendorImport('effect-ui.js');
+          const { Clock, defineWidget } = await import('/runtime/effect-widget.js');
+          window.__clockFail = false;
+          const FailingClock = UiAtom.share(
+            Atom.make((get) => {
+              const now = get(Clock.atom);
+              if (window.__clockFail) throw new Error('clock selector threw on calibration');
+              return now;
+            }),
+            { name: 'FailingClock' },
+          );
+          const Probe = Html.component({
+            name: 'FailingClockProbe',
+            props: Schema.Struct({}),
+            model: Schema.Struct({}),
+            reads: { now: FailingClock },
+          }).make({
+            init: () => ({}),
+            view: (h) => h.span.children(String(h.reads.now)),
+          });
+          defineWidget('lf-failing-clock-probe', Probe);
+          document.body.append(document.createElement('lf-failing-clock-probe'));
+          await new Promise((resolve) => setTimeout(resolve));
+          window.__clockFail = true;
+        }"""
+    )
+
+    # Shift server time slightly in the next /api/state answer so calibration fires.
+    def shift_now(route):
+        response = route.fetch()
+        body = response.json()
+        body["now"] = "2030-01-01T00:00:00Z"
+        route.fulfill(response=response, json=body)
+
+    page.route("**/api/state*", shift_now)
+    before = page.locator("body").get_attribute("data-lf-reading")
+    nudge(serve.page_dir)
+    # The same state response still finishes application, stamps the new reading, and
+    # never drops the page offline.
+    page.wait_for_function(
+        "prev => document.body.getAttribute('data-lf-reading') !== prev", arg=before
+    )
+    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
+    expect(panel_field(page)).not_to_have_attribute("placeholder", OFFLINE)
+    page.unroute("**/api/state*", shift_now)
+    consume_browser_errors(page, "clock selector threw on calibration")

@@ -15,8 +15,8 @@ outside:
 - **Props and shared Atoms in**: Leaf sets `state` (from `widgetProps`) and bound
   `options.properties`, `options.inputs(element, reread, signal)` reads attributes,
   authored children, and signal-backed page readings into props, and shared read-only
-  Effect UI Atoms from `effect-widget.js` (such as `PageSearch`) are listed in the
-  component's `reads` directly or composed into a derived `UiAtom.family`.
+  Effect UI Atoms from `effect-widget.js` (such as `PageSearch` and `Clock`) are listed
+  in the component's `reads` directly or composed into a derived `UiAtom.family`.
 - **Pure component**: `init`, `update`, and `view` read only props, Model, messages, and
   query results—never a DOM node, renderer, or cache. Pass authored nodes from
   `options.inputs` only as handles for a Command, a Mount, or `.prop()` (such as

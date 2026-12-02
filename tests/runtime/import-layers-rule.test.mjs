@@ -36,7 +36,7 @@ test("a module that names a layer above its own is refused, however it names it"
     '/** @param {import ("../annotations/preview.js").Target} target */\nexport const f = (target) => target;',
     '/** @param {import(\n *   "../annotations/preview.js"\n * ).Target} target */\nexport const f = (target) => target;',
     // A type's specifier that names no file, which TypeScript tries with `.js`.
-    '/** @param {import("../widget-api").HeldReading<number>} held */\nexport const f = (held) => held;',
+    '/** @param {import("../widget-api").readWork} read */\nexport const f = (read) => read;',
     // A tag after an example names its type again.
     '/** @example f(target)\n * @param {import("../annotations/preview.js").Target} target */\nexport const f = (target) => target;',
   ])

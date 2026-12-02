@@ -1267,8 +1267,8 @@ def thread_records(page_dir, name: str) -> list[str]:
     return [event["id"] for event in events if thread in memberships[event["id"]]]
 
 
-def state_json(d):
-    result = CliRunner().invoke(cli_model.cli, ["page", "state", str(d)])
+def state_json(d, *extra: str):
+    result = CliRunner().invoke(cli_model.cli, ["page", "state", str(d), *extra])
     assert result.exit_code == 0, result.output
     return json.loads(result.output)
 

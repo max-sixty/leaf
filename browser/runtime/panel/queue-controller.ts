@@ -4,6 +4,7 @@
    tracking, card open/fold height fitting, and emitted queue events. */
 import type { ServedPlanStep } from "../../types/contract.js";
 import { objectIds } from "../base/ids.js";
+import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { agentSays, runOf } from "../base/voice.js";
 import { elementBorderFrame, elementMatrix } from "../dom/element-axes.js";
 import { focusDestination, focused, pressLed } from "../dom/focus.js";
@@ -17,22 +18,24 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { standsAt } from "../readings/user-place.js";
 import { obligationEnding } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
-import { readObligations } from "../records/obligations/place.js";
+import { obligationsAtom, readObligations } from "../records/obligations/place.js";
 import type { createObligationView } from "../records/obligations/view.js";
 import {
   messageReading,
   threadHeadingWords,
   threadName,
 } from "../records/thread/messages.js";
+import { placedVersionAtom } from "../records/thread/placement.js";
+import { threadStateAtom } from "../records/thread/state.js";
 import {
   inHand,
   todoWord,
   workflowStep,
   workflowWord,
 } from "../records/thread/workflow.js";
-import { runtime } from "../state/context.js";
-import { ago, clockTime, shortAgo } from "../state/presence.js";
-import { readPlan, readQueues } from "../state/queue-api.js";
+import { runtimeAtoms } from "../state/context.js";
+import { agoWith, clockTime, shortAgoWith } from "../state/presence.js";
+import { planAtom, queuesAtom, type readQueues } from "../state/queue-api.js";
 import {
   carriesObligation,
   emptyOnList,
@@ -42,9 +45,9 @@ import {
   onList,
 } from "../state/queues.js";
 import type { ObligationRecord } from "../state/semantic-application.js";
-import { agentName, documentChanged } from "../state/semantic-state.js";
+import { agentAtom, agentName, documentChangesAtom } from "../state/semantic-state.js";
 import { userChoice } from "../state/storage.js";
-import { statusContextReading } from "./page-keys/status-context.js";
+import { statusContextAtom } from "./page-keys/status-context.js";
 import type { AgeProps } from "./panel-helpers.js";
 import {
   type Opening,
@@ -91,6 +94,7 @@ export interface QueueReading {
 
 const QUEUE_TABS = Object.freeze({ you: "user", agent: "agent" } as const);
 const AGENT_LAYOUTS = Object.freeze(["list", "summary"] as const);
+const agentLayout = userChoice("lf-on-agent-layout", AGENT_LAYOUTS);
 
 // What each state reads as to assistive tech, which hears no mark.
 const PLAN_STATES = Object.freeze({
@@ -111,10 +115,14 @@ const PLAN_MARKS = Object.freeze({
 } as const);
 
 // Pre-computed relative age props for `PanelAge` (`panel-helpers.ts`), evaluated inside
-// the panel's signal effect so clock ticks stay subscribed.
-const ageProps = (ts: string, { long = false } = {}): AgeProps => ({
+// the panel's frame atom so clock ticks stay subscribed.
+const ageProps = (
+  ts: string,
+  { long = false } = {},
+  get: AtomRead = readAtom,
+): AgeProps => ({
   datetime: ts,
-  text: long ? ago(ts) : shortAgo(ts),
+  text: long ? agoWith(get, ts) : shortAgoWith(get, ts),
 });
 
 // A step's face: where it stands, and for a done one how it ended.
@@ -130,8 +138,8 @@ const planWord = (step: ServedPlanStep) =>
 
 // How far the plan has come: its goals' steps done, of all of them, counted as each
 // goal counts its own (`plans.py`).
-const planProgress = () => {
-  const goals = readPlan()?.steps ?? [];
+const planProgress = (get: AtomRead = readAtom) => {
+  const goals = get(planAtom)?.steps ?? [];
   return goals.length
     ? {
         done: goals.reduce((sum, goal) => sum + goal.done, 0),
@@ -140,7 +148,11 @@ const planProgress = () => {
     : null;
 };
 
-function planStepProps(step: ServedPlanStep, path: string): PlanStepProps {
+function planStepProps(
+  step: ServedPlanStep,
+  path: string,
+  get: AtomRead,
+): PlanStepProps {
   const face = planFace(step);
   return {
     key: path,
@@ -151,7 +163,7 @@ function planStepProps(step: ServedPlanStep, path: string): PlanStepProps {
     onUser: step.next_actor === "user",
     runningAge:
       step.next_actor !== "user" && step.state === "running" && step.since
-        ? ageProps(step.since)
+        ? ageProps(step.since, undefined, get)
         : null,
     runningText: step.running ? step.running.text : null,
     detail: step.running
@@ -161,13 +173,16 @@ function planStepProps(step: ServedPlanStep, path: string): PlanStepProps {
         : step.waiting_on
           ? runOf(todoWord(step))
           : null,
-    steps: step.steps.map((child, i) => planStepProps(child, `${path}.${i}`)),
+    steps: step.steps.map((child, i) => planStepProps(child, `${path}.${i}`, get)),
   };
 }
 
 // Each goal of the plan: a heading over its steps, with how many are done, or a
 // to-do or obligation at the top, drawn as a step is, its own steps under it.
-const planCardsProps = (goals: readonly ServedPlanStep[]): PlanCardProps[] =>
+const planCardsProps = (
+  goals: readonly ServedPlanStep[],
+  get: AtomRead,
+): PlanCardProps[] =>
   goals.map((goal, i) => ({
     key: `goal:${i}`,
     item: Boolean(goal.item),
@@ -175,8 +190,8 @@ const planCardsProps = (goals: readonly ServedPlanStep[]): PlanCardProps[] =>
     done: goal.done,
     total: goal.total,
     steps: goal.item
-      ? [planStepProps(goal, `goal:${i}`)]
-      : goal.steps.map((child, j) => planStepProps(child, `goal:${i}.${j}`)),
+      ? [planStepProps(goal, `goal:${i}`, get)]
+      : goal.steps.map((child, j) => planStepProps(child, `goal:${i}.${j}`, get)),
   }));
 
 // What the agent's list calls an item: a to-do, or the reply or answer it owes.
@@ -186,7 +201,7 @@ const agentNoun = (item: PanelQueueItem) =>
 // What the agent is doing about an item on its list: the word for the stage it
 // stands at, the line its running step wrote while one runs, each said by whoever
 // says it, and since when.
-const workOn = (item: PanelQueueItem) =>
+const workOn = (item: PanelQueueItem, agent: string) =>
   item.obligation.source.kind === "todo"
     ? {
         word: todoWord(item.obligation),
@@ -194,17 +209,17 @@ const workOn = (item: PanelQueueItem) =>
         since: item.obligation.line?.ts ?? item.obligation.ts ?? null,
       }
     : {
-        word: workflowWord(item.workflow, agentName()),
+        word: workflowWord(item.workflow, agent),
         line: workflowStep(item.workflow),
         since: item.workflow?.ts ?? null,
       };
 
 // The undo list's entry for the gesture that answered an obligation, where it can still
 // be taken back (records/undo.js).
-const answerGesture = (item: ObligationRecord) => {
+const answerGesture = (item: ObligationRecord, get: AtomRead = readAtom) => {
   const id = item.answer?.event?.id ?? item.answer?.event;
   if (!id) return null;
-  const entry = runtime.undo.find(
+  const entry = get(runtimeAtoms.undo).find(
     ({ event }) => event.id === id || event.attempt === id,
   );
   return entry?.event ?? null;
@@ -212,19 +227,20 @@ const answerGesture = (item: ObligationRecord) => {
 
 // An On list's empty text (state/queues.js, `emptyOnList`), a sentence but for the
 // ellipsis of one still loading.
-const emptyListText = (name: string) => {
-  const words = emptyOnList(readQueues().phase, name);
+const emptyListText = (name: string, get: AtomRead = readAtom) => {
+  const words = emptyOnList(get(queuesAtom).phase, name);
   return words.endsWith("…") ? words : `${words}.`;
 };
 
-export const tabLabel = (tab: QueueTab) => onList(tab === "agent" ? agentName() : "me");
+export const tabLabel = (tab: QueueTab, agent: string = agentName()) =>
+  onList(tab === "agent" ? agent : "me");
 
 // The stop the `m` walk stands on while the field says its position
 // (page-keys/status-context.js): its row in On Me wears the ring a focused row wears,
 // and the list brings it into view as the walk reaches it (`landWalked`), so the list
 // follows the walk rather than standing where it was.
-const walkedStop = () => {
-  const { walk } = statusContextReading();
+const walkedStop = (get: AtomRead = readAtom) => {
+  const { walk } = get(statusContextAtom);
   return walk?.kind === "queue" ? walk.target : null;
 };
 
@@ -316,8 +332,7 @@ export function createQueueController({
   // those in their seats, one answered in that view included.
   let seated: PanelQueueItem[] | null = null;
   let carrying: ReadonlyMap<string, readonly string[]> = new Map();
-  const agentLayout = userChoice("lf-on-agent-layout", AGENT_LAYOUTS);
-  const layoutOf = () => agentLayout.read() ?? "list";
+  const layoutOf = (get: AtomRead = readAtom) => agentLayout.readWith(get) ?? "list";
 
   // A press that changes what the list shows, a tab, a grouping or a layout, shows it
   // from its top, where the plan and the first group stand, rather than where the view
@@ -363,11 +378,11 @@ export function createQueueController({
 
   // Each list as served: On Me's grouped where it is drawn (`onMe.groups`), On
   // <agent>'s strongest workflow first, and Done newest first.
-  const queueLists = () => {
+  const queueLists = (get: AtomRead = readAtom) => {
     // Page placement determines the list's order, including after a revision removes the
     // element where an obligation stood.
-    documentChanged();
-    const reading = readQueues();
+    get(documentChangesAtom);
+    const reading = get(queuesAtom);
     if (reading.phase !== "ready")
       return {
         you: [] as typeof reading.on_user,
@@ -558,9 +573,11 @@ export function createQueueController({
       drawing?: Set<string>;
       opened?: boolean;
     } = {},
+    get: AtomRead = readAtom,
   ): QueueItemProps {
     const record = carriesObligation(item) ? item.obligation : null;
-    const thread = item.thread ? threadByKey(item.thread) : null;
+    const threads = item.thread || also.length ? get(threadStateAtom) : null;
+    const thread = item.thread && threads ? threadByKey(item.thread, threads) : null;
     const inWords = record !== null && answeredInWords(record);
     const asking =
       inWords && thread
@@ -603,10 +620,11 @@ export function createQueueController({
         ? messageReading(asking, { workflows: [] }).body.plainText
         : record?.prompt.text;
     const prompt = said && said.trim() !== title.trim() ? said : "";
+    const obligations = also.length ? get(obligationsAtom) : null;
     const carried = also.flatMap((id) => {
-      const other = readObligations().byId.get(id);
+      const other = obligations?.byId.get(id);
       if (!other) return [];
-      const where = other.thread ? threadByKey(other.thread) : null;
+      const where = other.thread && threads ? threadByKey(other.thread, threads) : null;
       if (!where) return [];
       const asked = where.msgs.find((candidate) => candidate.id === other.message);
       return asked ? [{ record: other, thread: where, message: asked }] : [];
@@ -626,7 +644,7 @@ export function createQueueController({
       record && !answered && record.source.kind === "widget"
         ? obligationView.choicesOf(record)
         : null;
-    const gesture = answered && record ? answerGesture(record) : null;
+    const gesture = answered && record ? answerGesture(record, get) : null;
     const canShow = Boolean(arrivesAt(item));
     let answers: QueueItemProps["answers"] = { kind: "none" };
     let discussHere = true;
@@ -637,7 +655,7 @@ export function createQueueController({
         answers = {
           kind: "ending",
           outcome: runOf(itemOutcome(item)),
-          ended: ending.ended ? ageProps(ending.ended) : null,
+          ended: ending.ended ? ageProps(ending.ended, undefined, get) : null,
         };
     } else if (list !== "you" && !answered) {
       answers = { kind: "none" };
@@ -668,23 +686,23 @@ export function createQueueController({
     const stop = queueStop(item);
     const kind = item.owner === "user" ? "" : agentNoun(item);
     const where = says === "place" ? "" : onMe.place(item);
-    const walked = leads && getQueueTab() === "you" && walkedStop() === stop.key;
+    const walked = leads && getQueueTab() === "you" && walkedStop(get) === stop.key;
     const seatHeight = opening.seatHeights.get(key) ?? null;
     let end: QueueItemProps["end"] = { kind: "none" };
     let previewAt: string | null = null;
-    const work = !card && list === "agent" ? workOn(item) : null;
+    const work = !card && list === "agent" ? workOn(item, get(agentAtom)) : null;
     if (work) {
       end = {
         kind: "words",
         words: runOf(work.word ?? ""),
-        age: work.since ? ageProps(work.since) : null,
+        age: work.since ? ageProps(work.since, undefined, get) : null,
       };
       if (work.since) previewAt = clockTime(work.since);
     } else if (!card && ending) {
       end = {
         kind: "words",
         words: runOf(itemOutcome(item)),
-        age: ending.ended ? ageProps(ending.ended) : null,
+        age: ending.ended ? ageProps(ending.ended, undefined, get) : null,
       };
       if (ending.ended) previewAt = clockTime(ending.ended);
     } else if (!card && answered && record && !opened) {
@@ -791,7 +809,12 @@ export function createQueueController({
     return { items, carrying: nextCarrying };
   }
 
-  function onMeProps(lists: ReturnType<typeof queueLists>): QueueReading {
+  function onMeProps(
+    lists: ReturnType<typeof queueLists>,
+    get: AtomRead,
+  ): QueueReading {
+    get(placedVersionAtom);
+    get(obligationsAtom);
     const { items, carrying: nextCarrying } = computeOnMeSeat(lists, seated, carrying);
     const seatedKeys = new Set(items.map((item) => item.id));
     const drawing = new Set<string>();
@@ -801,7 +824,7 @@ export function createQueueController({
         : lists.agent.some((current) => current === item)
           ? "agent"
           : "done";
-    const grouping = onMe.grouping();
+    const grouping = onMe.groupingWith(get);
     const says = grouping === "plan" ? null : grouping;
     // A record a card carries stays on that card, ended or not, and is not duplicated in
     // Done. Each group counts what still waits in it while answered cards keep their
@@ -815,7 +838,7 @@ export function createQueueController({
     const doneOpen = getUnfolded().has("done:you");
     const activeOpen = visibleOpenItem(doneOpen ? finished : []);
     const groups: QueueGroupProps[] = onMe
-      .groups(items, grouping, held)
+      .groups(items, grouping, held, get)
       .map((group) => ({
         key: queueGroupKey(group.key),
         title: group.title,
@@ -823,14 +846,19 @@ export function createQueueController({
         folds: false,
         open: true,
         items: group.items.map((item) =>
-          queueItemProps(item, listOf(item), {
-            card: true,
-            says,
-            leads: group.leads.has(item),
-            also: nextCarrying.get(item.id),
-            drawing,
-            opened: activeOpen === item.id,
-          }),
+          queueItemProps(
+            item,
+            listOf(item),
+            {
+              card: true,
+              says,
+              leads: group.leads.has(item),
+              also: nextCarrying.get(item.id),
+              drawing,
+              opened: activeOpen === item.id,
+            },
+            get,
+          ),
         ),
       }));
     if (finished.length)
@@ -842,10 +870,15 @@ export function createQueueController({
         open: doneOpen,
         items: doneOpen
           ? finished.map((item) =>
-              queueItemProps(item, "done", {
-                drawing,
-                opened: activeOpen === item.id,
-              }),
+              queueItemProps(
+                item,
+                "done",
+                {
+                  drawing,
+                  opened: activeOpen === item.id,
+                },
+                get,
+              ),
             )
           : [],
       });
@@ -853,7 +886,7 @@ export function createQueueController({
       props: {
         kind: "list",
         plans: [],
-        empty: items.length ? null : emptyListText("me"),
+        empty: items.length ? null : emptyListText("me", get),
         groups,
       },
       seated: { items, carrying: nextCarrying },
@@ -873,7 +906,10 @@ export function createQueueController({
   const isLater = (item: AgentItem) => todoLane(item) === "later";
   const isOnHold = (item: AgentItem) => todoLane(item) === "on_hold";
 
-  function workProps(lists: ReturnType<typeof queueLists>): QueueReading {
+  function workProps(
+    lists: ReturnType<typeof queueLists>,
+    get: AtomRead,
+  ): QueueReading {
     const running = (items: ReturnType<typeof queueLists>["agent"]) =>
       items.filter((item) => inHand(item.obligation));
     const stalled = (items: ReturnType<typeof queueLists>["agent"]) =>
@@ -902,7 +938,7 @@ export function createQueueController({
           item.obligation.state !== "blocked" &&
           isOnHold(item),
       );
-    if (layoutOf() === "summary") {
+    if (layoutOf(get) === "summary") {
       return {
         props: {
           kind: "summary",
@@ -913,13 +949,16 @@ export function createQueueController({
             later(lists.agent),
             onHold(lists.agent),
             lists.done,
+            get,
           ),
         },
         seated: null,
         clearOpenItem: getOpenItem() !== null,
       };
     }
-    const goals = readPlan()?.steps ?? [];
+    get(placedVersionAtom);
+    get(obligationsAtom);
+    const goals = get(planAtom)?.steps ?? [];
     const named = new Set(goals.flatMap(namedIn));
     const agent = lists.agent.filter((item) => !named.has(item.id));
     const done = lists.done.filter((item) => !named.has(item.id));
@@ -944,18 +983,24 @@ export function createQueueController({
           open,
           items: open
             ? group.items.map((item) =>
-                queueItemProps(item, group.folds ? "done" : "agent", {
-                  opened: activeOpen === item.id,
-                }),
+                queueItemProps(
+                  item,
+                  group.folds ? "done" : "agent",
+                  {
+                    opened: activeOpen === item.id,
+                  },
+                  get,
+                ),
               )
             : [],
         };
       });
+    const agentLabel = get(agentAtom);
     return {
       props: {
         kind: "list",
-        plans: planCardsProps(goals),
-        empty: goals.length || agent.length ? null : emptyListText(agentName()),
+        plans: planCardsProps(goals, get),
+        empty: goals.length || agent.length ? null : emptyListText(agentLabel, get),
         groups,
       },
       seated: null,
@@ -974,13 +1019,18 @@ export function createQueueController({
     later: ReturnType<typeof queueLists>["agent"],
     onHold: ReturnType<typeof queueLists>["agent"],
     done: ReturnType<typeof queueLists>["done"],
+    get: AtomRead,
   ): WorkSummaryProps {
-    const work = runningItems.map(workOn);
+    const agent = get(agentAtom);
+    const work = runningItems.map((item) => workOn(item, agent));
     const since = work
       .map((each) => each.since)
       .filter((value): value is string => Boolean(value))
       .toSorted()[0];
-    const longest = since && shortAgo(since) !== "now" ? ageProps(since) : null;
+    const longest =
+      since && shortAgoWith(get, since) !== "now"
+        ? ageProps(since, undefined, get)
+        : null;
     const owed = [
       stalled.length ? `${stalled.length} stalled` : "",
       upNext.length ? `${upNext.length} up next` : "",
@@ -992,7 +1042,7 @@ export function createQueueController({
     const now =
       work.find((each) => each.line && each.line.text !== each.word?.text)?.line ??
       null;
-    const progress = planProgress();
+    const progress = planProgress(get);
     const [last] = done;
     const lastEnded = last ? itemEnding(last).ended : null;
     return {
@@ -1004,35 +1054,36 @@ export function createQueueController({
       lastDone: last
         ? {
             title: excerptWords(queueTitle(last.obligation), 60),
-            ended: lastEnded ? ageProps(lastEnded, { long: true }) : null,
+            ended: lastEnded ? ageProps(lastEnded, { long: true }, get) : null,
           }
         : null,
     };
   }
 
-  function queueProps(): QueueReading {
-    const lists = queueLists();
-    return getQueueTab() === "agent" ? workProps(lists) : onMeProps(lists);
+  function queueProps(get: AtomRead = readAtom): QueueReading {
+    const lists = queueLists(get);
+    return getQueueTab() === "agent" ? workProps(lists, get) : onMeProps(lists, get);
   }
 
-  function queueControlsAux(): PanelControlsProps["aux"] {
+  function queueControlsAux(get: AtomRead = readAtom): PanelControlsProps["aux"] {
+    const agent = get(agentAtom);
     if (getQueueTab() === "you") {
-      const grouping = onMe.grouping();
+      const grouping = onMe.groupingWith(get);
       return {
         kind: "chooser",
         label: "Group On Me",
         current: grouping,
-        currentName: groupingLabel(grouping),
+        currentName: groupingLabel(grouping, agent),
         options: ON_ME_GROUPINGS.map((value) => ({
           value,
-          label: groupingLabel(value),
+          label: groupingLabel(value, agent),
         })),
       };
     }
-    const currentLayout = layoutOf();
+    const currentLayout = layoutOf(get);
     return {
       kind: "chooser",
-      label: `Show On ${agentName()} as`,
+      label: `Show On ${agent} as`,
       current: currentLayout,
       currentName: capitalized(currentLayout),
       options: AGENT_LAYOUTS.map((value) => ({

@@ -494,12 +494,23 @@ const statusKind = (
 // reads of a status ask only its tone or summary.
 export function statusModel(status        , queues        , agent        ) {
   const { kind, tone, summary, adds, asks = false } = status;
+  let explained                                                                    =
+    null;
   const explain = () => {
+    if (explained) return explained;
     const parts = [...(status.explanationParts ?? textParts(status.explanation))];
     const counted = WITHOUT_QUEUES.has(kind) ? [] : queueWords(queues, agent);
-    if (!counted.length) return { parts, text: status.explanation };
+    if (!counted.length) {
+      return (explained = Object.freeze({
+        parts: Object.freeze(parts),
+        text: status.explanation,
+      }));
+    }
     appendParts(parts, counted);
-    return { parts, text: wordsText(parts) };
+    return (explained = Object.freeze({
+      parts: Object.freeze(parts),
+      text: wordsText(parts),
+    }));
   };
   return Object.freeze({
     tone,

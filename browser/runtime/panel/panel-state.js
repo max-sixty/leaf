@@ -18,8 +18,7 @@
      resetting opening-scoped fields when `openingId` advances.
    - `createPanelStore(doc)` holds `PanelUiState` in one state atom (`createStateAtom`)
      inside `documentRuntimeFor(doc).registry` (so `documentRuntime.close()` resets it
-     cleanly), exposing `atom`, `trailAtom`, `peek()`, `read()` and `dispatch()`, its
-     two reads named as `createStateAtom`'s are. */
+     cleanly), exposing `atom`, `trailAtom`, `peek()`, and `dispatch()`. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { share } from "../base/snapshot.js";
@@ -309,9 +308,6 @@ export function panelNominationStamp(state              )                {
 
 
 
-
-
-
 /** Creates the floating panel's document-scoped Effect Atom store in `doc`'s shared
  *  `AtomRegistry`. */
 export function createPanelStore(doc          )             {
@@ -327,7 +323,6 @@ export function createPanelStore(doc          )             {
     atom: state.atom,
     trailAtom: Atom.make((get) => get(state.atom).trail),
     peek: state.peek,
-    read: state.read,
     dispatch,
   };
 }

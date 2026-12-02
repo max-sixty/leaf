@@ -18,8 +18,7 @@
      resetting opening-scoped fields when `openingId` advances.
    - `createPanelStore(doc)` holds `PanelUiState` in one state atom (`createStateAtom`)
      inside `documentRuntimeFor(doc).registry` (so `documentRuntime.close()` resets it
-     cleanly), exposing `atom`, `trailAtom`, `peek()`, `read()` and `dispatch()`, its
-     two reads named as `createStateAtom`'s are. */
+     cleanly), exposing `atom`, `trailAtom`, `peek()`, and `dispatch()`. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { share } from "../base/snapshot.js";
@@ -306,9 +305,6 @@ export interface PanelStore {
   readonly trailAtom: Atom.Atom<readonly PanelRoute[]>;
   /** The state, without following it. */
   peek(): PanelUiState;
-  /** The state, followed by the reader that reads it: only the panel's paint does, so
-   *  a search keystroke repaints the panel alone. */
-  read(): PanelUiState;
   dispatch(action: PanelAction): PanelDispatchResult;
 }
 
@@ -327,7 +323,6 @@ export function createPanelStore(doc: Document): PanelStore {
     atom: state.atom,
     trailAtom: Atom.make((get) => get(state.atom).trail),
     peek: state.peek,
-    read: state.read,
     dispatch,
   };
 }

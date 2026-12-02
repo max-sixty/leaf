@@ -56,8 +56,8 @@ type VersionActivation = Parameters<typeof versionPicker.activate>[0];
 
 const prefs = () => window.lfChrome;
 
-export function isLatestVersionOffered(): boolean {
-  const { latest } = versionsReading();
+export function isLatestVersionOffered(reading = versionsReading()): boolean {
+  const { latest } = reading;
   return latest.shown !== null && !latest.disabled;
 }
 

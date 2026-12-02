@@ -3,10 +3,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom, Effect, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { computed, effect, signal } from "/vendor/signals-core.js";
 import {
   createDocumentRuntime,
   documentRuntime,
 } from "/runtime/base/effect-runtime.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
+import { PAGE_CONTROL_RANK, registerPageControl } from "/runtime/base/page-controls.js";
+import { createFloatingPanel } from "/runtime/panel/floating-panel.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import {
   EMPTY_PAGE_SEARCH,
@@ -212,4 +216,139 @@ test("PageSearch is a read-only UiAtom that publishes match ranges per document 
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(host.textContent, "closed");
+});
+
+test("createStateAtom exposes a read-only Effect Atom synchronized with Preact readers", (t) => {
+  const runtime = createDocumentRuntime();
+  t.after(() => runtime.close());
+
+  const state = createStateAtom(
+    { label: "idle", count: 0 },
+    {
+      equals: (a, b) => a.label === b.label && a.count === b.count,
+      registry: runtime.registry,
+    },
+  );
+  assert.equal(Atom.isWritable(state.atom), false);
+
+  const preactComputed = computed(() => `${state.read().label}:${state.read().count}`);
+  const effectSeen = [];
+  const computedInsideEffect = [];
+  const preactSeen = [];
+  let shouldThrow = false;
+
+  const stopEffect = runtime.registry.subscribe(state.atom, (next) => {
+    effectSeen.push(next.label);
+    computedInsideEffect.push(preactComputed.value);
+    if (shouldThrow) throw new Error("subscriber failed");
+  });
+  const stopPreact = effect(() => {
+    preactSeen.push(preactComputed.value);
+  });
+  t.after(() => {
+    stopEffect();
+    stopPreact();
+  });
+
+  // Equal write notifies neither graph.
+  assert.equal(state.set({ label: "idle", count: 0 }), false);
+  assert.deepEqual(effectSeen, []);
+  assert.deepEqual(preactSeen, ["idle:0"]);
+
+  // Changed write updates Preact computed before Effect subscriber runs.
+  assert.equal(state.set({ label: "active", count: 1 }), true);
+  assert.deepEqual(effectSeen, ["active"]);
+  assert.deepEqual(computedInsideEffect, ["active:1"]);
+  assert.deepEqual(preactSeen, ["idle:0", "active:1"]);
+
+  // Throwing Effect subscriber must not strand Preact effects.
+  shouldThrow = true;
+  assert.throws(() => state.set({ label: "recovered", count: 2 }), /subscriber failed/);
+  assert.deepEqual(preactSeen, ["idle:0", "active:1", "recovered:2"]);
+  shouldThrow = false;
+
+  // Calling state.set() inside a Preact effect must not leak Preact signals read by
+  // Effect subscribers into the enclosing Preact effect's dependency set.
+  const trigger = signal(0);
+  const unrelated = signal("u0");
+  let outerRuns = 0;
+  const stopLeakWatcher = runtime.registry.subscribe(state.atom, () => {
+    void unrelated.value;
+  });
+  const stopOuter = effect(() => {
+    const n = trigger.value;
+    outerRuns += 1;
+    state.set({ label: `tick-${n}`, count: n });
+  });
+  t.after(() => {
+    stopLeakWatcher();
+    stopOuter();
+  });
+  assert.equal(outerRuns, 1);
+  unrelated.value = "u1";
+  assert.equal(outerRuns, 1);
+
+  // Closing the DocumentRuntime resets the backing atom to its initial value.
+  runtime.close();
+  assert.deepEqual(state.peek(), { label: "idle", count: 0 });
+});
+
+test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
+  const originalChrome = window.lfChrome;
+  window.lfChrome = {
+    rest: "row",
+    setRest(next) {
+      this.rest = next;
+    },
+  };
+  const liveCount = createStateAtom("initial-row-value");
+  registerPageControl({
+    key: "test:dynamic-atom-row",
+    rank: PAGE_CONTROL_RANK.commands,
+    label: "Dynamic atom row",
+    value: () => liveCount.read(),
+    group: "page",
+    press: () => {},
+  });
+
+  const panel = createFloatingPanel({
+    pageSearchOpen: () => false,
+    searchPageText: () => {},
+    threadActions: {},
+    registerChromeThreadPresentation: () => () => {},
+    queueActions: { open: () => Promise.resolve(false) },
+    withdraw: () => Promise.resolve(false),
+    read: {
+      firstUnread: () => Promise.resolve(false),
+      observeFeedback: () => () => {},
+    },
+    obligations: { choicesOf: () => [] },
+    arrivesAt: () => false,
+    onMe: {
+      lists: () => [],
+      step: () => false,
+      advance: () => false,
+    },
+    openThreadSubject: () => Promise.resolve(false),
+    showsOnPage: () => false,
+    resumeDraft: () => Promise.resolve(),
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  t.after(() => {
+    panel.host.remove();
+    container.remove();
+    window.lfChrome = originalChrome;
+  });
+
+  panel.mount(container);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  panel.host.querySelector(".lf-fp-leaf")?.click();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.match(panel.host.textContent ?? "", /initial-row-value/);
+
+  // Updating only the row's createStateAtom must repaint the open menu automatically.
+  liveCount.set("updated-row-value");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.match(panel.host.textContent ?? "", /updated-row-value/);
 });

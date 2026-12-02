@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Atom } from "/vendor/effect-ui.js";
 import { effect } from "/vendor/signals-core.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { ThreadView } from "/runtime/records/thread/thread-card.js";
 import { commandDeclarationsWithin } from "/runtime/dom/keyboard/scopes.js";
 
@@ -138,10 +140,66 @@ test("a thread preview registers its keyboard routes before any conversation is 
   });
   assert.equal(preview.isOpen(), false);
   assert.equal(preview.selection(), null);
+  assert.equal(Atom.isWritable(preview.shownThreadAtom), false);
+  assert.equal(documentRuntime.registry.get(preview.shownThreadAtom), null);
   assert.deepEqual(
     commandDeclarationsWithin(preview.element).flatMap(({ scope }) =>
       scope.rows.map(({ id }) => id),
     ),
     [],
   );
+});
+
+test("thread preview shownThreadAtom tracks open, switch without transient null, canonical-ID refresh, and close", async (t) => {
+  const { createThreadPreview } =
+    await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const control = document.createElement("button");
+  document.body.append(control);
+  const preview = createThreadPreview({
+    inventory: {
+      targetFor: () => null,
+      entryPoint: () => null,
+      entryPlace: () => null,
+    },
+    renderMarginThread: () => ({ drawn: [], stop: () => {} }),
+    placedAt: () => undefined,
+    openPageThread() {},
+    openInPanel() {},
+    onClose() {},
+  });
+  const seen = [];
+  const stop = documentRuntime.registry.subscribe(preview.shownThreadAtom, (id) => {
+    seen.push(id);
+  });
+  t.after(() => {
+    stop();
+    preview.close();
+    preview.element.remove();
+    control.remove();
+  });
+
+  const makeEntry = (key) => ({ key, title: key });
+  const makeItem = (key, id) => ({
+    id: key,
+    thread: { id, root: { id, about: null, text: id }, messages: [] },
+  });
+
+  const itemA = makeItem("k-a", "t-a");
+  const itemB = makeItem("k-b", "t-b");
+  const itemBCanonical = makeItem("k-b", "t-b-server");
+
+  preview.show({
+    entry: makeEntry("e1"),
+    choice: { items: [itemA] },
+    control,
+  });
+  preview.show({
+    entry: makeEntry("e2"),
+    choice: { items: [itemB] },
+    control,
+  });
+  preview.refresh(makeEntry("e2"), { items: [itemBCanonical] }, control);
+  preview.close();
+
+  assert.deepEqual(seen, ["t-a", "t-b", "t-b-server", null]);
 });

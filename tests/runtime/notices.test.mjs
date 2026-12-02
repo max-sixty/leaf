@@ -6,12 +6,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 
+import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { effect, signal } from "/vendor/signals-core.js";
 import {
   NOTICE_MS,
   answerStep,
   answeringStep,
+  answeringStepAtom,
   gesture,
   gestureAtom,
   gestureReading,
@@ -214,6 +216,23 @@ test("repeated answerStep extends the step window without bouncing answeringStep
   assert.equal(answeringStep(), true);
   t.mock.timers.tick(NOTICE_MS / 2);
   assert.deepEqual(transitions, [false, true, false]);
+});
+
+test("answeringStepAtom and gestureAtom are read-only and publish synchronously in documentRuntime", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  assert.equal(Atom.isWritable(answeringStepAtom), false);
+  assert.equal(Atom.isWritable(gestureAtom), false);
+  const { registry } = documentRuntimeFor(document);
+  const seenSteps = [];
+  const stopStep = registry.subscribe(answeringStepAtom, (active) => {
+    seenSteps.push(active);
+  });
+  t.after(stopStep);
+
+  answerStep();
+  t.mock.timers.tick(NOTICE_MS);
+
+  assert.deepEqual(seenSteps, [true, false]);
 });
 
 test("gestureAtom notifies document-registry subscribers on repeated identical moments with distinct beats", async (t) => {

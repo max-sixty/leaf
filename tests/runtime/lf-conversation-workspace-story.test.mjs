@@ -15,7 +15,6 @@ const props = () => ({
   threads: [],
   queues: { "on-user": [], "on-agent": [], done: [] },
   counts: "",
-  holding: false,
 });
 
 const threads = [

@@ -24,7 +24,6 @@ const first = [row("a")];
 const props = {
   ready: true,
   current: first,
-  host: document.createElement("div"),
   initialRows: first,
   targets: [],
   initialOpen: false,

@@ -1,21 +1,44 @@
 /* Compiled from presence.ts by build/typescript.mjs; edit that file. */ // Every timestamp the page renders was written by its server. Keep the browser's one
 // measured offset here, beside the readings that depend on it, so no seat can
 // accidentally render against a second clock.
+import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import { computed } from "/vendor/signals-core.js";
 import {                createStateAtom } from "../base/state-atom.js";
 
 
 
 let clockSkew = 0;
+let calibrated = false;
 // A reactive dependency for the shared clock's temporal readings.
 const pulse = createStateAtom(0);
+// Bumped when server time first arrives or skew changes, so early `Clock` readers see
+// server-calibrated time without adding extra ticks to legacy `pulse` readers.
+const calibration = createStateAtom(0);
 export const clockPulseAtom = pulse.atom;
 // The moment a reading answers for while one made at a moment already past is read
 // again (`atClock`), else none.
 let pinned                = null;
-const serverNow = () => pinned ?? Date.now() + clockSkew;
+const wallNow = () => Date.now() + clockSkew;
+const serverNow = () => pinned ?? wallNow();
 // The calibrated server time now, as a reading made now answers for it.
 export const clockNow = () => serverNow();
+
+// Read-only shared Atom of calibrated epoch milliseconds. Always samples unpinned
+// calibrated wall time so a synchronous preview read inside `atClock` never poisons
+// the cached atom value. Off Leaf no timer ticks and no server calibrates it, so it
+// samples local time on first read and stays still.
+const clockAtom                    = Atom.make((get) => {
+  get(pulse.atom);
+  get(calibration.atom);
+  return wallNow();
+});
+
+/** The document's calibrated clock as a read-only Effect UI shared Atom (epoch
+ *  milliseconds). Widgets should derive displayed values through a `UiAtom.family` or
+ *  `Atom.make` rather than subscribing a component directly to raw milliseconds. */
+export const Clock                                 = UiAtom.share(clockAtom, {
+  name: "Clock",
+});
 // `read` again at the moment `at`, as a standing preview reads its target again with the
 // clock it first read (annotations/preview.js), so a presentation whose only change is the clock
 // changes nothing it says: every clock reading inside answers for `at`.
@@ -55,8 +78,25 @@ export async function tickClock(
   }
 }
 
-export const observeServerNow = (now                           ) => {
-  if (now) clockSkew = Date.parse(now) - Date.now();
+export const observeServerNow = (
+  now                           ,
+  reportError                                                ,
+) => {
+  if (!now) return;
+  const parsed = Date.parse(now);
+  if (Number.isNaN(parsed)) return;
+  const next = parsed - Date.now();
+  const first = !calibrated;
+  calibrated = true;
+  if (first || next !== clockSkew) {
+    clockSkew = next;
+    try {
+      calibration.set(calibration.peek() + 1);
+    } catch (error) {
+      if (reportError) reportError(error, "clock calibration failed");
+      else throw error;
+    }
+  }
 };
 // How long ago a server timestamp was, rounded to its nearest unit, in the one wording
 // every age on the page has: `ago` for a sentence, which is also what an author's

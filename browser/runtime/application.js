@@ -43,7 +43,11 @@ import { createThreadDestinations } from "./records/thread/destination.js";
 import { createThreadActions } from "./records/thread/actions.js";
 import { createReadTracking } from "./records/thread/read.js";
 import { renderMarginThread } from "./records/thread/inline.js";
-import { showHeld, showHeldReadings } from "./records/thread/held-news.js";
+import {
+  createHeldReading,
+  showHeld,
+  showHeldReadings,
+} from "./records/thread/held-news.js";
 import {
   composeThread as openThreadComposer,
   datumAnchorFor,
@@ -1087,6 +1091,7 @@ function createApplication({
     flushMarginLayout: overlay?.flushLayout,
     registerThreadPresentation: threadPresenter.registerThreadPresentation,
     wireInput,
+    createHeldReading,
     showHeldReadings,
     generate,
     fetchConnection,

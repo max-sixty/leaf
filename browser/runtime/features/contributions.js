@@ -17,6 +17,7 @@ import {
   contributionControl,
   contributionContains,
   contributionHasCurrentLocation,
+  focusContributionControl,
   forgetContributionControls,
 } from "./contribution-controls.js";
 import { focusDestination, focused } from "../dom/focus.js";
@@ -199,7 +200,7 @@ export function registerContribution({
     // across from what the update replaced, a return.
     settle({ immediate: true });
     const destination = control(key, null, true);
-    if (destination) focusDestination(destination, "return");
+    if (destination) focusContributionControl(destination, "return");
   };
   const registration                           = Object.freeze({
     entry(entryKey) {
@@ -255,7 +256,7 @@ export function registerContribution({
       settle({ immediate: true });
       const destination = control(text(entryKey), surface, true);
       if (!destination) return false;
-      focusDestination(destination, cause);
+      focusContributionControl(destination, cause);
       return true;
     },
     // A focus asked for with an update lands when the script's render does, on the

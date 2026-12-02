@@ -511,6 +511,41 @@ def test_a_settled_deletion_keeps_undo_on_the_containing_passage(browser, serve)
     expect(page.locator(".lf-margin-receipt")).to_have_count(0)
 
 
+def test_a_deletion_decided_with_pins_hidden_reveals_the_pin_undo_moved_to(
+    browser, serve
+):
+    """With the annotation layer hidden, the user who accepts a pure deletion lands on
+    its Undo, revealed on the containing passage's pin it moved to."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "a deletion",
+                """<h1 id="h">Heater notes</h1>
+<p id="delete">The heater runs from the porch circuit.
+  <lf-suggestion id="sug-delete"><lf-old>Check the thermostat every Sunday.</lf-old></lf-suggestion></p>
+<p id="after">The porch circuit has its own breaker.</p>""",
+            )
+        ),
+    )
+    resized(page, 720, 900)
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+h")
+    expect(page.locator(".lf-chrome[data-lf-annotations-hidden]")).to_have_count(1)
+    # The walk to what waits on the user puts them on the suggestion.
+    page.keyboard.press("m")
+    expect(page.locator("#sug-delete")).to_be_focused()
+    with sending(page, "the deletion's acceptance"):
+        page.keyboard.press("1")
+    undo = page.get_by_role(
+        "button",
+        name="Undo accepting the suggested change: Check the thermostat every Sunday.",
+        exact=True,
+    )
+    expect(undo).to_be_focused()
+    expect(undo).to_be_visible()
+
+
 def test_a_settled_boxless_suggestion_keeps_its_own_margin_identity(browser, serve):
     """A `display: contents` suggestion still paints through its children; settling it
     must not re-perch Undo on the containing section and change the map target."""

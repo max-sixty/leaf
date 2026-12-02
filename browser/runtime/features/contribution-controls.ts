@@ -13,7 +13,7 @@ import { agentSays, linesOf, saidBy } from "../base/voice.js";
 import { agentName, readPart } from "../state/semantic-state.js";
 import { offerActionElement } from "../lib/controls.js";
 import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
-import { currentLocationIn } from "../dom/focus.js";
+import { currentLocationIn, focusDestination } from "../dom/focus.js";
 import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
@@ -614,13 +614,28 @@ export function presentContributionReading(
   return presentFace(control, offered, options);
 }
 
+// How a surface puts the user on its controls where `focusDestination` alone would
+// not: the margin's way reveals the pin a hidden annotation layer hides
+// (margin-roving.ts, `focusForNavigation`).
+type Cause = Parameters<typeof focusDestination>[1];
+type Place = (control: Element, cause: Cause) => unknown;
+const placements = new WeakMap<Element, Place>();
+/** Put the user on a control a surface presents, as its surface does. */
+export function focusContributionControl(control: Element, cause: Cause) {
+  const place = placements.get(control);
+  if (place) place(control, cause);
+  else focusDestination(control, cause);
+}
+
 export function trackContributionControl(
   offered: ContributionSource,
   surface: Surface,
   key: string,
   control: Element,
+  place?: Place,
 ) {
   controlContributions.set(control, offered);
+  if (place) placements.set(control, place);
   let surfaces = presented.get(offered);
   if (!surfaces) {
     surfaces = new Map();
@@ -709,6 +724,7 @@ export function materializeContributionControls(
   offer: ContributionOffer,
   surface: Surface,
   activate: (activation: ControlActivation) => unknown,
+  place?: Place,
 ) {
   const source = offer.source();
   let controls = contributionControls.get(source);
@@ -730,7 +746,7 @@ export function materializeContributionControls(
     } else changed = contributionEntryRecord(control) !== entry;
     const native = control;
     native.onclick = () => activate({ offered: source, entry, control: native });
-    trackContributionControl(source, surface, entry.key, native);
+    trackContributionControl(source, surface, entry.key, native, place);
     return { entry, control: native, changed };
   };
   const drawn = entries.map(retain);

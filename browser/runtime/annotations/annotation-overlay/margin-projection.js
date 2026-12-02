@@ -876,6 +876,7 @@ export function createMarginProjection({
 
   const clusterViews = createMarginClusterViews({
     activateContribution: activateContributionControl,
+    placeContribution: roving.focusForNavigation,
     materializeReading: materializeReadingItem,
     openSpill: (entry, spill) =>
       openPageMap(entry, { invoker: spill, focusSpill: true }),

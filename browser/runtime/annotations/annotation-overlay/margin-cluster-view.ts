@@ -39,6 +39,7 @@ type Owner = ReturnType<typeof createMarginClusterViewsOwner>;
 type Configuration = { owner: Owner; optionsId: string };
 type Dependencies = {
   activateContribution: Parameters<typeof materializeContributionControls>[2];
+  placeContribution: Parameters<typeof materializeContributionControls>[3];
   materializeReading: (item: Extract<Item, { kind: "reading" }>) => HTMLElement;
   openSpill: (entry: MarginEntry, spill: HTMLElement) => unknown;
 };
@@ -175,6 +176,7 @@ if (!customElements.get(TAG)) customElements.define(TAG, MarginClusterView);
 
 function createMarginClusterViewsOwner({
   activateContribution,
+  placeContribution,
   materializeReading,
   openSpill,
 }: Dependencies) {
@@ -182,7 +184,12 @@ function createMarginClusterViewsOwner({
   const spills = new Map<string, HTMLButtonElement>();
 
   const controlsOf = (offered: ContributionOffer, surface: ContributionSurface) =>
-    materializeContributionControls(offered, surface, activateContribution);
+    materializeContributionControls(
+      offered,
+      surface,
+      activateContribution,
+      placeContribution,
+    );
 
   function materializeOne(item: Item): HTMLElement {
     if (item.kind === "contribution") {

@@ -20,7 +20,5 @@ and Leaf publishes what you save there.
    change nothing.
 3. Otherwise rewrite only what the brief names, with the Edit tool, in the page's own
    register and markup. Keep every element and its id; change words, not structure.
-   Where the page is built from another file, which would overwrite your edit, change
-   nothing and say so.
 4. Answer in the form the brief's last paragraph gives: what the brief asked that you
    left undone, and why. Leaf reads what you changed from the page itself.

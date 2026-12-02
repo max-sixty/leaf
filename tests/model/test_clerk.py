@@ -1025,7 +1025,7 @@ def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
     [step] = clerk_model.take_answer("s1", _briefed(page, MOVED), question["basis"])[
         "do"
     ]
-    built = "The page is built from make_page.py."
+    built = "The brief gives no commit for the new cutoff."
     for report, why in [
         (
             {"answer": json.dumps({"undone": built})},

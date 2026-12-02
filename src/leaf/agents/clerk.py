@@ -220,9 +220,10 @@ generator file if needed.
 A stale finding that needs more than a few words carries instead the fork's brief
 for the repair agent: what to change, and every fact the repair needs that only the
 conversation holds, since the repair agent has none of it. Where no repair agent
-should make the repair, as for a choice only the agent or the user can make, a change
-to Leaf's own records or a page built from another file, the finding carries no
-brief, and its summary says why.
+should make the repair, as for a choice only the agent or the user can make or a
+change to Leaf's own records, the finding carries no brief, and its summary says why.
+A page built from another file is repaired too: the line telling the agent of the
+repair asks it to carry the change into that file, as a fix's does.
 While no turn has opened since the fork read the conversation, Leaf starts one repair
 agent for each page with briefs (`repair`), so two never edit one page's source at
 once. Once it ends, Leaf publishes the source as an agent's save is published and

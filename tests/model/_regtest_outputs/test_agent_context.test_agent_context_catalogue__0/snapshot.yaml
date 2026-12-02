@@ -82,7 +82,7 @@ budget_summary:
     line_fork_idle: 985
     line_fork_running: 1046
     summary_fork: 2765
-    clerk_static_without_page_text: 8788
+    clerk_static_without_page_text: 8695
 
 delivery_clauses_index:
   c01:
@@ -499,13 +499,13 @@ fork_prompts:
     Reply with this JSON alone: {"from": "<the range's first message id>", "through": "<its last message id>", "text": "<the summary's Markdown>"}, or {"fold": false} where nothing in the thread compresses without losing wording the current exchange still turns on.
     </leaf-summary-fork>
   clerk_static_overhead_chars:
-    turn_end_check_md: 6680
+    turn_end_check_md: 6587
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 628
       'conversation-loop.md: For an action you take once the user agrees': 857
     answer_form: 623
     writer_system: 10391
-    total_static_chars: 8788
+    total_static_chars: 8695
   clerk_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled

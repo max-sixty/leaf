@@ -75,11 +75,10 @@ already passed on. Name:
   brief says what to change and gives every fact the repair needs that only this
   conversation holds, stated exactly: numbers, names, ids, links, dates and outcomes.
   Leave out what the page's files already hold. Where the repair needs a choice only
-  the agent or the user can make, a fact this conversation doesn't hold, a change to
-  Leaf's records, such as a thread, a to-do or its status line, or an edit to a page
-  whose `index.html` is built from another file, which would overwrite it, give no
-  brief and say why in the summary. Leaf tells the agent what the repair changed, or
-  what it left undone, and the agent can undo it.
+  the agent or the user can make, a fact this conversation doesn't hold, or a change
+  to Leaf's records, such as a thread, a to-do or its status line, give no brief and
+  say why in the summary. Leaf tells the agent what the repair changed, or what it
+  left undone, and the agent can undo it.
 
 - `settled`: an On Me item the user has answered elsewhere, such as in chat, or
   that the work has made moot. The agent retires a page question in a new version

@@ -635,7 +635,9 @@ export function trackContributionControl(
   place?: Place,
 ) {
   controlContributions.set(control, offered);
+  // A retained control a surface hands to another goes with the new surface's way.
   if (place) placements.set(control, place);
+  else placements.delete(control);
   let surfaces = presented.get(offered);
   if (!surfaces) {
     surfaces = new Map();

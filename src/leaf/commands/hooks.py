@@ -362,20 +362,15 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     runs (`interaction_log.record_follower`), so a round that got no line fork
     says whether a follower had run (`leaf-dev logs timeline`)."""
     sid = payload.get("session_id") or ""
-    if harness != "claude-code":
-        if not owned_pages(sid):
-            print(json.dumps({"pages": [], "do": []}), flush=True)
-            return
-        _follow_completions(sid)
-        return
+    claude = harness == "claude-code"
+    if claude:
+        from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 
-    from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-
-    # Only Leaf's Claude Code module starts a Claude Code follower, so one
-    # running shows the module loaded in this process
-    # (`ClaudeCodeHarness.unloaded_module`).
-    if (pid := ClaudeCodeHarness.process_pid()) is not None:
-        mark_module(sid, pid)
+        # Only Leaf's Claude Code module starts a Claude Code follower, so one
+        # running shows the module loaded in this process
+        # (`ClaudeCodeHarness.unloaded_module`).
+        if (pid := ClaudeCodeHarness.process_pid()) is not None:
+            mark_module(sid, pid)
     if not owned_pages(sid):
         print(json.dumps({"pages": [], "do": []}), flush=True)
         return
@@ -386,28 +381,36 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     from leaf.log.file_changes import FileChanges, page_changes, wait
 
     queued = watch(sid)
-    # Whether this follower still holds the lane, which a later one takes.
-    forking = True
+    # Claude Code's forks lane: (lease, resolved lane path, rename watcher),
+    # cleared once a later follower takes the lane. Non-Claude followers start
+    # without one and carry completions only.
+    forks = None
+    if claude:
+        lane = take_lane(sid)
+        # Resolved, as notifications name it.
+        named = lane_path(sid).resolve()
+        forks = (
+            lane,
+            named,
+            FileChanges({named.parent: False}, lambda path: path == named),
+        )
     # The pages this follower has made its note in (`record_follower`), each once.
     noted: set = set()
-    lane = take_lane(sid)
-    # Resolved, as notifications name it.
-    named = lane_path(sid).resolve()
-    renamed = FileChanges({named.parent: False}, lambda path: path == named)
     looked: dict = {}
     shown = None
     try:
         while True:
             if _moved_on():
-                # EX_TEMPFAIL: the module starts it again, from the tree as it is.
+                # EX_TEMPFAIL: the caller starts it again, from the tree as it is.
                 raise SystemExit(os.EX_TEMPFAIL)
             held = {page.resolve() for page in owned_pages(sid)}
-            record_follower(sorted(held - noted), sid)
-            noted |= held
-            leaves = live_leaves(held) if held else []
+            if claude:
+                record_follower(sorted(held - noted), sid)
+                noted |= held
+            leaves = live_leaves(held) if claude and held else []
             # Each page's subscription lives in its memory, which the process
             # keeps only for its most recent pages unless held.
-            _memories = [memory_of(page) for page in held] if forking else []
+            _memories = [memory_of(page) for page in held] if forks else []
             presence_due = time.monotonic() + PRESENCE_CACHE_S
             while True:
                 # Taken before the pass reads, so a message admitted or a request
@@ -415,19 +418,17 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
                 marks = [
                     (queued, queued.mark()),
                     *(
-                        [*map(page_changes, held), (renamed, renamed.mark())]
-                        if forking
+                        [*map(page_changes, held), (forks[2], forks[2].mark())]
+                        if forks
                         else []
                     ),
                 ]
-                if forking and not still_named(lane.fileno(), named):
+                if forks and not still_named(forks[0].fileno(), forks[1]):
                     # A later follower took the lane, and lists the line forks now.
-                    forking = False
-                    renamed.close()
+                    forks[2].close()
+                    forks = None
                 lines = (
-                    {page: _lines(sid, page, looked) for page in held}
-                    if forking
-                    else {}
+                    {page: _lines(sid, page, looked) for page in held} if forks else {}
                 )
                 listed = json.dumps(
                     {
@@ -452,42 +453,9 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
                     break
     finally:
         queued.close()
-        if forking:
-            release_lease(lane)
-            renamed.close()
-
-
-def _follow_completions(sid: str) -> None:
-    """Follow `sid`'s completion requests (`completions.watch`) until `sid` holds
-    no owned page, printing `{"pages": [], "do": [...]}` whenever the list
-    changes and exiting `EX_TEMPFAIL` when the tree moves on."""
-    from leaf.agents.completions import listed as completions_listed
-    from leaf.agents.completions import watch
-    from leaf.agents.presence import PRESENCE_CACHE_S
-    from leaf.log.file_changes import wait
-
-    queued = watch(sid)
-    shown = None
-    try:
-        while True:
-            if _moved_on():
-                raise SystemExit(os.EX_TEMPFAIL)
-            held = owned_pages(sid)
-            presence_due = time.monotonic() + PRESENCE_CACHE_S
-            while True:
-                marks = [(queued, queued.mark())]
-                listed = json.dumps({"pages": [], "do": completions_listed(sid)})
-                if listed != shown:
-                    print(listed, flush=True)
-                    shown = listed
-                if not held:
-                    return
-                end_if_terminated()
-                wait(marks, max(0.0, presence_due - time.monotonic()))
-                if time.monotonic() >= presence_due:
-                    break
-    finally:
-        queued.close()
+        if forks:
+            release_lease(forks[0])
+            forks[2].close()
 
 
 def _moved_on() -> bool:

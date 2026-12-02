@@ -30,12 +30,12 @@ assert:
       Pass and Keep have stable dotted ids, concise titles, ordinary ArrowLeft and
       ArrowRight keys, explicit contextKeys 1 and 2, their real
       controls, requested bindingBadge seats or explicit null, and canClassify
-      availability. Each press runs classify once. The row may own key and native click
-      activation through run, runKey or a component message, replacing the old button
-      handler and disabled painter. Or it
-      may name the button as control and omit run, retaining the existing guarded
-      click handler and its disabled state. Both routes work with either registration
-      form. Refresh the scope or its availability when widget-local state changes.
+      availability. An available press invokes the matching action once; an unavailable
+      press invokes neither. Either registration can name a button as control without
+      an action field, keeping its guarded click handler and disabled state. Or the row
+      owns both key and native click activation through run, runKey, or a Contribute
+      message, replacing the old button handler and disabled painter. Refresh the scope
+      or its availability when widget-local state changes.
       It does not attach the complete local-arrow scope to the section around it, assign numbers
       from live actions, duplicate callbacks into a second row list, install
       keydown listeners, or calculate focus/hint visibility itself. It leaves native

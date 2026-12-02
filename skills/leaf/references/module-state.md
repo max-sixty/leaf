@@ -278,12 +278,12 @@ dependents redraw only when the answer changes.
 ## Requests to the page's server
 
 Issue `ReadFile`, `SaveFile`, `FetchFromConnection`, and `Generate` from
-`/runtime/widget-services.js` as Commands in `update`. Each sends once without retrying,
+`/runtime/effect-widget.js` as Commands in `update`. Each sends once without retrying,
 failing with a user-displayable `Error.message` (e.g. on captures/exports):
 
 ```js
 import { Command } from "/vendor/effect-ui.js";
-import { Generate } from "/runtime/widget-services.js";
+import { Generate } from "/runtime/effect-widget.js";
 
 update: {
   Asked: ($, { story }) =>

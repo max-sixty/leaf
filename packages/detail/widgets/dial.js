@@ -128,8 +128,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare } from "/runtime/effect-widget.js";
-import { KeepInTab } from "/runtime/widget-services.js";
+import { declare, KeepInTab } from "/runtime/effect-widget.js";
 import {
   focusDestination,
   holdPlace,

@@ -7,7 +7,7 @@
  * words its disclosure holds.
  *
  * The gallery's own contribution, Inspect projection, is data the view states with
- * `Margin` from its Model. Leaf draws it beside the gallery and as a labeled row in
+ * `Contribute` from its Model. Leaf draws it beside the gallery and as a labeled row in
  * Page Map, and either press sends `Inspected`, which shows or hides the result the
  * entry discloses. */
 import {
@@ -19,7 +19,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Margin, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Contribute, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { presentContributionEntry } from "/runtime/widget-api.js";
 import { offerActionElement } from "/runtime/lib/controls.js";
 
@@ -374,8 +374,8 @@ const Gallery = Html.component({
     return h.div
       .style({ display: "contents" })
       .onMount(
-        Margin({
-          contribution: {
+        Contribute({
+          margin: {
             subject: "Margin entry projection",
             entries: [
               {

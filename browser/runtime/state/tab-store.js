@@ -3,7 +3,7 @@
    before the first paint, since it reads the tab's memory then too (prepaint.js).
 
    A widget keeps its choices here under its own element (`widgetKey`): `KeepInTab`
-   (widget-services.js) writes them and `keptInTab` reads them back, so a widget names
+   (effect-widget.js) writes them and `keptInTab` reads them back, so a widget names
    only what it keeps and no widget reads another's.
 
    It loads in any document (portable-api.js). A document Leaf did not compose has no

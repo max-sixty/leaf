@@ -153,13 +153,14 @@ import {
 import {
   authoredChildren,
   defineWidget,
-  Keys,
+  Contribute,
   Outlet,
   widgetProps,
   type DrawnRow,
   type WidgetState,
+  RecordAction,
+  TakeBack,
 } from "/runtime/effect-widget.js";
-import { RecordAction, TakeBack } from "/runtime/widget-services.js";
 import {
   aimedAt,
   copyControl,
@@ -1829,7 +1830,7 @@ export const Playground = Html.component({
           ? undefined
           : `--lf-playground-controls-height: ${model.controlsHeight}px`,
       )
-      .onMount(Keys<Msg>({ scope: { title: "In a playground", rows } }))
+      .onMount(Contribute<Msg>({ keys: { title: "In a playground", rows } }))
       .children(
         asides.length
           ? h.span.attr("hidden", "").onMount(Details({ host, asides }))

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
-import { FetchFromConnection, Generate } from "/runtime/widget-services.js";
+import { FetchFromConnection, Generate } from "/runtime/effect-widget.js";
 import { initialScan } from "../../examples/github-discoveries.page/github-feed.js";
 import profile from "../../examples/github-discoveries.page/profile.js";
 import { CollectStories } from "../../examples/github-discoveries.page/widgets/lf-repo-feed.js";

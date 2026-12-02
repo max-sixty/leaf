@@ -109,12 +109,13 @@ import {
 import {
   declare,
   defineWidget,
-  Keys,
+  Contribute,
   widgetProps,
   type DrawnKeys,
   type DrawnRow,
+  KeepInTab,
+  type LeafServices,
 } from "/runtime/effect-widget.js";
-import { KeepInTab, type LeafServices } from "/runtime/widget-services.js";
 import {
   alreadyShown,
   onUserInput,
@@ -2360,7 +2361,7 @@ function MomentList(
         const row = one.scope
           ? drawn.on("click", Message.PressedMoment({ index: one.index }))
           : drawn;
-        return quoted ? row : row.onMount(Keys<Msg>({ scope: momentKeys(one) }));
+        return quoted ? row : row.onMount(Contribute<Msg>({ keys: momentKeys(one) }));
       }),
       h.p
         .class("lf-rows-empty")
@@ -2371,7 +2372,7 @@ function MomentList(
 }
 
 // A moment row's keys, one scope for as long as the moment is the same, so a draw of
-// the list that moves the playhead's moments hands each row's `Keys` the scope it holds.
+// the list that moves the playhead's moments hands each row's `Contribute` the scope it holds.
 const momentScopes = new WeakMap<Moment, DrawnKeys<Msg>>();
 function momentKeys(one: Moment) {
   let scope = momentScopes.get(one);
@@ -2561,8 +2562,8 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
     const keyed =
       standing && !quoted
         ? canvas.onMount(
-            Keys<Msg>({
-              scope: {
+            Contribute<Msg>({
+              keys: {
                 title: "In a captured image",
                 rows: [
                   ["trace.image.left", "ArrowLeft", "pan image left", -PAN, 0],
@@ -3207,7 +3208,9 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
   // Element command scopes leave with their element; a quoted recording takes no input.
   return quoted
     ? body
-    : body.onMount(Keys<Msg>({ scope: { title: "In a Playwright recording", rows } }));
+    : body.onMount(
+        Contribute<Msg>({ keys: { title: "In a Playwright recording", rows } }),
+      );
 }
 
 // The component ---------------------------------------------------------------------

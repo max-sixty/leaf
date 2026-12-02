@@ -18,17 +18,16 @@ import {
 } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import {
+  Contribute,
   HoldPresentation,
-  Keys,
-  Margin,
   Outputs,
   Outlet,
   authoredChildren,
   declare,
   defineWidget,
   widgetProps,
+  RecordAction,
 } from "/runtime/effect-widget.js";
-import { RecordAction } from "/runtime/widget-services.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
@@ -1551,8 +1550,8 @@ const Stepping = Html.component({
     h.button
       .on("click", Stepped.ClickedStep())
       .onMount(
-        Keys({
-          scope: {
+        Contribute({
+          keys: {
             title: "Here",
             rows: [{ id: "first", title: "First step", when: model.step > 0 }],
           },
@@ -1604,8 +1603,8 @@ const Noting = Html.component({
   view: (h, /** @type {{shown: boolean}} */ model) =>
     h.div
       .onMount(
-        Margin({
-          contribution: {
+        Contribute({
+          margin: {
             subject: "Note",
             entries: [
               {
@@ -1670,18 +1669,18 @@ const Twice = Html.component({
     const entry = { key: "show", icon: "question", label: "Show" };
     return h.div.children(
       h.span.onMount(
-        Margin({
-          contribution: {
+        Contribute({
+          margin: {
             entries: [model.shown ? entry : { ...entry, message: Shown.PressedShow() }],
           },
         }),
       ),
-      h.span.onMount(Margin({ contribution: {} })),
+      h.span.onMount(Contribute({ margin: {} })),
     );
   },
 });
 
-test("a widget's second Margin and an entry that sends nothing are refused on its element, and its first contribution stands", async () => {
+test("a widget's second margin contribution and an entry that sends nothing are refused on its element, and its first contribution stands", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Twice);
   setMounted(
@@ -1704,12 +1703,80 @@ test("a widget's second Margin and an entry that sends nothing are refused on it
     document.body.append(el);
     await drawn();
     assert.equal(offered().length, 1);
-    assert.match(refused.join("\n"), /one Margin/);
+    assert.match(refused.join("\n"), /one margin contribution/);
     offered()[0]?.registration.activate("show");
     await drawn();
     assert.match(refused.join("\n"), /sends no message/);
     assert.equal(offered().length, 1);
     assert.equal(offered()[0]?.reading.entries[0]?.key, "show");
+  } finally {
+    el.remove();
+    setMounted(/** @type {any} */ (null));
+  }
+});
+
+// A widget whose one node states its keys and its margin entry, then, a step on, its
+// keys alone, and a step further its margin entry alone. Each step's press is the
+// entry's or the key's.
+const Both = Html.component({
+  name: "Both",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ step: Schema.Number }),
+  message: Shown,
+}).make({
+  init: () => ({ step: 0 }),
+  update: { PressedShow: ($) => ({ step: $.model.step + 1 }) },
+  view: (h, /** @type {{step: number}} */ model) =>
+    h.div.onMount(
+      Contribute({
+        ...(model.step < 2 && {
+          keys: {
+            title: "On a note",
+            rows: [{ id: "note.step", title: "Step", message: Shown.PressedShow() }],
+          },
+        }),
+        ...(model.step !== 1 && {
+          margin: {
+            entries: [
+              {
+                key: "step",
+                icon: "question",
+                label: "Step",
+                message: Shown.PressedShow(),
+              },
+            ],
+          },
+        }),
+      }),
+    ),
+});
+
+test("one node states a widget's keys and margin entries, and a draw that leaves one out withdraws only it", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Both);
+  setMounted(
+    /** @type {import("/runtime/host/mounted.js").MountedApplication} */ (
+      /** @type {unknown} */ ({ registerContribution })
+    ),
+  );
+  const el = document.createElement(tag);
+  el.id = "both";
+  const offered = () =>
+    [...contributionEntries()].filter((source) => source.target() === el);
+  const drawn = () => new Promise((resolve) => setTimeout(resolve));
+  try {
+    document.body.append(el);
+    await drawn();
+    assert.equal(el.lfCommands?.title, "On a note");
+    assert.equal(offered().length, 1);
+    offered()[0]?.registration.activate("step");
+    await drawn();
+    assert.deepEqual(offered(), []);
+    assert.equal(el.lfCommands?.title, "On a note");
+    el.lfCommands?.rows[0]?.run?.();
+    await drawn();
+    assert.equal(el.lfCommands, null);
+    assert.equal(offered().length, 1);
   } finally {
     el.remove();
     setMounted(/** @type {any} */ (null));

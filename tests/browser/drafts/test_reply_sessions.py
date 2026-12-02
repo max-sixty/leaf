@@ -167,7 +167,7 @@ diff --git a/notes.md b/notes.md
         )
     page = open_page(browser, url)
     view = open_panel_thread(page, root["id"])
-    field = view.locator("lf-diff .lf-diff-search")
+    field = view.locator("lf-diff .lf-diff-search input")
     expect(field).to_be_visible()
     view.evaluate(
         """(view, field) => { view.scrollTop += field.getBoundingClientRect().top

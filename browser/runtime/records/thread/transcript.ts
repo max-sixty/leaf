@@ -102,10 +102,9 @@ import {
 import { counted } from "../../lib/words.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { worksInside } from "../../dom/widget-elements.js";
-import { Adopt, mountChrome } from "../../readings/effect-root.js";
+import { Adopt, adoptNodes, mountChrome } from "../../readings/effect-root.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
-import { setChildren } from "../../dom/dom-children.js";
 import { renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import { facePlaces, summaryRanges } from "./summary-ranges.js";
@@ -405,7 +404,8 @@ const MessageNode = Mount.makeStream(
 
 // A message's body reports its exposure to read tracking (read.js) as the version it
 // draws, and holds an open rewrite's editor, a retained node, in the room the message's
-// words take (message-edit.js).
+// words take (message-edit.js), placed as every retained node is (`adoptNodes`). The
+// body draws no words while it holds one, so the editor stands alone in it.
 const MessageBody = Mount.make(
   "ThreadMessages.body",
   {
@@ -422,14 +422,13 @@ const MessageBody = Mount.make(
   },
   (body: HTMLElement, _args, changes) => {
     let stop = () => {};
-    let held: readonly Node[] | null = null;
-    return Stream.runForEach(changes, ({ observe, read, holds }) =>
-      Effect.sync(() => {
+    return adoptNodes(
+      body,
+      Stream.map(changes, ({ observe, read, holds }) => {
         stop = observe(body, read as never);
-        if (holds && holds !== held) setChildren(body, holds);
-        held = holds;
+        return { nodes: holds ?? [] };
       }),
-    ).pipe(Effect.ensuring(Effect.sync(() => stop())), Effect.as(Component.noop));
+    ).pipe(Effect.ensuring(Effect.sync(() => stop())));
   },
 );
 

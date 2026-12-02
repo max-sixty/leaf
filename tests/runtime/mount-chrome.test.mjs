@@ -2,7 +2,8 @@
    drawn at once into the node the runtime gives it on its first draw, and in the flush
    on each later one, each view its own root whose events reach only its owner, keeping
    the user's place across each draw, put away by `close`, and, where the view fails, an
-   empty box in its place with the failure reported, so the page goes on without it. */
+   empty box in its place with the failure reported, so the page goes on without it;
+   and that a presentation region whose paint draws a view commits with that draw. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -20,6 +21,10 @@ import {
 } from "/vendor/effect-ui.js";
 import { focusDestination, onCurrentLocation } from "/runtime/dom/focus.js";
 import { SameNode } from "/runtime/lib/effect-helpers.js";
+import {
+  createPresentationCoordinator,
+  createPresentationPipeline,
+} from "/runtime/base/presentation.js";
 import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
@@ -392,4 +397,29 @@ test("mountChrome chains a follow-up draw triggered during focus restoration", a
     [...box.querySelectorAll("button")].map((node) => node.textContent),
     ["a", "final"],
   );
+});
+
+// A region whose paint draws a view of the chrome commits with that draw: the draw's
+// flush is queued in the paint, before `committed` can settle, so what waits on the
+// region reads the view as the paint drew it (readings/effect-root.js, `afterDraw`).
+test("a region's commit follows the chrome draws its paint started", async (t) => {
+  const coordinator = createPresentationCoordinator({ reportFailure: assert.fail });
+  const publication = coordinator.begin();
+  const pipeline = createPresentationPipeline({ stages: ["margin"] });
+  const box = document.createElement("div");
+  const view = mountChrome(Count, box);
+  view.draw({ count: 0 });
+  t.after(view.close);
+  const margin = pipeline.presenter({
+    stage: "margin",
+    attach: () => coordinator.attach("margin"),
+    paint: (count) => void view.draw({ count }),
+  });
+  void margin.sync(1);
+  const waited = margin.committed().then(() => box.textContent);
+  coordinator.seal(publication);
+  assert.equal(await waited, "1");
+  void margin.sync(2);
+  await Promise.resolve();
+  assert.equal(await margin.committed().then(() => box.textContent), "2");
 });

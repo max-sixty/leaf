@@ -242,7 +242,7 @@ import {
 } from "./panel-keyboard-controller.js";
 import type { PagesListProps } from "./pages-list.js";
 import type { createQueueWalk } from "./queue-walk.js";
-import { keeps, keepsHidden } from "../lib/keeps.js";
+import { keeps } from "../lib/keeps.js";
 import { statusReading } from "./page-status.js";
 import { leavesRows } from "../host/live-leaves.js";
 import type { RegisterChromeThreadPresentation } from "../records/thread/presentation.js";
@@ -266,7 +266,6 @@ import type { createReadTracking } from "../records/thread/read.js";
 import { draftsReading } from "../records/drafts.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { draftOf, syncInput, writesIn } from "../annotations/composing/input.js";
-import type { TargetPickerOptions } from "../annotations/composing/target-picker.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import { onUserCount, readQueues } from "../state/queue-api.js";
 import { placedThread } from "../records/thread/placement.js";
@@ -328,10 +327,11 @@ const leafMarks = (onUser: number, news: number, kept: number) =>
     .filter(Boolean)
     .join(", ");
 // What the field's own search box asks for, in each list it searches, in Leaf's words
-// as every search's prompt is (dom/control-labels.js, `searchField`).
+// as every search's prompt is (lib/controls.js, `searchFieldMarks`).
 const SEARCH_PROMPTS = Object.freeze({
   menu: "Find a row, thread or version…",
   threads: "Find a thread or message…",
+  page: "Find text…",
 });
 // A thread's row in Threads, which names the thread by its key.
 const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
@@ -342,7 +342,7 @@ class FloatingPanel extends HTMLElement {}
 customElements.define("leaf-floating-panel", FloatingPanel);
 
 type QueueWalk = ReturnType<typeof createQueueWalk>;
-type PanelSearch = Parameters<TargetPickerOptions["searchInPanel"]>[0];
+type SearchMode = "" | keyof typeof SEARCH_PROMPTS;
 type RunPress = {
   control: WeakRef<Element> | null;
   draws: number;
@@ -351,6 +351,8 @@ type RunPress = {
 type ListPlace = { row: string | null; rowTop: number | null; scroll: number };
 
 export type FloatingPanelOptions = {
+  pageSearchOpen: () => boolean;
+  searchPageText: (value: string) => void;
   threadActions: ReturnType<typeof createThreadActions>;
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
   queueActions: ReturnType<typeof createQueueActions>;
@@ -365,6 +367,8 @@ export type FloatingPanelOptions = {
 };
 
 export function createFloatingPanel({
+  pageSearchOpen,
+  searchPageText,
   threadActions,
   registerChromeThreadPresentation,
   observeFeedback,
@@ -446,6 +450,10 @@ export function createFloatingPanel({
         return;
       }
       case "UpdatedQuery":
+        if (pageSearchOpen()) {
+          searchPageText(event.value);
+          return;
+        }
         store.dispatch({ _tag: "SetQuery", query: event.value });
         refit({ instant: true });
         paint();
@@ -516,12 +524,9 @@ export function createFloatingPanel({
   // its press is announced and logged like the key's.
   function panelProps(initial = false): FloatingPanelProps {
     const top = initial ? null : (trail.value.at(-1) ?? null);
-    const search = initial ? null : activeSearch();
-    const searchMode = initial ? "" : searchModeOf(search);
-    const searchControls = search?.controls ?? [];
-    const searchLabel = `Search ${searchMode}`;
-    const searchPrompt =
-      searchMode === "menu" ? SEARCH_PROMPTS.menu : SEARCH_PROMPTS.threads;
+    const search = initial ? "" : activeSearch();
+    const searchLabel = `Search ${search}`;
+    const searchPrompt = SEARCH_PROMPTS[search || "threads"];
     const input = initial ? null : fieldInput();
     const reading = initial ? null : fieldReading(top?.thread ?? null, input);
     const selection =
@@ -544,7 +549,7 @@ export function createFloatingPanel({
     // scope, read from the dispatcher as the ✕ is (`fieldExit`).
     const stanceName = exit && !search ? stanceWords(innermostStance()?.scope) : null;
     const mode: PanelModeProps | null = search
-      ? { kind: "search", scope: searchMode }
+      ? { kind: "search", scope: search }
       : stanceName
         ? { kind: "text", text: stanceName }
         : selection
@@ -581,11 +586,9 @@ export function createFloatingPanel({
       controls: top && closeAtFoot ? controlsProps(top, search) : null,
       expanded: initial ? false : expandedNow(top, Boolean(draftOf(input))),
       activeEditor,
-      searchMode,
+      searchMode: search,
       searchPrompt,
       query: initial ? "" : store.read().query,
-      pageSearchInput: initial ? null : (pageSearch?.input ?? null),
-      searchControls,
       mode,
       modePreview,
       exit: rowPress ? heldExit : nextExit,
@@ -775,34 +778,33 @@ export function createFloatingPanel({
   const responseSeat = shell("response");
 
   const status = () => statusReading() ?? CONNECTING;
-  let pageSearch: PanelSearch | null = null;
-  const threadSearchInput = (() => {
+  const searchInput = (() => {
     const input = host.querySelector("input.lf-fp-search");
     if (!(input instanceof HTMLInputElement))
       throw new Error("Floating panel template is missing its search input");
     return input;
   })();
-  const threadSearch: { input: HTMLInputElement; controls: readonly Node[] } = {
-    input: threadSearchInput,
-    controls: [],
-  };
   // While the menu stands the field is its search, so the leaf opens a list the user
   // narrows by typing (`menuFound`); Threads' search opens on `/` or its press. Both
   // take the same native input, each with its own words. The user chose the menu's
   // search, with the menu as the On view's first tab.
   const menuSearching = () => showing({ view: "menu" });
-  const activeSearch = () =>
-    pageSearch?.open
-      ? pageSearch
-      : (store.read().searching && showing({ view: "threads" })) || menuSearching()
-        ? threadSearch
-        : null;
-  // What the field searches, by the name its mode chip says.
-  const searchModeOf = (search: PanelSearch | typeof threadSearch | null) =>
-    !search ? "" : pageSearch?.open ? "page" : menuSearching() ? "menu" : "threads";
-  function searchPage(search: PanelSearch) {
-    pageSearch = search;
-    paint();
+  const activeSearch = (): SearchMode =>
+    pageSearchOpen()
+      ? "page"
+      : menuSearching()
+        ? "menu"
+        : store.read().searching && showing({ view: "threads" })
+          ? "threads"
+          : "";
+  // The search field survives a change of scope. Focus it after the new name and
+  // prompt are drawn, so a reader hearing the focus event learns which search opened.
+  function focusSearch() {
+    const scope = activeSearch();
+    const intent = retainUserIntent();
+    void whenCommitted().then(() => {
+      if (activeSearch() === scope && intent()) focusDestination(searchInput, "move");
+    });
   }
   function closeThreadSearch() {
     store.dispatch({ _tag: "CloseThreadsSearch" });
@@ -885,11 +887,8 @@ export function createFloatingPanel({
   // (`innermostStance`), since the stance's words and its exit row are read in the
   // repaint frame: for the paint a search's close makes, they still name the search,
   // and the row would draw its ✕ for that paint and take it away in the next.
-  const fieldExit = (
-    search: PanelSearch | typeof threadSearch | null,
-    top: PanelRoute | null | undefined,
-  ) => {
-    if (search === threadSearch && !menuSearching())
+  const fieldExit = (search: SearchMode, top: PanelRoute | null | undefined) => {
+    if (search === "threads")
       return {
         label: "Close search",
         press: closeThreadSearch,
@@ -951,7 +950,7 @@ export function createFloatingPanel({
           id: "panel.floating.menu.find",
           keys: ["/"],
           title: "search the menu",
-          run: () => focusDestination(threadSearchInput, "move"),
+          run: () => focusDestination(searchInput, "move"),
         },
       ],
     },
@@ -1624,7 +1623,7 @@ export function createFloatingPanel({
       refit();
       paint();
     }
-    focusDestination(threadSearchInput, "move");
+    focusSearch();
   }
   // The view's head line, in two parts. First its name: the way back to the list it
   // opened over, a ‹ alone that names that list as its tooltip; the view's name
@@ -1635,7 +1634,7 @@ export function createFloatingPanel({
   function headProps(
     top: PanelRoute,
     closeAtFoot: boolean,
-    search: PanelSearch | typeof threadSearch | null,
+    search: SearchMode,
   ): PanelHeadProps {
     const view = viewOf(top);
     const parent = trail.value.at(-2);
@@ -1701,10 +1700,7 @@ export function createFloatingPanel({
   }
   // A view's foot, as its head line is in two parts: its tabs, then what stands beside
   // them, ended by its Close; a view outside ON_VIEW has no foot.
-  function controlsProps(
-    top: PanelRoute,
-    search: PanelSearch | typeof threadSearch | null,
-  ): PanelControlsProps {
+  function controlsProps(top: PanelRoute, search: SearchMode): PanelControlsProps {
     const current =
       top.view === "queue"
         ? getQueueTab()
@@ -1848,7 +1844,7 @@ export function createFloatingPanel({
     const wasOpen = host.hasAttribute("data-lf-open");
     if (host.dataset.lfRest !== undefined && folded !== wasFolded)
       captureHeight(folded ? "fold" : "resize");
-    keeps(host, "data-lf-search", searchModeOf(search) || null);
+    keeps(host, "data-lf-search", search || null);
     keeps(host, "data-lf-rest", folded ? "mark" : "row");
     keeps(host, "data-lf-open", top ? top.view : null);
     // Capture native focus on the first paint of a batch before Effect UI commits the
@@ -1865,7 +1861,6 @@ export function createFloatingPanel({
     const heading = threadOf(top)?.id ?? null;
     keeps(replyOutlet, "data-lf-thread", heading);
     keeps(replyOutlet, "data-lf-thread-view", heading === null ? null : "");
-    if (pageSearch) keepsHidden(pageSearch.input, !pageSearch.open);
     const input = fieldInput();
     if (input) syncInput(input);
     // The row's posture, which a row's press holds (`rowPress`).
@@ -1960,7 +1955,7 @@ export function createFloatingPanel({
       const intent = retainUserIntent();
       void whenCommitted().then(() => {
         if (opening === targetOpening && menuSearching() && intent())
-          focusDestination(threadSearchInput, "move");
+          focusDestination(searchInput, "move");
       });
     } else {
       open({ view: "menu" });
@@ -2123,7 +2118,17 @@ export function createFloatingPanel({
     mount,
     clearFor,
     pageComment,
-    searchPage,
+    searchPanel: {
+      previous: shell("previous-match"),
+      next: shell("next-match"),
+      present() {
+        paint();
+        if (pageSearchOpen()) {
+          searchInput.value = "";
+          focusSearch();
+        }
+      },
+    },
     doors,
     showForSample,
     openThread,

@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4037
-      handling_bytes: 2484
+      total_bytes: 3325
+      handling_bytes: 1772
       threads_bytes: 505
       events_bytes: 529
     reply_with_dead_progress_and_summary:
-      total_bytes: 4785
-      handling_bytes: 2603
+      total_bytes: 4073
+      handling_bytes: 1891
       threads_bytes: 1084
       events_bytes: 498
     resolve_only:
@@ -23,15 +23,15 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 668
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 11502
+  delivery_clauses_distinct_total_chars: 10788
   typical_event_clause_chars:
-    comment_untitled: 2426
-    reply_titled: 2443
-    reaction_on_reply: 3046
+    comment_untitled: 1712
+    reply_titled: 1729
+    reaction_on_reply: 2332
     action_page_obligation: 801
-    action_in_thread: 2494
+    action_in_thread: 1780
     resolve: 476
-    edit_rewrite: 2740
+    edit_rewrite: 2026
   delivery_framing_chars:
     inline_opening: 79
     pointer_opening_one: 121
@@ -246,15 +246,15 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the version you handed over, as
   c29:
-    chars: 1744
+    chars: 1223
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
   c30:
-    chars: 591
+    chars: 398
     applies_to: [answering.reply]
     when: [always]
-    opening: Your reply renders as Markdown in a narrow card or
+    opening: Replies render as Markdown in a narrow card; keep points
   c31:
     chars: 118
     applies_to: [answering.reply]

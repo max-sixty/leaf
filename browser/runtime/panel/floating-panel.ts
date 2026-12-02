@@ -250,7 +250,7 @@ import { keeps, keepsHidden } from "../lib/keeps.js";
 import { keepFieldKeys } from "../base/field-keys.js";
 import { statusReading } from "./page-status.js";
 import { leavesRows } from "../host/live-leaves.js";
-import type { RegisterChromeThreadPresentation } from "../host/mounted.js";
+import type { RegisterChromeThreadPresentation } from "../records/thread/presentation.js";
 import type { createThreadActions } from "../records/thread/actions.js";
 import type { createUndo } from "../records/undo.js";
 import type { createQueueActions } from "../state/queue-api.js";

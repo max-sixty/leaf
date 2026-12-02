@@ -17,7 +17,7 @@ import { leavePageModes } from "../dom/page-modes.js";
 import { keepFoot, scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import { reveal } from "../dom/widget-elements.js";
-import type { RegisterChromeThreadPresentation } from "../host/mounted.js";
+import type { RegisterChromeThreadPresentation } from "../records/thread/presentation.js";
 import type { createThreadActions } from "../records/thread/actions.js";
 import { closestAcross, renderedUnder, under } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -132,7 +132,7 @@ export function createPanelThreadController({
   whenCommitted,
 }: PanelThreadControllerOptions) {
   // A thread inside the panel is drawn by Leaf's own conversation reader: the panel
-  // registers as the page's primary thread presentation (host/application.js,
+  // registers as the page's primary thread presentation (records/thread/presentation.js,
   // `registerChromeThreadPresentation`), yielding to one the page's package registers, in
   // whose reader its threads then open, and gives the open thread an outlet here. Leaf
   // draws the thread there as a card on the page draws it (records/thread/thread-card.js,

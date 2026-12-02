@@ -405,21 +405,27 @@ test("superseding a blocked primary destination completes its prior navigation",
       document.body.append(workspace);
       const reached = Promise.withResolvers();
       const blocked = Promise.withResolvers();
+      let calls = 0;
+      let primary = {
+        owner: workspace,
+        open: () => {},
+        reader: {
+          update: () =>
+            ++calls === 1 ? (reached.resolve(), blocked.promise) : Promise.resolve(),
+          destination: () => null,
+        },
+      };
       const router = createThreadDestinations({
         placedAt: () => null,
-      });
-      let calls = 0;
-      const unregister = router.register(workspace, () => {}, {
-        update: () =>
-          ++calls === 1 ? (reached.resolve(), blocked.promise) : Promise.resolve(),
-        destination: () => null,
+        primaryPresentation: () => primary,
       });
       const firstNavigation = router.openPageThread(id, { focus: false });
       await reached.promise;
       await router.openPageThread(id, { focus: false });
       const result = await firstNavigation;
       blocked.resolve();
-      unregister();
+      primary = null;
+      router.cancelOpen();
       workspace.remove();
       return result === null;
     })(),
@@ -435,27 +441,27 @@ test("a thread the primary declines and nothing on the page shows is asked of it
   const view = document.createElement("div");
   workspace.append(view);
   document.body.append(workspace);
-  const router = createThreadDestinations({
-    threadIdsAt: () => [],
-    placedAt: () => null,
-  });
   // Declines until asked as the last resort, as the floating panel declines a thread
   // about a passage.
   const asked = [];
-  const unregister = router.register(
-    workspace,
-    (_key, request) => {
+  const primary = {
+    owner: workspace,
+    open: (_key, request) => {
       asked.push(request.last);
       return request.last ? undefined : false;
     },
-    {
+    reader: {
       update: () => Promise.resolve(),
       destination: () => view,
       ownsDestination: (node) => node === view,
     },
-  );
+  };
+  const router = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAt: () => null,
+    primaryPresentation: () => primary,
+  });
   const landed = await router.openPageThread(id, { focus: false });
-  unregister();
   workspace.remove();
   assert.deepEqual(asked, [false, true]);
   assert.equal(landed, view);
@@ -473,9 +479,22 @@ test("a primary reader receives request.page only once the page commits to showi
   // When nothing on the page shows the thread either, falling back to `last: true`
   // never calls the primary with `request.page: true`.
   const fallbackRequests = [];
+  const fallbackPrimary = {
+    owner: workspace,
+    open: (_key, request) => {
+      fallbackRequests.push({ last: request.last, page: request.page });
+      return request.last ? undefined : false;
+    },
+    reader: {
+      update: () => Promise.resolve(),
+      destination: () => view,
+      ownsDestination: (node) => node === view,
+    },
+  };
   const fallbackRouter = createThreadDestinations({
     threadIdsAt: () => [],
     placedAt: () => null,
+    primaryPresentation: () => fallbackPrimary,
     preview: {
       open: () => null,
       close: () => {},
@@ -484,20 +503,7 @@ test("a primary reader receives request.page only once the page commits to showi
       control: () => null,
     },
   });
-  const unregFallback = fallbackRouter.register(
-    workspace,
-    (_key, request) => {
-      fallbackRequests.push({ last: request.last, page: request.page });
-      return request.last ? undefined : false;
-    },
-    {
-      update: () => Promise.resolve(),
-      destination: () => view,
-      ownsDestination: (node) => node === view,
-    },
-  );
   const fellBack = await fallbackRouter.openPageThread(thread.id, { focus: false });
-  unregFallback();
   assert.equal(fellBack, view);
   assert.deepEqual(fallbackRequests, [
     { last: false, page: false },
@@ -508,9 +514,22 @@ test("a primary reader receives request.page only once the page commits to showi
   // so a failed preview leaves the primary intact.
   const presented = Promise.withResolvers();
   const pageRequests = [];
+  const previewPrimary = {
+    owner: workspace,
+    open: (_key, request) => {
+      pageRequests.push({ last: request.last, page: request.page });
+      return request.last ? undefined : false;
+    },
+    reader: {
+      update: () => Promise.resolve(),
+      destination: () => view,
+      ownsDestination: (node) => node === view,
+    },
+  };
   const previewRouter = createThreadDestinations({
     threadIdsAt: () => [],
     placedAt: () => null,
+    primaryPresentation: () => previewPrimary,
     preview: {
       open: () => ({ presented: presented.promise }),
       close: () => {},
@@ -519,18 +538,6 @@ test("a primary reader receives request.page only once the page commits to showi
       control: () => null,
     },
   });
-  const unregPreview = previewRouter.register(
-    workspace,
-    (_key, request) => {
-      pageRequests.push({ last: request.last, page: request.page });
-      return request.last ? undefined : false;
-    },
-    {
-      update: () => Promise.resolve(),
-      destination: () => view,
-      ownsDestination: (node) => node === view,
-    },
-  );
   const opening = previewRouter.openPageThread(thread.id, {
     focus: false,
     travel: false,
@@ -540,7 +547,6 @@ test("a primary reader receives request.page only once the page commits to showi
   assert.deepEqual(pageRequests, []);
   presented.resolve(true);
   const landed = await opening;
-  unregPreview();
   workspace.remove();
   card.remove();
   assert.equal(landed, card);
@@ -560,24 +566,13 @@ test("a declining returnToPage does not abort an in-flight primary route", async
   const updateStarted = Promise.withResolvers();
   let updates = 0;
   const pageCalls = [];
-  const router = createThreadDestinations({
-    threadIdsAt: () => [],
-    placedAt: () => null,
-    preview: {
-      open: () => null,
-      close: () => {},
-      focusTarget: () => null,
-      accompanied: () => null,
-      control: () => null,
-    },
-  });
-  const unregister = router.register(
-    workspace,
-    (_key, request) => {
+  const primary = {
+    owner: workspace,
+    open: (_key, request) => {
       if (request.page) pageCalls.push(request);
       return request.last ? undefined : false;
     },
-    {
+    reader: {
       update: () => {
         if (++updates === 2) {
           updateStarted.resolve();
@@ -588,7 +583,19 @@ test("a declining returnToPage does not abort an in-flight primary route", async
       destination: () => view,
       ownsDestination: (node) => node === view,
     },
-  );
+  };
+  const router = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAt: () => null,
+    primaryPresentation: () => primary,
+    preview: {
+      open: () => null,
+      close: () => {},
+      focusTarget: () => null,
+      accompanied: () => null,
+      control: () => null,
+    },
+  });
 
   // First open lands in the primary as lastResort.
   assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
@@ -600,7 +607,6 @@ test("a declining returnToPage does not abort an in-flight primary route", async
   assert.deepEqual(pageCalls, []);
   inFlightUpdate.resolve();
   assert.equal(await active, view);
-  unregister();
   workspace.remove();
 });
 
@@ -614,20 +620,16 @@ test("a primary reader returning a thenable waits for layout before update and d
 
   const layoutReady = Promise.withResolvers();
   const events = [];
-  const router = createThreadDestinations({
-    threadIdsAt: () => [],
-    placedAt: () => null,
-  });
-  const unregister = router.register(
-    workspace,
-    () => {
+  const primary = {
+    owner: workspace,
+    open: () => {
       events.push("reveal");
       return {
         then: (onFulfilled, onRejected) =>
           layoutReady.promise.then(onFulfilled, onRejected),
       };
     },
-    {
+    reader: {
       update: () => {
         events.push("update");
         return Promise.resolve();
@@ -635,7 +637,12 @@ test("a primary reader returning a thenable waits for layout before update and d
       destination: () => view,
       ownsDestination: (node) => node === view,
     },
-  );
+  };
+  const router = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAt: () => null,
+    primaryPresentation: () => primary,
+  });
 
   const opening = router.openPageThread(thread.id, { focus: false });
   await afterTask();
@@ -643,7 +650,45 @@ test("a primary reader returning a thenable waits for layout before update and d
   layoutReady.resolve();
   assert.equal(await opening, view);
   assert.deepEqual(events, ["reveal", "update"]);
-  unregister();
+  workspace.remove();
+});
+
+test("cancelOpen aborts an in-flight primary thread navigation", async () => {
+  const { readThreads } = await import("/runtime/records/thread/state.js");
+  const thread = readThreads().threads[0];
+  const workspace = document.createElement("section");
+  const view = document.createElement("div");
+  workspace.append(view);
+  document.body.append(workspace);
+
+  const blocked = Promise.withResolvers();
+  let aborted = false;
+  let primary = {
+    owner: workspace,
+    open: (_key, request) => {
+      request.signal.addEventListener("abort", () => {
+        aborted = true;
+      });
+    },
+    reader: {
+      update: () => blocked.promise,
+      destination: () => view,
+      ownsDestination: (node) => node === view,
+    },
+  };
+  const router = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAt: () => null,
+    primaryPresentation: () => primary,
+  });
+
+  const opening = router.openPageThread(thread.id, { focus: false });
+  await afterTask();
+  primary = null;
+  router.cancelOpen();
+  assert.equal(aborted, true);
+  assert.equal(await opening, null);
+  blocked.resolve();
   workspace.remove();
 });
 

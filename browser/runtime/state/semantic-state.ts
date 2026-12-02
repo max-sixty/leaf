@@ -106,13 +106,17 @@ export type Resume = <A extends unknown[], R>(
 //
 // The region reads the root as each outermost publication ends, before it seals
 // (`claim` in `createSemanticApplication`), and claims a paint where the reading
-// changed. It reads there rather than in a subscriber, which inside another Atom batch,
-// as in an atom's listener, hears the publication only after the seal. Inside such a
-// batch the reading's node still holds what it built before the root moved, so the
-// read rebuilds it first (`refresh`), and the selections it reads rebuild as it reads
-// them. That reaches one level: a reading must `get` selections of the root itself
-// (`selectPart`), since a selection of another selection can still hold its old value
-// there.
+// changed. A subscriber would claim too late: inside another Atom batch, as in an
+// atom's listener or an outer `Atom.batch`, it hears the publication only as that batch
+// drains, after the seal, so a synchronous reader of the coordinator, as a widget's
+// report is (host/reports.js), would see the page presented while the region still
+// owes its paint. Inside such a batch the reading's node still holds what it built
+// before the root moved, so the read rebuilds it first (`refresh`), and the selections
+// it reads rebuild as it reads them. That reaches one level: a reading must `get`
+// selections of the root itself (`selectPart`), since a selection of another selection
+// can still hold its old value there. Nothing listens to the node, so it is kept alive;
+// the registry drops a node nothing holds, and a rebuilt one would answer a new
+// reading, and claim a paint, at every publication.
 //
 // `paint(value, current)` runs on the next presentation pass, in `DOCUMENT_STAGES`
 // order, and paints from `value`. What else it reads, such as the elements it marks, it
@@ -134,25 +138,22 @@ export const regionPresenter = <T extends object>({
     Atom.withEquality(sameFields),
     Atom.keepAlive,
   );
-  const current = () => {
-    registry.refresh(readingAtom);
-    return registry.get(readingAtom);
-  };
   const presenter = pipeline.presenter({
     stage: region,
     attach: () => presentation.attach(region),
     paint,
   });
-  let claimed = current();
+  let claimed = registry.get(readingAtom);
   const claim = (value: T | null) => {
     claimed = value;
     return value === null ? pipeline.passed() : presenter.sync(value);
   };
   publicationClaims.push(() => {
-    const value = current();
+    registry.refresh(readingAtom);
+    const value = registry.get(readingAtom);
     if (value !== claimed) void claim(value);
   });
-  documentPresenters.push(() => claim(current()));
+  documentPresenters.push(() => claim(registry.get(readingAtom)));
 };
 
 // `applicationPresenter` registers one region of the page, such as `thread` in

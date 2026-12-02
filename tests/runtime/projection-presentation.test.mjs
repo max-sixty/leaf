@@ -9,8 +9,10 @@
    events, and a mark can change while the count stands. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { Atom } from "/vendor/effect-ui.js";
 import {
+  applicationRegionsPresented,
   applicationState,
   presentDocument,
   readApplicationPresentation,
@@ -164,6 +166,18 @@ test("a publication inside an outer Atom batch is claimed and sealed before the 
   assert.deepEqual(seen, [OPENED, CLAIMED, SEALED_OWING, PRESENTED]);
 });
 
+test("inside an outer Atom batch, the region reads as owed as soon as the publication returns", async () => {
+  await start();
+  let inside;
+  Atom.batch(() => {
+    applicationState.adopt(reading(log, ["choice"]));
+    // What a synchronous reader of the region, as a widget's report is, reads here.
+    inside = { ...presented(), presented: applicationRegionsPresented([REGION]) };
+  });
+  assert.deepEqual(inside, { ...SEALED_OWING, presented: false });
+  await whenApplicationPresented();
+});
+
 test("a publication that changes nothing, made in an unrelated atom's listener, seals before the setter returns", async () => {
   await start();
   const other = createStateAtom(0);
@@ -224,6 +238,9 @@ test("presenting the document claims the region with a reading that has not chan
 
 test("a publication that moves nothing the region paints owes it no paint", async () => {
   await start();
+  // The Atom registry drops a node nothing holds in a task it queues, under Node with
+  // `setImmediate`; a turn of that queue lets it run.
+  await setImmediate();
   const unread = await observe(() =>
     applicationState.setHostAvailable(!applicationState.peek().hostAvailable),
   );

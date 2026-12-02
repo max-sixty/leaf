@@ -2,6 +2,7 @@
    pure folds publish synchronously, and the presenters that paint it. DOM nodes and
    network promises stay out of the root, in the modules that own them. Importing this
    module mounts no view and starts no delivery. */
+import { Atom } from "/vendor/effect-ui.js";
 import { batch, computed, effect, signal, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom } from "../base/state-atom.js";
@@ -233,12 +234,16 @@ const documentChanges = createStateAtom(0);
 export const documentChangesAtom = documentChanges.atom;
 export const documentChanged = documentChanges.read;
 
-/** Claim every document-wide region before native signal notifications run. */
+/** Claim every document-wide region before reactive notifications run. */
 export const presentDocument = () =>
   batch(() => {
-    documentChanges.set(documentChanges.peek() + 1);
-    for (const present of documentPresenters) void present();
-    return pipeline.passed();
+    let passed!: Promise<void>;
+    Atom.batch(() => {
+      documentChanges.set(documentChanges.peek() + 1);
+      for (const present of documentPresenters) void present();
+      passed = pipeline.passed();
+    });
+    return passed;
   });
 
 // The page has caught up with the root it is reading: every presenter the current

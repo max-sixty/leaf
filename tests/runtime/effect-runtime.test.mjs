@@ -17,6 +17,12 @@ import {
   PageSearch,
   publishPageSearch,
 } from "/runtime/state/page-search.js";
+import {
+  applicationPresenter,
+  documentChanged,
+  documentChangesAtom,
+  presentDocument,
+} from "/runtime/state/semantic-state.js";
 
 test("createDocumentRuntime starts fibers synchronously, routes defects centrally, and cancels all fibers on close", async () => {
   const runtime = createDocumentRuntime();
@@ -321,6 +327,48 @@ test("createStateAtom.dispose releases its backing node and set survives runtime
   state.dispose();
   await removed.promise;
   assert.equal(runtime.registry.getNodes().size, before);
+});
+
+test("presentDocument claims presenters before Effect and Preact documentChanges subscribers run", async (t) => {
+  const order = [];
+  let active = true;
+  let versionSeen = -1;
+  const presenter = applicationPresenter({
+    region: "test:present-document-order",
+    reading: () => {
+      if (!active) return null;
+      versionSeen = documentChanged();
+      order.push("presenter-reading");
+      return versionSeen;
+    },
+    paint: () => {},
+  });
+  const stopEffect = documentRuntime.registry.subscribe(documentChangesAtom, () => {
+    order.push("effect-subscriber");
+  });
+  let firstPreact = true;
+  const stopPreact = effect(() => {
+    void documentChanged();
+    if (firstPreact) firstPreact = false;
+    else order.push("preact-subscriber");
+  });
+  t.after(() => {
+    active = false;
+    stopEffect();
+    stopPreact();
+    presenter.disconnect();
+  });
+
+  order.length = 0;
+  const before = documentRuntime.registry.get(documentChangesAtom);
+  await presentDocument();
+
+  assert.equal(versionSeen, before + 1);
+  assert.deepEqual(order, [
+    "presenter-reading",
+    "effect-subscriber",
+    "preact-subscriber",
+  ]);
 });
 
 test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {

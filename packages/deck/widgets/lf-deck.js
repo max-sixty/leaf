@@ -44,7 +44,7 @@ import {
   widgetProps,
   Navigate,
 } from "/runtime/effect-widget.js";
-import { noop } from "/runtime/lib/effect-helpers.js";
+import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import {
   agentName,
   answerWords,
@@ -67,7 +67,7 @@ import {
 } from "/runtime/lib/controls.js";
 import { rowArrows } from "/runtime/lib/keys.js";
 import { HOLD, layoutChanged } from "/runtime/lib/widget-events.js";
-import { under } from "/runtime/lib/shadow-tree.js";
+import { isHTML, under } from "/runtime/lib/shadow-tree.js";
 import { atLayoutPrecision, keeps } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
@@ -84,7 +84,7 @@ const FLOOR = "data-lf-deck-floor";
 const TOUCH_CONTROLS =
   "button, a, input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=button], [role=radio], [role=checkbox], [data-lf-offer]";
 
-const Card = Schema.instanceOf(HTMLElement);
+const Card = strictRef(isHTML);
 const Cards = Schema.Array(Card);
 
 
@@ -1063,7 +1063,7 @@ export const Deck = Html.component({
                 )
               : pips
             ).children(
-              ...cards.map((_, index) =>
+              cards.map((_, index) =>
                 h.span
                   .class("lf-deck-pip")
                   .attr(
@@ -1124,7 +1124,7 @@ export const Deck = Html.component({
         .ref(Again)
         .on("click", Msg.Forward())
         .children(review),
-      rows.length ? h.ol.class("lf-deck-recap").children(...rows) : null,
+      rows.length ? h.ol.class("lf-deck-recap").children(rows) : null,
     );
     return h.div
       .class("lf-deck-drawing")

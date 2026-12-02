@@ -142,7 +142,7 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { ensureSyntaxLanguage } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { closestAcross } from "/runtime/lib/shadow-tree.js";
+import { closestAcross, isHTML } from "/runtime/lib/shadow-tree.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   applyPatch,
@@ -1089,7 +1089,7 @@ async function renderFile(
 // The component's data
 // ---------------------------------------------------------------------------
 
-const ElementNode = Schema.instanceOf(HTMLElement);
+const ElementNode = strictRef(isHTML);
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
 const UnifiedDiff = Schema.declare(
@@ -2211,7 +2211,7 @@ function pathParts(h: H, path: string) {
     parts.length
       ? h.span
           .class("lf-diff-dir lf-diff-dir-ancestor")
-          .children(...parts.flatMap((part) => [`${part}/`, h.wbr]))
+          .children(parts.flatMap((part) => [`${part}/`, h.wbr]))
       : null,
     parent !== undefined
       ? h.span.class("lf-diff-dir lf-diff-dir-parent").children(`${parent}/`)
@@ -2227,13 +2227,13 @@ function filePath(h: H, { path, previousPath }: FileSummary) {
     .class("lf-diff-path")
     .onMount(WatchPath())
     .children(
-      ...(previousPath
+      previousPath
         ? [
-            h.span.class("lf-diff-source-path").children(...pathParts(h, previousPath)),
+            h.span.class("lf-diff-source-path").children(pathParts(h, previousPath)),
             h.span.class("lf-diff-arrow").children(" → "),
-            h.span.class("lf-diff-destination-path").children(...pathParts(h, path)),
+            h.span.class("lf-diff-destination-path").children(pathParts(h, path)),
           ]
-        : pathParts(h, path || UNNAMED)),
+        : pathParts(h, path || UNNAMED),
     );
 }
 
@@ -2252,7 +2252,7 @@ function gutter(h: H, row: LineRow, coordinate: DiffCoordinate, opener: boolean)
     return h.span
       .attrs(offerAttributes("span", "lf-diff-line-number"))
       .attr("data-lf-echo", "")
-      .children(...cells);
+      .children(cells);
   return h.button
     .attrs(
       pressAttributes(
@@ -2268,7 +2268,7 @@ function gutter(h: H, row: LineRow, coordinate: DiffCoordinate, opener: boolean)
       "click",
       DiffMessage.PressedLineComment({ path: coordinate.path, key: row.key }),
     )
-    .children(...cells);
+    .children(cells);
 }
 
 // A source line's row: its numbers, and the line Pierre highlighted, which is the datum.
@@ -2387,7 +2387,7 @@ function separatorRow(h: H, row: SeparatorRow, path: string) {
         .class("lf-diff-separator-bar")
         .children(
           h.span.class("lf-diff-separator-count").children(count),
-          h.span.class("lf-diff-separator-actions").children(...actions),
+          h.span.class("lf-diff-separator-actions").children(actions),
         ),
     );
 }
@@ -2443,7 +2443,7 @@ function fileRows(
               "style",
               `--lf-diff-digits: ${digits}ch; --lf-diff-gutter: calc(${2 * digits + 2}ch + 28px);`,
             )
-            .children(...rows),
+            .children(rows),
         ),
     );
 }
@@ -2544,7 +2544,7 @@ function fileEntry(h: H, props: FileProps) {
                   lineNotes,
                 )
               : null,
-          ...listed(footNotes).map((slot) => noteSlot(h, slot)),
+          listed(footNotes).map((slot) => noteSlot(h, slot)),
         )
     : h.div
         .key("metadata")
@@ -2611,7 +2611,9 @@ function tools(h: H, derived: Derived, query: string) {
     value: query,
     input: (input) => input.ref(SearchRef).prop("value", query).onMount(Search()),
     onClear: DiffMessage.PressedClearFilter(),
-    trailing: [
+  })
+    .key("search")
+    .children(
       h.span
         .class("lf-diff-progress")
         .attr("data-lf-gen", "1")
@@ -2628,8 +2630,7 @@ function tools(h: H, derived: Derived, query: string) {
       )
         .attr("inert", folds.length ? undefined : "")
         .on("click", DiffMessage.PressedFoldAll()),
-    ],
-  }).key("search");
+    );
   return h.div
     .key("tools")
     .style({ display: "contents" })
@@ -2920,7 +2921,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
             `<lf-diff> failed: ${failed.message}`,
             failed.text ? h.pre.children(failed.text) : null,
           ),
-        ...files(h, props, model, derived, places),
+        files(h, props, model, derived, places),
       )
     : !ready
       ? // Until the files stand drawn, the authored source shows through, while
@@ -2934,11 +2935,11 @@ function view(h: H, props: DiffProps, model: DiffModel) {
               .key("empty")
               .attrs(offerAttributes("p", "lf-rows-empty"))
               .children("No changes."),
-            ...files(h, props, model, derived, places),
+            files(h, props, model, derived, places),
           )
         : body.children(
             derived.tools ? tools(h, derived, model.query) : null,
-            ...files(h, props, model, derived, places),
+            files(h, props, model, derived, places),
           );
   const held = sourceOf(props);
   const compared = held !== null && held.before !== undefined;
@@ -2971,7 +2972,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
               }),
             )
             .children(
-              ...places
+              places
                 .filter((place) => place.path === null)
                 .map((place) => noteSlot(h, place.slot)),
             )

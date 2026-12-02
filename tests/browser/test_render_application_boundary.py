@@ -120,7 +120,7 @@ const ThreadFilter = Html.component({
         .value(model.query)
         .on('input', ({ value }) => Message.Filtered({ query: value })),
       h.ul.children(
-        ...shown.map(thread =>
+        shown.map(thread =>
           h.li.key(thread.key).children(
             h.button.on('click', Message.Opened({ thread: thread.key })).children(thread.name),
           ),

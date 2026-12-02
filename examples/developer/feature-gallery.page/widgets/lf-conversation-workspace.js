@@ -268,7 +268,7 @@ export const ConversationWorkspace = Html.component({
           .attr("role", "group")
           .attr("aria-label", "Reader layout")
           .children(
-            ...Mode.literals.map((mode) =>
+            Mode.literals.map((mode) =>
               h.button
                 .key(mode)
                 .attrs(pressAttributes("word", "", mode))
@@ -316,7 +316,7 @@ export const ConversationWorkspace = Html.component({
                       ),
                     ),
                 ),
-              ...QueueName.literals.map((name) =>
+              QueueName.literals.map((name) =>
                 h.div
                   .key(name)
                   .attrs(offerAttributes("div", "group"))

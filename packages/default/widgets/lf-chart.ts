@@ -12,7 +12,6 @@
  * A failed drawing shows its diagnostic over its source. */
 import {
   Effect,
-  Equivalence,
   Html,
   Mount,
   Queue,
@@ -37,10 +36,10 @@ import {
 import { ChartDrawing, compile, POINT, pointKey, pointWords } from "./chart-drawing.js";
 import { cross, datumOf, datumWords, sayPoint, shapeOf } from "./chart-points.js";
 import type { Point, PlotBundle } from "./chart-points.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 
-const Host = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
+const Host = strictRef(isHTML);
 const Props = Schema.Struct({ host: Host, source: Schema.String });
 const PointIndex = Schema.Struct({ series: Schema.Number, n: Schema.Number });
 const PointKey = Schema.NullOr(PointIndex);

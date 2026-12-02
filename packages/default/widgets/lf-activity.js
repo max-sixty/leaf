@@ -74,6 +74,8 @@ import { excerptWords } from "/runtime/lib/words.js";
 
 
 
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 
 const NAME = 60;
 
@@ -207,7 +209,7 @@ const Rows = Schema.Array(ActivityRow);
 const ActivityProps = Schema.Struct({
   ...widgetProps,
   ready: Schema.Boolean,
-  host: Schema.instanceOf(HTMLElement),
+  host: strictRef(isHTML),
   // The history as the server serves it, and the rows the tab kept from the last
   // presentation, which the feed draws on screen until that history is ready.
   current: Rows,
@@ -411,7 +413,7 @@ export const Activity = Html.component({
         .attr("data-lf-gen", "1")
         .attr("hidden", hidden ? "" : undefined)
         .children(
-          ...rows.map((row) =>
+          rows.map((row) =>
             h.li
               .key(row.id)
               .class("lf-activity-row")

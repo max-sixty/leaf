@@ -25,7 +25,7 @@
    is a newer one, wherever focus is; a move that only counted placements would pull
    the user back to its destination after they had gone on typing elsewhere. */
 import { inputs } from "../base/inputs.js";
-import { signal } from "/vendor/signals-core.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { TEXT_BOX, TAB_STOP } from "./control-selectors.js";
 import {
   eachRenderedElement,
@@ -219,20 +219,19 @@ export function blurFocused() {
 // through `onDocumentKeyboardFocus`.
 const readsKeyboardFocus = () =>
   document.hasFocus() && deepFocus()?.localName !== "iframe";
-const keyboardFocus = signal(readsKeyboardFocus());
+const keyboardFocus = createStateAtom(readsKeyboardFocus());
 const keyboardFocusReaders                                     = new Set();
 export const onDocumentKeyboardFocus = (read                               ) => {
   keyboardFocusReaders.add(read);
   return () => keyboardFocusReaders.delete(read);
 };
 export const documentHoldsKeys = () => {
-  void keyboardFocus.value;
+  keyboardFocus.read();
   return readsKeyboardFocus();
 };
 export function syncKeyboardFocus() {
   const next = readsKeyboardFocus();
-  if (next === keyboardFocus.peek()) return;
-  keyboardFocus.value = next;
+  if (!keyboardFocus.set(next)) return;
   for (const read of keyboardFocusReaders) {
     try {
       read(next);

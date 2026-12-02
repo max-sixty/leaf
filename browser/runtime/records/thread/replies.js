@@ -67,11 +67,10 @@ import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { THREAD, SAY_ROW, threadPart } from "./selectors.js";
 import { el } from "../../lib/elements.js";
 import { offer } from "../../lib/controls.js";
-import { signal } from "/vendor/signals-core.js";
+import { createStateAtom } from "../../base/state-atom.js";
 import { move } from "../../dom/dom-move.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
-import { tick } from "../../state/version-signal.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 
 
@@ -161,14 +160,14 @@ const compositions = new Map                 (); // context -> native session, w
 // Which threads have a session is a reading paints follow (`replyIsEditing`): a
 // settled thread keeps its margin entry and its box while one stands, so a session's
 // start and end repaint them. Which view owns a session moves nothing here.
-const sessions = signal(0);
+const sessions = createStateAtom(0);
 function openSession(context        , session         ) {
   compositions.set(context, session);
-  tick(sessions);
+  sessions.set(sessions.peek() + 1);
   return session;
 }
 function closeSession(context        ) {
-  if (compositions.delete(context)) tick(sessions);
+  if (compositions.delete(context)) sessions.set(sessions.peek() + 1);
 }
 const views                                                      = new Set();
 const available = (composition                                ) =>
@@ -607,7 +606,7 @@ export const replyCompositionHasDraft = (node                ) => {
 // Editing belongs to the reply row's session, including Send and native Tab browsing.
 // Persisted words alone never reopen an editor after settlement or reload.
 export const replyIsEditing = (key        ) => {
-  sessions.value;
+  sessions.read();
   return compositions.has(replyContext(key));
 };
 

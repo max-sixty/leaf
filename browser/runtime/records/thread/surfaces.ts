@@ -34,8 +34,7 @@ import { seatOf, seatRoot } from "../../state/thread/model.js";
 import { threadFocusDestination } from "./focus.js";
 import { under, closestAcross } from "../../lib/shadow-tree.js";
 import { declareSide } from "../current-target.js";
-import { signal } from "/vendor/signals-core.js";
-import { tick } from "../../state/version-signal.js";
+import { createStateAtom } from "../../base/state-atom.js";
 
 import type { ThreadCommands, ThreadRecord } from "./thread-card.js";
 import {
@@ -100,7 +99,7 @@ const holds = new WeakMap<Element, string>();
 const refusedSeatOwners = new WeakSet<Element>();
 let claimedIds = new Set<string>();
 // Moves when the answer `claimed` gives changes, so a paint reading it follows it.
-const ownership = signal(0);
+const ownership = createStateAtom(0);
 const sameSet = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>) =>
   a.size === b.size && [...a].every((item) => b.has(item));
 
@@ -450,7 +449,7 @@ export function prepareSurfaces(
       }
       if (!sameSet(claimedIds, nextClaimed)) {
         claimedIds = nextClaimed;
-        tick(ownership);
+        ownership.set(ownership.peek() + 1);
       }
     } catch (error) {
       if (movedComposition) {
@@ -468,7 +467,7 @@ export function prepareSurfaces(
 // Whether a widget seat drew the thread `id` at the last commit. A paint reading it is
 // repainted when a commit changes the answer.
 export const claimed = (id: string) => {
-  ownership.value;
+  ownership.read();
   return claimedIds.has(id);
 };
 

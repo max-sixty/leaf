@@ -76,7 +76,6 @@ import {
   selectEnds,
   selectionBackward,
 } from "../../dom/native-selection.js";
-import { signal } from "/vendor/signals-core.js";
 import { createStateAtom } from "../../base/state-atom.js";
 import { addressableWord } from "../../lib/element-word.js";
 import { COMMENT_HINT } from "../../base/voice.js";
@@ -161,7 +160,6 @@ import { keeps, keepsText } from "../../lib/keeps.js";
 import { move } from "../../dom/dom-move.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
-
 
 
 
@@ -275,10 +273,10 @@ export function createResponseSurface({
 
            = null;
   let fabInlineOutlet                 = null;
-  const fabInlineOutletSignal                         = signal(null);
+  const fabInlineOutletAtom = createStateAtom                (null);
   const setFabInlineOutlet = (outlet                ) => {
     fabInlineOutlet = outlet;
-    fabInlineOutletSignal.value = outlet;
+    fabInlineOutletAtom.set(outlet);
   };
   let fabPositionWaiters                               = [];
   const fabFocused = () => focused(fabInlineOutlet ? null : document);
@@ -326,12 +324,14 @@ export function createResponseSurface({
   // records/thread/surfaces.js), a signal since the field draws its second send from it. A
   // comment holds the widget it is about and nothing in it, so the hold is offered only
   // on the widget's own target.
-  const fabHold                        = signal(null);
+  const fabHold = createStateAtom               (null);
   const fabHoldAt = () =>
-    seatOf({ anchor: fabAnchor.read(), about: composerAbout() }) ? fabHold.value : null;
+    seatOf({ anchor: fabAnchor.read(), about: composerAbout() })
+      ? fabHold.read()
+      : null;
   const presentFab = () => {
     keeps(fabBar, "data-lf-presentation", fabInlineOutlet ? "inline" : null);
-    fabHold.value = seatHold(fabInlineOutlet);
+    fabHold.set(seatHold(fabInlineOutlet));
   };
 
   // An outlet's geometry is judged only as the editor moves into it, as a floating
@@ -1820,7 +1820,7 @@ export function createResponseSurface({
     seatFab,
     restoreFab,
     finishPlacement,
-    fabInlineOutlet: () => fabInlineOutletSignal.value,
+    fabInlineOutlet: fabInlineOutletAtom.read,
     fabResponseHome: () => responseHome,
     mount,
   };

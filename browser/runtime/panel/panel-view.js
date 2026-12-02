@@ -978,14 +978,12 @@ export const PageMatchCount = Html.component({
       : matches.length
         ? `Match ${position}${finding ? " so far" : ""}`
         : "No matches";
-    return h.span.class("lf-page-search-count").children(
-      h.span
-        .class("lf-page-search-status")
-        .attr("role", "status")
-        .attr("aria-label", query ? label : undefined)
-        .attr("aria-busy", query && finding ? "true" : undefined)
-        .children(query ? (landing ? "…" : position) : ""),
-    );
+    return h.span
+      .class("lf-page-search-status")
+      .attr("role", "status")
+      .attr("aria-label", query ? label : undefined)
+      .attr("aria-busy", query && finding ? "true" : undefined)
+      .children(query ? (landing ? "…" : position) : "");
   },
 });
 

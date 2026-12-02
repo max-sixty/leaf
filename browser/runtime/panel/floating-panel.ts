@@ -331,8 +331,6 @@ const leafMarks = (onUser: number, news: number, kept: number) =>
   ]
     .filter(Boolean)
     .join(", ");
-// What the field's own search box asks for, in each list it searches, in Leaf's words
-// as every search's prompt is (lib/controls.js, `searchFieldMarks`).
 const SEARCH_PROMPTS = Object.freeze({
   menu: "Find a row, thread or version…",
   threads: "Find a thread or message…",
@@ -806,9 +804,11 @@ export function createFloatingPanel({
   // prompt are drawn, so a reader hearing the focus event learns which search opened.
   function focusSearch() {
     const scope = activeSearch();
+    const targetOpening = opening;
     const intent = retainUserIntent();
     void whenCommitted().then(() => {
-      if (activeSearch() === scope && intent()) focusDestination(searchInput, "move");
+      if (opening === targetOpening && activeSearch() === scope && intent())
+        focusDestination(searchInput, "move");
     });
   }
   function closeThreadSearch() {
@@ -1975,12 +1975,7 @@ export function createFloatingPanel({
       open({ view: "threads" });
     } else if (pressLed() && !coarsePointer.matches) {
       open({ view: "menu" }, { focus: false });
-      const targetOpening = opening;
-      const intent = retainUserIntent();
-      void whenCommitted().then(() => {
-        if (opening === targetOpening && menuSearching() && intent())
-          focusDestination(searchInput, "move");
-      });
+      focusSearch();
     } else {
       open({ view: "menu" });
     }

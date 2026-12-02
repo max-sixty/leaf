@@ -487,8 +487,8 @@ def test_file_editor_keeps_the_user_typing_through_a_move(browser, serve, tmp_pa
     page.keyboard.press("ArrowLeft")
     page.evaluate(
         """async () => {
-          const { setChildren } = await import('/runtime/widget-api.js');
-          setChildren(document.querySelector('#destination'), [document.querySelector('lf-file-editor')]);
+          const { setChildLists } = await import('/runtime/widget-api.js');
+          setChildLists([[document.querySelector('#destination'), [document.querySelector('lf-file-editor')]]]);
         }"""
     )
     rendered(page)

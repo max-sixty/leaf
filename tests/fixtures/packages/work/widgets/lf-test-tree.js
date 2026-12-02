@@ -1,6 +1,6 @@
 /* A page-owned worktree adapter preserves the source record's stable identity
  * and provenance. Native details owns disclosure; Leaf owns datum comments. */
-import { setChildren } from "/runtime/widget-api.js";
+import { setChildLists } from "/runtime/widget-api.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { once } from "/runtime/lib/once.js";
 import { CONNECT } from "/runtime/lib/widget-events.js";
@@ -76,18 +76,23 @@ customElements.define(
           ...fact("Tests", record.tests),
           ...fact("Observed", time),
         );
-        setChildren(this.#details, [
-          this.#summary,
-          dl,
-          heading("Files"),
-          block(record.files ?? "No files recorded."),
-          heading("Diff"),
-          block(record.diff ?? "No diff recorded."),
+        setChildLists([
+          [
+            this.#details,
+            [
+              this.#summary,
+              dl,
+              heading("Files"),
+              block(record.files ?? "No files recorded."),
+              heading("Diff"),
+              block(record.diff ?? "No diff recorded."),
+            ],
+          ],
         ]);
       } else {
         const empty = document.createElement("p");
         empty.textContent = "No worktree snapshot.";
-        setChildren(this.#details, [this.#summary, empty]);
+        setChildLists([[this.#details, [this.#summary, empty]]]);
       }
       keeps(this.#details, "data-lf-datum", this.id);
       keeps(this.#details, "data-lf-identity", present ? this.id : null);

@@ -4198,7 +4198,7 @@ def test_a_held_reading_stays_as_a_redraw_gives_focus_back(browser, serve):
     expect(tip.locator(".lf-preview-word")).to_have_text("Value to enter")
     page.evaluate(
         """async () => {
-          const { holdFocus } = await window.__lfWidgetApi();
+          const { holdFocus } = await window.__lfCheckApi();
           const field = document.getElementById('note');
           const restore = holdFocus(document.getElementById('form'));
           const replacement = field.cloneNode(true);

@@ -91,7 +91,7 @@ import type {
   CreateComment,
   createThreadActions,
 } from "../../records/thread/actions.js";
-import type { createCompositionInputs } from "./input.js";
+import { wireInput } from "./input.js";
 import type { DraftDrawing } from "../../../types/domain.js";
 import type { InputSync } from "../../records/composition-input.js";
 import type { Command } from "../../dom/keyboard/bindings.js";
@@ -218,7 +218,6 @@ export type ComposerOptions = {
       >["delivery"]
     | null;
   refreshThread: () => Promise<unknown>;
-  wireInput: ReturnType<typeof createCompositionInputs>["wireInput"];
   drawingEdits: {
     target: (anchor: Anchor | null) => Element | null;
     replace: (anchor: Anchor | null, drawing: DraftDrawing | null) => unknown;
@@ -258,7 +257,6 @@ export function createSelectionComposer({
   takeDownFab,
   createComment,
   refreshThread,
-  wireInput,
   drawingEdits,
 }: ComposerOptions) {
   const closeReactions = () => setReact(false);

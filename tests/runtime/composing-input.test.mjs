@@ -8,8 +8,9 @@ import test from "node:test";
 import { signal } from "/vendor/signals-core.js";
 import {
   coveredBox,
-  createCompositionInputs,
+  publishInputHint,
   syncInput,
+  wireInput,
 } from "/runtime/annotations/composing/input.js";
 import { raiseError } from "/runtime/transport/errors.js";
 import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
@@ -18,7 +19,7 @@ import { installMoveSelection } from "/runtime/dom/dom-move.js";
 
 const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function composer(t, options = {}, owner = null) {
+function composer(t, options = {}) {
   const row = document.createElement("div");
   const input = document.createElement("textarea");
   input.restartHistory = () => {};
@@ -26,12 +27,7 @@ function composer(t, options = {}, owner = null) {
   input.value = "Kept words";
   row.append(input);
   document.body.append(row);
-  const inputs =
-    owner ??
-    createCompositionInputs({
-      inputHint: () => null,
-    });
-  const sync = inputs.wireInput(input, {
+  const sync = wireInput(input, {
     hint: "Comment",
     sends: "send",
     save: () => {},
@@ -76,28 +72,20 @@ test("composer chrome reacts to errors and availability while preserving the edi
 });
 
 test("focus, contextual hints and errors leave unrelated composition readings alone", async (t) => {
-  let hinted = null;
-  const owner = createCompositionInputs({
-    inputHint: () => hinted,
-  });
+  t.after(() => publishInputHint(null));
   const reads = [0, 0, 0];
   const fields = reads.map((_, index) =>
-    composer(
-      t,
-      {
-        hint: () => {
-          reads[index]++;
-          return `Comment ${index}`;
-        },
+    composer(t, {
+      hint: () => {
+        reads[index]++;
+        return `Comment ${index}`;
       },
-      owner,
-    ),
+    }),
   );
   const settled = drawn;
   await settled();
   const before = [...reads];
-  hinted = { box: fields[0].input, label: "c" };
-  owner.publishInputHint();
+  publishInputHint({ box: fields[0].input, label: "c" });
   await settled();
   assert.equal(fields[0].input.placeholder, "Comment 0 c");
   assert.deepEqual(reads, [before[0] + 1, before[1], before[2]]);
@@ -271,11 +259,8 @@ test("a frame that fails its first draw leaves the box wired and its words kept"
   document.body.append(row);
   t.after(() => row.remove());
   const saved = [];
-  const inputs = createCompositionInputs({
-    inputHint: () => null,
-  });
   // A word the view can't draw, as a bug in a caller would give it, fails the first draw.
-  const sync = inputs.wireInput(input, {
+  const sync = wireInput(input, {
     hint: "Comment",
     sends: "send",
     altLabel: () => Symbol("no word"),
@@ -317,16 +302,13 @@ test("a box that comes back draws its frame again, holding its editor and its ow
 });
 
 test("a box wired out of the page draws its views only as it arrives, and a lasting one at once and for good", async (t) => {
-  const inputs = createCompositionInputs({
-    inputHint: () => null,
-  });
   const wire = (lasting) => {
     const row = document.createElement("div");
     const input = document.createElement("textarea");
     input.restartHistory = () => {};
     input.checkVisibility = () => true;
     row.append(input);
-    const sync = inputs.wireInput(input, {
+    const sync = wireInput(input, {
       hint: "Comment",
       sends: "send",
       save: () => {},
@@ -352,15 +334,12 @@ test("a box wired out of the page draws its views only as it arrives, and a last
 });
 
 test("a box wired out of the page and taken away before it stood mounts nothing", async (t) => {
-  const inputs = createCompositionInputs({
-    inputHint: () => null,
-  });
   const row = document.createElement("div");
   const input = document.createElement("textarea");
   input.restartHistory = () => {};
   input.checkVisibility = () => true;
   row.append(input);
-  const sync = inputs.wireInput(input, {
+  const sync = wireInput(input, {
     hint: "Comment",
     sends: "send",
     // A placeholder that says more and a press at rest, each of which has a view.
@@ -384,15 +363,12 @@ test("a box wired out of the page arrives in its seat without moving a connected
     return null;
   });
   t.after(() => installMoveSelection(() => null));
-  const inputs = createCompositionInputs({
-    inputHint: () => null,
-  });
   const row = document.createElement("div");
   const input = document.createElement("textarea");
   input.restartHistory = () => {};
   input.checkVisibility = () => true;
   row.append(input);
-  inputs.wireInput(input, {
+  wireInput(input, {
     hint: "Comment",
     sends: "send",
     save: () => {},

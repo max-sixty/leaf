@@ -4,7 +4,7 @@
  * browser's find open it, hiding the case it leaves before the handler returns.
  * The shown case seats the threads on it, and the comment box, in its own outlet;
  * a hidden case seats none, so its threads stay in the margin. */
-import { setChildren } from "/runtime/widget-api.js";
+import { setChildLists } from "/runtime/widget-api.js";
 import { keeps, keepsHidden, keepsText } from "/runtime/lib/keeps.js";
 import { CONNECT, layoutChanged } from "/runtime/lib/widget-events.js";
 
@@ -83,7 +83,7 @@ customElements.define(
         return row.article;
       });
       for (const id of [...this.#rows.keys()]) if (!keep.has(id)) this.#rows.delete(id);
-      setChildren(this, articles);
+      setChildLists([[this, articles]]);
       if (this.#value === this.#drawn) return;
       this.#drawn = this.#value;
       this.dispatchEvent(new CustomEvent("drawn", { detail: { value: this.#value } }));

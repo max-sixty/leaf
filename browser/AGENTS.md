@@ -828,9 +828,11 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   decide nothing else, apart from filtering the event and cancelling its default, which
   has to happen while the event is dispatched. A chrome view declares the key rows of
   a node it draws with `DeclareKeys` or `standKeys` (`runtime/dom/keyboard/scopes.js`
-  says when to use each), and `runtime/dom/keyboard/AGENTS.md`, "Scope resolution",
-  says which keys a focused text field or option keeps from the scopes around it. For
-  a button the view draws and the row that names it,
+  says when to use each). A focused text field keeps its characters and editing keys
+  from the scopes around it, and a focused option keeps only the letters its list
+  types ahead with, so a list of options declares its arrows and Enter on the list
+  (`runtime/dom/keyboard/AGENTS.md`, "Scope resolution"). For a button the view draws
+  and the row that names it,
   `../skills/leaf/references/module-input.md`, "Command rows", says which of the two
   runs the press.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an

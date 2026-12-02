@@ -30,6 +30,7 @@ export const untrackedRead                          = untracked;
 
 
 
+
 export function createStateAtom   (
   initial   ,
   {
@@ -40,7 +41,19 @@ export function createStateAtom   (
 
     = {},
 )               {
-  const writable = Atom.make   (initial).pipe(Atom.keepAlive);
+  const writable = Atom.make   (initial);
+  let disposed = false;
+  let mountedNode          = null;
+  let unmount                      = null;
+  const ensureMounted = () => {
+    if (disposed) return;
+    const current = registry.getNodes().get(writable);
+    if (current !== undefined && current === mountedNode) return;
+    unmount?.();
+    unmount = registry.mount(writable);
+    mountedNode = registry.getNodes().get(writable) ?? null;
+  };
+  ensureMounted();
   const readonlyAtom               = Atom.make((get) => get(writable));
   const mirror = signal(0);
   return Object.freeze({
@@ -51,12 +64,19 @@ export function createStateAtom   (
     },
     peek: ()    => registry.get(writable),
     set: (next   )          => {
+      ensureMounted();
       if (equals(registry.get(writable), next)) return false;
       batch(() => {
         mirror.value = mirror.peek() + 1;
         untracked(() => Atom.batch(() => registry.set(writable, next)));
       });
       return true;
+    },
+    dispose: () => {
+      disposed = true;
+      unmount?.();
+      unmount = null;
+      mountedNode = null;
     },
   });
 }

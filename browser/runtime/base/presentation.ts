@@ -9,9 +9,9 @@
  * superseding an unresolved hold releases it, while a started paint still reports
  * failures. A successful fallback completes a region with its explicit failure view.
  */
-import { signal, untracked } from "/vendor/signals-core.js";
 import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
 import { documentRuntime, type DocumentRuntime } from "./effect-runtime.js";
+import { untrackedRead } from "./state-atom.js";
 
 type PresentationOutcome = "presented" | "superseded";
 type PresentationPublication = object;
@@ -36,7 +36,7 @@ export function createPresentationCoordinator({
 }: {
   reportFailure: (reason: unknown) => void;
 }) {
-  const changes = signal(0);
+  const subscribers: Set<() => void> = new Set();
   let wake: PromiseWithResolvers<void> = Promise.withResolvers();
   let publication: PresentationPublication | null = null;
   let sealed = false;
@@ -46,11 +46,20 @@ export function createPresentationCoordinator({
       const record = regions.get(key);
       return record && !record.complete;
     });
+  function notify(callback: () => void) {
+    untrackedRead(() => {
+      try {
+        callback();
+      } catch (reason) {
+        reportFailure(reason);
+      }
+    });
+  }
   function changed() {
     const previous = wake;
     wake = Promise.withResolvers();
     previous.resolve();
-    changes.value = changes.peek() + 1;
+    for (const entry of [...subscribers]) if (subscribers.has(entry)) entry();
   }
   function begin() {
     for (const [region, record] of regions) if (!record.active) regions.delete(region);
@@ -172,16 +181,19 @@ export function createPresentationCoordinator({
     whenCurrentRegionsPresented,
     currentRegionsPresented,
     read,
-    subscribe: (callback: () => void) =>
-      changes.subscribe(() =>
-        untracked(() => {
-          try {
-            callback();
-          } catch (reason) {
-            reportFailure(reason);
-          }
-        }),
-      ),
+    subscribe: (callback: () => void) => {
+      const entry = () => notify(callback);
+      subscribers.add(entry);
+      try {
+        entry();
+      } catch (reason) {
+        subscribers.delete(entry);
+        throw reason;
+      }
+      return () => {
+        subscribers.delete(entry);
+      };
+    },
   });
 }
 

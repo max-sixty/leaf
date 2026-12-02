@@ -4,6 +4,7 @@
    module mounts no view and starts no delivery. */
 import { batch, computed, effect, signal, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "../base/effect-runtime.js";
+import { createStateAtom } from "../base/state-atom.js";
 import {
   createPresentationCoordinator,
   createPresentationPipeline,
@@ -228,13 +229,14 @@ export const applicationPresenter = <T>({
 // a reactive render that reads one follows it and repaints when the nodes it drew from
 // change, as the floating panel's quote does when a datum's label does. The regions
 // it calls hear it after they have claimed, which owes them nothing more.
-const documentChanges = signal(0);
-export const documentChanged = () => documentChanges.value;
+const documentChanges = createStateAtom(0);
+export const documentChangesAtom = documentChanges.atom;
+export const documentChanged = documentChanges.read;
 
 /** Claim every document-wide region before native signal notifications run. */
 export const presentDocument = () =>
   batch(() => {
-    tick(documentChanges);
+    documentChanges.set(documentChanges.peek() + 1);
     for (const present of documentPresenters) void present();
     return pipeline.passed();
   });

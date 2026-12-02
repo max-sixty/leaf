@@ -436,6 +436,7 @@ export function createAnchorPlacement() {
   return Object.freeze({
     read,
     settle,
+    versionAtom: version.atom,
     hearPlaced: (hear: (placed: Placed) => void) => {
       hearers.add(hear);
       return () => void hearers.delete(hear);

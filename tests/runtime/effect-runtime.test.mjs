@@ -293,6 +293,36 @@ test("createStateAtom exposes a read-only Effect Atom synchronized with Preact r
   assert.deepEqual(state.peek(), { label: "idle", count: 0 });
 });
 
+test("createStateAtom.dispose releases its backing node and set survives runtime.close()", async (t) => {
+  const runtime = createDocumentRuntime();
+  t.after(() => runtime.close());
+
+  const before = runtime.registry.getNodes().size;
+  const state = createStateAtom("open", { registry: runtime.registry });
+  assert.equal(state.peek(), "open");
+  assert.equal(runtime.registry.getNodes().size, before + 1);
+
+  state.set("updated");
+  assert.equal(state.peek(), "updated");
+
+  // Writes after runtime.close() (registry.reset()) must re-mount and survive idle ticks.
+  runtime.close();
+  assert.equal(state.peek(), "open");
+  state.set("after-close");
+  const probe = createStateAtom("probe", { registry: runtime.registry });
+  const probeRemoved = Promise.withResolvers();
+  runtime.registry.onNodeRemoved = () => probeRemoved.resolve();
+  probe.dispose();
+  await probeRemoved.promise;
+  assert.equal(state.peek(), "after-close");
+
+  const removed = Promise.withResolvers();
+  runtime.registry.onNodeRemoved = () => removed.resolve();
+  state.dispose();
+  await removed.promise;
+  assert.equal(runtime.registry.getNodes().size, before);
+});
+
 test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
   const originalChrome = window.lfChrome;
   window.lfChrome = {

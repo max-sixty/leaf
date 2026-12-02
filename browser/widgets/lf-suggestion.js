@@ -25,12 +25,13 @@
  * host/element-integration.ts states, not an Effect UI widget (browser/AGENTS.md,
  * "Renderers"): `Margin` (effect-widget.ts) stands entries on the widget's element and
  * hands focus nowhere, where this contribution perches on the containing passage once
- * an accepted deletion leaves layout (`#offer`) and takes the user from the decision
- * they pressed to its Undo (`#decide`). Each set of `state` draws in the setter, a
- * press's included, since Leaf sets the reading that holds the press before
+ * an accepted deletion leaves layout (`#offer`) and takes the user from what a decision
+ * retires to the control that replaces it (`#draw`). Each set of `state` draws in the
+ * setter, a press's included, since Leaf sets the reading that holds the press before
  * `lf-action` returns. */
 import { keeps } from "/runtime/lib/keeps.js";
 import { COMMANDS, CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
+import { currentLocationIn } from "../runtime/dom/focus.js";
 import { foldBlock } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import {
@@ -224,6 +225,9 @@ customElements.define(
     #margin                                                 = null;
     #commands                            = null;
     #presentedOutcome                 = null;
+    // Whether a press of the suggestion is running: one of its controls, on any surface,
+    // or one of its keys (`activate`), which the draw it causes reads (`#draw`).
+    #pressing = false;
 
     /** Leaf's reading of the suggestion (module-widgets.md, "`state`"), undefined off a
      *  Leaf page. Each set draws it at once. */
@@ -280,13 +284,15 @@ customElements.define(
         },
         source: () => this,
         read: () => this.#readMargin(),
-        activate: (
-          activation        ,
-          { focus }                                     ,
-        ) => {
-          if (activation === "accept" || activation === "reject")
-            return this.#decide(activation, focus);
-          if (activation === "undo") return this.#undoOutcome();
+        activate: (activation        ) => {
+          this.#pressing = true;
+          try {
+            if (activation === "accept" || activation === "reject")
+              this.#decide(activation);
+            else if (activation === "undo") this.#undoOutcome();
+          } finally {
+            this.#pressing = false;
+          }
         },
       });
     }
@@ -368,9 +374,8 @@ customElements.define(
       return this.#outcome() ? "undo" : "accept";
     }
 
-    #refreshMargin() {
+    #refreshMargin(held         ) {
       if (!this.#margin) return;
-      const held = this.#margin.hasCurrentLocation();
       this.#margin.update({ focus: held ? this.#focusKey() : null });
       this.dispatchEvent(new CustomEvent(COMMANDS, { bubbles: true, composed: true }));
     }
@@ -432,7 +437,7 @@ customElements.define(
     // folds before the document-wide settlement paint can hide the old words without
     // motion. A refusal removes the local winner, and the reading returns the pending
     // suggestion with Accept and Reject.
-    #decide(outcome         , focus                                 = null) {
+    #decide(outcome         ) {
       if (this.#outcome()) return;
       if (!this.#state?.decide?.available) return;
       const label = this.#label();
@@ -441,16 +446,13 @@ customElements.define(
       // pointer, Enter, Space, or an address route; otherwise later reconciliation can
       // reconstruct the relocated range and raise its Comment field again.
       getSelection()?.removeAllRanges();
-      const dispatched = sendGesture(this, "lf-action", {
+      // Leaf's set inside `lf-action` draws the decision, which hands a user who
+      // pressed it to Undo (`#draw`).
+      sendGesture(this, "lf-action", {
         verb: "decide",
         detail: { outcome },
         says: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested change: ${label}`,
       });
-      if (!dispatched) return;
-      // Undo takes the pressed margin entry's seat, so focus stays where the press was.
-      // Leaf's set inside `lf-action` already published the reading Undo stands in, and
-      // the move draws it before it reads the control (contributions.ts, `arrive`).
-      focus?.("undo");
     }
 
     #undoOutcome() {
@@ -465,13 +467,30 @@ customElements.define(
     // reading, since whether a decision is available or undoable moves with no outcome
     // moving. Asked once the page stands as the decision leaves it, since a margin
     // entry says where down the page its target is.
+    //
+    // The user lands on the control the new state offers, Undo once decided and Accept
+    // once undone, where they pressed the suggestion or stood in what the change
+    // retires. A press is one of its controls on any surface, by key or pointer, whether
+    // or not the browser focused it, or one of its keys; Page Map closes as it runs one.
+    // Standing in it, as when another tab decides, is being on one of its controls,
+    // which the new reading replaces, or in the slot a decision hides, whose typed words
+    // Undo brings back. Undo stands at the head of the suggestion's row, as the
+    // contribution's one entry, so after a Reject it stands where Accept stood.
     #draw() {
       const outcome = this.#outcome();
-      if (outcome !== this.#presentedOutcome) {
+      const changing = outcome !== this.#presentedOutcome;
+      const going =
+        changing && outcome ? this.querySelector(SLOTS[outcome].going) : null;
+      const held =
+        this.#pressing ||
+        Boolean(
+          this.#margin?.hasCurrentLocation() || (going && currentLocationIn(going)),
+        );
+      if (changing) {
         if (outcome) this.#settle(outcome);
         else this.#reopen();
       }
-      this.#refreshMargin();
+      this.#refreshMargin(held);
     }
 
     #settle(outcome         ) {

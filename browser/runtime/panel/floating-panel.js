@@ -187,20 +187,11 @@
  * thread at the first one's height, cut off or with room under it, until their next
  * turn, and a key's Resolve, which aims at nothing, holds it too.
  *
- * Every change of the box's layout takes effect in one step, and what the user sees
- * then travels from where it was drawn to where it stands, by one model
- * (dom/box-motion.js): the surface behind the box, a separate layer, follows by a clip, the
- * way the Codex app's floating panel moves, and so does the field's ring; a part that
- * kept its size is carried by a transform; one that changed size grows from where it
- * stood, carrying its words by their start corner; one that is new is revealed by the
- * edges of what holds it. News is carried as the user's own change is, so an answer
- * growing a thread's view slides the turns above it up rather than jumping them, as the
- * user chose (dom/box-motion.js). Nothing's layout tweens, so the box's room on the page is
- * its new room at once. The user asked for this, so a line the field gains doesn't
- * leave its attachment vanishing and its ring outrunning the box, nor does more room
- * leave the field behind the box widening around it. Rejected: revealing everything a
- * change moves by the surface's clip, which hides each part that moved until the clip
- * reaches it. */
+ * Container transitions (dom/motion.js, `createHeightTransition`, and CSS `width`/`left`
+ * transitions in floating-panel.css) animate panel fold/unfold, More room, view switches,
+ * list refits, and sends smoothly on `--lf-motion-ease`, while leaving `height: auto` at
+ * rest so typing grows and shrinks the field in one frame. Sent messages enter via
+ * `@starting-style` on the same clock. */
 
 import { effect, signal } from "/vendor/signals-core.js";
 import { mountChrome } from "../readings/effect-root.js";
@@ -208,6 +199,7 @@ import {
   FloatingPanelView,
 
 
+  isInPanelList,
 
 
 
@@ -247,7 +239,6 @@ import {
 
 
 import { keeps, keepsHidden } from "../lib/keeps.js";
-import { keepFieldKeys } from "../base/field-keys.js";
 import { statusReading } from "./page-status.js";
 import { leavesRows } from "../host/live-leaves.js";
 
@@ -292,7 +283,6 @@ import {
 import { holdFocus } from "../dom/focus-holds.js";
 import { letGo, openLayer } from "../dom/focus-layers.js";
 import { onPressAway, pressRecords } from "../dom/press.js";
-import { rove } from "../lib/roving.js";
 import { counted } from "../lib/words.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling, holdRendering } from "../base/rendering.js";
@@ -448,7 +438,7 @@ export function createFloatingPanel({
       }
       case "UpdatedQuery":
         query = event.value;
-        refit();
+        refit({ instant: true });
         paint();
         return;
       case "PressedExit":
@@ -466,6 +456,24 @@ export function createFloatingPanel({
         refit();
         onTab(event.tab);
         return;
+      case "TurnedTab": {
+        onTab(event.tab);
+        const route = trail.value.at(-1);
+        const targetOpening = opening;
+        const byPress = pressLed();
+        const intent = retainUserIntent();
+        void whenCommitted().then(() => {
+          if (opening !== targetOpening || trail.value.at(-1) !== route || !intent())
+            return;
+          if (!event.fromStrip) {
+            focusView(route, null, null, "reply", byPress);
+            return;
+          }
+          const pressed = controls.querySelector('.lf-fp-tab[aria-pressed="true"]');
+          if (pressed) focusDestination(pressed, "move");
+        });
+        return;
+      }
       case "SelectedArrangement":
         selectArrangement(event.value);
         return;
@@ -769,7 +777,6 @@ export function createFloatingPanel({
     const input = host.querySelector("input.lf-fp-search");
     if (!(input instanceof HTMLInputElement))
       throw new Error("Floating panel template is missing its search input");
-    keepFieldKeys(input);
     return input;
   })();
   const threadSearch                                                         = {
@@ -862,7 +869,11 @@ export function createFloatingPanel({
       opening.room = null;
       opening.rewriting = false;
       setReplyLanding(key);
-      queueMicrotask(paint);
+      queueMicrotask(() => {
+        void Promise.all([paint(), present()]).then(() => {
+          playPendingHeight({ includeSend: true });
+        });
+      });
     },
   });
   // The way out between the field and the leaf: a search's, or a stance's while one
@@ -918,8 +929,7 @@ export function createFloatingPanel({
   // - `nominate`: the outlets in it Leaf's reader draws threads or messages into.
   // - `row`: the menu leads to it by a row of the page's controls, which the panel then
   //   opens itself, those rows leading the menu in this order.
-  // - `rows`: the rows of a list the arrows walk (`listRows`), and `at`, the one it opens
-  //   at (`focusView`).
+  // - `at`: the row a list opens at (`focusView`).
   // - `over`: the lists it opens over, which its way back returns to, the first where it
   //   was opened from anywhere else (`open`). A list the menu leads to, such as
   //   Versions, opens over the menu, so its way back returns there.
@@ -936,7 +946,6 @@ export function createFloatingPanel({
       title: () => "Menu",
       quiet: () => true,
       launcher: true,
-      rows: ".lf-fp-item:not(:disabled)",
       keys: [
         {
           id: "panel.floating.menu.find",
@@ -949,7 +958,6 @@ export function createFloatingPanel({
     threads: {
       title: () => "Threads",
       quiet: () => true,
-      rows: ".lf-fp-draft, .lf-fp-thread, .lf-fp-settled",
       // It opens on its first thread, so Enter there opens a conversation whether or
       // not Drafts stands over it.
       at: ".lf-fp-thread",
@@ -972,19 +980,14 @@ export function createFloatingPanel({
       title: () => tabLabel(getQueueTab()),
       quiet: () => true,
       nominate: (_route, collection, parts) => nominateAsked(collection, parts),
-      // Done's band is a row, as Threads' Resolved is, so the arrows reach what it
-      // folds (`BandedGroups`).
-      rows: ".lf-fp-on-item[data-lf-card], .lf-fp-on-line, .lf-fp-settled",
     },
     leaves: {
       title: () => "All pages",
-      rows: ".lf-fp-page[href]",
       row: { view: "leaves" },
     },
     versions: {
       title: () => "Versions",
       launcher: true,
-      rows: ".lf-fp-version > .lf-fp-item",
       at: ".lf-fp-version[data-lf-at] > .lf-fp-item",
       row: { view: "versions" },
       over: ["menu"],
@@ -1000,7 +1003,6 @@ export function createFloatingPanel({
       key: (route) => `group:${route.group.name}`,
       title: (route) => route.group.label,
       launcher: true,
-      rows: ".lf-fp-item:not(:disabled)",
       over: ["menu"],
     },
   });
@@ -1048,12 +1050,14 @@ export function createFloatingPanel({
   }
   function stageProps(route            )                  {
     const thread = threadOf(route);
+    const landing = takeLandingKeys();
     return {
       openingKey: String(opening.id),
       route: route.view,
       threadId: thread?.id ?? null,
       rises: Boolean(route.thread),
       room: opening.room,
+      ...(landing ? { landingKeys: [...landing] } : {}),
       body: stageBody(route),
     };
   }
@@ -1100,7 +1104,7 @@ export function createFloatingPanel({
       openInPackage(route.thread, { focus, part, travel });
       return;
     }
-    const place = before && placeOf(before);
+    const place = before && placeOf();
     // A view opened from a list it opens over, as a thread from Threads or On, has that
     // list behind it, so its back link returns where the user came from.
     trail.value =
@@ -1265,12 +1269,15 @@ export function createFloatingPanel({
     }
   }
 
-  // ---------- motion: everything follows the box ----------
+  // ---------- motion: CSS container transitions and leaf gestures ----------
+  let deferHeightCount = 0;
   const {
     fadeMs,
     gestureLeaf,
     streamSend,
     isSending,
+    captureHeight,
+    playPendingHeight,
     extendViewMotion,
     holdThread,
     holdRoom,
@@ -1316,32 +1323,60 @@ export function createFloatingPanel({
     if (changed && before?.thread && !handedOn)
       dismissReply(threadByKey(before.thread)?.key ?? before.thread);
     // The view going away goes in the paint that draws the one arriving, whose words
-    // fade in as the box takes its new size (`followBox`). Rejected: fading the view
-    // going away out first. Redrawn during its fade, it moved under news, as when a
-    // reply reorders Threads; kept as it last drew, it showed over the page past the
-    // edge of the shrinking box; and a thread or On faded out empty, since the reader
-    // takes back what it drew in them as the next view comes (`present`).
+    // fade in as the card transitions to its new height.
     if (changed) extendViewMotion();
     const targetOpening = opening;
     const byPress = pressLed();
     const intent = retainUserIntent();
-    const painted = paint();
+    const needsPresent = Boolean(reading || (before && viewOf(before).nominate));
+    let deferred = changed && needsPresent;
+    const releaseDeferred = (play         ) => {
+      if (!deferred) return;
+      deferred = false;
+      deferHeightCount = Math.max(0, deferHeightCount - 1);
+      if (play && deferHeightCount === 0 && opening === targetOpening)
+        playPendingHeight({ includeSend: true });
+    };
+    if (deferred) deferHeightCount += 1;
+    let painted               ;
+    try {
+      painted = paint();
+    } catch (error) {
+      releaseDeferred(false);
+      throw error;
+    }
     // The reader draws what the view arriving holds, and lets go of what the one
     // going held: a thread's messages, or the obligations On shows as messages.
-    const needsPresent = Boolean(reading || (before && viewOf(before).nominate));
-    const drawn = painted.then(() => {
-      if (opening !== targetOpening) return;
-      // A view a send opens rises with the box as the stream does (`streamSend`).
-      const arriving = changed ? shownView() : null;
-      if (arriving && !isSending())
-        playMotion(arriving, [{ opacity: 0 }, { opacity: 1 }], {
-          duration: fadeMs(),
-          easing: "linear",
-        });
-      const presented = needsPresent ? present({ release: reading }) : null;
-      if (focus && intent()) focusView(after, presented, stoodIn, part, byPress);
-      return presented;
-    });
+    const drawn = painted.then(
+      () => {
+        if (opening !== targetOpening) {
+          releaseDeferred(false);
+          return;
+        }
+        const arriving = changed ? shownView() : null;
+        if (arriving && !isSending())
+          playMotion(arriving, [{ opacity: 0 }, { opacity: 1 }], {
+            duration: fadeMs(),
+            easing: "linear",
+          });
+        let presented                      ;
+        try {
+          presented = needsPresent ? present({ release: reading }) : null;
+        } catch (error) {
+          releaseDeferred(false);
+          throw error;
+        }
+        if (focus && intent()) focusView(after, presented, stoodIn, part, byPress);
+        if (deferred) {
+          void Promise.resolve(presented).finally(() => releaseDeferred(true));
+        }
+        return presented;
+      },
+      (error) => {
+        releaseDeferred(false);
+        throw error;
+      },
+    );
     return drawn;
   }
   function focusView(
@@ -1519,35 +1554,21 @@ export function createFloatingPanel({
     paint,
     openRow,
     putAwayThen,
-    inList: () => inList(),
+    inList: () => isInPanelList(host),
     threadRows: () => threadRows(),
   });
 
   // The view standing open.
   const shownView = ()                     =>
     stage.querySelector             (".lf-fp-view");
-  // The rows of the open view's list, which ↑ and ↓ walk and Tab stands at one of. A
-  // version's Compare sits beside its version for ← and → rather than in the vertical
-  // walk; an On card's own controls stay Tab's, inside the card the walk stands on.
-  const listRows = (
-    top                         = trail.value.at(-1),
-  )                => {
-    const rows = top && viewOf(top).rows;
-    const view = shownView();
-    const found = rows && view ? view.querySelectorAll             (rows) : null;
-    return found ? [...found] : [];
-  };
-  // Every control that shares the open list's single Tab stop: its rows, plus Versions'
-  // Compare buttons, which ← and → reach from their version row.
-  const roveTargets = (
-    top                         = trail.value.at(-1),
-  )                => {
-    if (top?.view !== "versions") return listRows(top);
+  // The vertical list-walk rows drawn by the open view (`data-lf-walk-key` markers,
+  // excluding Versions' horizontal Compare column).
+  const listRows = ()                => {
     const view = shownView();
     return view
       ? [
           ...view.querySelectorAll             (
-            ".lf-fp-version > :is(.lf-fp-item, .lf-fp-compare)",
+            "[data-lf-walk-key]:not([data-lf-walk-column])",
           ),
         ]
       : [];
@@ -1560,18 +1581,18 @@ export function createFloatingPanel({
     row.dataset.lfRow ??
     row.closest(".lf-fp-view [data-lf-key]")?.getAttribute("data-lf-key") ??
     null;
-  // Where the user stands in the list `route` shows: the row focus is on, or on a
+  // Where the user stands in the open list: the row focus is on, or on a
   // control of, as an On line's Discuss is of its item, where that row stands in the
   // list (`rowTop`), and how far the list is scrolled. Its way back (`back`) and
   // history's record of the entry (`listShown`) both keep it.
-  const placeOf = (route            )                   => {
+  const placeOf = ()                   => {
     const view = shownView();
     if (!view) return null;
     const at = focused();
     const row = at
       ? at instanceof HTMLElement && at.matches(".lf-fp-compare") && view.contains(at)
         ? at
-        : listRows(route).find((node) =>
+        : listRows().find((node) =>
             renderedUnder(at, node.closest("[data-lf-key]") ?? node),
           )
       : null;
@@ -1866,6 +1887,10 @@ export function createFloatingPanel({
     const top = trail.value.at(-1) ?? null;
     const search = activeSearch();
     const folded = prefs().rest === "mark" && !top && !search;
+    const wasFolded = host.dataset.lfRest === "mark";
+    const wasOpen = host.hasAttribute("data-lf-open");
+    if (host.dataset.lfRest !== undefined && folded !== wasFolded)
+      captureHeight(folded ? "fold" : "resize");
     keeps(host, "data-lf-search", searchModeOf(search) || null);
     keeps(host, "data-lf-rest", folded ? "mark" : "row");
     keeps(host, "data-lf-open", top ? top.view : null);
@@ -1896,6 +1921,8 @@ export function createFloatingPanel({
     if (fieldExpanded && !hasPageDraft()) fieldExpanded = false;
     const wide = expandedNow(top, words);
     markRoom(top, words);
+    if (wide !== host.hasAttribute("data-lf-expanded") && !folded)
+      captureHeight(!wasOpen && !top ? "expand" : "resize");
     keeps(host, "data-lf-expanded", wide ? "" : null);
     const reading = fieldReading(top?.thread ?? null, input);
     // Only the page field competes with the seated annotation composer. An open
@@ -1921,23 +1948,6 @@ export function createFloatingPanel({
     if (hold && hold.view === shownView()) hold.restore?.(hold.view);
     opening.drawn = true;
     const top = trail.value.at(-1) ?? null;
-    const declaredAt = top ? viewOf(top).at : undefined;
-    // A notice's landing outranks the focused row, so its paint stands the walk on the
-    // landing in one write; `showJoined` then moves focus there where it stood in the
-    // list or on the notice.
-    const landing = takeLandingKeys();
-    const listed = roveTargets();
-    rove(
-      listed,
-      listed.find((row) => {
-        const key = row.dataset.lfKey;
-        return key !== undefined && landing?.has(key);
-      }) ??
-        listed.find((row) => row === focused()) ??
-        listed.find((row) => row.getAttribute("tabindex") === "0") ??
-        (declaredAt ? listed.find((row) => row.matches(declaredAt)) : undefined) ??
-        listed[0],
-    );
     const leaveReply = pendingLeaveReply;
     pendingLeaveReply = false;
     if (leaveReply && !top?.thread && !activeSearch()) focusDestination(leaf, "return");
@@ -1954,6 +1964,7 @@ export function createFloatingPanel({
       paint();
       return;
     }
+    if (deferHeightCount === 0) playPendingHeight();
     afterQueueCommit();
   }
 
@@ -2110,14 +2121,10 @@ export function createFloatingPanel({
   );
 
   // ---------- keyboard, doors, and cover give-way ----------
-  const { inList, clearFor, doors } = createPanelKeyboardController({
+  const { clearFor, doors } = createPanelKeyboardController({
     host,
     opened,
-    stage,
-    controls,
     leaf,
-    editorSeat,
-    threadSearchInput,
     onMeLists: onMe.lists,
     views: VIEWS,
     viewOf,
@@ -2127,13 +2134,9 @@ export function createFloatingPanel({
     clearQuery: () => {
       query = "";
     },
-    shownView,
-    listRows,
-    roveTargets,
     getQueueTab,
     open,
     openOnList,
-    onTab,
     back,
     close,
     setRest,
@@ -2141,10 +2144,8 @@ export function createFloatingPanel({
     closeThreadSearch,
     leafOpensNow: () =>
       leafOpens(fieldReading(trail.value.at(-1)?.thread ?? null, fieldInput())),
-    focusListView: (route, byPress) => focusView(route, null, null, "reply", byPress),
     refit,
     paint,
-    whenCommitted,
   });
 
   function mount(parent         ) {
@@ -2224,7 +2225,7 @@ export function createFloatingPanel({
     },
     listShown: () => {
       const top = trail.value.at(-1);
-      const place = top && placeOf(top);
+      const place = top && placeOf();
       if (!place || Object.keys(top).some((part) => part !== "view")) return null;
       return {
         view: top.view,

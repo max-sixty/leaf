@@ -69,8 +69,8 @@ def test_an_idle_open_panel_thread_shows_appended_replies(browser, serve, reply_
     expect(page.locator(".lf-fp-head .lf-thread-news:visible")).to_have_count(0)
     rendered(page)
     # The view grows to hold the answer, the message keeping its place within it. The
-    # growth carries the message up from where it stood on screen to that place
-    # (dom/box-motion.js), so the place is read where the panel's motion ends.
+    # panel's height transition carries the message up from where it stood on screen to
+    # that place, so the place is read once the transition settles.
     panel_settled(page, view="thread")
     after = message.evaluate(MESSAGE_PLACE)
     # One comparison of the whole reading, so a failure shows whether the view

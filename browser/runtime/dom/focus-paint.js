@@ -26,14 +26,6 @@ import { TEXT_BOX } from "./control-selectors.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { deepFocus } from "./focus-targets.js";
 
-// The marks the paint writes while the focus is visible, which every rule drawing a
-// focus ring on a box's ::after keys on, so a reader that must see such a ring arrive
-// watches for them (box-motion.js).
-export const VISIBLE_FOCUS_MARKS = [
-  "data-lf-focus-visible",
-  "data-lf-control-focus-visible",
-];
-
 // The paint's own writes on the control are no change to the box it names, nor is its
 // inline style, which an editor such as CodeMirror rewrites on each keystroke and no
 // rule's selector reads.
@@ -223,8 +215,6 @@ export function createFocusPainter({
     if (!returnPaintPending) refreshFocusPaint();
   };
   const queueFocusPaint = () => afterScript(paintAfterScript);
-  // Settle a frame-deferred return paint early when a layout reader (such as `box-motion`
-  // measuring a send before `nextRender`) needs final focus marks before measuring.
   function flushFocusPaint() {
     if (!returnPaintPending) return;
     returnPaintPending = false;
@@ -261,7 +251,6 @@ export function createFocusPainter({
   return {
     visibleFocus,
     onFocusVisibility,
-    flushFocusPaint,
     watchFocusPaintIn,
     queueFocusPaint,
     schedulePaint,

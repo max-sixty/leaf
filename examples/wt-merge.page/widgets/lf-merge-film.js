@@ -509,6 +509,7 @@ export const MergeFilm = Html.component({
   subscriptions: ({ model }) => [
     model.playing &&
       HtmlSubscription.onAnimationFrame((delta) => MergeMessage.Ticked({ delta })),
+    Outputs({ frame: reading(model) }),
   ],
   view: (h, model) => {
     const { id } = h.props;
@@ -534,7 +535,6 @@ export const MergeFilm = Html.component({
       .children(
         h.p
           .class("film-caption")
-          .onMount(Outputs({ frame: reading(model) }))
           .attrs(words)
           .attr("data-tone", current.captionTone)
           .children(current.caption),

@@ -237,7 +237,12 @@ _THREAD_DIGEST = object_schema(
             "An earlier range worth summarizing, from its first message through "
             "its last, taking in the thread's summaries in force.",
             object_schema({"from": STRING, "through": STRING}),
-        )
+        ),
+        "about": described(
+            "The target section's heading and bounded excerpt, where the thread is "
+            "anchored to a whole section.",
+            object_schema({}, {"name": STRING, "excerpt": STRING}),
+        ),
     },
 )
 _ANSWER = {
@@ -271,6 +276,10 @@ _ANSWER = {
 }
 _DELIVERED_EVENT = {
     "$ref": "leaf:event",
+    "not": {
+        "required": ["meaning"],
+        "properties": {"meaning": {"required": ["state"]}},
+    },
     **object_schema(
         {
             "subject": described(
@@ -294,7 +303,9 @@ _DELIVERED_EVENT = {
             ),
             "names": described(
                 "The name of each element in `says`, by id, in the gesture's own "
-                "document: its declared name or leading title, else its words.",
+                "document (its declared name or leading title, else its words), and "
+                "the declared name or leading title of each visible element in "
+                "`viewing`.",
                 {"type": "object", "additionalProperties": STRING},
             ),
             "was": described(
@@ -364,9 +375,10 @@ _BATCH = object_schema(
             _INTEGER,
         ),
         "threads": described(
-            "The threads the batch's events land in, each with its messages other "
-            "than the batch's own (`thread_context.batch_threads`). A `when` clause "
-            "reads an event's as its `thread`.",
+            "The threads the batch's events land in, each with its earlier messages "
+            "other than the batch's own — or only still-owed messages when the batch's "
+            "sole event in the thread is `resolve` (`thread_context.batch_threads`). "
+            "A `when` clause reads an event's as its `thread`.",
             {"type": "array", "items": _THREAD_DIGEST},
         ),
         "handling": described(
@@ -374,8 +386,9 @@ _BATCH = object_schema(
             {"type": "object", "additionalProperties": STRING},
         ),
         "events": described(
-            "In log order, each the logged record less the browser's `attempt`, with "
-            "what the delivery reads of it (`batch_data`, `handled`).",
+            "In log order, each the logged record less the browser's `attempt` "
+            "and internal `meaning.state`, with what the delivery reads of it "
+            "(`batch_data`, `handled`).",
             {"type": "array", "items": _DELIVERED_EVENT},
         ),
     },
@@ -424,7 +437,7 @@ DELIVERY = Record(
             },
         ),
     ),
-    since=64,
+    since=68,
 )
 DELIVERY_ID = re.compile(r"[0-9a-f]{16}")
 
@@ -602,6 +615,13 @@ def batch_data(
         # The browser's retry key: the log keeps it to recognise a resent post, and
         # the agent has no use for it.
         entry.pop("attempt", None)
+        # `meaning.state` holds the verb's recorded state contract (`origin`, `unit`,
+        # `record`, `creates`, `decides`, `detail`) for log projection; delivery
+        # handling clauses and agents never read it.
+        if (meaning := event.get("meaning")) is not None and "state" in meaning:
+            entry["meaning"] = {
+                key: value for key, value in meaning.items() if key != "state"
+            }
         if (answer := responses.get(event["id"])) is not None:
             entry["answer"] = answer
         if (
@@ -624,19 +644,24 @@ def batch_data(
         for todo in work.durable.log.owed
         if (waits := todo["waiting_on"])
     ]
+    digests = batch_threads(
+        events,
+        batch,
+        reader.within,
+        whole=whole,
+        beside_line=(claim := transaction.claim) is not None and lane_up(claim["id"]),
+    )
+    for digest in digests:
+        if (thread := work.durable.threads.get(digest["id"])) is not None and (
+            about := reader.thread_about(thread)
+        ):
+            digest["about"] = about
     return {
         "page": str(page_dir),
         "claim": transaction.delivery_owner,
         "through_seq": max(event["seq"] for event in batch),
         **({"held": held} if held else {}),
-        "threads": batch_threads(
-            events,
-            batch,
-            reader.within,
-            whole=whole,
-            beside_line=(claim := transaction.claim) is not None
-            and lane_up(claim["id"]),
-        ),
+        "threads": digests,
         "events": captured,
     }
 

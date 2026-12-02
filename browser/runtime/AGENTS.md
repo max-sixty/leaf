@@ -18,8 +18,10 @@ bindings and scopes live in `dom/keyboard/AGENTS.md`.
 
 ## Runtime ownership
 
-`../leaf.js` only boots the page: it imports the owner modules, each of which exports its
-capability, and starts them in the order "Startup and presentation" lists. Classic
+`../leaf.js` boots the page: it prepares the document, loads the optional annotation
+overlay, calls `application.js` (`mountApplication`, the private top-layer composition
+root imported only by `../leaf.js`), and attaches and mounts the owners in the order
+"Startup and presentation" lists. Classic
 scripts run before any module. `prepaint.js` runs inline in every document,
 served or exported. It marks the interactive document, restores native reading state
 and reports startup failures. Content remains readable while modules load; controls
@@ -30,8 +32,11 @@ sandboxed samples and shows a startup failure.
 
 Of the runtime, content modules import only the paths the kernel registry's
 `$public-modules` lists. `module-authoring.md` says which to use, including for a
-widget that also runs off Leaf, and defines these boundaries. Owners
-receive their capabilities when constructed and read other owners in their mounts. The
+widget that also runs off Leaf, and defines these boundaries. Owners import stable
+capabilities directly ("Import layers"). When constructed, they receive the
+collaborators whose construction order or lifetime `application.js` owns. Runtime
+owners and public facades reach the mounted application through
+`host/mounted.js`. The
 projection, thread and pending models import no DOM or application services.
 `../../.config/dependency-cruiser.mjs` enforces these boundaries, eslint the runtime's
 import layers ("Import layers"), and knip (`../../.config/knip.js`) rejects import cycles.
@@ -52,7 +57,11 @@ package, which is for motion that may run until the user stops it, such as playb
 and which the settled reading doesn't count. Nothing schedules a second pass beside it:
 callbacks on two passes would paint a frame apart. A rendering callback does its layout reads before its writes, since
 a read after a write forces a synchronous layout. `getComputedStyle` forces style, and
-in Chromium so can a read of the page's selection, such as `rangeCount`. On a Leaf page a
+in Chromium so can a read of the page's selection, such as `rangeCount`. Judge such a
+read by the input's cost through the frame that shows its result, measured with the
+read moved: it costs nothing where the next reader would lay out the same content
+anyway, and costs where it lays out again, lays out hidden content or delays that
+frame. On a Leaf page a
 forced style also lays out whatever in `body` is out of date, a closed tab's panel
 included: `body` is a size container, and a size query reads it
 (notes/browser-support.md, "A style read lays out a size container's contents").
@@ -87,9 +96,11 @@ these rules on every corpus page.
 
 The runtime's modules stand in import layers, and a module names only modules of its
 own layer and of the layers below it, whether it imports them or names their types.
-Each layer is a directory of `browser/runtime/`, apart from two. The entry points form the top
-layer at the runtime's top level, since pages, packages and the server load them by
-served path. The library (`lib/`) keeps its served path and belongs to the bottom layer.
+Each layer is a directory of `browser/runtime/`, apart from two. The entry points and
+the private composition root (`application.js`) form the top layer at the runtime's top
+level, since pages, packages and the server load entries by served path and
+`application.js` constructs owners across all layers. The library (`lib/`) keeps its
+served path and belongs to the bottom layer.
 `runtimeLayers` in `../../eslint.config.mjs` lists the layers and says what to do when a
 module names one above its own.
 
@@ -142,12 +153,12 @@ reads (root `AGENTS.md`, "The document starts state; the log changes it"):
 | the machine's other live pages                                                                                 | the server's `/api/pages` answer, read again only when a news look names another pages reading than the one last asked for (`host/live-leaves.js`, `hearPages`); it keeps no consistency with the page's own reading, and nothing this page reads waits for it                                                                                                                                |
 | the user's unsent drafts                                                                                       | the page server's drafts (`src/leaf/serving/drafts.py`), read again when a news look names another drafts store or version than the tab holds (`records/drafts.js`, `hearDrafts`); the tab's own copy holds only words the server hasn't taken yet                                                                                                                                            |
 | what the DOM shows                                                                                             | the presentation coordinator's renderer tickets and preparation regions                                                                                                                                                                                                                                                                                                                       |
-| when a document-wide renderer paints                                                                           | the DOM dependencies `PRESENTATION_DOM` in `state/semantic-state.js` declares                                                                                                                                                                                                                                                                                                                 |
+| when a document-wide renderer paints                                                                           | the fixed stage sequence `DOCUMENT_STAGES` in `state/semantic-state.js`                                                                                                                                                                                                                                                                                                                       |
 | where each thread's passage is                                                                                 | `records/thread/anchor-placement.js`, resolving its anchor in this version                                                                                                                                                                                                                                                                                                                    |
 | the line inside a target that a comment sits by                                                                | `readings/pointed-place.js` (`placePoints`); presentation only                                                                                                                                                                                                                                                                                                                                |
 | the side and line a comment box and its thread card sit by                                                     | `annotations/annotation-overlay/comment-placement.js` (`commentSide`)                                                                                                                                                                                                                                                                                                                         |
 | whether a margin row sits in the rail or as a pin, and where                                                   | `annotations/annotation-overlay/margin-layout.js`                                                                                                                                                                                                                                                                                                                                             |
-| what a scroller shows, what a surface covers, what sticky headers cover, how much of the window the page shows | `dom/geometry.js` (`visibleBand`, `declareCover`, `shownWindow`, `seenRect`, `growthIsSeen`)                                                                                                                                                                                                                                                                                                  |
+| what a scroller shows, what a surface covers, what sticky headers cover, how much of the window the page shows | `dom/geometry.js` (`visibleBand`, `declareCover`, `declareRestClip`, `shownWindow`, `seenRect`, `growthIsSeen`)                                                                                                                                                                                                                                                                               |
 
 Add no second cache, pending map, replay list or DOM attribute as another source for
 one of these facts. A rendering may expose state, such as `data-lf-state` for CSS and
@@ -157,8 +168,8 @@ A renderer repaints only when a value it read through a selector has changed, or
 when code calls the renderer's `present()` after changing an input the renderer
 reads from outside the state, such as a draft. Code that changes what the page shows
 publishes the new state, then awaits `whenDocumentPresented()`; it doesn't call
-renderers or decide their order. A renderer that depends on DOM another renderer
-writes declares that dependency through `PRESENTATION_DOM`.
+renderers or decide their order. Document-wide renderers paint in the fixed stage order
+`DOCUMENT_STAGES` in `state/semantic-state.js` declares.
 `whenDocumentPresented()` resolves once every renderer has written its DOM. It
 doesn't wait for a widget's asynchronous preparation or for a gesture that holds
 part of the page, such as a drag, to end; `whenApplicationPresented()` waits for

@@ -205,31 +205,20 @@ LOW_PASSAGE_PAGE = leaf_page(
 )
 
 
-# Whether the margin card's motion has ended (dom/box-motion.js): no finite animation on
-# the document's clock runs in it. A scroll-driven one, as a transcript's head
-# annotations ride their message's exit, follows the scroll and never ends, and Firefox
-# gives it a finite end time.
+# Whether the margin card's motion has ended: no finite animation on the document's clock
+# runs in it. A scroll-driven one, as a transcript's head annotations ride their message's
+# exit, follows the scroll and never ends, and Firefox gives it a finite end time.
 CARD_AT_REST = (
     "() => !document.querySelector('.lf-margin-preview').getAnimations({subtree: true})"
     ".some(a => a.timeline === document.timeline"
     " && Number.isFinite(a.effect?.getComputedTiming().endTime))"
 )
 
-# Every motion held at its first frame is finished, until the card rests.
-CARD_RELEASED = (
-    "() => { window.__lfHeld.splice(0).forEach(motion => motion.finish());"
-    " return (" + CARD_AT_REST + ")(); }"
-)
 
-
-# The card's outline as its surface's ring is cut (dom/box-motion.js): its top and its foot.
+# The card's visible outline from its face's bounding box: its top and its foot.
 CARD_OUTLINE = """card => {
-  const ring = card.querySelector('.lf-margin-preview-ground > .lf-box-ring');
-  const ground = card.querySelector('.lf-margin-preview-ground').getBoundingClientRect();
-  const [top, , bottom = top] = getComputedStyle(ring).clipPath
-    .match(/inset\\(([^)]*)\\)/)[1].split(' round')[0].trim().split(/\\s+/)
-    .map(Number.parseFloat);
-  return [ground.top + top, ground.bottom - bottom];
+  const face = card.querySelector('.lf-margin-preview-card').getBoundingClientRect();
+  return [face.top, face.bottom];
 }"""
 
 

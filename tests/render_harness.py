@@ -2155,10 +2155,8 @@ def panel_settled(page, open=True, view=None):
     `leaves`). The panel stands over the page, so opening or closing a view moves
     nothing else; its own clip and fade are the one motion, finished rather than waited
     out, for the reason `scroll_settled` gives a scroll: a test holding the clock still
-    would otherwise wait forever. The box's motion starts only in the rendering update
-    after its layout changes, when its size delivery reads the change
-    (dom/box-motion.js), and until that update a motion not yet started looks the same
-    as a finished one. So the wait also holds until the runtime reads the rendering the
+    would otherwise wait forever. The box's motion starts once its layout commits, and
+    until it starts a motion not yet started looks the same as a finished one. So the wait also holds until the runtime reads the rendering the
     change started as settled (`updatesSettled`, runtime/base/rendering.js), which
     takes that update and a quiet one after it. An occluded child gets no animation
     frames and reads as settled at once, so a native timer polls the same reading
@@ -2166,17 +2164,15 @@ def panel_settled(page, open=True, view=None):
     page.wait_for_function(
         """([open, view]) => {
           const host = document.querySelector('.lf-floating-panel');
-          const ground = document.querySelector('.lf-fp-ground');
           // A working indicator may keep animating while the panel has settled, and
           // a scroll-driven animation follows the scroll rather than the clock.
           const finite = (n) => n.getAnimations({subtree: true}).filter((move) =>
             move.timeline === document.timeline
             && Number.isFinite(move.effect?.getComputedTiming().endTime));
-          const moving = [host, ground].flatMap(finite);
-          for (const move of moving) move.finish();
+          for (const move of finite(host)) move.finish();
           const shown = host.dataset.lfOpen ?? null;
           return (open ? shown !== null && (!view || shown === view) : shown === null)
-            && [host, ground].every((n) => !finite(n).length)
+            && !finite(host).length
             && document.querySelector('script[data-lf-entry]')
               .lfRenderingState().updatesSettled;
         }""",

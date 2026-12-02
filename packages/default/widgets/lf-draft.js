@@ -74,7 +74,7 @@
  * contract), named as the Markdown file it reads as, `<id>.md`, so a reading bound to
  * it, such as a diff against an earlier text, shows it as it would a file's: the saved
  * text, the words a save sends while it travels, or the open editor's unsent words once
- * typing in them rests. The view states it with `Outputs`, from the Model and Leaf's
+ * typing in them rests. The component states it with `Outputs`, from the Model and Leaf's
  * reading, so the Model holds the editor's words as of its opening and of each rest.
  *
  * The shared draft store holds an open editor's words, so they survive a reload, a live
@@ -277,6 +277,7 @@ class DraftEditing {
   #returnMotion                                   = null;
   #stopPressAway                      = null;
            #stops                 = [];
+  #stopWatch = () => {};
            #commands                                        ;
   // The toolbar shows again, after typing put it away, while the pointer is on it, and
   // takes presses once the pointer has rested there.
@@ -451,38 +452,8 @@ class DraftEditing {
     // the box opens on them again before the refusal's notice looks for them. A press
     // away may have taken the user on to another place, such as the next draft's
     // editor, which keeps the focus.
-    this.#stops.push(
-      this.#edit.watch(
-        (text) => {
-          if (text === null) this.#close(false);
-          else if (this.#editor) {
-            if (this.#editor.value === text) return;
-            this.#editor.value = text;
-            this.#restText();
-          } else if (this.#args.submitted !== null) {
-            const here = document.activeElement;
-            this.#open(
-              text,
-              undefined,
-              !here || here === document.body || this.#host.contains(here),
-            );
-          }
-        },
-        {
-          input: () => this.#editor,
-          resume: () =>
-            this.#args.available
-              ? {
-                  where: host,
-                  input: () => this.#editor,
-                  open: () => {
-                    if (!this.#waitsForSave()) this.#open(undefined, undefined, false);
-                  },
-                }
-              : null,
-        },
-      ),
-    );
+    this.#watch();
+    this.#stops.push(() => this.#stopWatch());
     // Typing lasts while the caret does: a box the user has left shows Save and
     // Discard, so it never reads as saved while it still holds their words.
     this.#stops.push(
@@ -569,6 +540,7 @@ class DraftEditing {
     // being the innermost scope's is what keeps the runtime's own rung from running
     // behind it and closing a panel too.
     this.#editor = editor;
+    this.#watch();
     editor.lfCommands = this.#commands;
     this.#room.append(editor);
     this.#send(DraftMessage.OpenedEditor({ text: editor.value }));
@@ -587,6 +559,42 @@ class DraftEditing {
       focusDestination(editor, "move");
       if (at === undefined) scrollIntoView(editor, { block: "nearest" });
     }
+  }
+
+  // The edit's watch, with the box it is written in while one stands, which a keystroke
+  // in it is found by: it is made again as the box opens and closes.
+  #watch() {
+    this.#stopWatch();
+    this.#stopWatch = this.#edit.watch(
+      (text) => {
+        if (text === null) this.#close(false);
+        else if (this.#editor) {
+          if (this.#editor.value === text) return;
+          this.#editor.value = text;
+          this.#restText();
+        } else if (this.#args.submitted !== null) {
+          const here = document.activeElement;
+          this.#open(
+            text,
+            undefined,
+            !here || here === document.body || this.#host.contains(here),
+          );
+        }
+      },
+      {
+        ...(this.#editor && { input: this.#editor }),
+        resume: () =>
+          this.#args.available
+            ? {
+                where: this.#host,
+                input: () => this.#editor,
+                open: () => {
+                  if (!this.#waitsForSave()) this.#open(undefined, undefined, false);
+                },
+              }
+            : null,
+      },
+    );
   }
 
   // Close the editor, throwing its words away where `discard` says so.
@@ -614,6 +622,7 @@ class DraftEditing {
     const focused = this.#host.contains(document.activeElement);
     editor.remove();
     this.#editor = null;
+    this.#watch();
     clearTimeout(this.#rests);
     this.#rests = 0;
     this.#arming.reset();
@@ -745,6 +754,15 @@ export const Draft = Html.component({
     CompletedSave: ($) => $.evolve({ submitted: null }),
     RefusedSave: ($) => $.evolve({ submitted: null, failed: true }),
   },
+  subscriptions: ({ props, model }) => [
+    !props.exhibit &&
+      Outputs({
+        text: {
+          name: `${props.host.id}.md`,
+          text: model.held ?? model.submitted ?? readingOf(props.state).saved,
+        },
+      }),
+  ],
   view: (h, model) => {
     const { saved, available } = readingOf(h.props.state);
     const face = h.div.class("lf-draft-face").onMount(PaintBody({ text: saved }));
@@ -752,8 +770,8 @@ export const Draft = Html.component({
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
     if (h.props.exhibit) return face;
-    const { editing, held, submitted, failed, typing, pointed } = model;
-    const { named, draft, host } = h.props;
+    const { editing, submitted, failed, typing, pointed } = model;
+    const { named, draft } = h.props;
     return face.children(
       h.div.class("lf-draft-room").onMount(
         EditDraft({
@@ -776,11 +794,6 @@ export const Draft = Html.component({
         .attr("data-lf-joined", "")
         .attr("data-lf-typing", typing ? "" : undefined)
         .attr("data-lf-pointed", pointed ? "" : undefined)
-        .onMount(
-          Outputs({
-            text: { name: `${host.id}.md`, text: held ?? submitted ?? saved },
-          }),
-        )
         .children(
           h.span
             .attrs(offerAttributes("span", "lf-draft-status"))

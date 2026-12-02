@@ -299,7 +299,7 @@ So each highlight rule names the elements holding the words it paints: a
 suggestion's rules name its slot and every element in it (`browser/base.css`), a text
 document's name its rows (`packages/default/styles/text-document.css`), and the comment
 marks name each element the runtime marks as holding marked words
-(`browser/runtime/annotations/anchor-paint.js`, `holdWords`). Slotted words
+(`browser/runtime/lib/keeps.js`, `holdWords`). Slotted words
 are styled from their light parent: on 2026-11-14 a rule naming the host painted
 slotted words in all three Playwright engines, one naming the slot painted them only
 in Chromium, and one naming an element between the slot and the shadow root painted
@@ -672,7 +672,7 @@ and Firefox 157.0, build 1555, selected part of the label, a word and the
 paragraph. A drag beginning outside still extends into the button in all three.
 So a control whose label is the page's own words is a span with a role
 (`selectableOffer`, `browser/runtime/lib/controls.js`), and one with a
-button's role takes Enter and Space from `browser/runtime/lib/role-button-press.js`,
+button's role takes Enter and Space there (`ROLE_BUTTON_OFFER`),
 on a page with Leaf or without it. Recheck with that button and a double click
 on one of its words, reading `getSelection().toString()`.
 
@@ -1208,11 +1208,11 @@ callback means the gap has closed.
 
 Playwright Chromium 153.0.8010.12 rejected `overflow-clip-margin: calc(2px + 5px)`
 on 2026-10-26, leaving the computed margin `0px`, while Playwright Firefox accepted
-it. A text field's clip margin (`annotations/composing/text-field.js`, `.lf-field`) therefore
-reads one custom property, `var(--lf-field-reach, 2px)`, rather than adding a
-motion's reach to the caret's 2px. Recheck by setting the calc value on an element
-and reading `getComputedStyle(element).overflowClipMargin`; once it reads `7px`, the
-reach can add to the caret's margin.
+it. A text field's clip margin (`annotations/composing/text-field.js`, `.lf-field`)
+therefore uses a plain `2px` length rather than a `calc(...)` expression. Recheck by
+setting the calc value on an element and reading
+`getComputedStyle(element).overflowClipMargin`; once it reads `7px`, `calc()` can be
+used in `overflow-clip-margin`.
 
 ### Fixed layers missing from Firefox screencast frames
 

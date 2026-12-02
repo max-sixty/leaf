@@ -197,6 +197,7 @@ import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 
 export function createThreadDestinations({
   placedAt = placedThread,
+  primaryPresentation = () => null,
   threadIdsAt,
   scrollToThread,
   revealThread,
@@ -220,25 +221,17 @@ export function createThreadDestinations({
 
 
 
+
  ) {
-  let presentation                      = null;
   let activeOpen                         = null;
   let returning = false;
   let returnAgain = false;
   // The keys of the threads the primary was handed as the last resort (`request.last`),
   // which nothing on the page drew when they were asked for.
   const lastResort = new Set        ();
-  function register(owner         , open             , reader                        ) {
-    if (presentation) throw new Error("The page already has a Thread presentation");
-    const registration               = { owner, open, reader };
-    presentation = registration;
-    return () => {
-      if (presentation === registration) {
-        presentation = null;
-        activeOpen?.abort();
-      }
-    };
-  }
+  const cancelOpen = () => {
+    activeOpen?.abort();
+  };
   const threadTarget = (id        ) => placedAt(id)?.place ?? null;
   // Whether the page draws the place a thread is about.
   const placeDrawn = (id        ) => {
@@ -299,6 +292,7 @@ export function createThreadDestinations({
     { part = null, page = false }                                        = {},
   ) => {
     const thread = threadNamed(id);
+    const presentation = primaryPresentation();
     const primary =
       !page && thread && presentation?.owner.isConnected
         ? presentation.reader.destination(thread.key, addressedPart(thread, id, part))
@@ -344,6 +338,7 @@ export function createThreadDestinations({
     part ??= openingPart();
     if (reader === "standing") {
       const shown = threadFocusTarget(id, { part: "thread" });
+      const presentation = primaryPresentation();
       reader =
         !shown || !presented(shown)
           ? null
@@ -357,7 +352,8 @@ export function createThreadDestinations({
     const navigationStep = travel && scroll;
     // The return place, read before any reader is asked (the header).
     const departure = navigationStep && history ? prepareNavigationStep() : null;
-    const selected = presentation?.owner.isConnected ? presentation : null;
+    const standing = primaryPresentation();
+    const selected = standing?.owner.isConnected ? standing : null;
     const thread = threadNamed(id);
     const primary = selected && thread ? { selected, thread } : null;
     if (selected && !primary) return null;
@@ -368,7 +364,7 @@ export function createThreadDestinations({
       lastResort.delete(primary.thread.key);
       const notify = () => {
         const current = () =>
-          presentation === primary.selected &&
+          primaryPresentation() === primary.selected &&
           primary.selected.owner.isConnected &&
           (focus === false ? intent.available() : intent());
         void primary.selected.open(primary.thread.key, {
@@ -415,7 +411,7 @@ export function createThreadDestinations({
         Promise.race([work, cancelled]);
       const mayPresent = () =>
         !abort.signal.aborted &&
-        presentation === selected &&
+        primaryPresentation() === selected &&
         selected.owner.isConnected &&
         (focus === false ? intent.available() : intent());
       const request = {
@@ -718,7 +714,8 @@ export function createThreadDestinations({
     try {
       do {
         returnAgain = false;
-        const selected = presentation?.owner.isConnected ? presentation : null;
+        const standing = primaryPresentation();
+        const selected = standing?.owner.isConnected ? standing : null;
         if (!selected || !lastResort.size) return;
         for (const key of [...lastResort]) {
           const thread = threadNamed(key);
@@ -830,7 +827,7 @@ export function createThreadDestinations({
   registerDraftHost(rewriteContext(""), threadDraftHost);
 
   return {
-    register,
+    cancelOpen,
     openPageThread,
     openThreadSubject,
     returnToPage,

@@ -132,7 +132,7 @@ export function createPanelThreadController({
   whenCommitted,
 }                              ) {
   // A thread inside the panel is drawn by Leaf's own conversation reader: the panel
-  // registers as the page's primary thread presentation (host/application.js,
+  // registers as the page's primary thread presentation (records/thread/presentation.js,
   // `registerChromeThreadPresentation`), yielding to one the page's package registers, in
   // whose reader its threads then open, and gives the open thread an outlet here. Leaf
   // draws the thread there as a card on the page draws it (records/thread/thread-card.js,

@@ -142,8 +142,8 @@
  *   DOM record above, gives each option its face (the `face` property, which the
  *   option's widget declares, as a host sets `state`), and hears the host's events —
  *   a click on an option's own words, an invoker command, `beforematch` — as
- *   messages. The view states the group's `choice` output with `Outputs`, on a hidden
- *   node of its own, since every other node it draws holds a Mount. The add field is
+ *   messages. The component states the group's `choice` output with `Outputs` in
+ *   `subscriptions`. The add field is
  *   an editor Leaf hosts, so a Mount of its own builds it (lf-options-addition.js). */
 import {
   Command,
@@ -601,6 +601,15 @@ export const Options = Html.component({
     ToggledSettled: ($) => openSettled($, !settledOpen($.model, $.props)),
     Revealed: ($) => (settledOpen($.model, $.props) ? $.model : openSettled($, true)),
   },
+  subscriptions: ({ props }) => [
+    Outputs({
+      choice: choiceOutput(
+        allOptions(props),
+        new Set(pickedIds(props)),
+        available(props.state, "choose"),
+      ),
+    }),
+  ],
   view: (h, model) => {
     const props = h.props;
     const { state, multiple, settled, choosable, offered, card } = props;
@@ -713,7 +722,6 @@ export const Options = Html.component({
                   .children("Done", KeyBadge(h)),
               )
           : null,
-        h.span.attr("hidden", "").onMount(Outputs({ choice })),
       );
   },
 });
@@ -871,10 +879,8 @@ const ShowChoice = Mount.makeStream(
             light.close();
           }),
         );
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, (next) =>
-            Effect.sync(() => light.show(next.show            )),
-          ),
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
+          Effect.sync(() => light.show(next.show            )),
         );
       }),
     ),

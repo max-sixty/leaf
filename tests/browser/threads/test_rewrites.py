@@ -104,13 +104,14 @@ def test_a_rewrite_of_a_comment_just_sent_is_the_reply_box(browser, serve):
     message = card.locator(".lf-msg").first
     words = message.locator(".lf-msg-text")
     rendered(page)
+    # Wait for the card's growth and the newly sent message's `@starting-style` rise to
+    # settle before reading resting coordinates and focus rings.
+    card.evaluate(
+        "card => Promise.all(card.getAnimations({subtree: true})"
+        ".filter(a => !(a instanceof CSSAnimation)).map(a => a.finished))"
+    )
     before = message.bounding_box(), words.bounding_box()
     first_line = words.evaluate(FIRST_LINE)
-    # The card's growth from the comment box cuts what stands past its edge until it
-    # ends, so the ring is read once it has.
-    card.locator(".lf-margin-preview-list").evaluate(
-        "list => Promise.all(list.getAnimations().map(motion => motion.finished))"
-    )
     message.locator(".lf-msg-edit").focus()
     one_frame(page)
     assert _ring_gaps(page, message.locator(".lf-msg-edit")) == []
@@ -1461,7 +1462,7 @@ def test_a_card_at_the_windows_foot_grows_back_to_how_it_stood(
         for anchor, text in (("p30", held), ("p40", long))
     }
     page = open_page(browser, url)
-    # Where the card stands once it has moved, not its motion (dom/box-motion.js).
+    # Check where the card rests once it has moved, without container transitions.
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1512, 860)
     card = page.locator(".lf-margin-preview")

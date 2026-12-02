@@ -216,16 +216,16 @@ def test_open_page_map_uses_the_canonical_margin_entry_record_and_live_state(
             update() {
               state = {...state, state: 'busy', expanded: false, popup: 'menu',
                 pressed: null};
-              registration.update({immediate: true});
+              registration.update();
             },
             disable(disabled) {
               state = {...state, disabled};
-              registration.update({immediate: true});
+              registration.update();
             },
             behavior(behavior) {
               state = {...state, behavior, state: 'idle', disabled: false,
                 pressed: null};
-              registration.update({immediate: true});
+              registration.update();
             },
             recordProof() {
               const current = registration.entry('inspect');
@@ -360,6 +360,8 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
           const first = register('a:b', 'c', 'First opaque action');
           const second = register('a', 'b:c', 'Second opaque action');
           window.lfIdentityMargins = {first, second};
+          // The margin draws a registration on its presentation pass, at the task's end.
+          await new Promise((resolve) => setTimeout(resolve));
           return {
             first: Boolean(first.control('c', 'margin', true)),
             second: Boolean(second.control('b:c', 'margin', true)),
@@ -403,7 +405,7 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
 
     page.evaluate(
         """() => Object.values(window.lfIdentityMargins)
-          .forEach(registration => registration.update({immediate: true}))"""
+          .forEach(registration => registration.update())"""
     )
     expect(first).to_have_attribute("data-identity-probe", "first")
     expect(second).to_have_attribute("data-identity-probe", "second")
@@ -532,7 +534,7 @@ def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, 
             change() {
               movingTarget = 0;
               swapped = true;
-              reordered.update({immediate: true});
+              reordered.update();
             },
           };
         }"""
@@ -990,6 +992,36 @@ def test_g_shift_m_exposes_dense_suggestion_verdicts_as_real_buttons(browser, se
     )
 
 
+def test_a_decision_pressed_in_the_page_map_lands_on_its_undo(browser, serve):
+    """The map closes as a decision's press acts, and the user lands where they would
+    had they pressed it in the margin: on the decision's Undo, the next key's control."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "a decision from the map",
+                """<h1 id="t">Retries</h1>
+<p id="s">Retry
+  <lf-suggestion id="sug"><lf-old>twice</lf-old><lf-new>three times</lf-new></lf-suggestion>.
+</p>""",
+            )
+        ),
+    )
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    dialog = page.get_by_role("dialog", name="Page Map", exact=True)
+    reject = dialog.get_by_role(
+        "button", name="Reject the suggested change: three times", exact=True
+    )
+    reject.focus()
+    with sending(page, "the reject"):
+        page.keyboard.press("Enter")
+    expect(dialog).to_be_hidden()
+    expect(
+        page.locator("[data-lf-margin-for='sug'] [data-lf-margin-entry-key=undo]")
+    ).to_be_focused()
+
+
 def test_the_page_map_walk_stops_at_both_visible_edges(browser, serve):
     """The Page Map is a vertical list: its arrows stop at its first and last markers,
     while Home and End remain direct routes to those edges."""
@@ -1418,7 +1450,7 @@ def test_page_map_disclosure_arrival_yields_to_newer_search(
             ]}),
             activate: () => {
               expanded = true;
-              registration.update({immediate: true});
+              registration.update();
             },
           });
         }"""

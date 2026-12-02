@@ -45,7 +45,14 @@ import { actionPress, pressAttributes } from "../lib/controls.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
 import { threadHeadingNodes } from "../records/thread/messages.js";
-import { AgeProps, BandedGroups, PanelAge, VoiceWord } from "./panel-helpers.js";
+import {
+  AgeProps,
+  BandedGroups,
+  PanelAge,
+  PanelRowRef,
+  PanelRowSectionRef,
+  VoiceWord,
+} from "./panel-helpers.js";
 
 const PlanFace = Schema.Literals([
   "waiting",
@@ -567,7 +574,9 @@ const queueItemView =      (
     const [first = null, ...rest] = parts;
     return h.section
       .key(item.key)
+      .ref(PanelRowSectionRef.at(`card:${item.key}`))
       .class("lf-fp-on-item")
+      .attr("data-lf-walk-key", `card:${item.key}`)
       .attr("data-lf-card", "")
       .attr("data-lf-list", item.list)
       .attr("data-lf-key", item.key)
@@ -647,7 +656,9 @@ const queueItemView =      (
     .children(
       h.button
         .key("line")
+        .ref(PanelRowRef.at(`line:${item.key}`))
         .attrs(pressAttributes("row", "lf-fp-item lf-fp-on-line"))
+        .attr("data-lf-walk-key", `line:${item.key}`)
         .attr("aria-expanded", item.opened ? "true" : "false")
         .attr(
           "data-lf-resolved",
@@ -690,6 +701,20 @@ const queueItemView =      (
             )
         : null,
     );
+};
+
+export const queueWalkStops = (props                )           => {
+  if (props.kind === "summary") return [];
+  const stops           = [];
+  for (const group of props.groups) {
+    if (group.folds) stops.push(`group:${group.key}`);
+    if (!group.folds || group.open) {
+      for (const item of group.items) {
+        stops.push(`${item.card ? "card" : "line"}:${item.key}`);
+      }
+    }
+  }
+  return stops;
 };
 
 export const queueView =      (

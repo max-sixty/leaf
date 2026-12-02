@@ -55,8 +55,9 @@ apart, Leaf keeps the quote but not which copy they meant. The comment has
 
 Threads lists each thread by its title, a few words naming its subject. Give one
 with `--title` when you open a thread. When the user opens a thread,
-Leaf usually titles it as they post. Where it hasn't, give `--title` on your first
-reply in the thread; a reply without one is refused.
+Leaf usually titles it as they post. Where it hasn't, give `--title` on your
+reply; a reply without one is refused, except `--ephemeral` progress and
+`--no-reply`.
 
 ```bash
 leaf thread create <page> --section <element-id> --title "Afternoon workshop" --text "…"
@@ -200,7 +201,8 @@ Every answer declares whose move it leaves:
   from them, even on the same subject, is a new question and takes no id.
 
 - `--todo "<what you owe>"`: yours. It promises work it does not deliver, and opens
-  that to-do on the thread under the reply's id until `leaf task end <page> <reply-id>`
+  that to-do on the thread under the reply's id until
+  `leaf task end <page> <reply-id> done`
   ([Long-running work](conversation-loop.md#long-running-work)). A later `--done` on
   the same reference posts its reply in the thread, and Leaf names the to-do still
   open for `leaf task end`.

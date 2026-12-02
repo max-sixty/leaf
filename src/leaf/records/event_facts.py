@@ -13,7 +13,10 @@ delivery's own.
 - `threads`: every thread whose history the event changes
   (`thread_context.thread_memberships`).
 - `says` and `names`: the elements a gesture names, in the words and names of the
-  document it was made in (`GestureWords`).
+  document it was made in (`GestureWords`); on an unanchored comment carrying
+  `viewing`, `names` also holds the declared name or leading title of each visible
+  element. A section-anchored thread's heading and bounded excerpt live on the thread
+  itself (`thread_about`).
 - `was`, with `suggestion` where it applies: on the user's rewrite of their own
   message, the words it replaced, as the message read when the user made it
   (`message_at`). A message read as it now reads keeps its latest rewrite's in
@@ -39,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from leaf.log.events import message_reading, rewritten, thread_structure
-from leaf.log.gesture_words import GestureWords, revisions_on_disk
+from leaf.log.gesture_words import GestureWords, anchor_context, revisions_on_disk
 from leaf.log.thread_context import (
     thread_memberships,
     thread_names,
@@ -148,6 +151,12 @@ class EventFacts:
             self.events, self.registry, revisions_on_disk(self.page_dir)
         )
 
+    def thread_about(self, thread: dict) -> dict[str, str] | None:
+        """The heading and bounded excerpt of the section a bare section-anchored
+        thread points at (`gesture_words.anchor_context`), or None."""
+        words = self._words
+        return None if words is None else anchor_context(thread, words)
+
     def __call__(self, inputs: list[dict]) -> dict[str, dict[str, Any]]:
         words = self._words
         unsent = (
@@ -172,6 +181,15 @@ class EventFacts:
                 facts["names"] = {
                     identity: words.name(event, identity) for identity in says
                 }
+            if (
+                words is not None
+                and (viewing := event.get("viewing"))
+                and "revision" in event
+            ):
+                for identity in viewing:
+                    element = words.element(event["revision"], identity)
+                    if element is not None and element["name"]:
+                        facts.setdefault("names", {})[identity] = element["name"]
             # The agent answering a rewrite needs to see what it replaced, the words
             # its message had as the user made it, and whether those words are a
             # suggestion's exact replacement text.

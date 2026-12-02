@@ -2,8 +2,9 @@
    mounts (effect-widget.ts), and a surface of the runtime's own chrome, which mounts
    into a node the runtime made, as the Page Map mounts into its dialog
    (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, which its
-   owner draws with `draw`: the first draw runs `mountRoot` for a view that asks for no
-   services, under a scope of its own, and reports a root that fails, or an owner's
+   owner draws with `draw`: the first draw runs `mountRoot` for a view that asks only
+   for the document's shared `AtomRegistry`, under a scope of its own, and reports a
+   root that fails, or an owner's
    handling of its events that throws, and each later one gives the root its props.
    Every draw holds the user's place in the view (`keepAcross`), and so does every draw
    a widget's element starts (effect-widget.ts), so the user stays on a control a
@@ -33,6 +34,9 @@
      hundred in one task: microtasks of the task that asked, so they too run before the
      browser's next frame (root AGENTS.md, "Responsiveness"). Without one, Effect UI
      posts them through its time-sliced HtmlScheduler, as later tasks.
+   - The document's shared `AtomRegistry` (`documentRuntimeFor(doc).layer`), so
+     `UiAtom` readers and writers across chrome roots and widgets share one reactive
+     graph per document.
 
    What reads the document a draw leaves follows it. The draw an `update` causes commits
    in the flush that update queues. An `HtmlCommand` that acts on an `Html.ref`, such as
@@ -45,8 +49,7 @@
    Mount counts on another having started. A message a Mount sends as it starts can
    start another draw, which may commit before or after a microtask the first draw's
    work queued, so work that must follow the latest draw takes what it needs from the
-   args its `changes` last gave, as `Outputs` does (effect-widget.ts), rather than from
-   the document one microtask later. An owner that draws a chrome view and then reads
+   args its `changes` last gave rather than from the document one microtask later. An owner that draws a chrome view and then reads
    what the draw leaves, as a measure of what it drew, waits on the promise its `draw`
    gives, or on `committed`, the promise of its latest draw, where other code started
    that draw, as the hold on where the user is does. A root gives its owner no hook on
@@ -59,6 +62,7 @@
    message words are written (records/thread/transcript.ts, `Words`). A Mount that
    writes a microtask later, as `Keys` does (effect-widget.ts), may not have. */
 import {
+  AtomRegistry,
   BrowserHost,
   Cause,
   Component,
@@ -74,10 +78,11 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
+import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { focusDestination } from "../dom/focus.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { leadChildren } from "../dom/dom-children.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { SameNode } from "../lib/effect-helpers.js";
 import { isNode } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "./landing-scroll.js";
 
@@ -98,16 +103,22 @@ const syncScheduler = Layer.succeed(Scheduler.Scheduler, microtasks);
 const buildDocumentContext = (doc          ) =>
   Effect.runSync(
     Layer.buildWithScope(
-      Layer.mergeAll(BrowserHost.layer({ document: doc }), leafHost, syncScheduler),
+      Layer.mergeAll(
+        BrowserHost.layer({ document: doc }),
+        leafHost,
+        syncScheduler,
+        documentRuntimeFor(doc).layer,
+      ),
       Scope.makeUnsafe(),
     ),
   );
 
 
 
-// One shared BrowserHost + Leaf Html.Host + sync microtask Scheduler context per
-// document. `BrowserHost.layer` attaches document listeners per active subscription, so
-// holding the context for the document's lifetime leaves no idle listeners.
+// One shared BrowserHost + Leaf Html.Host + sync microtask Scheduler + AtomRegistry
+// context per document. `BrowserHost.layer` attaches document listeners per active
+// subscription, so holding the context for the document's lifetime leaves no idle
+// listeners.
 const documentContexts = new WeakMap                           ();
 
 function documentContextFor(doc          )                  {
@@ -216,7 +227,7 @@ let chromeMounts = 0;
 
 
 
-/** A view of the runtime's own chrome that asks for no services, drawn into
+/** A view of the runtime's own chrome that asks only for `AtomRegistry`, drawn into
  *  `container`, an empty node the caller owns. `draw(props)` mounts `component` on its
  *  first call, which draws at once, so its nodes stand as `draw` returns, and gives the
  *  root `props` on each later one, which draws in Effect UI's flush; across a later
@@ -225,7 +236,9 @@ let chromeMounts = 0;
  *  draw, the promise waits for it too), and its promise resolves once that work has
  *  finished. `send` gives the root a message, its
  *  draw kept the same way, and `committed` resolves once the latest draw has committed.
- *  `close` frees `container` at once. `onEmit` hears the root's events. A throw in it is the owner's defect,
+ *  `close` frees `container` at once, and the owner calls it before it drops
+ *  `container`, since Effect UI keeps every container whose root is open, with all it
+ *  holds, for the page's life. `onEmit` hears the root's events. A throw in it is the owner's defect,
  *  reported as a listener's throw is, and the view stays; Effect UI would fail the root
  *  for it. A root that fails stands as an empty box, and its failure is reported as an
  *  uncaught error is, so the page goes on without the view; `onFailure` hears that it
@@ -327,11 +340,6 @@ export function markInputNodes(value         )       {
   visit(value);
 }
 
-/** A node an arg or a prop holds, made in this window or another, compared as itself:
- *  Effect UI compares args that differ by reference by their Schema's equivalence, and
- *  the default one would walk the node. Both `defineWidget` and `mountChrome` mark DOM
- *  nodes in props with `Equal.byReferenceUnsafe` via `markInputNodes`. */
-export const SameNode = strictRef(isNode);
 const Nodes = Schema.Array(SameNode);
 const takeOut = (element         , nodes                 ) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);

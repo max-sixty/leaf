@@ -1,11 +1,12 @@
 /* One current reading and activation capability for every contributed page action.
    The registration owns data and commands; shared control views retain browser
    capabilities, and each subscribed renderer owns its own paint and geometry.
-   Changes in one script publish once. Immediate updates settle subscribed renderers
-   synchronously before focus or control lookup, without selecting a layout here. A
-   renderer that draws with Effect UI, as the Page Map does, draws what a settle gives it
-   a microtask later, before the next frame, so a lookup on its surface in the same
-   script finds the controls it already drew and none it is about to. */
+   Changes in one script publish once. Each subscriber asks its renderer to draw them
+   and returns the promise of that draw: the margin draws on the annotations presenter's
+   pass, at the end of the task that changed them, so a press paints the margin once.
+   A focus asked with an update, or by `focus`, lands once those draws have committed,
+   on the control they left, still in that task. A control lookup in the same script
+   finds the controls already drawn and none about to be. */
 import { commandRun } from "../dom/keyboard/bindings.js";
 import { afterScript } from "../base/rendering.js";
 import { invoke, watchCommandAvailability } from "../dom/keyboard/scopes.js";
@@ -17,6 +18,7 @@ import {
   contributionControl,
   contributionContains,
   contributionHasCurrentLocation,
+  focusContributionControl,
   forgetContributionControls,
 } from "./contribution-controls.js";
 import { focusDestination, focused } from "../dom/focus.js";
@@ -28,16 +30,9 @@ import type {
 } from "../base/contribution-model.js";
 
 export type ContributionSurface = "margin" | "map" | "inline";
-type ActivationRequest = {
-  origin?: Element | null;
-  surface?: ContributionSurface | null;
-  input?: "keyboard" | "pointer";
-  focus?: (key: string) => boolean;
-};
-type ActivationContext = ActivationRequest & {
-  entry: OwnedEntry;
-  focus: (key: string) => boolean;
-};
+// The control the press was on, which a command the entry runs records as its origin.
+type ActivationRequest = { origin?: Element | null };
+type ActivationContext = ActivationRequest & { entry: OwnedEntry };
 type Activate = (activation: string, context: ActivationContext) => unknown;
 type UnscopedAction = {
   entry: Exclude<OwnedEntry, { behavior: "status" }>;
@@ -57,7 +52,6 @@ export type ContributionSource = {
   unscoped: UnscopedAction[];
   readingActions: Map<string, (() => unknown) | undefined>;
   registration: ContributionRegistration;
-  focusRequest: { key: string; surface: ContributionSurface | null } | null;
 };
 type ContributionRegistration = {
   entry: (key: string) => OwnedEntry | null;
@@ -74,8 +68,8 @@ type ContributionRegistration = {
     key: string,
     cause: Parameters<typeof focusDestination>[1],
     surface?: ContributionSurface | null,
-  ) => boolean;
-  update: (options?: { immediate?: boolean; focus?: string | null }) => void;
+  ) => Promise<boolean>;
+  update: (options?: { focus?: string | null }) => void;
   unregister: () => void;
 };
 const text = (value: unknown) => String(value ?? "").trim();
@@ -122,16 +116,19 @@ function publishReading(offered: ContributionSource) {
 }
 
 const contributions = new Set<ContributionSource>();
-const listeners: Set<(options: { immediate: boolean }) => void> = new Set();
+// A subscriber asks its renderer to draw the change and returns the promise of that
+// draw, which a landing waits for before it reads the controls drawn (`drawn`).
+const listeners: Set<() => unknown> = new Set();
 let owed = false;
+let drawn: Promise<unknown> = Promise.resolve();
 const changed = () => {
   owed = true;
   afterScript(settle);
 };
-function settle({ immediate = false } = {}) {
+function settle() {
   if (!owed || publishing) return;
   owed = false;
-  for (const listener of listeners) listener({ immediate });
+  drawn = Promise.all(Array.from(listeners, (listener) => listener()));
 }
 
 export const contributionEntries = () => contributions.values();
@@ -146,15 +143,13 @@ watchCommandAvailability(() => {
           entry.disabled !== contributionCommandDisabled(entry),
       )
     )
-      offered.registration.update({ immediate: true });
+      offered.registration.update();
 });
 // A render that reads every contribution presents whatever change was owed.
 export function presentingContributions() {
   owed = false;
 }
-export function watchContributions(
-  listener: (options: { immediate: boolean }) => void,
-) {
+export function watchContributions(listener: () => unknown) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
@@ -198,41 +193,16 @@ export function registerContribution({
     return contributionControl(offered, entryKey, surface, visible);
   };
   let owedFocus: string | null = null;
-  const landFocus = () => {
+  // Once the script's render has drawn, on the control it left. The user is handed
+  // across from what the update replaced, a return.
+  const landFocus = async () => {
+    settle();
+    await drawn;
     const key = owedFocus;
     owedFocus = null;
-    const request = offered.focusRequest;
-    try {
-      if (key != null) {
-        // The update already requested its surface. Finish that render and use its
-        // retained control; an explicit arrival would publish the same reading again.
-        settle({ immediate: true });
-        const destination = control(key, null, true);
-        if (destination) focusDestination(destination, "move");
-      }
-    } finally {
-      if (offered.focusRequest === request) offered.focusRequest = null;
-    }
-  };
-  // An explicit arrival materializes the current surface before its retained control
-  // is read. The request is mechanical and never enters the immutable contribution.
-  const arrive = (
-    entryKey: string,
-    surface: ContributionSurface | null,
-    move: (destination: Element) => boolean,
-  ) => {
-    const request = { key: text(entryKey), surface };
-    const previous = offered.focusRequest;
-    offered.focusRequest = request;
-    try {
-      changed();
-      settle({ immediate: true });
-      const destination = control(request.key, surface, true);
-      if (!destination) return false;
-      return move(destination);
-    } finally {
-      if (offered.focusRequest === request) offered.focusRequest = previous;
-    }
+    if (key == null) return;
+    const destination = control(key, null, true);
+    if (destination) focusContributionControl(destination, "return");
   };
   const registration: ContributionRegistration = Object.freeze({
     entry(entryKey) {
@@ -257,18 +227,7 @@ export function registerContribution({
         current.behavior === "status"
       )
         return false;
-      const originOwnsFocus = context.origin == null || context.origin === focused();
-      const focusCurrentSurface = (key: string) =>
-        arrive(key, context.surface ?? null, (destination) => {
-          if (context.focus) return context.focus(key);
-          focusDestination(destination, "return");
-          return true;
-        });
-      const activationContext = {
-        ...context,
-        entry: current,
-        focus: originOwnsFocus ? focusCurrentSurface : () => false,
-      };
+      const activationContext = { ...context, entry: current };
       const command = contributionCommand(current);
       const run = command && commandRun(command.row, command.binding);
       if (command && run) {
@@ -292,27 +251,26 @@ export function registerContribution({
       return true;
     },
     // Puts the user on the entry's control, saying what moved them (dom/focus.js,
-    // `focusDestination`).
-    focus(entryKey, cause, surface = null) {
-      return arrive(entryKey, surface, (destination) => {
-        focusDestination(destination, cause);
-        return true;
-      });
+    // `focusDestination`), once the current surface has drawn it.
+    async focus(entryKey, cause, surface = null) {
+      changed();
+      settle();
+      await drawn;
+      const destination = control(text(entryKey), surface, true);
+      if (!destination) return false;
+      focusContributionControl(destination, cause);
+      return true;
     },
     // A focus asked for with an update lands when the script's render does, on the
     // control that render leaves: two updates in one script (an undo shown pending, then
     // its publication) render once rather than painting the step between them.
-    update({ immediate = false, focus = null } = {}) {
+    update({ focus = null } = {}) {
       publishReading(offered);
       if (focus != null) {
         owedFocus = text(focus);
-        offered.focusRequest = { key: owedFocus, surface: null };
         afterScript(landFocus);
       }
       changed();
-      if (immediate) {
-        settle({ immediate: true });
-      }
     },
     unregister() {
       if (!contributions.delete(offered)) return;
@@ -328,7 +286,6 @@ export function registerContribution({
     activate,
     ...publication,
     registration,
-    focusRequest: null,
   };
   contributions.add(offered);
   changed();

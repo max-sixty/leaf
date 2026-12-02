@@ -1065,16 +1065,26 @@ class Readings {
            send                        ;
   args             ;
 
-  constructor(figure             , send                        , args             ) {
+  constructor(
+    figure             ,
+    parts
+
+
+
+
+     ,
+    send                        ,
+    args             ,
+  ) {
     this.figure = figure;
     this.send = send;
     this.args = args;
     this.signal = this.#controller.signal;
     this.host = figure.closest             ("lf-text-document") ;
-    this.listing = figure.querySelector             (".lf-text-document-listing") ;
-    this.pre = this.listing.querySelector             (":scope > pre") ;
-    this.code = this.pre.querySelector             (":scope > code") ;
-    this.preview = figure.querySelector             (".lf-text-document-preview");
+    this.listing = parts.listing;
+    this.pre = parts.pre;
+    this.code = parts.code;
+    this.preview = parts.preview;
     const source = this.listing.parentElement;
     const shown = this.preview?.parentElement;
     this.panels =
@@ -1661,6 +1671,14 @@ class Readings {
   }
 }
 
+// The drawn elements ReadingsMount and ShowWhole reach directly via Effect UI refs.
+const ListingRef = Html.ref("TextDocument.listingBox", "div");
+const ListingPre = Html.ref("TextDocument.listing", "pre");
+const ListingCodeRef = Html.ref("TextDocument.code", "code");
+const PreviewDivRef = Html.ref("TextDocument.previewDiv", "div");
+const PreviewFrameRef = Html.ref("TextDocument.previewFrame", "iframe");
+const PreviewTab = Renderer.ref             ("TextDocument.preview");
+
 // The drawing on the figure (`Readings`), which draws each change of its args and tells
 // `update` what it measured and what the reader asked of the preview. Each draw it
 // starts is said with a `pending-task`, which settles once that drawing stands.
@@ -1668,10 +1686,19 @@ export const ReadingsMount = Mount.makeStream(
   "Readings",
   { args: ReadingArgs.fields },
   (figure             , initial, changes) =>
-    Stream.callback     ((queue) =>
+    Stream.callback                           ((queue) =>
       Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const listing = Option.getOrNull(yield* refs.lookup(ListingRef));
+        const pre = Option.getOrNull(yield* refs.lookup(ListingPre));
+        const code = Option.getOrNull(yield* refs.lookup(ListingCodeRef));
+        if (!listing || !pre || !code) return;
+        const preview =
+          Option.getOrNull(yield* refs.lookup(PreviewDivRef)) ??
+          Option.getOrNull(yield* refs.lookup(PreviewFrameRef));
         const readings = new Readings(
           figure,
+          { listing, pre, code, preview },
           (message) => Queue.offerUnsafe(queue, message),
           initial,
         );
@@ -1682,10 +1709,6 @@ export const ReadingsMount = Mount.makeStream(
       }),
     ),
 );
-
-// The listing and preview tab, which the press under the readings lands focus on.
-const ListingPre = Html.ref("TextDocument.listing", "pre");
-const PreviewTab = Renderer.ref             ("TextDocument.preview");
 
 // Shows the whole document, which the press asked for, and takes the reader to the
 // text they now read whole: the preview where its tab is open, else the listing. Which
@@ -1756,6 +1779,7 @@ export const TextDocument = Html.component({
     const named = label ?? nameOf(shownValue) ?? h.props.source ?? reference ?? "";
     const count = lineCount(source);
     const listing = h.div
+      .ref(ListingRef)
       .class("lf-text-document-listing lf-ring-frame")
       .attr("data-lf-scroll", "")
       .children(
@@ -1763,7 +1787,7 @@ export const TextDocument = Html.component({
           .ref(ListingPre)
           .style({ "--lf-number-digits": digits(count) })
           .attrs(preview ? marks("source", file) : {})
-          .children(h.code),
+          .children(h.code.ref(ListingCodeRef)),
       );
     // The press under the readings, which shows the whole document in each and goes.
     const more = h.div
@@ -1791,13 +1815,17 @@ export const TextDocument = Html.component({
                 .children(
                   preview === "html"
                     ? h.iframe
+                        .ref(PreviewFrameRef)
                         .class("lf-text-document-preview")
                         .attrs(shown)
                         .attr("sandbox", "allow-scripts")
                         // Named by the same label, the file's name included.
                         .attr("title", `${named} preview`)
                         .attr("srcdoc", source)
-                    : h.div.class("lf-text-document-preview").attrs(shown),
+                    : h.div
+                        .ref(PreviewDivRef)
+                        .class("lf-text-document-preview")
+                        .attrs(shown),
                 ),
               Tab(h)
                 .attr("id", `${id}--source`)

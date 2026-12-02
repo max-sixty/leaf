@@ -1603,15 +1603,14 @@ test("a batched contribution focus uses the completed render without publishing 
   const offered = [...contributionEntries()].find((item) => item.target() === owner);
   trackContributionControl(offered, "margin", "first", first);
   trackContributionControl(offered, "margin", "second", second);
-  const arrivals = [];
-  const stop = watchContributions(() => arrivals.push(offered.focusRequest?.key));
+  let renders = 0;
+  const stop = watchContributions(() => renders++);
   try {
     registration.update({ focus: "first" });
     registration.update({ focus: "second" });
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve));
     assert.equal(document.activeElement, second);
-    assert.deepEqual(arrivals, ["second"]);
-    assert.equal(offered.focusRequest, null);
+    assert.equal(renders, 1);
   } finally {
     stop();
     registration.unregister();
@@ -1788,8 +1787,8 @@ test("a control lookup during contribution normalization waits for the complete 
       run: () => {},
     },
   ]);
-  const stop = watchContributions(({ immediate }) => {
-    seen.push({ reading, state: registration.entry("apply").state, immediate });
+  const stop = watchContributions(() => {
+    seen.push({ reading, state: registration.entry("apply").state });
   });
   try {
     registration = registerContribution({
@@ -1817,8 +1816,9 @@ test("a control lookup during contribution normalization waits for the complete 
       },
     });
     state = "engaged";
-    registration.update({ immediate: true });
-    assert.deepEqual(seen, [{ reading: false, state: "engaged", immediate: true }]);
+    registration.update();
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.deepEqual(seen, [{ reading: false, state: "engaged" }]);
   } finally {
     stop();
     registration?.unregister();

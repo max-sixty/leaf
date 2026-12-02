@@ -40,12 +40,7 @@ import {
   tellDraft,
   unmaskSentAttempt,
 } from "./drafts.js";
-import {
-  editorInput,
-  firstEditorForContext,
-  shownIn,
-  watchDraft,
-} from "./draft-editors.js";
+import { firstEditorForContext, shownIn, watchDraft } from "./draft-editors.js";
 import type { ActiveDraft, DraftPayload, WritingPlace } from "./drafts.js";
 import type { DraftField, EditorDestination } from "./draft-editors.js";
 
@@ -71,7 +66,7 @@ export function discardDraft(ctx: string) {
   clearDraft(ctx);
   if (!record?.text) return;
   const editor = firstEditorForContext(ctx);
-  const at = (editor && editorInput(editor)) ?? null;
+  const at = editor?.input ?? null;
   keepDiscarded?.({ ctx, text: record.text, payload: record.payload, at });
 }
 
@@ -339,7 +334,7 @@ export const draft = (ctx: string) => ({
   watch: (
     callback: (value: string | null, payload?: DraftPayload) => void,
     options?: {
-      input?: DraftField | (() => DraftField | null);
+      input?: DraftField;
       resume?: () => EditorDestination | null;
       box?: () => Element | null;
     },

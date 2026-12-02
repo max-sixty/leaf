@@ -1,7 +1,8 @@
 # The one project: the repository is the plugin, and the plugin is this uv
-# project. A harness installs the tree or loads it in place; `bin/leaf` keeps
-# one environment per installed version in `.venv` beside this file (its header
-# says how).
+# project. A harness installs the tree or loads it in place; `bin/leaf`
+# runs `uv run --project <that root>`, and the environment appears on the
+# first run, synced into `.venv` beside this file: one environment per
+# installed version.
 #
 # The Python application lives at `src/leaf`;
 # `module-root` points the build backend there. This is Leaf's layout, not a
@@ -12,14 +13,14 @@
 #
 # Dependencies state the lowest version the suite passes on, with no upper cap.
 # `uv.lock` ships in the install, so a harness runs the versions the suite last
-# passed on, fetched through whatever index the host uses; where that index
-# lacks one of them, the install resolves from the minimums instead.
+# passed on.
 #
 # The dev group is what the suite and `leaf-dev` need on top of the runtime:
 # pytest, the accessibility checks, and screenshot assertions. These run here
 # rather than carrying
 # dependency headers of their own — developer tools like the suite, so one environment
-# covers both. `bin/leaf` never installs the dev group, though the lock records it.
+# covers both. `bin/leaf` passes `--no-dev`, so an install never fetches the group,
+# though the lock records it.
 #
 # psutil is a compiled extension, so every install fetches a platform wheel for it
 # rather than pure Python. It is a runtime dependency because every page claim
@@ -111,13 +112,14 @@ dev = [
   "import-linter>=2.17",
 ]
 
-# An install never syncs the members. `uv lock --check` reads their
-# `pyproject.toml` files; a copy without them installs `leaf` through the host's
-# index (`leaf_dev.arms.PAYLOAD` keeps them).
+# An install never syncs the members, but uv reads their `pyproject.toml` files to
+# check the lock on every unfrozen run, so a partial copy of the tree that runs
+# `bin/leaf` carries them (`leaf_dev.arms.PAYLOAD`).
 #
-# Keep `[tool.uv]` free of resolver settings such as `exclude-newer`: uv walks
-# up from bundled `packages/*/scripts/*.py` to this file during `uv run --script`,
-# and an index that serves no upload times would fail every script resolution.
+# Keep `[tool.uv]` free of resolver settings such as `exclude-newer`: an
+# installed copy re-resolves `uv.lock` whenever the host's index isn't the
+# lock's (and `uv run --script` on bundled `packages/*/scripts/*.py` walks up to
+# this file too), so an index without upload times would exclude every release.
 [tool.uv.workspace]
 members = ["dev", "worker"]
 

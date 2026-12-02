@@ -14,7 +14,7 @@
    (`--lf-quiet`, tokens.css), as every empty box's are. The user chose a dim status, so
    it stays the dimmest words in the panel. Every row is one line. */
 @scope (.lf-chrome) {
-  :is(.lf-floating-panel, .lf-fp-ground) {
+  .lf-floating-panel {
     --lf-fp-surface: light-dark(
       var(--lf-paper),
       color-mix(in srgb, var(--lf-paper) 95%, var(--lf-ink))
@@ -58,27 +58,14 @@
     --lf-fp-view-height: calc(100dvh - var(--lf-foot-room) - 160px);
     --lf-fp-head-height: calc(8px + var(--lf-msg-head-height));
   }
-  /* The panel's motion, which its script reads off the panel (panel/floating-panel.js,
-     `followBox` and `showView`) and its menu's arrival here shares. A change of the
-     box's size, such as More room, a send or news arriving, travels on a floating box's
-     tween (chrome.css, `--lf-motion-box-resize`), while typing changes in the panel's
-     bottom-anchored field land in one frame (dom/box-motion.js). A view the
-     user opened, or put away, is what they asked to see, so it arrives almost at once:
-     its outline in a disclosure's time (`--lf-motion-disclosure`,
-     base.css), since the user found the full tween slow there, and its
-     words faded in at once, the view it replaces gone in the same paint, so the two
-     never read through each other. The row gathers into its
-     leaf on a curve of its own before that one object finishes travelling; its layout
-     is already final, so the two visual phases never delay input. The corner mark
-     and the peek fade in and out in a disclosure's time. The leaf's gestures
-     (panel/box-motion-controller.ts, `MOTIONS`) take a third of a second or a little more, long
-     enough to read as a gesture, and nothing waits on them; the pose a tone holds
-     settles in as long. They stand here, in
-     the runtime's sheet, rather than in the theme a page vendors, since a page served
-     by a later runtime keeps its own theme. */
+  /* The panel's motion: container transitions for fold/unfold, More room, view switches,
+     and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
+     (`height: auto` at rest). The leaf's gestures (`panel/box-motion-controller.ts`,
+     `MOTIONS`) take a third of a second or a little more, and nothing waits on them; the
+     pose a tone holds settles in as long. */
   .lf-floating-panel {
-    --lf-motion-panel-fold-ease: cubic-bezier(0.77, 0, 0.175, 1);
-    --lf-motion-panel-fold: 280ms;
+    --lf-motion-panel-fold-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --lf-motion-panel-fold: 260ms;
     --lf-motion-view-in: 90ms;
     --lf-motion-leaf-nod: 320ms;
     --lf-motion-leaf-shake: 360ms;
@@ -89,40 +76,33 @@
     --lf-motion-leaf-pose: 400ms;
   }
 
-  /* The surface (runtime/dom/box-motion.js, chrome.css): a layer over the whole window,
-     under the box, in the panel's own ring and ground. */
-  .lf-fp-ground {
-    position: fixed;
-    inset: 0;
-    z-index: calc(var(--lf-z-panel) - 1);
-    --lf-box-ring: var(--lf-fp-ring);
-    --lf-box-fill: var(--lf-fp-surface);
-  }
-
   .lf-floating-panel {
     position: fixed;
     z-index: var(--lf-z-panel);
     pointer-events: auto;
     bottom: calc(var(--lf-floating-gap) + var(--lf-safe-bottom));
-    left: 0;
-    right: 0;
-    margin-inline: auto;
+    left: calc((100% - var(--lf-fp-width)) / 2);
     width: var(--lf-fp-width);
     font: var(--lf-font-compact);
     color: var(--lf-ink);
+    transition:
+      width var(--lf-motion-box-resize) var(--lf-motion-ease),
+      left var(--lf-motion-box-resize) var(--lf-motion-ease);
   }
   /* The Effect UI root wrapper inside `<leaf-floating-panel>` contributes no layout
      box so the card, peek and corner fold mark lay out directly inside the panel host. */
   .lf-fp-shell {
     display: contents;
   }
-  /* The card wears the surface's colour over the ground's own fill, which it matches
-     at rest and inside every move, so what stands under the panel is under a box that
-     paints for a contrast checker too, which reads no clipped layer.
-     The card is one layer of the panel, under the leaf's menu and the peek that follow
-     it: it isolates the z-indexes of what it holds, such as a glyph raised over its
-     press's disc, which otherwise stacked beside the menu and drew over it. */
+  /* The card draws its own hairline and lift directly (`box-shadow` rather than `filter`
+     so `position: fixed` descendants such as the attachment shelf stay viewport-anchored).
+     It isolates the z-indexes of what it holds so glyphs raised over their press's disc
+     never stack over the leaf's menu. */
   .lf-fp-card {
+    --lf-fp-card-max-height: calc(
+      100dvh - var(--lf-head-room) - 2 * var(--lf-floating-gap) - var(--lf-safe-bottom)
+    );
+    box-sizing: border-box;
     isolation: isolate;
     anchor-name: --lf-fp-panel;
     display: flex;
@@ -131,13 +111,14 @@
     overflow: clip;
     border-radius: var(--lf-r-l);
     background: var(--lf-fp-surface);
+    box-shadow:
+      0 0 0 1px var(--lf-fp-ring),
+      var(--lf-raise-2);
     /* The box never runs past the window's top, where an open view keeps its head and
        Close: a long draft and an open view share the window, the view taking what the
        field leaves and scrolling inside it (`.lf-fp-opened`), a thread's keeping what
        stands at its foot beside the field (dom/scrolling.js, `keepFoot`). */
-    max-height: calc(
-      100dvh - var(--lf-head-room) - 2 * var(--lf-floating-gap) - var(--lf-safe-bottom)
-    );
+    max-height: var(--lf-fp-card-max-height);
   }
   /* An open view reaches its headroom cap on the card rather than the stage alone, so
      typing a multi-line draft shares that box (the view flex-shrinking while `keepFoot`
@@ -146,7 +127,7 @@
      the stage under a multi-line draft. An expanded panel (thread Expand or More room)
      still uses the full viewport headroom. */
   .lf-floating-panel[data-lf-open]:not([data-lf-expanded]) .lf-fp-card {
-    max-height: min(
+    --lf-fp-card-max-height: min(
       calc(
         100dvh - var(--lf-head-room) - 2 * var(--lf-floating-gap) -
           var(--lf-safe-bottom)
@@ -159,9 +140,15 @@
       )
     );
   }
+  /* Keep the inner column at its natural resting height (`flex: none`) capped by the
+     card's headroom so animating `.lf-fp-card`'s height clips smoothly without squeezing
+     open scroll containers or shifting their scroll positions mid-transition. */
   .lf-fp-inner {
     display: flex;
     flex-direction: column;
+    justify-content: flex-end;
+    flex: none;
+    max-height: var(--lf-fp-card-max-height);
     min-height: 0;
   }
   .lf-fp-inner > :not(.lf-fp-opened) {
@@ -192,6 +179,7 @@
      box, is a line tall by the theme's own rules, so none of them sizes the row. */
   .lf-fp-row {
     display: flex;
+    justify-content: flex-end;
     align-items: flex-end;
     gap: 2px;
     padding: var(--lf-thread-pad);
@@ -278,8 +266,7 @@
      the row they stand clear inside the panel's corner (`--lf-clear`), their tops in
      line past the leaf's top edge and the count over its mark: the panel's card clips
      what crosses its edge, which an open view's corners rely on. A fold or an unfold
-     moves them between the two places in its first frame, and the leaf carries them
-     from there (dom/box-motion.js, which carries the leaf whole). The row stands in
+     moves them between the two places with the leaf. The row stands in
      the leaf's padding box, so each inset also takes back the leaf's 1px border. The
      user chose the folded leaf's badge for the row too, over the count beside the mark
      in room the leaf kept for it, which crowded the row's end. */
@@ -311,7 +298,6 @@
     flex: 1;
     min-width: 0;
     display: flex;
-    align-self: stretch;
     align-items: flex-end;
   }
   /* Search borrows the field's place, not its editor. The scope remains visible
@@ -414,7 +400,7 @@
      held left a thread's message above it too little room.
      The row mark stands in its corner whether or not it shows, fades in when a long
      draft offers it, and hides at once when the offer ends so a collapsing send never
-     trails a fading mark across the row (`dom/box-motion.js`). Rejected: drawing it
+     trails a fading mark across the row. Rejected: drawing it
      only once the draft ran long, when it was new to the box, which uncovered it where
      it stood as the top edge rose past it. */
   .lf-fp-expand {
@@ -571,7 +557,8 @@
      so the offsets take that padding back. */
   :is(.lf-fp-field, .lf-fp-response) .lf-composer-media:not([hidden]) {
     position: fixed;
-    bottom: calc(anchor(--lf-fp-row top) + var(--lf-media-gap) - var(--lf-media-room));
+    position-anchor: --lf-fp-row;
+    bottom: calc(anchor(top) + var(--lf-media-gap) - var(--lf-media-room));
     left: calc(anchor(--lf-fp-panel left) - var(--lf-media-room));
     width: max-content;
     max-width: calc(anchor-size(--lf-fp-field width) + 2 * var(--lf-media-room));
@@ -841,9 +828,12 @@
     --lf-fp-fold-pad-inline: calc((var(--lf-fp-folded) - var(--lf-fp-aim)) / 2);
     --lf-fp-fold-pad-block: calc((var(--lf-fp-folded) - var(--lf-line)) / 2);
     width: var(--lf-fp-folded);
-    left: auto;
-    right: calc(var(--lf-floating-gap) + var(--lf-safe-right));
-    margin: 0;
+    left: calc(
+      100% - var(--lf-fp-folded) - var(--lf-floating-gap) - var(--lf-safe-right)
+    );
+    transition:
+      width var(--lf-motion-panel-fold) var(--lf-motion-panel-fold-ease),
+      left var(--lf-motion-panel-fold) var(--lf-motion-panel-fold-ease);
     .lf-fp-field,
     .lf-fp-expand,
     .lf-fp-exit,
@@ -874,7 +864,7 @@
       padding: var(--lf-fp-fold-pad-block) var(--lf-fp-fold-pad-inline);
     }
     .lf-fp-leaf {
-      margin-inline-start: 0;
+      margin-inline-start: auto;
     }
     .lf-fp-leaf::after {
       inset: calc(-1 * var(--lf-fp-fold-pad-block))
@@ -928,6 +918,7 @@
     --lf-icon-action-face: var(--lf-fp-press);
     display: flex;
     flex-direction: column;
+    flex: 1 1 auto;
     min-height: 0;
   }
   .lf-floating-panel:not([data-lf-open]) .lf-fp-opened {
@@ -1211,6 +1202,7 @@
     position: relative;
     display: grid;
     grid-template-rows: minmax(0, 1fr);
+    flex: 1 1 auto;
     min-height: 0;
   }
   .lf-fp-stage:empty {
@@ -2046,15 +2038,15 @@
   }
 
   @media screen and (width <= 480px) {
-    :is(.lf-floating-panel, .lf-fp-ground) {
+    .lf-floating-panel {
       --lf-fp-gutter: 20px;
     }
     .lf-floating-panel[data-lf-rest="mark"] {
-      right: calc(16px + var(--lf-safe-right));
+      left: calc(100% - var(--lf-fp-folded) - 16px - var(--lf-safe-right));
     }
   }
   @media (pointer: coarse) {
-    :is(.lf-floating-panel, .lf-fp-ground) {
+    .lf-floating-panel {
       --lf-fp-folded: 46px;
       --lf-fp-aim: var(--lf-aim-floor);
       --lf-fp-press: var(--lf-line);
@@ -2064,6 +2056,7 @@
     }
   }
   @media (forced-colors: active) {
+    .lf-fp-card,
     .lf-fp-peek {
       border: 1px solid CanvasText;
     }

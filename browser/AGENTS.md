@@ -109,10 +109,10 @@ rule draws at once is drawn.
   answer the user waits for (`panel/floating-panel.js`) does. Where news grows a thread's own
   box, the panel's view or a margin card, the growth may carry the box's secondary
   controls, such as Resolve or a message's pencil, from under a pointer resting on one;
-  the words the user is writing and their Send stay (the user's choice). What news moves
-  there travels to its new place rather than jumping, as the user chose: a view that
-  scrolls glides to its end (`records/thread/thread-card.js`) and one that grows carries its
-  parts (`dom/box-motion.js`).
+  the words the user is writing and their Send stay (the user's choice). A view that
+  scrolls glides to its end (`records/thread/thread-card.js`), and a message this tab
+  sends (`[data-lf-attempt]`) enters smoothly (`@starting-style` in
+  `styles/components/response.css`).
   Check: `test_news_just_after_a_press_moves_nothing`. Owners: `records/thread/held-news.js`,
   and `threadsListing` in `panel/threads-controller.ts` for the rows of Threads.
 - **What the reader reads stays put through re-renders and revisions.** The browser's
@@ -120,8 +120,7 @@ rule draws at once is drawn.
   nodes it doesn't change, as a revision's patch, a widget whose module declares `lfPatch`
   and a message's words (`setRenderedChildren` in `dom/dom-children.js`) do. Leaf turns
   anchoring off in a box the reader reads in only while its own motion moves the box,
-  as a glide does, whose landing then places the destination (`dom/scrolling.js`), or the
-  box's content, as a ride does (`dom/box-motion.js`). A revision then restores the reader's
+  as a glide does, whose landing then places the destination (`dom/scrolling.js`). A revision then restores the reader's
   landmark (`features/version.js`). One Leaf hold, acting once, keeps what anchoring can't: the
   control under the user's hands; for a reader whose focus is scrolled away, the
   reading line where growth starts between anchoring's box and it; and a place the
@@ -431,17 +430,15 @@ Motion helps the eye follow a change, and costs the user time whenever they wait
   under the arrow keys, and a preview fades in only when no other stood just before. A
   control offered on hover or focus may fade in when revealed, and hides at once on
   leave so sweeping across rows never trails.
-  Typing never tweens a text field's words or a list being filtered. Where a key moves
-  the words or rows themselves, as removing a line in a bottom-anchored box, shifting a
-  field below an edit, or narrowing a search list does, the change lands in one frame.
-  Only an outer edge that leaves all text fields' words stationary, such as a
-  top-anchored box's foot closing up behind a removed line, may glide after the key
-  (`runtime/dom/box-motion.js`; check: `tests/journeys/test_floating_box_motion.py`). Motion that shows where something came
-  from or went plays for a key as for a pointer, as a sent message rises from the field,
-  a panel view grows from its row, a resolved thread folds away and the page glides by a
-  paging key. It plays over a result already in place, as `runtime/dom/box-motion.js`
-  sets out for a floating box, and the user finds those acts fluid with it and jerky
-  without it.
+  Typing never tweens a text field's words, its box's edges, or a list being filtered:
+  typing resizes the field and its container in one frame (check:
+  `tests/journeys/test_floating_box_motion.py`). A deliberate change of a container's
+  size, such as folding the panel, More room, a view switch, a card switching threads or
+  a send, may tween its edges (`createHeightTransition` in `runtime/dom/motion.js`,
+  `styles/floating-panel.css`), and the box rests at its natural size. Motion that shows
+  where something came from or went plays for a key as for a pointer, as a sent message
+  rises into its thread, a panel view grows from its row, a resolved thread folds away and
+  the page glides by a paging key.
 - **Animations are restrained and finite, and acknowledge state changes.** The one continuous animation
   is the sheen (`@keyframes lf-sheen` in `styles/components/surfaces.css`), which marks
   agent work in progress. It stops when the work ends and is static under reduced
@@ -538,7 +535,7 @@ it must not reach (layouts.css, `--lf-prose-measure`).
 A `::highlight()` rule with no originating element adds to the restyle of every
 element, on every page, whether or not the highlight has a range there. Name the
 elements whose text the ranges paint. The comment marks can land on any text, so the
-runtime marks each element holding marked words (`annotations/anchor-paint.js`, `holdWords`) and
+runtime marks each element holding marked words (`lib/keeps.js`, `holdWords`) and
 their rules name those. A rule on the root alone would reach other elements only
 where highlight styles inherit, and there it pins every mark to the root's tokens and
 `color-scheme`, and makes Chromium restyle every element when even a non-inheriting
@@ -822,19 +819,13 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   drew, starting before the draw commits (`beforeCommit`) where attributes must stand
   before the same draw places focus. Page Map's `PresentRow` is such a Mount, and its
   view draws the rest of each row from props.
-- A Subscription lasts while `subscriptions` returns it, and a Mount while the view
-  issues it. DOM-less "while X, do Y" work — such as holding Leaf's presentation while
-  a query or file renders (`HoldPresentation`), retaining a gesture's intent while its
-  destination draws, or keeping a window/document listener active while a state holds —
-  belongs in keyed `subscriptions:`, not in hidden `<span>` Mounts. Reserve Mounts for
-  effects bound to a DOM node (measuring, observing, registering with Leaf, or hosting
-  a third-party widget). Instrumental timing scaffolding (such as `beforeCommit` work
-  to hold across async Layer builds) is not a core invariant of Leaf and may be relaxed
-  when a canonical Effect UI Subscription gives a simpler design.
 - Use the view's handler (`on`) on a node it drew when the handler has the payload
   and timing the event needs. A handler and a declared key row each send a message and
   decide nothing else, apart from filtering the event and cancelling its default, which
-  has to happen while the event is dispatched.
+  has to happen while the event is dispatched. A chrome view declares its key rows
+  with `DeclareKeys` (`runtime/dom/keyboard/scopes.js`), and for a button the view
+  draws and the row that names it, `../skills/leaf/references/module-input.md`,
+  "Command rows", says which of the two runs the press.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
   `Html.ref`, which Leaf's placement and reveal carry out
   (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal `HtmlCommand`'s

@@ -607,7 +607,7 @@ async function forkConversation(
   $: EngineInterface,
   forked: ForkRequest,
 ): Promise<Record<string, unknown>> {
-  const resent = await resends($);
+  const resent = await resends($).catch(() => undefined);
   const started = await $.clock.now();
   let ran: Record<string, unknown>;
   try {

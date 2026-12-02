@@ -2130,6 +2130,32 @@ describe("website page agent", () => {
         detail: "Container exited with code 1",
         retried: false,
       });
+
+      // An unplaced first attempt that already consumed the placement budget stops
+      // instead of retrying past the deadline.
+      log.mockClear();
+      let now = 1_700_000_000_000;
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+      try {
+        const slow = sessionContext(storage);
+        slow.container.getTcpPort.mockImplementation(() => ({
+          fetch: async () => {
+            now += 15_000;
+            slow.container.running = false;
+            throw new Error("the container is not listening");
+          },
+        }));
+        slow.container.monitor.mockRejectedValue(
+          new Error("there is no container instance that can be provided"),
+        );
+        const exhausted = await new LeafSession(slow as never, environment()).fetch(
+          new Request("https://leaf.page/examples/triage-board/api/news"),
+        );
+        expect(exhausted.status).toBe(503);
+        expect(slow.container.start).toHaveBeenCalledOnce();
+      } finally {
+        clock.mockRestore();
+      }
     } finally {
       log.mockRestore();
       close();

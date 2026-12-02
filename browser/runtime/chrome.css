@@ -135,41 +135,11 @@ html[data-lf-draw-mode] {
 }
 /* Everything below is private to the chrome: no widget or page class can match it. */
 @scope (.lf-chrome) {
-  /* The tween a floating box's change of layout travels on (runtime/dom/box-motion.js),
-     every box's alike, which its motion reads off the box: the theme's curve
-     (`--lf-motion-ease`, tokens.css). */
+  /* The duration floating box container transitions travel on (panel, margin card, and
+     sent message entry), on the theme's curve (`--lf-motion-ease`, tokens.css). */
   :scope {
     --lf-motion-box-resize: 240ms;
     --lf-motion-hint-confirm: 160ms;
-  }
-  /* A floating box's surface (runtime/dom/box-motion.js): a layer behind the box, cut to
-     its outline grown by its shadow's reach, holding a ring and a fill inside it cut to
-     the outline, and while the box moves a ring a part of it wears. Each box's own rule
-     places the layer and colours the ring and fill. */
-  .lf-box-ground {
-    pointer-events: none;
-  }
-  .lf-box-ground,
-  .lf-box-ground > * {
-    clip-path: inset(50%);
-  }
-  .lf-box-ground > * {
-    position: absolute;
-    inset: 0;
-  }
-  .lf-box-ring {
-    background: var(--lf-box-ring);
-  }
-  .lf-box-fill {
-    background: var(--lf-box-fill);
-  }
-  @media (forced-colors: active) {
-    .lf-box-fill {
-      background: Canvas;
-    }
-    .lf-box-ring {
-      background: CanvasText;
-    }
   }
   /* The foreground (base/chrome.js) is an empty box at the document's origin, so what it
      holds positions against the window or that origin and never reads its size. */
@@ -970,7 +940,7 @@ html[data-lf-draw-mode] {
   /* A key chip stands in a seat anchored to what it names (chip-seats.js), in a paint
      stand that stacks under the panel it keeps clear of, so a chip riding a
      scroll slides beneath them as the page does, or above every surface where what it
-     names stands in one. The open search's mark stands with the picker's chips. */
+     names stands in one. */
   .lf-key-chips > .lf-paint-stand[data-lf-paint-plane="page"] {
     z-index: var(--lf-z-page-hints);
   }
@@ -1135,14 +1105,6 @@ html[data-lf-draw-mode] {
     font-size: var(--lf-code-size);
     line-height: var(--lf-code-line);
     white-space: pre-wrap;
-  }
-  /* The match the search stands on is where the user is, so it takes their ink. */
-  .lf-page-search-match {
-    position: absolute;
-    box-sizing: border-box;
-    pointer-events: none;
-    background: color-mix(in srgb, var(--lf-ok) 17%, transparent);
-    box-shadow: inset 0 -2px color-mix(in srgb, var(--lf-ok) 72%, transparent);
   }
   /* The box the count draws in lends it to the panel's row (target-picker.js). */
   .lf-page-search-count {

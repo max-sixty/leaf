@@ -908,13 +908,12 @@ def test_a_changed_datum_keeps_its_old_words_open_when_its_label_changes(
     old = "The original requirement keeps a human review before release. " * 12
     module = """
 import { keeps, keepsText } from '/runtime/lib/keeps.js';
-import { once } from '/runtime/lib/once.js';
 import { CONNECT } from '/runtime/lib/widget-events.js';
 customElements.define('lf-quote-subject', class extends HTMLElement {
   #datum = null;
   connectedCallback() {
     this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     const p = document.createElement('p');
     p.setAttribute('data-lf-datum', 'plan');
     p.setAttribute('data-lf-identity', 'plan');

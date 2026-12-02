@@ -252,10 +252,9 @@ lf-motion-light button.chosen, :host(lf-motion-shadow) button.chosen {
         )
         modules[f"{tag}.js"] = f"""
 import {{ shadowStage }} from '/runtime/widget-api.js';
-import {{ once }} from '/runtime/lib/once.js';
 customElements.define('{tag}', class extends HTMLElement {{
   connectedCallback() {{
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     const pulse = document.createElement('span'); pulse.className = 'pulse';
     pulse.textContent = 'Working';
     pulse.ends = [];
@@ -359,10 +358,9 @@ def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
             layer_widgets={
                 "lf-settled-link.js": """
 import {PendingTaskEvent} from '/runtime/lib/pending-task.js';
-import {once} from '/runtime/lib/once.js';
 customElements.define('lf-settled-link', class extends HTMLElement {
   connectedCallback() {
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     this.dispatchEvent(new PendingTaskEvent(new Promise(resolve => setTimeout(() => {
       const link = document.createElement('a');
       link.id = 'settled-link';
@@ -376,10 +374,9 @@ customElements.define('lf-settled-link', class extends HTMLElement {
 """,
                 "lf-shadow-link.js": """
 import {shadowStage} from '/runtime/widget-api.js';
-import {once} from '/runtime/lib/once.js';
 customElements.define('lf-shadow-link', class extends HTMLElement {
   connectedCallback() {
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     const button = document.createElement('button');
     button.textContent = 'Show shadow link';
     button.onclick = () => {

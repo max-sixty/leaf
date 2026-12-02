@@ -409,7 +409,7 @@ export function createMarginProjection({
   // A core reading can change between a disclosure and a status while retaining the
   // user's place, so it is a stable span rather than a button; ordinary contributed
   // commands remain native buttons. While it is a press, Enter and Space press it as
-  // they would a button (role-button-press.js), and as a status nothing presses it.
+  // they would a button (`ROLE_BUTTON_OFFER`, lib/controls.js), and as a status nothing presses it.
   const readingControl = (className        ) =>
     offerActionElement(document.createElement("span"), "entry", className);
 
@@ -858,19 +858,12 @@ export function createMarginProjection({
     return node;
   }
 
-  function activateContributionControl({
-    offered,
-    entry,
-    control,
-    surface,
-    event,
-  }                                                  ) {
+  function activateContributionControl(
+    activation                                                  ,
+  ) {
     const consumesFocusedOwner =
-      expandedOptionsKey && expandedOptionsOwner === offered.key;
-    const activated = activateSharedContribution(
-      { offered, entry, control, surface, event },
-      roving.reveal,
-    );
+      expandedOptionsKey && expandedOptionsOwner === activation.offered.key;
+    const activated = activateSharedContribution(activation);
     // A disclosed contributor is a route to an action, not a mode that survives that
     // action. Its next immutable reading decides whether the resulting controls remain
     // open.
@@ -883,6 +876,13 @@ export function createMarginProjection({
 
   const clusterViews = createMarginClusterViews({
     activateContribution: activateContributionControl,
+    // A contribution's hand-off can land on a row its draw just made, which stays
+    // unpainted until layout gives it a place, so such a row is laid out first.
+    placeContribution: (control, cause) => {
+      if (!control.closest(".lf-margin-cluster")?.hasAttribute("data-lf-place"))
+        layoutMarginRows();
+      return roving.focusForNavigation(control, cause);
+    },
     materializeReading: materializeReadingItem,
     openSpill: (entry, spill) =>
       openPageMap(entry, { invoker: spill, focusSpill: true }),

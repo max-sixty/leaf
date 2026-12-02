@@ -194,7 +194,6 @@ type DrawingOptions = {
   })[];
   anchoredDrawing: (anchor: Anchor) => Drawing | null;
   heldDrawings: () => readonly HeldDrawing[];
-  watchHeldDrawings: (notify: () => unknown) => () => void;
   openAnchoredDrawing: (anchor: Anchor, drawing: Drawing) => unknown;
   replaceDrawing: (anchor: Anchor, drawing: Drawing | null) => unknown;
   paintDrawings: () => unknown;
@@ -205,7 +204,6 @@ export function createDrawingController({
   visibleTargets,
   anchoredDrawing,
   heldDrawings,
-  watchHeldDrawings,
   openAnchoredDrawing,
   replaceDrawing,
   paintDrawings,
@@ -668,13 +666,9 @@ export function createDrawingController({
     return drawings;
   }
 
-  // Another tab's change to any draft's drawing, put away here or not, repaints its ink.
-  let stopWatching = () => {};
-
   function mount() {
     if (mounted) return;
     mounted = true;
-    stopWatching = watchHeldDrawings(() => shiftDrawingPaint());
     document.addEventListener("pointerdown", begin, true);
     document.addEventListener("pointermove", move, true);
     document.addEventListener("pointerup", finish, true);
@@ -691,7 +685,6 @@ export function createDrawingController({
       document.removeEventListener("pointercancel", cancel, true);
       for (const type of PRESS_EVENTS)
         document.removeEventListener(type, compatibilityPress, true);
-      stopWatching();
     }
     mounted = false;
     leavePageMode("draw");

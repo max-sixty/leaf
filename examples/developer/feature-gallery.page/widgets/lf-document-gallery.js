@@ -15,15 +15,15 @@ export const DocumentGallery = Html.component({
   update: {
     Updated: ($) => $.evolve({ edition: $.model.edition + 1 }),
   },
-  view: (h, { edition }) =>
+  subscriptions: ({ model: { edition } }) => [
+    Outputs({
+      document: `# Release note ${edition}\n\nThe library opens on **Sunday**.\n`,
+    }),
+  ],
+  view: (h) =>
     h.button
       .attr("type", "button")
       .on("click", Message.Updated())
-      .onMount(
-        Outputs({
-          document: `# Release note ${edition}\n\nThe library opens on **Sunday**.\n`,
-        }),
-      )
       .children("Update document"),
 });
 

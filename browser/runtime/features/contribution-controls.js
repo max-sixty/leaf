@@ -13,7 +13,6 @@ import { agentSays, linesOf, saidBy } from "../base/voice.js";
 import { agentName, readPart } from "../state/semantic-state.js";
 import { offerActionElement } from "../lib/controls.js";
 import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
-import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { currentLocationIn, focusDestination } from "../dom/focus.js";
 import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
@@ -47,8 +46,6 @@ import {
 
 /** An entry as a contributor offers it, its command scope by the keyboard's own contract
  * (dom/keyboard/scopes.js), whose rows carry the routes and scopes base can't name. */
-
-
 
 
 
@@ -617,13 +614,30 @@ export function presentContributionReading(
   return presentFace(control, offered, options);
 }
 
+// How a surface puts the user on its controls where `focusDestination` alone would
+// not: the margin's way reveals the pin a hidden annotation layer hides
+// (margin-roving.ts, `focusForNavigation`).
+
+
+const placements = new WeakMap                ();
+/** Put the user on a control a surface presents, as its surface does. */
+export function focusContributionControl(control         , cause       ) {
+  const place = placements.get(control);
+  if (place) place(control, cause);
+  else focusDestination(control, cause);
+}
+
 export function trackContributionControl(
   offered                    ,
   surface         ,
   key        ,
   control         ,
+  place        ,
 ) {
   controlContributions.set(control, offered);
+  // A retained control a surface hands to another goes with the new surface's way.
+  if (place) placements.set(control, place);
+  else placements.delete(control);
   let surfaces = presented.get(offered);
   if (!surfaces) {
     surfaces = new Map();
@@ -694,26 +708,15 @@ export function forgetContributionControls(offered                    ) {
   presented.delete(offered);
 }
 
-/** Activate the current record and retain focus through its current surface: the
- *  activation's `focus(key)` hands the user on from the control they pressed to the
- *  entry `key` names, which is a return (dom/focus.js, `focusDestination`). `reveal` shows a
- *  destination its surface hides first, as the margin does a row annotations hide. */
-export function activateContributionControl(
-  { offered, entry, control, surface, event }                   ,
-  reveal                                         = null,
-) {
-  return offered.registration.activate(entry.key, {
-    origin: control,
-    surface,
-    input: pressIsKeyboardActivation(event) ? "keyboard" : "pointer",
-    focus: (key) => {
-      const destination = offered.registration.control(key, surface, true);
-      if (!destination) return false;
-      reveal?.(destination);
-      focusDestination(destination, "return");
-      return true;
-    },
-  });
+/** Activate the current record from the control pressed. Where the user goes once the
+ *  press retires that control is the contributor's to say, through the update its
+ *  activation publishes (`registration.update({ focus })`). */
+export function activateContributionControl({
+  offered,
+  entry,
+  control,
+}                   ) {
+  return offered.registration.activate(entry.key, { origin: control });
 }
 
 /** Materialize the chosen immutable reading while retaining its source's native controls.
@@ -723,6 +726,7 @@ export function materializeContributionControls(
   offer                   ,
   surface         ,
   activate                                            ,
+  place        ,
 ) {
   const source = offer.source();
   let controls = contributionControls.get(source);
@@ -743,9 +747,8 @@ export function materializeContributionControls(
       changed = true;
     } else changed = contributionEntryRecord(control) !== entry;
     const native = control;
-    native.onclick = (event) =>
-      activate({ offered: source, entry, control: native, surface, event });
-    trackContributionControl(source, surface, entry.key, native);
+    native.onclick = () => activate({ offered: source, entry, control: native });
+    trackContributionControl(source, surface, entry.key, native, place);
     return { entry, control: native, changed };
   };
   const drawn = entries.map(retain);

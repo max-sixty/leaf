@@ -28,7 +28,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/64",
+     "format": "leaf-delivery/68",
      "id": "188cde63f4b346e3",
      "created_at": 1794335180.031,
      "acknowledge": null,
@@ -216,7 +216,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/64",
+         "format": "leaf-delivery/68",
          "id": "6c2fdd6d1238bd20",
          "created_at": 1794335180.031,
          "acknowledge": null,
@@ -399,7 +399,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/64",
+         "format": "leaf-delivery/68",
          "id": "188cde63f4b346e3",
          "created_at": 1794335180.031,
          "acknowledge": null,
@@ -569,7 +569,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/64",
+         "format": "leaf-delivery/68",
          "id": "6c2fdd6d1238bd20",
          "created_at": 1794335180.031,
          "acknowledge": null,

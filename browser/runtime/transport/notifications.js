@@ -220,7 +220,7 @@ addEventListener(ANNOUNCE, ({ detail }) =>
 
 // An undo ("Undone: Chose “Fast” just now"), an arrival ("Updated to v3"): the
 // quiet words in the panel's seat. A widget's gesture is no notice, since the widget
-// draws it where it was made; the live region alone hears it (host/application.js,
+// draws it where it was made; the live region alone hears it (application.js,
 // `named`). A notice offering a press (`press`) has the field's end say that press's
 // word and key, where the page's own press stands at rest.
 function showNotice(

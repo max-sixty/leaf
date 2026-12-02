@@ -11,55 +11,90 @@
  * and a sample's capability and document identity are logged only as support handles.
  */
 
-import * as z from "zod/mini";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { sessionReference } from "./routing";
 
 // The fields every entry carries, which reach the record as the browser sent them.
 const admittedFields = {
-  observed_at: z
-    .string()
-    .check(z.regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)),
-  monotonic_ms: z.number().check(z.gte(0)),
-  sequence: z.int().check(z.gte(1)),
-  visibility: z.enum(["visible", "hidden"]),
-  type: z.string().check(z.regex(/^[a-z][a-z0-9_-]{0,99}$/)),
+  observed_at: Schema.String.check(
+    Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u),
+  ),
+  monotonic_ms: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  sequence: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  visibility: Schema.Literals(["visible", "hidden"]),
+  type: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_-]{0,99}$/u)),
 };
 
 // The batch the local server admits too: `test/interactions.test.ts` holds this to
 // `interaction-batch.schema.json`, whose JSON Schema is the one Python reads.
-export const interactionBatch = z.strictObject({
-  session: z.string().check(z.regex(/^[0-9a-f]{32}$/)),
-  entries: z
-    .array(z.looseObject(admittedFields))
-    .check(z.minLength(1), z.maxLength(100)),
+export const interactionBatch = Schema.Struct({
+  session: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u)),
+  entries: Schema.Array(
+    Schema.StructWithRest(Schema.Struct(admittedFields), [
+      Schema.Record(Schema.String, Schema.Unknown),
+    ]),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
 });
 
-// A field the record keeps when it is valid; an invalid one is dropped without
-// refusing its entry.
-function kept<T extends z.ZodMiniType>(schema: T) {
-  return z.catch(z.optional(schema), undefined);
+const dropped = () => Effect.succeed(Option.none());
+
+// A field the record keeps when it is valid; an invalid or absent one is omitted
+// without refusing its entry.
+function kept<S extends Schema.Codec<any, any, never, never>>(schema: S) {
+  return Schema.optionalKey(schema).pipe(Schema.catchDecoding(dropped));
 }
 
-// A field derived from the client's value, valid where the result passes `schema`.
-function derived<O, T extends z.core.$ZodType<unknown, Awaited<O>>>(
-  derive: (value: unknown) => O,
-  schema: T,
+// A nested object whose every field is `kept`; omit it when every field was dropped.
+function nonEmptyStruct<const Fields extends Schema.Struct.Fields>(fields: Fields) {
+  return Schema.Struct(fields).check(Schema.isMinProperties(1));
+}
+
+// A field derived from the client's value, valid where `derive` returns a value
+// matching `schema`.
+function derived<A>(
+  derive: (value: unknown) => A | null,
+  schema: Schema.Codec<A, A, never, never>,
 ) {
-  return z.pipe(z.transform(derive), schema);
+  return Schema.Unknown.pipe(
+    Schema.decodeTo(
+      schema,
+      SchemaTransformation.transformEffect<A, unknown>({
+        decode: (value) => {
+          const result = derive(value);
+          return result === null
+            ? Effect.fail(new SchemaIssue.InvalidValue())
+            : Effect.succeed(result);
+        },
+        encode: Effect.succeed,
+      }),
+    ),
+  );
 }
 
 // The first `length` valid items of an array.
-function validItems<T extends z.ZodMiniType>(item: T, length: number) {
-  return z.pipe(
-    z.array(z.unknown()),
-    z.transform((values) =>
-      values
-        .flatMap((value) => {
-          const parsed = z.safeParse(item, value);
-          return parsed.success ? [parsed.data] : [];
-        })
-        .slice(0, length),
+function validItems<S extends Schema.Codec<any, any, never, never>>(
+  item: S,
+  length: number,
+) {
+  const decodeItem = Schema.decodeUnknownOption(item);
+  return Schema.Array(Schema.Unknown).pipe(
+    Schema.decodeTo(
+      Schema.Array(Schema.toType(item)),
+      SchemaTransformation.transform({
+        decode: (values): readonly S["Type"][] =>
+          values
+            .flatMap((value) => {
+              const parsed = decodeItem(value);
+              return Option.isSome(parsed) ? [parsed.value] : [];
+            })
+            .slice(0, length),
+        encode: (values) => values,
+      }),
     ),
   );
 }
@@ -85,35 +120,38 @@ export function sampleInteractionReference(page: unknown): string | null {
 }
 
 const token = (length: number) =>
-  z.string().check(z.regex(new RegExp(`^[a-z][a-z0-9_-]{0,${length - 1}}$`)));
-const locator = derived(safeLocator, z.string());
-const nodeId = z.int().check(z.positive());
-const httpStatus = z.int().check(z.gte(100), z.lte(599));
-const coordinates = z.tuple([z.number(), z.number()]);
+  Schema.String.check(
+    Schema.isPattern(new RegExp(`^[a-z][a-z0-9_-]{0,${length - 1}}$`, "u")),
+  );
+const locator = derived(safeLocator, Schema.String);
+const nodeId = Schema.Int.check(Schema.isGreaterThan(0));
+const httpStatus = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(100),
+  Schema.isLessThanOrEqualTo(599),
+);
+const coordinates = Schema.Tuple([Schema.Finite, Schema.Finite]);
 
 const entryFields = {
   ...admittedFields,
-  trusted: kept(z.boolean()),
+  trusted: kept(Schema.Boolean),
   target: kept(validItems(locator, 8)),
   nodes: kept(validItems(nodeId, 8)),
   control: kept(locator),
   controlNode: kept(nodeId),
-  textBox: kept(z.literal(true)),
-  id: kept(z.string().check(z.regex(/^[A-Za-z][A-Za-z0-9_.:-]{0,127}$/))),
+  textBox: kept(Schema.Literal(true)),
+  id: kept(Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_.:-]{0,127}$/u))),
   binding: kept(
-    z
-      .string()
-      .check(
-        z.regex(
-          /^(?:(?:Mod|Alt|Shift|Control|Meta)\+){0,3}(?:[A-Za-z0-9]|Enter|Escape|Tab|Backspace|Delete|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|Space|[?\/.,])$/,
-        ),
+    Schema.String.check(
+      Schema.isPattern(
+        /^(?:(?:Mod|Alt|Shift|Control|Meta)\+){0,3}(?:[A-Za-z0-9]|Enter|Escape|Tab|Backspace|Delete|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|Space|[?/.,])$/u,
       ),
+    ),
   ),
   originalType: kept(token(100)),
   kind: kept(token(64)),
   status: kept(httpStatus),
   key: kept(
-    z.enum([
+    Schema.Literals([
       "Alt",
       "Backspace",
       "Control",
@@ -133,36 +171,40 @@ const entryFields = {
       "ArrowUp",
     ]),
   ),
-  repeat: kept(z.boolean()),
-  modifiers: kept(validItems(z.enum(["Alt", "Control", "Meta", "Shift"]), 4)),
+  repeat: kept(Schema.Boolean),
+  modifiers: kept(validItems(Schema.Literals(["Alt", "Control", "Meta", "Shift"]), 4)),
   pointer: kept(
-    z.object({
-      id: kept(z.number()),
-      button: kept(z.number()),
-      buttons: kept(z.number()),
-      x: kept(z.number()),
-      y: kept(z.number()),
-      type: kept(z.enum(["mouse", "pen", "touch"])),
+    nonEmptyStruct({
+      id: kept(Schema.Finite),
+      button: kept(Schema.Finite),
+      buttons: kept(Schema.Finite),
+      x: kept(Schema.Finite),
+      y: kept(Schema.Finite),
+      type: kept(Schema.Literals(["mouse", "pen", "touch"])),
     }),
   ),
   scroll: kept(coordinates),
   viewport: kept(coordinates),
-  delta: kept(z.tuple([z.number(), z.number(), z.number()])),
-  checked: kept(z.boolean()),
-  open: kept(z.boolean()),
-  fullscreen: kept(z.nullable(z.object({ target: locator, node: nodeId }))),
-  bytes: kept(z.int().check(z.positive())),
+  delta: kept(Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite])),
+  checked: kept(Schema.Boolean),
+  open: kept(Schema.Boolean),
+  fullscreen: kept(Schema.NullOr(Schema.Struct({ target: locator, node: nodeId }))),
+  bytes: kept(Schema.Int.check(Schema.isGreaterThan(0))),
   reason: kept(token(64)),
   // Event identities are generated by Leaf, never authored element identifiers.
-  input_id: kept(z.string().check(z.regex(/^[a-f0-9]{8}$/))),
-  reply_id: kept(z.nullable(z.string().check(z.regex(/^[a-f0-9]{8}$/)))),
-  attempt: kept(z.string().check(z.regex(/^[a-f0-9]{32}$/))),
-  presentation_kind: kept(z.enum(["message_words", "working_words", "status_words"])),
-  reply_kind: kept(z.enum(["progress", "answer", "failure", "work"])),
-  surface: kept(z.enum(["panel", "margin", "page", "outlet"])),
-  durationMs: kept(z.number()),
-  responseStatus: kept(z.number()),
-  transferSize: kept(z.number()),
+  input_id: kept(Schema.String.check(Schema.isPattern(/^[a-f0-9]{8}$/u))),
+  reply_id: kept(
+    Schema.NullOr(Schema.String.check(Schema.isPattern(/^[a-f0-9]{8}$/u))),
+  ),
+  attempt: kept(Schema.String.check(Schema.isPattern(/^[a-f0-9]{32}$/u))),
+  presentation_kind: kept(
+    Schema.Literals(["message_words", "working_words", "status_words"]),
+  ),
+  reply_kind: kept(Schema.Literals(["progress", "answer", "failure", "work"])),
+  surface: kept(Schema.Literals(["panel", "margin", "page", "outlet"])),
+  durationMs: kept(Schema.Finite),
+  responseStatus: kept(Schema.Finite),
+  transferSize: kept(Schema.Finite),
 };
 
 const sampleFields = {
@@ -171,36 +213,46 @@ const sampleFields = {
   operation: kept(token(64)),
   host: kept(nodeId),
   revision: kept(nodeId),
-  allocation: kept(z.int().check(z.nonnegative())),
-  elapsed: kept(z.number().check(z.nonnegative())),
+  allocation: kept(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  elapsed: kept(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
   // A sample's canonical page identity contains its native-request credential.
   // Use the same support-handle projection as cookies; never log the credential,
   // its routing suffix, or arbitrary authored template ids.
-  sample: kept(z.nullable(derived(sampleInteractionReference, z.string()))),
+  sample: kept(Schema.NullOr(derived(sampleInteractionReference, Schema.String))),
   document: kept(
-    z.nullable(
-      z.pipe(
-        z
-          .string()
-          .check(
-            z.regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/),
-          ),
-        z.transform((document) => sessionReference(document.replaceAll("-", ""))),
+    Schema.NullOr(
+      Schema.String.check(
+        Schema.isPattern(
+          /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u,
+        ),
+      ).pipe(
+        Schema.decodeTo(
+          Schema.String,
+          SchemaTransformation.transform({
+            decode: (document) => sessionReference(document.replaceAll("-", "")),
+            encode: (value) => value,
+          }),
+        ),
       ),
     ),
   ),
   leafDocument: kept(
-    z.nullable(
-      z.pipe(
-        z.pipe(z.string().check(z.regex(/^[1-9][0-9]{0,15}$/)), z.transform(Number)),
-        nodeId,
+    Schema.NullOr(
+      Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,15}$/u)).pipe(
+        Schema.decodeTo(
+          nodeId,
+          SchemaTransformation.transform({
+            decode: Number,
+            encode: String,
+          }),
+        ),
       ),
     ),
   ),
-  reloading: kept(z.boolean()),
+  reloading: kept(Schema.Boolean),
   error: kept(
-    z.object({
-      name: kept(z.string().check(z.regex(/^[A-Z][A-Za-z0-9]{0,63}$/))),
+    nonEmptyStruct({
+      name: kept(Schema.String.check(Schema.isPattern(/^[A-Z][A-Za-z0-9]{0,63}$/u))),
       status: kept(httpStatus),
     }),
   ),
@@ -212,33 +264,25 @@ const RENAMED: Record<string, string> = {
   document: "documentReference",
 };
 
-// zod leaves a dropped field as an undefined value, and an object whose every
-// field was dropped as `{}`; the record keeps neither.
-function compact(value: Record<string, unknown>): Record<string, unknown> {
+function renameFields(entry: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(value).flatMap(([key, field]) => {
-      if (field === undefined) return [];
-      if (field === null || typeof field !== "object" || Array.isArray(field))
-        return [[RENAMED[key] ?? key, field]];
-      const nested = compact(field as Record<string, unknown>);
-      return Object.keys(nested).length ? [[RENAMED[key] ?? key, nested]] : [];
-    }),
+    Object.entries(entry).map(([key, value]) => [RENAMED[key] ?? key, value]),
   );
 }
 
-const entrySchema = z.union([
-  z.object({ ...entryFields, type: z.literal("sample"), ...sampleFields }),
-  z.object(entryFields),
+const entrySchema = Schema.Union([
+  Schema.Struct({ ...entryFields, type: Schema.Literal("sample"), ...sampleFields }),
+  Schema.Struct(entryFields),
 ]);
-const projection = z.object({
-  session: z.string(),
-  entries: z.array(
-    z.pipe(
-      entrySchema,
-      z.transform((entry: z.output<typeof entrySchema>) => compact(entry)),
-    ),
-  ),
+const projection = Schema.Struct({
+  session: Schema.String,
+  entries: Schema.Array(entrySchema),
 });
+
+const decodeAdmittedBatch = Schema.decodeUnknownOption(interactionBatch, {
+  onExcessProperty: "error",
+});
+const decodeProjection = Schema.decodeUnknownSync(projection);
 
 export type InteractionProjection = {
   session: string;
@@ -247,7 +291,12 @@ export type InteractionProjection = {
 
 // The batch as the edge logs it, or null when the batch is refused.
 export function projectInteractionBatch(value: unknown): InteractionProjection | null {
-  return interactionBatch.safeParse(value).success ? projection.parse(value) : null;
+  if (Option.isNone(decodeAdmittedBatch(value))) return null;
+  const projected = decodeProjection(value);
+  return {
+    session: projected.session,
+    entries: projected.entries.map(renameFields),
+  };
 }
 
 // Whether the visitor focused a text box, which the runtime's interaction log marks

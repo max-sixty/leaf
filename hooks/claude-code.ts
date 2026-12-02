@@ -18,21 +18,21 @@
  * as any session's does, and for an agent the module spawned itself.
  *
  * An agent Leaf starts works for Leaf, so the module keeps it to the paths Leaf names
- * and out of the user's sight (`spawnAgent`). Its calls are decided at `tool.check`
- * by its id (`refusal`): a Read, Grep or Edit of a path that lands under one of those
+ * and out of the user's sight (`spawnAgent`). Its calls are decided at `tool.check` by
+ * its id (`refusal`): a Read, Grep or Edit of a path that lands under one of those
  * paths, every link in it followed (`$.fs.stat`'s `realPath`), runs without asking
- * anyone, any other call is denied, and so is a write once a main-loop turn has
- * started since Leaf gave the instruction, since that turn's agent may be changing
- * the same files. A deny alone would leave an allowed call to the session's
- * permission mode, which asks the user about a file outside the project, as a page
- * directory is. Its row is left out of the agent list
- * under the prompt, though `/tasks` still lists it, and no model is offered Leaf's
- * agent types, so only Leaf starts one. Claude Code neither tells the main thread of
- * an agent a plugin spawned nor wakes it as the agent ends, in an interactive session
- * as under `claude -p` (measured at 2.1.334), so Leaf tells the agent what its own
- * agent did (`carrier.py`). A reload of the module while such an agent runs forgets
- * it: the agent runs on under the session's own permissions, and its answer reaches
- * no one, as a fork's in flight doesn't.
+ * anyone, and any other call is denied. The module allows such a call itself, since the
+ * session's permission mode would ask the user about a file outside the project, as a
+ * page directory is. A main-loop turn that starts while the agent runs ends the
+ * module's wait for it, so Leaf reads what it did before that turn's agent can change
+ * the same files, and every call it makes after is denied. Its row is left out of the
+ * agent list under the prompt, though `/tasks` still lists it, and no model is offered
+ * Leaf's agent types, so only Leaf starts one. Claude Code neither tells the main
+ * thread of an agent a plugin spawned nor wakes it as the agent ends, in an interactive
+ * session as under `claude -p` (measured at 2.1.334), so Leaf tells the agent what its
+ * own agent did (`carrier.py`). A reload of the module while such an agent runs forgets
+ * it: the agent runs on under the session's own permissions, and its answer reaches no
+ * one, as a fork's in flight doesn't.
  * Claude Code loads the module from the copy of Leaf the session's process loaded,
  * whose `bin/leaf` its hooks run (`$.plugin.root`, measured at 2.1.305). A
  * `/reload-plugins` that loads another copy retires this instance, which ends its
@@ -147,7 +147,6 @@ import type {
   Register,
   RenderElement,
   RenderSurface,
-  TurnCompleteInput,
   UiPressArgument,
 } from "claude-code";
 
@@ -465,8 +464,9 @@ async function tellLeaf(
 const begun = new Set<string>();
 
 // How many main-loop turns have started under this instance. Each instruction is
-// carried with the count when Leaf gave it, so an agent it spawns can tell that the
-// session's next turn has opened since (`refusal`).
+// carried with the count when Leaf gave it, so a spawn can tell that the session's
+// next turn has opened since (`spawnAgent`). Leaf's own record of the turn
+// (`clerk.basis`) is a process away, too far for a guard deciding each call.
 let turnsStarted = 0;
 
 /** Run each of `instructions` not yet begun, side by side, each reporting what it came
@@ -710,20 +710,26 @@ async function complete(
 
 // The agents this instance spawned and that still run, by id: the directory each
 // runs in, the paths it may touch (`roots`), the count of main-loop turns started
-// when Leaf gave its instruction, and what waits for its answer.
+// when Leaf gave its instruction, and what waits for its end.
 type Spawned = {
   cwd: string;
   roots: string[];
   turn: number;
-  ended: (e: TurnCompleteInput) => void;
+  ended: (ran: Record<string, unknown>) => void;
 };
 const spawned = new Map<string, Spawned>();
+
+// What the module reports of an agent whose instruction a main-loop turn's start
+// overtook.
+const OVERTAKEN = { failed: "the session's next turn opened first" };
 
 /** Start the subagent `request` names, as Leaf wrote it (`carrier.spawn`), which may
  * touch only the paths `roots` and whose instruction Leaf gave at `turn`, and what
  * Leaf notes of it once it ends: its `answer`, or why there is none (`failed`), with
  * its usage and time. A plugin's spawn runs in the background and answers at the
- * agent's own `turn.complete`. */
+ * agent's own `turn.complete`. A main-loop turn that starts first ends the wait, or
+ * leaves the agent unstarted, so Leaf reads its work before that turn's agent can
+ * change the same files; the agent may run on, denied every call (`refusal`). */
 async function spawnAgent(
   $: EngineInterface,
   request: SpawnRequest,
@@ -731,21 +737,17 @@ async function spawnAgent(
   turn: number,
 ): Promise<Record<string, unknown>> {
   const started = await $.clock.now();
-  let ran: Record<string, unknown>;
+  let ran: Record<string, unknown> = OVERTAKEN;
   try {
     let ended: Spawned["ended"] = () => undefined;
-    const ending = new Promise<TurnCompleteInput>((resolve) => (ended = resolve));
-    const reply = await $.agent.spawn(request);
-    if (reply.agentId === undefined) {
+    const ending = new Promise<Record<string, unknown>>((resolve) => (ended = resolve));
+    const reply = turnsStarted === turn ? await $.agent.spawn(request) : undefined;
+    if (reply !== undefined && reply.agentId === undefined) {
       ran = { failed: reply.deny ?? "Claude Code started no agent" };
-    } else {
+    } else if (reply?.agentId !== undefined) {
       spawned.set(reply.agentId, { cwd: request.cwd, roots, turn, ended });
-      const end = await ending;
-      spawned.delete(reply.agentId);
-      ran = {
-        ...(end.reason === "answer" ? { answer: end.answer } : { failed: end.reason }),
-        ...(end.usage === undefined ? {} : { usage: end.usage }),
-      };
+      if (turnsStarted !== turn) ended(OVERTAKEN);
+      ran = await ending;
     }
   } catch (error) {
     ran = { failed: String(error) };
@@ -763,17 +765,17 @@ const FILE_FIELDS: Record<string, string> = {
 };
 
 /** Why `agent` may not make the call of `tool` with `input`, or undefined where it
- * may: a tool other than those `FILE_FIELDS` names, a path that doesn't land under
- * one of the agent's roots once every link in it is followed, or one that leads
- * nowhere, or a write once a main-loop turn has started since Leaf gave its
- * instruction. */
+ * may: any call once a main-loop turn has started since Leaf gave its instruction,
+ * a tool other than those `FILE_FIELDS` names, and a path that doesn't land under
+ * one of the agent's roots once every link in it is followed, or leads nowhere. */
 async function refusal(
   $: EngineInterface,
   agent: Spawned,
   tool: string,
   input: Record<string, unknown>,
-  isReadOnly: boolean,
 ) {
+  if (turnsStarted !== agent.turn)
+    return "The session's next turn has opened, so Leaf has taken your work as it stands. Change nothing more, and answer.";
   const field = FILE_FIELDS[tool];
   if (field === undefined)
     return `Leaf lets this agent call only ${Object.keys(FILE_FIELDS).join(", ")}.`;
@@ -787,8 +789,6 @@ async function refusal(
     !agent.roots.some((root) => real === root || real.startsWith(`${root}/`))
   )
     return `Leaf lets this agent touch only ${agent.roots.join(" and ")}.`;
-  if (!isReadOnly && turnsStarted !== agent.turn)
-    return "The session's next turn has opened, so Leaf lets this agent change nothing more.";
   return undefined;
 }
 
@@ -846,9 +846,12 @@ export const register: Register = (on) => {
   });
 
   // A resumed or cleared session raises no session.start, so its first turn follows.
+  // A main-loop turn's start ends the wait for each agent the module spawned
+  // (`spawnAgent`).
   on("turn.start", ($, e, next) => {
     if (e.agentId !== undefined) return next(e);
     turnsStarted += 1;
+    for (const agent of spawned.values()) agent.ended(OVERTAKEN);
     void sessionOf($).then((session) => follow($, session));
     return next(e);
   });
@@ -858,7 +861,11 @@ export const register: Register = (on) => {
   on("turn.complete", async ($, e, next) => {
     const completed = await next(e);
     if (e.agentId !== undefined) {
-      spawned.get(e.agentId)?.ended(e);
+      spawned.get(e.agentId)?.ended({
+        ...(e.reason === "answer" ? { answer: e.answer } : { failed: e.reason }),
+        ...(e.usage === undefined ? {} : { usage: e.usage }),
+      });
+      spawned.delete(e.agentId);
       return completed;
     }
     const session = await sessionOf($);
@@ -878,7 +885,7 @@ export const register: Register = (on) => {
     const agent = e.agentId === undefined ? undefined : spawned.get(e.agentId);
     if (agent === undefined) return next(e);
     const input = (e.input ?? {}) as Record<string, unknown>;
-    const denied = await refusal($, agent, e.tool, input, e.isReadOnly === true);
+    const denied = await refusal($, agent, e.tool, input);
     return denied === undefined
       ? { decision: "allow" as const }
       : { decision: "deny" as const, reason: denied };

@@ -233,8 +233,10 @@ started from (`repaired`), in a fix's form, with what the repair agent says it l
 undone. The words come from the page's revisions rather than from the repair agent's
 account, so the agent hears what the page now says. Where it changed nothing, each
 finding reaches the agent as the check found it, with why. A turn that opens while
-the repair runs may change the page too, and its words then count among the repair's;
-the agent recognizes its own edit on that rare path.
+the repair runs ends the module's wait for it: the module reports the repair then,
+so Leaf reads the page a hook's run after the turn opens, sooner than that turn's
+agent can read the page and edit it, and the repair agent is denied every call after
+(`hooks/claude-code.ts`).
 
 Leaf queues one line for each record, finding and repair (`QUEUED`) under the same
 locks as its page's write, so a later page's failure loses no earlier page's lines. The next
@@ -1197,7 +1199,7 @@ def repaired(session_id: str, payload: dict) -> dict:
         _note(page_dir, session_id, asked, noted, "page_repair")
         return {"changed": [], "told": [], "log": f"the page repair: {failed}"}
     if (answer := payload.get("answer")) is None:
-        stopped = f"The repair agent stopped without an answer ({payload['failed']})"
+        stopped = f"The repair agent gave no answer ({payload['failed']})"
         why, left = f"{stopped}.", f"\n{stopped}, so check what it left undone."
     else:
         try:

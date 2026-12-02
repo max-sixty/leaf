@@ -1032,7 +1032,7 @@ def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
         ),
         (
             {"failed": "aborted"},
-            "The repair agent stopped without an answer (aborted).",
+            "The repair agent gave no answer (aborted).",
         ),
     ]:
         done = clerk_model.repaired(

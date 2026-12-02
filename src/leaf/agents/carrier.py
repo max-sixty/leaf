@@ -5,7 +5,7 @@ module or extension runs each and reports what it came to. Claude Code runs
 conversation forks, completions and subagents; Pi runs completions only. Claude
 Code's module adds what it alone sees: the tool calls the main thread is running,
 the main thread's last request, which a fork resends, the start of each main-loop
-turn, which ends what a subagent Leaf started may write, and the end of a main-loop
+turn, which ends what a subagent Leaf started may do, and the end of a main-loop
 turn the model answered.
 
 The user asked that the agent hear what every call Leaf runs did, at its next step and
@@ -42,7 +42,7 @@ is one to this contract.
 | `report` | nothing | nothing more |
 | `fork` | `$.model.fork`, a fork of the conversation that can call no tool (`fork`) | `answer`, or why there is none (`failed`); `usage`, `elapsed_ms` and what it resent of the main thread's conversation (`resent`) |
 | `complete` | `$.model.complete` (Claude Code) or `ctx.modelRegistry.streamSimple` (Pi), on the session's model client | `text` (and `model` on Pi), or `failed` with an API error's `status` and `error`; `usage`, `elapsed_ms` |
-| `spawn` | `$.agent.spawn`, a background subagent of the type `subagentType` names, running in the directory `cwd`: a call of Read, Grep or Edit on a path that lands under one of `roots`, every link in it followed, runs without asking anyone, any other call is denied, and so is a write once a main-loop turn has started since the report or listing that gave the instruction (`spawn`) | `answer`, the agent's final text, or why there is none (`failed`); `usage`, `elapsed_ms` |
+| `spawn` | `$.agent.spawn`, a background subagent of the type `subagentType` names, running in the directory `cwd`: a call of Read, Grep or Edit on a path that lands under one of `roots`, every link in it followed, runs without asking anyone, and any other call is denied. A main-loop turn that starts after the report or listing that gave the instruction ends the module's report of it at once, as `failed`, leaving the agent unstarted where the turn came first and denying every call it makes after (`spawn`) | `answer`, the agent's final text, or why there is none (`failed`); `usage`, `elapsed_ms` |
 
 A report is `leaf hook --fork` (`hooks.cmd_fork`), whose payload carries `running`,
 the calls the main thread is running, each `{"tool", "input"}`, and either `turn_end`,

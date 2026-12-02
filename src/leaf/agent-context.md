@@ -134,8 +134,11 @@ digest pruning rules, see `skills/leaf/references/event-batches.md`.
 - **Bounds and unbounded edges**: `READ_BYTES` and `READ_CHARS` page
   `leaf delivery read` and `leaf wait`; `HISTORY_LIMIT` sets the default page
   size on `leaf page state <page> <thread>` (capped at 100 by `--limit` in
-  `src/leaf/commands/cli.py`). Unbounded today: bare `leaf page state`,
-  single-widget `leaf page state <page> <widget>`, `leaf page instructions`,
+  `src/leaf/commands/cli.py`); bare `leaf page state <page>` omits finished
+  obligations, settled resolved threads, and older stale browser sessions by
+  default (`--all` includes them). Unbounded today: `leaf page state <page>`
+  (in active elements, open threads, open obligations, and versions, plus
+  settled history under `--all`), single-widget `leaf page state <page> <widget>`, `leaf page instructions`,
   `leaf page events`, `leaf page inspect`, `leaf page interactions`,
   `leaf page list`, `leaf package list`, and `leaf page vocabulary` (scales with
   the page's selected packages and local declarations).

@@ -2239,7 +2239,12 @@ _TEXT = {
         _NAMES,
         lambda at, v: (
             f"{v['item']!r} is neither an open to-do of yours nor an update you owe an"
-            " answer to; pass the id a delivered update or `leaf task create` gave you"
+            " answer to; "
+            + (
+                v["hint"]
+                if v.get("hint")
+                else "pass the id a delivered update or `leaf task create` gave you"
+            )
         ),
     ),
     "update-status": _refuses(
@@ -2275,7 +2280,12 @@ _TEXT = {
     "ended-todo": _refuses(
         _ENDED, lambda at, v: f"to-do {v['todo']!r} has already ended ({v['state']})"
     ),
-    "unknown-todo": _refuses(_NAMES, lambda at, v: f"unknown to-do {v['todo']!r}"),
+    "unknown-todo": _refuses(
+        _NAMES,
+        lambda at, v: (
+            f"unknown to-do {v['todo']!r}" + (f"; {v['hint']}" if v.get("hint") else "")
+        ),
+    ),
     # What other commands note beside their result (`note`). `page open` over
     # updates it still owes an answer, each named by the command that answers it:
     "page-open-owes": lambda at, v: (

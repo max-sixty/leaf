@@ -1152,7 +1152,7 @@ def test_a_delivery_and_page_state_agree_on_what_a_floor_took_back(
     # and a seq is the line the log gave it.
     logged_seq = {e["id"]: e["seq"] for e in events_model.read_events(page_dir)}
     receive_through(page_dir, logged_seq[answered["id"]])
-    [before_reply] = state_json(page_dir)["threads"]
+    [before_reply] = state_json(page_dir, "--all")["threads"]
     assert (before_reply["resolved"] is None) is rewritten
     append_carried_log_record(
         page_dir,
@@ -1886,3 +1886,159 @@ def test_resolve_only_batch_omits_settled_history_but_keeps_owed_turns(page_dir)
     [reopen_digest] = reopen_batch["threads"]
     assert len(reopen_digest["messages"]) == 3
     assert reopen_digest["elided"] == {"messages": 0, "actions": 0}
+
+
+def test_page_state_omits_settled_history_and_stale_views_by_default(
+    page_dir, monkeypatch
+):
+    """Bare `leaf page state <page>` omits finished obligations, resolved threads,
+    and stale browser sessions (recording counts under `omitted`); `--all` restores
+    the complete history and is refused when naming a thread or widget."""
+    from datetime import UTC, datetime, timedelta
+
+    from leaf.serving import user_views
+
+    publish(page_dir)
+    runner = CliRunner()
+
+    # Open and finished to-dos.
+    open_todo = json.loads(
+        runner.invoke(
+            cli_model.cli,
+            ["task", "create", str(page_dir), "page", "--title", "Keep open"],
+        ).output
+    )
+    done_todo = json.loads(
+        runner.invoke(
+            cli_model.cli,
+            ["task", "create", str(page_dir), "page", "--title", "Finish this"],
+        ).output
+    )
+    assert (
+        runner.invoke(
+            cli_model.cli,
+            ["task", "status", str(page_dir), done_todo["id"], "done"],
+        ).exit_code
+        == 0
+    )
+
+    # Open thread, user-resolved thread that still owes an answer, and settled
+    # resolved thread.
+    open_thread = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Still open"},
+    )
+    resolved_owed = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Still owed"},
+    )
+    append_carried_log_record(
+        page_dir,
+        {"kind": "resolve", "author": "user", "parent": resolved_owed["id"]},
+    )
+    resolved_thread = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Already done"},
+    )
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "parent": resolved_thread["id"],
+            "responds": resolved_thread["id"],
+            "text": "Done.",
+        },
+    )
+    append_carried_log_record(
+        page_dir,
+        {"kind": "resolve", "author": "user", "parent": resolved_thread["id"]},
+    )
+
+    # Three browser sessions: two stale, one fresh.
+    now = datetime(2026, 10, 2, tzinfo=UTC)
+    monkeypatch.setattr(user_views, "_now", lambda: now)
+
+    def _view(session_hex: str) -> dict:
+        vp = {"width": 1000, "height": 700}
+        identity = {
+            "browser": {"user_agent": "Chrome/146.0", "webdriver": False},
+        }
+        return {
+            "identity": identity,
+            "session": session_hex,
+            "sequence": 1,
+            "visible": True,
+            "revision": 1,
+            "through_seq": 1,
+            "viewport": vp,
+            "visual_viewport": {**vp, "offset_left": 0, "offset_top": 0, "scale": 1},
+            "shown_window": {"x": 0, "y": 0, **vp},
+            "color_scheme": "light",
+            "reduced_motion": False,
+            "pointer": "fine",
+            "scroll": {"x": 0, "y": 0},
+            "visible_regions": [],
+            "checks": {
+                "identity": identity,
+                "sequence": 1,
+                "revision": 1,
+                "through_seq": 1,
+                "viewport": vp,
+                "visual_viewport": {
+                    **vp,
+                    "offset_left": 0,
+                    "offset_top": 0,
+                    "scale": 1,
+                },
+                "shown_window": {"x": 0, "y": 0, **vp},
+                "color_scheme": "light",
+                "reading": {},
+            },
+        }
+
+    assert user_views.observe_user_view(page_dir, _view("a" * 32))
+    now += timedelta(seconds=10)
+    assert user_views.observe_user_view(page_dir, _view("b" * 32))
+    now += timedelta(seconds=60)
+    assert user_views.observe_user_view(page_dir, _view("c" * 32))
+
+    # Default whole-page state keeps only open items (and resolved threads that
+    # still hold an open obligation) plus fresh browser view(s).
+    compact = state_json(page_dir)
+    assert done_todo["id"] not in {o["id"] for o in compact["obligations"]}
+    assert open_todo["id"] in {o["id"] for o in compact["obligations"]}
+    assert [t["id"] for t in compact["threads"]] == [
+        open_thread["id"],
+        resolved_owed["id"],
+    ]
+    assert [s["session"] for s in compact["user_views"]["sessions"]] == ["c" * 32]
+    assert compact["omitted"] == {
+        "done_obligations": 2,
+        "resolved_threads": 1,
+        "stale_user_views": 2,
+    }
+
+    # Once every browser view is stale, default keeps the single newest load.
+    now += timedelta(seconds=60)
+    all_stale = state_json(page_dir)
+    assert [s["session"] for s in all_stale["user_views"]["sessions"]] == ["c" * 32]
+    assert all_stale["omitted"]["stale_user_views"] == 2
+
+    # `--all` restores everything and drops `omitted`.
+    full = state_json(page_dir, "--all")
+    assert "omitted" not in full
+    assert done_todo["id"] in {o["id"] for o in full["obligations"]}
+    assert {t["id"] for t in full["threads"]} == {
+        open_thread["id"],
+        resolved_owed["id"],
+        resolved_thread["id"],
+    }
+    assert len(full["user_views"]["sessions"]) == 3
+
+    # `--all` with a thread or widget target is refused.
+    refused = runner.invoke(
+        cli_model.cli, ["page", "state", str(page_dir), open_thread["id"], "--all"]
+    )
+    assert refused.exit_code != 0
+    assert "--all" in refused.output

@@ -40,7 +40,15 @@ from leaf.records.authored_checks.source_history import (
     PredecessorReading,
     revision_reanchors,
 )
-from leaf.records.event_contracts import OpenTransaction, append_admitted
+from leaf.records.event_contracts import (
+    EventRefused,
+    OpenTransaction,
+    PageView,
+    admitted_event,
+    append_admitted,
+    voiced,
+    write_refusal,
+)
 from leaf.records.page_view import CandidatePageView
 from leaf.source.revision_artifact import (
     publish_artifact,
@@ -120,7 +128,7 @@ def finish_publications(page: OpenTransaction, publications: list[dict]) -> None
         publish_artifact(page.page_dir, event["publication"], reading)
 
 
-def _publish_checked_source(page, checked, event=None):
+def _publish_checked_source(page, checked, event=None, *, before_append=None):
     activation = planned_activation(page.page_dir, checked)
     if activation.error:
         return activation, None
@@ -144,6 +152,15 @@ def _publish_checked_source(page, checked, event=None):
             "revision": revision,
             **({"publication": publication} if publication else {}),
         }
+        if before_append is not None:
+            if refusal := write_refusal(page.page_dir):
+                raise EventRefused(refusal, event)
+            admitted_event(
+                view if view is not None else PageView(page.page_dir),
+                page.events,
+                voiced(event),
+            )
+            before_append()
         # A note may take back the decision that resolved a quoted thread. Read
         # its effects from the admitted log, as interrupted publication does,
         # before making the revision discoverable.
@@ -185,10 +202,16 @@ def activate_checked_source(page: OpenTransaction, checked: SourceCheck) -> Acti
 
 
 def publish_checked_event(
-    page: OpenTransaction, checked: SourceCheck, event: dict
+    page: OpenTransaction,
+    checked: SourceCheck,
+    event: dict,
+    *,
+    before_append=None,
 ) -> dict:
     """Publish checked inputs and their required reply or version note as one transition."""
-    activation, accepted = _publish_checked_source(page, checked, event)
+    activation, accepted = _publish_checked_source(
+        page, checked, event, before_append=before_append
+    )
     if activation.error:
         raise ValueError(activation.error)
     return accepted

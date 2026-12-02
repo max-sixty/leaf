@@ -9,6 +9,7 @@ from typing import NamedTuple, Never
 
 from leaf.agents.delivery import (
     ReceiptRefused,
+    confirm_addressed_input,
     current_responses,
     record_pickup,
     response_address,
@@ -47,7 +48,15 @@ from leaf.records.authored_checks.source import (
     moved_threads,
     source_advice,
 )
-from leaf.records.event_contracts import append_admitted, append_all_admitted
+from leaf.records.event_contracts import (
+    EventRefused,
+    PageView,
+    admitted_event,
+    append_admitted,
+    append_all_admitted,
+    voiced,
+    write_refusal,
+)
 from leaf.records.todos import TodoReading
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_subject
@@ -728,6 +737,20 @@ def post_reply(
         )
         if addressed is None:
             return None
+        confirm = (
+            (
+                lambda turn: confirm_addressed_input(
+                    page,
+                    captured["id"],
+                    session_id=posting_identity.get("session"),
+                    turn=turn,
+                    ref=address["ref"],
+                    claim=address.get("claim"),
+                )
+            )
+            if captured is not None and failure is None and address.get("ref")
+            else None
+        )
         record, published = _compose_and_append(
             page,
             addressed,
@@ -752,6 +775,7 @@ def post_reply(
             detach=detach,
             title=title,
             choices_owed=choices_owed,
+            before_append=confirm,
         )
     if claimed_session is None:
         note(*addressed.advice)
@@ -983,6 +1007,7 @@ def _compose_and_append(
     detach: bool,
     title: str | None,
     choices_owed: bool,
+    before_append: Callable[[str | None], None] | None = None,
 ) -> tuple[dict, "_Published | None"]:
     """Check the reply's content (`drawn_markup`) against the page, compose its event
     and append it at `obligation`. `said` is what the reply says: its `text`, its
@@ -1181,7 +1206,8 @@ def _compose_and_append(
     # The turn the reply's command acts in, which names the start it carries
     # (`todos.start_reading`) and says whether the turn that wrote a progress
     # message still runs (`activity.turn_runs`).
-    if turn := acting_turn(page.claim, posting_identity.get("session")):
+    turn = acting_turn(page.claim, posting_identity.get("session"))
+    if turn:
         event["turn"] = turn
     if explicit_obligation:
         event["obligation"] = explicit_obligation
@@ -1198,15 +1224,21 @@ def _compose_and_append(
     if title is not None:
         event["title"] = title
     published = None
+    confirm_step = (lambda: before_append(turn)) if before_append is not None else None
     if checked is not None:
         from leaf.records.revision_publication import publish_checked_event
 
-        record = publish_checked_event(page, checked, event)
+        record = publish_checked_event(page, checked, event, before_append=confirm_step)
         if failure is None:
             published = _Published(
                 events, record["revision"], checked, thread_id if relocating else None
             )
     else:
+        if confirm_step is not None:
+            if refusal := write_refusal(page.page_dir):
+                raise EventRefused(refusal, event)
+            admitted_event(PageView(page.page_dir), page.events, voiced(event))
+            confirm_step()
         record, _ = append_admitted(page, event)
     # Said once the message stands, which a later gate could still refuse.
     note(*twice, *([quoted] if quoted else []))

@@ -730,13 +730,25 @@ def page_list() -> dict:
     type=click.IntRange(min=1, max=100),
     help="how many of a thread's messages to print (default: 50)",
 )
+@click.option(
+    "--all",
+    "include_settled",
+    is_flag=True,
+    help="include finished obligations, resolved threads, and stale browser sessions",
+)
 def state(
-    page_dir: Path, target: str | None, after: int | None, limit: int | None
+    page_dir: Path,
+    target: str | None,
+    after: int | None,
+    limit: int | None,
+    include_settled: bool,
 ) -> dict:
     """Print the page as it is now, as one JSON object: the active revision's
     file, the current widget actions and workers' reports, the user's On Me list and
-    yours, thread summaries, versions, presence, and bound data. Read the active
-    revision's HTML beside it for the document.
+    yours, open thread summaries, versions, presence, and bound data. By default,
+    whole-page state omits finished obligations, resolved threads, and stale browser
+    sessions (listing omitted counts under `omitted`); pass --all for the complete
+    history. Read the active revision's HTML beside it for the document.
 
     MESSAGE_OR_WIDGET narrows the output to what it names. A message, or a widget
     in one, names its thread: the output is that thread with a page of its
@@ -746,7 +758,13 @@ def state(
     actions and reports, its obligations and to-dos, and its workflows."""
     from leaf.commands.agent_state import cmd_page_state
 
-    return cmd_page_state(page_dir, target, after=after, limit=limit)
+    return cmd_page_state(
+        page_dir,
+        target,
+        after=after,
+        limit=limit,
+        include_settled=include_settled,
+    )
 
 
 @page.command(short_help="Stamp the current source as the next version.")

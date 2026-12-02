@@ -355,6 +355,52 @@ def _reduce_todos(
     return list(todos.values()), states, progress_seqs
 
 
+def _listed_todos(open_on_thread: list[str]) -> str:
+    """Natural phrasing for one or more open to-do ids on a thread."""
+    listed = ", ".join(repr(tid) for tid in open_on_thread)
+    if len(open_on_thread) == 1:
+        return f"that names a thread message whose open to-do is {listed}"
+    return f"that names a thread message whose open to-dos are {listed}"
+
+
+def _diagnose_target(
+    identity: str,
+    log: TodoReading,
+    *,
+    for_start: bool,
+    owed: set[str],
+) -> str | None:
+    """Diagnostic hint for a refused bare `start`, `todo_status`, or `todo_end` id."""
+    names = thread_names(log.events)
+    if (thread_id := names.get(identity)) is not None:
+        open_on_thread = [
+            todo["id"] for todo in log.owed if todo.get("thread") == thread_id
+        ]
+        if open_on_thread:
+            return _listed_todos(open_on_thread)
+        if for_start:
+            owed_on_thread = [
+                event["id"]
+                for event in log.events
+                if event["id"] in owed and names.get(event["id"]) == thread_id
+            ]
+            if owed_on_thread:
+                return f"the owed update on that thread is {owed_on_thread[-1]!r}"
+            target_event = next(
+                (event for event in log.events if event["id"] == identity), None
+            )
+            if target_event is not None and target_event.get("author") == "agent":
+                return "that names an agent message, not an owed user update"
+            return "that update is already answered or settled"
+    if not for_start:
+        return "run `leaf page state <page>` to list open to-dos"
+    return None
+
+
+def _bare_ref_label(identity: str) -> str:
+    return "a delivery reference" if identity.count(":") >= 2 else "a prefixed id"
+
+
 def todo_error(
     event: dict,
     log: TodoReading,
@@ -393,7 +439,44 @@ def todo_error(
             and (state, "start") in TODO_TRANSITIONS
         ):
             return None
-        return Finding("unowed-start", values={"item": item})
+        probe = item.rpartition(":")[2] if ":" in item else item
+        if probe and ":" in item:
+            if probe in owed or (
+                (probe_state := log.states.get(probe)) is not None
+                and (probe_state, "start") in TODO_TRANSITIONS
+            ):
+                return Finding(
+                    "unowed-start",
+                    values={
+                        "item": item,
+                        "hint": f"pass the bare id ({probe!r}), not {_bare_ref_label(item)}",
+                    },
+                )
+        if (
+            ended_todo := next(
+                (todo for todo in log.todos if todo["id"] == probe), None
+            )
+        ) is not None and ended_todo.get("outcome"):
+            return Finding(
+                "ended-todo", values={"todo": probe, "state": ended_todo["outcome"]}
+            )
+        if any(
+            is_open(entry)
+            and (entry["id"] == item or (probe and entry["message"] == probe))
+            for entry in items()
+        ):
+            return Finding(
+                "unowed-start",
+                values={
+                    "item": item,
+                    "hint": "that obligation waits on the user, not on you",
+                },
+            )
+        hint = _diagnose_target(probe or item, log, for_start=True, owed=owed)
+        return Finding(
+            "unowed-start",
+            values={"item": item, **({"hint": hint} if hint else {})},
+        )
     if kind not in {"todo_status", "todo_end"}:
         return None
     identity = event["todo"]
@@ -401,18 +484,48 @@ def todo_error(
     action: TodoAction = event["lane"] if kind == "todo_status" else "end"
     todo = next((todo for todo in log.todos if todo["id"] == identity), None)
     if todo is None:
-        raw_update = identity.removeprefix("update:")
-        if identity in owed or raw_update in owed:
-            return Finding("update-status", values={"item": raw_update})
-        item = next((item for item in items() if identity == item["id"]), None)
+        raw = identity.rpartition(":")[2] if ":" in identity else identity
+        if raw and ":" in identity:
+            if (raw_state := log.states.get(raw)) is not None and (
+                raw_state,
+                action,
+            ) in TODO_TRANSITIONS:
+                return Finding(
+                    "unknown-todo",
+                    values={
+                        **named,
+                        "hint": f"pass the bare id ({raw!r}), not {_bare_ref_label(identity)}",
+                    },
+                )
+        if identity in owed or (raw and raw in owed):
+            return Finding("update-status", values={"item": raw or identity})
+        item = next(
+            (
+                entry
+                for entry in items()
+                if identity == entry["id"] or (raw and raw == entry["message"])
+            ),
+            None,
+        )
         if item is not None:
             return Finding(
                 "obligation-end",
                 values={**named, "message": item["message"]},
             )
+        if (
+            ended_todo := next(
+                (entry for entry in log.todos if entry["id"] == raw), None
+            )
+        ) is not None and ended_todo.get("outcome"):
+            return Finding(
+                "ended-todo", values={"todo": raw, "state": ended_todo["outcome"]}
+            )
         if closed := log.ends.get(identity):
             return Finding("ended-todo", values={**named, "state": closed["outcome"]})
-        return Finding("unknown-todo", values=named)
+        hint = _diagnose_target(raw or identity, log, for_start=False, owed=owed)
+        return Finding(
+            "unknown-todo", values={**named, **({"hint": hint} if hint else {})}
+        )
     state = log.states[identity]
     if (state, action) not in TODO_TRANSITIONS:
         return Finding("ended-todo", values={**named, "state": todo["outcome"]})

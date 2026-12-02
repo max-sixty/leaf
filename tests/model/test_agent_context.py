@@ -306,6 +306,28 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
     )
     reply_budget = _measure_envelope(page, [followup], "1111111100000002")
 
+    append_carried_log_record(
+        page,
+        {
+            "id": "r0000007",
+            "kind": "reply",
+            "author": "agent",
+            "parent": comment["id"],
+            "responds": followup["id"],
+            "text": "Added the migration date to the plan.",
+        },
+    )
+    resolved = append_carried_log_record(
+        page,
+        {
+            "id": "res00001",
+            "kind": "resolve",
+            "author": "user",
+            "parent": comment["id"],
+        },
+    )
+    resolve_budget = _measure_envelope(page, [resolved], "1111111100000004")
+
     action = append_command(
         page,
         {
@@ -323,6 +345,7 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
     return {
         "comment_single": comment_budget,
         "reply_with_dead_progress_and_summary": reply_budget,
+        "resolve_only": resolve_budget,
         "action_page_obligation": action_budget,
     }
 

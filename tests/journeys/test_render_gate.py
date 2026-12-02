@@ -1038,10 +1038,9 @@ def test_the_render_gate_reads_widgets_in_the_page_and_in_replies_alike(
     package = tmp_path / ".leaf"
     add_test_widget(package, "lf-paint", upgrade=True)
     (package / "widgets" / "lf-paint.js").write_text(
-        'import { once } from "/runtime/lib/once.js";\n'
         'customElements.define("lf-paint", class extends HTMLElement {\n'
         "  connectedCallback() {\n"
-        "    if (!once(this)) return;\n"
+        "    if (this._init) return; this._init = true;\n"
         '    this.innerHTML = `<svg width="160" height="80" viewBox="0 0 160 80">\n'
         '      <rect data-id="missing" width="70" height="70" fill="var(--accent-glow)" />\n'
         '      <rect x="80" width="70" height="70" fill="var(--diagram-safe)" />\n'

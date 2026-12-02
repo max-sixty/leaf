@@ -641,7 +641,6 @@ def datum_draft_url(serve, *, identified=False):
     """Serve a projected subject whose rendering can change independently of its identity."""
     module = """
 import { keeps, keepsText } from '/runtime/lib/keeps.js';
-import { once } from '/runtime/lib/once.js';
 import { CONNECT } from '/runtime/lib/widget-events.js';
 customElements.define('lf-draft-subject', class extends HTMLElement {
   #datum = null;
@@ -649,7 +648,7 @@ customElements.define('lf-draft-subject', class extends HTMLElement {
   key = 'datum';
   connectedCallback() {
     this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     const p = document.createElement('p');
     p.setAttribute('data-lf-datum-label', 'Datum');
     IDENTITY

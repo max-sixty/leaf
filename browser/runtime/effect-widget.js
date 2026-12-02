@@ -128,9 +128,9 @@
    Declarations. A widget's keys are a scope its view states with `Keys` (below), from
    its Model, its margin entries are a contribution its view states with `Margin`
    (below), whose entries Leaf draws beside its element (module-annotations.md, "Margin
-   contributions"), and its outputs are values its view states with `Outputs` (below),
-   which its element's properties of those names give (package-data.md, "Widget
-   outputs"). It sets each other member Leaf reads off its element, such as its thread
+   contributions"), and its outputs are values its component states with `Outputs` in
+   `subscriptions` (below), which its element's properties of those names give
+   (package-data.md, "Widget outputs"). It sets each other member Leaf reads off its element, such as its thread
    outlets (`threadOutlets`), with `declare(node, declarations)` from a Mount, where
    `node` is one its view drew. `DECLARED` lists those members, and `declare` refuses
    any other key. Each stands on the element until the returned cleanup runs or the root
@@ -681,101 +681,105 @@ export const Margin = MarginMount
 
 
 
+// Monotonic dep so each `subscriptions` run starts a fresh `Outputs` subscription
+// without hashing payloads; `standOutputs` drops unchanged values in O(1) per equal
+// string/subtree through `share()`.
+let nextOutputs = 0;
+
+// Internal service `defineWidget` provides so `Outputs` publishes read-only properties
+// on the widget's element without taking `host` as a prop or adding a service
+// requirement to components (Story and Scene tests provide none).
+class OutputsHost extends UiCommand.Service             ()("leaf/OutputsHost", {
+  success: Schema.Any,
+}) {}
+
+
+
+
+
+
+
 // Each widget's outputs by name, which its element's properties of those names give,
 // and the values its latest draw stated, while they wait for their microtask.
-const outputsOf = new WeakMap
+const outputsOf = new WeakMap                      ();
 
-
- ();
-
-const OutputsMount = Mount.make(
-  "Outputs",
-  { args: { values: Schema.Any.annotate({ toEquivalence: () => sameDrawn }) } },
-  (node         , _args, changes                                   ) =>
-    Effect.gen(function* () {
-      const element = drawerOf(node.parentNode);
-      if (!element) return Component.noop;
-      const held = outputsOf.get(element) ?? {
-        outputs: new Map(),
-        pending: null,
-        owner: null,
-      };
-      outputsOf.set(element, held);
-      const token = Symbol();
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          if (held.owner !== token) return;
-          held.owner = null;
-          held.pending = null;
-        }),
-      );
-      const stand = (values        ) => {
-        let moved = false;
-        for (const [name, value] of Object.entries(values)) {
-          if (!held.outputs.has(name))
-            Object.defineProperty(element, name, {
-              configurable: true,
-              enumerable: true,
-              get: () => held.outputs.get(name),
-            });
-          const was = held.outputs.get(name);
-          // An equal value keeps the object readers hold, so they read nothing into it.
-          const now = share(was, value);
-          moved ||= now !== was;
-          held.outputs.set(name, now);
-        }
-        if (moved) element.dispatchEvent(new Event("change"));
-      };
-      // A draw's values stand a microtask after it commits, once every Mount it
-      // started has run, and a later draw's values stated before then stand in their
-      // place.
-      yield* Stream.runForEach(changes, ({ values }) =>
-        Effect.sync(() => {
-          // An output named as one of the element's properties, such as `id`, or as a
-          // member a Mount declares, would hide it from every reader of the element,
-          // Leaf's included.
-          for (const name of Object.keys(values))
-            if (
-              !held.outputs.has(name) &&
-              (name in element || (DECLARED                     ).includes(name))
-            )
-              throw new Error(`Outputs: the element already has a property ${name}`);
-          const queued = held.pending !== null && held.owner === token;
-          held.owner = token;
-          held.pending = values;
-          if (queued) return;
-          queueMicrotask(() => {
-            if (held.owner !== token) return;
-            const latest = held.pending;
-            held.pending = null;
-            if (latest) stand(latest);
-          });
-        }),
-      );
-      return Component.noop;
-    }),
-);
+const standOutputs = (element         , held             , values        ) => {
+  let moved = false;
+  for (const [name, value] of Object.entries(values)) {
+    if (!held.outputs.has(name))
+      Object.defineProperty(element, name, {
+        configurable: true,
+        enumerable: true,
+        get: () => held.outputs.get(name),
+      });
+    const was = held.outputs.get(name);
+    // An equal value keeps the object readers hold, so they read nothing into it.
+    const now = share(was, value);
+    moved ||= now !== was;
+    held.outputs.set(name, now);
+  }
+  if (moved) element.dispatchEvent(new Event("change"));
+};
 
 /** The widget's outputs (package-data.md, "Widget outputs"):
- *  `h.div.onMount(Outputs({ files }))`. Each key names an output the tag's registry
- *  entry declares, and its value is the output's complete value, or null, which the
- *  view derives from its Model and props. A widget states every output in one
- *  `Outputs` on every draw. Each named property of the element is read-only, and a
- *  microtask after a draw commits it gives that draw's value, or a later draw's that
- *  has committed meanwhile. The element then says `change` where a value differs from
- *  the one its property gave, compared by identity and then by value as `share`
- *  compares. Before the first draw has stood, the element has no such property. A
- *  name the element already has as a property, such as `id`, or one `declare` sets,
- *  fails the widget.
+ *  `subscriptions: ({ model }) => [Outputs({ files: model.files })]`. Each key names
+ *  an output the tag's registry entry declares, and its value is the output's complete
+ *  value, or null, which `subscriptions` derives from the Model and props. A widget
+ *  states every output in one `Outputs` subscription. Each named property of the
+ *  element is read-only, and a microtask after a draw commits it gives that draw's
+ *  value, or a later draw's that has committed meanwhile. The element then says
+ *  `change` where a value differs from the one its property gave, compared by identity
+ *  and then by value as `share` compares. Before the first draw has stood, the element
+ *  has no such property. A name the element already has as a property, such as `id`, or
+ *  one `declare` sets, fails the widget. Off `defineWidget`, such as in a Story or
+ *  Scene test, it asks for no service and publishes nothing.
  *
- *  Leaf promises no more than that. An output a draw leaves out keeps its last value,
- *  a root that fails leaves its outputs as its last draw stated them, and a widget back
- *  in the document gives its closed root's outputs until its new root's first draw
- *  stands.
- *
- *  A node takes one Mount, so where `Keys` or another Mount stands on a node,
- *  `Outputs` stands on another. */
-export const Outputs = (values        ) => OutputsMount({ values });
+ *  Leaf promises no more than that. An output a later declaration leaves out keeps its
+ *  last value, a root that fails leaves its outputs as its last draw stated them, and a
+ *  widget back in the document gives its closed root's outputs until its new root's
+ *  first draw stands. */
+export const Outputs = (values        )                                   =>
+  Subscription.direct("Outputs", ++nextOutputs, undefined, (context) => {
+    const host = Effect.runSyncWith(context)(Effect.serviceOption(OutputsHost));
+    if (Option.isNone(host)) return () => {};
+    const element = Effect.runSync(host.value({})                              );
+    const held = outputsOf.get(element) ?? {
+      outputs: new Map(),
+      pending: null,
+      owner: null,
+    };
+    outputsOf.set(element, held);
+    const token = Symbol();
+    return {
+      // `start` runs in the subscription fiber's first microtask, and queues one more
+      // microtask so the flush rendering this state (and any synchronous disconnect
+      // teardown) settles before outputs stand and dispatch `change`.
+      start: () => {
+        // An output named as one of the element's properties, such as `id`, or as a
+        // member a Mount declares, would hide it from every reader of the element,
+        // Leaf's included.
+        for (const name of Object.keys(values))
+          if (
+            !held.outputs.has(name) &&
+            (name in element || (DECLARED                     ).includes(name))
+          )
+            throw new Error(`Outputs: the element already has a property ${name}`);
+        held.owner = token;
+        held.pending = values;
+        queueMicrotask(() => {
+          if (held.owner !== token) return;
+          const latest = held.pending;
+          held.pending = null;
+          if (latest) standOutputs(element, held, latest);
+        });
+      },
+      close: () => {
+        if (held.owner !== token) return;
+        held.owner = null;
+        held.pending = null;
+      },
+    };
+  });
 
 // The boxes the adapter puts among a light widget's children: the one its view draws
 // in and Leaf's failure box. They are told by identity, since an author's node may be
@@ -1372,6 +1376,7 @@ export function defineWidget                                  (
                 this.dispatchEvent(new PendingTaskEvent(complete                 ));
               }),
             ),
+            Effect.provideService(OutputsHost, () => Effect.succeed(this)),
           ),
         );
       } catch (error) {

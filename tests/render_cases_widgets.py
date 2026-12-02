@@ -19,7 +19,6 @@ from leaf.source.structure import SourceDocument
 PAGE_WIDGET = """\
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { keeps } from "/runtime/lib/keeps.js";
-import { once } from "/runtime/lib/once.js";
 import { CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 
 customElements.define("lf-local", class extends HTMLElement {
@@ -47,7 +46,7 @@ customElements.define("lf-local", class extends HTMLElement {
   }
 
   connectedCallback() {
-    const first = once(this);
+    const first = !this._init; this._init = true;
     this.dispatchEvent(
       new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}),
     );

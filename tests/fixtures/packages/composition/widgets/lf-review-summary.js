@@ -1,7 +1,6 @@
 import { el } from "/runtime/lib/elements.js";
 import { offer } from "/runtime/lib/controls.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
-import { once } from "/runtime/lib/once.js";
 import { COMMANDS, CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 
 // Only the generated controls repaint; authored evidence keeps its nodes and state.
@@ -22,7 +21,8 @@ customElements.define(
     }
 
     connectedCallback() {
-      if (once(this)) {
+      if (!this._init) {
+        this._init = true;
         const root = el("div", "review-controls");
         this.#result = el("p", "review-result");
         keeps(this.#result, "data-lf-gen", "1");

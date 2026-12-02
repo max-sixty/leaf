@@ -409,7 +409,7 @@ export function createMarginProjection({
   // A core reading can change between a disclosure and a status while retaining the
   // user's place, so it is a stable span rather than a button; ordinary contributed
   // commands remain native buttons. While it is a press, Enter and Space press it as
-  // they would a button (role-button-press.js), and as a status nothing presses it.
+  // they would a button (`ROLE_BUTTON_OFFER`, lib/controls.js), and as a status nothing presses it.
   const readingControl = (className: string) =>
     offerActionElement(document.createElement("span"), "entry", className);
 

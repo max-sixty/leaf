@@ -45,8 +45,7 @@
    Mount counts on another having started. A message a Mount sends as it starts can
    start another draw, which may commit before or after a microtask the first draw's
    work queued, so work that must follow the latest draw takes what it needs from the
-   args its `changes` last gave, as `Outputs` does (effect-widget.ts), rather than from
-   the document one microtask later. An owner that draws a chrome view and then reads
+   args its `changes` last gave rather than from the document one microtask later. An owner that draws a chrome view and then reads
    what the draw leaves, as a measure of what it drew, waits on the promise its `draw`
    gives, or on `committed`, the promise of its latest draw, where other code started
    that draw, as the hold on where the user is does. A root gives its owner no hook on

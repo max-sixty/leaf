@@ -5,7 +5,7 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { batch, computed, effect, signal, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { createStateAtom } from "../base/state-atom.js";
+import {                createStateAtom } from "../base/state-atom.js";
 import {
   createPresentationCoordinator,
   createPresentationPipeline,
@@ -88,8 +88,67 @@ const documentPresenters                             = [];
 
 
 
-// `applicationPresenter` registers one region of the page, such as `projection:chrome`
-// in records/projection/presentation.js, that repaints when the parts of the application state
+// Two readings are one where each holds the very same values.
+const sameReading = (one               , other               ) =>
+  one === other ||
+  (one !== null &&
+    other !== null &&
+    Object.keys(one).length === Object.keys(other).length &&
+    Object.entries(one).every(([key, value]) =>
+      Object.is(value, (other                           )[key]),
+    ));
+
+// `regionPresenter` registers one region of the page, such as `projection:chrome` in
+// records/projection/presentation.js, that repaints when its reading changes.
+//
+// `reading(get)` is an Atom derivation. It reads through `get` every value the paint
+// needs, and no more than the case needs, and returns them as one object, or null where
+// the region has nothing to paint. A reading holding the very values the last one held
+// is the last one, so a publication that leaves those values as they were claims
+// nothing. A `get` kept past the derivation follows nothing once the reading next
+// changes, so nothing reads through one later.
+//
+// A subscriber claims the region with each new reading as the publication that made it
+// reaches subscribers, which is before the publication seals (`publish`,
+// state/semantic-application.js). `paint(value, current)` runs on the next presentation
+// pass, in `DOCUMENT_STAGES` order, and paints from `value`. What else it reads, such as
+// the elements it marks, it looks up where it uses it and follows none of it; a caller
+// that changes the document presents it (`presentDocument`), which claims the region
+// with the reading as it stands, unless that is null, even where it has not changed.
+// Inside an Atom batch that has written what the reading reads, the reading as it
+// stands may still be the one from before the write; the subscriber claims the new one
+// as the batch drains, and the pass paints only the last claim. Registration records
+// the reading without painting it.
+export const regionPresenter =                   ({
+  region,
+  reading,
+  paint,
+}
+
+
+
+ ) => {
+  const registry = documentRuntime.registry;
+  const readingAtom = Atom.make(reading).pipe(Atom.withEquality(sameReading));
+  const presenter = pipeline.presenter({
+    stage: region,
+    attach: () => presentation.attach(region),
+    paint,
+  });
+  let claimed           = null;
+  const claim = (value          ) => {
+    claimed = value;
+    return value === null ? pipeline.passed() : presenter.sync(value);
+  };
+  registry.subscribe(readingAtom, (value) => {
+    if (value !== claimed) void claim(value);
+  });
+  claimed = registry.get(readingAtom);
+  documentPresenters.push(() => claim(registry.get(readingAtom)));
+};
+
+// `applicationPresenter` registers one region of the page, such as `thread` in
+// records/thread/presentation.js, that repaints when the parts of the application state
 // it reads change.
 //
 // `reading()` runs when its selected inputs move and returns the value to paint, or

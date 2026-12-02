@@ -1295,11 +1295,17 @@ export function createSemanticApplication({
       // Subscribers (both Effect Atoms and Preact mirrors) run synchronously. A
       // subscriber may publish again in the same stack, so only the outermost return
       // seals the newest barrier opened by that stack; sealing the older publication
-      // cannot acknowledge its replacement.
+      // cannot acknowledge its replacement. Presenters claim as their subscribers hear
+      // the publication, so it seals only once every subscriber has. One made outside
+      // any Atom batch has been heard by the time its own batch returns, and seals
+      // here. One made inside another batch, as an atom's listener's is, is heard only
+      // as that batch drains, later in this task, so it seals at the task's microtask
+      // checkpoint.
       if (presentation && publicationDepth === 0 && activePresentation) {
         const current = activePresentation;
         activePresentation = null;
-        presentation.seal(current);
+        if (publisher.delivered()) presentation.seal(current);
+        else queueMicrotask(() => presentation.seal(current));
       }
     }
   }
@@ -1378,6 +1384,7 @@ export function createSemanticApplication({
 
   return Object.freeze({
     read: publisher.read,
+    peek: publisher.peek,
     select: publisher.select,
     // Version comparison receives a server projection already interpreted through the
     // requested revision's registry. Keep that admitted spec on the wire; the current

@@ -300,6 +300,12 @@ export function createApplicationPublisher                               (
   // Temporary Preact version mirror so legacy `effect()` / `computed()` readers keep
   // tracking while selections are migrated onto Effect Atoms.
   const rootMirror = signal(0);
+  // How many publications this publisher has made, and how many its own listener has
+  // heard (`delivered`). Each publication counts, one that changes nothing included.
+  const count = Atom.make(0).pipe(Atom.keepAlive);
+  let made = 0;
+  let heard = 0;
+  registry.subscribe(count, (publication) => (heard = publication));
   return Object.freeze({
     atom: rootAtom                           ,
     read: ()               => {
@@ -312,17 +318,25 @@ export function createApplicationPublisher                               (
     publish(candidate   )               {
       const prior = registry.get(rootAtom);
       const next = immutable(share(prior, candidate));
-      if (next === prior) return prior;
+      made += 1;
       batch(() => {
         // Advance Preact's version clock before notifying Effect subscribers so any
         // Preact `computed` read inside an Effect subscriber sees the new root, and so
         // Preact effects still flush in `batch()`'s finally block if an Effect
         // subscriber throws.
-        rootMirror.value = rootMirror.peek() + 1;
-        Atom.batch(() => registry.set(rootAtom, next));
+        if (next !== prior) rootMirror.value = rootMirror.peek() + 1;
+        Atom.batch(() => {
+          registry.set(rootAtom, next);
+          registry.set(count, made);
+        });
       });
       return registry.get(rootAtom);
     },
+    /** Whether every Atom listener has heard the latest publication. Made inside
+     * another Atom batch, such as in an atom's listener, a publication reaches its
+     * listeners only once that batch drains, later in the same task; until then this
+     * is false. Made outside one, its own batch drains before `publish` returns. */
+    delivered: () => heard === made,
     /** A selection of the root, or of `from`, another selection, which it then reads in
      * the root's place, so it is derived again only when that one moves rather than on
      * every publication. */

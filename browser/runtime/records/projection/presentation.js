@@ -7,14 +7,14 @@
    events the projection covers, once every widget they touch has painted; a waiter
    outside the page reads that stamp to know the page has caught up. Threads then
    resolve their passages over the words it writes into authored elements. */
-import { authoredStates } from "./authored.js";
+import { authoredStatesAtom } from "./authored.js";
 import { projectionOrigins } from "../../state/projection/model.js";
 import {
-  applicationPresenter,
   applicationState,
   projectionRegionsPresented,
+  regionPresenter,
+  selectPart,
   watchPresentation,
-  readPart,
 } from "../../state/semantic-state.js";
 import { decisionFor } from "../../state/registry.js";
 import { addressableAt } from "../thread/messages.js";
@@ -25,13 +25,11 @@ import { keeps, keepsOnEach } from "../../lib/keeps.js";
 import { inChrome } from "../../base/ui-marks.js";
 
 
-
-
 // Paint each unit's origin mark, through each origin attribute's writer
 // (lib/keeps.js, `keepsOnEach`), and return every element that wears one or just lost
 // one.
 function paintStateOrigins(
-  projection            ,
+  { projection, authored }         ,
   paint
 
 
@@ -39,7 +37,7 @@ function paintStateOrigins(
 ) {
   const user = new Map                 ();
   const reported = new Map                 ();
-  for (const { origin, unit } of projectionOrigins(authoredStates(), projection)) {
+  for (const { origin, unit } of projectionOrigins(authored, projection)) {
     if (origin === "restated") continue;
     const target = elementById(unit);
     if (!target || inChrome(target)) continue;
@@ -54,7 +52,7 @@ function paintStateOrigins(
 // as lf-suggestion does, has already run it in the publication before this writes the
 // same mark. A widget in a message's markup is marked before the thread mounts
 // it, so it joins the panel settled and the thread's passages skip what it retired.
-function paintSettlements(widgets                                                ) {
+function paintSettlements(widgets                    ) {
   for (const [widgetId, { state }] of widgets) {
     const owner = addressableAt(widgetId);
     const decision = owner && decisionFor(owner.localName);
@@ -67,22 +65,57 @@ function paintSettlements(widgets                                               
   }
 }
 
-const answered = readPart((root) => root.authoritative !== null);
-const phase = readPart((root) => root.phase);
-const currentProjection = readPart((root) => root.effective.projection);
-const widgetStates = readPart((root) => root.effective.widgets);
+const answered = selectPart((root) => root.authoritative !== null).atom;
+const phase = selectPart((root) => root.phase).atom;
+const currentProjection = selectPart((root) => root.effective.projection).atom;
+const widgetStates = selectPart((root) => root.effective.widgets).atom;
+
+// What the region paints: the projection, with the widget states its settlements read
+// and the authored values its origin marks compare against. Until the server's first
+// state or the offline fallback arrives, and while the page waits on the server, the
+// page cannot know which actions are available, so there is nothing to paint; widget
+// controllers already show each widget's authored state.
+const reading = (get          ) =>
+  get(answered) && get(phase) !== "waiting"
+    ? {
+        projection: get(currentProjection),
+        widgets: get(widgetStates),
+        authored: get(authoredStatesAtom),
+      }
+    : null;
+
 
 export function createProjectionPresentation() {
-  // The region claims a paint synchronously as each publication is made, before the
-  // coordinator seals which regions the pass must paint. So its previous paint cannot
-  // stand for a new reading while thread widget markup is still joining the document;
-  // the pass paints it afterwards. Before the server's first answer `reading` returns
-  // null, and there is nothing to paint. The coverage stamp below follows presentation
-  // (`watchPresentation`) rather than this region.
-  applicationPresenter({
+  // The region claims a paint as each publication that changes its reading reaches
+  // subscribers, before the coordinator seals which regions the pass must paint. So its
+  // previous paint cannot stand for a new reading while thread widget markup is still
+  // joining the document; the pass paints it afterwards. It repaints for nothing else
+  // but `presentDocument`, which a caller that changed the document calls. If painting
+  // throws, the region stays unpainted and the error reaches the application's error
+  // boundary; the next claim tries the current state again. The coverage stamp below
+  // follows presentation (`watchPresentation`) rather than this region.
+  const originPaint = {
+    user: keepsOnEach(PAGE_PAINT_ATTRIBUTE.userOverride),
+    reported: keepsOnEach(PAGE_PAINT_ATTRIBUTE.reported),
+  };
+  regionPresenter({
     region: "projection:chrome",
-    reading: () => (answered() ? true : null),
-    paint: paintReading,
+    reading,
+    paint: (painting) => {
+      // Every element this paint marks, or takes a mark off, says its marks again
+      // quietly.
+      const marked = new Set         ();
+      for (const entry of painting.projection.classified.values())
+        for (const id of entry.restated ?? []) {
+          const target = elementById(id);
+          if (!target) continue;
+          keeps(target, PAGE_PAINT_ATTRIBUTE.restated, "1");
+          marked.add(target);
+        }
+      paintSettlements(painting.widgets);
+      for (const target of paintStateOrigins(painting, originPaint)) marked.add(target);
+      sayQuietFacts(marked);
+    },
   });
 
   // The stamp keeps the last complete coverage. It waits only for the widgets whose
@@ -95,7 +128,7 @@ export function createProjectionPresentation() {
   // thread's repaint, returns without walking the log again.
   let stamped          = null;
   const coverage = () => {
-    const root = applicationState.read();
+    const root = applicationState.peek();
     const records = root.effective.coverage;
     if (
       records === stamped ||
@@ -129,47 +162,6 @@ export function createProjectionPresentation() {
     });
   };
   watchPresentation(updateCoverage);
-
-  const originPaint = {
-    user: keepsOnEach(PAGE_PAINT_ATTRIBUTE.userOverride),
-    reported: keepsOnEach(PAGE_PAINT_ATTRIBUTE.reported),
-  };
-  function presentCurrent() {
-    const projection = currentProjection();
-    // Until the server's first state or the offline fallback arrives, the page cannot
-    // know which actions are available, so there is no projection to paint; widget
-    // controllers already show each widget's authored state.
-    if (phase() === "waiting" || !answered()) {
-      // Returning here lets document installation finish and start the state feed. The
-      // ready or offline publication that follows claims a new paint before any
-      // widget's paint counts as current.
-      return projection;
-    }
-    // Every element this paint marks, or takes a mark off, says its marks again quietly.
-    const marked = new Set         ();
-    for (const entry of projection.classified.values())
-      for (const id of entry.restated ?? []) {
-        const target = elementById(id);
-        if (!target) continue;
-        keeps(target, PAGE_PAINT_ATTRIBUTE.restated, "1");
-        marked.add(target);
-      }
-    paintSettlements(widgetStates());
-    for (const target of paintStateOrigins(projection, originPaint)) marked.add(target);
-    sayQuietFacts(marked);
-    return projection;
-  }
-
-  // If painting throws, the region stays unpainted and the error reaches the
-  // application's error boundary; the next claim tries the current state again.
-  function paintReading() {
-    return presentCurrent();
-  }
-
-  // `present` is not returned. The region repaints from its own subscription above, or
-  // from `presentDocument` when a caller has changed the document. Handing one caller
-  // a third way in can leave an owner, such as the obligation inventory, out of a
-  // document-wide repaint.
 }
 
 export function shallowSigs(root         ) {

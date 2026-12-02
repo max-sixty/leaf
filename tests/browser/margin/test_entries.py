@@ -721,8 +721,14 @@ def test_a_margin_row_is_unseen_until_its_first_placement_lands(browser, serve):
               key: 'act', icon: 'dot', label: 'New margin action'
             }]}), activate: () => {}
           });
-          const row = registration.control('act', 'margin')
-            .closest('.lf-margin-cluster');
+          // The margin draws the row at the end of this script, on the
+          // annotations presenter's pass; placement comes in a later task.
+          let control = null;
+          for (let turn = 0; !control && turn < 20; turn++) {
+            await Promise.resolve();
+            control = registration.control('act', 'margin');
+          }
+          const row = control.closest('.lf-margin-cluster');
           const rect = row.getBoundingClientRect();
           return {place: row.dataset.lfPlace ?? null,
             visibility: getComputedStyle(row).visibility,

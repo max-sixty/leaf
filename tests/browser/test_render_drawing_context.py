@@ -280,6 +280,83 @@ def test_drawing_preview_failure_keeps_ink_and_reports_missing_context(browser, 
     }"""), "a failed context capture must leave the user's drawing visible"
 
 
+def test_closing_a_drawing_preview_retires_its_pending_encoding(browser, serve):
+    """A late canvas encode cannot paint into a reopened viewer or revoke its URL."""
+    page = open_page(browser, serve(CONTEXT_PAGE))
+    draw_over(page, page.locator("#subject"))
+    preview = page.locator(".lf-composer-drawing canvas")
+    expect(preview).to_have_attribute("data-lf-drawing-context", "ready")
+    rendered(page)
+    preview.evaluate(
+        """canvas => {
+          const encode = canvas.toBlob.bind(canvas);
+          canvas.toBlob = callback => {
+            delete canvas.toBlob;
+            encode(blob => { window.finishOldEncoding = () => callback(blob); });
+          };
+          const create = URL.createObjectURL;
+          window.createdPreviewUrls = [];
+          URL.createObjectURL = blob => {
+            const url = create(blob);
+            window.createdPreviewUrls.push(url);
+            return url;
+          };
+          const revoke = URL.revokeObjectURL;
+          window.revokedPreviewUrls = [];
+          URL.revokeObjectURL = url => {
+            window.revokedPreviewUrls.push(url);
+            revoke(url);
+          };
+        }"""
+    )
+    inspect = page.get_by_role("button", name="Inspect drawing, 1 stroke")
+    dialog = page.locator("#lf-media-viewer")
+    viewer = page.get_by_role("dialog", name="Image preview")
+    close = viewer.get_by_role("button", name="Close image preview")
+    image = viewer.locator("img.pswp__img")
+    preparations_settled = (
+        "document.querySelector('script[data-lf-entry]')"
+        ".lfRenderingState().preparationsSettled"
+    )
+
+    inspect.click()
+    expect(viewer.get_by_text("Preparing image…")).to_be_visible()
+    page.wait_for_function("Boolean(window.finishOldEncoding)")
+    assert not page.evaluate(preparations_settled)
+    close.click()
+    expect(dialog.locator(".lf-media-viewer-stage > *")).to_have_count(0)
+    expect(inspect).to_be_focused()
+    assert page.evaluate(preparations_settled), (
+        "the closed drawing still holds rendering"
+    )
+
+    inspect.click()
+    expect(image).to_be_visible()
+    previous_url = image.get_attribute("src")
+    assert previous_url.startswith("blob:")
+    # Reopen in the same turn as the native close, before its queued notification.
+    page.locator("[data-lf-media-canvas]").evaluate(
+        """trigger => window.lfUnwatched(() => {
+          document.querySelector('#lf-media-viewer').close();
+          trigger.click();
+        })"""
+    )
+    expect(image).to_be_visible()
+    current_url = image.get_attribute("src")
+    assert current_url.startswith("blob:") and current_url != previous_url
+    page.evaluate("window.finishOldEncoding()")
+    rendered(page)
+    expect(image).to_have_attribute("src", current_url)
+    expect(close).to_be_focused()
+    assert page.evaluate("window.createdPreviewUrls") == [previous_url, current_url]
+    assert page.evaluate("window.revokedPreviewUrls") == [previous_url]
+    assert image.evaluate("async image => (await fetch(image.src)).ok")
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    expect(inspect).to_be_focused()
+    assert page.evaluate("window.revokedPreviewUrls") == [previous_url, current_url]
+
+
 def test_drawing_preview_crops_fixed_svg_after_root_scroll(browser, serve):
     page = open_page(browser, serve(CONTEXT_PAGE))
     page.locator("#subject").evaluate("""el => {

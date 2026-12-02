@@ -67,7 +67,7 @@
  * as current at every scroll.
  *
  * Marks. Each row also marks where the page's On Me items, its other open threads, its
- * page search matches (`PageSearch`, widget-services.js) and, while the changes view is
+ * page search matches (`PageSearch`, effect-widget.js) and, while the changes view is
  * on, its changes stand (toc-marks.js), and its link previews how many of each its
  * section holds. `inputs` reads threads, obligations and changes, while `TocSearch`
  * derives each section's search counts and active-match section from `PageSearch.atom`
@@ -110,8 +110,7 @@ import {
   titledElement,
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
-import { defineWidget } from "/runtime/effect-widget.js";
-import { KeepInTab, PageSearch } from "/runtime/widget-services.js";
+import { defineWidget, KeepInTab, PageSearch } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";

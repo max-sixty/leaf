@@ -12,11 +12,10 @@
  * `HeldReading` holds incoming updates while the user hovers or focuses inside the
  * thread list or messages so passive edits never shift controls under the pointer. */
 import { Command, Html, HtmlCommand, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+import { defineWidget, ShowHeld } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { HeldReading } from "/runtime/widget-api.js";
-import { ShowHeld } from "/runtime/widget-services.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
 
 const styles = `@layer lf-base {

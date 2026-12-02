@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4072
-      handling_bytes: 2519
+      total_bytes: 3452
+      handling_bytes: 1899
       threads_bytes: 505
       events_bytes: 529
     reply_with_dead_progress_and_summary:
-      total_bytes: 4820
-      handling_bytes: 2638
+      total_bytes: 4200
+      handling_bytes: 2018
       threads_bytes: 1084
       events_bytes: 498
     resolve_only:
@@ -18,20 +18,20 @@ budget_summary:
       threads_bytes: 507
       events_bytes: 287
     action_page_obligation:
-      total_bytes: 1511
-      handling_bytes: 351
+      total_bytes: 1499
+      handling_bytes: 339
       threads_bytes: 2
       events_bytes: 668
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 11530
+  delivery_clauses_distinct_total_chars: 10899
   typical_event_clause_chars:
-    comment_untitled: 2461
-    reply_titled: 2478
-    reaction_on_reply: 3081
-    action_page_obligation: 810
-    action_in_thread: 2529
+    comment_untitled: 1839
+    reply_titled: 1856
+    reaction_on_reply: 2459
+    action_page_obligation: 798
+    action_in_thread: 1907
     resolve: 476
-    edit_rewrite: 2775
+    edit_rewrite: 2153
   delivery_framing_chars:
     inline_opening: 79
     pointer_opening_one: 121
@@ -82,7 +82,7 @@ budget_summary:
     line_fork_idle: 985
     line_fork_running: 1046
     summary_fork: 2765
-    clerk_static_without_page_text: 13088
+    clerk_static_without_page_text: 13114
 
 delivery_clauses_index:
   c01:
@@ -196,11 +196,11 @@ delivery_clauses_index:
       - {"allOf": [{"not": {"required": ["answer"]}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
     opening: Every later version keeps the action without an edit.
   c20:
-    chars: 96
+    chars: 99
     applies_to: [handling.action]
     when:
-      - {"allOf": [{"required": ["action"], "properties": {"action": {"const": "add"}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
-    opening: Every later version keeps the added option where the
+      - {"allOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["creates"]}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+    opening: Every later version keeps the item the user added where
   c21:
     chars: 226
     applies_to: [handling.action]
@@ -208,11 +208,11 @@ delivery_clauses_index:
       - {"required": ["action"], "properties": {"action": {"const": "decide"}}}
     opening: The user decided a suggestion; `detail.outcome` says
   c22:
-    chars: 173
+    chars: 161
     applies_to: [handling.action]
     when:
       - {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
-    opening: If you need clarification, ask in a thread on the picked
+    opening: If you need clarification, ask in a thread on the
   c23:
     chars: 38
     applies_to: [handling.action]
@@ -246,15 +246,15 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the version you handed over, as
   c29:
-    chars: 1779
+    chars: 1350
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
   c30:
-    chars: 591
+    chars: 398
     applies_to: [answering.reply]
     when: [always]
-    opening: Your reply renders as Markdown in a narrow card or
+    opening: Replies render as Markdown in a narrow card; keep points
   c31:
     chars: 118
     applies_to: [answering.reply]
@@ -499,7 +499,7 @@ fork_prompts:
     Reply with this JSON alone: {"from": "<the range's first message id>", "through": "<its last message id>", "text": "<the summary's Markdown>"}, or {"fold": false} where nothing in the thread compresses without losing wording the current exchange still turns on.
     </leaf-summary-fork>
   clerk_static_overhead_chars:
-    turn_end_check_md: 5609
+    turn_end_check_md: 5635
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 628
       'conversation-loop.md: For an action you take once the user agrees': 857
@@ -509,7 +509,7 @@ fork_prompts:
       'threads.md: A thread shows in a narrow card': 1283
       'page-authoring.md: Link each pull request': 480
     answer_form: 578
-    total_static_chars: 13088
+    total_static_chars: 13114
   clerk_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled

@@ -103,7 +103,7 @@
  *   stands, its words as of their last rest, the words of a save in flight, whether
  *   one was refused, and the typing rest above.
  * - A save is `StartedSave`, whose update records the edit with `SendDraft`
- *   (widget-services.js) under the draft's attempt. A refusal gives the words back to
+ *   (effect-widget.js) under the draft's attempt. A refusal gives the words back to
  *   the draft, where `EditDraft` hears them and opens the editor on them again, and
  *   the update shows Retry.
  *
@@ -138,13 +138,13 @@ import {
   onPressAway,
   pageLinks,
 } from "/runtime/widget-api.js";
-import { SendDraft } from "/runtime/widget-services.js";
 import {
   Outputs,
   declare,
   defineWidget,
   widgetProps,
   type WidgetState,
+  SendDraft,
 } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";

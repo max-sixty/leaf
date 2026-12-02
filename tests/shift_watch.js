@@ -565,11 +565,23 @@
   // A direct translation consumer is proved from declarations, not a coincidental
   // equality of computed values. Keep the existing conservative cascade tiers:
   // every candidate in the winning tier must name the same animated variable.
-  const declaredValues = (node, property) => {
-    const inline = node.style.getPropertyValue(property);
-    if (inline && priority(node.style, property)) return [inline];
-    const rules = declaredRules(node, property, Boolean(inline));
-    return rules.important.length ? rules.important : inline ? [inline] : rules.normal;
+  // Several `properties` are aliases the cascade treats as one, as a physical inset and
+  // the logical one its writing mode maps onto the same side: their declarations share
+  // each tier.
+  const declaredValues = (node, ...properties) => {
+    const inline = properties
+      .filter((property) => node.style.getPropertyValue(property))
+      .map((property) => ({ property, value: node.style.getPropertyValue(property) }));
+    const forced = inline.filter(({ property }) => priority(node.style, property));
+    if (forced.length) return forced.map(({ value }) => value);
+    const rules = properties.map((property) =>
+      declaredRules(node, property, inline.length > 0),
+    );
+    const important = rules.flatMap((found) => found.important);
+    if (important.length) return important;
+    return inline.length
+      ? inline.map(({ value }) => value)
+      : rules.flatMap((found) => found.normal);
   };
   const inheritedConsumers = new WeakMap();
   const findConsumers = (target, keys) => {
@@ -733,19 +745,43 @@
     style.positionAnchor === "auto" && node.matches(":popover-open")
       ? (implicitAnchors.get(node) ?? null)
       : null;
-  const anchoredInset = (node, style, property, axis) => {
-    const inline = node.style.getPropertyValue(property);
-    if (inline && priority(node.style, property)) return anchorInset(inline, axis);
+  // The logical inset that sets the same side of `style`'s box as the physical `side`,
+  // as `inset-block-start` sets a horizontal-tb box's top. The cascade treats the two
+  // as one property, so `top: 50px !important` beats `inset-block-start: anchor(center)`.
+  const logicalAlias = (style, side) => {
+    const mode = style.writingMode;
+    const horizontal = mode.startsWith("horizontal");
+    const block = horizontal
+      ? ["top", "bottom"]
+      : mode.endsWith("rl")
+        ? ["right", "left"]
+        : ["left", "right"];
+    if (block.includes(side))
+      return side === block[0] ? "inset-block-start" : "inset-block-end";
+    const inline = horizontal ? ["left", "right"] : ["top", "bottom"];
+    if ((style.direction === "rtl") !== (mode === "sideways-lr")) inline.reverse();
+    return side === inline[0] ? "inset-inline-start" : "inset-inline-end";
+  };
+  // Whether the declarations that can win the physical `side`, stated under its own
+  // name or its logical alias, all place it from its anchor on `axis`.
+  const anchoredInset = (node, style, side, axis) => {
+    const names = [side, logicalAlias(style, side)];
+    const inline = names
+      .map((name) => node.style.getPropertyValue(name))
+      .filter(Boolean);
+    const forced = names
+      .filter((name) => node.style.getPropertyValue(name) && priority(node.style, name))
+      .map((name) => node.style.getPropertyValue(name));
+    if (forced.length) return forced.every((value) => anchorInset(value, axis));
     if (!style.positionAnchor.startsWith("--") && !implicitAnchor(node, style))
-      return inline ? anchorInset(inline, axis) : false;
+      return inline.length > 0 && inline.every((value) => anchorInset(value, axis));
     // A rule that leaves the inset `auto`, as one undoing a popover's default inset
     // does, is in force only where the inset is still `auto`, which Typed OM keeps as
     // the keyword where CSSOM's resolved style gives a used pixel position; an engine
     // without Typed OM proves nothing past such a rule.
-    const auto =
-      (node.computedStyleMap?.().get(property)?.toString() ?? "auto") === "auto";
+    const auto = (node.computedStyleMap?.().get(side)?.toString() ?? "auto") === "auto";
     const possible = (value) => auto || value.trim() !== "auto";
-    const candidates = declaredValues(node, property).filter(possible);
+    const candidates = declaredValues(node, ...names).filter(possible);
     if (candidates.every((value) => anchorInset(value, axis)))
       return candidates.length > 0;
     if (!candidates.some((value) => value.trim() === "revert-layer")) return false;
@@ -753,10 +789,13 @@
     // stands under every chrome rule (styles/chrome-guard.css). Prove every declared
     // alternative that can be in force, including normal rules under an important
     // rollback, before allowing it. With none left, an inset is auto.
-    const rules = declaredRules(node, property, false);
-    const values = [...rules.normal, ...rules.important, inline].filter(
-      (value) => value && value.trim() !== "revert-layer" && possible(value),
-    );
+    const values = [
+      ...names.flatMap((name) => {
+        const rules = declaredRules(node, name, false);
+        return [...rules.normal, ...rules.important];
+      }),
+      ...inline,
+    ].filter((value) => value.trim() !== "revert-layer" && possible(value));
     return (
       values.length > 0 && values.every((value) => anchorInset(value, axis)) && !auto
     );

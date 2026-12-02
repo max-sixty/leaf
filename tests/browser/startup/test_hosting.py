@@ -89,13 +89,13 @@ window.authoredModuleRan = true;
     )
 
 
+@pytest.mark.parametrize("clipboard_allowed", [True, False], ids=["allowed", "denied"])
 def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
-    browser, serve
+    browser, serve, clipboard_allowed
 ):
-    """The Antigravity sidecar embeds live pages cross-origin on loopback (`127.0.0.1`)
-    and delegates `clipboard-write` to its iframe so copy controls (such as a
-    playground's Copy instruction) succeed there, while a nested `<lf-sample>` inside
-    that page remains unable to write the clipboard."""
+    """The cross-origin sidecar delegates clipboard access to the page and a nested
+    sample remains isolated. Copy keeps focus through an edit and reports the outcome
+    of one write attempt, including when permissions policy denies the write."""
     source = leaf_page(
         "Sidecar clipboard",
         """<h1 id="h">Sidecar clipboard</h1>
@@ -165,6 +165,8 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
             body = (sidecar_dir / filename).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", content_type)
+            if path == "/" and not clipboard_allowed:
+                self.send_header("Permissions-Policy", "clipboard-write=()")
             self.end_headers()
             self.wfile.write(body)
 
@@ -189,14 +191,57 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
         wait_until_ready(child)
 
         playground = child.locator("#demo")
-        playground.get_by_role("button", name="Show instruction").click()
-        playground.get_by_role("button", name="Copy instruction").click()
-        expect(
-            child.get_by_role("region", name="Leaf").get_by_text(
-                "Instruction copied", exact=True
+        child.evaluate("""() => {
+          window.clipboardWrites = [];
+          const writeText = Clipboard.prototype.writeText;
+          Clipboard.prototype.writeText = function (value) {
+            window.clipboardWrites.push(value);
+            return writeText.call(this, value);
+          };
+        }""")
+        reveal = playground.get_by_role("button", name="Show instruction")
+        reveal.press("Enter")
+        copy = playground.get_by_role(
+            "dialog", name="Instruction to agent"
+        ).get_by_role("button")
+        expect(copy).to_have_accessible_name("Copy instruction")
+        page.keyboard.press("Tab")
+        expect(copy).to_be_focused()
+        focused_copy = copy.element_handle()
+
+        playground.evaluate("widget => { widget.values = { mode: 'canary' }; }")
+        expect(playground.locator("lf-playground-output")).to_have_text(
+            "Apply mode canary."
+        )
+        expect(copy).to_be_focused()
+        assert copy.evaluate("(button, before) => button === before", focused_copy)
+
+        feedback = copy.evaluate_handle("""button => {
+          const labels = [];
+          for (const event of ["lf-copy", "lf-copy-error"])
+            button.addEventListener(event, () => labels.push(button.getAttribute("aria-label")));
+          return labels;
+        }""")
+        instruction = "Apply mode canary."
+        if clipboard_allowed:
+            page.keyboard.press("Enter")
+            expect(
+                child.get_by_role("region", name="Leaf").get_by_text(
+                    "Instruction copied", exact=True
+                )
+            ).to_be_visible()
+            assert page.evaluate("navigator.clipboard.readText()") == instruction
+        else:
+            copy.click()
+            consume_browser_errors(
+                page, "Permissions policy violation: The Clipboard API"
             )
-        ).to_be_visible()
-        assert page.evaluate("navigator.clipboard.readText()") == "Apply mode stable."
+        child.wait_for_function("labels => labels.length > 0", arg=feedback)
+        assert feedback.json_value() == [
+            "Instruction copied" if clipboard_allowed else "Unable to copy instruction"
+        ]
+        assert child.evaluate("window.clipboardWrites") == [instruction]
+        expect(copy).to_have_accessible_name("Copy instruction")
 
         # A nested `<lf-sample>` inside the embedded page keeps its own isolation.
         sample = child.locator("#nested")

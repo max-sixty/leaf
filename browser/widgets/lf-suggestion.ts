@@ -23,7 +23,7 @@
  * the marks this module writes on them, its controls are entries the margin draws, and
  * its emphasis is highlight ranges. So it is a plain custom element on the protocol
  * host/element-integration.ts states, not an Effect UI widget (browser/AGENTS.md,
- * "Renderers"): `Margin` (effect-widget.ts) stands entries on the widget's element and
+ * "Renderers"): `Contribute` (effect-widget.ts) stands entries on the widget's element and
  * hands focus nowhere, where this contribution perches on the containing passage once
  * an accepted deletion leaves layout (`#offer`) and takes the user from what a decision
  * retires to the control that replaces it (`#draw`). Each set of `state` draws in the

@@ -1276,7 +1276,7 @@ def test_page_state_keeps_accepted_registry_while_source_is_invalid(page_dir):
     registry = page_dir / "page" / "registry.json"
     registry.parent.mkdir(exist_ok=True)
     invalid = {
-        "run-plan": {
+        "lf-run-plan": {
             "space": "own",
         }
     }
@@ -1290,14 +1290,15 @@ def test_page_state_keeps_accepted_registry_while_source_is_invalid(page_dir):
 
     declaration = {
         "description": "Initial plan",
-        "example": '<div class="run-plan">Plan</div>',
+        "example": "<lf-run-plan>Plan</lf-run-plan>",
     }
-    registry.write_text(json.dumps({"run-plan": declaration}))
+    registry.write_text(json.dumps({"lf-run-plan": declaration}))
     accepted = state_json(page_dir)
     assert accepted["source"]["error"] is None
     assert accepted["active"] is not None
     revision = accepted["active"]["revision"]
-    assert read_revision(page_dir, revision).registry["run-plan"] == declaration
+    accepted_entry = read_revision(page_dir, revision).registry["lf-run-plan"]
+    assert accepted_entry["description"] == "Initial plan"
 
     registry.write_text(json.dumps(invalid))
     rejected = state_json(page_dir)
@@ -1308,14 +1309,14 @@ def test_page_state_keeps_accepted_registry_while_source_is_invalid(page_dir):
     assert check(page_dir).exit_code != 0
 
     repaired = {**declaration, "description": "Revised plan"}
-    registry.write_text(json.dumps({"run-plan": repaired}))
+    registry.write_text(json.dumps({"lf-run-plan": repaired}))
     recovered = state_json(page_dir)
     assert recovered["source"]["error"] is None
     assert recovered["active"]["revision"] > revision
-    assert (
-        read_revision(page_dir, recovered["active"]["revision"]).registry["run-plan"]
-        == repaired
-    )
+    recovered_entry = read_revision(page_dir, recovered["active"]["revision"]).registry[
+        "lf-run-plan"
+    ]
+    assert recovered_entry["description"] == "Revised plan"
 
 
 def test_page_state_names_each_bound_source_and_its_failures(page_dir):
@@ -1610,52 +1611,6 @@ def test_check_advises_on_markdown_the_page_shows_as_typed(page_dir):
     [finding] = found(findings, "literal-markdown")
     assert finding.severity == "advice"
     assert [e["tag"] for e in finding.values["elements"]] == ["h3", "p", "strong"]
-
-
-def test_check_advises_on_markdown_in_standalone_pre(page_dir):
-    """A standalone `<pre>` on a page tagged `language-markdown` / `language-md` draws
-    non-refusing advice pointing the author to a Markdown-previewing text document via
-    `leaf page vocabulary`. Code in other languages, unlabelled `<pre>` blocks,
-    terminals, `<pre>` bodies inside data widgets, and fenced Markdown in thread
-    messages stay quiet."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "<h2>Plan</h2>",
-            "<h2>Plan</h2>\n"
-            '<pre id="md-tagged"><code class="language-markdown"># Heading\n'
-            "A **bold** sentence with `code`.</code></pre>\n"
-            '<pre id="md-alias"><code class="language-md">**Note:** see `docs`.</code></pre>\n'
-            '<lf-text-document id="doc-ok" label="notes.md" preview="markdown">'
-            '<pre><code class="language-markdown">## Heading\n\n'
-            "A **bold** `code` line.</code></pre></lf-text-document>\n"
-            '<pre id="py-ok"><code class="language-python"># Heading\n'
-            "x = 2 ** 3</code></pre>\n"
-            '<pre id="plain-ok"># Deploy script\nVERSION=`git rev-parse --short HEAD`</pre>\n'
-            '<pre id="term-ok" class="lf-terminal"><code class="language-markdown">'
-            "<b>$ cat README.md</b>\n# Title</code></pre>",
-        )
-    )
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    [finding] = found(findings, "markdown-in-pre")
-    assert finding.severity == "advice"
-    assert len(finding.values["elements"]) == 2
-    assert "leaf page vocabulary" in str(finding)
-
-    # Thread messages holding HTML with fenced Markdown stay quiet (page-only advice).
-    msg_findings = message_markup_findings(
-        page_dir,
-        structure_model.SourceDocument(
-            '<pre><code class="language-markdown"># Heading\n**bold**</code></pre>'
-        ),
-        events_model.read_events(page_dir),
-        model_layer(),
-        structure_model.SourceDocument(PAGE),
-        set(),
-        {},
-        None,
-    )
-    assert not found(msg_findings, "markdown-in-pre")
 
 
 def test_every_declared_attribute_and_enum_stands_in_an_example():

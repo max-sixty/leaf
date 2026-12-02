@@ -37,13 +37,14 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Keys,
+  Contribute,
   declare,
   defineWidget,
   widgetProps,
 
+  Announce,
+  KeepInTab,
 } from "/runtime/effect-widget.js";
-import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import { keptInTab } from "/runtime/portable-api.js";
 import {
   actionPress,
@@ -564,7 +565,7 @@ export const Timeline = Html.component({
     return h.div
       .class("lf-timeline-view")
       .attr("data-lf-gen", "1")
-      .onMount(Keys({ scope: timelineKeys(reading, current) }))
+      .onMount(Contribute({ keys: timelineKeys(reading, current) }))
       .children(
         h.div
           .attrs(offerAttributes("div", "lf-timeline-controls"))

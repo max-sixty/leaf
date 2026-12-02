@@ -21,12 +21,11 @@ crossings that were defects were either a single pixel deep, as a seam is, or on
 page no state shows.
 """
 
-import json
 from pathlib import Path
 
 from playwright.sync_api import Page
 
-from leaf_dev import ROOT
+from leaf.source.structure import AUTHORED_CLASSES
 from leaf_dev.browser import CHECK_API
 from leaf_dev.rings import rings_drawn
 
@@ -36,15 +35,9 @@ GEOMETRY = (
     f"return reading(options, await {CHECK_API}); }}"
 )
 # The `lf-` classes an author may write, which mark the author's boxes rather than
-# Leaf's: the registry's class idioms (browser/AGENTS.md, "Leaf's elements wear only
+# Leaf's: the classes Leaf's idioms name (browser/AGENTS.md, "Leaf's elements wear only
 # Leaf's names").
-IDIOMS = sorted(
-    {
-        key.split(".", 1)[1].split(" ")[0].split("[")[0]
-        for key in json.loads((ROOT / "browser" / "registry.json").read_text())
-        if ".lf-" in key
-    }
-)
+IDIOMS = sorted(AUTHORED_CLASSES)
 
 
 def read(page, *, running: bool = True) -> list[dict]:

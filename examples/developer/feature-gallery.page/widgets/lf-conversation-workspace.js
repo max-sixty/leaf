@@ -21,7 +21,6 @@ import {
   nameOf,
   readObligations,
 } from "/runtime/widget-api.js";
-import { OpenObligation, ShowHeld } from "/runtime/widget-services.js";
 import {
   OpenThread,
   PrimaryReader,
@@ -29,7 +28,7 @@ import {
   ThreadPart,
   readThreads,
 } from "/runtime/threads.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+import { defineWidget, Navigate, ShowHeld } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 
 const styles = `@layer lf-base {
@@ -197,7 +196,7 @@ export const ConversationWorkspace = Html.component({
     ClickedShowLists: ($) => $.run(ShowHeld.make()),
     ClickedThread: ($, { key }) =>
       $.run(OpenThread.make({ thread: key, part: "thread" })),
-    ClickedObligation: ($, { id }) => $.run(OpenObligation.make({ id })),
+    ClickedObligation: ($, { id }) => $.run(Navigate.make({ to: { obligation: id } })),
     RequestedThread: ($, { token, key, part }) => {
       // Shelf already shows every conversation. Feed shows every message and the
       // selected conversation's reply box.

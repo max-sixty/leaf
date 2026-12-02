@@ -63,9 +63,8 @@ import {
   nameOf,
   readHistory,
 } from "/runtime/widget-api.js";
-import { KeepInTab } from "/runtime/widget-services.js";
+import { defineWidget, KeepInTab, widgetProps } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { loadMarkdown, markdownReady, markdownWords } from "/runtime/lib/markdown.js";

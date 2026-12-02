@@ -167,14 +167,16 @@ import {
   scrollIntoView,
 } from "/runtime/widget-api.js";
 import {
-  Keys,
+  Contribute,
   Outputs,
   defineWidget,
   widgetProps,
 
 
+  KeepInTab,
+  RecordAction,
+  TakeBack,
 } from "/runtime/effect-widget.js";
-import { RecordAction, KeepInTab, TakeBack } from "/runtime/widget-services.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -652,7 +654,7 @@ export const Options = Html.component({
     return h.div
       .style({ display: "contents" })
       .attr("data-lf-form", form)
-      .onMount(Keys({ scope: groupKeys(props, identities, faces) }))
+      .onMount(Contribute({ keys: groupKeys(props, identities, faces) }))
       .children(
         settled
           ? SettledRow(h, {

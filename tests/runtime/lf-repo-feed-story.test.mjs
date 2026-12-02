@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { KeepInTab, ShowHeld } from "/runtime/widget-services.js";
+import { KeepInTab, ShowHeld } from "/runtime/effect-widget.js";
 import { OpenThread, ThreadAction } from "/runtime/threads.js";
 import {
   CollectStories,

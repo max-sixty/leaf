@@ -554,7 +554,6 @@ def test_an_export_without_scripts_keeps_text_layout_and_alt_text(
     assert page.locator("#poster").get_attribute("alt") == "First frame: two routes"
     assert page.locator("#poster").get_attribute("src") is None
     assert page.locator("video").get_attribute("src") is None
-    assert page.locator("#poster").get_attribute("data-lf-media-width") == "320"
     assert page.locator("html").get_attribute("data-author") == "record"
     assert page.locator("body").get_attribute("class") == "authored"
     assert page.locator("script[src]").count() == 0

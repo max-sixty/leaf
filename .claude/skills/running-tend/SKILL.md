@@ -321,48 +321,20 @@ capabilities or incompatibilities worth acting on. Read
 `references/model-releases.md` beside this skill for starting links, bump
 policy, and the issue bar.
 
-## Nightly: Effect UI upgrade
+## Nightly: move Effect UI to its npm release
 
-Keep `@effect/ui` current with `Effect-TS/ui` `main` while it ships only as `pkg.pr.new`
-snapshots, which Dependabot ignores. The snapshot URL is exempt from
-`pnpm-workspace.yaml`'s three-day `minimumReleaseAge` wait; an `effect` version the
-snapshot needs from npm still waits, and the task skips until it has. Skip this task
-once `@effect/ui` in `package.json` is an npm registry version.
+While `package.json` on `main` still pins the standalone `@effect/ui` snapshot,
+finish the migration to `effect/ui`, which ships in the npm package `effect`
+starting with 4.2.0. Check the candidate's npm publication time against
+`pnpm-workspace.yaml`'s `minimumReleaseAge`. Leave the migration until a release
+with those exports is old enough.
 
-Compare the commit SHA in `@effect/ui`'s URL — on an open bot pull request upgrading
-`@effect/ui` where one exists, otherwise in `package.json` on `main` — with the newest
-`main` commit that completed `Effect-TS/ui`'s `snapshot.yml` workflow successfully:
-
-```bash
-gh run list --repo Effect-TS/ui -w snapshot.yml -b main --status success -L 1 --json headSha
-```
-
-Skip if the head matches that pinned SHA, or if no commit in `<pin>..<head>` touches
-`packages/ui`. A blobless clone under `$TMPDIR` checks the range and exposes its
-changesets without GitHub's 300-file compare limit:
-
-```bash
-git clone --filter=blob:none -q https://github.com/Effect-TS/ui "$TMPDIR/effect-ui"
-git -C "$TMPDIR/effect-ui" log --oneline <pin>..<head> -- packages/ui
-git -C "$TMPDIR/effect-ui" diff <pin>..<head> -- .changeset
-```
-
-Where neither skips, update `@effect/ui` in `package.json` to
-`https://pkg.pr.new/Effect-TS/ui/@effect/ui@<7-char-sha>` (moving `effect` in
-`package.json` as well if the snapshot's `peerDependencies` asks for a newer version)
-and run `pnpm install`:
-
-- Retire any `@effect/ui` patch in `pnpm-workspace.yaml` and any entry in
-  `browser/runtime/effect-widget.ts`'s "Effect UI's limits" that the range fixes,
-  together with the Leaf code that entry justifies. Adopt a new upstream API where it
-  lets Leaf delete code, and adapt callers to type or API changes.
-- Run `pnpm run build:browser`, `pnpm run check`, and focused browser tests for
-  surfaces the upgrade or simplifications touch.
-- Push to the open bot pull request, or open one where none is open, naming Leaf's
-  `main` pin and the new SHA, a compare link between them, the `packages/ui` changes in
-  that range relevant to Leaf, any simplifications made, and the checks run. Where an
-  upstream change introduces a tradeoff or regression that needs a maintainer call,
-  assign the maintainer instead of working around it.
+Continue the open migration pull request with its prepared consumer changes, or
+open one if needed. Remove the snapshot dependency, rebuild the lock and browser
+bundles with the eligible release, and run the repository checks and the screenshot
+comparison's browser tests. Remove this section in the migration and mark its
+pull request ready for review. Dependabot's weekly npm update then covers the UI
+with the rest of `effect`.
 
 ## Nightly: regular maintenance
 

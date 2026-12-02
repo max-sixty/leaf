@@ -8,8 +8,9 @@
    (state-feed.js), and the list is asked for again only when that names another
    reading than the one it was last asked for (`hearPages`). So another page's
    change re-reads this list alone, and never this page's state. */
-import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
+import { Effect, Schema } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { pageUrl, runtime } from "../state/context.js";
 import { authoredTitle } from "../base/tab-title.js";
 import { pagePresented } from "../base/page-paint.js";
@@ -30,7 +31,40 @@ const neighbours = signal(NONE);
 // the first look, after a look that heard nothing and after a read that failed, so the
 // next look asks again.
 let asked: string | null | undefined;
-// The cancel handle of the `/api/pages` read still out, if one is.
+const LivePageActivitySchema = Schema.Struct({
+  presence: Schema.Literals(["here", "away", "gone", "closed"]),
+  state: Schema.Literals(["waiting", "running", "blocked", "done"]),
+  reason: Schema.NullOr(
+    Schema.Literals(["terminal", "stopped", "quiet", "undelivered", "failed"]),
+  ),
+  next_actor: Schema.NullOr(Schema.Literals(["user", "agent"])),
+  detail: Schema.String,
+  observed: Schema.String,
+  observed_kind: Schema.NullOr(Schema.Literals(["working", "awaiting_user"])),
+  counts: Schema.Struct({
+    running: Schema.Int,
+    waiting: Schema.Int,
+    blocked: Schema.Int,
+    unseen: Schema.Int,
+  }),
+  ts: Schema.NullOr(Schema.String),
+  next_transition_at: Schema.NullOr(Schema.String),
+});
+const LivePageSchema = Schema.Struct({
+  page_key: Schema.String,
+  url: Schema.String,
+  title: Schema.String,
+  session_cwd: Schema.NullOr(Schema.String),
+  activity: LivePageActivitySchema,
+});
+const decodePagesAnswer: (
+  input: unknown,
+) => Effect.Effect<ServedPagesAnswer, Schema.SchemaError> = Schema.decodeUnknownEffect(
+  Schema.Array(LivePageSchema),
+);
+
+// The active `/api/pages` read attempt and its cancel handle, if one is out.
+let activeAttempt: object | null = null;
 let stopReading: (() => void) | null = null;
 
 /** Take in what a news look heard of the list: the reading it names, null for none
@@ -42,6 +76,7 @@ let stopReading: (() => void) | null = null;
 export function hearPages(heard: string | null | undefined) {
   if (heard === asked) return;
   asked = heard;
+  activeAttempt = null;
   if (stopReading) {
     const cancel = stopReading;
     stopReading = null;
@@ -49,42 +84,50 @@ export function hearPages(heard: string | null | undefined) {
   }
   if (heard === null) neighbours.value = NONE;
   else if (heard !== undefined) {
-    let done = false;
-    let stop: (() => void) | null = null;
-    stop = Effect.runCallback(readPages, {
-      onExit: (exit) => {
-        done = true;
-        if (stop !== null && stopReading === stop) stopReading = null;
-        if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
-          reportError(Cause.squash(exit.cause));
-      },
-    });
-    if (!done) stopReading = stop;
+    const attempt = {};
+    activeAttempt = attempt;
+    const cancel = documentRuntime.fork(readPages(attempt), "live pages read");
+    if (activeAttempt === attempt) stopReading = cancel;
   }
 }
 
 // Interrupting the fiber aborts its fetch signal before JSON parsing or publication and
 // skips the failure handler, so a read superseded by a newer reading neither writes
-// stale rows nor clears `asked`.
-const readPages: Effect.Effect<void> = Effect.gen(function* () {
-  const response = yield* Effect.tryPromise((signal) =>
-    fetch(pageUrl("api/pages"), { signal }),
+// stale rows nor clears `asked`. An external interruption (such as `documentRuntime.close`)
+// leaves `activeAttempt` pointing at `attempt` and resets `asked` so the next look asks
+// again.
+const readPages = (attempt: object): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const response = yield* Effect.tryPromise((signal) =>
+      fetch(pageUrl("api/pages"), { signal }),
+    );
+    if (!response.ok)
+      return yield* Effect.fail(new Error(`pages returned HTTP ${response.status}`));
+    const raw = yield* Effect.tryPromise(() => response.json());
+    const pages = yield* decodePagesAnswer(raw);
+    yield* Effect.sync(() => {
+      neighbours.value = Object.freeze(pages);
+    });
+  }).pipe(
+    Effect.catch(() =>
+      Effect.sync(() => {
+        if (activeAttempt === attempt) asked = undefined;
+      }),
+    ),
+    Effect.onInterrupt(() =>
+      Effect.sync(() => {
+        if (activeAttempt === attempt) asked = undefined;
+      }),
+    ),
+    Effect.ensuring(
+      Effect.sync(() => {
+        if (activeAttempt === attempt) {
+          activeAttempt = null;
+          stopReading = null;
+        }
+      }),
+    ),
   );
-  if (!response.ok)
-    return yield* Effect.fail(new Error(`pages returned HTTP ${response.status}`));
-  const pages = yield* Effect.tryPromise(
-    () => response.json() as Promise<ServedPagesAnswer>,
-  );
-  yield* Effect.try(() => {
-    neighbours.value = Object.freeze(pages);
-  });
-}).pipe(
-  Effect.catch(() =>
-    Effect.sync(() => {
-      asked = undefined;
-    }),
-  ),
-);
 
 // Something to show: a list of one, the page the user is already on, is not worth a
 // door. It reads the list itself, so a paint drawing it follows neighbours as they come

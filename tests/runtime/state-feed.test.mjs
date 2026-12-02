@@ -24,6 +24,7 @@ const {
 } = await import("/runtime/host/state-feed.js");
 const { readingIsContinuous, readingReturn, completeReadingReturn } =
   await import("/runtime/base/reading-continuity.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { runtime } = await import("/runtime/state/context.js");
 // The feed's answers are adopted into one identified document.
 applicationState.identify(1);
@@ -372,6 +373,143 @@ test("a read waits while the news answers and ends when a look does not", async 
   looks.at(-1)();
   await setImmediate();
   assert.equal(applicationState.read().reach.reach, "unreachable");
+});
+
+test("a malformed news answer abandons in-flight reads and keeps looking", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  const listeners = [];
+  const add = document.addEventListener.bind(document);
+  t.mock.method(document, "addEventListener", (name, listener, options) => {
+    listeners.push([name, listener, options]);
+    add(name, listener, options);
+  });
+  t.after(() => {
+    for (const args of listeners) document.removeEventListener(...args);
+  });
+  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
+  const looks = [];
+  t.mock.method(globalThis, "setTimeout", (callback, delay) => {
+    if (delay === 250 || delay === 2000) looks.push([callback, delay]);
+    return 1;
+  });
+  t.mock.method(globalThis, "clearTimeout", () => {});
+  t.mock.method(globalThis, "setInterval", () => 1);
+  let payload = { reading: "initial", pages: null, drafts: DRAFTS };
+  let stateAborted = false;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news") return Response.json(payload);
+    assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
+    return new Promise((_, reject) =>
+      init.signal.addEventListener("abort", () => {
+        stateAborted = true;
+        reject(init.signal.reason);
+      }),
+    );
+  });
+  createStateFeed({
+    stateApplying: () => false,
+    stateInHand: () => runtime.state,
+    invalidateDom: async () => {},
+    receiveState: async (answer) => applicationState.adopt(answer),
+    prepareActivation: async () => null,
+  }).startFeed(async () => {}, Promise.resolve({ state: state("initial") }));
+  await setImmediate();
+
+  // Trigger a pending state read, then return a structurally invalid news answer.
+  payload = { reading: "moved", pages: null, drafts: DRAFTS };
+  looks.at(-1)[0]();
+  await setImmediate();
+  const beforeMalformed = looks.length;
+  payload = { reading: 42, pages: null, drafts: DRAFTS };
+  looks.at(-1)[0]();
+  await setImmediate();
+  assert.equal(stateAborted, true, "malformed news did not abandon the in-flight read");
+  assert.equal(
+    looks.length,
+    beforeMalformed + 1,
+    "malformed news stopped the look loop",
+  );
+  assert.equal(looks.at(-1)[1], 2000, "malformed news did not back off to TICK_MS");
+  documentRuntime.close();
+});
+
+test("a malformed pages answer is rejected at decode and retried on the next look", async (t) => {
+  t.after(() => {
+    documentRuntime.close();
+    window.happyDOM.cancelAsync();
+  });
+  const listeners = [];
+  const add = document.addEventListener.bind(document);
+  t.mock.method(document, "addEventListener", (name, listener, options) => {
+    listeners.push([name, listener, options]);
+    add(name, listener, options);
+  });
+  t.after(() => {
+    for (const args of listeners) document.removeEventListener(...args);
+  });
+  const looks = [];
+  t.mock.method(globalThis, "setTimeout", (callback, delay) => {
+    if (delay === 250 || delay === 2000) looks.push(callback);
+    return 1;
+  });
+  t.mock.method(globalThis, "clearTimeout", () => {});
+  t.mock.method(globalThis, "setInterval", () => 1);
+  const { leavesRows } = await import("/runtime/host/live-leaves.js");
+  let pagesPayload = [
+    {
+      page_key: "broken",
+      url: "http://127.0.0.1:9/",
+      title: "Broken",
+      session_cwd: null,
+      activity: {},
+    },
+  ];
+  let pagesFetches = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news")
+      return Response.json({ reading: "initial", pages: "bad-once", drafts: DRAFTS });
+    if (path === "/api/pages") {
+      pagesFetches += 1;
+      return Response.json(pagesPayload);
+    }
+    assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
+    return Response.json(state("initial"));
+  });
+  createStateFeed({
+    stateApplying: () => false,
+    stateInHand: () => runtime.state,
+    invalidateDom: async () => {},
+    receiveState: async (answer) => applicationState.adopt(answer),
+    prepareActivation: async () => null,
+  }).startFeed(async () => {}, Promise.resolve({ state: state("initial") }));
+  await setImmediate();
+  await setImmediate();
+  assert.equal(pagesFetches, 1);
+  // Malformed activity never reaches neighbours or crashes leavesRows.
+  assert.deepEqual(leavesRows(runtime.state).slice(1), []);
+
+  // Because decode failed, asked was cleared and the next look retries the same token.
+  pagesPayload = [
+    {
+      page_key: "good",
+      url: "http://127.0.0.1:9/",
+      title: "Recovered",
+      session_cwd: null,
+      activity: state("neighbour").activity,
+    },
+  ];
+  looks.at(-1)();
+  await setImmediate();
+  await setImmediate();
+  assert.equal(pagesFetches, 2);
+  assert.deepEqual(
+    leavesRows(runtime.state)
+      .slice(1)
+      .map((row) => row.title),
+    ["Recovered"],
+  );
 });
 
 test("another page's change reads the list of pages, never this page's state", async (t) => {

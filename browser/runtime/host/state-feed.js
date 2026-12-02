@@ -22,7 +22,8 @@
    leave the candidate sequence unresolved; authored content stays readable while
    state-dependent controls remain unavailable. */
 
-import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
+import { Effect, Schema } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { countTraffic } from "../transport/traffic.js";
 import { activityTransitionDue, tickClock } from "../state/presence.js";
 import {
@@ -47,6 +48,19 @@ import {
 
 
 
+
+const NewsAnswerSchema = Schema.Struct({
+  reading: Schema.String,
+  pages: Schema.NullOr(Schema.String),
+  drafts: Schema.Struct({
+    store: Schema.String,
+    version: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+});
+const decodeNewsAnswer
+
+                                                         =
+  Schema.decodeUnknownEffect(NewsAnswerSchema);
 
 // The answer, decoded, with nothing applied yet: `{state, fault}`, with `state` null
 // where nothing answered, and `fault` the live server's words where it answered with
@@ -450,11 +464,9 @@ export function createStateFeed({
           return yield* Effect.fail(new Error("news belongs to another delivery"));
         if (!response.ok)
           return yield* Effect.fail(new Error(`news returned HTTP ${response.status}`));
-        const answer = yield* Effect.tryPromise(
-          () => response.json()                             ,
-        );
+        const raw = yield* Effect.tryPromise(() => response.json());
+        const { reading: observed, pages, drafts } = yield* decodeNewsAnswer(raw);
         const needsReturnPresentation = yield* Effect.try(() => {
-          const { reading: observed, pages, drafts } = answer;
           // The machine's other pages, and the user's drafts, each followed on its own.
           hearPages(pages);
           hearDrafts(drafts);
@@ -488,27 +500,30 @@ export function createStateFeed({
           }),
         ),
       );
-      const stop = Effect.runCallback(
+      const entry                                            = {
+        phase: "listening",
+        stop: () => {},
+        get freshness() {
+          return state.freshness;
+        },
+      };
+      ear = entry;
+      const stop = documentRuntime.fork(
         Effect.gen(function* () {
           while (true) {
             const delay = yield* lookOnce;
             yield* Effect.sleep(delay);
           }
-        }),
-        {
-          onExit: (exit) => {
-            if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
-              reportCarried(Cause.squash(exit.cause), "news look failed");
-          },
-        },
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (ear === entry) ear = { phase: "stopped" };
+            }),
+          ),
+        ),
+        "news look failed",
       );
-      ear = {
-        phase: "listening",
-        stop,
-        get freshness() {
-          return state.freshness;
-        },
-      };
+      if (ear === entry) entry.stop = stop;
     };
     document.addEventListener("visibilitychange", () => {
       if (!pageIsVisible()) {

@@ -175,8 +175,11 @@
    connecting first may set one, waits for that mount. A later set draws in Effect
    UI's flush, a microtask later and before the next frame, where it gives the root
    props that differ, field by field by `Equal.equals`, from those the root holds. The
-   adapter gives the root only props with a field whose value changed, and starts a
-   draw for each of those and each member's message, but none on a failed root. Each
+   adapter gives the root only props with a field whose value is a new one
+   (`Object.is`), and starts a draw for each of those and each member's message, but
+   none on a failed root; where Effect UI finds the new field equal, as a fresh but
+   equal array an inputs reading returns, it draws nothing and the adapter's work for
+   that draw is spent. Each
    set that starts a draw dispatches a `pending-task` whose promise settles after the
    flush. Effect UI draws every set made before its flush in that one flush, and a
    later one in the next, so the adapter's work for its draws runs once, after the
@@ -307,13 +310,12 @@ import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { move } from "./dom/dom-move.js";
 import {
-  SameNode,
   adoptNodes,
   keepAcross,
   markInputNodes,
   mountRoot,
 } from "./readings/effect-root.js";
-import { afterCommit, strictRef } from "./lib/effect-helpers.js";
+import { SameNode, afterCommit, strictRef } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";

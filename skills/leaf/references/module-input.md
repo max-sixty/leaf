@@ -107,27 +107,29 @@ and runs each route.
 `runKey(binding)` instead when the binding determines the action; Leaf supplies the
 actual binding that invoked it, including when the command reference selects a route.
 A row a view draws with `Keys` names its press as data, since the view holds no node
-to close over: `message` is a message of the component's own, which a press sends to
-the instance whose view drew the row, as a click's message reaches it; a `control` may
-be a selector, naming the first element at or under the node `Keys` stands on, which
-stays the control while it stands there and matches; and
-`when` may be the boolean the Model gives. Where each row of a list carries a command,
-each row states its own `Keys` and names its control by the same selector as every
-other row: Chromium keeps a few hundred parsed selectors, and a page that asks for
-more parses each again whenever it reads it. A row declares at most one of `run`,
-`runKey` and `message`, and `Keys` reports one that declares two. A row with none names a press the browser or an outer handler makes, and
-one that names a `control` is pressed by a click on it. `control` is the visible
-element that activates it. `lands(from)` says
-where a press takes the user, such as a step list's arrow to the new step's row, after
-Leaf runs the row for a key, a command-reference pick or a click on its `control`: Leaf
-calls it right after the run, so it reads the state the
-run left, with the element the press came from (where the user was for a key or a
-pick, the button for a click), and puts the user on the element it returns as a move,
-or leaves them for `null`. A margin entry's activation keeps its own focus handling.
-`when` says whether it is available, and a route may have its own. `reach` is the short
-phrase the command reference shows while it isn't, such as `in an open draft editor`.
-Set `runFromCommandReference: false` for a step the reference can't run without a choice
-it lacks. `ready` is described in `module-authoring.md`, "Startup and presentation".
+to close over. Its `message` is a message of the component's own, which a press sends
+to the instance whose view drew the row, as a click's message reaches it. Its `control`
+may be a selector, naming the first element at or under the node `Keys` stands on,
+which stays the control while it stands there and matches. Its `when` may be the
+boolean the Model gives. A shortcut that applies throughout a list stays on the list's
+scope. A command local to one row goes in a `Keys` on that row, so every row names its
+control by the same selector: Chromium caches a few hundred parsed selectors, and
+reads that cycle through more parse them again.
+
+A row declares at most one of `run`, `runKey` and `message`, and `Keys` reports one
+that declares two. A row with none names a press the browser or an outer handler
+makes, and one that names a `control` is pressed by a click on it. `control` is the
+visible element that activates it. `lands(from)` says where a press takes the user,
+such as a step list's arrow to the new step's row, after Leaf runs the row for a key,
+a command-reference pick or a click on its `control`. Leaf calls it right after the
+run, so it reads the state the run left, with the element the press came from (where
+the user was for a key or a pick, the button for a click), and puts the user on the
+element it returns as a move, or leaves them for `null`. A margin entry's activation
+keeps its own focus handling. `when` says whether the row is available, and a route
+may have its own. `reach` is the short phrase the command reference shows while it
+isn't, such as `in an open draft editor`. Set `runFromCommandReference: false` for a
+step the reference can't run without a choice it lacks. `ready` is described in
+`module-authoring.md`, "Startup and presentation".
 
 Android's back gesture takes the step Escape would. A row whose `run` throws away words
 the user wrote and hasn't sent, such as an editor's Escape, also declares `keep`, which
@@ -140,16 +142,17 @@ such as the threads. For any other state a row reads, such as the widget's `stat
 a view draws the row from it, and other code says `lf-commands` again after the
 change.
 
-Each press has one route. A button a view draws hears its own click
-(`.on("click", message)`) and draws `aria-disabled` from the condition its `update`
-checks, and the row that names it as `control` has nothing to run: its keys press the
-button, and Leaf reads the row's availability off it. A row that names a native button
-with a `run` or a `message` runs it for the button's click as for its key, so that
-button takes no click handler of its own and `run` doesn't call its `click()`; this
-form is for a button other code builds. Put every condition of such a row in `when`:
-Leaf shows the button disabled with `aria-disabled` and refuses the press while
-keeping focus there. Any other control keeps its own pointer activation, and native
-inputs keep their own activation and editing.
+Each press of a button has one route, the button's own click or its row's run, never
+both. Where a view hears its button's click (`.on("click", message)`), the row that
+names the button as `control` has nothing to run, so its keys press the button; the
+view draws `aria-disabled` while the press is unavailable, which Leaf reads as the
+row's availability, and keeps the click from acting then. Where a row names a native
+button with a `run` or a `message`, Leaf runs it for the button's click as for its
+key, so the button has no click handler of its own and `run` doesn't call its
+`click()`. Put every condition of such a row in `when`: Leaf shows the button disabled
+with `aria-disabled` and refuses the press while keeping focus there. Any other
+control keeps its own pointer activation, and native inputs keep their own activation
+and editing.
 
 ### How scopes compose
 

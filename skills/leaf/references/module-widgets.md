@@ -18,8 +18,10 @@ Leaf's Command services. Leaf drives a widget from outside:
 - **Pure component**: `init`, `update`, and `view` read only props, Model, messages, and
   query results—never a DOM node, renderer, or cache. Pass authored nodes from
   `options.inputs` only as handles for a Command, a Mount, or `.prop()` (such as
-  `.prop("ariaControlsElements", [card])`). Work that consults a renderer or cache is a
-  Command whose result message carries its output.
+  `.prop("ariaControlsElements", [card])`). Work that consults a renderer or cache runs
+  in a query or keyed Subscription where its result follows the Model, as lf-diff
+  renders the line ranges its Model expands, and otherwise in a Command whose result
+  message carries its output.
 - **Commands out**: issue Leaf's Command services (`RecordAction`, `SendDraft`,
   `TakeBack`, etc.) from `update`. Where no Leaf service covers an action, write a
   `Command.make` taking the nodes it acts on so Stories still observe the effect.
@@ -165,15 +167,12 @@ a shadow root.
 
 ## Effect lifetimes
 
-- **Subscription**: use for outside sources that need no DOM node and feed `update`
-  (media queries, tab visibility, `document` events via `HtmlSubscription`, or a keyed
-  `Subscription.make(name, deps, build)` stream). A guard or hold that lasts while a
-  Model or query state holds, such as a `beforeunload` warning while a draft is unsaved
-  or `HoldPresentation` while a query loads (`module-state.md`, "Asynchronous reads"),
-  is a Subscription the component returns only in that state, never a Mount on a node
-  drawn for it. The earlier start a `beforeCommit` Mount gets, as when holding across
-  a slow Layer's build, is no guarantee Leaf keeps, so it is no reason to put such work
-  on a node.
+- **Subscription**: use for an outside source that needs no DOM node (media queries,
+  tab visibility, `document` events via `HtmlSubscription`, or a keyed
+  `Subscription.make(name, deps, build)` stream), and for a listener, guard or hold
+  that lasts while a Model or query state holds, returned only in that state even when
+  it sends no message, such as a `beforeunload` warning while a draft is unsaved or
+  `HoldPresentation` while a query loads (`module-state.md`, "Asynchronous reads").
 - **`options.inputs(element, reread, signal)`**: for DOM changes no signal carries (such
   as an authored child's attributes), register a listener or observer inside `inputs`
   that only calls `reread()`. Bind it to `signal`, which aborts before the next reading
@@ -189,8 +188,8 @@ a shadow root.
   equivalence. Because `Schema.Any`, `Schema.Unknown`, and `Schema.instanceOf` use
   `Equal.equals` (which inspects DOM properties), `defineWidget` marks `inputs` nodes for
   identity comparison (`effect-widget.js`, "Props"); for any other node arg, use
-  `strictRef(isNode)` from the library (`/runtime/lib/effect-helpers.js`,
-  `/runtime/lib/shadow-tree.js`), and give large values a field schema unless equal
+  `SameNode` from `/runtime/lib/effect-helpers.js`, and give large values a field
+  schema unless equal
   deliveries must be distinguished (as `drawn` must; `module-state.md`, "Marking drawn
   data"). Messages from separate Mounts arrive in no fixed order, so keep
   order-sensitive events (such as pointer moves and release) in one Mount.

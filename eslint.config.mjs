@@ -359,7 +359,7 @@ const ownerRuntimeSyntax = [
   },
   {
     selector:
-      ':matches(AssignmentExpression[operator="+="][left.type="MemberExpression"][left.property.name="value"], UpdateExpression[argument.type="MemberExpression"][argument.property.name="value"])',
+      ':matches(AssignmentExpression[operator="+="][left.type="MemberExpression"][left.computed=false][left.property.name="value"], UpdateExpression[operator="++"][argument.type="MemberExpression"][argument.computed=false][argument.property.name="value"])',
     message:
       "`x.value += 1` and `x.value++` read the signal before writing it, and inside a paint subscribe that paint to its own write; advance a version signal with tick() from state/version-signal.js.",
   },

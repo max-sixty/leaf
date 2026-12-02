@@ -267,12 +267,11 @@ defaults onto browser-owned properties. Keyed children (`.key(…)`) preserve no
 sibling reorders; use a keep-alive child when moving a node between parents
 (`module-input.md`, "Focus and layers").
 
-`h.lazy` reuses a part whose arguments are unchanged, as its documentation in Effect
-UI's `View.ts` says. Its cache belongs to the component instance, and each draw drops
-the entries that draw didn't call, so a lazy call inside a lazy part that a draw reuses
-loses its entry and builds again on its next miss. Where a part needs a cache of its
-own, such as a file's rows in a diff, draw it as a child component keyed by what it
-shows: the child keeps its own cache and draws again only when its props change.
+`h.lazy`'s documentation in Effect UI's `View.ts` says which calls it reuses. Its cache
+belongs to the component instance, and a draw that reuses a lazy part skips the lazy
+calls inside it, so their entries expire with that draw and build again on the next
+miss. Where a part's own cache must survive its parent's draws, such as a file's rows
+in a diff, draw the part as a child component keyed by what it shows.
 
 ### Retained nodes
 

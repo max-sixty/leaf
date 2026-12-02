@@ -825,9 +825,10 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
 - Use the view's handler (`on`) on a node it drew when the handler has the payload
   and timing the event needs. A handler and a declared key row each send a message and
   decide nothing else, apart from filtering the event and cancelling its default, which
-  has to happen while the event is dispatched. For a button the view draws and the key
-  row that names it, `../skills/leaf/references/module-input.md`, "Command rows", says
-  which of the two runs the press.
+  has to happen while the event is dispatched. A chrome view declares its key rows
+  with `DeclareKeys` (`runtime/dom/keyboard/scopes.js`), and for a button the view
+  draws and the row that names it, `../skills/leaf/references/module-input.md`,
+  "Command rows", says which of the two runs the press.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
   `Html.ref`, which Leaf's placement and reveal carry out
   (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal `HtmlCommand`'s

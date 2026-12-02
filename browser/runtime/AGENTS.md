@@ -32,10 +32,10 @@ sandboxed samples and shows a startup failure.
 
 Of the runtime, content modules import only the paths the kernel registry's
 `$public-modules` lists. `module-authoring.md` says which to use, including for a
-widget that also runs off Leaf, and defines these boundaries. Owners may import stable
-capabilities from their own or lower layers directly, and receive mounted collaborators
-whose construction order or runtime lifetime belongs to `application.js` when
-constructed; runtime owners and public facades reach the mounted application through
+widget that also runs off Leaf, and defines these boundaries. Owners import stable
+capabilities directly ("Import layers"). When constructed, they receive the
+collaborators whose construction order or lifetime `application.js` owns. Runtime
+owners and public facades reach the mounted application through
 `host/mounted.js`. The
 projection, thread and pending models import no DOM or application services.
 `../../.config/dependency-cruiser.mjs` enforces these boundaries, eslint the runtime's

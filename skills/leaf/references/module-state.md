@@ -61,20 +61,28 @@ Users undo with ⌘Z / Ctrl+Z or the Leaf menu. Signal async widget rendering wi
   initial fold). Read only once when first seen; set initial `open` statically and keep no
   copy in Model.
 - **Single-active-member views (`views`, `module-authoring.md`, "First paint")**:
-  - `viewMembers(holder)` returns the canonical member list without touching DOM.
-  - `openingView(holder, fallback?)` returns the member the fragment or the tab's saved
-    view names (the fragment first, the tab first on a reload), else `fallback` (first
-    member by default; pass `null` to get `null` when neither fragment nor tab names one).
-  - `keepView(holder, member, leaving?)` shows `member` (or hides all when `null`, without
-    forgetting the last member) and saves it for reload. Pass `leaving` to keep an outgoing
-    member visible during an exit animation, then call `keepView(holder, member)` once the
-    animation finishes.
+  Call `viewsOf(holder)` from `/runtime/effect-widget.js` to obtain a holder-scoped view
+  handle:
+  - `views.members` is a live getter returning the current direct, registry-matched
+    authored children without touching DOM (read it in `inputs`, which `defineWidget`
+    re-runs when child elements change on a revision, rather than caching a snapshot).
+  - `views.opening(fallback?)` returns the member the fragment or the tab's saved view
+    names (the fragment first, the tab first on a reload), else `fallback` (first member
+    by default; pass `null` to get `null` when neither fragment nor tab names one).
+  - `views.show(member, leaving?)` commits synchronously (showing `member`, or hiding all
+    when `null` without forgetting the last member, and saving it for reload) and returns
+    an idempotent cleanup finishing that exit only. Pass `leaving` to keep an outgoing
+    member visible during an exit animation, then call the returned cleanup once the
+    animation finishes (a no-op if a reveal or another switch intervened).
+  - `views.reveals` is an Effect `Stream` emitting the owning direct member after Leaf's
+    authoritative capture listener accepts an external reveal (Find, fragment, travel, or
+    Back/Forward), discarding reveals superseded before they are handled. Map this stream
+    in a Mount to update active indicators without writing a `beforematch` listener
+    yourself; Leaf has already switched the view, so do not call `views.show(member)` from
+    a reveal handler.
 
-  Always switch views through `keepView` rather than toggling `hidden` directly so Leaf
-  records reading position before hiding. Listen for `beforematch`
-  (`module-scroll-and-motion.md`, "Travel and history") on members and call `keepView` +
-  redraw active indicators when browser find, fragments, or Back/Forward reveal a member.
-  Leaf then maintains:
+  Always switch views through `views.show` rather than toggling `hidden` directly so Leaf
+  records reading position before hiding. Leaf then maintains:
   - **The URL fragment**, when the holder is `data-lf-page-views` (`module-widgets.md`).
   - **Per-member scroll position**, when the holder declares `flow` or is the page's parts
     and members have ids (restoring where the user last read, or the member's top under

@@ -1425,3 +1425,107 @@ test("a producer's getter that has the widget leave and then throws reports its 
     second.remove();
   }
 });
+
+// A producer of `rows`, which it holds in a plain property, standing in the body.
+function rowsProducer(rows) {
+  const tag = `lf-plain-producer-${++tags}`;
+  adoptRegistry({ [tag]: { outputs: { rows: { contract: "rows" } } } });
+  customElements.define(tag, class extends HTMLElement {});
+  const producer = document.createElement(tag);
+  producer.id = `producer-${tags}`;
+  producer.rows = rows;
+  document.body.append(producer);
+  return producer;
+}
+
+test("a layout listener that reconnects a visual widget after a failed set leaves no failure box once the reconnection draws", async () => {
+  const producer = rowsProducer("rows");
+  const tag = `lf-plain-visual-${tags}`;
+  adoptRegistry({
+    [tag]: {
+      visual: { prefixes: ["item:"] },
+      inputs: { rows: { reference: "for", contract: "rows", property: "rows" } },
+    },
+  });
+  hostDeclaredElements();
+  let refuse = true;
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      connectedCallback() {
+        this.dispatchEvent(connectEvent());
+      }
+      set rows(_value) {
+        if (refuse) throw new Error("not yet");
+        this.textContent = "OK";
+      }
+    },
+  );
+  const element = document.createElement(tag);
+  element.setAttribute("for", producer.id);
+  // The first layout Leaf says, after the failed set, has the widget ready and connect
+  // again.
+  element.addEventListener("lf-layout", () => {
+    if (!refuse) return;
+    refuse = false;
+    element.dispatchEvent(connectEvent());
+  });
+  try {
+    const failures = await reported(async () => {
+      document.body.append(element);
+      await settled();
+      await settled();
+    });
+    assert.deepEqual(failures, [[element, "not yet"]]);
+    assert.equal(refuse, false, "the listener reconnected the widget");
+    assert.equal(element.textContent, "OK");
+    assert.equal(element.querySelector(".lf-error"), null);
+  } finally {
+    element.remove();
+    producer.remove();
+  }
+});
+
+test("a failed pass that a later pass in the same stack replaces leaves no failure box", async () => {
+  const producer = rowsProducer("old");
+  const tag = `lf-plain-replaced-${tags}`;
+  adoptRegistry({
+    [tag]: {
+      inputs: { rows: { reference: "for", contract: "rows", property: "rows" } },
+    },
+  });
+  hostDeclaredElements();
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      connectedCallback() {
+        this.dispatchEvent(connectEvent());
+      }
+      // It refuses the old rows, having had the producer hold new ones, which the
+      // next pass sets.
+      set rows(value) {
+        if (value === "old") {
+          producer.rows = "new";
+          producer.dispatchEvent(new Event("change"));
+          throw new Error("old rows");
+        }
+        this.textContent = value;
+      }
+    },
+  );
+  const element = document.createElement(tag);
+  element.setAttribute("for", producer.id);
+  try {
+    const failures = await reported(async () => {
+      document.body.append(element);
+      await settled();
+      await settled();
+    });
+    assert.deepEqual(failures, [[element, "old rows"]]);
+    assert.equal(element.textContent, "new");
+    assert.equal(element.querySelector(".lf-error"), null);
+  } finally {
+    element.remove();
+    producer.remove();
+  }
+});

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from click.testing import CliRunner
 
-from leaf.agents.delivery import DELIVERY, READ_BYTES, inline_context
+from leaf.agents.delivery import DELIVERY, READ_BYTES, reader_envelope
 from leaf.base.harnesses.antigravity import AntigravityHarness
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.harnesses.codex import CodexHarness
@@ -18,6 +18,7 @@ from leaf.base.schema import PREVIEW_FILE
 from leaf.base.service import PREVIEW
 from leaf.commands.cli import cli
 from leaf.commands.session_review import review_sessions
+from leaf.log.event_log import jsonl_line
 
 
 def _write_jsonl(path: Path, rows: list[dict]) -> None:
@@ -48,6 +49,34 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     transcript.parent.mkdir(parents=True, exist_ok=True)
     transcript.write_text('{"type":"user"}\n', encoding="utf-8")
 
+    offer = {
+        "source": "cli",
+        "type": "hook_delivery",
+        "observation": "attempt-1",
+        "ts": "2026-12-01T10:02:08+00:00",
+        "session": sid,
+        "harness": "claude-code",
+        "delivery": "d100000000000001",
+        "candidateBytes": 500,
+        "contextBytes": 125,
+        "route": "pointer",
+        "reason": "deadline",
+    }
+    refused_command = {
+        "source": "cli",
+        "ts": "2026-12-01T10:01:40+00:00",
+        "started": "2026-12-01T10:01:39+00:00",
+        "type": "leaf_command",
+        "command": "task start",
+        "observation": "one-command",
+        "exitCode": 1,
+        "stdoutBytes": 123,
+        "findingCodes": ["unowed-start"],
+        "durationMs": 42.0,
+        "session": sid,
+        "refused": "'a1b2c3d4' is not an open to-do",
+        "context": {"harness": "claude-code"},
+    }
     engaged = pages_dir / "engaged-page"
     _touch_page(
         engaged,
@@ -134,6 +163,13 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
             },
         ],
         obs=[
+            offer,
+            {
+                **offer,
+                "observation": "attempt-2",
+                "route": "inline",
+                "contextBytes": 500,
+            },
             {
                 "source": "client",
                 "session": "tab-human",
@@ -143,21 +179,12 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                 "type": "session_start",
                 "userAgent": "Mozilla/5.0 Chrome/130",
             },
-            {
-                "source": "cli",
-                "ts": "2026-12-01T10:01:40+00:00",
-                "started": "2026-12-01T10:01:39+00:00",
-                "type": "leaf_command",
-                "command": "task start",
-                "durationMs": 42.0,
-                "session": sid,
-                "refused": "'a1b2c3d4' is not an open to-do",
-                "context": {"harness": "claude-code"},
-            },
+            refused_command,
             {
                 "source": "cli",
                 "ts": "2026-12-01T10:02:05+00:00",
                 "type": "turn_end_check",
+                "run": "check:10:02:05",
                 "session": sid,
                 "asks": [],
                 "findings": [],
@@ -168,6 +195,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                 "source": "cli",
                 "ts": "2026-12-01T10:02:15+00:00",
                 "type": "turn_end_check",
+                "run": "check:10:02:15",
                 "session": sid,
                 "wrote": ["ask-1"],
                 "elapsedMs": 1800,
@@ -178,6 +206,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                 "source": "cli",
                 "ts": "2026-12-01T10:02:20+00:00",
                 "type": "turn_end_check",
+                "run": "check:10:02:20",
                 "session": sid,
                 "error": "boom",
                 "elapsedMs": 900,
@@ -221,6 +250,8 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
         pages_dir / "unopened-page",
         events=[],
         obs=[
+            offer,
+            refused_command,
             {
                 "source": "client",
                 "session": "tab-bot",
@@ -375,6 +406,11 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     assert report["cli"]["total_refused"] == 1
     by_cmd = {row["command"]: row for row in report["cli"]["by_command"]}
     assert by_cmd["task start"]["refused"] == 1
+    assert by_cmd["task start"]["exit_codes"] == {"1": 1}
+    assert by_cmd["task start"]["stdout_bytes"]["observed"] == 1
+    assert by_cmd["task start"]["stdout_bytes"]["max"] == 123
+    assert by_cmd["task start"]["finding_codes"] == {"unowed-start": 1}
+    assert by_cmd["page check"]["stdout_bytes"]["missing"] == 1
     assert by_cmd["task start"]["refused_by_harness"] == {"claude-code": 1}
     assert (
         by_cmd["task start"]["refusal_samples"][0]["refusal"]
@@ -388,22 +424,22 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
         "failed": 1,
     }
     assert report["automation"]["turn_end_check"]["tokens"]["input_tokens"] == 13000
-    assert (
-        report["automation"]["turn_end_check"]["top_pages"][0]["input_tokens"] == 13000
-    )
+    assert report["automation"]["turn_end_check"]["top_pages"] == [
+        {"page": str(engaged), "records": 3}
+    ]
 
-    expected_bytes = len(inline_context(real_delivery).encode("utf-8"))
+    expected_bytes = len(jsonl_line(reader_envelope(real_delivery)).encode()) + 1
     assert report["deliveries"]["count"] == 1
-    assert report["deliveries"]["read_bytes_limit"] == READ_BYTES
-    assert report["deliveries"]["bytes"]["max"] == float(expected_bytes)
-    assert report["deliveries"]["above_read_bytes"] == 0
-    assert report["deliveries"]["above_harness_inline_cap"] == {
-        "claude-code": {
-            "limit": ClaudeCodeHarness.hook_context_bytes,
-            "checked": 1,
-            "count": 1,
-        }
-    }
+    assert report["deliveries"]["current_read_bytes_limit"] == READ_BYTES
+    assert report["deliveries"]["current_reader_bytes"]["max"] == expected_bytes
+    assert report["deliveries"]["above_current_read_bytes"] == 0
+    [harness] = report["deliveries"]["hook_offers"]
+    offers = report["deliveries"]["hook_offers"][harness]
+    assert (harness, offers["offers"]) == ("claude-code", 2)
+    assert offers["routes"] == {"pointer": 1, "inline": 1}
+    assert offers["pointer_reasons"] == {"deadline": 1}
+    assert offers["candidate_bytes"]["max"] == 500
+    assert offers["context_bytes"]["max"] == 500
     assert report["deliveries"]["elided_threads"] == 1
 
     assert len(report["sessions"]) == 1
@@ -422,8 +458,72 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     assert filtered["pages"]["watch_endings"] == {}
     assert filtered["automation"]["turn_end_check"]["counts"] == {}
     assert filtered["deliveries"]["count"] == 0
+    assert filtered["deliveries"]["hook_offers"] == {}
     assert filtered["exclusions"]["headless_browser_sessions"] == 0
     assert filtered["sessions"] == []
+
+
+def test_review_counts_model_calls_across_pages(tmp_path):
+    since = datetime(2026, 12, 1, tzinfo=UTC)
+    until = datetime(2026, 12, 2, tzinfo=UTC)
+    cli = {"source": "cli", "ts": since.isoformat(), "session": "s1"}
+    clerk = {
+        **cli,
+        "type": "turn_end_check",
+        "run": "check:one",
+        "usage": {"input_tokens": 15},
+    }
+    title = {
+        "source": "server",
+        "ts": since.isoformat(),
+        "session": "s1",
+        "harness": "claude-code",
+    }
+    _touch_page(
+        tmp_path / "pages/a",
+        [],
+        [
+            clerk,
+            {**cli, "type": "turn_end_check"},
+            {**cli, "type": "fork_asked", "inputs": ["m1"]},
+            {**cli, "type": "fork_asked", "inputs": ["m2"]},
+            {
+                **cli,
+                "type": "fork_outcome",
+                "inputs": ["m2"],
+                "outcome": "dropped",
+                "usage": {"output_tokens": 9},
+            },
+            {
+                **title,
+                "type": "thread_title_generated",
+                "written": False,
+                "outputTokens": 8,
+            },
+            {**title, "type": "thread_title_skipped"},
+            {
+                **title,
+                "type": "thread_title_failed",
+                "error": "RateLimited",
+                "refusals": 2,
+            },
+        ],
+    )
+    _touch_page(tmp_path / "pages/b", [], [{**clerk, "wrote": ["m1"]}])
+    report = review_sessions(since=since, until=until, state_dir=tmp_path)["automation"]
+    check = report["turn_end_check"]
+    assert check["counts"] == {"runs": 1, "acted": 1}
+    assert check["unidentified_page_records"] == 1
+    assert check["tokens"] == {"input_tokens": 15}
+    assert (check["usage_reported"], check["model_calls"]) == (1, 1)
+    line = report["fork_outcome"]
+    assert line["tokens"] == {"output_tokens": 9}
+    assert (line["rounds_asked"], line["asked_without_outcome"]) == (2, 1)
+    titles = report["thread_title"]
+    assert titles["outcomes"] == {"unwritten": 1, "skipped": 1, "failed": 1}
+    assert titles["tokens"] == {"outputTokens": 8}
+    assert titles["failures_by_harness"] == {"claude-code": 1}
+    assert titles["rate_limit_refusals"] == 2
 
 
 def test_harness_transcript_paths(tmp_path: Path, monkeypatch):
@@ -577,3 +677,132 @@ def test_review_sessions_unanswered_aligns_with_thread_settlement(tmp_path: Path
         "c6",
         "c7",
     ]
+
+
+def test_post_action_pickup_does_not_inflate_opened_timings(tmp_path: Path):
+    """When an agent answers or starts an unacked pointer delivery via `answer.ref`
+    and a stale `pickup(opened)` arrives much later, `page_timings` leaves `opened`
+    missing rather than reporting hours of fake pickup lag or inverting
+    `leaf_commands_s`."""
+    state_dir = tmp_path / "state"
+    page = state_dir / "pages" / "unacked-reply"
+    sid = "11111111-2222-3333-4444-555555555555"
+    _touch_page(
+        page,
+        events=[
+            # Input 1: answered in 10s, stale pickup recorded 2 hours later.
+            {
+                "id": "c1",
+                "seq": 1,
+                "ts": "2026-12-01T10:00:00+00:00",
+                "kind": "comment",
+                "author": "user",
+                "attention": True,
+                "text": "Quick fix",
+            },
+            {
+                "id": "a1",
+                "seq": 2,
+                "ts": "2026-12-01T10:00:10+00:00",
+                "kind": "reply",
+                "author": "agent",
+                "parent": "c1",
+                "responds": "c1",
+                "text": "Done.",
+                "session": sid,
+                "context": {"harness": "claude-code"},
+            },
+            # Input 2: started in 5s, stale pickup recorded 2 hours later.
+            {
+                "id": "c2",
+                "seq": 3,
+                "ts": "2026-12-01T10:01:00+00:00",
+                "kind": "comment",
+                "author": "user",
+                "attention": True,
+                "text": "Second ask",
+            },
+            {
+                "id": "s2",
+                "seq": 4,
+                "ts": "2026-12-01T10:01:05+00:00",
+                "kind": "reply",
+                "author": "agent",
+                "parent": "c2",
+                "ephemeral": True,
+                "start": {"item": "c2"},
+                "text": "Checking.",
+                "session": sid,
+                "context": {"harness": "claude-code"},
+            },
+            {
+                "id": "p_late",
+                "seq": 5,
+                "ts": "2026-12-01T12:00:00+00:00",
+                "kind": "pickup",
+                "author": "agent",
+                "phase": "opened",
+                "events": ["c1", "c2"],
+                "session": sid,
+                "context": {"harness": "claude-code"},
+            },
+            # Input 3: normal pickup before answer (15s).
+            {
+                "id": "c3",
+                "seq": 6,
+                "ts": "2026-12-01T12:01:00+00:00",
+                "kind": "comment",
+                "author": "user",
+                "attention": True,
+                "text": "Normal ask",
+            },
+            {
+                "id": "p3",
+                "seq": 7,
+                "ts": "2026-12-01T12:01:15+00:00",
+                "kind": "pickup",
+                "author": "agent",
+                "phase": "opened",
+                "events": ["c3"],
+                "session": sid,
+                "context": {"harness": "claude-code"},
+            },
+            {
+                "id": "a3",
+                "seq": 8,
+                "ts": "2026-12-01T12:01:30+00:00",
+                "kind": "reply",
+                "author": "agent",
+                "parent": "c3",
+                "responds": "c3",
+                "text": "Handled.",
+                "session": sid,
+                "context": {"harness": "claude-code"},
+            },
+        ],
+        obs=[
+            {
+                "started": "2026-12-01T10:00:07.500+00:00",
+                "ts": "2026-12-01T10:00:08+00:00",
+                "source": "cli",
+                "type": "leaf_command",
+                "command": "thread reply",
+                "durationMs": 500,
+                "session": sid,
+                "context": {"harness": "claude-code"},
+            }
+        ],
+    )
+
+    report = review_sessions(
+        since=datetime(2026, 12, 1, 0, 0, tzinfo=UTC),
+        until=datetime(2026, 12, 2, 0, 0, tzinfo=UTC),
+        state_dir=state_dir,
+    )
+    opened = report["timings"]["opened_s"]
+    assert opened["inputs"] == 3
+    assert opened["observed"] == 1
+    assert opened["missing"] == 2
+    assert opened["max"] == 15.0
+    assert report["timings"]["leaf_commands_s"]["observed"] == 2
+    assert report["timings"]["leaf_commands_s"]["max"] == 0.5

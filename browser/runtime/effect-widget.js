@@ -469,13 +469,24 @@ import {
   markInputNodes,
   mountRoot,
 } from "./readings/effect-root.js";
-import { SameNode, afterCommit, strictRef } from "./lib/effect-helpers.js";
+import {
+  SameNode,
+  afterCommit,
+  listenEvents,
+  strictRef,
+} from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices,                   } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
-import { share } from "./base/snapshot.js";
+import {
+  claimViewExit,
+  ensurePrepaintReveal,
+  finishViewExit,
+  subscribeViewReveal,
+} from "./base/view-reveals.js";
+import { sameFields, share } from "./base/snapshot.js";
 import { keepMember, keptMembers } from "./state/tab-store.js";
 import { tick } from "./state/version-signal.js";
 import { drawsInto } from "./base/widget-roots.js";
@@ -587,21 +598,6 @@ const committedOf = new WeakMap                              ();
 // Each declared member on an element to the token of the call that last installed it,
 // so a Mount's cleanup withdraws only what it still owns and root close clears the rest.
 const declaredOn = new WeakMap                                       ();
-
-// Whether props `a` and `b` hold the same value in each field, which Effect UI,
-// comparing them field by field with `Equal.equals` (its Renderer's "compared
-// shallowly"), draws nothing for. A field it finds equal though its value is new, as an
-// inputs reading of a fresh but equal array, draws nothing too, and the adapter's work
-// for it is spent; `Equal.equals` here would hash whole inputs where Effect UI stops at
-// a differing primitive.
-const sameProps = (a        , b        ) => {
-  const [x, y] = [a          , b          ];
-  const keys = Object.keys(x);
-  return (
-    keys.length === Object.keys(y).length &&
-    keys.every((key) => Object.hasOwn(y, key) && Object.is(x[key], y[key]))
-  );
-};
 
 // The widget whose root drew the nodes at `at` and below.
 const drawerOf = (at             ) => {
@@ -861,8 +857,6 @@ export const Contribute = ContributeMount
 
                                        ;
 
-
-
 // The boxes the adapter puts among a light widget's children: the one its view draws
 // in and Leaf's failure box. They are told by identity, since an author's node may be
 // marked generated too, as a playground's output is once a script writes its words.
@@ -975,6 +969,80 @@ export const HoldPresentation = (
     return () => resolve();
   });
 };
+
+
+
+
+
+
+
+
+/** Holder-scoped view control for a widget declaring `views` (`module-state.md`,
+ *  "State only this tab keeps"):
+ *
+ *  - `members` is a live getter returning the current direct, registry-matched authored
+ *    children without mutating DOM. Read it inside `inputs` (which `defineWidget` re-runs
+ *    when child elements change, such as on a revision) or on demand — it is not a cached
+ *    snapshot.
+ *  - `opening(fallback?)` returns prepaint's choice (fragment or tab's saved view), else
+ *    `fallback` (the first member when omitted; pass `null` to leave none selected).
+ *  - `show(member, leaving?)` commits synchronously (recording reading place, updating
+ *    history for `data-lf-page-views`, and hiding inactive members with
+ *    `hidden="until-found"`). Pass `null` to show no member while keeping the saved one.
+ *    Pass `leaving` to keep an outgoing member visible for an exit transition; the
+ *    returned idempotent function finishes that exit only (a no-op if a reveal or
+ *    another switch superseded it, and falling back to the opening choice if `member`
+ *    left membership).
+ *  - `reveals` is an Effect `Stream` emitting the owning direct member after Leaf's
+ *    authoritative capture listener accepts an external reveal (Find, fragment, travel,
+ *    Back/Forward), filtering out reveals superseded before the consumer handles them.
+ *    Do not call `show()` from a `reveals` handler: Leaf has already switched the view.
+ *
+ *  Off Leaf (when neither `mounted()?.views` nor prepaint's `window.lfViews` stands),
+ *  degrades to no-ops (`members` empty, `opening` returning `fallback ?? null`, `show` a
+ *  no-op, `reveals` empty), matching other `mounted()`-backed features. */
+export function viewsOf(holder         )              {
+  const leafViews = () => mounted()?.views;
+  const hasPrepaint = () =>
+    typeof window.lfViews === "object" && window.lfViews !== null;
+  const opening = (fallback                 )                 => {
+    const host = leafViews();
+    if (host) return host.opening(holder, fallback);
+    if (!hasPrepaint()) return fallback ?? null;
+    ensurePrepaintReveal(holder);
+    return window.lfViews.opening(holder, fallback) ?? null;
+  };
+  return {
+    get members() {
+      const host = leafViews();
+      if (host) return host.members(holder);
+      if (!hasPrepaint()) return [];
+      ensurePrepaintReveal(holder);
+      return window.lfViews.members(holder);
+    },
+    opening,
+    show(member                , leaving                 = null) {
+      const host = leafViews();
+      if (host) return host.show(holder, member, leaving);
+      if (!hasPrepaint()) return () => {};
+      ensurePrepaintReveal(holder);
+      const finish = claimViewExit(holder, leaving, member, () => {
+        finishViewExit(holder, member);
+      });
+      window.lfViews.keep(holder, member, leaving);
+      return finish;
+    },
+    get reveals() {
+      if (!leafViews() && !hasPrepaint()) return Stream.empty;
+      return listenEvents         ((send) => {
+        const host = leafViews();
+        if (host) return host.onReveal(holder, send);
+        ensurePrepaintReveal(holder);
+        return subscribeViewReveal(holder, send);
+      }).pipe(Stream.filter((member) => opening(null) === member));
+    },
+  };
+}
 
 let nextHoldReading = 0;
 
@@ -1758,7 +1826,13 @@ export function defineWidget                                  (
     #give(phase           ) {
       const props = this.#props(phase.inputs);
       const { mounted } = phase;
-      if (!mounted || phase.failed || sameProps(props, mounted.props)) return false;
+      // Props that hold the same value in each field (`sameFields`) are props Effect
+      // UI, comparing them field by field with `Equal.equals` (its Renderer's
+      // "compared shallowly"), draws nothing for. A field it finds equal though its
+      // value is new, as an inputs reading of a fresh but equal array, draws nothing
+      // too, and the adapter's work for it is spent; `Equal.equals` here would hash
+      // whole inputs where Effect UI stops at a differing primitive.
+      if (!mounted || phase.failed || sameFields(props, mounted.props)) return false;
       mounted.props = props;
       mounted.root.setProps(props);
       return true;

@@ -14,9 +14,8 @@ holds previous runs and findings.
 
 ## Run the improvement loop
 
-- **Compare.** Choose a consequential weakness in the user's experience from the pages
-  and interaction evidence. Use previous experiments to choose the improvement to attempt
-  next and the inputs that can expose whether it works. Saved HTML pages stay the
+- **Compare.** Choose what to improve from the pages and interaction evidence. Use previous
+  experiments to choose the improvement to attempt next and the inputs that can expose whether it works. Saved HTML pages stay the
   control while they still answer the question and still exist; changing Leaf alone
   needs no new HTML author, so author HTML once per task in a campaign. Before
   blaming Leaf for a weakness, check that the eval reproduces real use: a fixture or
@@ -40,8 +39,14 @@ holds previous runs and findings.
   recurring failure, compare its occurrences in author traces and use a regression
   test where code decides the outcome. Small author samples can expose recurring
   failures but rarely establish a timing difference.
-- **Continue** from the result: a rejected candidate can suggest another repair, and a
-  successful one can expose the next weakness.
+- **Continue.** A pair judgment can explain why one page wins while missing a defect
+  both pages share. To find what to improve on a page that already works, give a fresh
+  reviewer the strongest page and its task. For visual polish, ask what a visual
+  designer would refine in the states the reader encounters during use. Give that
+  focus to the discovery judge on a saved eval sample, or give an independent
+  reviewer the live page or unmarked screenshots of those states.
+  Withhold suspected defects until the reviewer has looked. Reproduce a finding in
+  the state where it appeared and use it to choose the next repair.
 
 With no run limit, complete one cycle and report. Spend a cycle on repairs and fresh
 comparisons; record provenance briefly rather than re-auditing earlier runs. Choose
@@ -97,7 +102,5 @@ recurring authoring friction alongside the quality of the resulting page when ch
 which weakness to repair.
 
 Pair judgments compare content and exclude Leaf's panel and threads, which need their
-own observation. The pair judge carries most of the layout signal; the live judge
-mostly finds content defects. The two presentation orders judge the same authored pages, so they
-are not independent samples. `leaf-dev eval run --from RUN --judge discovery` explores
-saved pages for further weaknesses without another authoring run.
+own observation. Both presentation orders judge the same authored pages and count as
+one comparison.

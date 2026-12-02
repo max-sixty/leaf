@@ -5,18 +5,21 @@
  * selector to the prepaint, which shows the opening member before the first paint and
  * hears each member the browser reveals (prepaint.js, `lfViews`). A holder a module
  * creates, or one in a message, is marked from the registry's same declaration as its
- * module first asks about it (`markViews`). The prepaint keeps the member's `hidden`
+ * module first shows a view (`markViews`). The prepaint keeps the member's `hidden`
  * and remembers the member last shown for this tab, so a reload opens on it.
  *
- * A module shows a member with `keepView`, and Leaf shows one itself as the browser's
- * find, a fragment, travel, or Back and Forward reveals it (`beforematch`). Each switch
- * therefore passes through here before the member it leaves is hidden, which is the
- * last moment the page can say where the user was in it. From that reading Leaf keeps
- * two things a module would otherwise keep itself.
+ * A module reaches a holder's views through `viewsOf(holder)` (`effect-widget.js`):
+ * `members`, `opening(fallback?)`, `show(member, leaving?)` (which commits synchronously
+ * and returns an idempotent cleanup finishing that exit only), and `reveals` (an Effect
+ * stream of the owning direct member emitted only after Leaf's authoritative capture
+ * listener accepts an external reveal). Each switch therefore passes through here before
+ * the member it leaves is hidden, which is the last moment the page can say where the
+ * user was in it. From that reading Leaf keeps two things a module would otherwise keep
+ * itself.
  *
  * The address. A holder that says its views are the page's (`data-lf-page-views`, as
  * the first tab set in `main` says) has its open member named in the address, by the
- * member's id. A switch the element makes itself, a `keepView` of a member other than
+ * member's id. A switch the element makes itself, a `show` of a member other than
  * the one showing, is the user's step, as a followed link is. It adds an entry, which
  * history writes with where the user was in the view they leave (history.js,
  * `pushEntry`); a module has no way to switch such a view without one. A reveal adds
@@ -58,6 +61,13 @@ import { registry } from "../state/registry.js";
 import { pageScroller } from "../dom/scrolling.js";
 import { tabStore } from "../state/tab-store.js";
 import { reveal } from "../dom/widget-elements.js";
+import {
+  claimViewExit,
+  emitViewReveal,
+  ensurePrepaintReveal,
+  finishViewExit,
+  subscribeViewReveal,
+} from "../base/view-reveals.js";
 
 const PAGE_VIEWS = "data-lf-page-views";
 const PLACE_KEY = "lf-view-place:";
@@ -69,45 +79,68 @@ const shown = new WeakMap                         ();
 
 // Reading members or the opening choice changes no DOM.
 const memberSelector = (holder         ) => registry[holder.localName]?.views?.members;
-export function viewMembers(holder         ) {
-  return window.lfViews.members(holder, memberSelector(holder));
-}
-export function openingView(
+const viewMembers = (holder         ) =>
+  window.lfViews.members(holder, memberSelector(holder));
+const openingView = (
   holder         ,
   fallback                             = undefined,
-) {
-  return window.lfViews.opening(holder, fallback, memberSelector(holder));
-}
+) => window.lfViews.opening(holder, fallback, memberSelector(holder)) ?? null;
+
 export function markViews(holder         ) {
   const declaration = registry[holder.localName]?.views;
   if (!declaration) return;
   keeps(holder, marks.views.attribute, declaration.parts ? "parts" : "");
   keeps(holder, PAGE_PAINT_ATTRIBUTE.viewMembers, declaration.members);
 }
-// Show `member` and remember it, or show none where it is null, without forgetting the
-// last member. `leaving` keeps one outgoing member visible too, for its exit.
-export function keepView(
-  holder         ,
-  member                ,
-  leaving                 = null,
-) {
-  markViews(holder);
-  show(holder, member, leaving, false);
-}
+
+
+
+
+
+
+
+
+/** Runtime host backing `viewsOf(holder)` (`effect-widget.js`). */
+export const viewsHost            = {
+  members(holder) {
+    ensurePrepaintReveal(holder);
+    return viewMembers(holder);
+  },
+  opening(holder, fallback = undefined) {
+    ensurePrepaintReveal(holder);
+    return openingView(holder, fallback);
+  },
+  show(holder, member, leaving = null) {
+    ensurePrepaintReveal(holder);
+    markViews(holder);
+    return show(holder, member, leaving, false);
+  },
+  onReveal(holder, listener) {
+    ensurePrepaintReveal(holder);
+    return subscribeViewReveal(holder, listener);
+  },
+};
+
 // The prepaint hands each member the browser or Leaf reveals to this module as the
-// member's `beforematch` reaches the document, before the member's own listeners hear
-// it. A module's listener that then shows the member with `keepView`, as it does for a
-// press, finds it showing and switches nothing.
-window.lfViews.reveal = (holder, member) => show(holder, member, null, true);
+// member's `beforematch` reaches the document (or shadow root), before any bubble
+// listener hears it. Capture the outgoing reading place, commit visibility, invalidate
+// any pending exit cleanup, and then emit the owning direct member to `viewsOf(holder).reveals`.
+window.lfViews.reveal = (holder, member) => {
+  show(holder, member, null, true);
+  emitViewReveal(holder, member);
+};
 
 function show(
   holder         ,
   member                ,
   leaving                ,
   revealed         ,
-) {
+)             {
   const previous = shown.get(holder);
   const switched = member !== null && previous !== undefined && member !== previous;
+  const finish = claimViewExit(holder, leaving, member, () => {
+    shown.set(holder, finishViewExit(holder, member, memberSelector(holder)));
+  });
   if (member && holder.hasAttribute(PAGE_VIEWS))
     name(member, switched && !revealed, revealed);
   // The member left, where it and the one shown are views with places, each kept by
@@ -124,6 +157,7 @@ function show(
   // The switch hides and shows the reading regions the members hold.
   if (left) void preserveReadingRegions(holder, swap);
   else swap();
+  return finish;
 }
 
 // Name `member` in the address (the header): a new entry for the user's step to it,

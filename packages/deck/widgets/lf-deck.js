@@ -16,9 +16,10 @@
  * move measures the outgoing view, switches the card, and animates the new view.
  *
  * Motion holds the tallest height shown so Back at the page's end doesn't pull the
- * bar out from under the pointer. Outgoing cards take no focus, and an answer
- * briefly shields the next card from a second press. Steps repeated within a card's
- * arrival time land in one frame instead of trailing each press. Delayed scroll and
+ * bar out from under the pointer. An answered card stays opaque as it slides out
+ * through the deck's right edge, so the reader can follow the choice they made.
+ * Outgoing cards take no focus. An answer briefly shields the next card from a
+ * second press. Steps repeated during an arrival land in one frame. Delayed scroll and
  * focus follow the gesture only while it is current. Touch drags keep revisions and
  * Undo from replacing a held card. Mouse and pen drags remain text selection. Before
  * upgrade and on paper the authored content stands in the page.
@@ -43,22 +44,20 @@ import {
   Contribute,
   widgetProps,
   Navigate,
+  viewsOf,
 } from "/runtime/effect-widget.js";
 import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import {
   agentName,
   answerWords,
   focusDestination,
-  keepView,
   motion,
   nameOf,
   onUserInput,
-  openingView,
   placeOf,
   readObligations,
   retainUserIntent,
   scrollIntoView,
-  viewMembers,
 } from "/runtime/widget-api.js";
 import {
   actionPress,
@@ -291,7 +290,7 @@ const ShowCards = Command.make(
   ({ host, next, route }) =>
     Effect.gen(function* () {
       if (route === "opening") {
-        keepView(host, next);
+        viewsOf(host).show(next);
         if (!host.classList.contains("lf-rendered")) host.classList.add("lf-rendered");
       } else if (route === "revealed") {
         // The native reveal already switched the card and Leaf places its pins.
@@ -301,7 +300,7 @@ const ShowCards = Command.make(
         yield* refs.lookup(End);
         holdHeight(host, 0);
       } else {
-        keepView(host, next);
+        viewsOf(host).show(next);
         holdHeight(host, 0);
         layoutChanged(host);
       }
@@ -361,15 +360,17 @@ const Motion = Mount.makeStream(
                   hidden.some((node) => under(selection.anchorNode, node))
                 )
                   selection.removeAllRanges();
-                if (
-                  inside &&
-                  (!keyed || move.answered) &&
-                  (here instanceof HTMLElement || here instanceof SVGElement)
-                )
-                  here.blur();
+                // When a focused control leaves, the deck keeps its arrows during
+                // the transition. Keyboard arrivals continue to the next question.
+                if (inside && (!keyed || move.answered)) {
+                  if (under(here, host) && canMove()) focusDestination(host, "move");
+                  else if (here instanceof HTMLElement || here instanceof SVGElement)
+                    here.blur();
+                }
 
                 const played              = [];
                 let leaving                     = null;
+                let finishExit                      = null;
                 const back = move.side === "back";
                 const now = performance.now();
                 const rapid =
@@ -388,7 +389,8 @@ const Motion = Mount.makeStream(
                   keeps(leaving, "data-lf-deck-leaving", null);
                   keeps(leaving, "inert", null);
                   leaving.style.removeProperty("--lf-deck-leave-top");
-                  if (openingView(host, null) === next) keepView(host, next);
+                  finishExit?.();
+                  finishExit = null;
                   leaving = null;
                 };
                 const release = hold(host);
@@ -411,8 +413,9 @@ const Motion = Mount.makeStream(
                       : [
                           { transform: move.from },
                           {
-                            transform:
-                              move.side === "left"
+                            transform: move.answered
+                              ? "translateX(100%)"
+                              : move.side === "left"
                                 ? "translateX(-40%) rotate(-3deg)"
                                 : "translateX(40%) rotate(3deg)",
                           },
@@ -427,9 +430,10 @@ const Motion = Mount.makeStream(
                   );
                   keeps(previous, "data-lf-deck-leaving", move.side);
                   keeps(previous, "inert", "");
-                  if (!back) play(previous, fade(1, 0, LEAVE_MS), LEAVE_MS);
+                  if (!back && !move.answered)
+                    play(previous, fade(1, 0, LEAVE_MS), LEAVE_MS);
                 }
-                keepView(host, next, leaving);
+                finishExit = viewsOf(host).show(next, leaving);
                 if (next && move.answered) keeps(next, "data-lf-deck-settling", "");
                 Queue.offerUnsafe(queue, Msg.SwitchedCard({ id: move.id }));
                 // The next draw shows the destination and releases the drag's hold.
@@ -491,8 +495,9 @@ const Motion = Mount.makeStream(
                         yield* Effect.sleep(SETTLE_MS);
                         if (next) keeps(next, "data-lf-deck-settling", null);
                       }
-                      // A departing animation can still be running when the new card takes focus.
-                      if (keyed && canMove())
+                      // The deck itself stands for its open card. Its destination
+                      // takes focus even when the browser paints no keyboard ring.
+                      if ((here === host || keyed) && canMove())
                         Queue.offerUnsafe(queue, Msg.FocusReady({ id: move.id }));
                     }),
                   ],
@@ -584,22 +589,25 @@ const WatchDeck = Mount.makeStream(
     Stream.callback                 ((queue) =>
       Effect.gen(function* () {
         const send = (message                 ) => Queue.offerUnsafe(queue, message);
+        const views = viewsOf(host);
         const focus = yield* Queue.sliding         (1);
+        yield* Stream.runForEach(views.reveals, (target) =>
+          Effect.sync(() => {
+            const card = views.members.indexOf(target);
+            if (card >= 0) send(Msg.Revealed({ card }));
+          }),
+        ).pipe(Effect.forkScoped);
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             const controller = new AbortController();
             const { signal } = controller;
-            host.addEventListener(
-              "beforematch",
-              ({ target }) => {
-                if (!(target instanceof HTMLElement) || target.parentElement !== host)
-                  return;
-                const card = viewMembers(host).indexOf(target);
-                if (card >= 0) send(Msg.Revealed({ card }));
-              },
-              { signal },
-            );
             if (exhibit) return controller;
+            // A press on card text enters the deck's key scope without adding a
+            // stop before the controls someone reaches with Tab.
+            if (!host.hasAttribute("tabindex")) {
+              host.tabIndex = -1;
+              signal.addEventListener("abort", () => host.removeAttribute("tabindex"));
+            }
             const focusMarked = () =>
               Queue.offerUnsafe(focus, host.hasAttribute("data-lf-focus-within"));
             const focusMarks = new MutationObserver(focusMarked);
@@ -627,7 +635,7 @@ const WatchDeck = Mount.makeStream(
                   target.closest(TOUCH_CONTROLS)
                 )
                   return;
-                const card = viewMembers(host).findIndex((one) => one.contains(target));
+                const card = views.members.findIndex((one) => one.contains(target));
                 if (card >= 0)
                   send(Msg.PressedCard({ ...pointerPosition(event), card }));
               },
@@ -658,9 +666,7 @@ const WatchDeck = Mount.makeStream(
               "lostpointercapture",
               (event) => {
                 if (
-                  !viewMembers(host).some((card) =>
-                    card.hasPointerCapture(event.pointerId),
-                  )
+                  !views.members.some((card) => card.hasPointerCapture(event.pointerId))
                 )
                   cancel(event);
               },
@@ -1160,13 +1166,14 @@ export const Deck = Html.component({
 defineWidget("lf-deck", Deck, {
   statics: { lfPatch: "members" },
   inputs: (host) => {
-    const cards = viewMembers(host).map((card) => {
+    const views = viewsOf(host);
+    const cards = views.members.map((card) => {
       if (!(card instanceof HTMLElement))
         throw new Error("A deck card must be an HTML element");
       return card;
     });
     const agent = agentName();
-    const opening = openingView(host, null);
+    const opening = views.opening(null);
     const obligations = readObligations();
     const hostObs = obligations.phase === "ready" ? readObligations(host) : null;
     return {

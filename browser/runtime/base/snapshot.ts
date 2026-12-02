@@ -116,6 +116,20 @@ export const defineOwn = (
  * input is copied or mutated needlessly. */
 export const share = <T>(prior: unknown, next: T): T => shared(prior, next, null);
 
+/** Whether `a` and `b` are one value, or two objects with the same own fields that
+ * hold the very same values (`Object.is`). Unlike `share`, it reads no deeper than the
+ * fields, so it costs one comparison a field. */
+export const sameFields = (a: object | null, b: object | null) => {
+  if (a === b) return true;
+  if (a === null || b === null) return false;
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  const keys = Object.keys(x);
+  return (
+    keys.length === Object.keys(y).length &&
+    keys.every((key) => Object.hasOwn(y, key) && Object.is(x[key], y[key]))
+  );
+};
+
 // What each subtree of a fold's result was last shared as, where that was another
 // value: a subtree shared as itself was published as itself, so meeting it again it is
 // that value.

@@ -153,6 +153,7 @@ class PageEndpoint:
         # resource's bytes, which a document load asks for a few hundred times. A
         # refusal or fault on either is still traced.
         self.housekeeping = False
+        self.event_refusal_codes: list[str] | None = None
         # Set when the route names a child capability, including a revoked one.
         # The opaque child must be able to read refusals and faults as HTTP too.
         self.sample_request = False
@@ -260,6 +261,11 @@ class PageEndpoint:
                             "method": self.method,
                             "path": self.path,
                             "status": status,
+                            **(
+                                {"findingCodes": self.event_refusal_codes}
+                                if self.event_refusal_codes is not None
+                                else {}
+                            ),
                             "durationMs": round((time.monotonic() - started) * 1000, 3),
                         }
                     ],
@@ -395,6 +401,13 @@ class PageEndpoint:
 
     def json_body(self, obj, status: int = 200) -> Response:
         """`obj`, already addressed at this page's root, as a JSON answer."""
+        if (
+            status >= 400
+            and isinstance(obj, dict)
+            and obj.get("final") is True
+            and self._speaks_events()
+        ):
+            self.event_refusal_codes = [finding["code"] for finding in obj["findings"]]
         return self.content(
             status, "application/json", json.dumps(obj, ensure_ascii=False).encode()
         )

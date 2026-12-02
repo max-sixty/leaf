@@ -404,10 +404,11 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
 ):
     """A package's widget that shows one member at a time, and says its members are
     the page's views, gets what a root tab set gets from Leaf, by showing each member
-    with `keepView` and nothing more (module-state.md, "State only this tab keeps"):
+    with `viewsOf` and nothing more (module-state.md, "State only this tab keeps"):
     the open member is named in the address, a press adds a history entry and a reveal
-    adds none, a member reopens where the user last read it, and Back returns to the
-    member and to the place read on that entry, which is not the member's latest."""
+    adds none, a member reopens where the user last read it, Back returns to the
+    member and to the place read on that entry, and a direct fragment load opens the
+    owning member while keeping its deeper fragment."""
     package = tmp_path / "chapters-package"
     tag = "lf-chapters"
     add_test_widget(package, tag, upgrade=True)
@@ -428,31 +429,54 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
             f"{tag} > section {{ --lf-top: calc(var(--top-outer) + 2.5rem); }}\n"
         )
     (package / "widgets" / f"{tag}.js").write_text(
-        'import { keepView, openingView, viewMembers } from "/runtime/widget-api.js";\n'
+        'import { Effect, Stream } from "/vendor/effect-ui.js";\n'
+        'import { viewsOf } from "/runtime/effect-widget.js";\n'
         f'customElements.define("{tag}", class extends HTMLElement {{\n'
         "  connectedCallback() {\n"
         "    if (this._init) return; this._init = true;\n"
         '    this.toggleAttribute("data-lf-page-views", true);\n'
+        "    const views = viewsOf(this);\n"
+        "    window.__revealedChapters = [];\n"
         '    const nav = document.createElement("nav");\n'
         '    nav.setAttribute("data-lf-gen", "1");\n'
-        "    for (const member of viewMembers(this)) {\n"
+        "    const buttons = new Map();\n"
+        "    const markActive = (active) => {\n"
+        "      for (const [m, button] of buttons)\n"
+        '        button.setAttribute("aria-pressed", String(m === active));\n'
+        "    };\n"
+        "    for (const member of views.members) {\n"
         '      const press = document.createElement("button");\n'
         '      press.type = "button";\n'
         '      press.textContent = member.getAttribute("aria-label");\n'
-        '      press.addEventListener("click", () => keepView(this, member));\n'
-        '      member.addEventListener("beforematch", () => keepView(this, member));\n'
+        '      press.addEventListener("click", () => { views.show(member); markActive(member); });\n'
+        "      buttons.set(member, press);\n"
         "      nav.append(press);\n"
         "    }\n"
         "    this.prepend(nav);\n"
-        "    keepView(this, openingView(this));\n"
+        "    Effect.runFork(\n"
+        "      Stream.runForEach(views.reveals, (member) =>\n"
+        "        Effect.sync(() => {\n"
+        "          window.__revealedChapters.push(member.id);\n"
+        "          markActive(member);\n"
+        "        }),\n"
+        "      ),\n"
+        "    );\n"
+        "    const opening = views.opening();\n"
+        "    views.show(opening);\n"
+        "    markActive(opening);\n"
         "  }\n"
         "});\n"
     )
     chapters = "".join(
         f'<section id="{name.lower()}" aria-label="{name}">'
+        + (
+            '<p><a id="jump-two-p25" href="#two-p25">Jump to Chapter Two p25</a></p>'
+            if name == "One"
+            else ""
+        )
         + "".join(
-            f"<p>Chapter {name}, paragraph {line}, goes on with step {line} of its own "
-            "account.</p>"
+            f'<p id="{name.lower()}-p{line}">Chapter {name}, paragraph {line}, goes on '
+            f"with step {line} of its own account.</p>"
             for line in range(60)
         )
         + "</section>"
@@ -533,3 +557,74 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
     assert page.url.endswith("#two")
     assert entries() == arrived + 3
     assert page.evaluate("navigation.currentEntry.index") == arrived - 1
+    assert page.evaluate("window.__revealedChapters") == ["one", "two", "one", "two"]
+
+    # Native same-document fragment navigation into an already-hidden member triggers
+    # Chromium's trusted `beforematch`, reveals the owning chapter, preserves `#two-p25`,
+    # emits once on `views.reveals`, and adds only the navigation's own entry (no replay).
+    press("One")
+    expect(one).to_be_visible()
+    expect(two).to_be_hidden()
+    before_jump_entries = entries()
+    before_jump_reveals = len(page.evaluate("window.__revealedChapters"))
+    page.locator("#jump-two-p25").click()
+    expect(two).to_be_visible()
+    expect(one).to_be_hidden()
+    page.wait_for_function("navigation.transition === null")
+    assert page.url.endswith("#two-p25")
+    assert entries() == before_jump_entries + 1
+    expect(page.get_by_role("button", name="Two", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    assert page.evaluate("window.__revealedChapters")[before_jump_reveals:] == ["two"]
+
+    # Native fragment load before runtime interception opens the owning member and
+    # preserves the deeper fragment rather than clobbering it to `#two`.
+    direct = open_page(browser, f"{url}#two-p25")
+    expect(direct.locator("#two")).to_be_visible()
+    expect(direct.locator("#one")).to_be_hidden()
+    assert direct.url.endswith("#two-p25")
+
+
+def test_shadow_root_tabs_reveal_switches_panel_and_tab(browser, serve):
+    """Revealing a hidden tab panel inside an open shadow root hides the previous panel
+    and selects the revealed tab even though `beforematch` is non-composed."""
+    url = serve(
+        leaf_page(
+            "Shadow tabs",
+            "<h1>Shadow</h1>"
+            '<lf-tabs id="outer"><lf-tab id="outer-a" label="Outer"><p>Outer</p></lf-tab></lf-tabs>'
+            '<div id="host"></div>',
+        ),
+    )
+    page = open_page(browser, url)
+    page.evaluate(
+        """() => {
+          const shadow = document.querySelector("#host").attachShadow({ mode: "open" });
+          shadow.innerHTML = `
+            <style>lf-tab { display: block; }</style>
+            <lf-tabs id="inner-tabs">
+              <lf-tab id="shadow-a" label="Alpha"><p>Alpha body</p></lf-tab>
+              <lf-tab id="shadow-b" label="Beta"><p id="shadow-target">Beta body</p></lf-tab>
+            </lf-tabs>`;
+        }"""
+    )
+    shadow_a = page.locator("#shadow-a")
+    shadow_b = page.locator("#shadow-b")
+    expect(shadow_a).to_be_visible()
+    expect(shadow_b).to_have_attribute("hidden", "until-found")
+    expect(shadow_b).to_be_hidden()
+    page.evaluate(
+        """async () => {
+          const {reveal} = await window.__lfCheckApi();
+          const {retainUserIntent} = await window.__lfWidgetApi();
+          const target = document.querySelector("#host").shadowRoot.querySelector("#shadow-target");
+          await reveal(target, retainUserIntent()).ready;
+        }"""
+    )
+    expect(shadow_b).to_be_visible()
+    expect(shadow_a).to_have_attribute("hidden", "until-found")
+    expect(shadow_a).to_be_hidden()
+    expect(
+        page.locator('#inner-tabs [role="tab"]').filter(has_text="Beta")
+    ).to_have_attribute("aria-selected", "true")

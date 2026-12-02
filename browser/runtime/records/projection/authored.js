@@ -5,7 +5,7 @@
 import { recordedWidgetSelector, stateSpecs } from "../../state/registry.js";
 import { elementsIn } from "../../base/elements-in.js";
 import { elementReading } from "../../readings/passages.js";
-import { readPart } from "../../state/semantic-state.js";
+import { selectPart } from "../../state/semantic-state.js";
 import { dataBody } from "../../lib/data-body.js";
 import { authoredRank } from "../../lib/rank.js";
 
@@ -37,7 +37,9 @@ import { authoredRank } from "../../lib/rank.js";
    container and its members have one owner (Python's `projection.container_owner`).
    Other attributes and record kinds coexist, including scalar state on a member or
    container. */
-export const authoredStates = readPart((root) => root.document.authored);
+const authoredPart = selectPart((root) => root.document.authored);
+export const authoredStatesAtom = authoredPart.atom;
+export const authoredStates = authoredPart.read;
 export const authoredParents = new WeakMap();
 
 const recordedOwner = (member         , record             ) => {

@@ -9,6 +9,8 @@ import {
   applicationPresenter,
   applicationState,
   readPart,
+  regionPresenter,
+  selectPart,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { clockValue, tickClock } from "/runtime/state/presence.js";
@@ -227,4 +229,20 @@ test("a paint advancing a version it does not read claims no second pass", async
   noisy.disconnect();
   assert.equal(paints.ticked, 1);
   assert.equal(paints.added, 2, "reading the version first subscribes the paint");
+});
+
+test("a reading that trades one field for another is a new reading, though both are undefined", async () => {
+  const phaseAtom = selectPart((root) => root.phase).atom;
+  applicationState.setPhase("waiting");
+  await whenApplicationPresented();
+  const paints = [];
+  regionPresenter({
+    region: "probe-fields",
+    reading: (get) =>
+      get(phaseAtom) === "waiting" ? { waiting: undefined } : { moved: undefined },
+    paint: (value) => paints.push(Object.keys(value)),
+  });
+  applicationState.setPhase("offline");
+  await whenApplicationPresented();
+  assert.deepEqual(paints, [["moved"]]);
 });

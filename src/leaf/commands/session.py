@@ -35,7 +35,7 @@ from leaf.base.schema import ANSWER_INSTRUCTION
 from leaf.base.server import read_service, running_server
 from leaf.base.sessions import SESSION, SESSION_SUFFIX, session_record, turn_closed
 from leaf.base.state import session_file, still_named
-from leaf.log.event_log import jsonl_line
+from leaf.log.event_log import write_json_line
 from leaf.log.file_changes import FileChanges, target_paths
 from leaf.log.interaction_log import record_command, record_watch
 from leaf.records.activity import answer_command, blocking_obligations, unanswered
@@ -711,7 +711,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         """
         if not watch.holds():
             return False
-        print(jsonl_line(with_held(delivery_record(reading, harness))), flush=True)
+        write_json_line(with_held(delivery_record(reading, harness)))
         return True
 
     try:

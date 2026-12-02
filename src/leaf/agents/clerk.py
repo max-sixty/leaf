@@ -256,19 +256,20 @@ closes part of that gap for stale passages. A line another part of Leaf queues m
 still wake an idle session (`queue`'s `wake`), as a renewal Leaf held back does
 (`vendoring.follow_copy`).
 
-Each fork's outcome goes to the diagnostics of every page the session holds
-(`interaction_log`, type `turn_end_check`), as a fork reply's does (`forks.py`): what
-the fork named on that page, with each ask's title and text the writer's and the
-fork's kept as `notes`; what Leaf wrote, changed and told for it, or why it wrote no
-records; the fork's tokens and time, and the writer's (`writer`); and what the fork
-resent of the
-main thread's conversation (`resends` in `hooks/claude-code.ts`, which says where a
-replay cuts it), whose `effort` the fork thinks at. A fork that failed, or
-gave an answer `ANSWER` refuses, is noted with its reason. A repair's end is noted on
-its page the same way, as type `page_repair`: the repair agent's answer or why it
-gave none, its tokens and time, and the words it changed. Claude Code keeps no copy of a
-`$.model.fork` exchange, only its token counts in the debug log, so this record is
-what a later replay or audit scores against what the agent did next.
+Each page the session holds records its part of the turn-end check in a
+`turn_end_check` observation. The instruction id (`run`), fork usage, and time
+identify the same model call across pages. Each page records what the fork named
+there, what Leaf wrote, changed or told, and why it dropped anything. A written
+ask keeps the fork's original title and text in `notes`. The observation also
+holds the writer's usage and time (`writer`) and what the fork resent from the
+main conversation (`resends` in `hooks/claude-code.ts`, which says where a replay
+cuts it), whose `effort` the fork thinks at. A fork that failed, or
+gave an answer `ANSWER` refuses, is noted with its reason. A repair records its
+end on its one page as a `page_repair` observation: its `run` and `outcome`, the
+repair agent's answer or why it gave none, its usage and time, and the words it
+changed. Claude Code keeps no copy of a `$.model.fork` exchange, only its token
+counts in the debug log, so this record is what a later replay or audit scores
+against what the agent did next.
 
 Claude Code's fork reuses the session's cached prefix while its system prompt and
 tools match the session's, which `$.model.fork` keeps by resending the main thread's
@@ -802,7 +803,9 @@ def checked(session_id: str, payload: dict) -> dict:
         {"turn": basis["turn"], "opened": basis["opened"]} if "turn" in basis else None
     )
     failed = payload.get("failed")
-    run = run_facts(payload) | ({"failed": failed} if failed is not None else {})
+    run = {"run": payload["done"], **run_facts(payload)}
+    if failed is not None:
+        run["failed"] = failed
     text = payload.get("answer")
     try:
         applied = take_answer(session_id, text, asked, run)
@@ -1183,10 +1186,11 @@ def repaired(session_id: str, payload: dict) -> dict:
     held = payload["basis"]
     asked = {"turn": held["turn"], "opened": held["opened"]} if "turn" in held else None
     page_dir, items, path = Path(held["page"]), held["findings"], held["page"]
-    run = run_facts(payload)
+    run = {"run": payload["done"], **run_facts(payload)}
     if payload.get("step_failed"):
         failed = f"Leaf applied nothing from this report: {payload['failed']}"
-        _note(page_dir, session_id, asked, {**run, "failed": failed}, "page_repair")
+        noted = {**run, "outcome": "failed", "failed": failed}
+        _note(page_dir, session_id, asked, noted, "page_repair")
         return {"changed": [], "told": [], "log": f"the page repair: {failed}"}
     if (answer := payload.get("answer")) is None:
         stopped = f"The repair agent stopped without an answer ({payload['failed']})"
@@ -1229,7 +1233,14 @@ def repaired(session_id: str, payload: dict) -> dict:
             _append(session_id, lines)
     except FileNotFoundError:
         pass
-    outcome = {**run, "answer": answer, "changed": changes, "told": len(lines)}
+    ended = "changed" if changes else "unchanged" if answer is not None else "stopped"
+    outcome = {
+        **run,
+        "outcome": ended,
+        "answer": answer,
+        "changed": changes,
+        "told": len(lines),
+    }
     _note(page_dir, session_id, asked, outcome, "page_repair")
     counts = f"{len(changes)} passage{'' if len(changes) == 1 else 's'}"
     return {

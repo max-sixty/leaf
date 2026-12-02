@@ -11,7 +11,7 @@ import secrets
 import signal
 import sys
 import threading
-from collections.abc import Generator, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
@@ -37,6 +37,15 @@ def jsonl_line(event: dict) -> str:
     for ch in "\u2028\u2029\u0085":
         line = line.replace(ch, f"\\u{ord(ch):04x}")
     return line
+
+
+def write_json_line(record: dict) -> int:
+    """Flush one JSON record to stdout and return its exact UTF-8 byte count."""
+    import click
+
+    line = (jsonl_line(record) + "\n").encode()
+    click.echo(line, nl=False)
+    return len(line)
 
 
 class EventRefused(Rejected):
@@ -413,7 +422,9 @@ def follow_events(page_dir: Path, after: int) -> Iterator[dict]:
                 changes.wait(generation, 1.0)
 
 
-def cmd_events(page_dir: Path, after: int, *, follow: bool = False) -> None:
+def cmd_events(
+    page_dir: Path, after: int, write: Callable[[dict], None], *, follow: bool = False
+) -> None:
     """Print each event after `after` as the log reads back, and with `follow` each
     one appended from then on, until stopped.
 
@@ -430,7 +441,7 @@ def cmd_events(page_dir: Path, after: int, *, follow: bool = False) -> None:
     )
     try:
         for event in records:
-            print(jsonl_line(event), flush=True)
+            write(event)
     except KeyboardInterrupt:
         sys.exit(0)
     except BrokenPipeError:

@@ -780,15 +780,11 @@ EDGE_PAGE = leaf_page(
 
 
 @pytest.mark.parametrize("posture", ["left", "under"])
-def test_a_box_held_by_its_right_edge_opens_slim_and_widens_toward_its_start(
+def test_a_box_and_its_card_widen_away_from_the_edge_they_stand_by(
     browser, serve, posture
 ):
-    """Left of its text, or under an element, whose place ends at the element's right
-    edge, the comment box stands by its right edge and opens at the card's least width,
-    as it does beside a paragraph. A first line widens it away from that edge, the card
-    Send opens stands between the same sides, and a long answer widens the card from
-    that edge too, carrying its words, which the shift watch credits to the card's
-    declaration (`permittedWidening`)."""
+    """Beside its subject the box grows away from it. Under a whole element it
+    grows from the element's left edge. Send and a long answer keep that edge."""
     if posture == "left":
         context = browser.new_context(
             viewport={"width": 1440, "height": 900}, reduced_motion="reduce"
@@ -817,12 +813,13 @@ def test_a_box_held_by_its_right_edge_opens_slim_and_widens_toward_its_start(
     if posture == "left":
         assert empty["right"] < edge["x"], (empty, edge)
     else:
-        assert empty["right"] == pytest.approx(edge["x"] + edge["width"], abs=0.5)
+        assert empty["left"] == pytest.approx(edge["x"], abs=0.5)
     page.keyboard.insert_text("Pin the runner to one image so every step builds alike.")
     rendered(page)
     wider = page.evaluate(RECT, ".lf-fab-bar")
-    assert wider["right"] == pytest.approx(empty["right"], abs=0.5), (empty, wider)
-    assert wider["left"] < empty["left"] - 1, (empty, wider)
+    held = "right" if posture == "left" else "left"
+    assert wider[held] == pytest.approx(empty[held], abs=0.5), (empty, wider)
+    assert wider["right"] - wider["left"] > minimum + 1, (empty, wider)
     page.keyboard.press("Enter")
     expect(page.locator(".lf-margin-preview")).to_have_css("opacity", "1")
     rendered(page)
@@ -843,8 +840,8 @@ def test_a_box_held_by_its_right_edge_opens_slim_and_widens_toward_its_start(
     expect(card.locator(".lf-msg")).to_have_count(2)
     rendered(page)
     wide = page.evaluate(RECT, ".lf-margin-preview")
-    assert wide["right"] == pytest.approx(sent["right"], abs=0.5), (sent, wide)
-    assert wide["left"] < sent["left"] - 1, (sent, wide)
+    assert wide[held] == pytest.approx(sent[held], abs=0.5), (sent, wide)
+    assert wide["right"] - wide["left"] > sent["right"] - sent["left"] + 1, (sent, wide)
 
 
 def test_a_box_carried_by_its_grip_holds_its_left_edge_where_it_was_dropped(

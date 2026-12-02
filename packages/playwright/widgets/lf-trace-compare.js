@@ -14,10 +14,10 @@ import {
   Html,
   Mount,
   Schema,
+  Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { keepView, openingView, viewMembers } from "/runtime/widget-api.js";
+import { defineWidget, viewsOf, widgetProps } from "/runtime/effect-widget.js";
 import { radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, strictRef } from "/runtime/lib/effect-helpers.js";
 import { isElement, isHTML } from "/runtime/lib/shadow-tree.js";
@@ -53,14 +53,16 @@ const ShowRecording = Command.make(
       members: Schema.Array(Member),
       selected: Schema.optional(Member),
       previous: Schema.optional(Recording),
+      fromReveal: Schema.optional(Schema.Boolean),
     },
   },
-  ({ host, members, selected, previous }) =>
+  ({ host, members, selected, previous, fromReveal }) =>
     Effect.sync(() => {
       const inspection = previous?.inspectionView ?? null;
       // Reveal first, so a layout read never sees an empty workspace and
-      // clamps scrolling to its shorter end.
-      keepView(host, selected?.view ?? null);
+      // clamps scrolling to its shorter end. Skip `show()` when handling an
+      // external reveal: Leaf's capture listener already switched the view.
+      if (!fromReveal) viewsOf(host).show(selected?.view ?? null);
       for (const { recording } of members) {
         if (recording !== selected?.recording) recording.playing = false;
         keeps(recording, "aria-label", recording.getAttribute("label"));
@@ -89,42 +91,38 @@ const Observe = Mount.makeStream(
   "ObserveComparedRecordings",
   { args: { host: Host } },
   (header                , { host }) =>
-    listenEvents                     ((send, signal) => {
-      host.addEventListener(
-        "beforematch",
-        ({ target }) => {
-          if (target instanceof Element) send(Message.RevealedView({ view: target }));
-        },
-        { capture: true, signal },
-      );
-      host.addEventListener(
-        "lf-trace-moment",
-        ({ target, detail: { key } }) => {
-          if (isRecording(target))
-            send(Message.ChoseMoment({ recording: target, key }));
-        },
-        { capture: true, signal },
-      );
+    Stream.merge(
+      viewsOf(host).reveals.pipe(Stream.map((view) => Message.RevealedView({ view }))),
+      listenEvents                     ((send, signal) => {
+        host.addEventListener(
+          "lf-trace-moment",
+          ({ target, detail: { key } }) => {
+            if (isRecording(target))
+              send(Message.ChoseMoment({ recording: target, key }));
+          },
+          { capture: true, signal },
+        );
 
-      let paint = 0;
-      const size = sizeObserver((entries) => {
-        cancelRender(paint);
-        // Clearance resizes the stage. Publish outside size delivery.
-        paint = nextRender(() => {
-          for (const entry of entries)
-            for (const box of entry.borderBoxSize)
-              host.style.setProperty(
-                "--lf-trace-compare-head-h",
-                layoutPx(box.blockSize),
-              );
+        let paint = 0;
+        const size = sizeObserver((entries) => {
+          cancelRender(paint);
+          // Clearance resizes the stage. Publish outside size delivery.
+          paint = nextRender(() => {
+            for (const entry of entries)
+              for (const box of entry.borderBoxSize)
+                host.style.setProperty(
+                  "--lf-trace-compare-head-h",
+                  layoutPx(box.blockSize),
+                );
+          });
         });
-      });
-      size.observe(header, { box: "border-box" });
-      return () => {
-        size.disconnect();
-        cancelRender(paint);
-      };
-    }),
+        size.observe(header, { box: "border-box" });
+        return () => {
+          size.disconnect();
+          cancelRender(paint);
+        };
+      }),
+    ),
 );
 
 export const TraceComparison = Html.component({
@@ -170,6 +168,7 @@ export const TraceComparison = Html.component({
           host,
           members,
           selected: members[index],
+          fromReveal: true,
         }),
       );
     },
@@ -206,7 +205,8 @@ export const TraceComparison = Html.component({
 
 defineWidget("lf-trace-compare", TraceComparison, {
   inputs: (host) => {
-    const members = viewMembers(host).map((view) => {
+    const views = viewsOf(host);
+    const members = views.members.map((view) => {
       const recording = isRecording(view) ? view : view.querySelector("lf-trace");
       if (!recording)
         throw new Error(
@@ -219,7 +219,7 @@ defineWidget("lf-trace-compare", TraceComparison, {
         label: recording.getAttribute("label") ?? recording.getAttribute("source"),
       };
     });
-    const opening = openingView(host);
+    const opening = views.opening();
     return {
       host,
       members,

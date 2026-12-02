@@ -709,8 +709,8 @@ test("a surface stands by the edge facing its subject, or the end of its place n
   // Starting 200px from the room's left edge, they are nearer the start of a place
   // the room holds there.
   assert.deepEqual(await stands(wide, 208, "rtl"), ["bottom", "left", 8]);
-  // On the whole paragraph it ends at the paragraph's right edge.
-  assert.deepEqual(await stands(wide), ["bottom", "right", 960]);
+  // On the whole paragraph it starts at the paragraph's left edge.
+  assert.deepEqual(await stands(wide), ["bottom", "left", 40]);
   // With nothing to stand by, it starts at the room's edge.
   assert.deepEqual(await stands(null), ["bottom", "left", 8]);
 });

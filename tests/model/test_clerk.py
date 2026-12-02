@@ -983,7 +983,8 @@ def test_a_briefed_repair_tells_the_agent_the_words_it_changed(claimed, capsys):
     )
     undone = "The link still points at backfill.py."
     answer = json.dumps({"undone": undone})
-    done = clerk_model.repaired("s1", {"basis": step["basis"], "answer": answer})
+    report = {"done": step["id"], "basis": step["basis"], "answer": answer}
+    done = clerk_model.repaired("s1", report)
     assert done["changed"] == [
         {"old": "jobs/backfill.py:88.", "new": "jobs/cutoff.py:12, since #881."}
     ]
@@ -996,6 +997,8 @@ def test_a_briefed_repair_tells_the_agent_the_words_it_changed(claimed, capsys):
     ]
     assert clerk_model.waking("s1") == []
     assert done["told"][0] in hook(capsys, "PostToolBatch")
+    [noted] = read_interactions(claimed, types=("page_repair",))
+    assert (noted["run"], noted["outcome"]) == (step["id"], "changed")
 
 
 def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
@@ -1032,7 +1035,9 @@ def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
             "The repair agent stopped without an answer (aborted).",
         ),
     ]:
-        done = clerk_model.repaired("s1", {"basis": step["basis"], **report})
+        done = clerk_model.repaired(
+            "s1", {"done": step["id"], "basis": step["basis"], **report}
+        )
         [line] = done["told"]
         assert f"The cutoff has moved.{_rests()}\n{why}\nLeaf changed nothing" in line
     assert clerk_model.waking("s1") == []
@@ -1390,6 +1395,7 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
     assert refusal["refused"] and "the clerk wrote nothing" in refusal["log"]
 
     empty, found, failed, refused = notes()
+    assert all(row["run"] == run["done"] for row in (empty, found, failed, refused))
     assert {
         name: empty.get(name)
         for name in ("session", "turn", "asks", "findings", "usage", "elapsedMs")

@@ -159,7 +159,11 @@ Each hook-registered harness (`HOOK_HARNESSES` in `src/leaf/base/harness.py`)
 declares its inline hook budget (`Harness.hook_context_bytes`) and delivery
 receipt rule (`Harness.delivery_receipt`). When a delivery batch is present and
 either the combined hook output exceeds `hook_context_bytes` or `CONFIRM_WITHIN`
-expires, Leaf sends a pointer for `leaf delivery read` instead.
+expires, Leaf sends a pointer for `leaf delivery read` instead. Each offer leaves
+a `hook_delivery` observation on its pages with the recipient, the bytes of the
+inline candidate and chosen context, and the reason for a pointer. A partial
+inline offer names the pages omitted. Pickups and receipts establish how far
+the input reached after the offer.
 `EmbeddedHarness` (`embedded`) carries deliveries directly as App Server
 `leaf_delivery` tool outputs with no hook byte limit (`hook_context_bytes = None`,
 `delivery_receipt = "none"`).

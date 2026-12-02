@@ -234,6 +234,7 @@ async function boot() {
   };
   let targets                                       ;
   let reactions                                             ;
+  let aim                              ;
   let pageGeometry                                       ;
 
   let floatingPanel                                        ;
@@ -260,10 +261,8 @@ async function boot() {
     ],
   });
   const designMode = createDesignMode({
-    pageGeometry: {
-      refreshAim: () => pageGeometry.refreshAim(),
-      pageShifted: () => pageGeometry.pageShifted(),
-    },
+    refreshAim: () => aim.refreshAim(),
+    pageShifted: () => pageGeometry.pageShifted(),
     syncGeneral: () => generalComment.sync(),
     composer: {
       showFab: (...args) => responseSurface.showFab(...args),
@@ -271,11 +270,11 @@ async function boot() {
     },
     marginTargetAt: (...args) => app.overlay?.marginTargetAt(...args) ?? null,
   });
-  const aim = createAim({
+  aim = createAim({
     marginTargetAt: (...args) => app.overlay?.marginTargetAt(...args) ?? null,
-    refreshAim: () => pageGeometry.refreshAim(),
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
     drawModeActive: () => drawing.drawModeActive(),
+    captureActive: () => regionCapture.active(),
     designMode,
     targetPicker: {
       active: () => targets.choosing(),
@@ -284,9 +283,7 @@ async function boot() {
   });
   pageGeometry = createPageGeometry({
     refreshAnchorHover: anchorPaint.refreshHover,
-    aim: { isOn: aim.aimIsOn, target: aim.aimedTarget },
-    designMode,
-    pointerModeActive: () => drawing.drawModeActive() || regionCapture.active(),
+    refreshAim: aim.refreshAim,
     shiftDrawings: drawingPaint.shifted,
     queueLegend: designMode.queueLegend,
     legendScrolled: designMode.legendScrolled,
@@ -314,7 +311,6 @@ async function boot() {
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
     openThread: (...args) => app.threadDestinations.openPageThread(...args),
     invalidateThread: () => app.refreshThread(),
-    invalidatePageGeometry: pageGeometry.invalidate,
   });
 
   // Where the user is in the chrome's thread views, a margin card or entry and the
@@ -517,15 +513,7 @@ async function boot() {
     marginEntryContextContains: app.overlay?.marginEntryContextContains,
     openMarginEntryOptions: app.overlay?.openMarginEntryOptions,
     designModeActive: designMode.active,
-    hideComposer: responseSurface.hideComposer,
-    syncResponseOptions: responseSurface.syncResponseOptions,
-    fabAnchorAt: responseSurface.fabAnchorAt,
-    fabReturnPlaces: responseSurface.fabReturnPlaces,
-    fabTargetAt: responseSurface.fabTargetAt,
-    hasPageSelectionTarget: responseSurface.hasPageSelectionTarget,
-    showFab: responseSurface.showFab,
-    showFabOptions: responseSurface.showFabOptions,
-    updateFab: responseSurface.updateFab,
+    response: responseSurface,
     currentTarget,
   });
   targets = createTargetPicker({
@@ -536,12 +524,11 @@ async function boot() {
     searchInPanel: floatingPanel.searchPage,
   });
   drawing = createDrawingController({
-    pageGeometry: { refreshAim: pageGeometry.refreshAim },
+    refreshAim: aim.refreshAim,
     visibleTargets: targets.visibleTargets,
     anchoredDrawing: responseSurface.draftDrawing,
     heldDrawings: responseSurface.heldDrawings,
     watchHeldDrawings: responseSurface.watchHeldDrawings,
-    draftKey: responseSurface.draftKey,
     openAnchoredDrawing: (anchor, drawing) =>
       responseSurface.openComposer(anchor, "", { drawing }),
     replaceDrawing,
@@ -549,7 +536,7 @@ async function boot() {
     shiftDrawingPaint: drawingPaint.shifted,
   });
   regionCapture = createRegionCapture({
-    refreshCrosshair: pageGeometry.refreshCrosshair,
+    refreshCrosshair: aim.refreshCrosshair,
     visibleTargets: targets.visibleTargets,
     openComposerWithMedia: responseSurface.openComposerWithMedia,
   });

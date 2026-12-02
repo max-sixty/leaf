@@ -1318,258 +1318,6 @@ def test_append_growth_may_raise_a_port_standing_on_its_foot(browser, fault, pro
         assert names_move(errors, protected), errors
 
 
-@pytest.mark.parametrize(
-    "fault, key, protected",
-    [
-        ("", False, False),
-        ("", True, False),
-        ("retimed", False, False),
-        ("part_at_once", False, False),
-        ("unstanding", False, True),
-        ("unstanding", True, True),
-        ("from_below", False, True),
-        ("past_its_place", False, True),
-        ("past_its_place", True, True),
-        ("overshoot", False, True),
-        ("overshoot", True, True),
-    ],
-)
-def test_a_carry_draws_the_way_of_a_step_news_may_take(browser, fault, key, protected):
-    """A box that follows its own layout, as dom/box-motion.js carries a floating box's
-    parts, may draw the step news's append growth takes as travel: a ResizeObserver
-    delivery no input owns begins a carry that draws the standing port's head where it
-    was and slides it to where its rise puts it, or draws part of the step at once, as
-    news may draw all of it, and a carry re-timed before any frame draws it is the
-    same carry. The step itself is judged as if drawn at once, so a carry
-    of a step the port may not take still fails, as does one that draws the head below
-    where it was, past where its rise puts it, or past it on the way. A key pressed
-    elsewhere while the carry runs changes none of that, though it starts a new run:
-    the carry of the step the port may not take holds the head where it was until
-    then."""
-    page = browser.new_page()
-    page.goto(
-        "data:text/html,"
-        + quote(
-            '<!doctype html><body style="margin:0;font:16px monospace">'
-            "<style>@property --carry { syntax: '<length>+'; inherits: false;"
-            " initial-value: 0px 0px; }</style>"
-            '<section id="stand" data-lf-runtime style="position:fixed;bottom:0;left:0;'
-            'width:360px"><header id="row"><button id="head">Close</button></header>'
-            '<div id="port" data-lf-rises '
-            'style="max-height:300px;overflow:auto;overflow-anchor:none">'
-            '<div id="source" data-lf-reflow="append">'
-            '<p id="old" style="margin:0;height:40px">Already reading.</p></div></div>'
-            '<button id="field">Comment</button></section>'
-            '<button id="elsewhere" style="position:fixed;top:0;left:0">Elsewhere</button>'
-            """<script>
-            let height = null;
-            new ResizeObserver(() => {
-              const now = port.getBoundingClientRect().height;
-              const grew = height !== null && now > height;
-              height = now;
-              if (!grew) return;
-              const { fault, key } = document.body.dataset;
-              const from = { part_at_once: 20, from_below: 80 }[fault] ?? 40;
-              const to = fault === 'past_its_place' ? -20 : 0;
-              const keyframes = {
-                overshoot: [{ '--carry': '0px 40px' }, { '--carry': '0px -20px', offset: 0.6 },
-                  { '--carry': '0px 0px' }],
-                unstanding: [{ '--carry': '0px 40px' }, { '--carry': '0px 40px', offset: 0.5 },
-                  { '--carry': '0px 0px' }],
-              }[fault] ?? [{ '--carry': `0px ${from}px` }, { '--carry': `0px ${to}px` }];
-              const duration = key ? 1600 : 200;
-              const carry = () => [row, port].map((part) => {
-                part.style.translate = 'var(--carry)';
-                return part.animate(keyframes, { duration, fill: 'forwards' });
-              });
-              window.carries = carry();
-              // An overshoot is a transform's roundtrip, which the watch fails only
-              // where several readings find it (tests/shift_watch.js, "Runs of
-              // motion"), so the test holds it and steps it frame by frame.
-              if (fault === 'overshoot') window.carries.forEach((carry) => carry.pause());
-              // Re-timed from where it is drawn before any frame draws it, as
-              // dom/box-motion.js re-times a carry a second delivery reaches.
-              if (fault === 'retimed') {
-                window.carries.forEach((carry) => carry.cancel());
-                window.carries = carry();
-              }
-            }).observe(port);
-            </script></body>"""
-        )
-    )
-    if fault == "unstanding":
-        page.locator("#port").evaluate("node => node.removeAttribute('data-lf-rises')")
-    page.evaluate(
-        "arm => Object.assign(document.body.dataset, arm)",
-        {"fault": fault, **({"key": "1"} if key else {})},
-    )
-    page.locator("#elsewhere").focus()
-    paint(page)
-    page.evaluate(
-        """() => {
-          const next = document.createElement('p');
-          next.textContent = 'The answer.';
-          next.style.cssText = 'margin:0;height:40px';
-          document.getElementById('source').append(next);
-        }"""
-    )
-    if fault == "overshoot":
-        step_carries(page, key)
-    elif key:
-        page.wait_for_function("window.carries?.[0]?.currentTime > 400")
-        page.keyboard.press("Shift")
-    page.wait_for_function(
-        "window.carries?.every((carry) => carry.playState === 'finished')"
-    )
-    paint(page)
-    judge_watches()
-    if not protected:
-        assert take_browser_errors(page) == []
-    else:
-        errors = consume_browser_errors(page, {"code": "moved-without-input"})
-        assert names_move(errors, "button#head"), errors
-
-
-def step_carries(page, key):
-    """Draw the held overshoot's poses past the destination, each through several
-    frames the watch reads, then return the carries to it. With `key`, Shift is
-    pressed first, on a pose short of the destination, and its rendering ends before
-    the overshoot is drawn."""
-    page.wait_for_function(
-        "window.carries?.every((carry) => carry.playState === 'paused')"
-    )
-    pose = """progress => window.carries.forEach((carry) => {
-      carry.currentTime = progress * carry.effect.getComputedTiming().duration;
-    })"""
-    if key:
-        page.evaluate(pose, 0.25)
-        page.evaluate(FRAMES, 4)
-        page.keyboard.press("Shift")
-        page.evaluate(FRAMES, 10)
-    # 10, 20 and 5 px past where the rise puts the head (the keyframes' 0.6 offset).
-    for progress in (0.5, 0.6, 0.9):
-        page.evaluate(pose, progress)
-        page.evaluate(FRAMES, 4)
-    page.evaluate("() => window.carries.forEach((carry) => carry.finish())")
-
-
-@pytest.mark.parametrize("rides", [False, True], ids=["alone", "with-the-stream"])
-def test_a_line_news_adds_rides_only_the_stream_it_joins(browser, rides):
-    """News adds a line to a port standing on its foot, which rises to hold it. Carried
-    in alone from 60 px below, the new line slides on its own, and fails. Carried with
-    the line already there by the distance the rise moved that one, as dom/box-motion.js
-    carries a stream's new turn with the turns above it, it rides that line's carry."""
-    page = browser.new_page()
-    page.goto(
-        "data:text/html,"
-        + quote(
-            '<!doctype html><body style="margin:0;font:16px monospace">'
-            '<section id="stand" data-lf-runtime style="position:fixed;bottom:0;left:0;'
-            'width:360px"><div id="port" data-lf-rises '
-            'style="max-height:300px;overflow:auto;overflow-anchor:none">'
-            '<div id="source" data-lf-reflow="append">'
-            '<p id="old" style="margin:0;height:40px">Already reading.</p></div></div>'
-            '<button id="field">Comment</button></section>'
-            """<script>
-            let height = null;
-            new ResizeObserver(() => {
-              const now = port.getBoundingClientRect().height;
-              const grew = height !== null && now > height;
-              height = now;
-              if (!grew) return;
-              const parts = document.body.dataset.rides
-                ? [...source.children] : [source.lastElementChild];
-              const from = document.body.dataset.rides ? 40 : 60;
-              window.carries = parts.map((part) => part.animate(
-                [{ translate: `0px ${from}px` }, { translate: '0px 0px' }],
-                { duration: 300 }));
-            }).observe(port);
-            </script></body>"""
-        )
-    )
-    if rides:
-        page.evaluate("() => { document.body.dataset.rides = '1'; }")
-    paint(page)
-    page.evaluate(
-        """() => {
-          const next = document.createElement('p');
-          next.id = 'news';
-          next.textContent = 'The answer.';
-          next.style.cssText = 'margin:0;height:40px';
-          document.getElementById('source').append(next);
-        }"""
-    )
-    page.wait_for_function(
-        "window.carries?.every((carry) => carry.playState === 'finished')"
-    )
-    paint(page)
-    judge_watches()
-    if rides:
-        assert take_browser_errors(page) == []
-    else:
-        errors = consume_browser_errors(page, {"code": "moved-without-input"})
-        assert names_move(errors, "p#news"), errors
-
-
-@pytest.mark.parametrize(
-    "fault, protected",
-    [("", False), ("uncountered", True), ("alone", True)],
-)
-def test_a_stuck_foot_holds_its_line_through_a_carry_of_what_holds_it(
-    browser, fault, protected
-):
-    """News moves a scroller's content up a step, and a carry no input owns draws the
-    content where it was and slides it to where it stands. A box stuck to the
-    scroller's foot inside that content, as a thread's New reply is, has its inset
-    moved against the carry on the same clock, as dom/box-motion.js moves it, so it
-    holds its line on screen and moves nothing. Left to ride the carry, the stuck box
-    travels down and back with no input, and an inset moved with no carry under it
-    moves the box without input; both fail."""
-    page = browser.new_page()
-    page.goto(
-        "data:text/html,"
-        + quote(
-            '<!doctype html><body style="margin:0;font:16px monospace">'
-            "<style>@property --carry { syntax: '<length>+'; inherits: false;"
-            " initial-value: 0px 0px; }</style>"
-            '<section style="position:fixed;bottom:0;left:0;width:360px">'
-            '<div id="port" style="height:200px;overflow:auto;overflow-anchor:none">'
-            '<div id="content"><div id="step" style="height:40px"></div>'
-            '<div style="height:400px"></div>'
-            '<div id="foot" style="position:sticky;bottom:0">'
-            '<button id="press">New reply</button></div></div></div></section>'
-            "</body>"
-        )
-    )
-    paint(page)
-    page.evaluate(
-        """fault => {
-          const options = { duration: 300 };
-          window.carries = [];
-          if (fault !== 'alone') {
-            step.remove();
-            content.style.translate = 'var(--carry)';
-            window.carries.push(content.animate(
-              [{ '--carry': '0px 40px' }, { '--carry': '0px 0px' }], options));
-          }
-          if (fault !== 'uncountered')
-            window.carries.push(foot.animate(
-              [{ bottom: '40px' }, { bottom: '0px' }], options));
-        }""",
-        fault,
-    )
-    page.wait_for_function(
-        "window.carries.every((carry) => carry.playState === 'finished')"
-    )
-    paint(page)
-    judge_watches()
-    if not protected:
-        assert take_browser_errors(page) == []
-    else:
-        errors = consume_browser_errors(page, {"code": "moved-without-input"})
-        assert names_move(errors, "button#press"), errors
-
-
 def test_a_box_s_height_tween_is_no_carry(browser):
     """A ResizeObserver that tweens a wrapper's height to its content's new height, as
     an auto-height disclosure does, carries the line below with it: news moved that
@@ -2342,161 +2090,6 @@ def test_each_capable_preparation_keeps_its_own_input_landing(
     assert page.lf_errors == []
 
 
-def test_a_carry_a_landing_s_own_layout_begins_is_the_input_s_though_news_lands(
-    browser, serve
-):
-    """A box that follows its own layout, as dom/box-motion.js carries a floating box's
-    parts, begins its motion in the ResizeObserver delivery of the frame a preparation's
-    landing draws in, after that frame's tick. The motion is the input's though the
-    server's reading lands after that delivery and before the next tick, as it can
-    when a pasted image lands in an open thread. The growing box stands after the
-    control, so only the carry moves it."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Landing carry",
-                '<button id="press">Press</button>'
-                '<lf-group id="choice-q" label="Which?">'
-                '<lf-options id="choice"><lf-option id="a">A</lf-option></lf-options></lf-group>'
-                '<button id="control" style="display:block">Control</button>'
-                '<div id="after"></div>',
-            )
-        ),
-    )
-    page.evaluate("""async () => {
-      const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-      CSS.registerProperty({
-        name: '--carry', syntax: '<length>+', inherits: false, initialValue: '0px 0px',
-      });
-      const widget = document.querySelector('#choice');
-      const control = document.querySelector('#control');
-      const after = document.querySelector('#after');
-      const gate = Promise.withResolvers();
-      window.release = gate.resolve;
-      new ResizeObserver(() => {
-        if (!after.offsetHeight || window.carry) return;
-        control.style.translate = 'var(--carry)';
-        window.carry = control.animate(
-          [{'--carry': '0px 60px'}, {'--carry': '0px 0px'}], {duration: 300});
-        document.body.setAttribute('data-lf-reading', 'news');
-      }).observe(after);
-      document.querySelector('#press').addEventListener('click', () => {
-        // Said from inside a widget, the work is that widget's preparation.
-        widget.shadowRoot.querySelector('.lf-another').dispatchEvent(
-          new PendingTaskEvent(gate.promise.then(() => {
-            after.style.height = '40px';
-          })));
-      }, {once: true});
-    }""")
-    page.locator("#press").click()
-    rendered(page, facts=("updatesSettled",))
-    judge_watches()
-    assert page.lf_errors == []
-    page.evaluate("release()")
-    page.wait_for_function("window.carry !== undefined")
-    page.evaluate("carry.finished")
-    rendered(page)
-    judge_watches()
-    assert page.lf_errors == []
-
-
-@pytest.mark.parametrize("late", [False, True], ids=["in-its-frame", "a-frame-late"])
-def test_a_carry_news_begins_after_it_seals_a_landing_carries_its_step(
-    browser, serve, late
-):
-    """News seals a preparation's landing still open, and its step's carry, begun in a
-    ResizeObserver delivery after it lands, is a carry no input owns, as the carry of
-    an answer arriving while a reply's preparation lands is (dom/box-motion.js). The
-    answer grows a port standing on its foot, and the carry draws the port's head where
-    it was and slides it to where the rise puts it, so the head moves nothing a carry
-    of news's step may not draw. A carry begun a frame late, after a frame has painted
-    the head where the rise puts it, draws it back down and moves it, and fails."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Sealed landing carry",
-                '<button id="press">Press</button>'
-                '<lf-group id="choice-q" label="Which?">'
-                '<lf-options id="choice"><lf-option id="a">A</lf-option></lf-options>'
-                "</lf-group>",
-            )
-        ),
-    )
-    # The runtime's own markers, which an authored page may not wear, as the panel's
-    # standing box wears them.
-    page.evaluate(
-        """stand => document.body.insertAdjacentHTML('beforeend', stand)""",
-        '<section id="stand" data-lf-runtime style="position:fixed;bottom:0;'
-        'left:0;width:360px"><header id="row"><button id="head">Close</button>'
-        '</header><div id="port" data-lf-rises '
-        'style="max-height:300px;overflow:auto;overflow-anchor:none">'
-        '<div id="source" data-lf-reflow="append">'
-        '<p id="old" style="margin:0;height:40px">Already reading.</p></div>'
-        '</div><button id="field">Comment</button></section>',
-    )
-    page.evaluate(
-        """async (late) => {
-      const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-      CSS.registerProperty({
-        name: '--carry', syntax: '<length>+', inherits: false, initialValue: '0px 0px',
-      });
-      const widget = document.querySelector('#choice');
-      const port = document.querySelector('#port');
-      const gate = Promise.withResolvers();
-      window.release = gate.resolve;
-      let height = null;
-      new ResizeObserver(() => {
-        const now = port.getBoundingClientRect().height;
-        const grew = height !== null && now > height;
-        height = now;
-        if (!grew) return;
-        const carry = () => {
-          window.carries = [row, port].map((part) => {
-            part.style.translate = 'var(--carry)';
-            return part.animate(
-              [{'--carry': '0px 40px'}, {'--carry': '0px 0px'}], {duration: 300});
-          });
-        };
-        if (late) requestAnimationFrame(() => requestAnimationFrame(carry));
-        else carry();
-      }).observe(port);
-      document.querySelector('#press').addEventListener('click', () => {
-        widget.shadowRoot.querySelector('.lf-another').dispatchEvent(
-          new PendingTaskEvent(gate.promise));
-      }, {once: true});
-    }""",
-        late,
-    )
-    page.locator("#press").click()
-    rendered(page, facts=("updatesSettled",))
-    judge_watches()
-    assert page.lf_errors == []
-    landing = page.evaluate("""async () => {
-      release();
-      await new Promise((done) => setTimeout(done));
-      const open = window.lfInputRenderingOpen();
-      document.body.setAttribute('data-lf-reading', 'news');
-      const next = document.createElement('p');
-      next.textContent = 'The answer.';
-      next.style.cssText = 'margin:0;height:40px';
-      document.getElementById('source').append(next);
-      return open;
-    }""")
-    assert landing, "the preparation's landing was over before news sealed it"
-    page.wait_for_function(
-        "window.carries?.every((carry) => carry.playState === 'finished')"
-    )
-    rendered(page)
-    judge_watches()
-    if not late:
-        assert take_browser_errors(page) == []
-    else:
-        errors = consume_browser_errors(page, {"code": "moved-without-input"})
-        assert names_move(errors, "button#head"), errors
-
-
 @pytest.mark.parametrize(
     "input_at",
     ["outside", "same-widget", "same-disclosure-attr-node"],
@@ -3174,22 +2767,16 @@ def test_a_resize_owns_its_layout_before_its_event_dispatches(browser):
 # bar's slide above it (`news`), or the press beginning that slide, which runs on past
 # news that moves nothing (`press`). The translation arms slide the line itself
 # instead of flowing it: by its margin, or by a registered property its translate
-# reads, as dom/box-motion.js carries a part. `data-retarget` has the news cancel the
-# slide and begin its replacement in the task that adopts the reading, as dom/box-motion.js
-# carries a send's ride on through the server's answer: from where it is drawn to the
-# same end (`drawn`) or a farther one (`farther`), or from where it began
-# (`restart`). A translation paints no layout shift, which every passive
-# verdict starts from, so a box no reader reads slides in the window meanwhile, as a
-# panel's controls redrawn by the reading shift. The delivery arms begin the slide
-# where dom/box-motion.js begins a carry, in a ResizeObserver delivery that follows a
-# box's layout: the press's own growth, its news landing before the next frame's tick
-# (`delivery`), or the news's growth three frames on (`news-delivery`). The growing box
-# stands after the line, so only the slide moves it.
+# reads. `data-retarget` has the news cancel the slide and begin its replacement in the
+# task that adopts the reading: from where it is drawn to the same end (`drawn`) or a
+# farther one (`farther`), or from where it began (`restart`). A translation paints no
+# layout shift, which every passive verdict starts from, so a box no reader reads slides
+# in the window meanwhile, as a panel's controls redrawn by the reading shift.
 NEWS = """<!doctype html><body style="margin:0">
 <style>@property --carry { syntax: '<length>+'; inherits: false; initial-value: 0px 0px; }</style>
 <script data-lf-entry>document.currentScript.lfRenderingState = () => ({updatesSettled: false, preparationsSettled: true});</script>
 <button id="press">Press</button>
-<div id="bar"></div><div id="above"></div><div id="below">Below.</div><div id="after"></div>
+<div id="bar"></div><div id="above"></div><div id="below">Below.</div>
 <div id="beat" style="position:fixed;left:0;bottom:0;width:8px;height:8px;background:gray"></div>
 <script>
   const frames = (n, then) => requestAnimationFrame(() => n > 1 ? frames(n - 1, then) : then());
@@ -3214,24 +2801,10 @@ NEWS = """<!doctype html><body style="margin:0">
         : keyframes(parseFloat(drawn), arm().retarget === 'farther' ? 400 : 300),
       { duration: left, fill: 'forwards' });
   };
-  new ResizeObserver(() => {
-    if (!arm().grown || window.sliding) return;
-    slide();
-    if (arm().grown !== 'press') return;
-    arm().inputHeld = String(!document.querySelector('script[data-lf-entry]').lfRenderingState().updatesSettled);
-    document.body.setAttribute("data-lf-reading", "news");
-    arm().newsFromTrustedPress = arm().trusted;
-  }).observe(after);
   document.getElementById("press").addEventListener("pointerdown", (event) => {
     if (arm().motion === "press") slide();
-    if (arm().retarget || arm().motion.endsWith('delivery'))
+    if (arm().retarget)
       beat.animate([{ left: '0px' }, { left: '400px' }], { duration: 1000 });
-    if (arm().motion === 'delivery') {
-      arm().trusted = String(event.isTrusted);
-      arm().grown = 'press';
-      after.style.height = '40px';
-      return;
-    }
     const until = performance.now() + Number(arm().work);
     while (performance.now() < until) {}
     frames(3, () => {
@@ -3239,10 +2812,6 @@ NEWS = """<!doctype html><body style="margin:0">
       document.body.setAttribute("data-lf-reading", "news");
       if (arm().motion === "news") slide();
       if (!arm().motion) document.getElementById("above").style.height = "40px";
-      if (arm().motion === 'news-delivery') {
-        arm().grown = 'news';
-        after.style.height = '40px';
-      }
       // Once the watch has heard the reading, as the runtime's renderers follow it.
       if (arm().retarget) queueMicrotask(retarget);
       arm().newsFromTrustedPress = String(event.isTrusted);
@@ -3694,27 +3263,6 @@ def test_sampled_native_translation_distinguishes_press_from_news(
     page.evaluate("sliding.finished.then(() => {})")
     judge_watches()
     if motion == "press" and retarget in ("", "drawn"):
-        assert take_browser_errors(page) == []
-    else:
-        consume_browser_errors(page, moved_within("div#below"))
-
-
-@pytest.mark.parametrize("motion", ["delivery", "news-delivery"])
-def test_a_carry_a_press_s_own_layout_begins_is_the_press_s_though_news_lands(
-    browser, motion
-):
-    """A box that follows its own layout, as dom/box-motion.js carries a floating box's
-    parts, begins its motion in the ResizeObserver delivery of the frame the press
-    draws in, after that frame's tick. The motion is the press's though news lands
-    before the next tick, as a send's answer can within a long frame, where the panel's
-    head could jump the rest of its carry in one frame and read as moved by news. A box
-    following the news's own layout begins its motion in a later delivery, and still
-    moves by news."""
-    page = news_page(browser, motion, translation="carry")
-    page.wait_for_function("window.sliding !== undefined")
-    page.evaluate("sliding.finished.then(() => {})")
-    judge_watches()
-    if motion == "delivery":
         assert take_browser_errors(page) == []
     else:
         consume_browser_errors(page, moved_within("div#below"))
@@ -5231,78 +4779,6 @@ motion.pause();motion.currentTime=150;
     errors = take_browser_errors(page)
     assert names_move(errors, "p#trigger"), errors
     assert names_move(errors, "button#control") == bool(fault), errors
-
-
-@pytest.mark.parametrize("fault", [False, True])
-def test_a_sticky_inset_moves_its_box_only_within_its_block(browser, fault):
-    """A ride carries a scroller's contents while each box sticking in them travels its
-    inset against the carry (dom/box-motion.js), as a thread's jumps do, so a stuck box
-    holds its line and one short of it rides with its block. The inset is credited by
-    the box's move within its block, not read as an offset that cancels the carry; a
-    box moving the other way within its block still fails."""
-    page = browser.new_page()
-    page.goto(
-        "data:text/html,"
-        + quote("""<!doctype html><style>
-@property --carry { syntax: '<length>+'; inherits: false; initial-value: 0px 0px; }
-.msg { height:150px }
-header { position:sticky; top:6px; height:28px; background:white }
-</style><body style="margin:0"><button id="start">Start</button>
-<div id="scroller" style="height:200px;overflow:auto;width:300px">
-<div class="msg" style="translate:var(--carry)"><header>First message</header></div>
-<div class="msg" style="translate:var(--carry)"><header id="second">
-<button id="control">Second message</button></header></div>
-<div style="height:600px"></div></div>
-<p id="trigger" style="position:absolute;left:10px;top:400px">Paint checkpoint</p>
-<script>
-scroller.scrollTop = 100;
-start.onclick = () => {
-  window.motions = [...document.querySelectorAll('.msg')].flatMap((msg) => [
-    msg.animate([{'--carry':'0px 80px'},{'--carry':'0px 0px'}], {duration:1000}),
-    msg.querySelector('header').animate([{top:'-74px'},{top:'6px'}], {duration:1000}),
-  ]);
-  for (const motion of motions) { motion.pause(); motion.currentTime = 150; }
-};
-</script></body>""")
-    )
-    paint(page)
-    page.locator("#start").click()
-    paint(page)
-    judge_watches()
-    assert not take_browser_errors(page)
-    first = page.locator("header").first.bounding_box()
-    page.evaluate(
-        """fault => {
-      for (const motion of motions) motion.currentTime = 400;
-      if (fault) second.style.marginTop = '-15px';
-      trigger.style.left = '40px';
-    }""",
-        fault,
-    )
-    paint(page)
-    assert page.locator("header").first.bounding_box() == first
-    judge_watches()
-    errors = take_browser_errors(page)
-    assert names_move(errors, "p#trigger"), errors
-    assert names_move(errors, "button#control") == fault, errors
-    if fault:
-        error = next(e for e in errors if is_problem(e, moved_within("button#control")))
-        comparisons = shift_evidence(error)["comparisons"]
-        term = next(
-            term
-            for comparison in comparisons
-            for term in comparison["animation_terms"]
-            if term["branch"] == "animation" and term["axis"] == "top"
-        )
-        geometry = term["inputs"]["geometry"]
-        assert term["amount"] == pytest.approx(-20)
-        # The independent margin collapses through the message, adding travel
-        # that the translation value alone cannot explain.
-        assert geometry["after"]["top"] - geometry["before"]["top"] == pytest.approx(
-            -35
-        )
-        assert geometry["parent"] == ["div#scroller"]
-        assert geometry["parent_before"] == geometry["parent_after"]
 
 
 # `implicit` is Leaf's preview: a popover shown with its anchor as `source`, under the

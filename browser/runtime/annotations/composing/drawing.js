@@ -30,13 +30,14 @@
  * The controller owns pointer capture, stroke sampling, mode state and stroke undo.
  * A claimed stroke emits `lf-inspect` on its target before reading coordinates, so a
  * moving visual can freeze the evidence the drawing names.
- * SVG replay, composers, and page geometry enter through explicit capabilities,
+ * SVG replay, composers, and aim paint enter through explicit capabilities,
  * and the drafts are the one record of the strokes already drawn.
  * As each stroke lifts or is taken back, the controller also reads the page's words the
  * drawing stands over into the record, for whoever reads the comment without the page.
  */
 
 import { exactTarget } from "../../readings/resolved-target.js";
+import { composerCtx } from "../../records/drafts.js";
 import { captureDrawingFrame, resolveDrawingFrame } from "./drawing-geometry.js";
 import { elementFrame } from "../../dom/element-frame.js";
 import { clippedContents } from "../../dom/geometry.js";
@@ -199,14 +200,12 @@ function wordsUnder(ink                                        ) {
 
 
 
-
 export function createDrawingController({
-  pageGeometry: { refreshAim },
+  refreshAim,
   visibleTargets,
   anchoredDrawing,
   heldDrawings,
   watchHeldDrawings,
-  draftKey,
   openAnchoredDrawing,
   replaceDrawing,
   paintDrawings,
@@ -297,7 +296,8 @@ export function createDrawingController({
   // can settle a draft between strokes, and putting its box away or leaving Draw mode
   // does not.
   const heldDrawing = (anchor        ) => anchoredDrawing(anchor);
-  const sameDraft = (left        , right        ) => draftKey(left) === draftKey(right);
+  const sameDraft = (left        , right        ) =>
+    composerCtx(left) === composerCtx(right);
 
   // Where a draft's element stands now: the element, or null once it has gone or its
   // data moved on, which leaves its drawing no frame to be drawn in or added to.
@@ -466,7 +466,7 @@ export function createDrawingController({
       return;
     }
     // The browser shows the cursor of the element holding the pointer, so the stroke's
-    // moves go to the one wearing the crosshair (panel/page-geometry.js), inside a widget's
+    // moves go to the one wearing the crosshair (annotations/composing/aim.js), inside a widget's
     // tree where the press landed in one.
     const holder = elementFromPointAcross(event.clientX, event.clientY) ?? event.target;
     if (holder instanceof Element) holder.setPointerCapture(event.pointerId);

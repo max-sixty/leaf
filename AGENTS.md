@@ -292,6 +292,8 @@ and the page's packages into the page's layer.
   for commands, bindings and scopes, and for `readings/key-badges/` and `panel/page-keys/`).
 - `packages/`: the bundled packages (`packages/AGENTS.md`).
 - `skills/leaf/references/`: contracts for page authors, package authors and harnesses.
+- `skills/leaf-session-review/`: shipped local session-review skill (backed by
+  `leaf session-review` in `src/leaf/commands/session_review.py`).
 - `.claude/skills/developing-leaf/`: the maintainer workflow and vocabulary.
 - `hooks/`: each harness's registration of `leaf hook` (`hooks.json` for Claude
   Code, `codex.json` for Codex), the scripts they run, Claude Code's hooks
@@ -421,11 +423,10 @@ Only a prepared installation, such as the website's container, compiles
 the modules into one bundle, the kernel (`build/runtime-bundle.mjs`,
 `leaf.source.runtime_selection.read_runtime`).
 
-`bin/leaf` keeps the tree's `.venv` in step with `pyproject.toml` and `uv.lock`
-through the host's own index (its header says how), so the install must be
-writable; Leaf writes nothing else into it. A plugin update may replace the
-install's directory, so anything that must survive an update belongs in the page
-directory or the state home.
+`bin/leaf` runs `uv run --no-dev` on the tree, which writes the tree's `.venv`, so the
+install must be writable; Leaf writes nothing else into it. A plugin update may
+replace the install's directory, so anything that must survive an update belongs in
+the page directory or the state home.
 
 Each runtime dependency, including one a bundled package's script uses, states a
 minimum version and no maximum. The host supplies Chrome and `jq`; Leaf never
@@ -661,9 +662,13 @@ two-line selector can reach every page.
 
 Keep an addition when its benefit is concrete and no cheaper change buys the same, as
 with a fix in a primitive that every caller gains from. Otherwise make the cheaper
-change, or ask for it in review. When the fix for a review finding would add another
-branch, flag or condition, first ask whether the finding shows the change's approach
-is wrong.
+change, or ask for it in review. A review tests each claim a contract makes with a
+case of its own. Where a claim fails only on a path nothing in the tree takes, the
+change narrows the claim to exclude that path rather than handling it, unless package
+authors can take the path and a break there would pass silently into something the
+user relies on ("Leaf's role"). When the fix for a review finding would
+add another branch, flag or condition, first ask whether the finding shows the
+change's approach is wrong.
 
 ## Regular maintenance
 

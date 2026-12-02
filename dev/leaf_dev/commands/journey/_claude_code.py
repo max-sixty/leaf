@@ -151,6 +151,14 @@ from leaf.base.service import page_claim
 from leaf.base.sessions import turn_open
 from leaf.commands.hook_transport import ATTENTION_OPENING
 from leaf.log.event_log import read_events
+from leaf.records.reply_phases import (
+    LEAF_WAKE,
+    claude_code_debug_records,
+    claude_code_records,
+    ends_turn,
+    instant,
+    transcript_records,
+)
 from leaf_dev import ROOT
 from leaf_dev.arms import MODELS
 from leaf_dev.commands.journey._journey import (
@@ -160,14 +168,6 @@ from leaf_dev.commands.journey._journey import (
     fork_summary,
     isolated,
     user_at,
-)
-from leaf_dev.reply_phases import (
-    LEAF_WAKE,
-    claude_code_debug_records,
-    claude_code_records,
-    ends_turn,
-    instant,
-    transcript_records,
 )
 from leaf_dev.review_scenario import (
     SLEEP,

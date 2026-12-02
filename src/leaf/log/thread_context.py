@@ -9,6 +9,7 @@ from leaf.log.events import (
     build_threads,
     conversation_turns,
     event_coordinate,
+    progress_completions,
     spoken_turns,
     taken_back,
     thread_structure,
@@ -319,8 +320,8 @@ MESSAGE_FIELDS = (
     "withdrawn",
 )
 
-# How much of one thread a wait digest carries: the message that opened it,
-# because it holds the question the thread is about, and the most recent, being
+# How much of one thread a wait digest carries: the earliest remaining message
+# (the opening comment unless a summary folds it) and the most recent, being
 # what a new one answers. `leaf page state <page> <message>` pages through the
 # exchange when a reader needs the middle.
 #
@@ -357,7 +358,7 @@ def ends_kept(items: list, pin: frozenset = frozenset()) -> list:
 
 def thread_digest(
     thread: dict,
-    omit: frozenset = frozenset(),
+    messages: list | None = None,
     pin: frozenset = frozenset(),
     *,
     whole: bool = False,
@@ -366,13 +367,12 @@ def thread_digest(
     location, its prior anchor when detached or when a revision rewrote its words,
     who closed it, and what was said.
 
-    `omit` drops messages by log sequence, which is how a delivery carries the
-    exchange its own events land in without printing them twice. `pin` keeps a
-    message the bound would otherwise drop, and `whole` keeps every one. `elided`
-    says how many went, so a reader can tell a short thread from a shortened one
-    and knows to page through the rest with `leaf page state <page> <message>
-    --after`."""
-    kept = [m for m in thread["msgs"] if m["seq"] not in omit]
+    `messages` defaults to the thread's full history; callers filter out events
+    the batch already carries or messages the panel hides before handing them
+    here, leaving this function only the `SHOWN` bound (`ends_kept`).
+    `batch_threads` fills `elided` with the final omitted message and action
+    counts."""
+    kept = thread["msgs"] if messages is None else messages
     shown = kept if whole else ends_kept(kept, pin)
     return {
         "id": thread["id"],
@@ -383,7 +383,7 @@ def thread_digest(
         # Who closed it, or null for a thread still open — a thread an agent
         # closed is one the user may never have answered.
         "resolved": thread["resolved"] and thread["resolved"]["author"],
-        "elided": {"messages": len(kept) - len(shown), "actions": 0},
+        "elided": {"messages": 0, "actions": 0},
         "messages": [
             {key: m[key] for key in MESSAGE_FIELDS if key in m} for m in shown
         ],
@@ -573,8 +573,29 @@ def batch_threads(
         pin = frozenset(
             sent for widget in spoken_for for sent in declaring.get(widget, ())
         )
-        digest = thread_digest(threads[t], delivered, pin, whole=whole)
         summaries = summaries_for[t]
+        prior = [m for m in threads[t]["msgs"] if m["seq"] not in delivered]
+        if whole:
+            digest = thread_digest(threads[t], prior, pin, whole=True)
+        else:
+            completed = frozenset(progress_completions(threads[t]))
+            summarized = {
+                identity for summary in summaries for identity in summary["covers"]
+            }
+            visible = [
+                m
+                for m in prior
+                if m["id"] not in completed
+                and (m["id"] not in summarized or m["id"] in pin)
+            ]
+            digest = thread_digest(threads[t], visible, pin)
+            # Count every omitted non-progress message (both folded into
+            # `summaries` and dropped by `SHOWN`) so an agent answering a
+            # follow-up about a folded passage still sees that history is
+            # omitted and reachable via `leaf page state`.
+            digest["elided"]["messages"] = sum(
+                1 for m in prior if m["id"] not in completed
+            ) - len(digest["messages"])
         digest["summaries"] = summaries
         # A thread whose newest message in the batch came to a round that awaited a
         # line (`events.unlined`) is one a fork beside that round's line fork

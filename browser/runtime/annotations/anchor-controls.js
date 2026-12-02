@@ -72,9 +72,7 @@ export function createAnchorControls({
   commentOnTarget,
   openThread,
   invalidateThread,
-  invalidatePageGeometry,
 }
-
 
 
 
@@ -316,7 +314,6 @@ export function createAnchorControls({
   const onLayoutInvalidated = (event       ) => {
     const target = event.target;
     if (!(target instanceof Node)) return;
-    invalidatePageGeometry();
     // Authored content asks for a thread pass: its parts can move or be replaced
     // without a publication, and a pass is what marks the new node and asks a widget
     // that seats threads for its outlets again (records/thread/surfaces.js). That is the page,

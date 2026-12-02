@@ -6,7 +6,7 @@
    widgets in messages, direct arrivals, and focus identities keep their native lifetime.
    Progress stands in no range: the transcript draws a step as a face, and each face,
    the working message's included, stands among the ranges where its words were said
-   (`workingPlace`). */
+   (`facePlaces`). */
 import type { Thread } from "../../../types/domain.js";
 
 type Summary = Thread["summaries"][number];
@@ -59,17 +59,42 @@ export function summaryRanges<M extends { id: string }>(
   return Object.freeze(ranges);
 }
 
-// The range a face stands after, by its index, or -1 before every range. A face keeps
-// its words' original log position. A range stands before that face when it contains a
-// message said before it; a summary keeps all its originals together even where the face
-// falls inside its covered interval.
-export function workingPlace<M extends { sequence: number }>(
+// Where faces stand among `ranges`: given a face's original log position, the index of
+// the range it stands after, or -1 before every range. A range stands before a face
+// when it holds a message said before it, so a summary keeps all its originals together
+// even where the face falls inside its covered interval. The turns are read once, as
+// the first face is placed, and each face then costs a halving search, so placing every
+// face a thread draws grows with the thread rather than with its square, and a thread
+// with no face reads none.
+export function facePlaces<M extends { sequence: number }>(
   ranges: readonly MessageRange<M>[],
-  position: number,
 ) {
-  return ranges.findLastIndex((range) =>
-    range.kind === "message"
-      ? range.message.sequence <= position
-      : range.messages.some((message) => message.sequence <= position),
-  );
+  // The earliest a turn was said in each range or any range after it. It rises along
+  // the ranges, and the last range holding a turn said before a position is the last
+  // whose earliest stands at or before that position.
+  let earliest: number[] | null = null;
+  const read = () => {
+    const found: number[] = [];
+    let from = Infinity;
+    for (let at = ranges.length - 1; at >= 0; at--) {
+      const range = ranges[at]!;
+      for (const { sequence } of range.kind === "message"
+        ? [range.message]
+        : range.messages)
+        from = Math.min(from, sequence);
+      found[at] = from;
+    }
+    return found;
+  };
+  return (position: number) => {
+    earliest ??= read();
+    let low = 0;
+    let high = ranges.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (earliest[middle]! <= position) low = middle + 1;
+      else high = middle;
+    }
+    return low - 1;
+  };
 }

@@ -60,7 +60,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // The cursor's paint, on the element under the pointer, which the margin likewise does
   // not hear: the hand over a thread's mark (annotations/anchor-paint.js,
   // annotation-chrome.css), and the aim's hand where it has an item and the crosshair of
-  // Draw mode and Capture area (panel/page-geometry.js).
+  // Draw mode and Capture area (annotations/composing/aim.js).
   overMark: "data-lf-over-mark",
   overItem: "data-lf-over-item",
   crosshair: "data-lf-crosshair",

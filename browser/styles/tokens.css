@@ -50,7 +50,7 @@
 @property --lf-motion-ease {
   syntax: "*";
   inherits: true;
-  initial-value: cubic-bezier(0.23, 1, 0.32, 1);
+  initial-value: cubic-bezier(0.22, 1, 0.36, 1);
 }
 /* The finite window in which a mark of the agent's work arrives, which independently
    rendered carriers join part-way through (runtime/features/contribution-controls.js). */

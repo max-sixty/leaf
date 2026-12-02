@@ -1080,15 +1080,7 @@ export const Deck = Html.component({
     const rows =
       open === null && reading
         ? reading.cards.flatMap((card, index) => {
-            const first = card.held[0];
-            const entry =
-              card.recap ??
-              (first
-                ? {
-                    name: nameOf(first),
-                    href: first.prompt.target ? `#${first.prompt.target}` : null,
-                  }
-                : null);
+            const entry = card.recap;
             if (!entry) return [];
             const { words, voice } = recapWords(card, reading.agent);
             return [

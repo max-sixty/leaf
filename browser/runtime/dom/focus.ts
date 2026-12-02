@@ -541,7 +541,7 @@ const painter = createFocusPainter({
   pressLed,
   watchAround: watchCurrentLocationAround,
 });
-export const { visibleFocus, onFocusVisibility, flushFocusPaint } = painter;
+export const { visibleFocus, onFocusVisibility } = painter;
 
 function publish(node: Element | null, cause: CurrentLocationCause) {
   const activePress = pressing();

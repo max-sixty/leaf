@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   chmodSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -207,7 +208,18 @@ EOF
       chmodSync(fakeLauncher, 0o755);
 
       let clock = 1000;
-      const opts = { launcher: fakeLauncher, cacheMs: 2000, now: () => clock };
+      const xdg = join(root, "xdg");
+      const rowsDir = join(xdg, "leaf", "rows");
+      const claimsDir = join(xdg, "leaf", "claims");
+      mkdirSync(rowsDir, { recursive: true });
+      mkdirSync(claimsDir, { recursive: true });
+      const opts = {
+        launcher: fakeLauncher,
+        env: { ...process.env, XDG_STATE_HOME: xdg },
+        cacheMs: 2000,
+        quietCacheMs: 10_000,
+        now: () => clock,
+      };
       const invocations = () =>
         readFileSync(countFile, "utf-8").trim().split("\n").filter(Boolean).length;
 
@@ -220,20 +232,30 @@ EOF
       assert.equal(s1.pages[0].title, "First");
       assert.equal(s2.pages[0].title, "Second");
 
-      // Follow-up poll within cacheMs reuses the cached snapshot.
-      clock = 2500;
+      // While rows/ and claims/ stay quiet, polls reuse the snapshot up to quietCacheMs.
+      clock = 6_000;
       await readSessionPages("conv-1", opts);
       assert.equal(invocations(), 1);
 
-      // Once cacheMs expires, the next poll refreshes; a failure is never cached.
-      clock = 3500;
+      // A write in rows/ invalidates via fs.watch, so the next poll past cacheMs refreshes.
+      writeFileSync(join(rowsDir, "p1.json"), "{}");
+      const deadline = Date.now() + 5000;
+      while (invocations() < 2 && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 20));
+        await readSessionPages("conv-1", opts);
+      }
+      assert.equal(invocations(), 2);
+
+      // Once quietCacheMs expires with no file writes, the liveness sweep refreshes;
+      // a failure is never cached.
+      clock = 20_000;
       writeFileSync(failFlag, "1");
       await assert.rejects(() => readSessionPages("conv-1", opts));
-      assert.equal(invocations(), 2);
+      assert.equal(invocations(), 3);
 
       rmSync(failFlag);
       const refreshed = await readSessionPages("conv-1", opts);
-      assert.equal(invocations(), 3);
+      assert.equal(invocations(), 4);
       assert.equal(refreshed.pages[0].title, "First");
     } finally {
       rmSync(root, { recursive: true, force: true });

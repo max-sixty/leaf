@@ -278,9 +278,9 @@ export function scrollThreadIntoView(
 // them, and a box the send removed has handed the user on already.
 // The sent turn lands without animation: fitting can change the transcript's room in
 // the next update, and an in-flight pixel destination would outlive the room it named.
-// The geometry owner then preserves the landed end while it fits that room. A floating
-// box presents the send itself, its content riding from where it stood to where the
-// landing left it (dom/box-motion.js, "send"), so the landing stays one instant scroll.
+// The geometry owner then preserves the landed end while it fits that room. The
+// container's CSS height transition and the sent turn's `@starting-style` entry present
+// the send on one clock, so the landing stays one instant scroll.
 export function sendLanding(input         ) {
   const held = input.closest(THREAD);
   if (!held) return () => {};

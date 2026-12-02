@@ -65,17 +65,17 @@ from datetime import datetime
 from pathlib import Path
 
 from leaf.base.harnesses.base import NUDGE_WORDS
-from leaf.base.harnesses.claude_code import claude_code_config
-from leaf_dev import ROOT
+from leaf.base.harnesses.claude_code import ClaudeCodeHarness
+from leaf.base.state import PLUGIN_ROOT
 
 # The directory change an agent puts before a command, which says nothing of it.
 CD_PREFIX = re.compile(r"^cd \S+ && ")
 # The summary of the task notification Leaf's watch wakes Claude Code with.
 LEAF_WAKE = next(
     hook["rewakeSummary"]
-    for group in json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"][
-        "Stop"
-    ]
+    for group in json.loads((PLUGIN_ROOT / "hooks" / "hooks.json").read_text())[
+        "hooks"
+    ]["Stop"]
     for hook in group["hooks"]
     if "rewakeSummary" in hook
 )
@@ -468,11 +468,9 @@ def claude_code_transcript(session: str) -> list[dict] | None:
 
 
 def claude_code_transcript_path(session: str) -> Path | None:
-    """Where Claude Code keeps `session`'s transcript, in its configuration
-    directory's projects, with its subagents' beside it (`<session>/subagents/`), or
-    None where it is not on disk. Leaf's session record keeps no path to it."""
-    found = sorted(claude_code_config().glob(f"projects/*/{session}.jsonl"))
-    return found[0] if found else None
+    """Where Claude Code keeps `session`'s transcript (`ClaudeCodeHarness.transcript_path`),
+    or None where it is not on disk."""
+    return ClaudeCodeHarness.transcript_path(session)
 
 
 def transcript_records(path: Path) -> list[dict]:

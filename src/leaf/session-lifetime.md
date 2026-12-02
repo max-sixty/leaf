@@ -308,7 +308,7 @@ shape meets the session as a resumed one: its first prompt under the new Leaf st
 a generation and serves its pages again (`reconnect`). One that changes the claim's
 shape leaves the new Leaf no claim of the session's to read, so nothing follows its
 pages to the new copy and their input waits until the session takes each again with
-`leaf server start`, which the refusals of its other commands on the page name. A
+`leaf server start` or `leaf page claim`. A
 session that ended under the older Leaf leaves that Leaf's lifecycle standing, so its
 pages stay held for the newer one until an agent's session takes each over the same
 way.
@@ -367,7 +367,9 @@ again, starts an adapter.
 A serving producer holds the page's transition lock from bind through acceptance, so a
 second start or a stop waits for it and never adopts an uncommitted listener. A
 refusal or cancellation before acceptance leaves the previous claim, service and
-preview watcher as they were. The lock order is page, then session
+preview watcher as they were, except when `server start` or `server run` takes over an
+older-protocol page to renew it (`vendoring.renew_for_serve`), where a refusal before
+claiming leaves the holder untouched and a failure after claiming keeps the takeover. The lock order is page, then session
 (`transaction.PageTransaction.publishing_claim`): the commit publishes the service and
 then the claim, and does no harness or network work while it holds them. Each acquisition has its own id,
 so a rollback compares claim publications rather than lifecycle fields or timestamps.

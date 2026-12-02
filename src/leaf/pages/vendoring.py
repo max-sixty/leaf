@@ -62,7 +62,12 @@ from leaf.base.service import (
 from leaf.base.sessions import hooks_run_here
 from leaf.base.state import flocked
 from leaf.log.event_log import initialized, start_log
-from leaf.pages.hosting import check_servable, restarting_server
+from leaf.pages.hosting import (
+    check_reuse_flags,
+    check_servable,
+    claim_for_harness,
+    restarting_server,
+)
 from leaf.records.transaction import PageTransaction
 from leaf.source.layer import (
     checked_layer_inputs,
@@ -140,6 +145,19 @@ def cmd_init(
     return {"page": str(page_dir), "packages": layer_packages(page_dir)}
 
 
+def _can_renew(page_dir: Path, harness: Harness | None) -> bool:
+    """Whether `page_dir` is at an older page protocol and not held elsewhere for
+    `harness` (`event_contracts.write_refusal`, `service.held_elsewhere`)."""
+    from leaf.records.event_contracts import write_refusal
+
+    refusal = write_refusal(page_dir)
+    return (
+        refusal is not None
+        and refusal.code == "foreign-layer"
+        and held_elsewhere(page_dir, harness) is None
+    )
+
+
 def renew_layer(
     page_dir: Path, harness: Harness | None, still: Callable[[], bool] = lambda: True
 ) -> Finding | None:
@@ -153,7 +171,8 @@ def renew_layer(
     `leaf page init` the refusal names. That init keeps the page's log, and so
     its threads and decisions, its source and its selection, so it asks nothing of
     the agent's judgment, and the first Leaf to act for the page's session makes it
-    instead: a write command naming the page (`cli.resolve_dir`), the prompt hook
+    instead: a write command naming the page (`cli.resolve_dir`, `cli.claim`,
+    `renew_for_serve`), the prompt hook
     serving the page again (`reconnect`), a hook that reads the session's pages
     (`renew_held`), or the restart of a page server that follows the session's copy
     (`follow_copy`). A command that only reads the page leaves it as it is.
@@ -172,12 +191,7 @@ def renew_layer(
     older, may re-initialize the page or another session take it in between."""
 
     def renewable() -> bool:
-        from leaf.records.event_contracts import write_refusal
-
-        refusal = write_refusal(page_dir)
-        if refusal is None or refusal.code != "foreign-layer":
-            return False
-        return held_elsewhere(page_dir, harness) is None and still()
+        return _can_renew(page_dir, harness) and still()
 
     if not renewable():
         return None
@@ -187,6 +201,52 @@ def renew_layer(
         return Finding(
             "renewal-refused", values={"page": str(page_dir), "error": str(error)}
         )
+    return _unready(page_dir, errors)
+
+
+def renew_for_serve(
+    page_dir: Path,
+    harness: Harness | None,
+    *,
+    host: str | None = None,
+    lifetime: str = "session",
+) -> Finding | None:
+    """Renew an older-protocol page before `server start` or `server run` serves it.
+
+    A session serve from an agent session takes ownership of the page, including
+    across a `CLAIM` or `SESSION` shape change (`layer-registry.md`, "Page
+    protocol"). A page held elsewhere at an older page protocol can't be renewed
+    before it is claimed, and can't be served before it is renewed. So where an
+    older-protocol page is held elsewhere, this checks the serve's flags and the
+    renewed layer before taking ownership (`hosting.claim_for_harness`), then
+    renews the layer (`_reinit`). A refusal before claiming leaves the previous
+    holder and its server untouched; once claimed for renewal, a later failure
+    keeps the takeover.
+
+    A persistent or sessionless serve never takes a held page: where an
+    older-protocol page is held elsewhere, it refuses with `service.refuse_held`
+    rather than letting the server's layer check name `page init`. A temporary
+    serve renews only where the page isn't held elsewhere (`renew_layer`)."""
+    if lifetime == "temporary":
+        return renew_layer(page_dir, harness)
+    from leaf.records.event_contracts import write_refusal
+
+    refusal = write_refusal(page_dir)
+    if refusal is None or refusal.code != "foreign-layer":
+        return None
+    persistent = lifetime == "persistent"
+    if existing := running_server(page_dir):
+        check_reuse_flags(existing, host, persistent)
+    held = held_elsewhere(page_dir, harness)
+    if held is not None and (persistent or harness is None):
+        refuse_held(page_dir, harness)
+        held = None
+    if held is not None:
+        assert harness is not None
+        with page_locked(page_dir):
+            _plan_page(page_dir, None, fresh=False)
+        claim_for_harness(page_dir, harness)
+    errors, _ = _reinit(page_dir, None, harness, lambda: _can_renew(page_dir, harness))
     return _unready(page_dir, errors)
 
 

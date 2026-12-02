@@ -1,6 +1,6 @@
 ---
 name: page-repair
-description: Repairs one out-of-date passage of a Leaf page that Leaf's turn-end check named. Use it when a turn-end finding's line asks you to.
+description: Repairs one out-of-date passage of a Leaf page that Leaf's turn-end check named. Leaf starts it with the check's brief; don't start it yourself.
 tools: Read, Grep, Edit
 model: inherit
 effort: medium

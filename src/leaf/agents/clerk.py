@@ -21,16 +21,6 @@ it hears the old and new words and changes them back or rewrites them as it woul
 own edit. So the fork rewrites the page, which they rejected for a clerk, only for fixes
 of a few words; a fix that needs more goes to the agent as a message.
 
-That message asks the agent to hand a stale passage's repair to Leaf's page-repair
-agent (`hooks/agents/page-repair.md`) rather than make it itself. Every request of
-the agent's re-reads its whole conversation, while the repairer starts from its own
-short prompt, three tools and no CLAUDE.md, and reads only the lines around the
-passage, so a repair costs a small fraction of the turn the agent would spend on it.
-The agent still judges whether the finding holds, briefs the repairer with what only
-it knows, such as a file it builds the page from, and hears what changed, so it stays
-the page's author. Leaf starting the repairer itself would also save the agent's
-wake, but would make the check an actor, which the first principle below rules out.
-
 Four principles, the user's, bound what the fork may do:
 
 - It adds attention, not an actor. The fork is the agent looking again at its own
@@ -918,7 +908,7 @@ def _found(
     """The line passing one finding to the agent: when Leaf already published `fixed`,
     one line naming the diff and summary; otherwise which turn the fork read, `current`
     where no turn has opened since, and the transcript words it rests on so the agent
-    can verify and act on it, a stale passage through Leaf's page-repair agent."""
+    can verify and act on it."""
     if fixed:
         summary = item["summary"].rstrip(".")
         return (
@@ -934,20 +924,10 @@ def _found(
         if quoted
         else ""
     )
-    act = (
-        "Leaf changed nothing for this. If it still holds and the repair is to the "
-        "page's files, have Leaf's page-repair agent make it (the Agent tool, type "
-        "`leaf:page-repair`, in the foreground), since it reads the page without "
-        "your context's cost. Brief it with the page, this finding, the words it "
-        "rests on and every fact the fix needs that only you know, such as a "
-        "measured figure or a file you build the page from, then revert or edit its "
-        "change if it's wrong."
-        if item["kind"] == "stale"
-        else "Leaf changed nothing for this; act on it if it still holds."
-    )
     return (
         f"Leaf's turn-end check read {turn} and found {FOUND[item['kind']]} on "
-        f"{path}: {item['summary']}{rests}\n{act}"
+        f"{path}: {item['summary']}{rests}\n"
+        "Leaf changed nothing for this; act on it if it still holds."
     )
 
 

@@ -44,8 +44,8 @@ budget_summary:
   lifecycle_notices_chars:
     session_start_compact: 219
     clerk_found_fixed: 239
-    clerk_found_unfixed_current: 753
-    clerk_found_unfixed_earlier: 778
+    clerk_found_unfixed_current: 356
+    clerk_found_unfixed_earlier: 381
     clerk_told_new_thread: 402
     clerk_told_again_widget: 432
     clerk_unasked: 279
@@ -323,12 +323,12 @@ lifecycle_notices:
     Leaf's turn-end check read your last turn and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.
     It rests on these words in this session's transcript (session s1):
     > Shipped the rollout behind the new flag.
-    Leaf changed nothing for this. If it still holds and the repair is to the page's files, have Leaf's page-repair agent make it (the Agent tool, type `leaf:page-repair`, in the foreground), since it reads the page without your context's cost. Brief it with the page, this finding, the words it rests on and every fact the fix needs that only you know, such as a measured figure or a file you build the page from, then revert or edit its change if it's wrong.
+    Leaf changed nothing for this; act on it if it still holds.
   clerk_found_unfixed_earlier: |-
     Leaf's turn-end check read a turn before the user's latest message and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.
     It rests on these words in this session's transcript (session s1):
     > Shipped the rollout behind the new flag.
-    Leaf changed nothing for this. If it still holds and the repair is to the page's files, have Leaf's page-repair agent make it (the Agent tool, type `leaf:page-repair`, in the foreground), since it reads the page without your context's cost. Brief it with the page, this finding, the words it rests on and every fact the fix needs that only you know, such as a measured figure or a file you build the page from, then revert or edit its change if it's wrong.
+    Leaf changed nothing for this; act on it if it still holds.
   clerk_told_new_thread: |-
     From your last reply, Leaf asked the user "Rollout window" On Me, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
     > Should we roll out Tuesday or Wednesday?

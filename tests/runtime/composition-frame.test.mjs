@@ -6,7 +6,7 @@
    and the frame on a page the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator, Scene, Story } from "@effect/ui/testing";
+import { Locator, Scene, Story } from "effect/ui/testing";
 import { BrowserHost, Component, Effect, Html, Layer } from "/vendor/effect-ui.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";

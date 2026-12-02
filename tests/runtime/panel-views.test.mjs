@@ -5,8 +5,8 @@
    On <agent>'s cards, plan steps, work lines, and summary view. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator } from "@effect/ui/testing";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { MenuViewEvents, MenuViewProps, menuView } from "/runtime/panel/menu-view.js";

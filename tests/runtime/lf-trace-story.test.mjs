@@ -1,4 +1,4 @@
-/* The recording's update as stories (`Story`, @effect/ui/testing): how a step, a
+/* The recording's update as stories (`Story`, effect/ui/testing): how a step, a
    moment and a zoom move the playhead and the timeline's window, how playback's clock
    runs while the Model plays and waits on the image on screen, and what the tab keeps;
    and, on an element, what a recording taken out and put back keeps. Viewer's pixels,
@@ -6,7 +6,7 @@
    (tests/browser/test_render_playwright_trace.py, tests/journeys/). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { KeepInTab } from "/runtime/effect-widget.js";
 import { leafServices } from "/runtime/host/leaf-services.js";
@@ -154,7 +154,7 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     assert.deepEqual(s.subscriptions, []);
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     assert.equal(s.model.playing, true);
-    assert.ok(s.subscriptions.includes("@effect/ui/html/animationFrame"));
+    assert.ok(s.subscriptions.includes("effect/ui/html/animationFrame"));
     // Playing, the tab keeps nothing: playback in flight starts over.
     assert.deepEqual(kept(s), []);
     s.send({ _tag: "Ticked", delta: 300 });

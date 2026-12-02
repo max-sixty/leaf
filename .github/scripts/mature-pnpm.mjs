@@ -28,7 +28,7 @@ export function maturePnpm(time, minutes, now = Date.now()) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const minutes = Number(process.argv[2]);
-  if (!(minutes > 0))
+  if (!Number.isFinite(minutes) || minutes < 0)
     throw new Error(`Usage: mature-pnpm.mjs MINUTES (got ${process.argv[2]})`);
   const response = await fetch("https://registry.npmjs.org/pnpm");
   if (!response.ok) throw new Error(`Registry answered ${response.status}`);

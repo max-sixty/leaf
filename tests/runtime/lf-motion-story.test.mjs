@@ -1,10 +1,10 @@
-/* The motion study's update as a story (`Story`, @effect/ui/testing): what the clock
+/* The motion study's update as a story (`Story`, effect/ui/testing): what the clock
    does with the user's presses, the frames it is sent and what its mount reads, with no
    page, element or Leaf behind it. The drawing and the recordings on a page are the
    browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { KeepInTab } from "/runtime/effect-widget.js";
 import { Motion, MotionMessage } from "../../packages/motion/widgets/lf-motion.js";

@@ -386,10 +386,10 @@ test("explicit stage order ignores registration order and coalesces claims", asy
 });
 
 // A caller waiting on a claim's commit, as a focus landing waits on the margin's, is
-// answered by the DOM that stands. A claim a newer one supersedes releases its waiters
-// at once, but the pipeline runs every queued claim in one synchronous flush, so the
-// replacement has painted before they continue: whether the newer claim comes before
-// the flush or from an earlier stage's paint within it.
+// answered by the DOM that stands. A claim a newer one supersedes answers its waiters
+// with its replacement's commit, so they continue once the replacement has painted:
+// whether the newer claim comes before the pass or from an earlier stage's paint within
+// it, which the pass that follows paints.
 test("a superseded claim's waiters continue once its replacement has painted", async () => {
   const { coordinator } = setup();
   const publication = coordinator.begin();

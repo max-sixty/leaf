@@ -1,10 +1,10 @@
-/* The Page Map's update as a story (`Story`, @effect/ui/testing): where an opening, the
+/* The Page Map's update as a story (`Story`, effect/ui/testing): where an opening, the
    search's Down and the walk over the rows put the user, with no dialog, inventory or
    page behind it. The drawing, the keys' scopes, what the search's Enter presses and
    the owner's acts are the browser suite's (tests/browser/margin/test_page_map.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
 import { PageMap } from "/runtime/panel/page-map-dialog.js";
 import { settleHtmlCommands } from "./story-commands.mjs";

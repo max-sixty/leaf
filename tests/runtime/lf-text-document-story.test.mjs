@@ -1,4 +1,4 @@
-/* A text document's update as stories (`Story`, @effect/ui/testing): what the press
+/* A text document's update as stories (`Story`, effect/ui/testing): what the press
    under its readings does, what the measures its drawing reports change, and what a
    double-click in the preview of an editor's file asks of Leaf, with no page behind
    it; and, as a scene, what its view names while a new value is still drawing. The
@@ -6,7 +6,7 @@
    (tests/browser/widgets/test_code_and_documents.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator, Scene, Story } from "@effect/ui/testing";
+import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Navigate } from "/runtime/effect-widget.js";
 import {

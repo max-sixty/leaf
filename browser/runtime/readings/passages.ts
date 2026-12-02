@@ -1640,13 +1640,21 @@ function forgetPartsBeneath(nodes: ReadonlySet<Node>) {
     });
     return [...set].filter((node) => !reached(node));
   };
-  const tops = new Set<Node>();
-  for (let at of highest(nodes)) {
-    for (let host; (host = shadowHost(at.getRootNode())) && holdsSlot(at);)
-      forgetRoot((at = host));
-    tops.add(at);
-  }
-  for (const top of highest(tops)) {
+  // The host `node`'s slots show the children of, and that host's where it holds a slot
+  // in turn, each node answered once for the batch.
+  const widened = new Map<Node, Node>();
+  const widen = (node: Node): Node => {
+    let top = widened.get(node);
+    if (top) return top;
+    const host = shadowHost(node.getRootNode());
+    if (host && holdsSlot(node)) {
+      forgetRoot(host);
+      top = widen(host);
+    } else top = node;
+    widened.set(node, top);
+    return top;
+  };
+  for (const top of highest(new Set(highest(nodes).map(widen)))) {
     if (!isElement(top) && !isShadowRoot(top)) continue;
     if (isElement(top) && !top.firstElementChild && !declaredRoot(top)) continue;
     // `treesUnder` asks each element under `top`, in its tree and each declared tree
@@ -1700,7 +1708,7 @@ function touch(record: MutationRecord, beneath: Set<Node>) {
   }
   const assigns =
     record.attributeName === "slot"
-      ? target.parentNode
+      ? target.parentElement
       : record.attributeName === "name"
         ? shadowHost(target.getRootNode())
         : null;

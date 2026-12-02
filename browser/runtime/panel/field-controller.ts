@@ -696,13 +696,14 @@ export function createFieldController({
     return options;
   };
 
-  // The editor standing in the field now, the page's or the open thread's reply; none
-  // while search owns the field.
-  const fieldInput = () => {
-    if (hasActiveSearch()) return null;
+  // The editor standing in the row now, the page's or the open thread's reply, which
+  // still shows its words while a search takes the keys (`standingInput`); the editor
+  // the user writes in, which is none while search owns the field (`fieldInput`).
+  const standingInput = () => {
     const top = getTop();
     return top?.thread ? (threadOf(top) ? replyInput() : null) : pageEditor().input;
   };
+  const fieldInput = () => (hasActiveSearch() ? null : standingInput());
 
   // A draft arriving in an empty field, or the last of it going, re-seats the row.
   function retype() {
@@ -794,6 +795,7 @@ export function createFieldController({
     replyInput,
     replyOptionsFor,
     fieldInput,
+    standingInput,
     pageComment,
   };
 }

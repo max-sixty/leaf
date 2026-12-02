@@ -184,15 +184,34 @@ lf-tabs[data-lf-views] > lf-tab {
       text-underline-offset: 2px;
     }
   }
+  .lf-tab-matches[data-lf-tab-match="match"] {
+    forced-color-adjust: none;
+    background: Mark;
+    color: MarkText;
+  }
+  .lf-tab-matches[data-lf-tab-match="active"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
 }
-/* A tab counts the changes the version diff marks (chip.css, `.lf-change-count`).
-   An empty count takes no room. */
-.lf-tabdiff {
+/* A tab counts the changes the version diff marks (chip.css, `.lf-change-count`) or,
+   while page search is open (mutually exclusive via `dom/page-modes.js`), the matches
+   its panel holds (`.lf-tab-matches`, toned `warn` for matches and `ok` for the active
+   match's panel). The match chip stays mounted and renders its count from
+   `data-lf-tab-matches` so updating counts never mutates text/child nodes in the page
+   reading (`passages.js`). An empty count takes no room. */
+.lf-tabdiff,
+.lf-tab-matches {
   font-weight: 400;
-  margin-left: 6px;
+  margin-inline-start: 6px;
 }
-.lf-tabdiff:empty {
+.lf-tabdiff:empty,
+.lf-tab-matches:not([data-lf-tab-matches]) {
   display: none;
+}
+.lf-tab-matches::before {
+  content: attr(data-lf-tab-matches) / "";
 }
 /* One panel at a time is the whole of what the strip's handler does, so it is
  * offered only in the live page and the rest is what the markup already says.
@@ -453,8 +472,8 @@ lf-tabs[data-lf-views] > lf-tab {
       & > .lf-tab-name {
         border-bottom: 0;
       }
-      & > .lf-tabdiff {
-        margin-left: 6px;
+      &:not(:has(> .lf-tab-on-me)) > .lf-tab-matches {
+        margin-inline-end: 5px;
       }
     }
     /* A row whose panel waits on the user ends its name's line in On Me's symbol, in

@@ -2067,6 +2067,35 @@ def toc_outline_search(page: Page) -> None:
     )
 
 
+def tabs_side_search(page: Page) -> None:
+    """Page search over a grouped side-list tab queue, badging matching and active
+    tabs beside their On Me indicators."""
+    page.keyboard.press("Tab")
+    page.keyboard.press("/")
+    page.get_by_role("searchbox", name="Search page text").fill("alert")
+    expect(page.locator(".lf-page-search-status")).to_have_text(
+        re.compile(r"\d+ of \d+")
+    )
+    page.wait_for_function(
+        "() => !document.querySelector('.lf-tab-matches')"
+        " || Boolean(document.querySelector('.lf-tab-matches[data-lf-tab-matches]'))"
+    )
+
+
+def parts_search(page: Page) -> None:
+    """Page search over a multi-part document, badging matching parts and nested tabs."""
+    page.keyboard.press("Tab")
+    page.keyboard.press("/")
+    page.get_by_role("searchbox", name="Search page text").fill("check")
+    expect(page.locator(".lf-page-search-status")).to_have_text(
+        re.compile(r"\d+ of \d+")
+    )
+    page.wait_for_function(
+        "() => !document.querySelector('.lf-tab-matches')"
+        " || Boolean(document.querySelector('.lf-tab-matches[data-lf-tab-matches]'))"
+    )
+
+
 def accepted_page_search(page: Page) -> None:
     """The current match remains named after Return accepts the query."""
     page_search(page)
@@ -4299,6 +4328,8 @@ STATES = (
     State("page-search", "review-a-plan", page_search, region=PANEL),
     State("toc-map-search", "security-boundary", toc_map_search),
     State("toc-outline-search", "pr-walkthrough", toc_outline_search),
+    State("tabs-side-search", "alert-review", tabs_side_search),
+    State("parts-search", "review-parts", parts_search),
     State(
         "accepted-page-search",
         "review-a-plan",

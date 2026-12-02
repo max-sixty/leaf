@@ -887,6 +887,7 @@ export function createFloatingPanel({
     replyInput,
     replyOptionsFor,
     fieldInput,
+    standingInput,
     pageComment,
   } = createFieldController({
     host,
@@ -2013,8 +2014,10 @@ export function createFloatingPanel({
     const heading = threadOf(top)?.id ?? null;
     keeps(replyOutlet, "data-lf-thread", heading);
     keeps(replyOutlet, "data-lf-thread-view", heading === null ? null : "");
+    // The editor standing in the row paints what its words read whenever the panel
+    // does, a search's included, since the page's field still shows them then.
+    syncInput(standingInput());
     const input = fieldInput();
-    if (input) syncInput(input);
     // The row's posture, which a row's press holds (`rowPress`).
     const posture = (name: string, value: string | null) => {
       if (!store.peek().rowPress) keeps(host, name, value);

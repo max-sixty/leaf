@@ -272,11 +272,12 @@ their delivery until the new ones commit.
 Render relative server timestamps with `<lf-age datetime="…">` (no import needed, works in
 shadow trees; updates live and shows local full timestamp on hover).
 
-For any other time check (staleness, day boundaries), use page reading
-`clockValue((now) => …)` (`module-reading.md`, "Page readings"), where `now` is server
-epoch milliseconds. Return the derived condition (e.g.
-`clockValue((now) => now - Date.parse(collected) > STALE_MS)`) rather than `now` so
-dependents redraw only when the answer changes.
+For any other time check (staleness, day boundaries), read the shared `Clock` Atom
+from `/runtime/effect-widget.js` (`Clock.atom` is calibrated server epoch milliseconds,
+sampling local time with no background timer off Leaf). Derive displayed labels or
+predicates through a `UiAtom.family` or `Atom.make` in the component's `reads` rather
+than subscribing the component directly to raw milliseconds, so it redraws only when
+the displayed answer changes.
 
 ## Requests to the page's server
 

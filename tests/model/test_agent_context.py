@@ -831,6 +831,11 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
                 )
             },
             "answer_form": len(clerk_model.answer_form()),
+            "writer_system": len(
+                clerk_model.writer({"asks": [], "findings": []}, None, {})["request"][
+                    "system"
+                ]
+            ),
             "total_static_chars": (
                 len(clerk_model.REFERENCE.read_text().strip())
                 + sum(len(b) for b in guidance_blocks)

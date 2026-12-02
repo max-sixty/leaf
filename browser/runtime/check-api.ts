@@ -181,3 +181,4 @@ export { leavesOffered } from "./host/live-leaves.js";
 // the page (`openThread`).
 export { mounted } from "./host/mounted.js";
 export { leafServices } from "./host/leaf-services.js";
+export { clockValue } from "./state/presence.js";

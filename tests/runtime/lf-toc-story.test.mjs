@@ -124,7 +124,7 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
 
     assert.deepEqual(markerStates(), [undefined, undefined, undefined]);
 
-    scene.shared(TocSearch, { open: true, counts: [1, 2, 3], activeSection: 2 });
+    scene.shared(TocSearch, { open: true, counts: [1, 2, 3], active: 2 });
     assert.deepEqual(markerStates(), ["match", "match", "active"]);
     assert.deepEqual(itemStates(), ["match", "active"]);
     assert.deepEqual(linkPreviews(), [

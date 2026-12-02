@@ -16,8 +16,8 @@
  * move measures the outgoing view, switches the card, and animates the new view.
  *
  * Motion holds the tallest height shown so Back at the page's end doesn't pull the
- * bar out from under the pointer. An answered card stays opaque as it slides out
- * through the deck's right edge, so the reader can follow the choice they made.
+ * bar out from under the pointer. The destination slides in over the fading view, from the edge
+ * its arrow points to, so an answer and a forward step bring a card in the same way.
  * Outgoing cards take no focus. An answer briefly shields the next card from a
  * second press. Steps repeated during an arrival land in one frame. Delayed scroll and
  * focus follow the gesture only while it is current. Touch drags keep revisions and
@@ -74,7 +74,6 @@ import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
 const SWIPE = 80;
 const FLICK = 0.11;
 const REST_MS = 100;
-const LEAVE_MS = 200;
 const ARRIVE_MS = 260;
 const RETURN_MS = 200;
 const FADE_MS = 140;
@@ -206,7 +205,7 @@ function after(open        , length        , reading         , stepping         
   return next < 0 ? null : next;
 }
 
-const Side = Schema.Literals(["left", "right", "back", "rise"]);
+const MoveReason = Schema.Literals(["step", "back", "answer"]);
 const Gesture = Schema.Struct({
   id: Schema.Number,
   x: Schema.Number,
@@ -222,9 +221,9 @@ const Index = Schema.NullOr(Schema.Number);
 const Move = Schema.Struct({
   id: Schema.Number,
   next: Index,
-  side: Side,
-  from: Schema.String,
-  answered: Schema.Boolean,
+  previous: Index,
+  reason: MoveReason,
+  drag: Schema.NullOr(Schema.String),
   aimed: Schema.NullOr(Schema.Boolean),
 });
 const PointerPosition = {
@@ -308,14 +307,14 @@ const ShowCards = Command.make(
     }),
 );
 
-const fade = (from        , to        , length        )             => [
+const fade = (from        , to        )             => [
   { opacity: from },
-  { opacity: to, offset: FADE_MS / length },
+  { opacity: to, offset: FADE_MS / ARRIVE_MS },
   { opacity: to },
 ];
 
-// Kept outside `Motion`, which unmounts whenever a move settles. Answers (`answered`)
-// and touch throws (`from !== "none"`) still animate within `ARRIVE_MS`, since each
+// Kept outside `Motion`, which unmounts whenever a move settles. Answers
+// and touch throws still animate within `ARRIVE_MS`, since each
 // completes a distinct card rather than stepping through a run.
 const lastStep = new WeakMap                     ();
 
@@ -340,6 +339,7 @@ const Motion = Mount.makeStream(
           Stream.switchMap(({ host, previous, next, move }) =>
             Stream.callback                 ((queue) =>
               Effect.gen(function* () {
+                const answered = move.reason === "answer";
                 const here = focused();
                 const place = here && placeOf(here);
                 const hidden = [previous ?? end, next ? undefined : forward];
@@ -362,7 +362,7 @@ const Motion = Mount.makeStream(
                   selection.removeAllRanges();
                 // When a focused control leaves, the deck keeps its arrows during
                 // the transition. Keyboard arrivals continue to the next question.
-                if (inside && (!keyed || move.answered)) {
+                if (inside && (!keyed || answered)) {
                   if (under(here, host) && canMove()) focusDestination(host, "move");
                   else if (here instanceof HTMLElement || here instanceof SVGElement)
                     here.blur();
@@ -371,16 +371,15 @@ const Motion = Mount.makeStream(
                 const played              = [];
                 let leaving                     = null;
                 let finishExit                      = null;
-                const back = move.side === "back";
                 const now = performance.now();
                 const rapid =
-                  !move.answered &&
-                  move.from === "none" &&
+                  !answered &&
+                  move.drag === null &&
                   now - (lastStep.get(host) ?? -Infinity) < ARRIVE_MS;
                 lastStep.set(host, now);
-                const play = (node             , frames            , time        ) => {
+                const play = (node             , frames            ) => {
                   if (rapid) return null;
-                  const animation = motion(node, frames, time);
+                  const animation = motion(node, frames, ARRIVE_MS);
                   if (animation) played.push(animation);
                   return animation;
                 };
@@ -398,43 +397,27 @@ const Motion = Mount.makeStream(
                   Effect.sync(() => {
                     putAway();
                     for (const animation of played) animation.cancel();
-                    if (next && move.answered)
-                      keeps(next, "data-lf-deck-settling", null);
+                    if (next && answered) keeps(next, "data-lf-deck-settling", null);
                     keeps(host, "data-lf-deck-flying", null);
                     release();
                   }),
                 );
-                const departure =
-                  previous &&
-                  play(
-                    previous,
-                    back
-                      ? fade(1, 0, ARRIVE_MS)
-                      : [
-                          { transform: move.from },
-                          {
-                            transform: move.answered
-                              ? "translateX(100%)"
-                              : move.side === "left"
-                                ? "translateX(-40%) rotate(-3deg)"
-                                : "translateX(40%) rotate(3deg)",
-                          },
-                        ],
-                    back ? ARRIVE_MS : LEAVE_MS,
-                  );
+                const outgoing = previous ?? end;
+                const departure = play(outgoing, fade(1, 0));
+                // Keep the released card at the finger's last position while it fades.
+                if (move.drag)
+                  play(outgoing, [{ transform: move.drag }, { transform: move.drag }]);
                 if (previous && departure) {
                   leaving = previous;
                   previous.style.setProperty(
                     "--lf-deck-leave-top",
                     `${previous.offsetTop}px`,
                   );
-                  keeps(previous, "data-lf-deck-leaving", move.side);
+                  keeps(previous, "data-lf-deck-leaving", "");
                   keeps(previous, "inert", "");
-                  if (!back && !move.answered)
-                    play(previous, fade(1, 0, LEAVE_MS), LEAVE_MS);
                 }
                 finishExit = viewsOf(host).show(next, leaving);
-                if (next && move.answered) keeps(next, "data-lf-deck-settling", "");
+                if (next && answered) keeps(next, "data-lf-deck-settling", "");
                 Queue.offerUnsafe(queue, Msg.SwitchedCard({ id: move.id }));
                 // The next draw shows the destination and releases the drag's hold.
                 yield* Stream.runHead(
@@ -447,32 +430,20 @@ const Motion = Mount.makeStream(
                 );
 
                 const arriving = next ?? end;
-                if (arriving) {
-                  const edge = 1 - 12 / Math.max(host.offsetWidth, 12);
-                  play(
-                    arriving,
-                    [
-                      {
-                        transform: back
-                          ? "translateX(-40%) rotate(-3deg)"
-                          : `translateY(12px) scale(${edge})`,
-                      },
-                      { transform: "none" },
-                    ],
-                    ARRIVE_MS,
-                  );
-                  if (back) play(arriving, fade(0, 1, ARRIVE_MS), ARRIVE_MS);
-                }
+                const [backKey, forwardKey] = rowArrows(host);
+                const edge = move.reason === "back" ? backKey : forwardKey;
+                const sign = edge === "ArrowLeft" ? -1 : 1;
+                play(arriving, [
+                  { transform: `translateX(${sign * 40}%) rotate(${sign * 3}deg)` },
+                  { transform: "none" },
+                ]);
+                play(arriving, fade(0, 1));
                 const after = holdHeight(host, before);
                 if (played.length && after - before > 1)
-                  play(
-                    host,
-                    [
-                      { height: `${before}px`, minBlockSize: `${before}px` },
-                      { height: `${after}px`, minBlockSize: `${after}px` },
-                    ],
-                    ARRIVE_MS,
-                  );
+                  play(host, [
+                    { height: `${before}px`, minBlockSize: `${before}px` },
+                    { height: `${after}px`, minBlockSize: `${after}px` },
+                  ]);
                 if (played.length) keeps(host, "data-lf-deck-flying", "");
                 layoutChanged(host);
                 if (above && canMove())
@@ -491,7 +462,7 @@ const Motion = Mount.makeStream(
                         ).pipe(Effect.tap(() => Effect.sync(putAway)))
                       : Effect.void,
                     Effect.gen(function* () {
-                      if (move.answered) {
+                      if (answered) {
                         yield* Effect.sleep(SETTLE_MS);
                         if (next) keeps(next, "data-lf-deck-settling", null);
                       }
@@ -794,8 +765,7 @@ function showCard(
 function requestMove(
   $          ,
   open               ,
-  side                  ,
-  answered = false,
+  reason                         = "step",
 ) {
   const { drag, serial, aim } = $.model;
   if (open === $.model.open) return $;
@@ -803,10 +773,10 @@ function requestMove(
     move: {
       id: serial + 1,
       next: open,
-      side,
-      answered,
-      aimed: answered ? (aim ? null : false) : true,
-      from: drag?.moving ? dragTransform(drag) : "none",
+      previous: $.model.open,
+      reason,
+      aimed: reason === "answer" ? (aim ? null : false) : true,
+      drag: drag?.moving ? dragTransform(drag) : null,
     },
     returning: null,
     serial: serial + 1,
@@ -826,7 +796,7 @@ function followReading($          , props       ) {
   }
   const nextIds = nextWaited(waitedIds, current, reading);
   if (cardSettled(waitedIds, current, reading))
-    return requestMove($, after(open, cards.length, reading, false), "right", true);
+    return requestMove($, after(open, cards.length, reading, false), "answer");
   const latest = answersOf(current.held);
   const waitingChanged = nextIds !== waitedIds;
   if (!defaulted && !waitingChanged && latest === answers) return $;
@@ -934,12 +904,8 @@ export const Deck = Html.component({
     Forward: ($) => {
       const { open } = $.model;
       const { reading, cards } = $.props;
-      if (open === null) return requestMove($, firstWaiting(reading) ?? 0, "rise");
-      return requestMove(
-        $,
-        after(open, cards.length, reading, true),
-        reading?.cards[open]?.waiting ? "left" : "right",
-      );
+      if (open === null) return requestMove($, firstWaiting(reading) ?? 0);
+      return requestMove($, after(open, cards.length, reading, true));
     },
     SwitchedCard: ($, { id }) => {
       const move = $.model.move;
@@ -1003,8 +969,7 @@ export const Deck = Html.component({
       const { reading, cards } = $.props;
       if (sent && (drag.dx < 0 || !reading?.cards[open]?.waiting)) {
         const destination = after(open, cards.length, reading, true);
-        if (destination !== open)
-          return requestMove($, destination, drag.dx < 0 ? "left" : "right");
+        if (destination !== open) return requestMove($, destination);
       }
       return endDrag($);
     },
@@ -1090,8 +1055,10 @@ export const Deck = Html.component({
           ),
         exhibit ? forwardPress : forwardPress.on("click", Msg.Forward()),
       );
+    const leavingRecap = open !== null && move?.previous === null;
+    const showRecap = open === null || leavingRecap;
     const rows =
-      open === null && reading
+      showRecap && reading
         ? reading.cards.flatMap((card, index) => {
             const entry = card.recap;
             if (!entry) return [];
@@ -1107,14 +1074,16 @@ export const Deck = Html.component({
         : [];
     const frame = h.div
       .attrs(offerAttributes("div", "lf-deck-end"))
-      .attr("hidden", open === null ? undefined : "")
+      .attr("hidden", showRecap ? undefined : "")
+      .attr("inert", leavingRecap ? "" : undefined)
+      .attr("data-lf-deck-leaving", leavingRecap ? "" : undefined)
       .ref(End);
     const end = (
       move && move.aimed !== null
         ? frame.onMount(
             Motion({
               host,
-              previous: current,
+              previous: move.previous === null ? null : (cards[move.previous] ?? null),
               next: move.next === null ? null : (cards[move.next] ?? null),
               move,
               switched: open === move.next,

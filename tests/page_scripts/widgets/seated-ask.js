@@ -1,78 +1,71 @@
 /* A seated obligation whose press paints optimistically before dispatching settlement. */
-import { effect, signal } from "/vendor/signals-core.js";
-import { threadSurface, whileConnected } from "/runtime/widget-api.js";
-import { offer, offerAction } from "/runtime/lib/controls.js";
-import { keeps, keepsText } from "/runtime/lib/keeps.js";
-import { CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { RecordAction, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { ComposeThread, ThreadSeat, readThreads } from "/runtime/threads.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+
+const Message = UiSchema.TaggedEnum({
+  PressedSettle: {},
+  Settled: {},
+  PressedComment: {},
+});
+
+const SeatedVerdict = Html.component({
+  name: "SeatedVerdict",
+  props: Schema.Struct({
+    ...widgetProps,
+    commentable: Schema.Boolean,
+    writing: Schema.Boolean,
+  }),
+  model: Schema.Struct({
+    optimistic: Schema.Boolean,
+  }),
+  message: Message,
+}).make({
+  init: () => ({ optimistic: false }),
+  update: {
+    PressedSettle: ($) =>
+      $.update(
+        { optimistic: true },
+        RecordAction.make({ verb: "settle", detail: { answer: "yes" } }),
+        () => Message.Settled(),
+      ),
+    Settled: () => ({ optimistic: false }),
+    PressedComment: ($) => $.run(ComposeThread.make({})),
+  },
+  view: (h, model) => {
+    const { commentable, writing } = h.props;
+    const settled =
+      model.optimistic || Boolean(/** @type {any} */ (h.props.state)?.settle?.value);
+    return h.div.style({ display: "contents" }).children(
+      h.button
+        .key("press")
+        .attrs(offerAttributes("button", "lf-settle"))
+        .attr("aria-pressed", settled ? "true" : "false")
+        .on("click", Message.PressedSettle())
+        .children(settled ? "Accepted" : "Accept"),
+      h.div
+        .key("threads")
+        .attrs(offerAttributes("div", "lf-test-threads"))
+        .onMount(ThreadSeat({})),
+      actionPress(h, "symbol", "lf-test-comment", undefined, {
+        action: "comment",
+      })
+        .key("comment")
+        .attr("hidden", writing || !commentable ? "" : undefined)
+        .on("click", Message.PressedComment()),
+    );
+  },
+});
 
 export function defineSeatedObligation() {
-  customElements.define(
-    "lf-verdict",
-    class extends HTMLElement {
-      #state = signal(null);
-      #writing = signal(false);
-
-      get state() {
-        return this.#state.value?.value;
-      }
-      set state(value) {
-        this.#state.value = { value };
-      }
-
-      connectedCallback() {
-        if (!this._init) {
-          this._init = true;
-          this.press = offer("button", "lf-settle", "Accept");
-          this.press.onclick = () => {
-            this.settled();
-            sendGesture(this, "lf-action", {
-              verb: "settle",
-              detail: { answer: "yes" },
-            });
-          };
-          // The threads about the verdict, and the comment box that starts one, stand
-          // under its press.
-          this.threads = offer("div", "lf-test-threads");
-          this.comment = offerAction("symbol", "lf-test-comment", undefined, {
-            action: "comment",
-          });
-          this.comment.addEventListener("click", () =>
-            threadSurface(this).open?.(this),
-          );
-          this.append(this.press, this.threads, this.comment);
-          whileConnected(this, () => effect(() => this.#draw()));
-        }
-        this.dispatchEvent(
-          new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
-        );
-      }
-
-      threadOutlets(targets, { onCommit }) {
-        const writing = targets.some(({ thread }) => !thread);
-        onCommit(() => {
-          this.#writing.value = writing;
-        });
-        return targets.map(() => this.threads);
-      }
-
-      settled() {
-        keepsText(this.press, "Accepted");
-        keeps(this.press, "aria-pressed", true);
-      }
-
-      #draw() {
-        const state = this.#state.value?.value;
-        if (!state) return;
-        if (state.settle.value) this.settled();
-        else {
-          keepsText(this.press, "Accept");
-          keeps(this.press, "aria-pressed", false);
-        }
-        this.comment.toggleAttribute(
-          "hidden",
-          this.#writing.value || !threadSurface(this).open,
-        );
-      }
+  defineWidget("lf-verdict", SeatedVerdict, {
+    inputs(host) {
+      const threads = readThreads(host);
+      return {
+        commentable: threads.commentable,
+        writing: Boolean(threads.composing?.seated),
+      };
     },
-  );
+  });
 }

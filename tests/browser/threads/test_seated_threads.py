@@ -110,7 +110,7 @@ def test_a_widget_seats_the_thread_about_itself_and_none_inside_it(browser, serv
     unseated = comment({"section": "quiet"}, "About a task that seats nothing.")
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    seat = page.locator("#jobs > .lf-test-threads")
+    seat = page.locator("#jobs .lf-test-threads")
     expect(seat.locator(".lf-page-thread")).to_have_count(1)
     expect(seat.locator(f'.lf-page-thread[data-lf-thread="{own}"]')).to_be_visible()
     for elsewhere in (passage, unseated):
@@ -121,9 +121,9 @@ def test_a_widget_seats_the_thread_about_itself_and_none_inside_it(browser, serv
         expect(marker).to_have_count(1)
 
     # The task's Comment control opens the box in its seat, under the thread there.
-    page.locator("#jobs > .lf-test-comment").click()
+    page.locator("#jobs .lf-test-comment").click()
     expect(seat.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator("#quiet > .lf-test-comment")).to_have_count(0)
+    expect(page.locator("#quiet .lf-test-comment")).to_have_count(0)
 
 
 @pytest.mark.watch_shifts
@@ -1560,7 +1560,7 @@ def test_a_box_written_in_a_widget_taken_off_the_page_keeps_its_words_and_the_us
 ):
     """A script takes the whole diff off the page while the user writes in a box seated
     in it: the comment box on one of its lines, or the reply box of a thread seated
-    there. A widget releases a node it removes itself (`threadSurface(…).release`), but
+    there. A widget releases a node it removes itself when its `ThreadSeat` unmounts, but
     nothing tells a widget it is about to go, so Leaf returns the editor as it sees the
     widget leave: the comment box to the page's own place for it, the reply to its
     thread's view in the panel. Either way the user goes on typing in it at the same

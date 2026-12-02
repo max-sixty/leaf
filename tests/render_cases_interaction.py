@@ -189,7 +189,7 @@ mornings last winter.</p></section>
 
 
 # The other place a question lives: a widget that seats the threads about it in an
-# outlet of its own (`threadOutlets`), where the answer is words rather than a pick.
+# outlet of its own (`ThreadSeat`), where the answer is words rather than a pick.
 # `jobs` names the widget, so a comment anchored to `{section: "jobs"}` is the one
 # coordinate the panel and the page share.
 SEATED_OBLIGATION_PAGE = leaf_page(
@@ -210,8 +210,8 @@ SEAT = ".lf-test-threads"
 def open_seat_box(page, host):
     """Press the Comment control of the fixture widget `host` selects, and return its
     outlet and the comment box now standing in it."""
-    seat = page.locator(f"{host} > {SEAT}")
-    page.locator(f"{host} > .lf-test-comment").click()
+    seat = page.locator(f"{host} {SEAT}")
+    page.locator(f"{host} .lf-test-comment").click()
     box = seat.locator(".lf-fab-input")
     expect(box).to_be_focused()
     return seat, box

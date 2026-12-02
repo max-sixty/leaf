@@ -135,44 +135,6 @@ export class ThreadAction extends Command.Service<ThreadAction>()("leaf/ThreadAc
   success: Delivery,
 }) {}
 
-export class StartThread extends Command.Service<StartThread>()("leaf/StartThread", {
-  args: {
-    text: Schema.String,
-    anchor: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-  },
-  success: Delivery,
-}) {}
-
-export class ReplyInThread extends Command.Service<ReplyInThread>()(
-  "leaf/ReplyInThread",
-  {
-    args: {
-      thread: Schema.String,
-      text: Schema.String,
-      attempt: Schema.optional(Schema.String),
-    },
-    success: Delivery,
-  },
-) {}
-
-export class ResolveThread extends Command.Service<ResolveThread>()(
-  "leaf/ResolveThread",
-  { args: { thread: Schema.String, resolved: Schema.Boolean }, success: Delivery },
-) {}
-
-export class ReactToMessage extends Command.Service<ReactToMessage>()(
-  "leaf/ReactToMessage",
-  {
-    args: {
-      thread: Schema.String,
-      message: Schema.String,
-      emoji: Schema.String,
-      on: Schema.Boolean,
-    },
-    success: Delivery,
-  },
-) {}
-
 export class ShowHeld extends Command.Service<ShowHeld>()("leaf/ShowHeld", {}) {}
 
 export class Generate extends Command.Service<Generate>()("leaf/Generate", {
@@ -232,10 +194,6 @@ export type LeafServices =
   | OpenThread
   | ComposeThread
   | ThreadAction
-  | StartThread
-  | ReplyInThread
-  | ResolveThread
-  | ReactToMessage
   | ShowHeld
   | Generate
   | FetchFromConnection
@@ -286,28 +244,6 @@ const staticServices = Effect.runSync(
             message !== undefined ? { message } : { part: part ?? "thread" },
           );
         }),
-      ),
-      StartThread.toLayer(({ text, anchor }) =>
-        delivered(
-          () =>
-            mounted()?.startThread({
-              text,
-              ...(anchor && { anchor: anchor as Anchor }),
-            })?.delivery,
-        ),
-      ),
-      ReplyInThread.toLayer(({ thread, text, attempt }) =>
-        delivered(() =>
-          mounted()?.threadActions.reply(thread, text, attempt ? { attempt } : {}),
-        ),
-      ),
-      ResolveThread.toLayer(({ thread, resolved }) =>
-        delivered(() => mounted()?.threadActions.setResolved(thread, resolved)),
-      ),
-      ReactToMessage.toLayer(({ thread, message, emoji, on }) =>
-        delivered(() =>
-          mounted()?.threadActions.setReaction(thread, message, emoji, on),
-        ),
       ),
       Generate.toLayer(({ input, instructions, schema }) =>
         requested((application) =>

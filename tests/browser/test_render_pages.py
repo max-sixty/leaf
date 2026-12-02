@@ -628,7 +628,7 @@ def test_a_failed_resolution_restores_a_focused_inline_reply(browser, serve):
         },
     )
     page = open_page(browser, live_url(url))
-    thread = page.locator(f'#proposal > {SEAT} > [data-lf-thread="{root["id"]}"]')
+    thread = page.locator(f'#proposal {SEAT} > [data-lf-thread="{root["id"]}"]')
     reply = thread.locator(
         ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
     )

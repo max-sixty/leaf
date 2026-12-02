@@ -109,16 +109,16 @@ def thread_head(page, thread_id):
     reveals nothing on the page, as a row of Threads, which travels to the passage,
     would."""
     page.evaluate(
-        "async () => { window.__lfThreadsApi = await window.__lfWidgetApi(); }"
+        "async () => { window.__lfThreadsModule = await window.__lfThreadsApi(); }"
     )
     page.wait_for_function(
-        "id => window.__lfThreadsApi.readThreads().threads.some((t) => t.id === id)",
+        "id => window.__lfThreadsModule.readThreads().threads.some((t) => t.id === id)",
         arg=thread_id,
     )
     choose_threads_in_panel(page)
     page.evaluate(
         """async (id) => {
-          const api = window.__lfThreadsApi;
+          const api = window.__lfThreadsModule;
           const {openThread} = (await window.__lfCheckApi()).mounted();
           const thread = api.readThreads().threads.find((t) => t.id === id);
           await openThread(thread.key, { part: "thread", travel: false });
@@ -147,7 +147,7 @@ def stranded_quotes(page):
     """The quote of each thread the page reads whose passage it finds nowhere, read in
     the panel's view of every thread, which is put away again."""
     ids = page.evaluate(
-        "async () => (await window.__lfWidgetApi()).readThreads().threads"
+        "async () => (await window.__lfThreadsApi()).readThreads().threads"
         ".map((thread) => thread.id)"
     )
     stranded = []

@@ -52,7 +52,8 @@ from leaf_dev.browser import PANEL_THREAD, text_field
 
 THREAD_READER = r"""
 import { effect } from '/vendor/signals-core.js';
-import { nameOf, readThreads, whileConnected } from '/runtime/widget-api.js';
+import { readThreads } from '/runtime/threads.js';
+import { nameOf, whileConnected } from '/runtime/widget-api.js';
 import { keepsText } from '/runtime/lib/keeps.js';
 import { CONNECT } from '/runtime/lib/widget-events.js';
 customElements.define('lf-thread-reader', class extends HTMLElement {
@@ -87,8 +88,9 @@ THREAD_READER_DECLARATION = {
 
 THREAD_FILTER = r"""
 import { Command, Component, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, OpenThread } from '/runtime/effect-widget.js';
-import { nameOf, readThreads } from '/runtime/widget-api.js';
+import { defineWidget } from '/runtime/effect-widget.js';
+import { OpenThread, readThreads } from '/runtime/threads.js';
+import { nameOf } from '/runtime/widget-api.js';
 const Message = UiSchema.TaggedEnum({
   Filtered: { query: Schema.String },
   Opened: { thread: Schema.String },
@@ -1165,10 +1167,10 @@ def arrived(page, thread_id):
     """Wait until the page's thread reading holds `thread_id`, and return it. A page
     whose presentation is held can't be `told`, which waits for it."""
     page.evaluate(
-        "async () => { window.__lfThreadsApi = await window.__lfWidgetApi(); }"
+        "async () => { window.__lfThreadsModule = await window.__lfThreadsApi(); }"
     )
     page.wait_for_function(
-        "id => window.__lfThreadsApi.readThreads().threads.some((t) => t.id === id)",
+        "id => window.__lfThreadsModule.readThreads().threads.some((t) => t.id === id)",
         arg=thread_id,
     )
     return thread_id
@@ -1176,13 +1178,8 @@ def arrived(page, thread_id):
 
 THREAD_ACTIONS = r"""
 import { Command, Component, Effect, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import {
-  defineWidget,
-  ReactToMessage,
-  ReplyInThread,
-  ResolveThread,
-} from '/runtime/effect-widget.js';
-import { readThreads } from '/runtime/widget-api.js';
+import { defineWidget } from '/runtime/effect-widget.js';
+import { ThreadAction, readThreads } from '/runtime/threads.js';
 import { keeps } from '/runtime/lib/keeps.js';
 import { strictRef } from '/runtime/lib/effect-helpers.js';
 const HostNode = strictRef((value) => value instanceof HTMLElement);
@@ -1217,12 +1214,24 @@ const ThreadActions = Html.component({
     Typed: ($, { text }) => $.evolve({ text }),
     Clicked: ($, { action }) => {
       const command = action === 'Reply'
-        ? ReplyInThread.make({ thread: $.props.threadKey, text: $.model.text })
+        ? ThreadAction.make({ action: { kind: 'reply', thread: $.props.threadKey, text: $.model.text } })
         : action === 'React'
-          ? ReactToMessage.make({
-              thread: $.props.threadKey, message: $.props.agentKey, emoji: '👍', on: !$.props.reacted,
+          ? ThreadAction.make({
+              action: {
+                kind: 'react',
+                thread: $.props.threadKey,
+                message: $.props.agentKey,
+                emoji: '👍',
+                on: !$.props.reacted,
+              },
             })
-          : ResolveThread.make({ thread: $.props.threadKey, resolved: action === 'Resolve' });
+          : ThreadAction.make({
+              action: {
+                kind: 'resolve',
+                thread: $.props.threadKey,
+                resolved: action === 'Resolve',
+              },
+            });
       return $.run(
         ClearDelivery.make({ host: $.props.host }).pipe(Command.map(() => Component.noop)),
         command.pipe(Command.map(delivery => Message.Delivered({ delivery }))),
@@ -1321,23 +1330,52 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
 ):
     """A message-only primary materializes the widget's turn, though it draws another."""
     module = """
-    import {registerThreadPresentation} from '/runtime/widget-api.js';
-    customElements.define('lf-message-reader', class extends HTMLElement {
-      connectedCallback() {
-        this.outlet = document.createElement('section');
-        this.append(this.outlet);
-        this.presentation = registerThreadPresentation(this, {
-          render: (collection, parts) => {
-            const thread = collection.threads[0];
-            if (!thread) return;
-            const message = thread.turns.find(message =>
-              message.key === (this.message ?? thread.root.key));
-            parts.message(thread.key, message.key, this.outlet);
-          },
-          reveal: (key, request) => { this.message = request.message; },
-        });
-      }
-      disconnectedCallback() { this.presentation.unregister(); }
+    import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
+    import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+    import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
+    const Message = UiSchema.TaggedEnum({
+      Threads: { token: Schema.Number, threads: Schema.Unknown },
+      Open: { token: Schema.Number, message: Schema.NullOr(Schema.String) },
+    });
+    const MessageReader = Html.component({
+      name: 'MessageReader',
+      props: Schema.Struct({ ...widgetProps }),
+      model: Schema.Struct({
+        token: Schema.Number,
+        threads: Schema.Unknown,
+        message: Schema.NullOr(Schema.String),
+      }),
+      message: Message,
+    }).make({
+      init: () => ({ token: 0, threads: [], message: null }),
+      update: {
+        Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
+        Open: ($, { token, message }) => ({ ...$.model, token, message }),
+      },
+      view: (h, model) => {
+        const thread = model.threads[0];
+        const chosen = thread?.turns.find(turn => turn.key === (model.message ?? thread.root.key));
+        return h.div
+          .onMount(
+            PrimaryReader({ ready: model.token }).pipe(
+              Mount.map((event) =>
+                event._tag === 'Open'
+                  ? Message.Open({ token: event.token, message: event.message })
+                  : Message.Threads({ token: event.token, threads: event.threads }),
+              ),
+            ),
+          )
+          .children(
+            thread && chosen
+              ? h.section
+                  .key('outlet')
+                  .onMount(ThreadPart({ kind: 'message', thread: thread.key, message: chosen.key }))
+              : h.section.key('outlet'),
+          );
+      },
+    });
+    defineWidget('lf-message-reader', MessageReader, {
+      members: { message: { get: (model) => model.message } },
     });
     """
     url = serve(
@@ -1720,10 +1758,9 @@ def test_package_thread_widgets_keep_local_filters_and_independent_subscriptions
 def test_package_thread_actions_share_core_admission_and_current_availability(
     browser, serve
 ):
-    """A package's controls reply, resolve, reopen and react through Leaf's services
-    (`ReplyInThread`, `ResolveThread`, `ReactToMessage`), which take the core reply,
-    settlement, reaction and undo paths and send nothing where the thread already
-    stands as asked."""
+    """A package's controls reply, resolve, reopen and react through Leaf's `ThreadAction`
+    service, which takes the core reply, settlement, reaction and undo paths and sends
+    nothing where the thread already stands as asked."""
     url = serve(
         leaf_page(
             "Thread actions",
@@ -1761,19 +1798,24 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
         events_model.read_events(serve.page_dir)[-1]["parent"] == "thread-action-root"
     )
     # Words to send are owed to reply, and an open thread has nothing to reopen.
-    empty = {"thread": "thread-action-root", "text": ""}
-    assert issue(page, "ReplyInThread", empty) == "unrecorded"
-    reopen = {"thread": "thread-action-root", "resolved": False}
-    assert issue(page, "ResolveThread", reopen) == "unrecorded"
+    empty = {"action": {"kind": "reply", "thread": "thread-action-root", "text": ""}}
+    assert issue(page, "ThreadAction", empty) == "unrecorded"
+    reopen = {
+        "action": {"kind": "resolve", "thread": "thread-action-root", "resolved": False}
+    }
+    assert issue(page, "ThreadAction", reopen) == "unrecorded"
     # A reply box's draft names its words' attempt, which the reply carries.
     with sending(page, "a package reply with its draft's attempt"):
         replied = issue(
             page,
-            "ReplyInThread",
+            "ThreadAction",
             {
-                "thread": "thread-action-root",
-                "text": "Drafted",
-                "attempt": "drafted-reply-attempt",
+                "action": {
+                    "kind": "reply",
+                    "thread": "thread-action-root",
+                    "text": "Drafted",
+                    "attempt": "drafted-reply-attempt",
+                }
             },
         )
     assert replied == "admitted"
@@ -1817,12 +1859,15 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
     assert (
         issue(
             page,
-            "ReactToMessage",
+            "ThreadAction",
             {
-                "thread": "thread-action-root",
-                "message": agent,
-                "emoji": "👍",
-                "on": True,
+                "action": {
+                    "kind": "react",
+                    "thread": "thread-action-root",
+                    "message": agent,
+                    "emoji": "👍",
+                    "on": True,
+                }
             },
         )
         == "unrecorded"
@@ -2163,7 +2208,7 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
     expect(email).to_be_visible()
     page.evaluate(
         """async () => {
-        window.api = await window.__lfWidgetApi();
+        window.threadsApi = await window.__lfThreadsApi();
         window.nestedOption = document.querySelector('#email');
         window.nestedReader = () => document.querySelector('#workspace').shadowRoot
           .querySelector('lf-nested-reader').shadowRoot.querySelector('.reader');
@@ -2178,7 +2223,7 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
         "node => node === nestedOption && node.closest('#workspace') !== null"
     )
     round_trip(page)
-    assert page.evaluate("api.readThreads().threads[0].unread") == [
+    assert page.evaluate("threadsApi.readThreads().threads[0].unread") == [
         {"message": "nested-question", "version": "nested-question"}
     ]
     assert not [

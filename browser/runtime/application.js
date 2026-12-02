@@ -47,10 +47,8 @@ import { showHeld, showHeldReadings } from "./records/thread/held-news.js";
 import {
   composeThread as openThreadComposer,
   datumAnchorFor,
-  placePageThreads as registerPageConsumer,
   registerThreadSeat as registerSeat,
   releaseThreadSeats,
-  watchThreadSurfaces as watchSurfaces,
 } from "./records/thread/surfaces.js";
 import { declareThreadKeys, landInThread, landSent } from "./records/thread/landing.js";
 import { threadList } from "./records/thread/state.js";
@@ -468,7 +466,7 @@ function createApplication({
     withdraw: undo.withdraw,
     open: openPageThread,
   });
-  // A widget's `StartThread`: posts the comment, then lands the user on the thread it
+  // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the user on the thread it
   // starts as a send from Leaf's own comment box does
   // (annotations/composing/selection.js): once the thread presentation draws it, with
   // the page left where it stands, and only while the user hasn't moved on.
@@ -761,7 +759,6 @@ function createApplication({
   const threadSurfaceCommands = {
     invalidate: invalidateDom,
     composition: compositionSurface,
-    reveal: openPageThread,
   };
   const readActiveComposition = (
     region       ,
@@ -812,7 +809,7 @@ function createApplication({
       const page = readPlacementThreads();
       const cached = cachedPageReadings.get(page);
       if (cached) return cached;
-      const reading                                                 = {
+      const reading                                                 = Object.freeze({
         phase: page.phase,
         threads: page.threads,
         get composing() {
@@ -821,7 +818,7 @@ function createApplication({
         get commentable() {
           return !offlineInteractive;
         },
-      };
+      });
       cachedPageReadings.set(page, reading);
       return reading;
     }
@@ -830,7 +827,7 @@ function createApplication({
     if (cached && cached.phase === scoped.phase && cached.threads === scoped.threads)
       return cached.reading;
     const regionId = region instanceof Element ? region.id : "";
-    const reading                                                   = {
+    const reading                                                   = Object.freeze({
       phase: scoped.phase,
       threads: scoped.threads,
       get places() {
@@ -851,7 +848,7 @@ function createApplication({
       get commentable() {
         return !offlineInteractive && Boolean(regionId);
       },
-    };
+    });
     cachedRegionReadings.set(region, {
       phase: scoped.phase,
       threads: scoped.threads,
@@ -865,24 +862,6 @@ function createApplication({
     owner         ,
     seat                                                                ,
   ) => registerSeat(owner, seat, threadSurfaceCommands);
-  // data-annotations=page is the one switch that hands presentation to the page: the
-  // page's thread outlets refuse a document that keeps Leaf's own margin.
-  const requirePageAnnotations = () => {
-    if (annotationMode !== "page")
-      throw new Error("Page annotation presentation requires data-annotations=page");
-  };
-  // The widgets whose element has `threadOutlets` (records/thread/surfaces.js), registered
-  // for as long as they stand.
-  const watchThreadSurfaces = () => watchSurfaces(threadSurfaceCommands);
-  const placePageThreads
-
-
-
-
-                                               = (owner, render) => {
-    requirePageAnnotations();
-    return registerPageConsumer(owner, render, threadSurfaceCommands);
-  };
 
   // Goes to an obligation by its id, which is also its row's on an On list: an
   // update's or a to-do's at its row's arrival, a question asked in words at its
@@ -1094,7 +1073,6 @@ function createApplication({
     releaseThreadSeats,
     dispatchWidget: commandDispatch.dispatchWidget,
     invalidateDom,
-    placePageThreads,
     registerThreadPresentation: threadPresenter.registerThreadPresentation,
     wireInput,
     showHeldReadings,
@@ -1114,7 +1092,6 @@ function createApplication({
     mountAnnotations,
     mountRead: read.mount,
     presentThread,
-    watchThreadSurfaces,
     startFeed: feed.startFeed,
     version,
     floatingPanel,

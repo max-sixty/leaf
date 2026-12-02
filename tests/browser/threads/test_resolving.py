@@ -333,7 +333,7 @@ def seat_surface(browser, serve, gesture):
         )
     page = open_page(browser, url)
     resized(page, 1920, 900)
-    seat = page.locator(f"#jobs > {SEAT}")
+    seat = page.locator(f"#jobs {SEAT}")
     seated = seat.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
     reopen = seated.get_by_role("button", name="Reopen", exact=True)
 

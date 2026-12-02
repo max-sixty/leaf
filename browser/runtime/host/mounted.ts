@@ -18,7 +18,7 @@ import type {
   PresentationSpec,
   ThreadPresentationHandle,
 } from "../records/thread/presentation.js";
-import type { placePageThreads, ThreadSeatHandle } from "../records/thread/surfaces.js";
+import type { ThreadSeatHandle } from "../records/thread/surfaces.js";
 import type { readThreads as readPageThreads } from "../records/thread/state.js";
 import type { Anchor } from "../../types/domain.js";
 import type { readFile, saveFile } from "./file-api.js";
@@ -71,10 +71,6 @@ export type MountedApplication = {
   threadActions: ThreadActions;
   dispatchWidget: ReturnType<typeof createCommandDispatch>["dispatchWidget"];
   invalidateDom: () => Promise<void>;
-  placePageThreads: (
-    owner: Parameters<typeof placePageThreads>[0],
-    render: Parameters<typeof placePageThreads>[1],
-  ) => ReturnType<typeof placePageThreads>;
   registerThreadPresentation: (
     owner: Element,
     spec: PresentationSpec,

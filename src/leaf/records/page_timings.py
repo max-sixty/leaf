@@ -4,7 +4,9 @@ input's milestones (`page_timings`) and their spread over many inputs
 `leaf-dev journey run` and the delivery eval time their inputs by it.
 
 Each attention-bearing user message version is an input. Pickup, work starts and
-failure receipts are separate milestones. Progress and answers count as first
+failure receipts are separate milestones; a `queued` or `opened` pickup logged
+after an input has already been started, answered, or failed is ignored rather
+than recorded as a post-action pickup. Progress and answers count as first
 replies; answer time does not claim the task is finished. Answer and failure
 settlement follow `events.settle` — one agent reply or failure receipt settles
 every waiting input at or before its `responds` in the same thread — and each
@@ -367,6 +369,12 @@ def page_timings(
             if input_id not in rows:
                 continue
             row = rows[input_id]
+            if (
+                kind == "pickup"
+                and event["phase"] in {"queued", "opened"}
+                and row["milestones"].keys() & {"started", "answered", "failure"}
+            ):
+                continue
             row["agent_sessions"][identity] = actor
             milestone = {
                 "event_id": identity,

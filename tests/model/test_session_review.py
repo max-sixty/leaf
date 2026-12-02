@@ -577,3 +577,132 @@ def test_review_sessions_unanswered_aligns_with_thread_settlement(tmp_path: Path
         "c6",
         "c7",
     ]
+
+
+def test_post_action_pickup_does_not_inflate_opened_timings(tmp_path: Path):
+    """When an agent answers or starts an unacked pointer delivery via `answer.ref`
+    and a stale `pickup(opened)` arrives much later, `page_timings` leaves `opened`
+    missing rather than reporting hours of fake pickup lag or inverting
+    `leaf_commands_s`."""
+    state_dir = tmp_path / "state"
+    page = state_dir / "pages" / "unacked-reply"
+    sid = "11111111-2222-3333-4444-555555555555"
+    _touch_page(
+        page,
+        events=[
+            # Input 1: answered in 10s, stale pickup recorded 2 hours later.
+            {
+                "id": "c1",
+                "seq": 1,
+                "ts": "2026-12-01T10:00:00+00:00",
+                "kind": "comment",
+                "author": "user",
+                "attention": True,
+                "text": "Quick fix",
+            },
+            {
+                "id": "a1",
+                "seq": 2,
+                "ts": "2026-12-01T10:00:10+00:00",
+                "kind": "reply",
+                "author": "agent",
+                "parent": "c1",
+                "responds": "c1",
+                "text": "Done.",
+                "session": sid,
+                "context": {"harness": "claude-code"},
+            },
+            # Input 2: started in 5s, stale pickup recorded 2 hours later.
+            {
+                "id": "c2",
+                "seq": 3,
+                "ts": "2026-12-01T10:01:00+00:00",
+                "kind": "comment",
+                "author": "user",
+                "attention": True,
+                "text": "Second ask",
+            },
+            {
+                "id": "s2",
+                "seq": 4,
+                "ts": "2026-12-01T10:01:05+00:00",
+                "kind": "reply",
+                "author": "agent",
+                "parent": "c2",
+                "ephemeral": True,
+                "start": {"item": "c2"},
+                "text": "Checking.",
+                "session": sid,
+                "context": {"harness": "claude-code"},
+            },
+            {
+                "id": "p_late",
+                "seq": 5,
+                "ts": "2026-12-01T12:00:00+00:00",
+                "kind": "pickup",
+                "author": "agent",
+                "phase": "opened",
+                "events": ["c1", "c2"],
+                "session": sid,
+                "context": {"harness": "claude-code"},
+            },
+            # Input 3: normal pickup before answer (15s).
+            {
+                "id": "c3",
+                "seq": 6,
+                "ts": "2026-12-01T12:01:00+00:00",
+                "kind": "comment",
+                "author": "user",
+                "attention": True,
+                "text": "Normal ask",
+            },
+            {
+                "id": "p3",
+                "seq": 7,
+                "ts": "2026-12-01T12:01:15+00:00",
+                "kind": "pickup",
+                "author": "agent",
+                "phase": "opened",
+                "events": ["c3"],
+                "session": sid,
+                "context": {"harness": "claude-code"},
+            },
+            {
+                "id": "a3",
+                "seq": 8,
+                "ts": "2026-12-01T12:01:30+00:00",
+                "kind": "reply",
+                "author": "agent",
+                "parent": "c3",
+                "responds": "c3",
+                "text": "Handled.",
+                "session": sid,
+                "context": {"harness": "claude-code"},
+            },
+        ],
+        obs=[
+            {
+                "started": "2026-12-01T10:00:07.500+00:00",
+                "ts": "2026-12-01T10:00:08+00:00",
+                "source": "cli",
+                "type": "leaf_command",
+                "command": "thread reply",
+                "durationMs": 500,
+                "session": sid,
+                "context": {"harness": "claude-code"},
+            }
+        ],
+    )
+
+    report = review_sessions(
+        since=datetime(2026, 12, 1, 0, 0, tzinfo=UTC),
+        until=datetime(2026, 12, 2, 0, 0, tzinfo=UTC),
+        state_dir=state_dir,
+    )
+    opened = report["timings"]["opened_s"]
+    assert opened["inputs"] == 3
+    assert opened["observed"] == 1
+    assert opened["missing"] == 2
+    assert opened["max"] == 15.0
+    assert report["timings"]["leaf_commands_s"]["observed"] == 2
+    assert report["timings"]["leaf_commands_s"]["max"] == 0.5

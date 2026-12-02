@@ -835,7 +835,8 @@ The width preference, naming a 1600×1000 and a 900×600 window, turned three of
 four dashboards from sidebar pages into three-pane workspaces before any
 revision. Every workspace dashboard then drew a judge defect at 900×600: one
 author's "Log and checks" pane was 224×173px and held 6.5 of its own heights,
-while at 1600×1000 the same page's rollout pane was 65% empty. The 900×600
+while at 1600×1000 the experiment's estimate of empty space in the rollout pane
+was 65% (see “Pane readings” below). The 900×600
 defects on dashboards that stayed sidebar pages were about the write-up's width or
 what the arrival view left out, not cramped panes. On 2026-11-05 this no longer
 reproduced: 0 of 10 `dashboard/write-up` authors on main, on both harnesses, made a
@@ -866,9 +867,12 @@ workspace before a live judge explores, and the judge's task carries the reading
 Across every judged workspace, Tab reached every pane whose content ran past its
 box. The panes
 Tab never reached neither scrolled nor held a control, or flowed with the page
-inside the misplaced workspace. On arrival at 1600×1000 the queue's selected ticket
-pane was 73–79% empty, and dashboard panes 38–69%. The readings cover only the
-part shown on arrival, so a workspace in a later part goes unmeasured.
+inside the misplaced workspace. On arrival at 1600×1000 the experiment estimated
+73–79% empty space in the queue's selected ticket pane and 38–69% in the dashboard
+panes. The estimator skipped visible widget content inside boxless wrappers and
+counted hidden text with layout boxes. Those percentages cannot establish how much
+space looked empty. The readings cover only the part shown on arrival, so a
+workspace in a later part goes unmeasured.
 
 ### A guidance sentence, tried and dropped
 

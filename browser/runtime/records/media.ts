@@ -21,12 +21,13 @@
    image's size up front; a second renderer shown meanwhile would have to agree with
    it on every box. For the same reason PhotoSwipe draws no stand-in box of its own,
    which would sit behind the decoded image, doubling its shadow, until PhotoSwipe
-   removed it a second later. Loading and decoding hold the page's rendering
-   (base/rendering.js, `holdRendering`), so a reader outside the page waits for the image
-   rather than the empty viewer. An image opened from inside a popover, such as a draft's attachment
-   in the page comment card, leaves that popover and its draft standing beneath the
-   viewer (layer-stack.js, `showNativeLayer`). A queued close from an earlier opening leaves a reopened viewer's
-   image and focus intact. */
+   removed it a second later. The opening's fiber owns image preparation, the
+   PhotoSwipe instance and any temporary URL. Rendering waits for preparation to
+   finish or for the opening to be interrupted by a close or replacement.
+   An image opened from inside a popover, such as a draft's attachment in the page
+   comment card, leaves that popover and its draft standing beneath the viewer
+   (layer-stack.js, `showNativeLayer`). A queued close from an earlier opening leaves a
+   reopened viewer's image and focus intact. */
 
 import { describeFailure } from "../lib/exception.js";
 import { offlineInteractive, pageUrl, runtimeResource } from "../state/context.js";
@@ -47,7 +48,9 @@ import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { says } from "../readings/passages.js";
 import { plainPress } from "../lib/keys.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { holdRendering } from "../base/rendering.js";
+import { Effect, Exit } from "/vendor/effect-ui.js";
 import type PhotoSwipe from "/vendor/photoswipe.esm.js";
 
 // Page media is whatever a reference names under this directory. The name a file there
@@ -126,8 +129,7 @@ const stageSays = (words: string) =>
 
 let inspector: PhotoSwipe | null = null;
 let loading: Promise<typeof PhotoSwipe> | null = null;
-let opening = 0;
-let canvasUrl: string | null = null;
+let stopPreview: (() => void) | null = null;
 
 function imageTools() {
   if (!loading) {
@@ -163,6 +165,8 @@ mediaViewer.setAttribute("aria-labelledby", "lf-media-viewer-title");
 mediaViewer.append(viewerHead, stage, caption);
 presentViewer(null);
 
+const closeViewer = () => closeLayer(() => closeNativeLayer(mediaViewer));
+
 keys(
   mediaViewer,
   "Image preview",
@@ -172,7 +176,7 @@ keys(
       keys: ["Escape"],
       title: "close image",
       control: viewerClose,
-      run: () => closeLayer(() => closeNativeLayer(mediaViewer)),
+      run: closeViewer,
     },
     {
       id: "image.zoom",
@@ -236,17 +240,151 @@ const cellHeads = (from: Element) => {
   ].join(" · ");
 };
 
-// The viewer hands the user back to the image they opened it from (dom/focus-layers.js,
-// `openLayer`) once the platform has closed it, by its button, Escape or a press outside.
-// Opening settles once PhotoSwipe draws the image or the viewer says it is
-// unavailable. An opening that a newer one or the viewer's close supersedes still
-// waits for its own image to be prepared before it settles, and then draws nothing.
-const open = async (source: string | HTMLCanvasElement, alt: string, from: Element) => {
-  const attempt = ++opening;
-  inspector?.destroy();
-  inspector = null;
-  if (canvasUrl) URL.revokeObjectURL(canvasUrl);
-  canvasUrl = null;
+function retirePreview() {
+  stopPreview?.();
+  stopPreview = null;
+}
+
+// Only the opening that owns this fiber can continue past encoding or decoding.
+const preparePreview = Effect.fnUntraced(function* (
+  source: string | HTMLCanvasElement,
+  alt: string,
+) {
+  let url: string;
+  if (source instanceof HTMLCanvasElement) {
+    const blob = yield* Effect.tryPromise({
+      try: async () => {
+        // Native encoding snapshots the pixels at this press.
+        const encoded = await new Promise<Blob | null>((resolve) =>
+          source.toBlob(resolve),
+        );
+        if (!encoded) throw new Error("the drawing could not be encoded");
+        return encoded;
+      },
+      catch: describeFailure,
+    }).pipe(
+      Effect.catch((message) =>
+        Effect.sync(() => {
+          stageSays(`Image preview unavailable: ${message}.`);
+          return null;
+        }),
+      ),
+    );
+    if (!blob) return;
+    url = yield* Effect.acquireRelease(
+      Effect.sync(() => URL.createObjectURL(blob)),
+      (temporaryUrl) => Effect.sync(() => URL.revokeObjectURL(temporaryUrl)),
+    );
+    presentViewer({ url });
+  } else url = source;
+
+  const probe = Object.assign(document.createElement("img"), { src: url, alt: "" });
+  const probing = document.createElement("span");
+  probing.className = "lf-media-viewer-probe";
+  probing.append(probe);
+  stage.replaceChildren(probing);
+  const tools = yield* Effect.tryPromise({
+    try: () => Promise.all([imageTools(), probe.decode()]),
+    catch: describeFailure,
+  }).pipe(
+    Effect.catch((message) =>
+      Effect.sync(() => {
+        keepsText(
+          caption,
+          `Image preview unavailable: ${message}. Open Original to see the file.`,
+        );
+        keepsHidden(caption, false);
+        return null;
+      }),
+    ),
+  );
+  if (!tools) return;
+  const [PhotoSwipe] = tools;
+  // In a 1px column an image keeps a width its file states; one that states none
+  // (an SVG with only a viewBox, or Mermaid's percentage width) narrows to the
+  // column, and its natural size is a stand-in of its shape at 300px. Such an
+  // image takes the size that covers the screen in either orientation, so it fits
+  // below 100% in any window and zooms past its fit.
+  const { naturalWidth: width, naturalHeight: height } = probe;
+  const cover =
+    Math.max(window.screen.width, window.screen.height) / Math.min(width, height);
+  const size =
+    probe.getBoundingClientRect().width > 1
+      ? { width, height }
+      : { width: width * cover, height: height * cover };
+  stage.replaceChildren();
+  const current = new PhotoSwipe({
+    dataSource: [{ src: url, alt, ...size }],
+    appendToEl: mediaViewer,
+    paddingFn: (viewport) => {
+      const box = stage.getBoundingClientRect();
+      const inset = getComputedStyle(stage);
+      return {
+        top: box.top + parseFloat(inset.paddingTop),
+        right: viewport.x - box.right + parseFloat(inset.paddingRight),
+        bottom: viewport.y - box.bottom + parseFloat(inset.paddingBottom),
+        left: box.left + parseFloat(inset.paddingLeft),
+      };
+    },
+    secondaryZoomLevel: 1,
+    close: false,
+    zoom: false,
+    counter: false,
+    arrowPrev: false,
+    arrowNext: false,
+    trapFocus: false,
+    returnFocus: false,
+    escKey: false,
+    // The native dialog owns its opening and closing. Zoom alone animates.
+    showHideAnimationType: "none",
+    zoomAnimationDuration: !motionPlays() ? 0 : motionTime("--lf-motion-fold"),
+    clickToCloseNonZoomable: false,
+    bgClickAction: "close",
+    tapAction: "zoom",
+  });
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      inspector = null;
+      // PhotoSwipe also signals close when Leaf disposes it. Remove that callback
+      // before destruction, and leave an in-progress PhotoSwipe close to itself.
+      current.off("close", closeViewer);
+      current.element?.remove();
+      if (!current.isDestroying) current.destroy();
+    }),
+  );
+  inspector = current;
+  current.addFilter("useContentPlaceholder", () => false);
+  current.on("keydown", (event) => {
+    // PhotoSwipe owns only native panning in the active viewer. Leaf owns zoom,
+    // cancellation and scopes, and Tab stays the browser's. Its document
+    // listener must never act behind a newer layer or reinterpret text typed there.
+    const key = event.originalEvent;
+    if (
+      key.defaultPrevented ||
+      !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key.key) ||
+      nativeLayers().at(-1)?.root !== mediaViewer ||
+      !(key.target instanceof Node && mediaViewer.contains(key.target))
+    )
+      event.preventDefault();
+  });
+  current.on("close", closeViewer);
+  current.on("zoomPanUpdate", ({ slide }) => {
+    const enlarged = slide.currZoomLevel > slide.zoomLevels.initial + 0.01;
+    keepsText(viewerZoom, enlarged ? "Fit" : "100%");
+    keeps(viewerZoom, "aria-label", enlarged ? "Fit image" : "Zoom to actual size");
+    paintKeys();
+  });
+  current.init();
+  // Modality belongs to the containing native dialog, not a second ARIA dialog.
+  const root = current.element;
+  if (!root) throw new Error("PhotoSwipe did not create its image inspection surface");
+  root.removeAttribute("role");
+  root.removeAttribute("aria-modal");
+  paintKeys();
+});
+
+const open = (source: string | HTMLCanvasElement, alt: string, from: Element) => {
+  retirePreview();
   const canvas = source instanceof HTMLCanvasElement;
   openLayer(mediaViewer, from);
   presentViewer(canvas ? null : { url: source });
@@ -262,128 +400,28 @@ const open = async (source: string | HTMLCanvasElement, alt: string, from: Eleme
   keepsText(viewerZoom, "100%");
   if (!mediaViewer.open) showNativeLayer(mediaViewer, { source: from });
   focusDestination(viewerClose, "move");
-  let url: string;
-  if (canvas) {
-    // Native encoding snapshots the pixels at this press. A late completion cannot
-    // reopen a closed viewer or replace an image the reader opened since.
-    let blob;
-    try {
-      const encoded: Promise<Blob | null> = new Promise((resolve) =>
-        source.toBlob(resolve),
-      );
-      blob = await encoded;
-      if (!blob) throw new Error("the drawing could not be encoded");
-    } catch (error) {
-      if (attempt !== opening || !mediaViewer.open) return;
-      stageSays(`Image preview unavailable: ${describeFailure(error)}.`);
-      return;
-    }
-    if (attempt !== opening || !mediaViewer.open) return;
-    canvasUrl = URL.createObjectURL(blob);
-    url = canvasUrl;
-    presentViewer({ url });
-  } else url = source;
-  const probe = Object.assign(document.createElement("img"), { src: url, alt: "" });
-  const probing = document.createElement("span");
-  probing.className = "lf-media-viewer-probe";
-  probing.append(probe);
-  stage.replaceChildren(probing);
-  await Promise.all([imageTools(), probe.decode()]).then(
-    ([PhotoSwipe]) => {
-      // A delayed load belongs only to the image the reader still has open.
-      if (attempt !== opening || !mediaViewer.open) return;
-      // In a 1px column an image keeps a width its file states; one that states none
-      // (an SVG with only a viewBox, or Mermaid's percentage width) narrows to the
-      // column, and its natural size is a stand-in of its shape at 300px. Such an
-      // image takes the size that covers the screen in either orientation, so it fits
-      // below 100% in any window and zooms past its fit.
-      const { naturalWidth: width, naturalHeight: height } = probe;
-      const cover =
-        Math.max(window.screen.width, window.screen.height) / Math.min(width, height);
-      const size =
-        probe.getBoundingClientRect().width > 1
-          ? { width, height }
-          : { width: width * cover, height: height * cover };
-      stage.replaceChildren();
-      const current = new PhotoSwipe({
-        dataSource: [{ src: url, alt, ...size }],
-        appendToEl: mediaViewer,
-        paddingFn: (viewport) => {
-          const box = stage.getBoundingClientRect();
-          const inset = getComputedStyle(stage);
-          return {
-            top: box.top + parseFloat(inset.paddingTop),
-            right: viewport.x - box.right + parseFloat(inset.paddingRight),
-            bottom: viewport.y - box.bottom + parseFloat(inset.paddingBottom),
-            left: box.left + parseFloat(inset.paddingLeft),
-          };
-        },
-        secondaryZoomLevel: 1,
-        close: false,
-        zoom: false,
-        counter: false,
-        arrowPrev: false,
-        arrowNext: false,
-        trapFocus: false,
-        returnFocus: false,
-        escKey: false,
-        // The native dialog owns its opening and closing. Zoom alone animates.
-        showHideAnimationType: "none",
-        zoomAnimationDuration: !motionPlays() ? 0 : motionTime("--lf-motion-fold"),
-        clickToCloseNonZoomable: false,
-        bgClickAction: "close",
-        tapAction: "zoom",
-      });
-      inspector = current;
-      current.addFilter("useContentPlaceholder", () => false);
-      current.on("keydown", (event) => {
-        // PhotoSwipe owns only native panning in the active viewer. Leaf owns zoom,
-        // cancellation and scopes, and Tab stays the browser's. Its document
-        // listener must never act behind a newer layer or reinterpret text typed there.
-        const key = event.originalEvent;
-        if (
-          key.defaultPrevented ||
-          !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key.key) ||
-          nativeLayers().at(-1)?.root !== mediaViewer ||
-          !(key.target instanceof Node && mediaViewer.contains(key.target))
-        )
-          event.preventDefault();
-      });
-      current.on("close", () => {
-        if (mediaViewer.open) closeLayer(() => closeNativeLayer(mediaViewer));
-      });
-      current.on("zoomPanUpdate", ({ slide }) => {
-        const enlarged = slide.currZoomLevel > slide.zoomLevels.initial + 0.01;
-        keepsText(viewerZoom, enlarged ? "Fit" : "100%");
-        keeps(viewerZoom, "aria-label", enlarged ? "Fit image" : "Zoom to actual size");
-        paintKeys();
-      });
-      current.init();
-      // Modality belongs to the containing native dialog, not a second ARIA dialog.
-      const root = current.element;
-      if (!root)
-        throw new Error("PhotoSwipe did not create its image inspection surface");
-      root.removeAttribute("role");
-      root.removeAttribute("aria-modal");
-      paintKeys();
-    },
-    (error) => {
-      if (attempt !== opening || !mediaViewer.open) return;
-      keepsText(
-        caption,
-        `Image preview unavailable: ${describeFailure(error)}. Open Original to see the file.`,
-      );
-      keepsHidden(caption, false);
-    },
+  if (!mediaViewer.open) return;
+  // A painted image still owns its renderer and URL. Only preparation holds rendering.
+  stopPreview = documentRuntime.fork(
+    Effect.scoped(
+      Effect.acquireUseRelease(
+        Effect.sync(holdRendering),
+        () => preparePreview(source, alt),
+        (release, exit) =>
+          Effect.sync(() => release(Exit.hasInterrupts(exit) ? "cancel" : "settle")),
+      ).pipe(Effect.andThen(Effect.never)),
+    ),
+    "image preview",
   );
 };
+
+// The native close announcement precedes the queued focus return. Retire the
+// opening here so a pending decode cannot paint between those events.
+mediaViewer.addEventListener("beforetoggle", (event) => {
+  if (event.newState === "closed") retirePreview();
+});
 mediaViewer.addEventListener("close", () => {
   if (mediaViewer.open) return;
-  ++opening;
-  inspector?.destroy();
-  inspector = null;
-  if (canvasUrl) URL.revokeObjectURL(canvasUrl);
-  canvasUrl = null;
   const origin = openerOf(mediaViewer);
   openLayer(mediaViewer, null);
   closeLayer(
@@ -427,12 +465,11 @@ document.addEventListener("click", (event) => {
     (link && imageLink ? link.href : null);
   if (!source) throw new Error("Image inspection needs a canvas or image URL");
   event.preventDefault();
-  const release = holdRendering();
-  void open(
+  open(
     source,
     trigger?.getAttribute("data-lf-media-alt") ||
       (trigger?.querySelector("img") || image)?.alt ||
       "Image",
     origin,
-  ).finally(release);
+  );
 });

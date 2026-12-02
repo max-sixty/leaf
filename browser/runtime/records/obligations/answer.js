@@ -5,7 +5,6 @@
    or in the message an agent sent it in, which keeps it while no drawing of the message
    shows it (records/thread/selectors.js, `messageHolding`), so a choice made in a thread
    reads the same once the thread is put away. */
-import { untracked } from "/vendor/signals-core.js";
 import { capitalized, labelWords } from "../../lib/words.js";
 import { widgetWord } from "../../lib/element-word.js";
 import { addressableAt } from "../thread/messages.js";
@@ -14,7 +13,7 @@ import { answeredInWords } from "./model.js";
 import { leafSays } from "../../base/voice.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
-import { readApplication } from "../../state/semantic-state.js";
+import { currentWidgetState } from "../../state/widget-reading.js";
 
 
 
@@ -36,15 +35,13 @@ export function obligationWord(item                      ) {
 }
 
 /** A widget class's static `name` and what Leaf hands it: the widget's element wherever
- * it stands, on the page or in the message that sent it, and its state as the
- * application's current reading folds it, the reading its caller took the answer from.
- * A class reads only these, never what its module draws or the `state` set on its
- * element, which trails that reading until the element's own update follows it. The
- * folded state lacks only the `available` and `undoable` that the element's adds,
- * which say nothing of an answer. It is read without following the reading: a caller
- * follows the answer it words, and following every widget's state would read each
- * caller again on every gesture on the page. `answerWords` and the widget's word on its
- * question (`widgetAnswered`, host/widget-state.js) are read this way. */
+ * it stands, on the page or in the message that sent it, and its `state` as the
+ * application's reading holds it at the call (`currentWidgetState`), so a caller that
+ * words an answer as it reads it, as `inputs` beside `readObligations` does, words it
+ * from one reading. A class reads only these, never what its module draws or the
+ * `state` property of its element, which trails that reading until the element's own
+ * update follows it. `answerWords` and the widget's word on its question
+ * (`widgetAnswered`, host/widget-state.js) are read this way. */
 export function widgetStatic                                      (
   tag        ,
   id        ,
@@ -59,8 +56,7 @@ export function widgetStatic                                      (
     ? {
         call: call                                            ,
         element: addressableAt(id),
-        state: (untracked(readApplication).effective.widgets.get(id)?.state ??
-          {})               ,
+        state: currentWidgetState(id),
       }
     : null;
 }

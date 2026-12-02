@@ -26,7 +26,7 @@ import {
   attachApplicationPresentation,
   attachWidgetPresentation,
 } from "../state/semantic-state.js";
-import { immutable, undoCandidates } from "./widget-state.js";
+import { immutable, undoCandidates } from "../state/widget-reading.js";
 import { mounted, requireMounted } from "./mounted.js";
 import {
   descriptorStillMatches,
@@ -37,7 +37,7 @@ import { showFailure } from "../lib/failure.js";
 import { watchOwner } from "../dom/arrivals.js";
 import { holdRendering } from "../base/rendering.js";
 import type { WidgetDescriptor } from "../state/semantic-application.js";
-import type { WidgetReading } from "./widget-state.js";
+import type { WidgetReading } from "../state/widget-reading.js";
 import type { WidgetCommand } from "../records/pending/dispatch.js";
 export type { WidgetReading };
 

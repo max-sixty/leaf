@@ -104,7 +104,7 @@ const exactClosures = {
 };
 
 const applicationOwners = [
-  "host/application.js",
+  "application.js",
   "host/delivery.js",
   "panel/page-keys/go-to-sequence.js",
   "panel/page-keys/controller.js",
@@ -165,7 +165,7 @@ export default {
         "runtime owners and the public widget boundary reach it through host/mounted.js.",
       severity: "error",
       from: { path: owners },
-      to: { path: isModule("host/application.js") },
+      to: { path: isModule("application.js") },
     },
     {
       name: "one-application-publisher",

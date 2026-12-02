@@ -602,7 +602,7 @@ export function mountMarginLayer(root: HTMLElement, projection: HTMLElement) {
 // no longer measures the size the last pass seated it at (`seatedFaces`). Either is a
 // change to that row alone, which drops its record (`seatings`). A face can be redrawn
 // and laid out in one task, as an immediate contribution update flushes the layout
-// (host/application.js), before these records are delivered, so a pass first hears the ones
+// (application.js), before these records are delivered, so a pass first hears the ones
 // still waiting (`takeFaceRecords`). The pass's own writes to its rows are taken back at its
 // end, so they bring no pass of their own.
 const seatedFaces = new WeakMap<Element, { width: number; height: number }>();

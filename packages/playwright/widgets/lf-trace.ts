@@ -2518,11 +2518,13 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
   const viewerMarks = !picture.frame && viewed && shown ? imageMarks(shown) : null;
   const treeScope =
     treePoint && index ? phaseId(index, treePoint.action, treePoint.phase) : null;
-  // Which datums the draw marks, as one key, so a draw that marks the same says nothing.
+  // Which datums the draw marks, and whether the frame's canvas or Viewer's image carries
+  // the image's, as one key, so a draw that marks the same says nothing, and a pause,
+  // which moves the image's mark from the frame to Viewer, says so.
   const marked = [
     actionDatum,
     phaseDatum,
-    (frameMarks ?? viewerMarks)?.datum,
+    frameMarks ? `${frameMarks.datum} frame` : viewerMarks?.datum,
     model.treeOpen ? treeScope : null,
   ].join("|");
 

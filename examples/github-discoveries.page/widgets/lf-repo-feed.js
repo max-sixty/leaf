@@ -175,9 +175,12 @@ const PresentFeed = Mount.makeStream(
           const presentations = changes.pipe(
             Stream.tap((args) =>
               Effect.sync(() => {
+                const before = current;
                 current = args;
                 const { live, shown, visible } = args;
-                if (shown) {
+                // A draw that empties the feed reports too, so the cards it took away
+                // stop being its data.
+                if (shown || before.shown) {
                   host.dispatchEvent(
                     new CustomEvent("drawn", {
                       detail: { value: shown === live ? null : shown },

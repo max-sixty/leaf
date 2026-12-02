@@ -380,6 +380,15 @@ export function excludedByInert(node: Node | null) {
 // such as a long text document's lines in one run, asks once and passes over the rest.
 export const drawn = (box: Element) =>
   box.checkVisibility({ contentVisibilityAuto: true });
+// The summary a closed disclosure draws: the first `<summary>` among its children.
+const ownSummary = (element: Element) => {
+  const disclosure = element.parentElement;
+  return (
+    element.localName === "summary" &&
+    disclosure instanceof HTMLDetailsElement &&
+    disclosure.querySelector(":scope > summary") === element
+  );
+};
 export const skipper = (element: Element): Element | null => {
   if (drawn(element)) return null;
   let child = element;
@@ -390,7 +399,7 @@ export const skipper = (element: Element): Element | null => {
   }
   if (!box) return null;
   if (box.localName === "details")
-    return !box.hasAttribute("open") && child.localName !== "summary" ? box : null;
+    return !box.hasAttribute("open") && !ownSummary(child) ? box : null;
   return getComputedStyle(box).contentVisibility !== "visible" ? box : null;
 };
 export const skipped = (element: Element) => Boolean(skipper(element));
@@ -440,14 +449,19 @@ export function labelledBy(element: Element): Element[] {
 // Every element the browser draws at or under `root`, through the open shadow trees of
 // the hosts it draws, each tree in its own order, which a reading of the page as drawn
 // walks (render-checks/open-roots.js, `drawnPage`). An element that draws no box of its
-// own, under `display: contents` or a slot, is left out and what it holds is walked. A
-// box under `content-visibility: hidden`, such as a folded tab panel, skips everything
-// it holds, so once `skipper` names it for one child the rest go unasked. An `auto` box
-// on screen draws the children beside one that draws no box, and a closed disclosure
-// draws its summary wherever it stands, so under either each child is asked whether it
-// is drawn, though nothing it holds is asked. A slotted child stands in its slot rather
-// than beside its siblings, so each asks for itself, and a host draws no child that no
-// slot takes.
+// own, under `display: contents` or a slot, is left out and what it holds is walked.
+//
+// Each child is asked whether it is drawn. The first of a box's children it doesn't draw
+// is also asked which box skips it (`skipper`), and that answer holds for its siblings,
+// since the climb starts from the parent they share. A box under `content-visibility:
+// hidden`, such as a folded tab panel, skips everything it holds, so the rest go
+// unasked. An `auto` box on screen draws the children beside one that draws no box, so
+// each child is asked whether it is drawn, though nothing it holds is asked. A slotted
+// child stands in its slot rather than beside its siblings, and a closed disclosure
+// draws its own summary, the first among its children, wherever that stands among the
+// children it skips, so each of those asks for itself. A host draws no child that no slot takes. An undrawn child that
+// holds no element and no tree of its own, such as a widget's `<style>` or a hidden
+// badge, adds nothing to the walk however it draws, so it isn't asked its `display`.
 //
 // One case goes unwalked: a `display: contents` child of an `auto` box on screen.
 // `skipper` names the box for any child of it that draws no box, on screen or not, and
@@ -455,11 +469,11 @@ export function labelledBy(element: Element): Element[] {
 // `display`, which makes the browser style it.
 export function drawnElements(root: Element): Element[] {
   const found: Element[] = [];
+  const holdsNothing = (element: Element) =>
+    !element.firstElementChild && !element.shadowRoot;
   const within = (child: Element | null, hosted: boolean) => {
-    // Whether `skipper` named a box for an earlier child. It names the same box for
-    // every later child the browser doesn't draw, since its climb starts from the
-    // parent they share.
-    let skipping = false;
+    // The box that skips these children, or null for none, once one has been asked.
+    let skipping: Element | null | undefined;
     for (; child; child = child.nextElementSibling) {
       if (drawn(child)) {
         found.push(child);
@@ -467,13 +481,15 @@ export function drawnElements(root: Element): Element[] {
         continue;
       }
       if (hosted && !child.assignedSlot) continue;
-      if (skipping && !child.assignedSlot) continue;
-      const box = skipper(child);
-      if (box) {
-        if (child.assignedSlot) continue;
-        if (getComputedStyle(box).contentVisibility === "hidden") return;
-        skipping = true;
-        continue;
+      if (child.assignedSlot || ownSummary(child)) {
+        if (holdsNothing(child) || skipper(child)) continue;
+      } else {
+        if (skipping === undefined) {
+          skipping = skipper(child);
+          if (skipping && getComputedStyle(skipping).contentVisibility === "hidden")
+            return;
+        }
+        if (skipping || holdsNothing(child)) continue;
       }
       if (getComputedStyle(child).display === "contents") walk(child);
     }

@@ -821,8 +821,9 @@ function scheduleMarginLayout() {
   pageMoved = pass;
   scheduleRowLayout();
 }
-// A pass for a change to the rows alone, which reads again only the rows whose records
-// that change dropped (`seatings`).
+// A pass for a change to the rows alone, which leaves `pageMoved` where it stood. The
+// pass still reads the page's geometry (`createPassContext`) and seats every row, each
+// from what `keptSeating` keeps of it.
 function scheduleRowLayout() {
   if (pending) return;
   pending = nextRender(layoutMarginRows);

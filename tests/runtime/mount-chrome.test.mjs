@@ -20,6 +20,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { focusDestination, onCurrentLocation } from "/runtime/dom/focus.js";
+import { closeLayer } from "/runtime/dom/focus-layers.js";
 import { SameNode } from "/runtime/lib/effect-helpers.js";
 import {
   createPresentationCoordinator,
@@ -167,6 +168,64 @@ test("a draw keeps the user on their control, or hands them to the stand-in wher
   view.close();
   await closed;
   assert.notEqual(document.activeElement, after);
+});
+
+test("a draw that takes the user's control away hands them on, though a closing dialog put them on the box meanwhile", async (t) => {
+  const box = document.createElement("div");
+  box.tabIndex = 0;
+  const after = document.createElement("button");
+  document.body.append(box, after);
+  const view = mountChrome(Rows, box, { keep: { standIns: [after] } });
+  view.draw({ names: ["a", "b"] });
+  t.after(() => {
+    view.close();
+    box.remove();
+    after.remove();
+  });
+  focusDestination(box.querySelector('[data-name="b"]'), "move");
+  const drawn = view.draw({ names: ["a"] });
+  // A dialog closing hands focus back to the box that opened it, which is the dialog's
+  // own move and no newer word than the hold's.
+  closeLayer(() => box.focus());
+  assert.equal(document.activeElement, box);
+  await drawn;
+  assert.equal(document.activeElement, after);
+});
+
+test("a draw inside the control the user is on keeps them there without asking whether it is drawn", async (t) => {
+  // As a comment box's placeholder view is drawn inside the field the user types in.
+  const field = document.createElement("div");
+  field.tabIndex = 0;
+  document.body.append(field);
+  const view = mountChrome(Count, field);
+  view.draw({ count: 1 });
+  t.after(() => {
+    view.close();
+    field.remove();
+  });
+  focusDestination(field, "move");
+  // A check of whether the field is drawn, after the draw wrote to the page, lays the
+  // page out again in the task.
+  let checked = 0;
+  field.checkVisibility = function (...options) {
+    checked += 1;
+    return Element.prototype.checkVisibility.apply(this, options);
+  };
+
+  await view.draw({ count: 2 });
+  assert.equal(field.querySelector(".count")?.textContent, "2");
+  assert.equal(document.activeElement, field);
+  assert.equal(checked, 0);
+
+  // A field moved while its view draws has lost the user's focus, and gets it back.
+  const elsewhere = document.createElement("section");
+  document.body.append(elsewhere);
+  t.after(() => elsewhere.remove());
+  const moved = view.draw({ count: 3 });
+  elsewhere.append(field);
+  assert.notEqual(document.activeElement, field);
+  await moved;
+  assert.equal(document.activeElement, field);
 });
 
 // A view whose Mount takes a while to let go, as one holding a library's element may.

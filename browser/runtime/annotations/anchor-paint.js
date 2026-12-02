@@ -236,11 +236,17 @@ export function createAnchorPaint({
     const active = visibleFocus();
     // Page controls need the same cue whether or not an author gave them an id.
     // Private controls and a face wearing another control's ring keep that paint. On a
-    // box the location ring stands on, the ring draws over the cue (surfaces.css).
-    const ownsRing = active && ringBox(active) === active;
-    if (ownsRing && active.getRootNode() === document && pageWords(active))
-      elements.add(active);
-    const focus = new Set(ownsRing && elements.has(active) ? [active] : []);
+    // box the location ring stands on, the ring draws over the cue (surfaces.css). The
+    // ring is read only for focus this paint can draw, since reading it styles the page,
+    // and a paint in the task that just wrote to it, as a draft's first key does from
+    // the comment box, would style it once more than the frame does.
+    const ownsRing =
+      active &&
+      (elements.has(active) ||
+        (active.getRootNode() === document && pageWords(active))) &&
+      ringBox(active) === active;
+    if (ownsRing) elements.add(active);
+    const focus = new Set(ownsRing ? [active] : []);
     const sources                           = [
       ["pending", pending],
       ["action", action],

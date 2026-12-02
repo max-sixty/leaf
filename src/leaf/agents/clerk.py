@@ -56,7 +56,8 @@ the agent does (`guidance`), since the user chose that the fork apply Leaf's sta
 policy rather than a wording of its own, so a question such as whether a suggested
 follow-up goes On Me is settled once, by that rule. They chose the same for how a
 question reads. A fork made late in a long session writes as that session's replies
-do, whatever guidance its prompt holds, so the fork doesn't write the thread. It
+do: the agent's guidance in its prompt didn't move it, and only a copy of each rule it
+was seen to miss, on the field it fills, did. So the fork doesn't write the thread. It
 gives notes for each ask (`text`): the question, the answers and what each does, the
 agent's advice or that it gave none, and the material the decision rests on, quoted,
 with words the agent proposed but hadn't written drafted as it would write them. Only

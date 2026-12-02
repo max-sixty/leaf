@@ -7,6 +7,13 @@ module adds what it alone sees: the tool calls the main thread is running, the
 main thread's last request, which a fork resends, and the end of a main-loop
 turn the model answered.
 
+The user asked that the agent hear what every call Leaf runs did, at its next step and
+as its own record, which it keeps or changes as it would one it wrote: the turn-end
+check's records and fixes and the summary fork's summaries reach it as queued lines
+(`clerk.queue`), and the line fork's line in its thread's next delivery. A call that
+changes a page or a record tells the agent the same way, without waking it, unless it
+leaves the agent work it owes.
+
 Claude Code keeps the module it loaded until it loads another copy or the module's
 own code changes (`hooks/claude-code.ts`), while a session whose hooks run a checkout
 Claude Code loads in place (`--plugin-dir`) runs each hook from that checkout as it

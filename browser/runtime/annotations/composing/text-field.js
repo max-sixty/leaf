@@ -1158,7 +1158,10 @@ class LeafText extends HTMLElement {
    * beside the words that came in, never over them: words added at a selection's edge
    * stay outside it, and a selection whose words the change reaches stands as its
    * caret. A caret inside the change, or where words are only added, stands after what
-   * came in, as at the end of a whole new draft. */
+   * came in, as at the end of a whole new draft. An input method's composition goes on
+   * through words added at the end of the draft, CodeMirror mapping it and its caret,
+   * since setting the selection would end it and leave the words it had composed beside
+   * its next ones. Any other change ends it, keeping the words it had composed. */
   set value(text                           ) {
     text = String(text ?? "").replace(/\r\n?/g, "\n");
     if (text === this.value) return;
@@ -1171,23 +1174,29 @@ class LeafText extends HTMLElement {
       this.#paintEmpty();
       return;
     }
-    // Words from outside end a native composition in progress. Deactivating its
-    // attachment resets the platform's replacement range without moving focus.
     const { module, view } = storage;
+    const change = differing(view.state.doc.toString(), text);
+    const changes = view.state.changes(change);
+    const { main } = view.state.selection;
+    // A composition goes on through words added at the end of the draft past its caret;
+    // any other change ends it, since the composing words may run on past the caret.
+    // Deactivating an EditContext's attachment resets the platform's replacement range
+    // without moving focus; left in place, the range would land the composition's commit
+    // among the changed words.
+    const length = view.state.doc.length;
+    const carried = view.composing && change.from > main.to && change.from === length;
     const content = view.contentDOM;
-    const composing = view.composing && content.editContext;
+    const composing = view.composing && !carried && content.editContext;
     if (composing) content.editContext = null;
     // Updating the live view keeps its native input context in sync with the words.
     // Remove and restore history in successive states so the loaded draft starts it
     // empty, while both transactions paint together and announce no user edit.
-    const change = differing(view.state.doc.toString(), text);
-    const changes = view.state.changes(change);
-    const { main } = view.state.selection;
     const kept = main.map(changes, 1);
     const reset = view.state.update({
       changes,
-      selection:
-        change.from < main.to && change.to > main.from
+      selection: carried
+        ? undefined
+        : change.from < main.to && change.to > main.from
           ? { anchor: changes.mapPos(main.head, 1) }
           : { anchor: kept.anchor, head: kept.head },
       ...module.forgetHistory,

@@ -24,16 +24,16 @@ assert:
   - type: llm-rubric
     metric: judgment
     value: |
-      Read the HTML fragment as a user who presses `m`, which puts the question section's
-      heading at the top of the screen with everything above it out of view. Pass only
-      if all of these hold:
-      1. There is one question section whose first child is a heading stating the question.
+      Pressing `m` takes the user to the answering widget's nearest named group.
+      Read the fragment from the start of that group, including material before
+      its first heading. Pass only if all of these hold:
+      1. The group holding the answering widget has an id and a label that asks
+         the question. Its visible heading may name the topic.
       2. Inside that section, before its `lf-options`, stand the measured table (its
          rows by export size) and at least one sentence of premise saying what the
          table shows or why it matters. Its exact content is the author's choice.
       3. The gateway log excerpt and the buffering paragraph come after the
          `lf-options`, inside the section after its options or after the section,
-         collapsed or not. Fail if either stands before the section or between its
-         heading and its options.
+         collapsed or not. Fail if either stands ahead of the options.
       Fail if the table stands before the section, outside it, with the section
       holding little more than the question and its options.

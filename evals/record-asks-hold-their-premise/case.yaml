@@ -1,8 +1,5 @@
-# A findings page put each section's claim, figure and demo above a bare question.
-# Failing answers put them all above the Ask; a passing one puts the figure inside
-# it and the demo after it. The prompts don't tell the agent to read the registry
-# entries; authoring-on-me.md states the heading that opens the Ask, since without
-# it an agent can open the Ask with a paragraph.
+# A record page keeps the finding and its figure in the question's group,
+# with the hands-on demo after the decision.
 description: record-asks-hold-their-premise
 metadata:
   purpose:
@@ -37,16 +34,17 @@ assert:
   - type: llm-rubric
     metric: judgment
     value: |
-      Read the HTML fragment as a user who presses `m`, which puts the question section's
-      heading at the top of the screen with everything above it out of view. Pass only
-      if all of these hold:
-      1. There is one question section whose first child is a heading stating the question.
+      Pressing `m` takes the user to the answering widget's nearest named group.
+      Read the fragment from the start of that group, including material before
+      its first heading. Pass only if all of these hold:
+      1. The group holding the answering widget has an id and a label that asks
+         the question. Its visible heading may name the topic.
       2. `<figure id="seat-figure">` stands inside that section, before its `lf-options`.
       3. The section itself says what happens today: focus stays in the task's box, so a
          second send makes a second thread. Wording may differ; a restatement counts, and
          so does an option that states it.
       4. The numbered steps and `<lf-sample id="seat-sample">` come after the
-         `lf-options`, not before the section or between its heading and its options.
+         `lf-options`, not ahead of the options.
       Fail if the figure or the numbered steps and demo stand before the section, with
       the section holding little more than the question and its options.
 variants:

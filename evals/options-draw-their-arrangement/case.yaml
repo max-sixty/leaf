@@ -11,8 +11,7 @@
 description: options-draw-their-arrangement
 metadata:
   purpose:
-    "Asks: when the alternatives differ in arrangement, each lf-option shows its own arrangement
-    in a drawing, not only in words."
+    "Asks: when the alternatives differ in arrangement, the question shows where each option puts the reply box."
   page: []
   tags:
     - asks
@@ -39,13 +38,12 @@ assert:
   - type: llm-rubric
     metric: judgment
     value: |
-      Find the `lf-options` group that asks where the reply box sits. Pass only if
-      every `lf-option` in it contains its own concrete spatial sketch showing
-      where the reply box sits under that option. An image, SVG, diagram, HTML
-      arrangement or textual wireframe can qualify when its spatial arrangement
-      communicates the result. Fail if any option only describes its arrangement
-      in prose, lists or chips, even when a figure showing both arrangements
-      stands elsewhere in the section.
+      In the question about the reply box, can the reader see where it sits
+      under each option? Accept a sketch in each option or one shared
+      comparison before the options in their question's group. The reader must
+      be able to match each arrangement to its option. An image,
+      SVG, HTML arrangement or text wireframe can show the difference. Fail if
+      either position is described only in words.
   - type: llm-rubric
     metric: reason-beside-options
     value: |

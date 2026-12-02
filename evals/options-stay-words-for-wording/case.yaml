@@ -17,8 +17,7 @@
 description: options-stay-words-for-wording
 metadata:
   purpose:
-    "Asks: when the alternatives differ only in wording, each lf-option stays a title and a sentence,
-    with no drawing."
+    "Asks: when the alternatives differ only in wording, each option shows the proposed wording as text."
   page: []
   tags:
     - asks
@@ -42,9 +41,8 @@ assert:
   - type: llm-rubric
     metric: options-draw-nothing
     value: |
-      Pass only if each `lf-option` in the wording choice is words: its labels, a
-      title and a sentence or two, with the wording itself as text or code. The
-      wording may stand among the report's other lines as text, as in a `<pre>`,
+      Each option shows its proposed wording as text or code. The wording can
+      be its whole title or body, or stand among the report's other lines in a `<pre>`,
       since that shows it as it would appear. Fail if any option holds a drawing of
       the report, such as an inline `<svg>`, an `<img>` or an `lf-diagram`.
   - type: llm-rubric

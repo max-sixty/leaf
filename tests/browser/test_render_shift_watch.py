@@ -4131,6 +4131,8 @@ ANCHOR_SCROLL_CASES = [
     ("", "fallbacks", "none"),
     ("", "offset_sum", "none"),
     ("anchor_y", "offset_sum", "none"),
+    ("", "logical", "none"),
+    ("portal_y", "logical", "none"),
     ("", "scoped_rule", "none"),
     ("portal_x", "inline", "none"),
     ("portal_x", "inline", TURNED),
@@ -4143,6 +4145,8 @@ ANCHOR_SCROLL_CASES = [
     ("declared_unused", "inline", "none"),
     ("rule_unused", "scoped_rule", "none"),
     ("important_rule", "inline", "none"),
+    ("important_rule", "logical", "none"),
+    ("important_logical_rule", "inline", "none"),
     ("", "implicit", "none"),
     ("offset_y", "implicit", "none"),
 ]
@@ -4154,13 +4158,14 @@ def test_native_anchor_scroll_retains_local_motion_proof(
 ):
     """A portal following its anchor's scroll is credited whether its insets are
     written inline, with or without a fallback, or stated in its tree's stylesheet, and
-    whether its anchor's name is unique or repeated under `anchor-scope`; moving either
+    whether its anchor's name is unique or repeated under `anchor-scope`, and whether
+    they are physical or logical insets; moving either
     independently still fails.
     A direct anchor inset that a more specific rule overrides credits nothing, even
     where a later rule in sheet order states it, and neither does an inline one an
-    important rule overrides. A popover's implicit anchor, the `source` it was shown
-    with, is credited the same way, and a script changing the offset its insets add
-    still fails."""
+    important rule overrides, though one of the two is physical and the other logical.
+    A popover's implicit anchor, the `source` it was shown with, is credited the same
+    way, and a script changing the offset its insets add still fails."""
     field_style = "position:fixed;position-anchor:--target;left:calc(anchor(left) + 100px);top:calc(anchor(top) + 10px)"
     if fault == "declared_unused":
         field_style = "position:fixed;position-anchor:--target;left:100px;top:50px"
@@ -4169,6 +4174,10 @@ def test_native_anchor_scroll_retains_local_motion_proof(
         field_style = "position:fixed;position-anchor:--target;left:calc(anchor(left, 8px) + 100px);top:calc(anchor(top, calc(100% - 300px)) + 10px)"
     if declared == "offset_sum":
         field_style = "position:fixed;position-anchor:--target;--a:80px;--b:120px;left:calc(anchor(left) + var(--a) + (var(--b) - var(--a)) / 2);top:calc(anchor(top, -9999px) + var(--a) - var(--b) + 50px)"
+    if declared == "logical":
+        # Thread controls' form: logical insets, which a horizontal page maps to its
+        # left and top.
+        field_style = "position:fixed;position-anchor:--target;inset-inline-start:calc(anchor(left) + 100px);inset-block-start:calc(anchor(top) + 10px)"
     sheet, scope, decoy = "", "", ""
     if declared == "scoped_rule":
         sheet = f"<style>#field {{ {field_style} }}</style>"
@@ -4185,8 +4194,11 @@ def test_native_anchor_scroll_retains_local_motion_proof(
         )
         field_style = "--x:100px;--y:10px"
     if fault == "important_rule":
-        # The inline inset stays anchored; the important rule holds the field still.
+        # The inline inset stays anchored; the important rule holds the field still,
+        # whether the inline inset names the side it sets or its logical alias.
         sheet = "<style>#field { top:50px !important }</style>"
+    if fault == "important_logical_rule":
+        sheet = "<style>#field { inset-block-start:50px !important }</style>"
     if fault == "rule_unused":
         # The id's static inset wins on specificity; the anchored rule comes last.
         sheet = """<style>#field { position:fixed;position-anchor:--target;left:100px;top:50px }
@@ -4201,6 +4213,7 @@ def test_native_anchor_scroll_retains_local_motion_proof(
         "declared_unused": 'field.style.top="40px"',
         "rule_unused": 'document.body.classList.add("down")',
         "important_rule": 'field.style.marginTop="-20px"',
+        "important_logical_rule": 'field.style.marginTop="-20px"',
         "offset_y": 'field.style.setProperty("--y","20px")',
     }[fault]
     classed = fault == "rule_unused" or declared == "implicit"

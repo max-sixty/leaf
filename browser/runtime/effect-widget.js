@@ -1402,6 +1402,9 @@ export function defineWidget                                  (
     // Returns whether the element stayed idle after cleanup (false if cleanup reattached it).
     #teardown(phase           ) {
       if (phase.mounted) this.#ended = phase.mounted.root.model();
+      // Rescue any seated comment composer or live reply editors before removing the
+      // container so focus, caret and unsent words survive teardown synchronously.
+      mounted()?.releaseThreadSeats?.(phase.container);
       elementOf.delete(phase.container);
       phase.container.remove();
       const own = this                                           ;

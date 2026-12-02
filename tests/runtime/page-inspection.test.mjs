@@ -6,8 +6,8 @@
    (dev/leaf_dev/states.py, `page_about`). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator, Story } from "@effect/ui/testing";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import { capitalized } from "/runtime/lib/words.js";
 import {

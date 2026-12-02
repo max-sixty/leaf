@@ -241,15 +241,16 @@ places a text caret. Focusing never scrolls—reveal separately via
   it survived, else landing on the datum with that key, else the nearest surviving
   `data-lf-datum`, else the widget element (`effect-widget.js` header). To move a row
   across parents (such as sections or columns) while preserving its exact control, typed
-  text, and caret, put `data-lf-datum` on each keyed row and wrap it in `h.keepAlive` (a
-  keyed child component) or render `.key()`ed rows under one shared parent. For these
-  draws, **write no manual focus-restoration code**: no nearest-neighbour lookup, and no
+  text, and caret, mark each row with `data-lf-datum`. Bind the keyed component with
+  `Component.childMany` in the parent's `children` and place it through `h.children`.
+  Sibling rows can use `.key()` under one shared parent. For these draws, **write no
+  manual focus-restoration code**: no nearest-neighbour lookup, and no
   `focusDestination` or `.focus()` calls for moves or removals that leave rows (use
   `focusDestination(opener, "return")` only when closing the widget's own popover; see
   "Layers").
 - **Local message-only draws**: a draw triggered solely by the component's own messages
   (not a `state`, input, or member set) has no automatic datum hold—if it removes or
-  reparents the focused node without `h.keepAlive`, return `HtmlCommand.focus` on a ref so
+  reparents the focused node, return `HtmlCommand.focus` on a ref so
   focus doesn't fall to `body`.
 - **Live revisions**: mark generated controls with `data-lf-carry` (unique within the
   nearest authored ancestor with an `id`, or the widget itself inside a shadow root) so

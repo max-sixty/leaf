@@ -731,11 +731,24 @@ const refuses = (result                 ) =>
     onSome: (reason) => Message.EvidenceRefused({ reason }),
   });
 
+// Shot owns the two frames while its view moves them between Pair and Slider.
+const ShotFrame = Html.component({
+  name: "ShotFrame",
+  model: Schema.Struct({}),
+  message: Schema.Never,
+  slots: ["frame"],
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => h.slots.frame,
+});
+
 export const Shot = Html.component({
   name: "Shot",
   props: ShotProps,
   model: ShotModel,
   message: Message,
+  children: () => ({ frames: Component.childMany(ShotFrame, { keys: sides }) }),
   // Masks are computed only while Pixels shows.
   queries: {
     capture: {
@@ -818,115 +831,106 @@ export const Shot = Html.component({
   subscriptions: ({ queries }) => [
     (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(),
   ],
-  view: (h, model) =>
-    h.keepAlive((s) => {
-      const { host, optionsId } = h.props;
-      const { alt } = h.props.attributes;
-      const { queries } = h;
-      const { error, ...shown } = evidenceOf(queries);
-      const source = sourceOf(shown, h.props);
-      const geometry =
-        model.room &&
-        fitShotGeometry({
-          ...model.room,
-          ...source,
-          full: model.full,
-          actual: model.scale === "actual",
-          view: model.view,
-        });
-      const stacked = model.view === "pair" && geometry?.layout === "stack";
-      const frames = sides.map((side) =>
-        ShotFrame(s, {
-          key: side,
-          props: {
-            side,
-            view: model.view,
-            stacked,
-          },
-          // A slot keeps the viewport and its ref in Shot's ownership even when
-          // the keep-alive frame moves between Slider and Pair.
-          slots: { viewport: shotViewport(h, side, model, shown, alt) },
-        }),
-      );
-      const captures =
-        model.view === "slider"
-          ? Comparison(h)
-              .class("lf-shotcomparison lf-media-frame")
-              .attrs(generated)
-              .ref(Divider)
-              .position(model.position)
-              .onMount(ListenDivider({ alt, position: model.position }))
-              .children(
-                h.span
-                  .attrs(offerAttributes("span", "lf-shot-handle"))
-                  .attr("slot", "handle")
-                  .attr("aria-hidden", "true"),
-                frames,
-              )
-          : frames;
-      const lengths = Object.entries(geometry?.vars ?? {}).map(([name, value]) => [
-        `--lf-shot-${name}`,
-        layoutPx(value),
-      ]);
-      return h.div
-        .class("lf-shotview")
-        .attrs({
-          "data-lf-shot-mode": model.view,
-          "data-lf-shot-scale": model.scale,
-          "data-lf-shot-outlines": String(model.outlines),
-          "data-lf-shot-layout": geometry?.layout,
-          "data-lf-shot-crop": geometry ? String(geometry.crop) : undefined,
-          "data-lf-shot-focus": geometry ? String(geometry.focus) : undefined,
-        })
-        .style({ display: "contents", ...Object.fromEntries(lengths) })
-        .onMount(
-          WatchLayout({
-            host,
-            source,
-            view: model.view,
-            scale: model.scale,
-            full: model.full,
-            rendered: Boolean((shown.capture && geometry) || error),
-          }),
-        )
-        .children(
-          toolbar(h, model, shown, optionsId, geometry, h.props),
-          h.div
-            .class("lf-shotstage")
-            .attrs({
-              ...generated,
-              tabindex: "0",
-              role: "region",
-              "data-lf-scroll": "capture",
-              "aria-label": `Screenshot comparison — ${alt}`,
-              "aria-description": shown.reading?.description,
-            })
-            .onMount(ShotSurface({ host }))
+  view: (h, model) => {
+    const { host, optionsId } = h.props;
+    const { alt } = h.props.attributes;
+    const { queries } = h;
+    const { error, ...shown } = evidenceOf(queries);
+    const source = sourceOf(shown, h.props);
+    const geometry =
+      model.room &&
+      fitShotGeometry({
+        ...model.room,
+        ...source,
+        full: model.full,
+        actual: model.scale === "actual",
+        view: model.view,
+      });
+    const stacked = model.view === "pair" && geometry?.layout === "stack";
+    const frames = sides.map((side) =>
+      h.children.frames(side, {
+        slots: { frame: shotFrame(h, side, model, shown, alt, stacked) },
+      }),
+    );
+    const captures =
+      model.view === "slider"
+        ? Comparison(h)
+            .class("lf-shotcomparison lf-media-frame")
+            .attrs(generated)
+            .ref(Divider)
+            .position(model.position)
+            .onMount(ListenDivider({ alt, position: model.position }))
             .children(
-              h.div
-                .class("lf-shotcanvas")
-                .attrs(generated)
-                // The scope describes Web Awesome's native bindings. The comparison's
-                // Mount reads the events that the library dispatches.
-                .onMount(
-                  Keys({
-                    scope:
-                      model.view === "slider" ? dividerKeys : { title: null, rows: [] },
-                  }),
-                )
-                .children(
-                  captures,
-                  model.pixelsVisited ? pixels(h, shown, alt) : undefined,
-                ),
-            ),
-          error
-            ? h.div
-                .class("lf-error")
-                .attrs(generated)
-                .children(`<lf-shot> failed: ${error}`)
-            : undefined,
-        );
-    }),
+              h.span
+                .attrs(offerAttributes("span", "lf-shot-handle"))
+                .attr("slot", "handle")
+                .attr("aria-hidden", "true"),
+              frames,
+            )
+        : frames;
+    const lengths = Object.entries(geometry?.vars ?? {}).map(([name, value]) => [
+      `--lf-shot-${name}`,
+      layoutPx(value),
+    ]);
+    return h.div
+      .class("lf-shotview")
+      .attrs({
+        "data-lf-shot-mode": model.view,
+        "data-lf-shot-scale": model.scale,
+        "data-lf-shot-outlines": String(model.outlines),
+        "data-lf-shot-layout": geometry?.layout,
+        "data-lf-shot-crop": geometry ? String(geometry.crop) : undefined,
+        "data-lf-shot-focus": geometry ? String(geometry.focus) : undefined,
+      })
+      .style({ display: "contents", ...Object.fromEntries(lengths) })
+      .onMount(
+        WatchLayout({
+          host,
+          source,
+          view: model.view,
+          scale: model.scale,
+          full: model.full,
+          rendered: Boolean((shown.capture && geometry) || error),
+        }),
+      )
+      .children(
+        toolbar(h, model, shown, optionsId, geometry, h.props),
+        h.div
+          .class("lf-shotstage")
+          .attrs({
+            ...generated,
+            tabindex: "0",
+            role: "region",
+            "data-lf-scroll": "capture",
+            "aria-label": `Screenshot comparison — ${alt}`,
+            "aria-description": shown.reading?.description,
+          })
+          .onMount(ShotSurface({ host }))
+          .children(
+            h.div
+              .class("lf-shotcanvas")
+              .attrs(generated)
+              // The scope describes Web Awesome's native bindings. The comparison's
+              // Mount reads the events that the library dispatches.
+              .onMount(
+                Keys({
+                  scope:
+                    model.view === "slider" ? dividerKeys : { title: null, rows: [] },
+                }),
+              )
+              .children(
+                captures,
+                model.pixelsVisited ? pixels(h, shown, alt) : undefined,
+              ),
+          ),
+        error
+          ? h.div
+              .class("lf-error")
+              .attrs(generated)
+              .children(`<lf-shot> failed: ${error}`)
+          : undefined,
+      );
+  },
 });
 
 const generated = { "data-lf-gen": "1" };
@@ -963,38 +967,31 @@ function caption   (
     .children(label);
 }
 
-const ShotFrame = Html.component({
-  name: "ShotFrame",
-  model: Schema.Struct({}),
-  message: Schema.Never,
-  slots: ["viewport"],
-  props: Schema.Struct({
-    side: Side,
-    view: View,
-    stacked: Schema.Boolean,
-  }),
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) => {
-    const { side, view, stacked } = h.props;
-    return h.div
-      .class("lf-shotframe")
-      .attrs({
-        ...generated,
-        "data-lf-state": side,
-        "data-lf-scroll-host": side,
-        slot: view === "slider" ? (side === "before" ? "after" : "before") : undefined,
-      })
-      .children(
-        h.div
-          .class("lf-shot-frame-label")
-          .attrs({ ...generated, "data-lf-state": side })
-          .children(caption(h, side, stacked)),
-        h.slots.viewport,
-      );
-  },
-});
+function shotFrame(
+  h             ,
+  side                  ,
+  model       ,
+  shown          ,
+  alt        ,
+  stacked         ,
+) {
+  return h.div
+    .class("lf-shotframe")
+    .attrs({
+      ...generated,
+      "data-lf-state": side,
+      "data-lf-scroll-host": side,
+      slot:
+        model.view === "slider" ? (side === "before" ? "after" : "before") : undefined,
+    })
+    .children(
+      h.div
+        .class("lf-shot-frame-label")
+        .attrs({ ...generated, "data-lf-state": side })
+        .children(caption(h, side, stacked)),
+      shotViewport(h, side, model, shown, alt),
+    );
+}
 
 function shotViewport(
   h             ,

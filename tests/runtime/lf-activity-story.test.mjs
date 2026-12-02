@@ -1,10 +1,10 @@
-/* The activity feed's update as a story (`Story`, @effect/ui/testing): what its notice
+/* The activity feed's update as a story (`Story`, effect/ui/testing): what its notice
    and a thread's row ask of Leaf, and what the feed remembers, with no page, element or
    Leaf behind it. The drawing on a page, held arrivals included, is the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator, Story } from "@effect/ui/testing";
-import { HtmlScene } from "@effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
+import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { OpenThread } from "/runtime/widget-services.js";
 import { Activity } from "../../packages/default/widgets/lf-activity.js";

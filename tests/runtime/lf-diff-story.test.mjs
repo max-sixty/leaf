@@ -1,4 +1,4 @@
-/* The diff's update as stories (`Story`, @effect/ui/testing): which files it holds a
+/* The diff's update as stories (`Story`, effect/ui/testing): which files it holds a
    rendering for, what the filter, Expand all and a walk ask to be done, which thread
    outlets it draws, and which drawn parts a draw reuses, with no page or Leaf behind
    them; and, on an element, when the
@@ -7,7 +7,7 @@
    (tests/browser/widgets/test_diffs.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import { ComposeThread } from "/runtime/threads.js";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Effect, Equal } from "/vendor/effect-ui.js";
 import { Gloss, ToggleCard } from "../../packages/default/widgets/lf-gloss.js";
 

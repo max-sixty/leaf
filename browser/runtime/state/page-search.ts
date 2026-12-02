@@ -14,7 +14,7 @@
  * with `active`). A match crossing a declared shadow root boundary produces a
  * cross-tree `StaticRange`, so consumers locating its section should read
  * `startContainer` rather than converting it to a live `Range`. `matches` is
- * frozen and marked `Equal.byReferenceUnsafe` so `@effect/ui`'s `sharedEqual`
+ * frozen and marked `Equal.byReferenceUnsafe` so `effect/ui`'s `sharedEqual`
  * compares match lists by reference in O(1) instead of walking DOM node
  * properties inside `StaticRange`s. Stepping through matches (`Tab` /
  * `Shift+Tab`) reuses the same `matches` reference and moves only `active`. */

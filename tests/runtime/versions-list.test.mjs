@@ -6,8 +6,8 @@
    (tests/browser/startup/test_versions.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator } from "@effect/ui/testing";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import {
   VersionsListEvents,

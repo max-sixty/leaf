@@ -38,7 +38,7 @@
      while the panel stays open. Chosen over search-only resolved items (leaving nothing
      to browse) and over showing the newest three resolved items with the rest behind a
      row. */
-import type { View } from "@effect/ui";
+import type { View } from "effect/ui";
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";

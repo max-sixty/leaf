@@ -1,9 +1,9 @@
-/* The timeline's update as a story (`Story`, @effect/ui/testing): where a press puts
+/* The timeline's update as a story (`Story`, effect/ui/testing): where a press puts
    the step, and what it asks of Leaf, with no page, element or Leaf behind it. The
    drawing is lf-timeline.test.mjs's and the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import {

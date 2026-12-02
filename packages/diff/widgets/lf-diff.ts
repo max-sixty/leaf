@@ -177,7 +177,7 @@ import type {
   ParseDiffOptions,
   RowSpec,
 } from "@pierre/diffs";
-import type { View } from "@effect/ui";
+import type { View } from "effect/ui";
 import type { CreatePatchOptionsNonabortable } from "diff";
 import type {
   DataFileList,

@@ -1,11 +1,11 @@
-/* The call diff's update as stories (`Story`, @effect/ui/testing): what a press asks of
+/* The call diff's update as stories (`Story`, effect/ui/testing): what a press asks of
    Leaf, with no page behind it; and, on an element, how Expand all and Collapse all
    read the roots' folds, and that the tab keeps each fold across a departure, a spell
    without data and a bulk fold. The drawing and the travel on a page are the browser
    suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, NavigateToDatum } from "/runtime/widget-services.js";
 import { watchNativeContent } from "/runtime/records/declared-words.js";

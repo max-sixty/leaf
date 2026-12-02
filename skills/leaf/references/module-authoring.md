@@ -265,7 +265,7 @@ a cancel function). Checks wait on started work, and `page check --render` trigg
 mount and in Effect UI's microtask flush (`module-widgets.md`, "Drawing"). Read Leaf's
 state from props on each draw without copying it into Model, and avoid binding initial
 defaults onto browser-owned properties. Keyed children (`.key(…)`) preserve nodes across
-sibling reorders; use a keep-alive child when moving a node between parents
+sibling reorders; use a bound child when moving a node between parents
 (`module-input.md`, "Focus and layers").
 
 `h.lazy`'s documentation in Effect UI's `View.ts` says which calls it reuses. Its cache

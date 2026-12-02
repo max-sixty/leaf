@@ -3,8 +3,8 @@
    `ThreadSeat`, and declarative `PrimaryReader` + `ThreadPart` outlets. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator } from "@effect/ui/testing";
-import { HtmlScene } from "@effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
+import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
 import { setMounted } from "/runtime/host/mounted.js";

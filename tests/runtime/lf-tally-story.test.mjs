@@ -1,9 +1,9 @@
-/* The tally's update as a story (`Story`, @effect/ui/testing): what a press asks of
+/* The tally's update as a story (`Story`, effect/ui/testing): what a press asks of
    Leaf, with no page, element or Leaf behind it. The drawing on a page is the browser
    suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { NextOnMe } from "/runtime/widget-services.js";
 import { Tally } from "../../packages/default/widgets/lf-tally.js";

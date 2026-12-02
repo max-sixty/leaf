@@ -25,7 +25,7 @@
  *   builds. The theme's one pressable rule reads its value, and printing drops every
  *   element that wears it, so structure that isn't injected UI is built without these
  *   writers. */
-import type { View } from "@effect/ui";
+import type { View } from "effect/ui";
 import type { Html } from "/vendor/effect-ui.js";
 import { keeps } from "./keeps.js";
 import { actionClass } from "./control-faces.js";

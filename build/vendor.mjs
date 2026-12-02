@@ -253,7 +253,7 @@ const bundles = {
     entryPoints: [input("entries/effect-ui/entry.mjs")],
     conditions: ["production"],
     banner: {
-      js: `/*! effect ${version("effect")} and @effect/ui ${version("@effect/ui")} — MIT — https://github.com/Effect-TS/ui */`,
+      js: `/*! effect ${version("effect")} — MIT — https://github.com/Effect-TS/effect */`,
     },
   }),
 

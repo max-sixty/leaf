@@ -1,9 +1,9 @@
-/* The options group's update as a story (`Story`, @effect/ui/testing): what a pick,
+/* The options group's update as a story (`Story`, effect/ui/testing): what a pick,
    an asked pick, Done and the settled disclosure ask of Leaf, with no page, element or
    Leaf behind them. The drawing on a page is the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { RecordAction, KeepInTab, TakeBack } from "/runtime/widget-services.js";
 import { Options, ReachAnother } from "../../packages/default/widgets/lf-options.js";

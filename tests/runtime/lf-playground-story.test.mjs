@@ -1,10 +1,10 @@
-/* The playground's update as stories (`Story`, @effect/ui/testing): when its working
+/* The playground's update as stories (`Story`, effect/ui/testing): when its working
    configuration is recorded, what a tune from elsewhere replaces, and what the
    submission does, with no page behind it. The drawing, the author's form and the
    gestures on a page are the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import {
   Playground,

@@ -7,7 +7,7 @@ import type { Cell } from "../base/command-declaration.js";
 import type { Command } from "../dom/keyboard/bindings.js";
 import type { DraftDrawing } from "../../types/domain.js";
 import type { Html } from "/vendor/effect-ui.js";
-import type { View } from "@effect/ui";
+import type { View } from "effect/ui";
 /** The text field the wiring takes, a `leaf-text` (annotations/composing/text-field.js),
  * by what the wiring reads of it and does to it. */
 export type InputField = HTMLElement & {

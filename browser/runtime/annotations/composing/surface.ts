@@ -1784,7 +1784,6 @@ export function createResponseSurface({
     syncResponseOptions: composer.syncResponseOptions,
     draftDrawing: composer.draftDrawing,
     heldDrawings: composer.heldDrawings,
-    watchHeldDrawings: composer.watchHeldDrawings,
     setDraftDrawing: composer.setDraftDrawing,
     commentHint,
     pageCommentCommand,

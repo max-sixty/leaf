@@ -121,6 +121,7 @@ import { voicedNodes } from "../../base/voice.js";
 import { clockTime, agePreview } from "../../state/presence.js";
 import { PresentCopy } from "../../transport/copy-control.js";
 import { strictRef } from "../../lib/effect-helpers.js";
+import { renderedUnder } from "../../lib/shadow-tree.js";
 import { OPEN_MESSAGE_EDIT } from "./message-edit.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
@@ -1245,28 +1246,27 @@ export class Transcript {
     const prior = this.#model;
     const priorSummaries = new Set(prior?.summaries.map(({ id }) => id) ?? []);
     // Only a summary that was not present before can swallow what the user holds or is
-    // reading, and reading geometry here forces layout.
-    if (prior && model.summaries.some(({ id }) => !priorSummaries.has(id))) {
+    // reading, so only the messages it covers are asked, since reading geometry here
+    // forces layout. Being read is being on screen, on whichever surface holds the
+    // thread.
+    const added = model.summaries.filter(({ id }) => !priorSummaries.has(id));
+    if (prior && added.length) {
       const currentLocation = focused();
-      const heldMessage = prior.messages.find(({ key }) =>
-        this.messageNode(key)?.contains(currentLocation),
-      )?.id;
-      // Being read is being on screen, on whichever surface holds the thread.
       const clips = new Map();
-      const beingRead = new Set(
-        prior.messages
-          .filter(({ key }) => {
-            const node = this.messageNode(key);
-            return node?.isConnected && seenRect(node, clips);
-          })
-          .map(({ id }) => id),
-      );
-      for (const summary of model.summaries)
-        if (
-          !priorSummaries.has(summary.id) &&
-          summary.covers.some((id) => id === heldMessage || beingRead.has(id))
-        )
-          this.#expanded.add(summary.id);
+      // By the key each message keeps as the log acknowledges it, so a message the user
+      // sent is the one drawn as it went.
+      const keys = new Map(model.messages.map(({ id, key }) => [id, key]));
+      const heldOrRead = (id        ) => {
+        const key = keys.get(id);
+        const node = key === undefined ? null : this.messageNode(key);
+        return Boolean(
+          node &&
+          (renderedUnder(currentLocation, node) ||
+            (node.isConnected && seenRect(node, clips))),
+        );
+      };
+      for (const summary of added)
+        if (summary.covers.some(heldOrRead)) this.#expanded.add(summary.id);
     }
     this.#model = model;
     const wanted = new Set(model.messages.map((message) => message.key));

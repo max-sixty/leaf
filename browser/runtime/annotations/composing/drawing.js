@@ -199,13 +199,11 @@ function wordsUnder(ink                                        ) {
 
 
 
-
 export function createDrawingController({
   refreshAim,
   visibleTargets,
   anchoredDrawing,
   heldDrawings,
-  watchHeldDrawings,
   openAnchoredDrawing,
   replaceDrawing,
   paintDrawings,
@@ -668,13 +666,9 @@ export function createDrawingController({
     return drawings;
   }
 
-  // Another tab's change to any draft's drawing, put away here or not, repaints its ink.
-  let stopWatching = () => {};
-
   function mount() {
     if (mounted) return;
     mounted = true;
-    stopWatching = watchHeldDrawings(() => shiftDrawingPaint());
     document.addEventListener("pointerdown", begin, true);
     document.addEventListener("pointermove", move, true);
     document.addEventListener("pointerup", finish, true);
@@ -691,7 +685,6 @@ export function createDrawingController({
       document.removeEventListener("pointercancel", cancel, true);
       for (const type of PRESS_EVENTS)
         document.removeEventListener(type, compatibilityPress, true);
-      stopWatching();
     }
     mounted = false;
     leavePageMode("draw");

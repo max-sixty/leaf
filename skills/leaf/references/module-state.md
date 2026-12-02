@@ -115,7 +115,7 @@ defineWidget("lf-options", Options, {
 Without `answered`, Leaf considers the obligation answered while `awaits.value` has a user
 action in force with a non-empty recorded value (or any action for recordless verbs).
 Always inspect user actions (e.g. `action`), never authored defaults—revisions settle
-questions with `awaits.retired` and reopen them with `restated` (`authoring-revisions.md`).
+questions by stopping `awaits.when` matching and reopen them with `restated` (`authoring-revisions.md`).
 
 ## Bound data and projections
 

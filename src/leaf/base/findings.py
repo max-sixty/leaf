@@ -1487,11 +1487,15 @@ _TEXT = {
             f" Schema: {v['reason']}"
         )
     ),
-    "idiom-selector": _declared(
-        lambda v: f"idiom {v['selector']!r} selector cannot be matched: {v['error']}"
-    ),
-    "idiom-schema": _declared(
-        lambda v: f"idiom {v['selector']!r} {_json_path(v['path'])}: {v['reason']}"
+    "layer-idiom": _declared(
+        lambda v: (
+            f"{v['selector']!r} is one of Leaf's idioms, which only Leaf declares:"
+            " leave it out of this registry"
+            if v["restates"]
+            else f"{v['selector']!r} names no widget (`lf-` and lowercase words), and"
+            " only Leaf declares a selector idiom: describe a package's own classes"
+            " in its `instructions/author.md`"
+        )
     ),
     "undeclared-language": _declared(
         lambda v: (
@@ -1657,12 +1661,6 @@ _TEXT = {
     # Its interactions: its obligation, and the state its verbs write.
     "awaits-value": _declared(
         lambda v: "`awaits` value must name a user-written verb (`verbs`)"
-    ),
-    "awaits-retired": _declared(
-        lambda v: (
-            f"`awaits` retires with `{v['flag']}`, but its `when` does not"
-            f" require `{v['flag']}` absent"
-        )
     ),
     "awaits-blanket": _declared(
         lambda v: (

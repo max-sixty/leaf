@@ -275,9 +275,7 @@ def test_check_refuses_element_schemas_under_selector_names(page_dir, tag):
 
     status, findings = check_findings(page_dir)
     assert status != 0
-    assert [f.values["selector"] for f in findings if f.code.startswith("idiom-")] == [
-        tag
-    ]
+    assert [f.values["selector"] for f in findings if f.code == "layer-idiom"] == [tag]
 
 
 def test_check_refuses_a_format_no_boundary_checks(page_dir):
@@ -762,13 +760,6 @@ def test_a_deciding_verb_without_outcomes_is_reported_by_each_reader(page_dir):
             {"all": "approve"},
             "awaits-blanket",
             {"outcome": "approve"},
-        ),
-        (
-            "lf-options",
-            "awaits",
-            {"when": {"multiple": [True]}, "retired": "settled"},
-            "awaits-retired",
-            {"flag": "settled"},
         ),
     ],
 )

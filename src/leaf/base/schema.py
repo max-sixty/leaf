@@ -245,15 +245,15 @@ VERBS_SCHEMA = {
     "additionalProperties": VERB_SCHEMA,
 }
 # A widget's obligation: the attributes that make it ask (`when`), the verb whose state
-# is its typed answer (`value`), and how it ends. Whether it is answered is the
-# widget's own word, carried on its gestures (`obligations.gesture_answers`).
+# is its typed answer (`value`), and the outcome a blanket answer gives (`all`). Whether
+# it is answered is the widget's own word, carried on its gestures
+# (`obligations.gesture_answers`).
 AWAITS_SCHEMA = {
     "type": "object",
     "properties": {
         "when": AWAITING_CONDITION,
         "value": {"type": "string", "pattern": f"^{HTML_NAME}$"},
         "all": {"type": "string", "pattern": f"^{HTML_NAME}$"},
-        "retired": {"type": "string", "pattern": f"^{HTML_NAME}$"},
     },
     "required": ["value"],
     "additionalProperties": False,
@@ -330,12 +330,6 @@ def _conditional(schema: dict) -> dict:
     return {"oneOf": [schema, _WHEN_FORM]}
 
 
-# How an author writes an element: a widget's declaration holds these with its other
-# facts, and a selector idiom holds only these and its description (`IDIOM_SCHEMA`).
-_AUTHORING = {
-    "example": {"type": "string", "pattern": r"\S"},
-    "instructions": {"type": "string", "pattern": r"\S"},
-}
 # The facts a declaration may hold beside its description, attributes and content,
 # each declared because some reader can't run the widget's module to learn it; `$keys`
 # in the kernel package's registry says which.
@@ -344,7 +338,6 @@ FACTS: dict[str, dict] = {
     "awaits": AWAITS_SCHEMA,
     "retired-when": {"type": "string", "pattern": f"^{HTML_NAME}$"},
     "exhibit": _conditional({"const": True}),
-    "history": {"const": True},
     "owners": _TAGS,
     "refers": REFERENCE_SCHEMA,
     "reading-role": {"enum": ["pane", "group"]},
@@ -403,7 +396,9 @@ FACTS: dict[str, dict] = {
             "additionalProperties": False,
         },
     },
-    **_AUTHORING,
+    # How an author writes the element.
+    "example": {"type": "string", "pattern": r"\S"},
+    "instructions": {"type": "string", "pattern": r"\S"},
 }
 # An element declaration: the JSON Schema of its attributes, and its facts.
 DECLARATION_SCHEMA = {
@@ -445,18 +440,6 @@ if stray := sorted(
     if _WHEN_FORM in schema.get("oneOf", ()) and name not in kernel_registry()["$marks"]
 ):
     raise ValueError(f"only a mark ($marks) may take the {{when}} form: {stray}")
-# A selector idiom names authored HTML the theme dresses, so it says only how an
-# author writes it, and declares no widget behavior or marks
-# (`revision_delivery.mark_declared`).
-IDIOM_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "description": DECLARATION_SCHEMA["properties"]["description"],
-        **_AUTHORING,
-    },
-    "required": ["description", "example"],
-    "additionalProperties": False,
-}
 _NONEMPTY = {"type": "string", "minLength": 1}
 _UNIQUE_NAMES = {"type": "array", "items": {"type": "string"}, "uniqueItems": True}
 # A delivered event's handling or answering instructions: what every batch carries.
@@ -652,15 +635,17 @@ PACKAGE_STYLES = (
     "overrides.css",
     "chrome.css",
 )
-PACKAGE_FILES = (*PACKAGE_STYLES, "registry.json", "icon.svg")
+PACKAGE_FILES = (*PACKAGE_STYLES, "registry.json")
 # The layer's browser directories, which packages add to.
-BROWSER_DIRS = ("runtime", "widgets", "vendor")
+LAYER_DIRS = ("widgets", "vendor")
 # What the Leaf serving a page supplies beside the layer it composes: the runtime's
 # entry and ASSETS's files under these directories (`runtime_selection`).
 RUNTIME_ENTRY = "leaf.js"
 RUNTIME_DIRS = ("runtime", "vendor")
+# The browser directories of a page's namespace: the runtime's and the layer's.
+BROWSER_DIRS = ("runtime", *LAYER_DIRS)
 INSTRUCTIONS_DIR = "instructions"
-PACKAGE_DIRS = (*BROWSER_DIRS, INSTRUCTIONS_DIR)
+PACKAGE_DIRS = (*LAYER_DIRS, INSTRUCTIONS_DIR)
 # A package's own command-line tools, run by `leaf package run` from wherever the
 # package is installed or bundled. A page never copies them: they are the agent's.
 SCRIPTS_DIR = "scripts"

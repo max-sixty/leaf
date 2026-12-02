@@ -174,44 +174,26 @@ export function onAllNear(hear: () => void) {
 // moving (`activityTransitionAt`), all on the server's clock. The `state` stage below
 // compares these with the answer a reader holds.
 let appliedState: { reading: string; taken: number; lapses: number } | null = null;
-const awaitingApplied: Set<() => void> = new Set();
+// Dispatches `applied` as the page applies its first answer. A listener that throws is
+// reported through the window's `error` event, like any other, and the rest still hear.
+export const firstAnswer = new window.EventTarget();
 
 /** Record `state` as applied. Called once per answer, after its document's presentation
  *     pass and every data subscriber it told have finished. */
 export function markStateApplied(state: ServedState) {
+  const first = appliedState === null;
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.reading, state.reading);
   appliedState = {
     reading: state.reading,
     taken: state.taken,
     lapses: activityTransitionAt(state),
   };
-  // A listener is a widget's, so one that throws is reported alone and the rest still
-  // hear, and one a listener before it stops is not called.
-  for (const hear of awaitingApplied) {
-    awaitingApplied.delete(hear);
-    try {
-      hear();
-    } catch (error) {
-      reportPageError(error, "Reading the first answer failed");
-    }
-  }
+  if (first) firstAnswer.dispatchEvent(new Event("applied"));
 }
 
 /** Whether the page has applied an answer, so its widgets hold the server's reading and
  *  data rather than their authored ones. */
 export const stateApplied = () => appliedState !== null;
-
-/** Call `hear` as the page applies its first answer, unless the returned stop comes
- *  first. Once an answer has applied there is nothing to hear. Each call registers its
- *  own listener, so a stop removes only that one. */
-export function onFirstStateApplied(hear: () => void) {
-  if (stateApplied()) return () => {};
-  const once = () => hear();
-  awaitingApplied.add(once);
-  return () => {
-    awaitingApplied.delete(once);
-  };
-}
 
 const stamp = (name: keyof typeof PAGE_PAINT_ATTRIBUTE) =>
   document.body.getAttribute(PAGE_PAINT_ATTRIBUTE[name]);

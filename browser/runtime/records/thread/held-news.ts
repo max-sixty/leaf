@@ -147,7 +147,7 @@ import {
   readingIsContinuous,
 } from "../../base/reading-continuity.js";
 import { pagePresented } from "../../base/page-paint.js";
-import { onFirstStateApplied, stateApplied } from "../../readings/presentation.js";
+import { firstAnswer, stateApplied } from "../../readings/presentation.js";
 import { watchOwner } from "../../dom/arrivals.js";
 import { holdUserPlace } from "../../readings/user-place.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
@@ -818,7 +818,9 @@ export function showHeldReadings(owner: Element) {
  *  the remembered baseline. For the one-argument form preparation lasts until the
  *  page has applied its first answer, that answer's data delivered to every widget
  *  (readings/presentation.js, `markStateApplied`); for the two-argument form, whose
- *  caller already draws its baseline, until the page's state is ready. As the first
+ *  caller already draws its baseline, until the page's state is ready, since a caller
+ *  holding the log against what its tab kept, as the activity feed does, has its log
+ *  with that state and would otherwise show its first reading whole. As the first
  *  answer applies the reading calls `changed()` once, so its owner reads again and
  *  its first reading of that data becomes the baseline even where the source held
  *  still. Once ready, `hold` returns `current` after release, if the baseline is null
@@ -856,9 +858,15 @@ export class HeldReading<T> {
         if (this.#watch) this.#watch.stop = null;
       },
     });
-    const unwake = onFirstStateApplied(changed);
+    // A listener of its own, which another reading's `changed` can't stand for.
+    const woken = new AbortController();
+    if (!stateApplied())
+      firstAnswer.addEventListener("applied", () => changed(), {
+        once: true,
+        signal: woken.signal,
+      });
     this.dispose = () => {
-      unwake();
+      woken.abort();
       this.#stop();
       unwatch();
       held.delete(this);

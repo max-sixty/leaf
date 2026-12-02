@@ -79,7 +79,8 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
-import { focusDestination } from "../dom/focus.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { deepFocus } from "../dom/focus-targets.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { leadChildren } from "../dom/dom-children.js";
 import { SameNode } from "../lib/effect-helpers.js";
@@ -197,10 +198,16 @@ export function keepAcross(
   return {
     drawn()                {
       const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
+      // A draw changes only what `scope` holds, so a user on `scope` itself, as on a
+      // text field whose placeholder a view draws inside it, who is still on the node
+      // they were on once it has drawn, is where the hold would leave them. Its restore
+      // would lay the page out again to ask whether `scope` is still drawn, which only a
+      // stylesheet hiding `scope` by what it holds could change.
+      const stays = restore && focused() === scope ? deepFocus() : null;
       const drawn                = afterDraw(() => {
         if (pending?.drawn !== drawn) return latestDrawn();
         pending = undefined;
-        restore?.(...standIns);
+        if (!stays || deepFocus() !== stays) restore?.(...standIns);
         const rerun = latestDrawn();
         if (rerun) return rerun;
         latest?.();

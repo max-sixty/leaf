@@ -169,6 +169,42 @@ test("a draw keeps the user on their control, or hands them to the stand-in wher
   assert.notEqual(document.activeElement, after);
 });
 
+test("a draw inside the control the user is on keeps them there without asking whether it is drawn", async (t) => {
+  // As a comment box's placeholder view is drawn inside the field the user types in.
+  const field = document.createElement("div");
+  field.tabIndex = 0;
+  document.body.append(field);
+  const view = mountChrome(Count, field);
+  view.draw({ count: 1 });
+  t.after(() => {
+    view.close();
+    field.remove();
+  });
+  focusDestination(field, "move");
+  // A check of whether the field is drawn, after the draw wrote to the page, lays the
+  // page out again in the task.
+  let checked = 0;
+  field.checkVisibility = function (...options) {
+    checked += 1;
+    return Element.prototype.checkVisibility.apply(this, options);
+  };
+
+  await view.draw({ count: 2 });
+  assert.equal(field.querySelector(".count")?.textContent, "2");
+  assert.equal(document.activeElement, field);
+  assert.equal(checked, 0);
+
+  // A field moved while its view draws has lost the user's focus, and gets it back.
+  const elsewhere = document.createElement("section");
+  document.body.append(elsewhere);
+  t.after(() => elsewhere.remove());
+  const moved = view.draw({ count: 3 });
+  elsewhere.append(field);
+  assert.notEqual(document.activeElement, field);
+  await moved;
+  assert.equal(document.activeElement, field);
+});
+
 // A view whose Mount takes a while to let go, as one holding a library's element may.
 const LetGo = Mount.make("LetGo", { args: {} }, () =>
   Effect.never.pipe(

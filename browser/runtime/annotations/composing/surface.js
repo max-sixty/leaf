@@ -1779,9 +1779,11 @@ export function createResponseSurface({
   });
 
   // The first step of the page's Escape ladder: a selection or a captured target is the
-  // innermost thing the user is holding, and letting it go is one press.
+  // innermost thing the user is holding, and letting it go is one press. The target is
+  // asked first: a read of the selection after an edit lays the page out, and a field's
+  // keys ask this ladder as it repaints for each key typed in the comment box.
   pageRung("selection", () =>
-    pageSelection() || (fabAnchorAt() && !placement?.withheld())
+    (fabAnchorAt() && !placement?.withheld()) || pageSelection()
       ? {
           title: "unselect",
           out: dismissFab,

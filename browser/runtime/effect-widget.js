@@ -108,15 +108,19 @@
      lf-diff.ts's kept filter tells none of each keystroke. Where a reader should hear
      of an output less often than the Model moves, its `get` gives the coarser value.
    - A `kept` member is what the tab keeps for the element's next root: its value, as
-     JSON, whenever an update the component takes leaves it another one. A `get` that
+     JSON, whenever it gives another one than at the reading before. A `get` that
      gives `undefined` keeps what the tab holds, as lf-motion.ts's clock does while it
      plays, which is kept as it comes to rest. A record is kept an entry to a key, so
      a member that gives a record of many entries, as lf-file-editor.ts gives a draft
-     for each file, writes only the entries an update changed (state/tab-store.js).
-     What a root starts with is not written, nor is a value that only a set of props
-     moved: neither is the user's choice, and keeping an author's default would hide
-     a later version's from this tab. A set a script made before the root stood is an
-     update, so it is kept. An element with no id keeps nothing.
+     for each file, writes only the entries that changed (state/tab-store.js). What a
+     root starts with is not written: it is the widget's default or what the tab
+     already holds, and keeping a default would hide a later version's from this tab.
+     A set a script made before the root stood reaches it after that first reading,
+     so it is kept. A kept value that reads a prop is kept as the prop moves it, as
+     lf-activity.ts's presentation follows the history, so a member that should keep
+     only what the user chose reads the Model, or gives where the choice differs from
+     what the props give, as lf-shot.ts's inspection does. An element with no id
+     keeps nothing.
 
    The adapter reads the members after each update the root takes, whoever sent its
    message, and after each set of props that differs. Effect UI's `MessageLog` tells it
@@ -1072,8 +1076,6 @@ export function defineWidget                                  (
 
 
 
-
-
   // Each connection is in one of these phases; scheduled and deferred callbacks compare
   // the phase object by identity so a callback from an older connection or root cannot
   // act on a newer one:
@@ -1456,7 +1458,6 @@ export function defineWidget                                  (
         failed: false,
         announced: false,
         reading: false,
-        acted: false,
       };
       this.#phase = live;
       let props       , root                                  ;
@@ -1489,8 +1490,8 @@ export function defineWidget                                  (
                       if (entry._tag !== "Update" && entry._tag !== "PropsChanged")
                         return;
                       if (!mounted || entry.path !== mounted.root.path) return;
-                      if (entry._tag === "Update") live.acted = true;
-                      else mounted.held = entry.props         ;
+                      if (entry._tag === "PropsChanged")
+                        mounted.held = entry.props         ;
                       this.#readSoon(live);
                     },
                   }),
@@ -1511,7 +1512,7 @@ export function defineWidget                                  (
       live.mounted = { root, props, held: props };
       // What the root starts with is read before a message reaches it, so the tab
       // keeps what a set made ahead of the root changes, and nothing it starts with.
-      this.#readMembers(live);
+      this.#readMembers(live, false);
       // A Mount the first draw started may have moved what the props read before the
       // root stood to take it, and the messages held for the root read those props.
       // Their draw is said once they have all reached the root.
@@ -1622,16 +1623,14 @@ export function defineWidget                                  (
 
     // Reads each member off the Model and the props the root holds. It notes where
     // an output, a member with neither `set` nor `kept`, gives another value than at
-    // the last reading, for `#sayMoved`. Where the root has taken an update since
-    // that reading, a kept member that gives another value is kept, an entry at a
-    // time where it gives a record (state/tab-store.js); a reading no update came
-    // before, as a root's first is, keeps nothing (Members, above). A `get` that
+    // the last reading, for `#sayMoved`. A kept member that gives another value is
+    // kept, an entry at a time where it gives a record (state/tab-store.js), unless
+    // `keeps` is false, as at a root's first reading (Members, above). A `get` that
     // throws, or gives what JSON can't hold, is the widget's failure.
-    #readMembers(phase           ) {
-      const { mounted, acted } = phase;
+    #readMembers(phase           , keeps = true) {
+      const { mounted } = phase;
       const model = mounted?.root.model();
       if (!mounted || model === undefined) return;
-      phase.acted = false;
       try {
         for (const [name, { get, set, kept }] of named) {
           const was = this.#values.get(name);
@@ -1639,7 +1638,7 @@ export function defineWidget                                  (
           if (now === was) continue;
           this.#values.set(name, now);
           this.#moved ||= !set && !kept;
-          if (!kept || !acted || now === undefined) continue;
+          if (!kept || !keeps || now === undefined) continue;
           // An entry equal to the one the tab holds is that one, and is not written.
           // The tab then holds the member's own objects, so the next reading tells
           // an unchanged entry by itself, without reading what it holds.

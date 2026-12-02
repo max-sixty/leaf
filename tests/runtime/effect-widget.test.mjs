@@ -2842,7 +2842,7 @@ test("a set a script made before the root stood is kept, and nothing else the ro
   }
 });
 
-test("a kept value that only a set of props moved is not kept, and a member reads the props the view holds", async () => {
+test("a kept member that reads a prop is kept as the prop moves it, and a member reads the props the view holds", async () => {
   /** @type {unknown} */
   let drawnFrom;
   /** @type {unknown} */
@@ -2885,18 +2885,18 @@ test("a kept value that only a set of props moved is not kept, and a member read
   document.body.append(el);
   try {
     await settled();
+    // What the root started with is not written.
+    assert.deepEqual(keptMembers(el, ["note"]), {});
     note.value = "revised";
     await settled();
     assert.equal(el.note, "revised");
-    assert.deepEqual(keptMembers(el, ["note"]), {});
+    assert.deepEqual(keptMembers(el, ["note"]), { note: "revised" });
     // The inputs read again to equal props, which Effect UI doesn't take: the root
     // holds the props it held, and those are the ones the member is given.
     again.value = 1;
     await settled();
-    // An update that leaves the value as the props set it keeps nothing either.
     /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
     await settled();
-    assert.deepEqual(keptMembers(el, ["note"]), {});
     assert.equal(readFrom, drawnFrom);
   } finally {
     el.remove();

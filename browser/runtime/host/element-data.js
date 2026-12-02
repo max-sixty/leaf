@@ -134,16 +134,18 @@ export class ElementData {
   // Set each bound input to its reading as its turn comes, read then rather than when
   // the draw began: a setter may move what a later input reads, as one that has the
   // producer of both hold a new value does, and the later input is set the new value
-  // alone. While `owns` says no, as once the draw making the sets is retired, no
-  // further input is set. A reader or setter that throws leaves its input owed the
-  // value again at the next delivery, and every other input is still set; the first
-  // failure is thrown once all are set.
+  // alone. Reading an input can run a producer's getter, so the delivery asks `owns`
+  // after each read and each set, as element-integration.js says, and stops once it
+  // says no. A reader or setter that throws leaves its input owed the value again at
+  // the next delivery, and every other input is still set; the first failure is thrown
+  // once all are set.
   deliver(owns               ) {
     let failed                            = null;
     for (const entry of this.#inputs) {
       if (!entry.bound) continue;
       if (!owns()) break;
       const read = untrackedRead(() => this.#reader(entry)(readAtom));
+      if (!owns()) break;
       if (!read.ok) {
         failed ??= { error: read.error };
         continue;

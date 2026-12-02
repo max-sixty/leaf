@@ -78,9 +78,18 @@
    that moved it returns, so the later pass's sets are the ones that stand, and each
    bound input is set to what it reads at its turn, not to what the pass read as it
    began. A connection's first pass, and the pass an `lf-connect` asks for, are drawn
-   at once wherever they start. Each draw retires the element's earlier draws, under
-   way or queued, as the element's leaving does, and a retired draw makes no further
-   set.
+   at once wherever they start.
+
+   A draw owns the element from its start until it settles, while the element's
+   connection stands and no later draw of the element has begun (`owns`), so each draw
+   retires the element's earlier ones, under way or queued, as the element's leaving
+   does. Every call a draw makes into widget code, whether a producer's getter as an
+   input is read, an input's setter, the `state` setter, or a recorded property's
+   getter or setter, can disconnect, move or draw the element again. So after each
+   such call the draw checks that it still owns the element before it records or sets
+   anything more, such as marking an input delivered or the connection's first pass
+   drawn. A retired draw does neither: the draw that retired it, or the element's next
+   connection, does.
 
    A setter that throws is the element's failure. The pass reports it and still makes
    its other sets, and the set that threw is owed again in the next pass. The fail-soft
@@ -312,8 +321,7 @@ function host(element: Element) {
       : current.needsState && asked.has(element) && !records;
   // `state` comes first, so a recorded property's setter reads the state it belongs to,
   // and each set has its own attempt, so one that throws keeps no other from the
-  // element. A pass any of them threw in is owed again whole. A set that retires the
-  // draw (`owns`) ends the pass.
+  // element. A pass any of them threw in is owed again whole.
   const setState = (
     current: Connection,
     reading: WidgetReading | null,
@@ -329,8 +337,8 @@ function host(element: Element) {
       attempt(failures, () => {
         const value = valueOf(reading, verb);
         if (shown && valueOf(shown, verb) === value) return;
-        if (text(Reflect.get(element, property)) !== value)
-          setProperty(property, value);
+        const held = text(Reflect.get(element, property));
+        if (owns() && held !== value) setProperty(property, value);
       });
     }
     if (!owns()) return;
@@ -415,12 +423,8 @@ function host(element: Element) {
     if (!awaiting) data.follow(get);
     return { reading, awaiting };
   };
-  // The number of the element's latest draw. A draw owns the element's sets from its
-  // start until it settles, while its connection stands and no later draw has begun;
-  // after each set it asks (`owns`), and once it no longer owns them it makes no
-  // further set. So a setter that has the element leave, or say `lf-connect` and be
-  // drawn at once, retires the draw that called it, and a queued pass a later draw
-  // overtook never runs.
+  // The number of the element's latest draw, which owns the element (`owns`, as the
+  // header says).
   let draws = 0;
   // A pass runs in one batch, so what its own setters move notifies the element's
   // subscriber, and so draws the next pass, only once this pass returns.
@@ -442,10 +446,10 @@ function host(element: Element) {
       if (!owns()) return;
       const finish = () => {
         if (!owns()) return;
-        const first = current.firstPass;
-        current.firstPass = false;
         if (owesState(current, reading)) setState(current, reading, failures, owns);
         if (!owns()) return;
+        const first = current.firstPass;
+        current.firstPass = false;
         settle(current, take(current), failures);
         if (!first || !descriptor) return;
         const read = () =>

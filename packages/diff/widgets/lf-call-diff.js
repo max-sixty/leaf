@@ -219,7 +219,9 @@ const ReadExpand = Command.make(
   ({ keys }) =>
     Effect.gen(function* () {
       const all = yield* lookupGroups(keys);
-      return CallDiffMessage.SyncedExpand({ expand: all.some((root) => !root.open) });
+      return CallDiffMessage.SyncedExpand({
+        expand: all.some((root) => !root.open),
+      });
     }),
 );
 
@@ -240,13 +242,19 @@ const ReportDrawn = Mount.make(
 
 // Keeps the toolbar's Expand/Collapse face in sync with restored or updated root folds,
 // and opens the destination root when a new capture moves the user's focused row into a
-// folded root.
+// folded root. Effect UI gives a mount its new args as it patches the mount's node,
+// after that node's earlier siblings and before its later ones, and a parent's after its
+// children. So the mount stands on the toolbar, ahead of the roots: it hears a capture
+// while the user's row is still in place, and opens its new root before the patch moves
+// the row there and defineWidget's hold puts the user back on it.
 const FollowFolds = Mount.makeStream(
   "FollowFolds",
   { args: { value: Schema.NullOr(Document) } },
-  (box             , _args, changes) =>
+  (tools             , _args, changes) =>
     Stream.callback                               ((queue) =>
       Effect.gen(function* () {
+        const box = tools.parentElement;
+        if (!box) return;
         const refs = yield* Renderer.Refs;
         let held                 = null;
         const stop = onCurrentLocation((at, cause) => {
@@ -383,81 +391,79 @@ export const CallDiff = Html.component({
     const roots = records.groups.length;
     const rootsWord = roots === 1 ? "root" : "roots";
     return frame.children(
-      h.div
-        .style({ display: "contents" })
-        .onMount(
-          FollowFolds({ value }).pipe(
-            Mount.map((expand) => CallDiffMessage.SyncedExpand({ expand })),
-          ),
-        )
-        .children(
-          h.div
-            .key("tools")
-            .class("lf-call-tools")
-            .children(
-              // The counts are an account of the tree, not words the page holds, so
-              // `data-lf-gen` takes them out of the version diff and makes each its own
-              // passage cell, as `lf-diff` marks its own injected stat.
-              h.p
-                .class("lf-call-summary")
-                .attr("data-lf-gen", "1")
-                .children(
-                  `${roots} changed ${rootsWord} · ${counted(rows, "added")} added · ${counted(rows, "removed")} removed · ${rows.length} items`,
-                ),
-              actionPress(
-                h,
-                "symbol",
-                "lf-call-toggle",
-                `${model.expand ? "Expand" : "Collapse"} all ${roots} call-tree ${rootsWord}`,
-                { action: model.expand ? "expand-all" : "collapse-all" },
-              ).on("click", CallDiffMessage.ClickedToggleAll()),
+      h.div.style({ display: "contents" }).children(
+        h.div
+          .key("tools")
+          .class("lf-call-tools")
+          .onMount(
+            FollowFolds({ value }).pipe(
+              Mount.map((expand) => CallDiffMessage.SyncedExpand({ expand })),
             ),
-          h.div
-            .key("meta")
-            .class("lf-call-line")
-            .attrs(marks(records.meta))
-            .children(...words(records.meta)),
-          ...records.groups.flatMap(({ root, children }) => [
-            // Source navigation and disclosure are separate controls: a link nested in
-            // summary disappears from some accessibility readings. The summary stays the
-            // tight root datum, and its source control stands beside it rather than
-            // around the whole call tree.
-            h.div
-              .key(`location:${root.key}`)
-              .class("lf-call-root-location")
-              .attr("data-lf-status", root.status)
-              .children(locationLink(root)),
-            h.details
-              .key(`group:${root.key}`)
-              .ref(GroupRef.at(root.key))
-              .class("lf-call-group")
-              .attr("data-lf-call-group", root.key)
-              .attr("data-lf-open-key", root.key)
-              // Every root opens as it arrives, and Leaf restores the fold the tab
-              // kept before it paints; no draw writes `open` again.
-              .attr("open", "")
-              .on("toggle", CallDiffMessage.ToggledGroup())
+          )
+          .children(
+            // The counts are an account of the tree, not words the page holds, so
+            // `data-lf-gen` takes them out of the version diff and makes each its own
+            // passage cell, as `lf-diff` marks its own injected stat.
+            h.p
+              .class("lf-call-summary")
+              .attr("data-lf-gen", "1")
               .children(
-                h.summary
-                  .class("lf-call-line lf-call-group-summary lf-disclosure-marker")
-                  .attrs(marks(root))
-
-                  .children(...words(root, groupLabel([root, ...children]))),
-                h.div
-                  .class("lf-call-group-body lf-text-scroller")
-                  .attr("data-lf-scroll", "")
-                  .children(
-                    ...children.map((record) =>
-                      h.div
-                        .key(record.key)
-                        .class("lf-call-line")
-                        .attrs(marks(record))
-                        .children(...words(record)),
-                    ),
-                  ),
+                `${roots} changed ${rootsWord} · ${counted(rows, "added")} added · ${counted(rows, "removed")} removed · ${rows.length} items`,
               ),
-          ]),
-        ),
+            actionPress(
+              h,
+              "symbol",
+              "lf-call-toggle",
+              `${model.expand ? "Expand" : "Collapse"} all ${roots} call-tree ${rootsWord}`,
+              { action: model.expand ? "expand-all" : "collapse-all" },
+            ).on("click", CallDiffMessage.ClickedToggleAll()),
+          ),
+        h.div
+          .key("meta")
+          .class("lf-call-line")
+          .attrs(marks(records.meta))
+          .children(...words(records.meta)),
+        ...records.groups.flatMap(({ root, children }) => [
+          // Source navigation and disclosure are separate controls: a link nested in
+          // summary disappears from some accessibility readings. The summary stays the
+          // tight root datum, and its source control stands beside it rather than
+          // around the whole call tree.
+          h.div
+            .key(`location:${root.key}`)
+            .class("lf-call-root-location")
+            .attr("data-lf-status", root.status)
+            .children(locationLink(root)),
+          h.details
+            .key(`group:${root.key}`)
+            .ref(GroupRef.at(root.key))
+            .class("lf-call-group")
+            .attr("data-lf-call-group", root.key)
+            .attr("data-lf-open-key", root.key)
+            // Every root opens as it arrives, and Leaf restores the fold the tab
+            // kept before it paints; no draw writes `open` again.
+            .attr("open", "")
+            .on("toggle", CallDiffMessage.ToggledGroup())
+            .children(
+              h.summary
+                .class("lf-call-line lf-call-group-summary lf-disclosure-marker")
+                .attrs(marks(root))
+
+                .children(...words(root, groupLabel([root, ...children]))),
+              h.div
+                .class("lf-call-group-body lf-text-scroller")
+                .attr("data-lf-scroll", "")
+                .children(
+                  ...children.map((record) =>
+                    h.div
+                      .key(record.key)
+                      .class("lf-call-line")
+                      .attrs(marks(record))
+                      .children(...words(record)),
+                  ),
+                ),
+            ),
+        ]),
+      ),
     );
   },
 });

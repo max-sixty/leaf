@@ -394,7 +394,7 @@ export function misplacedBoxes() {
     roomRight,
   );
   const wides = new Set(
-    [...main.querySelectorAll("[data-lf-space], pre")].filter(breaksOut),
+    [...main.querySelectorAll("[data-lf-space]")].filter(breaksOut),
   );
   // A widget the registry declares wide is answered for out here, the way
   // absolutely-positioned margin content is: standing past the column is what it was

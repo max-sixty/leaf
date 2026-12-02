@@ -228,7 +228,8 @@ export const selectionEnds = (selection: Selection) => {
 // back through `selectEnds` once both stand again. A node placed inside a shadow stage
 // can hold an end, as a light-DOM node can. A caret inside a closed shadow tree, as in
 // `leaf-text`, is left to its element, which keeps it through `connectedMoveCallback`
-// (`closedCaret`); words selected inside such a tree are read as a range round its host.
+// (`closedCaret`). Words selected inside such a tree are read as a range round its host,
+// so a move that shifts the host among its siblings puts back stale offsets.
 // Only a connected node can hold an end.
 //
 // Where the page holds no selection, Chromium recalculates style and lays the page out

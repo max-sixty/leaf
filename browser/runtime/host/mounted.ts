@@ -13,33 +13,17 @@ import type { WireInput } from "../records/composition-input.js";
 import type { draft } from "../records/draft-delivery.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
 import type { CreateComment, createThreadActions } from "../records/thread/actions.js";
-import type { OpenPrimary } from "../records/thread/destination.js";
 import type { showHeldReadings } from "../records/thread/held-news.js";
-import type { PrimaryRender } from "../records/thread/primary-reader.js";
+import type {
+  PresentationSpec,
+  ThreadPresentationHandle,
+} from "../records/thread/presentation.js";
 import type { placePageThreads } from "../records/thread/surfaces.js";
 import type { readFile, saveFile } from "./file-api.js";
 import type { fetchConnection } from "./http-api.js";
 import type { generate } from "./llm-api.js";
 
 type ThreadActions = ReturnType<typeof createThreadActions>;
-export type PresentationSpec = {
-  render: PrimaryRender;
-  reveal: OpenPrimary;
-  answersAtOnce?: boolean;
-};
-export type YieldingPresentationSpec = PresentationSpec & {
-  yielded: () => (() => void) | null;
-  messagesAside?: boolean;
-};
-export type ThreadPresentationHandle = Readonly<{
-  primary: boolean;
-  update: (options?: { release?: boolean }) => Promise<void>;
-  unregister: () => void;
-}>;
-export type RegisterChromeThreadPresentation = (
-  owner: Element,
-  spec: YieldingPresentationSpec,
-) => ThreadPresentationHandle;
 
 export type MountedApplication = {
   navigateToDatum: ReturnType<typeof createAnchorTravel>["navigateToDatum"];

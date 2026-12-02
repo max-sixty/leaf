@@ -134,8 +134,7 @@ def test_a_refused_reply_folds_away_and_its_words_return_whole(browser, serve, s
             "node => node.getBoundingClientRect().height + 0.5 >= node.naturalBlockSize"
         )
 
-    # A margin card follows the send with its own motion (dom/box-motion.js), which ends
-    # before the card is read where it stands.
+    # Wait for the margin card's send animation to settle before reading its resting box.
     wait_for_probe(page, "restingIn", ".lf-margin-preview")
     route = held.pop()
     route.fulfill(
@@ -419,18 +418,18 @@ def test_sending_flashes_only_the_new_message(browser, serve, surface):
         # a second translucent layer can have the same colour and paint darker.
         for time in [0, 600, 1199]:
             message.evaluate(
-                "(node, time) => node.getAnimations()[0].currentTime = time", time
+                """(node, time) => {
+                  const cue = node.getAnimations().find(a =>
+                    a.effect.getKeyframes().some(frame => frame['--lf-msg-arrival'])
+                  );
+                  cue.currentTime = time;
+                }""",
+                time,
             )
             one_frame(page)
             pixels = Image.open(io.BytesIO(message.screenshot())).convert("RGB")
-            # Something can cover either edge of the message. The scrollport can clip
-            # its top, and for the 300 ms that the send's box tween carries the reply
-            # box down from where it stood, the reply box covers its foot
-            # (runtime/dom/box-motion.js). So sample the ground at the middle of the
-            # sticky header's row and of the words' row, at an x clear of the words
-            # and the controls: a card beside its passage rises as one piece on a
-            # send, which leaves the pointer on the new message's Copy, lit in its
-            # own hover face.
+            # Sample the ground at the middle of the sticky header's row and of the
+            # words' row, at an x clear of the words and the controls.
             head_point, body_point = message.evaluate(
                 """node => {
                   const box = node.getBoundingClientRect();
@@ -751,6 +750,12 @@ def test_pending_messages_stay_readable_through_admission(browser, serve, surfac
             }"""
         )
 
+    # Let the newly sent messages' `@starting-style` entry transitions settle while
+    # both requests stay held, then verify pending state keeps full opacity.
+    region.evaluate(
+        "root => root.querySelectorAll('.lf-msg').forEach(node =>"
+        " node.getAnimations().filter(a => a instanceof CSSTransition).forEach(a => a.finish()))"
+    )
     assert reading() == {
         "headers": [1, 1],
         "bodies": [1, 1],

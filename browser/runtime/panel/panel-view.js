@@ -21,11 +21,11 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { SameNode, strictRef } from "../lib/effect-helpers.js";
 import { voicedNodes } from "../base/voice.js";
 import { newsNoticeView } from "../records/thread/held-news.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
-import { Adopt, SameNode } from "../readings/effect-root.js";
+import { Adopt } from "../readings/effect-root.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView } from "./menu-view.js";

@@ -97,19 +97,25 @@ classifier.dispatchEvent(
   the invoked binding), or `message` (for `Keys` views—sends a component message to
   `update`). A row with none describes a browser/outer action, or clicks its `control`.
 - **Control and availability**: `control` is the activating element (in `Keys`, a CSS
-  selector matched at or under the `Keys` node). `when` (boolean or predicate) gates
-  availability, `reach` explains why it is unavailable in the command reference (e.g.
-  `in an open draft editor`), `runFromCommandReference: false` hides execution from the
-  reference, and `ready` holds startup queueing (`module-authoring.md`, "Startup and
-  presentation"). Leaf re-evaluates `when` and computed fields on page-reading changes;
-  re-render `Keys` or re-dispatch `lf-commands` when widget-local state changes.
-- **Native button wiring**: when a row names a native `<button>` as `control` with `run` or
-  `message`, Leaf handles both key and click—omit a separate click handler, don't call
+  selector matched at or under the `Keys` node). A list-wide shortcut stays on the list's
+  scope; a command local to one row goes in a `Keys` on that row so every row shares the
+  same selector (Chromium caches only a few hundred parsed selectors, so cycling through
+  more triggers re-parsing). `when` (boolean or predicate) gates availability, `reach`
+  explains why it is unavailable in the command reference (e.g. `in an open draft editor`),
+  `runFromCommandReference: false` hides execution from the reference, and `ready` holds
+  startup queueing (`module-authoring.md`, "Startup and presentation"). Leaf re-evaluates
+  `when` and computed fields on page-reading changes; re-render `Keys` or re-dispatch
+  `lf-commands` when widget-local state changes.
+- **Native button wiring**: each button press has one route—the button's own click or its
+  row's `run`/`runKey`/`message`, never both. Where a view handles its button's click
+  (`.on("click", message)`), the row naming it as `control` declares nothing to run so its
+  keys press the button; the view sets `aria-disabled` while unavailable (which Leaf reads
+  as the row's availability) and keeps the click from acting then. Where a row names a
+  native `<button>` with `run`, `runKey` (passed the row's first key on click), or
+  `message`, Leaf runs it for both click and key—omit a separate click handler, don't call
   `control.click()`, and put all guards in `when` (Leaf sets `aria-disabled` and blocks
-  clicks while keeping focus). Alternatively, a view-drawn button can keep its own
-  `.on("click", message)` and `aria-disabled` with a row naming `control` and no
-  `run`/`message`, driven by the same condition as `when`. Other controls and native inputs
-  keep their own pointer and editing handlers.
+  clicks while keeping focus). Other controls and native inputs keep their own pointer and
+  editing handlers.
 - **Landing and back-keep**: `lands(from)` runs right after `run` (receiving the focused
   element or clicked button) and moves focus to its returned element (`null` leaves focus).
   Margin entries keep their own focus handling. Android's back gesture invokes Escape; on a

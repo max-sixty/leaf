@@ -18,8 +18,11 @@ Leaf's Command services. Leaf drives a widget from outside:
 - **Pure component**: `init`, `update`, and `view` read only props, Model, messages, and
   query results—never a DOM node, renderer, or cache. Pass authored nodes from
   `options.inputs` only as handles for a Command, a Mount, or `.prop()` (such as
-  `.prop("ariaControlsElements", [card])`). Work that consults a renderer or cache is a
-  Command whose result message carries its output.
+  `.prop("ariaControlsElements", [card])`). Work that consults a renderer or cache runs
+  in the effect whose lifetime fits it ("Effect lifetimes"): a query or keyed
+  Subscription for a result that follows the current props or Model, as lf-diff
+  renders the line ranges its Model expands, a Mount for work tied to a node, and a
+  Command, whose result message carries its output, for work done once.
 - **Commands out**: issue Leaf's Command services (`RecordAction`, `SendDraft`,
   `TakeBack`, etc.) from `update`. Where no Leaf service covers an action, write a
   `Command.make` taking the nodes it acts on so Stories still observe the effect.
@@ -165,12 +168,12 @@ a shadow root.
 
 ## Effect lifetimes
 
-- **Subscription**: use for outside sources that need no DOM node and feed `update`
-  (media queries, tab visibility, `document` events via `HtmlSubscription`, or a keyed
-  `Subscription.make(name, deps, build)` stream). Conditional guards and holds — such as
-  a `beforeunload` warning while unsaved, or `HoldPresentation` while a query loads
-  (`module-state.md`, "Asynchronous reads") — are Subscriptions returned only while that
-  Model or query state holds.
+- **Subscription**: use for an outside source that needs no DOM node (media queries,
+  tab visibility, `document` events via `HtmlSubscription`, or a keyed
+  `Subscription.make(name, deps, build)` stream), and for a listener, guard or hold
+  that lasts while a Model or query state holds, returned only in that state even when
+  it sends no message, such as a `beforeunload` warning while a draft is unsaved or
+  `HoldPresentation` while a query loads (`module-state.md`, "Asynchronous reads").
 - **`options.inputs(element, reread, signal)`**: for DOM changes no signal carries (such
   as an authored child's attributes), register a listener or observer inside `inputs`
   that only calls `reread()`. Bind it to `signal`, which aborts before the next reading
@@ -186,17 +189,19 @@ a shadow root.
   equivalence. Because `Schema.Any`, `Schema.Unknown`, and `Schema.instanceOf` use
   `Equal.equals` (which inspects DOM properties), `defineWidget` marks `inputs` nodes for
   identity comparison (`effect-widget.js`, "Props"); for any other node arg, use
-  `Schema.Unknown.pipe(Schema.overrideToEquivalence(Equivalence.strictEqual))`, and give
-  large values a field schema unless equal deliveries must be distinguished (as `drawn`
-  must; `module-state.md`, "Marking drawn data"). Messages from separate Mounts arrive in
-  no fixed order, so keep order-sensitive events (such as pointer moves and release) in
+  `SameNode` from `/runtime/lib/effect-helpers.js`, or its `strictRef` with a guard
+  where the Mount needs a particular kind of node, and give large values a field
+  schema unless equal deliveries must be distinguished (as `drawn` must;
+  `module-state.md`, "Marking drawn data"). Messages from separate Mounts arrive in no
+  fixed order, so keep order-sensitive events (such as pointer moves and release) in
   one Mount.
 - **Mount timing**: a Mount starts after its draw commits (or before with `beforeCommit`).
   On a connection's first draw, it can start before `defineWidget` stores the root, so a
   member read then sees the previous root's Model or nothing. Later `changes` run as the
   Mount's node is patched (before the rest of the view commits, and may skip superseded
   draws), so `changes` work that reads outside the Mount's node or notifies another
-  reader waits a microtask first (as `Keys` and `Outputs` do). Work waiting on an
+  reader first waits for the commit with `afterCommit` from
+  `/runtime/lib/effect-helpers.js`, as `Keys` does. Work waiting on an
   attribute a draw sets (like an iframe's `srcdoc` `load`) starts in `changes`; geometry
   measurements wait for the draw to commit. `readings/effect-root.ts` documents update
   Command and Mount ordering.

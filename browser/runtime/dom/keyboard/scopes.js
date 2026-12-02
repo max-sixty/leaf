@@ -45,14 +45,7 @@ import {
   followingFocus,
   onCurrentLocation,
 } from "../focus.js";
-import {
-  Component,
-  Effect,
-  Equivalence,
-  Mount,
-  Schema,
-  Stream,
-} from "/vendor/effect-ui.js";
+import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
 import { computed, effect, untracked } from "/vendor/signals-core.js";
 import {
   ariaShortcuts,
@@ -88,6 +81,7 @@ import { keeps } from "../../lib/keeps.js";
 import { stageOf, watchOwner } from "../arrivals.js";
 import { COMMANDS } from "../../lib/widget-events.js";
 import { reportFailure } from "../../lib/failure.js";
+import { strictRef } from "../../lib/effect-helpers.js";
 
 
 
@@ -981,9 +975,9 @@ export function keys(
 
 // A function compares as itself, so an owner that makes its declaration once declares
 // it once for each node drawn for it.
-export const DeclaredKeysSchema = Schema.declare              (
+export const DeclaredKeysSchema = strictRef(
   (value)                        => typeof value === "function",
-).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+);
 
 // A scope an Effect UI view declares: the Mount stands the declaration its args give
 // while the view draws the node it stands on, and withdraws it as the view takes that

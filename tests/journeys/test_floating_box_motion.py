@@ -1,5 +1,5 @@
 """How a floating box moves as the user edits its words: the margin card's reply, the
-comment box beside a passage and the floating panel's field, which dom/box-motion.js moves.
+comment box beside a passage and the floating panel's field.
 
 Each change the user makes moves what it moves one way: on each axis, from one input to
 the next, every painted part travels toward where it comes to rest, or stands. A part
@@ -44,14 +44,14 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 MOTION_FRAMES = FRAMES_SCRIPT.read_text() + browser_source("motion_frames.js")
 
-# Each box, what opens it with the caret in its field, and its parts (`motion_frames.js`).
+# Each box, what opens it with the caret in its field, and its visible frame (`motion_frames.js`).
 COMPOSERS = {
     "card": {
         "box": ".lf-margin-preview",
-        "ring": ".lf-margin-preview-ground > .lf-box-ring",
+        "ring": ".lf-margin-preview-card",
     },
-    "comment": {"box": ".lf-fab-bar", "ring": ".lf-fab-ground > .lf-box-ring"},
-    "panel": {"box": ".lf-floating-panel", "ring": ".lf-fp-ground > .lf-box-ring"},
+    "comment": {"box": ".lf-fab-bar", "ring": ".lf-fab-bar .lf-compose-field"},
+    "panel": {"box": ".lf-floating-panel", "ring": ".lf-fp-card"},
 }
 
 # How far a part may travel past the line from where it stood to where it rests, in CSS
@@ -76,8 +76,7 @@ EDITS = st.one_of(
 def at_rest(page, composer):
     """Wait until what the last input set moving in the box has stopped."""
     rendered(page)
-    box, ring = COMPOSERS[composer]["box"], COMPOSERS[composer]["ring"]
-    wait_for_probe(page, "restingIn", box, ring.removesuffix(" > .lf-box-ring"))
+    wait_for_probe(page, "restingIn", COMPOSERS[composer]["box"])
 
 
 def open_composer(page, composer):
@@ -117,7 +116,7 @@ def jerks(frames, marks):
     travels, or vibrating. `marks` holds the recorder's input count before each input, so
     a frame belongs to the input whose events it has seen. An input landing while a part
     moves starts its new motion from where that frame draws it, which may carry it on as
-    far as it was going (dom/box-motion.js), so that step is not a turn."""
+    far as it was going, so that step is not a turn."""
     found = []
     for at, start in enumerate(marks):
         end = marks[at + 1] if at + 1 < len(marks) else float("inf")
@@ -140,8 +139,7 @@ def jerks(frames, marks):
 
 def tweened_words(frames, marks):
     """Any typing input that carries words across multiple frames rather than landing
-    them in place. Only an outer box edge that leaves the words stationary may glide
-    after a key (dom/box-motion.js, browser/AGENTS.md)."""
+    them in place: typing lands in one frame with no tween (browser/AGENTS.md)."""
     found = []
     for at, start in enumerate(marks):
         end = marks[at + 1] if at + 1 < len(marks) else float("inf")
@@ -257,13 +255,9 @@ def test_every_part_of_a_floating_box_moves_one_way_per_input(engine, request, s
 def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
     composer, engine, request, serve
 ):
-    """A line a key takes away from among the words lands every word at its new place in
-    the frame the key lands, each part moving one way. The panel stands on its foot, so
-    removing a line lowers the top edge and the words before it together in one frame
-    with no tween (dom/box-motion.js). The comment box beside its passage and a card
-    stand on their top, so the words before the line stay put, the words after it rise
-    in the key's frame, and only the box's foot glides up behind them. The line
-    Shift+Enter adds first also lands in one frame. The property test never puts words
+    """A line a key takes away from among the words lands every word and every outer edge
+    at its new place in the frame the key lands, with no tween, each part moving one way.
+    The line Shift+Enter adds first also lands in one frame. The property test never puts words
     after the caret, so this one adds and takes away a line with two after it: by
     Backspace at the end of a line, where the change ends inside a line; at the start of
     the next, where it ends at a line's start; and, in the panel, from a field at its
@@ -305,13 +299,9 @@ def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
         page.evaluate(hold)
         marks.append(page.evaluate("() => lfMotionFrames.inputs()"))
         page.keyboard.press("Backspace")
-        if composer == "panel":
-            rendered(page)
-            page.wait_for_function(frames_past, arg=page.evaluate(count) + 3)
-            assert page.evaluate("() => window.__lfHeld.length") == 0
-        else:
-            page.wait_for_function("() => window.__lfHeld.length > 0")
-            page.wait_for_function(frames_past, arg=page.evaluate(count) + 3)
+        rendered(page)
+        page.wait_for_function(frames_past, arg=page.evaluate(count) + 3)
+        assert page.evaluate("() => window.__lfHeld.length") == 0
         page.evaluate(release)
         at_rest(page, composer)
         if scrolled:

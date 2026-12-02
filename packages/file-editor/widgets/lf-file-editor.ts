@@ -96,7 +96,13 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, declare, Keys, Outputs } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  declare,
+  HoldPresentation,
+  Keys,
+  Outputs,
+} from "/runtime/effect-widget.js";
 import {
   afterPresentation,
   boundFile,
@@ -113,7 +119,6 @@ import {
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { createEditor, followKept, mergeFileText, type KeptFile } from "./editor.js";
 
 // Typing and the text reading both wait for this pause.
@@ -567,21 +572,9 @@ const protectDraft = Subscription.make(
   }),
 );
 
-// Presentation waits at most a second. Arrival continues until the read ends.
-const holdFirstReadPresentation = (host: HTMLElement) =>
-  Subscription.make("file-editor-first-read-presentation", null, () =>
-    Stream.callback<never>(() =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const presentation = Promise.withResolvers<void>();
-          host.dispatchEvent(new PendingTaskEvent(presentation.promise));
-          return presentation;
-        }),
-        (presentation) => Effect.sync(() => presentation.resolve()),
-      ),
-    ),
-  );
-
+// While the first read loads, the component holds the page's presentation
+// (`HoldPresentation`), which waits for it at most a second, and its arrival, which
+// waits until the read ends.
 const holdFirstReadArrival = Subscription.make(
   "file-editor-first-read-arrival",
   null,
@@ -640,9 +633,9 @@ export const FileEditor = Html.component({
     }
     return $.set(model).run(...commands);
   },
-  subscriptions: ({ model, props }) => [
+  subscriptions: ({ model }) => [
     watchFile(model.open.binding),
-    model.initialRead === "waiting" && holdFirstReadPresentation(props.host),
+    model.initialRead === "waiting" && HoldPresentation(),
     model.initialRead !== "done" && holdFirstReadArrival,
     (unsettled(model.open) || Object.values(model.closed).some(unsettled)) &&
       protectDraft,

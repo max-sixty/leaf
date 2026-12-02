@@ -314,23 +314,11 @@ def test_registered_hook_failures_remain_nonblocking_and_visible(harness, tmp_pa
     crashed = run("not a hook payload")
     assert (crashed.returncode, crashed.stdout) == (1, "")
     assert "hook expects" in crashed.stderr
-    # On an unsynced plugin copy, a missing `uv` fails cleanly without blocking the turn.
-    unsynced = tmp_path / "unsynced"
-    (unsynced / "bin").mkdir(parents=True)
-    shutil.copy2(PLUGIN_ROOT / "bin/leaf", unsynced / "bin/leaf")
-    (unsynced / "pyproject.toml").write_text("[project]\nname = 'leaf'\n")
+    # The launcher finds its root with `dirname`; only uv is missing.
     tools = tmp_path / "no-uv"
     tools.mkdir()
     (tools / "dirname").symlink_to(shutil.which("dirname"))
-    unresolvable = run(
-        "{}",
-        env=os.environ
-        | {
-            "PATH": str(tools),
-            "CLAUDE_PLUGIN_ROOT": str(unsynced),
-            "PLUGIN_ROOT": str(unsynced),
-        },
-    )
+    unresolvable = run("{}", env=os.environ | {"PATH": str(tools)})
     assert (unresolvable.returncode, unresolvable.stdout) == (1, "")
     assert "uv" in unresolvable.stderr
 
@@ -353,46 +341,31 @@ def test_registered_hook_failures_remain_nonblocking_and_visible(harness, tmp_pa
         ("antigravity", "Stop"),
     ],
 )
-def test_every_registered_hook_runs_through_the_launcher_and_keeps_its_payload(
-    harness, event, tmp_path
-):
-    """Every registered hook, SessionEnd included, needs no system Python; `bin/leaf`
-    syncs `.venv` through uv and execs `.venv/bin/python -P -m leaf` with unchanged
-    stdin.
+def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_path):
+    """Every registered hook, SessionEnd included, needs no system Python; the shell
+    launcher owns uv.
 
     This plugin copy has no library, and system python3 refuses to run. A recording
-    uv creates a recording `.venv/bin/python`, witnessing both setup and the
-    application command with its unchanged payload.
+    uv witnesses the selected project, application command and unchanged payload.
     """
     project = tmp_path / "plugin"
     launcher = project / "bin/leaf"
     launcher.parent.mkdir(parents=True)
     launcher.write_bytes((PLUGIN_ROOT / "bin/leaf").read_bytes())
     launcher.chmod(0o755)
-    (project / "pyproject.toml").write_text("[project]\nname = 'leaf'\n")
+    (project / "pyproject.toml").touch()
     tools = tmp_path / "tools"
     tools.mkdir()
     uv = tools / "uv"
     uv.write_text(
-        "#!/bin/sh\n"
-        'printf \'%s\\n\' "$*" >> "$UV_CALLED"\n'
-        'if [ "$1" = "venv" ]; then\n'
-        '  /bin/mkdir -p "$PROJECT/.venv/bin"\n'
-        "  /bin/cat <<'PY' > \"$PROJECT/.venv/bin/python\"\n"
-        "#!/bin/sh\n"
-        'printf \'%s\\n\' "$@" > "$PY_CALLED"\n'
-        '/bin/cat > "$PY_INPUT"\n'
-        "PY\n"
-        '  /bin/chmod +x "$PROJECT/.venv/bin/python"\n'
-        "fi\n"
+        '#!/bin/sh\nprintf \'%s\\n\' "$@" > "$UV_CALLED"\n/bin/cat > "$UV_INPUT"\n'
     )
     uv.chmod(0o755)
     python = tools / "python3"
     python.write_text('#!/bin/sh\nprintf called > "$PYTHON_CALLED"\nexit 99\n')
     python.chmod(0o755)
     python_called = tmp_path / "python-called"
-    uv_called = tmp_path / "uv-called"
-    py_called, received = tmp_path / "py-called", tmp_path / "py-input"
+    called, received = tmp_path / "uv-called", tmp_path / "uv-input"
     payload = json.dumps({"hook_event_name": event, "session_id": "hook-harness"})
     done = subprocess.run(
         ["/bin/sh", "-c", _registered_hook_command(harness, event)],
@@ -403,11 +376,9 @@ def test_every_registered_hook_runs_through_the_launcher_and_keeps_its_payload(
             "PATH": f"{tools}:/usr/bin:/bin",
             "CLAUDE_PLUGIN_ROOT": str(project),
             "PLUGIN_ROOT": str(project),
-            "PROJECT": str(project),
             "PYTHON_CALLED": str(python_called),
-            "UV_CALLED": str(uv_called),
-            "PY_CALLED": str(py_called),
-            "PY_INPUT": str(received),
+            "UV_CALLED": str(called),
+            "UV_INPUT": str(received),
         },
         capture_output=True,
         text=True,
@@ -415,11 +386,13 @@ def test_every_registered_hook_runs_through_the_launcher_and_keeps_its_payload(
         check=False,
     )
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
-    assert uv_called.read_text().splitlines() == [
-        f"venv -q --allow-existing --project {project} {project}/.venv",
-        f"pip install -q --no-sources --python {project}/.venv/bin/python -e {project}",
-    ]
-    assert py_called.read_text().splitlines() == [
+    assert called.read_text().splitlines() == [
+        "run",
+        "-q",
+        "--no-dev",
+        "--project",
+        str(project),
+        "python",
         "-P",
         "-m",
         "leaf",

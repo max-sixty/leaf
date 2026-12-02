@@ -365,7 +365,9 @@ sed -n '20,44p' CHANGELOG.md | jq -Rs . | leaf data set PAGE release-notes
 leaf data clear PAGE release-ci
 ```
 
-- `leaf data set` validates against the contract and atomically replaces `data/<id>` (live
+- A source has a contract only once a widget in the page source, a version, or a thread
+  message binds it, so write that widget first; `leaf data set` refuses an unbound source.
+  `leaf data set` validates against the contract and atomically replaces `data/<id>` (live
   tabs update immediately); `leaf data clear` sends `null` to bound widgets. Schema
   mismatches after contract edits surface as source errors in the browser, `page check`,
   and `page state` (stamped versions keep their stamped contract). `leaf page state` lists

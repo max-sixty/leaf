@@ -22,12 +22,7 @@ import { readObligations } from "../records/obligations/place.js";
 import { watchPendingTraffic } from "../transport/traffic.js";
 import { createCommandDispatch } from "../records/pending/dispatch.js";
 import { widgetAnswered } from "./widget-state.js";
-import {
-  setMounted,
-
-
-
-} from "./mounted.js";
+import { setMounted } from "./mounted.js";
 import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
@@ -50,8 +45,6 @@ import {
 import { createThreadDestinations } from "../records/thread/destination.js";
 import { createThreadActions } from "../records/thread/actions.js";
 import { createQueueActions } from "../state/queue-api.js";
-import { createPrimaryReader } from "../records/thread/primary-reader.js";
-import { nextRender } from "../lib/frame-pass.js";
 import { createReadTracking } from "../records/thread/read.js";
 import { createSinceSeen } from "./since-seen.js";
 import { createMarginBars } from "../features/margin-bars.js";
@@ -67,14 +60,6 @@ import { landInThread, landSent } from "../records/thread/landing.js";
 import { createStateApplication } from "./state-application.js";
 import { createStateFeed } from "./state-feed.js";
 import { reportCarried, reportPageError } from "../transport/layer-client.js";
-
-
-
-
-
-
-
-
 
 
 
@@ -509,6 +494,7 @@ function createApplication                               (
     openInPanel: dependencies.annotationCommands.openInPanel,
   });
   const threadDestinations = createThreadDestinations({
+    primaryPresentation: () => threadPresenter.primaryPresentation(),
     threadIdsAt: annotations.threadIdsAt,
     scrollToThread: dependencies.anchorTravel.scrollToThread,
     revealThread: dependencies.anchorTravel.revealThread,
@@ -546,6 +532,7 @@ function createApplication                               (
     // mounts there is nothing to wait for.
     marginCommitted: () => marginPresentation?.committed() ?? Promise.resolve(),
     read,
+    onPrimaryChange: threadDestinations.cancelOpen,
   });
   const accountPending = (events                                      ) => {
     ledger.present(events);
@@ -634,126 +621,6 @@ function createApplication                               (
     return registerPageConsumer(owner, render, threadSurfaceCommands);
   };
 
-  // One reader is the page's primary at a time (records/thread/destination.js). Leaf's own
-  // chrome registers one that yields (`registerChromeThreadPresentation`, which the
-  // runtime alone is handed): a reader the page's package registers
-  // takes the place while it stands, since the author's presentation outranks Leaf's
-  // defaults, and the chrome's returns when it leaves. `primary` says which holds it. The
-  // chrome's `yielded`, asked before its reader goes, returns how to hand the reader
-  // taking its place the conversation it shows, which runs once the package holds its
-  // registration, as that reader may ask it to present.
-  // A presentation that makes room for the agent's answer to the user's last turn
-  // itself says so (`answersAtOnce`), and its reader draws that answer at once.
-  const attachPresentation = (
-    owner         ,
-    {
-      render,
-      reveal,
-      answersAtOnce = false,
-      messagesAside = false,
-    }                                                ,
-    onFailure                           = undefined,
-  ) => {
-    const reader = createPrimaryReader(
-      owner,
-      render,
-      inlineView,
-      () => threadPresenter.present(),
-      { answersAtOnce, messagesAside, ...(onFailure ? { onFailure } : {}) },
-    );
-    const detachDestination = threadDestinations.register(owner, reveal, reader);
-    let detachPresentation;
-    try {
-      detachPresentation = threadPresenter.registerPrimary(reader);
-    } catch (error) {
-      detachDestination();
-      reader.unregister();
-      throw error;
-    }
-    return {
-      reader,
-      detach() {
-        detachDestination();
-        detachPresentation();
-      },
-    };
-  };
-  let yielding
-
-           = null;
-  let authored                           = null;
-  const restoreYielding = () => {
-    if (yielding && !yielding.attached)
-      yielding.attached = attachPresentation(yielding.owner, yielding.spec);
-  };
-  // A package's reader takes the place from the chrome's.
-  const takePlace = (entry                   ) => {
-    const previous = yielding;
-    const displaced = previous?.attached;
-    const handOff = previous?.attached ? previous.spec.yielded() : null;
-    if (previous?.attached) {
-      previous.attached.detach();
-      previous.attached = null;
-    }
-    try {
-      entry.attached = attachPresentation(entry.owner, entry.spec, () =>
-        nextRender(() => fallBack(entry)),
-      );
-    } catch (error) {
-      if (displaced) restoreYielding();
-      throw error;
-    }
-    authored = entry;
-    if (handOff)
-      queueMicrotask(() => {
-        if (authored === entry) handOff();
-      });
-  };
-  // A package's reader whose pass failed holds nothing: its threads, and the asks in
-  // them, would stand in no surface the user can reach, and opening one would ask the
-  // failed reader again. So it gives the place back to the chrome's, whose floating
-  // panel draws them, until the package asks to draw again (`update`), when it takes
-  // the place, and the thread open in the panel, back. It gives way on the next frame,
-  // once the failed pass has rejected the `update` that asked for it, unless a later
-  // pass of its own has painted by then.
-  const fallBack = (entry                   ) => {
-    if (authored !== entry || !entry.attached?.reader.failed) return;
-    entry.attached.detach();
-    entry.attached = null;
-    restoreYielding();
-  };
-  const presentThreads =                             (
-    owner         ,
-    spec   ,
-    install                                       ,
-  )                           => {
-    const entry                       = { owner, spec, attached: null };
-    install(entry);
-    let active = true;
-    return Object.freeze({
-      get primary() {
-        return Boolean(entry.attached);
-      },
-      update: ({ release = false } = {}) => {
-        if (active && authored === entry && !entry.attached) takePlace(entry);
-        if (release) entry.attached?.reader.release();
-        return threadPresenter.present();
-      },
-      unregister() {
-        if (!active) return;
-        active = false;
-        entry.attached?.detach();
-        entry.attached = null;
-        const yieldingEntry                           = yielding;
-        if (yieldingEntry === entry) yielding = null;
-        if (authored === entry) {
-          authored = null;
-          restoreYielding();
-        }
-      },
-    });
-  };
-
   const mounted = {
     withdraw: undo.withdraw,
     midComposition: engagement.midComposition,
@@ -766,18 +633,8 @@ function createApplication                               (
     threadDestinations,
     read,
     mountRead: read.mount,
-    registerThreadPresentation: (owner         , spec                  ) =>
-      presentThreads(owner, spec, takePlace),
-    registerChromeThreadPresentation: (
-      owner         ,
-      spec                          ,
-    ) =>
-      presentThreads(owner, spec, (entry) => {
-        if (yielding)
-          throw new Error("The page already has a yielding Thread presentation");
-        yielding = entry;
-        if (!authored) entry.attached = attachPresentation(owner, spec);
-      }),
+    registerThreadPresentation: threadPresenter.registerThreadPresentation,
+    registerChromeThreadPresentation: threadPresenter.registerChromeThreadPresentation,
     navigateToDatum: dependencies.anchorTravel.navigateToDatum,
     post,
     readAndApply: feed.readAndApply,

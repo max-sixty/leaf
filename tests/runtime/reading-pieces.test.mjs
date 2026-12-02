@@ -11,6 +11,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { registry } from "/runtime/state/registry.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
+import { ownName } from "/runtime/readings/addressable-names.js";
 import {
   catchUpWords,
   documentOutline,
@@ -191,7 +193,10 @@ const assertOutline = (what, drawn = false) => {
 // Every piece read and kept, so a change has something to drop.
 const readEverything = () => {
   for (const root of readingParts()) pageText(root);
-  for (const element of elements()) elementReading(element);
+  for (const element of elements()) {
+    elementReading(element);
+    ownName(element);
+  }
   outlineOf();
   readingElements(TAGS);
   pageText();
@@ -442,7 +447,10 @@ const drawnPage = () => {
     "</div><p>Beta</p>" +
     '<div id="mwrap"><lf-w id="mw"><p id="mwa">Moving words</p></lf-w></div>' +
     datum("md", "") +
-    '<p id="outro">Outro</p></main>';
+    '<div id="mwrap2"><lf-w id="mw2"><p id="mw2a">Words for a message</p></lf-w></div>' +
+    '<lf-w><span id="isle"><b>rain</b><i>bow</i></span></lf-w><lf-staged id="caphost"></lf-staged>' +
+    '<p id="outro">Outro</p></main>' +
+    '<div data-lf-runtime><div class="lf-msg-body" id="message"></div></div>';
   const host = document.querySelector("#host");
   const staged = document.createElement("template");
   staged.innerHTML = '<p id="drawn">Drawn <slot></slot></p><h3>Staged heading</h3>';
@@ -475,6 +483,13 @@ const drawnPage = () => {
   stage("worn", "<b>Worn words</b>");
   stage("inner2", "<p>Second stage</p>");
   stage("fstage", "<p>Frame stage</p>");
+  stage(
+    "caphost",
+    datum("cd", '<slot name="words"></slot>') + '<slot name="other"></slot>',
+  );
+  by("caphost").innerHTML =
+    '<figcaption id="cap1" slot="words">First caption</figcaption>' +
+    '<figcaption id="cap2" slot="other">Next caption</figcaption>';
 };
 /** @param {string} markup */
 const fresh = (markup) => {
@@ -659,6 +674,24 @@ const drawnChanges = () => [
       by("mwa").firstChild.data = "Moved words";
     },
   ],
+  [
+    "a widget carried into a message as its wrapper goes, read there, then edited",
+    () => {
+      const moving = by("mw2");
+      by("mwrap2").remove();
+      by("message").append(moving);
+      readEverything();
+      by("mw2a").firstChild.data = "Edited in a message";
+    },
+  ],
+  [
+    "words a widget draws apart marked as one Markdown island",
+    () => by("isle").setAttribute("data-lf-markdown-words", ""),
+  ],
+  [
+    "the caption a declared host's datum shows made chrome",
+    () => by("cap1").classList.add("lf-ui"),
+  ],
   ["a fence put around a widget", () => fencePassageParts(by("w1"))],
 ];
 // What every reading of the frame says, from the pieces it keeps: its words and fences,
@@ -684,6 +717,7 @@ const readings = () => {
       segments.map(({ node }) => node),
     ]),
     selected: facts(segmentsIn(all)),
+    names: elements().map((element) => ownName(element)),
   };
 };
 
@@ -1015,6 +1049,78 @@ test("hearing a paragraph put in the frame costs the same however many parts are
 
 // A message is one piece: a change anywhere in it forgets its reading, in its chrome
 // too, and while the card holding it is out of the chrome.
+// A decision on a suggestion retires its slots wherever an element bears its holder's
+// id, on the page and in a declared tree, and the readings of the words around each
+// follow it.
+test("a decision retires its slots in every holder bearing its id", () => {
+  Object.assign(registry, {
+    "lf-suggestion": { inline: true },
+    "lf-staged": { shadow: true },
+    $decisions: {
+      "lf-suggestion": {
+        verb: "decide",
+        retires: { accept: ["lf-old"], reject: ["lf-new"] },
+      },
+    },
+    $modules: { "lf-suggestion": "s.js", "lf-staged": "h.js" },
+    $layer: { generation: `reading-pieces-${(generation += 1)}` },
+  });
+  const suggestion =
+    '<section><p>Before <lf-suggestion id="s"><lf-old>old</lf-old><lf-new>new</lf-new>' +
+    "</lf-suggestion> after</p></section>";
+  document.body.innerHTML = `<main>${suggestion}<lf-staged id="copy"></lf-staged></main>`;
+  shadowStage(by("copy"), [...fresh(suggestion).childNodes]);
+  applicationState.identify(1);
+  /** @param {Map<string, object>} authored */
+  const capture = (authored) =>
+    applicationState.captureDocument({
+      ...applicationState.read().document,
+      registry: {},
+      descriptors: new Map(),
+      authored,
+    });
+  for (const outcome of [null, "accept", "reject", null]) {
+    readEverything();
+    const detail = outcome ? { outcome } : {};
+    capture(
+      new Map([
+        [
+          "s",
+          {
+            tag: "lf-suggestion",
+            specs: new Map(),
+            positions: {},
+            state: { decide: { action: "decide", value: null, detail } },
+          },
+        ],
+      ]),
+    );
+    assertWords(`decided ${outcome}`);
+  }
+  capture(new Map());
+  delete registry.$decisions;
+});
+
+// Nodes put one inside another in a datum, in one batch, are each looked under once.
+test("a batch nesting nodes in a datum looks under each node once", () => {
+  rowsPage(4);
+  const { querySelectorAll } = Element.prototype;
+  let listed = 0;
+  Element.prototype.querySelectorAll = function (selector) {
+    const found = querySelectorAll.call(this, selector);
+    listed += found.length;
+    return found;
+  };
+  try {
+    let at = by("r1");
+    for (let k = 0; k < 128; k++) at = at.appendChild(document.createElement("span"));
+    pageReadingVersion();
+  } finally {
+    Element.prototype.querySelectorAll = querySelectorAll;
+  }
+  assert.ok(listed <= 128, `${listed} elements listed for 128 put in`);
+});
+
 test("a message's reading follows a change anywhere in it", () => {
   freshVocabulary(true);
   document.body.innerHTML =

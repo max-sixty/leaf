@@ -5,7 +5,10 @@ input's milestones (`page_timings`) and their spread over many inputs
 
 Each attention-bearing user message version is an input. Pickup, work starts and
 failure receipts are separate milestones. Progress and answers count as first
-replies; answer time does not claim the task is finished.
+replies; answer time does not claim the task is finished. Answer and failure
+settlement follow `events.settle` — one agent reply or failure receipt settles
+every waiting input at or before its `responds` in the same thread — and each
+sample's `owed` reflects `events.owed_turns` at the cutoff.
 `titled` is when the input's thread got its first title, for an input admitted while
 it had none. `published` is when the page published the revision the input's answer
 stands on, where that came after the input. Nothing records which input a revision
@@ -79,7 +82,7 @@ from functools import cache
 from pathlib import Path
 
 from leaf.base.files import list_revisions
-from leaf.log.events import is_answer
+from leaf.log.events import build_threads, is_answer, owed_turns, settle, taken_back
 from leaf.log.interaction_log import interaction_time, read_interactions
 from leaf.log.thread_context import thread_names
 from leaf.records.reply_phases import (
@@ -97,7 +100,7 @@ from leaf.source.revision_artifact import read_revision
 def visible_feedback(
     diagnostics: list[dict],
     input_attempts: dict[str, str],
-    reply_inputs: dict[str, str],
+    reply_inputs: dict[str, tuple[str, ...]],
 ) -> dict[str, dict]:
     """Pair submission and visible words in the same originating document.
 
@@ -132,29 +135,35 @@ def visible_feedback(
     for row in browser:
         if row["type"] != "reply_visible" or row["visibility"] != "visible":
             continue
-        identity = row.get("input_id") or reply_inputs.get(row.get("reply_id"))
-        origin = origins.get(identity)
-        if origin is None or row["session"] != origin["session"]:
-            continue
-        assert identity is not None
-        result.setdefault(
-            identity,
-            {
-                "event_id": row.get("reply_id"),
-                "at": row["observed_at"],
-                "elapsed_s": (row["monotonic_ms"] - origin["monotonic_ms"]) / 1000,
-                "session": row["session"],
-                "clock": "browser_monotonic",
-                "submit_sequence": origin["sequence"],
-                "submit_monotonic_ms": origin["monotonic_ms"],
-                "visible_sequence": row["sequence"],
-                "visible_monotonic_ms": row["monotonic_ms"],
-                "submit_visibility": origin["visibility"],
-                "presentation_kind": row["presentation_kind"],
-                "reply_kind": row["reply_kind"],
-                "surface": row["surface"],
-            },
+        targets = (
+            (row["input_id"],)
+            if row.get("input_id")
+            else reply_inputs.get(reply_id, ())
+            if (reply_id := row.get("reply_id"))
+            else ()
         )
+        for identity in targets:
+            origin = origins.get(identity)
+            if origin is None or row["session"] != origin["session"]:
+                continue
+            result.setdefault(
+                identity,
+                {
+                    "event_id": row.get("reply_id"),
+                    "at": row["observed_at"],
+                    "elapsed_s": (row["monotonic_ms"] - origin["monotonic_ms"]) / 1000,
+                    "session": row["session"],
+                    "clock": "browser_monotonic",
+                    "submit_sequence": origin["sequence"],
+                    "submit_monotonic_ms": origin["monotonic_ms"],
+                    "visible_sequence": row["sequence"],
+                    "visible_monotonic_ms": row["monotonic_ms"],
+                    "submit_visibility": origin["visibility"],
+                    "presentation_kind": row["presentation_kind"],
+                    "reply_kind": row["reply_kind"],
+                    "surface": row["surface"],
+                },
+            )
     return result
 
 
@@ -230,7 +239,7 @@ def page_timings(
     rows: dict[str, dict] = {}
     admitted_times = {}
     input_attempts = {}
-    reply_inputs = {}
+    reply_inputs: dict[str, tuple[str, ...]] = {}
     unlinked = []
     # The working line each line fork posted, by the line's id: progress on its
     # round's newest message, which takes nothing in hand and so names no input of
@@ -241,7 +250,21 @@ def page_timings(
         if row["type"] == "fork_outcome" and "line" in row
     }
     messages = kinds_declaring("message")
-    threads = thread_names([observation["event"] for observation in semantic])
+    events = [observation["event"] for observation in semantic]
+    threads = thread_names(events)
+    withdrawn = taken_back(events)
+    folded = build_threads(events, {}, withdrawn=withdrawn)
+    # Canonical thread settlement (`events.settle`): each agent answer or failure
+    # receipt settles every waiting input at or before its `responds` in the thread,
+    # and `events.owed_turns` gives the inputs still owed an answer at `until`.
+    settled_by: dict[str, list[str]] = {}
+    owed: set[str] = set()
+    for thread in folded.values():
+        for settlement in settle(thread).settlements:
+            settled_by[settlement.answer["id"]] = [
+                turn["id"] for turn in settlement.turns
+            ]
+        owed.update(turn["id"] for turn in owed_turns(thread))
     titled: set[str] = set()
     # The inputs admitted to each thread while it had no title.
     untitled: dict[str, list[str]] = {}
@@ -253,7 +276,7 @@ def page_timings(
         in_cohort = since is None or stamp >= since
         identity, kind = event["id"], event["kind"]
         if event["author"] == "user" and kind in messages | {"edit"}:
-            if kind == "edit" and event["base"] in rows:
+            if kind == "edit" and event["base"] in rows and identity not in withdrawn:
                 rows[event["base"]]["superseded_by_edit"] = identity
             if not event.get("attention") or not in_cohort:
                 continue
@@ -272,6 +295,7 @@ def page_timings(
                 "input_kind": kind,
                 "message_id": event["message"] if kind == "edit" else identity,
                 "superseded_by_edit": None,
+                "owed": identity in owed,
                 "admitted_at": event["ts"],
                 "observed_until": until.isoformat(),
                 "observed_for_s": (until - stamp).total_seconds(),
@@ -304,11 +328,14 @@ def page_timings(
                 marks[start["item"]] += ("progress", "first_reply")
                 reply_kind = "progress"
         elif is_answer(event):
-            marks[event["responds"]] = ("answered", "first_reply")
+            targets = settled_by.get(identity) or (event["responds"],)
+            marks = dict.fromkeys(targets, ("answered", "first_reply"))
             reply_kind = "answer"
-            answers.setdefault(event["responds"], event)
+            for target in targets:
+                answers.setdefault(target, event)
         elif kind == "reply" and "failure" in event:
-            marks[event["responds"]] = ("failure",)
+            targets = settled_by.get(identity) or (event["responds"],)
+            marks = dict.fromkeys(targets, ("failure",))
         elif (
             kind == "reply"
             and event["author"] == "agent"
@@ -317,8 +344,7 @@ def page_timings(
         ):
             unlinked.append(identity)
         if reply_kind is not None:
-            [replied] = marks
-            reply_inputs[identity] = replied
+            reply_inputs[identity] = tuple(marks)
         # A thread's first title, from the page server or in the agent's own message
         # (`events.build_threads`), titles each input that waited for one.
         named = (

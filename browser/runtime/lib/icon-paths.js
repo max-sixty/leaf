@@ -1,7 +1,7 @@
 /* Compiled from icon-paths.ts by build/typescript.mjs; edit that file. */ /* Leaf's icons: one table of 16px strokes (`ICONS`, keyed by icon name), the actions
    that show them (`ACTIONS`, keyed by action name, each with its symbol and the words
    its press says), and both Effect UI (`iconSvg`, `actionSvg`) and plain DOM
-   (`iconElement`, `actionElement`, `setIcon`, `showAction`) drawings of them. It has no
+   (`iconElement`, `setIcon`, `showAction`) drawings of them. It has no
    runtime imports, so a pure model such as the margin's names a symbol without pulling
    in a renderer. A press that shows a symbol names its action rather than an icon
    (`offerAction`, `actionPress`, `nameAction`, controls.js), so each action looks the
@@ -304,10 +304,6 @@ const namedAction = (action        ) => {
 export const actionIcon = (action        ) => namedAction(action).icon;
 /** The name `action` says as its press's tooltip and accessible name. */
 export const actionName = (action        ) => namedAction(action).name;
-
-/** The element that draws `action`'s symbol. */
-export const actionElement = (action        , className         ) =>
-  iconElement(actionIcon(action), className);
 
 /** Effect UI `<svg>` element drawing `action`'s symbol as typed SVG nodes. */
 export const actionSvg =      (h             , action        , className        ) =>

@@ -279,12 +279,10 @@ lf-shot {
      views give up their gap and, last, a little of their padding. */
   .lf-shot-views {
     min-inline-size: 0;
-  }
-  .lf-shot-views::part(form-control-input) {
     flex-wrap: nowrap;
     gap: 0;
   }
-  .lf-shot-views > .lf-shot-view::part(label) {
+  .lf-shot-views > .lf-shot-view {
     white-space: nowrap;
   }
   .lf-shot-tools {

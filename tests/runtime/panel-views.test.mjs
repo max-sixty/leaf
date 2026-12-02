@@ -24,7 +24,7 @@ import {
 } from "/runtime/panel/threads-list.js";
 import { agePreview } from "/runtime/state/presence.js";
 import { THREADS_OFFLINE } from "/runtime/records/thread/state.js";
-import { PresentCopy, WaCopyButton } from "/runtime/transport/copy-control.js";
+import { WatchCopy } from "/runtime/transport/copy-control.js";
 
 const identity = (event) => event;
 const wrapView = (name, props, events, render) =>
@@ -205,18 +205,14 @@ test("MenuView renders root status with ObserveFeedback, seated controls, copy r
         }),
       );
       s.expectMount(
-        PresentCopy({
-          className: "lf-fp-copy-item",
-          label: "",
+        WatchCopy({
+          value: "/tmp/page",
           success: "Page path copied",
           error: "Page path not copied · select it to copy",
-          trigger: true,
         }),
       );
-      const copy = s.get(Locator.tag("wa-copy-button"));
-      assert.equal(copy.props.value, "/tmp/page");
-      assert.equal(copy.props.disabled, false);
       const copyBtn = s.get(Locator.attr("data-lf-row", "copy:path"));
+      assert.equal(copyBtn.attrs.disabled, undefined);
       assert.deepEqual(copyBtn.props.lfPreview(), { detail: ["/tmp/page"] });
       assert.equal(s.get(Locator.attr("data-lf-row", "gone-row")).attrs.disabled, "");
 
@@ -226,9 +222,9 @@ test("MenuView renders root status with ObserveFeedback, seated controls, copy r
       s.emitted({ _tag: "PressedControl", key: "versions" });
       s.click(Locator.attr("data-lf-row", "group:navigate"));
       s.emitted({ _tag: "PressedGroup", name: "navigate" });
-      s.fireElement(WaCopyButton, Locator.tag("wa-copy-button"), "wa-copy", {});
+      s.mounted(WatchCopy, "copied");
       s.emitted({ _tag: "Copied" });
-      s.fireElement(WaCopyButton, Locator.tag("wa-copy-button"), "wa-error", {});
+      s.mounted(WatchCopy, "error");
       s.emitted({ _tag: "CopyRefused" });
     },
   ));

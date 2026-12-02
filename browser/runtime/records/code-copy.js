@@ -32,7 +32,8 @@
    room, since room made for it would move the page's content (`../../AGENTS.md`,
    "Nothing Leaf draws moves the page's content"). */
 import { capitalized } from "../lib/words.js";
-import { copyControl, pressCopy } from "../transport/copy-control.js";
+import { keeps } from "../lib/keeps.js";
+import { copyControl } from "../transport/copy-control.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
@@ -49,7 +50,7 @@ import { headerLevels } from "../dom/css-anchors.js";
 import { leafSurface } from "../readings/passages.js";
 import { skipped, upFrom } from "../lib/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { focusDestination, onCurrentLocation } from "../dom/focus.js";
+import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
 import { move } from "../dom/dom-move.js";
 import { claimReachStop, releaseReachStop } from "../dom/reach.js";
 import { commandScope, projectCommandScope } from "../dom/keyboard/scopes.js";
@@ -103,7 +104,7 @@ function prepareCodeBlock(pre         , source              , noun        ) {
         if (pressedElsewhere(event, control)) {
           event.preventDefault();
           event.stopImmediatePropagation();
-        } else control.value = source();
+        } else keeps(control, "value", source());
       },
       { capture: true },
     );
@@ -133,7 +134,7 @@ function declareCopy(pre         , copy                                , noun   
         id: "code.copy",
         keys: ["Enter"],
         title: `copy ${noun}`,
-        run: () => pressCopy(copy),
+        run: () => copy.click(),
       },
     ]),
   );
@@ -277,7 +278,7 @@ export function watchCodeBlocks() {
       if (!parent) continue;
       if (leafSurface(pre)) move(parent, copy, pre.nextSibling);
       else standInChrome(copy, pre, levels);
-      copy.tabIndex = -1;
+      keeps(copy, "tabindex", -1);
       if (!wired.has(pre)) {
         const events = new AbortController();
         wired.set(pre, events);
@@ -286,22 +287,26 @@ export function watchCodeBlocks() {
         tabFromBlock(copy, pre, events.signal);
         pre.addEventListener(
           "pointerenter",
-          () => copy.classList.add("lf-code-copy-hover"),
+          () => copy.classList.toggle("lf-code-copy-hover", true),
           options,
         );
         pre.addEventListener(
           "pointerleave",
-          () => copy.classList.remove("lf-code-copy-hover"),
+          () => copy.classList.toggle("lf-code-copy-hover", false),
           options,
         );
         pre.addEventListener(
           "focus",
-          () => copy.classList.add("lf-code-copy-focused"),
+          () => copy.classList.toggle("lf-code-copy-focused", true),
           options,
         );
         pre.addEventListener(
           "blur",
-          () => copy.classList.remove("lf-code-copy-focused"),
+          () =>
+            queueMicrotask(() => {
+              if (focused() !== pre)
+                copy.classList.toggle("lf-code-copy-focused", false);
+            }),
           options,
         );
       }

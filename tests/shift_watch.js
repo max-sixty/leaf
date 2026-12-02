@@ -136,10 +136,7 @@
 // This proof supports unique replace effects with pure transform translation, a
 // `translate` in pixels or percentages of the border box (including a directly bound
 // inline custom property), a pixel-only stylesheet consumer of an inherited custom
-// property, or pixel
-// left/top/marginLeft/marginTop. A sticky box's animated inset is the line it sticks
-// at, not an offset, so it credits only the box's move within its containing block
-// (`stickyInsetMotion`). Scale, rotation and
+// property, or pixel left/top/marginLeft/marginTop. Scale, rotation and
 // composed effects receive no inferred translation credit.
 //
 // Runs of motion. Movement without input is judged from the sensor's own readings,
@@ -1376,7 +1373,6 @@
       consumers,
     });
     continueMotion(animation);
-    beginsOwned(animation, at);
     return animation;
   };
   // Reusing a native effect is a new operation when play resumes or reverse changes
@@ -1398,7 +1394,6 @@
         beganAt.set(this, { at });
         if (origin) origins.set(this, origin);
         continueMotion(this);
-        beginsOwned(this, at);
       }
       return result;
     };
@@ -2110,37 +2105,6 @@
   const renderings = [];
   const inputRenderings = new WeakMap();
   let open = null;
-  // Each frame's tick is counted, and the open rendering, like each preparation's
-  // landing, notes the frame it first draws in while news has not sealed it
-  // (`drawsIn`). A ResizeObserver delivery follows that tick in the same frame, so the
-  // effects it begins are the rendering's own as they begin (`deliveredBy`).
-  let frameCount = 0;
-  let delivering = 0;
-  const NativeResizeObserver = window.ResizeObserver;
-  window.ResizeObserver = class extends NativeResizeObserver {
-    constructor(callback) {
-      super((entries, observer) => {
-        delivering++;
-        try {
-          return callback(entries, observer);
-        } finally {
-          delivering--;
-        }
-      });
-    }
-  };
-  const deliveredBy = () =>
-    delivering > 0
-      ? [open, ...landing].filter(
-          (rendering) =>
-            rendering && !rendering.told && rendering.drawsIn === frameCount,
-        )
-      : [];
-  const beginsOwned = (animation) => {
-    if (!moves(animation)) return;
-    const owners = deliveredBy();
-    for (const owner of owners) owner.own.add(animation);
-  };
   // The typing rule stops reading the open rendering, which runs on.
   const unwatch = () => {
     if (open?.typing?.until === Infinity)
@@ -2244,10 +2208,7 @@
       if (open.last && settled()) end();
       else open.last = settled();
     }
-    frameCount++;
-    if (open?.first && !open.told) open.drawsIn = frameCount;
     for (const rendering of landing) {
-      if (rendering.first && !rendering.told) rendering.drawsIn = frameCount;
       if (!rendering.told)
         for (const animation of begun(rendering.start)) rendering.own.add(animation);
       if (rendering.last && settled()) landing.delete(rendering);
@@ -3795,59 +3756,6 @@
       }
     }
   };
-  // A sticky box's inset is the line it sticks at, not an offset. While the box stands
-  // at that line, a change of the inset moves it by that change within its containing
-  // block; while it stands short of the line, not at all. So an animated inset credits
-  // the box's move within that block where the move lies between none and the inset's
-  // change. The box's static place, which would
-  // say which of the two it is, is not readable, so another move within that span is
-  // credited too, as `sticky_scroll` credits one within a scroll's.
-  const STICKY_INSETS = {
-    top: { axis: "top", sign: 1 },
-    bottom: { axis: "top", sign: -1 },
-    left: { axis: "left", sign: 1 },
-    right: { axis: "left", sign: -1 },
-  };
-  const stickyInsetMotion = (motion, target, property, before, after, from, to) => {
-    const { axis, sign } = STICKY_INSETS[property];
-    const prior = pixels(before.values[property]),
-      next = pixels(after.values[property]);
-    const block = paintAt(target, to).parent;
-    if (prior === null || next === null || paintAt(target, from)?.parent !== block)
-      return;
-    const change = sign * (next - prior);
-    const reach = viewportTranslation(property, before, after, {
-      left: axis === "left" ? change : 0,
-      top: axis === "top" ? change : 0,
-    });
-    const was = boxAt(target, from),
-      now = boxAt(target, to),
-      blockWas = boxAt(block, from),
-      blockNow = boxAt(block, to);
-    if (!reach || !was || !now || !blockWas || !blockNow) return;
-    const within = Object.fromEntries(
-      ["left", "top"].map((side) => [
-        side,
-        now[side] - blockNow[side] - (was[side] - blockWas[side]),
-      ]),
-    );
-    if (
-      !["left", "top"].every(
-        (side) =>
-          within[side] >= Math.min(0, reach[side]) - 1 &&
-          within[side] <= Math.max(0, reach[side]) + 1,
-      )
-    )
-      return;
-    for (const side of ["left", "top"])
-      credit(motion, "sticky_inset", target, side, within[side], {
-        property,
-        before: before.values[property],
-        after: after.values[property],
-        reach,
-        block,
-      });
-  };
   const animationMotion = (node, from, to, animations, boxes = new Map()) => {
     const element = node.nodeType === Node.TEXT_NODE ? up(node) : node;
     const motion = { left: 0, top: 0, terms: [], sizePropagation: [] };
@@ -3961,10 +3869,6 @@
         if (properties.has(property)) continue;
         properties.add(property);
         if (!(property in before.values) || !(property in after.values)) continue;
-        if (property in STICKY_INSETS && paintAt(target, to)?.position === "sticky") {
-          stickyInsetMotion(motion, target, property, before, after, from, to);
-          continue;
-        }
         const prior = animationTranslation(property, before.values[property]);
         const next = animationTranslation(property, after.values[property]);
         if (!prior || !next) continue;

@@ -91,7 +91,7 @@ import { PRESS, rowArrows } from "../../lib/keys.js";
 
 
 
-
+import { wireInput } from "./input.js";
 
 
 
@@ -225,7 +225,6 @@ fabBar.prepend(composer);
 
 
 
-
 export let pendingAnchor                = null;
 export let pendingAbout                  = null;
 export let pendingDrawing                      = null;
@@ -258,7 +257,6 @@ export function createSelectionComposer({
   takeDownFab,
   createComment,
   refreshThread,
-  wireInput,
   drawingEdits,
 }                 ) {
   const closeReactions = () => setReact(false);

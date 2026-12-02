@@ -242,6 +242,9 @@ import { keepFieldKeys } from "../base/field-keys.js";
 import { statusReading } from "./page-status.js";
 import { leavesRows } from "../host/live-leaves.js";
 
+
+
+
 import { paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { pageControls } from "../base/page-controls.js";
 import { readPlace,                 } from "../records/history.js";
@@ -258,12 +261,7 @@ import { landSent } from "../records/thread/landing.js";
 
 import { draftsReading } from "../records/drafts.js";
 
-import {
-
-  draftOf,
-  syncInput,
-  writesIn,
-} from "../annotations/composing/input.js";
+import { draftOf, syncInput, writesIn } from "../annotations/composing/input.js";
 
 import { retainUserIntent,                 } from "../dom/user-intent.js";
 import { onUserCount, readQueues } from "../state/queue-api.js";
@@ -363,9 +361,7 @@ customElements.define("leaf-floating-panel", FloatingPanel);
 
 
 
-
 export function createFloatingPanel({
-  wireInput,
   threadActions,
   registerChromeThreadPresentation,
   observeFeedback,
@@ -835,7 +831,6 @@ export function createFloatingPanel({
   } = createFieldController({
     host,
     field,
-    wireInput,
     threadActions,
     observeFeedback,
     getStatus: status,

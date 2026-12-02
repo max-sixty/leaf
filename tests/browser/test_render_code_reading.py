@@ -30,7 +30,7 @@ def test_code_copy_on_plain_http_machine_name(browser, serve, gesture):
         page.keyboard.press("Enter")
         expect(page.locator("pre")).to_be_focused()
     copy_state = page.locator(".lf-code-copy").evaluate(
-        "e => ({status: e.status, value: e.value})"
+        "e => ({status: e.dataset.lfCopyStatus, value: e.value})"
     )
     assert copy_state["status"] == "success"
     assert copy_state["value"] == "echo hello"
@@ -88,25 +88,23 @@ def test_thread_code_block_copies_just_its_source(browser, serve, surface):
     anchor = block.evaluate("e => e.style.anchorName")
     copy = page.locator(f'.lf-code-copy[style*="position-anchor: {anchor};"]')
     assert copy.count() == 1
-    copy.evaluate("e => e.feedbackDuration = 0")
     assert copy.evaluate(
         "e => {const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"
     )
-    copy.get_by_role("button", name="Copy code", exact=True).click()
+    expect(copy).to_have_accessible_name("Copy code")
+    copy.click()
     assert page.evaluate("navigator.clipboard.readText()") == "echo hello\n"
     expect(thread).to_be_visible()
     # Touch reveals the same control, then copies only this source.
-    expect(copy).to_have_js_property("isCopying", False)
     page.evaluate("navigator.clipboard.writeText('reset')")
     block.tap()
-    copy.get_by_role("button", name="Copy code", exact=True).tap()
+    copy.tap()
     assert page.evaluate("navigator.clipboard.readText()") == "echo hello\n"
     # Tab reaches the source's stop; Enter keeps the thread open and copies it.
     block.click()
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
     expect(block).to_be_focused()
-    expect(copy).to_have_js_property("isCopying", False)
     page.evaluate("navigator.clipboard.writeText('reset')")
     page.keyboard.press("Enter")
     assert page.evaluate("navigator.clipboard.readText()") == "echo hello\n"

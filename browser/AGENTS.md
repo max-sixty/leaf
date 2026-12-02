@@ -431,17 +431,14 @@ Motion helps the eye follow a change, and costs the user time whenever they wait
   control offered on hover or focus may fade in when revealed, and hides at once on
   leave so sweeping across rows never trails.
   Typing never tweens a text field's words, its box's edges, or a list being filtered:
-  typing resizes the field and its container in one frame with no lag (check:
-  `tests/journeys/test_floating_box_motion.py`). Deliberate container changes — panel
-  fold/unfold, More room, view switches, thread card resizes, and sends — use standard
-  CSS `height`/`width` container transitions (`runtime/dom/motion.js`,
-  `createHeightTransition`; `styles/floating-panel.css`; `annotation-chrome.css`) on
-  `--lf-motion-ease`, paired with `@starting-style` message entries on the same clock
-  (`styles/components/response.css`), so native CSS transitions retarget smoothly on
-  rapid reversal and leave `height: auto` at rest. Motion that shows where something came
-  from or went plays for a key as for a pointer, as a sent message rises into its thread,
-  a panel view grows from its row, a resolved thread folds away and the page glides by a
-  paging key.
+  typing resizes the field and its container in one frame (check:
+  `tests/journeys/test_floating_box_motion.py`). A deliberate change of a container's
+  size, such as folding the panel, More room, a view switch, a card switching threads or
+  a send, may tween its edges (`createHeightTransition` in `runtime/dom/motion.js`,
+  `styles/floating-panel.css`), and the box rests at its natural size. Motion that shows
+  where something came from or went plays for a key as for a pointer, as a sent message
+  rises into its thread, a panel view grows from its row, a resolved thread folds away and
+  the page glides by a paging key.
 - **Animations are restrained and finite, and acknowledge state changes.** The one continuous animation
   is the sheen (`@keyframes lf-sheen` in `styles/components/surfaces.css`), which marks
   agent work in progress. It stops when the work ends and is static under reduced

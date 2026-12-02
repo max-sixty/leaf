@@ -247,7 +247,9 @@ def test_a_later_message_copies_its_markdown_from_the_card_s_edge(browser, serve
     )
     assert edges["copy"] == pytest.approx(edges["close"], abs=1), edges
     page.keyboard.press("ControlOrMeta+c")
-    expect(reply.locator(".lf-msg-copy")).to_have_js_property("status", "success")
+    expect(reply.locator(".lf-msg-copy")).to_have_attribute(
+        "data-lf-copy-status", "success"
+    )
     assert page.evaluate("navigator.clipboard.readText()") == source
 
 

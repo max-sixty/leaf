@@ -275,8 +275,8 @@
      words are (`--lf-entry-floor`). */
   --lf-line: 32px;
   /* A view chooser's height: its words a line tall in the pill's 2px padding and 1px
-     rule (webawesome.css), which the group holds from its first paint, before its
-     radios draw, and a widget holding room for one before its module loads reads. */
+     rule (controls.css, `.lf-radio-group`), which the group holds from its first paint,
+     before its radios draw, and a widget holding room for one before its module loads reads. */
   --lf-chooser: calc(var(--lf-line) + 2 * (2px + 1px));
   /* How far a line-tall control's reach stands past its face on each side: the room a
      place keeps around such a control where something else takes presses. */
@@ -659,8 +659,8 @@
        box padded inside a frame it fills, one whose clip leaves no room outside it, or
        one of Leaf's word and symbol presses, which Leaf seats on frames' edges and in
        their corners (controls.css, `.lf-btn` and `.lf-icon-action`), or the frame of a
-       field Leaf's controls are built from, which fills the row it is seated in
-       (webawesome.css): one band inside its edge, at --lf-focus-ring-inset. A box that clips a mark standing
+       search field or optional select, which fills the row it is seated in
+       (controls.css, webawesome.css): one band inside its edge, at --lf-focus-ring-inset. A box that clips a mark standing
        outside its target cuts it, as it cuts the target. A box the page's layout leaves
        less room round than a region's gap, as a full-height workspace's body
        (layouts.css), stands its marks at a control's gap: inside, they would run over

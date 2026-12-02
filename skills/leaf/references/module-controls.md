@@ -42,14 +42,16 @@ that rearranges a widget's contents without resizing it, dispatch an `lf-layout`
 on the element (`module-widgets.md`, "`lf-layout`"); a widget that measures
 what it holds listens for the event and reads again.
 
-A search or filter field is a `wa-input` with Leaf's frame, label, editor and Clear
-button. A view draws it with the attributes of the marks the library's
-`searchFieldMarks` gives (`/runtime/lib/controls.js`), and dresses it from a Mount on
-it with `asSearchField(field, marks)`, which gives the field its properties and keeps
-the keys typed into it with Leaf. The widget owns the query and results, and can put a
-match count in its `end` slot.
+A search or filter field is built with `searchFieldView` and `searchFieldMarks` from
+[`controls.js`](../../../browser/runtime/lib/controls.js): it draws the framed wrapper,
+native `<input type="search">`, a Clear mark hidden while empty, and any trailing
+reading such as a match count. Pass the input from a Mount to `asSearchField(input)` to
+keep keys typed into it with Leaf; the widget owns the query and results.
 
-On a plain host, load `/vendor/webawesome.esm.js` to upgrade a search field's editor.
+A pill radio group among a few views is built with `radioGroup` from
+[`controls.js`](../../../browser/runtime/lib/controls.js): it draws the
+`role="radiogroup"` frame, wires roving arrow-key navigation, and builds each
+`role="radio"` button with its word face, `aria-checked`, and roving `tabindex`.
 
 ## Faces for a widget's parts
 

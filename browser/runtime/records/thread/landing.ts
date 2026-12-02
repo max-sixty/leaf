@@ -34,7 +34,6 @@ import {
 import { pageScope } from "../../dom/keyboard/register.js";
 import { TEXT_ENTRY } from "../../dom/keyboard/text-entry.js";
 import { beginReplyAt, dismissReplyAt, replyDraftContext } from "./replies.js";
-import { copyTrigger } from "../../transport/copy-control.js";
 import { notice } from "../../transport/notifications.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { userCaret } from "../../dom/native-selection.js";
@@ -186,9 +185,11 @@ function messageIn(
 }
 // A message's copy control of `kind` (messages.js): `copy` or `link`.
 function messageControl(message: Element | null | undefined, kind: "copy" | "link") {
-  const control: HTMLElementTagNameMap["wa-copy-button"] | null | undefined =
-    message?.querySelector(`:scope > .lf-msg-head .lf-msg-${kind}`);
-  return copyTrigger(control);
+  return (
+    message?.querySelector<HTMLButtonElement>(
+      `:scope > .lf-msg-head .lf-msg-${kind}`,
+    ) ?? null
+  );
 }
 // The Copy of the message the user is in, else of the thread's latest message.
 const messageCopy = (thread: Element | null) =>

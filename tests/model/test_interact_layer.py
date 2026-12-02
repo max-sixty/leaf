@@ -2863,7 +2863,12 @@ def test_a_reader_of_the_layer_inputs_lists_every_sheet_the_layer_reads(
     package = tmp_path / "split"
     (package / "styles").mkdir(parents=True)
     (package / "defaults.css").write_text('@import "./styles/part.css";\n')
-    (package / "styles/part.css").write_text(".split-part { color: green; }\n")
+    part = package / "styles/part.css"
+    part.write_text('@import "old.css";\n')
+    old = package / "styles/old.css"
+    new = package / "styles/new.css"
+    for sheet in (old, new):
+        sheet.write_text(".split-part { color: green; }\n")
     inputs = [schema_model.ASSETS, schema_model.DEFAULT_PACKAGE, package]
     read = set()
     real = layer_model._stylesheet
@@ -2875,8 +2880,21 @@ def test_a_reader_of_the_layer_inputs_lists_every_sheet_the_layer_reads(
     monkeypatch.setattr(layer_model, "_stylesheet", reading)
     layer_model.composed_sheets(inputs)
     layer_model.portable_sheet(inputs, ["lf-reader"])
-    assert (package / "styles/part.css").resolve() in read
-    assert read - set(layer_model.input_paths(inputs)) == set()
+    assert {part.resolve(), old.resolve()} <= read
+    before = set(layer_model.input_paths(inputs))
+    assert read <= before
+
+    # A nested edit can change a dependency while keeping the same size and mtime.
+    stat = part.stat()
+    part.write_text('@import "new.css";\n')
+    os.utime(part, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    after = set(layer_model.input_paths(inputs))
+    assert after == before - {old.resolve()} | {new.resolve()}
+
+    part.write_text('p { broken; } @import "new.css";')
+    assert set(layer_model.input_paths(inputs)) == after
+    with pytest.raises(Refused, match=r"part\.css syntax error"):
+        layer_model.stylesheet(part, package)
 
 
 def test_a_copy_of_a_package_keeps_the_sheets_its_sheets_import(tmp_path, monkeypatch):

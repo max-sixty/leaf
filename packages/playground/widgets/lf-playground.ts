@@ -61,16 +61,13 @@
  *
  * The instruction opens from the actions in a popover over the page, so reading it
  * moves nothing the user set or pressed, in any Layout; the log never records it. The
- * popover's head holds Leaf's copy control (`copyControl`), which the connection builds
- * there, since it is Leaf's own element. A code block's Copy hides while its block is
- * away and came back a frame or more after the popover opened, after a Tab had passed it
- * by. Rejected: unfolding the instruction in the pane, which had to grow below the bar
- * in a flowing page and above it at the foot of a held workspace, and still moved the
- * bar wherever a stage at its floor, a resize or a short window left it no room. A
- * window changing width puts the popover away rather than reflowing it under the user,
- * which also kept Web Awesome's copy icon re-measuring through the resize (a
- * ResizeObserver loop); height alone changes as a phone's toolbars come and go, which
- * keeps it.
+ * popover's head draws its Copy button with Leaf's clipboard feedback. A code block's
+ * Copy hides while its block is away and came back a frame or more after the popover
+ * opened, after a Tab had passed it by. Rejected: unfolding the instruction in the pane,
+ * which had to grow below the bar in a flowing page and above it at the foot of a held
+ * workspace, and still moved the bar wherever a stage at its floor, a resize or a short
+ * window left it no room. Closing the popover on a width change avoids reflow under
+ * the user. A height change alone, such as when a phone's toolbars move, leaves it open.
  *
  * A `<button type="submit">` the page writes in the playground is its submission, and
  * a `<button type="reset">` beside it its Reset. They become the controls of its
@@ -162,12 +159,12 @@ import {
 } from "/runtime/effect-widget.js";
 import {
   aimedAt,
-  copyControl,
   focusDestination,
   move,
   named,
   onCurrentLocation,
   onPress,
+  PresentCopy,
   says,
   wear,
 } from "/runtime/widget-api.js";
@@ -1170,36 +1167,6 @@ const Popover = Mount.make(
     }),
 );
 
-/** Leaf's copy control in the popover's head, copying the instruction this draw
- *  resolved. */
-const Copy = Mount.make(
-  "PlaygroundCopy",
-  { args: { text: Schema.String } },
-  (seat: HTMLElement, { text }, changes) =>
-    Effect.gen(function* () {
-      const copy = yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          const copy = copyControl("lf-playground-copy", {
-            label: "Copy instruction",
-            success: "Instruction copied",
-            error: "Unable to copy instruction",
-            role: "symbol",
-          });
-          seat.append(copy);
-          return copy;
-        }),
-        (copy) => Effect.sync(() => copy.remove()),
-      );
-      keeps(copy, "value", text);
-      yield* Stream.runForEach(changes, (next) =>
-        Effect.sync(() => {
-          keeps(copy, "value", next.text);
-        }),
-      );
-      return Component.noop;
-    }),
-);
-
 /** The option or group heading for a detail popover, skipping `<select>` option lists
  *  and `[popover]` children. */
 function detailTitle(owner: HTMLElement): string {
@@ -1769,15 +1736,21 @@ export const Playground = Html.component({
               })
               .onMount(Popover({ host }))
               .children(
-                h.div
-                  .class("lf-playground-instruction-head")
-                  .children(
-                    h.p
-                      .class("lf-playground-instruction-title lf-label")
-                      .attr("id", `${instructionId}-title`)
-                      .children("Instruction to agent"),
-                    h.span.class("lf-playground-copy-seat").onMount(Copy({ text })),
+                h.div.class("lf-playground-instruction-head").children(
+                  h.p
+                    .class("lf-playground-instruction-title lf-label")
+                    .attr("id", `${instructionId}-title`)
+                    .children("Instruction to agent"),
+                  actionPress(h, "symbol", undefined, "Copy instruction", {
+                    action: "copy",
+                  }).onMount(
+                    PresentCopy({
+                      value: text,
+                      success: "Instruction copied",
+                      error: "Unable to copy instruction",
+                    }),
                   ),
+                ),
                 h.div
                   .class("lf-playground-instruction-body")
                   .onMount(Outlet({ nodes: [output] })),

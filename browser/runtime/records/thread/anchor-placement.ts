@@ -64,7 +64,7 @@ import {
   targetElement,
 } from "../../readings/resolved-target.js";
 import {
-  catchUpWords,
+  drainReading,
   followWords,
   hearPageWords,
   quotesChanged,
@@ -308,7 +308,7 @@ export function createAnchorPlacement() {
   ): PlacementReading | null {
     followWords(get);
     if (!anchoringIsReady()) return null;
-    catchUpWords();
+    drainReading();
     const before = new Map(placed);
     placed.clear();
     // Names for the threads this read placed, so `placedAt` answers from the same
@@ -386,7 +386,7 @@ export function createAnchorPlacement() {
     return { readings, draft: { ...draft, resolved: resolvedDraft }, action };
   }
   // Bring placement to the page as it is now, the changes the watcher hasn't delivered
-  // yet included (readings/passages.js, `catchUpWords`), placing again the threads they touched:
+  // yet included (readings/passages.js, `drainReading`), placing again the threads they touched:
   // those whose quote's copies, or the words beside them its resolution read, changed
   // (readings/passages.js, `quotesChanged`), placed or not, and those whose section's id came or
   // went, or that stand under an element whose own id changed. Each is placed again,
@@ -396,7 +396,7 @@ export function createAnchorPlacement() {
   // is a view reading placement as it draws (`placedAt`), so a draw changes nothing
   // another draw has read.
   function settle(heardNow: boolean = true) {
-    catchUpWords();
+    drainReading();
     if (stale && anchoringIsReady()) {
       stale = false;
       const ids = new Set<string>();

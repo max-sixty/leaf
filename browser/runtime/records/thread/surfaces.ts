@@ -355,7 +355,10 @@ function outletForDatum(registration: OwnerRegistration, datum: string | null) {
 export function prepareSurfaces(
   get: AtomRead,
   collection: ReturnType<typeof readThreads>,
-  commands: ThreadCommands & { composition: CompositionSurface },
+  commands: ThreadCommands & {
+    composition: CompositionSurface;
+    repaint: () => unknown;
+  },
   placements: SurfacePlacements = DEFAULT_PLACEMENTS,
 ): () => void {
   const activeComposition = commands.composition.active(get);

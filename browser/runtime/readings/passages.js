@@ -1987,7 +1987,7 @@ function watchReading() {
 // (`shadowRootsIn`), which is not the walk's reach: the walk passes over a declared
 // host's light children no slot shows, and an id among them is still found. A reader
 // that must not read older than the DOM takes the changes not yet heard first
-// (`catchUpWords`).
+// (`drainReading`).
 const hearers                                     = new Set();
 const NOTHING_CHANGED              = Object.freeze({
   written: new Set      (),
@@ -1997,11 +1997,6 @@ const NOTHING_CHANGED              = Object.freeze({
 function tellHearers(change             ) {
   quoteIndex.markRewritten(change.written);
   for (const hear of hearers) hear(change);
-}
-// The changes the watcher holds and hasn't yet delivered, heard now, so a reader in the
-// task that made them reads after them.
-export function catchUpWords() {
-  hear(watchReading().takeRecords());
 }
 export function hearPageWords(hear                               ) {
   watchReading();
@@ -2211,8 +2206,9 @@ export function readingParts() {
 // vocabulary moved. A settlement that moved is a change under each holder whose outcome
 // it moved, to the slots it retires (`changedAt`), so only the pieces those holders
 // stand in are read again; a holder this document doesn't hold forgets the whole
-// reading.
-function drainReading() {
+// reading. Every reading of the page's words takes its changes here, so a reader in the
+// task that made one reads after it.
+export function drainReading() {
   hear(watchReading().takeRecords());
   const vocabulary = registry.$layer?.generation;
   const before = readingHolders;

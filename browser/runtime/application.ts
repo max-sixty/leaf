@@ -653,7 +653,11 @@ function createApplication({
     // follows what it read, its messages' ages among them, until the card draws again
     // or closes (thread-preview.js, `stopDraw`).
     renderMarginThread: (host, thread, outlets) =>
-      follow(() => renderMarginThread(mirrored, host, thread, inlineView, outlets)),
+      follow(() =>
+        renderMarginThread(mirrored, host, thread, inlineView, outlets, () =>
+          marginPresentation?.present(),
+        ),
+      ),
     marksFor: (id) => anchorPaint.marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
   });

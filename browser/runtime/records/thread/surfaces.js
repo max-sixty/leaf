@@ -355,7 +355,10 @@ function outletForDatum(registration                   , datum               ) {
 export function prepareSurfaces(
   get          ,
   collection                                ,
-  commands                                                      ,
+  commands
+
+
+   ,
   placements                    = DEFAULT_PLACEMENTS,
 )             {
   const activeComposition = commands.composition.active(get);

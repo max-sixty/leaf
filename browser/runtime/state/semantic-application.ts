@@ -851,8 +851,8 @@ export function createSemanticApplication({
 }: {
   presentation?: PresentationLifecycle;
   registry?: AtomRegistry.AtomRegistry;
-  // Run as each outermost publication ends, before it seals: the regions that claim a
-  // paint by reading the root as it now stands (`regionPresenter`).
+  // Run as each outermost publication that moved the root ends, before it seals: the
+  // regions that claim a paint by reading the root as it now stands (`regionPresenter`).
   claim?: () => void;
 } = {}) {
   // The fold, and each step of it that reads the whole page, run again only where an
@@ -1276,10 +1276,13 @@ export function createSemanticApplication({
           next.phase !== prior.phase ||
           next.document.revision !== prior.document.revision,
       );
-    if (presentation) activePresentation = presentation.begin();
     publicationDepth += 1;
     try {
-      return publisher.publish(next);
+      // A publication that moves nothing opens no presentation, so its subscribers
+      // hear nothing of it.
+      return publisher.publish(next, () => {
+        if (presentation) activePresentation = presentation.begin();
+      });
     } finally {
       publicationDepth -= 1;
       // A subscriber may publish again in the same stack, so only the outermost return

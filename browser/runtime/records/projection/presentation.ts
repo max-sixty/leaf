@@ -14,7 +14,7 @@ import {
   projectionRegionsPresented,
   regionPresenter,
   selectPart,
-  watchPresentation,
+  watchRegions,
 } from "../../state/semantic-state.js";
 import { decisionFor } from "../../state/registry.js";
 import { addressableAt } from "../thread/messages.js";
@@ -99,7 +99,7 @@ export function createProjectionPresentation() {
   // but `presentDocument`, which a caller that changed the document calls. If painting
   // throws, the region stays unpainted and the error reaches the application's error
   // boundary; the next claim tries the current state again. The coverage stamp below
-  // follows presentation (`watchPresentation`) rather than this region.
+  // follows each region's paint (`watchRegions`) rather than this region.
   const originPaint = {
     restated: keepsOnEach(PAGE_PAINT_ATTRIBUTE.restated),
     user: keepsOnEach(PAGE_PAINT_ATTRIBUTE.userOverride),
@@ -159,7 +159,7 @@ export function createProjectionPresentation() {
       coverage();
     });
   };
-  watchPresentation(updateCoverage);
+  watchRegions(updateCoverage);
 }
 
 export function shallowSigs(root: Element) {

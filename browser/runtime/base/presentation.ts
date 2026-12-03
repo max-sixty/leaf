@@ -56,16 +56,25 @@ export function createPresentationCoordinator({
     });
   }
   // Every change wakes the waiters, who each ask whether what they wait for is
-  // presented now. Subscribers hear only a change that may have presented more: a
-  // publication sealed, a region painted, a region gone. A publication beginning or a
-  // region claimed or joining leaves less presented, and a subscriber hearing it would
-  // read the page as it stood and read it again once painted.
-  function changed(presented: boolean) {
+  // presented now. A pass's subscribers hear once as the page is presented: the
+  // publication sealed and every region claimed in it painted, a renderer's own region
+  // as much as a stage of the pipeline. A region's subscribers hear each change that may
+  // have presented more of the page: a seal, a region painted, a region gone. Neither
+  // hears a publication open or a region joining or being claimed, which leaves less
+  // presented, so a subscriber that read the page then would read it as it stood.
+  const regionSubscribers: Set<() => void> = new Set();
+  let presentedNow = false;
+  function changed(advanced: boolean) {
     const previous = wake;
     wake = Promise.withResolvers();
     previous.resolve();
-    if (!presented) return;
-    for (const entry of [...subscribers]) if (subscribers.has(entry)) entry();
+    const was = presentedNow;
+    presentedNow = currentPresented();
+    if (!advanced) return;
+    for (const entry of [...regionSubscribers])
+      if (regionSubscribers.has(entry)) entry();
+    if (presentedNow && !was)
+      for (const entry of [...subscribers]) if (subscribers.has(entry)) entry();
   }
   function begin() {
     for (const [region, record] of regions) if (!record.active) regions.delete(region);
@@ -189,20 +198,23 @@ export function createPresentationCoordinator({
     whenCurrentRegionsPresented,
     currentRegionsPresented,
     read,
-    subscribe: (callback: () => void) => {
-      const entry = () => notify(callback);
-      subscribers.add(entry);
-      try {
-        entry();
-      } catch (reason) {
-        subscribers.delete(entry);
-        throw reason;
-      }
-      return () => {
-        subscribers.delete(entry);
-      };
-    },
+    // Each is called once as it subscribes, with the page as it stands.
+    subscribe: (callback: () => void) => listen(subscribers, callback),
+    subscribeRegions: (callback: () => void) => listen(regionSubscribers, callback),
   });
+  function listen(set: Set<() => void>, callback: () => void) {
+    const entry = () => notify(callback);
+    set.add(entry);
+    try {
+      entry();
+    } catch (reason) {
+      set.delete(entry);
+      throw reason;
+    }
+    return () => {
+      set.delete(entry);
+    };
+  }
 }
 
 /** Presenters claim semantic completion synchronously and paint at the publication's

@@ -47,7 +47,6 @@ import {
   draftHasContent,
   loadDraft,
   replyContext,
-  rewriteContext,
   saveDraft,
   tellDraft,
 } from "../drafts.js";
@@ -67,7 +66,7 @@ import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { THREAD, SAY_ROW, threadPart } from "./selectors.js";
 import { el } from "../../lib/elements.js";
 import { offer } from "../../lib/controls.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
 import { move } from "../../dom/dom-move.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
@@ -273,12 +272,6 @@ export function holdReplyCompositions(
     }
   };
 }
-
-// Whether the thread under `key` holds words the user has not sent: in its reply box,
-// or in a rewrite of one of its messages, `ids`, they closed without saving.
-export const threadHoldsDraft = (key: string, ids: readonly string[]) =>
-  draftHasContent(replyContext(key)) ||
-  ids.some((id) => draftHasContent(rewriteContext(id)));
 
 // Revision admission asks the owner about every native editing session, including
 // one the user left by Tab. Persisted words alone do not create a session.
@@ -604,9 +597,10 @@ export const replyCompositionHasDraft = (node: Element | null) => {
 };
 
 // Editing belongs to the reply row's session, including Send and native Tab browsing.
-// Persisted words alone never reopen an editor after settlement or reload.
-export const replyIsEditing = (key: string) => {
-  sessions.read();
+// Persisted words alone never reopen an editor after settlement or reload. A paint
+// reading it through `get` paints again as a session starts or ends.
+export const replyIsEditing = (get: AtomRead, key: string) => {
+  get(sessions.atom);
   return compositions.has(replyContext(key));
 };
 

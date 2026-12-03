@@ -1276,10 +1276,13 @@ export function createSemanticApplication({
           next.phase !== prior.phase ||
           next.document.revision !== prior.document.revision,
       );
-    if (presentation) activePresentation = presentation.begin();
     publicationDepth += 1;
     try {
-      return publisher.publish(next);
+      // A publication that moves nothing opens no presentation, so its subscribers
+      // hear nothing of it.
+      return publisher.publish(next, () => {
+        if (presentation) activePresentation = presentation.begin();
+      });
     } finally {
       publicationDepth -= 1;
       // A subscriber may publish again in the same stack, so only the outermost return

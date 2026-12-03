@@ -1,6 +1,6 @@
 /* The projection region claims what a publication owes it before the publication seals.
 
-   A synchronous observer of the presentation coordinator (`watchPresentation`) hears
+   A synchronous observer of each region's paint (`watchRegions`) hears
    each step that may present more: the publication sealing, with the region owing the
    paint it claimed, and the region painting. Were the region to claim after the seal,
    the observer would hear the page presented with nothing owed for an instant, and a
@@ -16,7 +16,7 @@ import {
   applicationState,
   presentDocument,
   readApplicationPresentation,
-  watchPresentation,
+  watchRegions,
   whenApplicationPresented,
   whenDocumentPresented,
 } from "/runtime/state/semantic-state.js";
@@ -117,11 +117,11 @@ const presented = () => {
   const { sealed, pending } = readApplicationPresentation();
   return { sealed, owed: pending.includes(REGION) };
 };
-// What a synchronous observer of the coordinator sees from `run` until the page has
+// What a synchronous observer of each region's paint sees from `run` until the page has
 // caught up, each change once.
 async function observe(run) {
   const seen = [];
-  const stop = watchPresentation(() => {
+  const stop = watchRegions(() => {
     const step = presented();
     const last = seen.at(-1);
     if (!last || last.sealed !== step.sealed || last.owed !== step.owed)
@@ -176,7 +176,7 @@ test("inside an outer Atom batch, the region reads as owed as soon as the public
   await whenApplicationPresented();
 });
 
-test("a publication that changes nothing, made in an unrelated atom's listener, seals before the setter returns", async () => {
+test("a publication that changes nothing, made in an unrelated atom's listener, opens no presentation", async () => {
   await start();
   const other = createStateAtom(0);
   const stop = documentRuntime.registry.subscribe(other.atom, (value) => {
@@ -190,7 +190,7 @@ test("a publication that changes nothing, made in an unrelated atom's listener, 
   });
   stop();
   assert.deepEqual(returned, PRESENTED);
-  assert.deepEqual(seen, [PRESENTED]);
+  assert.deepEqual(seen, []);
 });
 
 test("the document waiter waits for the paint of a publication inside an outer Atom batch", async () => {

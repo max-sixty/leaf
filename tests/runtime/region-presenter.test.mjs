@@ -104,6 +104,7 @@ test("a part a paint reads through its get after it waits is followed", async ()
     applicationState.read().phase === "offline" ? "waiting" : "offline",
   );
   await whenApplicationPresented();
+  region.disconnect();
   assert.deepEqual(seen, [before, !before]);
 });
 
@@ -138,6 +139,7 @@ test("inside an outer Atom batch, a reading's part claims before the seal and a 
   assert.equal(inside, false, "the paint's part has not been heard within the batch");
   assert.equal(owed(), true, "the paint's part claims as the batch drains");
   await whenApplicationPresented();
+  region.disconnect();
 });
 
 test("a paint follows only what it read, and a paint replaced follows nothing", async () => {
@@ -160,12 +162,15 @@ test("a paint follows only what it read, and a paint replaced follows nothing", 
   void region.present();
   await Promise.resolve();
   await Promise.resolve();
+  // Heard while the first paint waits, and painted once a claim replaces it.
   host.set(1);
+  void region.present();
   await whenApplicationPresented();
   release();
   await whenApplicationPresented();
   other.set(1);
   await whenApplicationPresented();
+  region.disconnect();
   assert.deepEqual(paints, [0, 1]);
 });
 
@@ -198,6 +203,7 @@ test("a region repaints when the words of an age its paint shows change, not at 
     now += 60_000;
     await tick();
     await whenApplicationPresented();
+    region.disconnect();
     assert.deepEqual(words, ["2m ago", "3m ago"]);
   } finally {
     Date.now = realNow;
@@ -303,7 +309,7 @@ test("a reading that trades one field for another is a new reading, though both 
   applicationState.setPhase("waiting");
   await whenApplicationPresented();
   const paints = [];
-  regionPresenter({
+  const region = regionPresenter({
     region: "probe-fields",
     reading: (get) =>
       get(phaseAtom) === "waiting" ? { waiting: undefined } : { moved: undefined },
@@ -311,5 +317,83 @@ test("a reading that trades one field for another is a new reading, though both 
   });
   applicationState.setPhase("offline");
   await whenApplicationPresented();
+  region.disconnect();
   assert.deepEqual(paints, [["moved"]]);
+});
+
+// A paint that writes what it read, before or after it waits, is not superseded by its
+// own write: it paints to the end, and the region paints once more after it.
+test("a paint's write to what it read paints again once the paint has settled", async () => {
+  const count = createStateAtom(0);
+  const runs = [];
+  const region = regionPresenter({
+    region: "probe-writes",
+    reading: () => ({}),
+    paint: async (value, current, get) => {
+      const seen = get(count.atom);
+      if (seen === 0) count.set(1);
+      await null;
+      runs.push({ seen, current: current() });
+    },
+  });
+  await region.present();
+  await whenApplicationPresented();
+  await whenApplicationPresented();
+  region.disconnect();
+  assert.deepEqual(runs, [
+    { seen: 0, current: true },
+    { seen: 1, current: true },
+  ]);
+});
+
+// A change the paint didn't make, heard while it waits, as on a widget's preparation,
+// claims the region at once rather than waiting for that paint to finish.
+test("a change heard while a paint waits claims the region at once", async () => {
+  const count = createStateAtom(0);
+  const runs = [];
+  let release;
+  const region = regionPresenter({
+    region: "probe-waits",
+    reading: () => ({}),
+    paint: async (value, current, get) => {
+      const seen = get(count.atom);
+      if (seen === 0) await new Promise((resolve) => (release = resolve));
+      runs.push({ seen, current: current() });
+    },
+  });
+  void region.present();
+  await new Promise((resolve) => globalThis.setImmediate(resolve));
+  count.set(1);
+  await new Promise((resolve) => globalThis.setImmediate(resolve));
+  const before = [...runs];
+  release();
+  await whenApplicationPresented();
+  region.disconnect();
+  assert.deepEqual(before, [{ seen: 1, current: true }]);
+  assert.deepEqual(runs, [
+    { seen: 1, current: true },
+    { seen: 0, current: false },
+  ]);
+});
+
+test("a disconnected region claims nothing more, for its reading or its paint", async () => {
+  const count = createStateAtom(0);
+  const phaseAtom = selectPart((root) => root.phase).atom;
+  const paints = [];
+  const region = regionPresenter({
+    region: "probe-disconnects",
+    reading: (get) => ({ phase: get(phaseAtom) }),
+    paint: (value, current, get) => void paints.push(get(count.atom)),
+  });
+  await region.present();
+  await whenApplicationPresented();
+  region.disconnect();
+  count.set(1);
+  applicationState.setPhase(
+    applicationState.read().phase === "offline" ? "waiting" : "offline",
+  );
+  await region.present();
+  await whenApplicationPresented();
+  assert.deepEqual(paints, [0]);
+  assert.equal(applicationRegionsPresented(["probe-disconnects"]), true);
 });

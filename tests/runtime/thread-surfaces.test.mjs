@@ -14,6 +14,15 @@ import {
   seatHold,
 } from "/runtime/records/thread/surfaces.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
+import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
+import { showHeld } from "/runtime/records/thread/held-news.js";
+import { tickClock } from "/runtime/state/presence.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
+import {
+  applicationState,
+  regionPresenter,
+  whenApplicationPresented,
+} from "/runtime/state/semantic-state.js";
 import { servedThread } from "../served.mjs";
 
 // Every card draws its reply box; this stands in for the box's input wiring, which
@@ -26,29 +35,39 @@ const wireInput = () =>
     cancelDictation() {},
   });
 
-// A thread of one comment about the element `section` names, as the publisher reads it.
-const threadAbout = (id, section) =>
+// The threads of `messages` about the element `section` names, as the publisher reads
+// them, the first resolved by the user where `resolved`.
+const threadsAbout = (section, messages, { resolved = false } = {}) =>
   readThreadRecords(
     [
-      servedThread(
-        [
-          {
-            id,
-            kind: "comment",
-            author: "user",
-            text: "Seat me",
-            anchor: { section },
-            seq: 1,
-            ts: "2026-03-01T12:00:00Z",
-          },
-        ],
-        { anchor: { section }, seat: section },
-      ),
+      servedThread(messages, {
+        anchor: { section },
+        seat: section,
+        ...(resolved
+          ? { resolved: { id: "closed", kind: "resolve", author: "user" } }
+          : {}),
+      }),
     ],
     { registry: {}, descriptors: new Map(), messageBodies: new Map() },
     new Map(),
     [],
-  )[0];
+  );
+const said = (
+  id,
+  section,
+  { author = "user", seq = 1, ts = "2026-03-01T12:00:00Z" } = {},
+) => ({
+  id,
+  kind: author === "user" ? "comment" : "reply",
+  author,
+  text: "Seat me",
+  ...(seq === 1 ? { anchor: { section } } : {}),
+  seq,
+  ts,
+});
+// A thread of one comment about the element `section` names, as the publisher reads it.
+const threadAbout = (id, section, options) =>
+  threadsAbout(section, [said(id, section)], options)[0];
 
 // What a surface asks of the page: a composer standing in no outlet, but for what
 // `composition` says of it.
@@ -71,6 +90,7 @@ const surfaceCommands = (composition = {}) => ({
   reaction: {},
   placedAt: () => null,
   invalidate() {},
+  repaint() {},
   reveal() {},
 });
 
@@ -296,5 +316,131 @@ test("when duplicate seats exist for one datum, a visible outlet is preferred ov
     s1.unregister();
     s2.unregister();
     owner.remove();
+  }
+});
+
+// A region that seats `collection`'s threads in the outlets of `owner`, the threads
+// placed on it, as the thread presenter does, through a presenter of its own. A change
+// to `collection` is presented, as a publication would claim it.
+function seatingRegion(name, owner, collection) {
+  let region;
+  const commands = surfaceCommands({ finishPlacement() {} });
+  commands.repaint = () => region.present();
+  const outlet = document.createElement("div");
+  owner.append(outlet);
+  document.body.append(owner);
+  const seat = registerThreadSeat(owner, { outlet, datum: null, hold: null }, commands);
+  const placements = {
+    placedAtWith: () => ({
+      status: "exact",
+      kind: "element",
+      element: owner,
+      place: owner,
+    }),
+    pendingAtWith: () => null,
+  };
+  region = regionPresenter({
+    region: name,
+    reading: (get) => ({ collection: get(collection.atom) }),
+    paint: (value, current, get) =>
+      prepareSurfaces(get, value.collection, commands, placements)(),
+  });
+  return {
+    region,
+    end() {
+      region.disconnect();
+      seat.unregister();
+      owner.remove();
+    },
+  };
+}
+const turns = async (count = 10) => {
+  for (let turn = 0; turn < count; turn++)
+    await new Promise((resolve) => globalThis.setImmediate(resolve));
+};
+
+// A thread resolved while its reply is being written stays out of the seat's Resolved
+// disclosure until the reply is put away, and folds into it then.
+test("a resolved thread in a widget's seat folds once its reply is put away", async () => {
+  const owner = document.createElement("section");
+  owner.id = "fold-owner";
+  const open = threadAbout("t1", owner.id);
+  const collection = createStateAtom({ phase: "ready", threads: [open] });
+  const { region, end } = seatingRegion("probe-seat-fold", owner, collection);
+  const folded = () =>
+    Boolean(owner.querySelector('[data-lf-thread="t1"]')?.closest("details"));
+  try {
+    await region.present();
+    await whenApplicationPresented();
+    beginReplyAt(owner.querySelector("leaf-text"));
+    collection.set({
+      phase: "ready",
+      threads: [threadAbout("t1", owner.id, { resolved: true })],
+    });
+    await region.present();
+    await whenApplicationPresented();
+    await turns();
+    assert.equal(folded(), false, "the reply being written keeps it out");
+    dismissReply(open.key);
+    await turns();
+    await whenApplicationPresented();
+    assert.equal(folded(), true);
+  } finally {
+    end();
+  }
+});
+
+// A reply a seat holds back, shown by the user, says how long ago it was said as time
+// passes, as the replies the seat drew from the start do.
+test("a held reply a seat shows says its age as time passes", async () => {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  // Held news waits where its growth would be seen, which needs boxes on screen.
+  const realBox = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = () =>
+    DOMRect.fromRect({ x: 0, y: 100, width: 500, height: 200 });
+  const owner = document.createElement("section");
+  owner.id = "held-owner";
+  const first = said("m1", owner.id, {
+    ts: new Date(now - 3 * 3600_000).toISOString(),
+  });
+  applicationState.setPhase("ready");
+  const collection = createStateAtom({
+    phase: "ready",
+    threads: threadsAbout(owner.id, [first]),
+  });
+  const { region, end } = seatingRegion("probe-held-age", owner, collection);
+  const time = () =>
+    owner.querySelector('[data-lf-message="m2"] .lf-msg-meta time')?.textContent ??
+    null;
+  try {
+    await region.present();
+    await whenApplicationPresented();
+    const reply = said("m2", owner.id, {
+      author: "agent",
+      seq: 2,
+      ts: new Date(now).toISOString(),
+    });
+    collection.set({ phase: "ready", threads: threadsAbout(owner.id, [first, reply]) });
+    await region.present();
+    await whenApplicationPresented();
+    await turns();
+    assert.equal(time(), null, "the seat holds the reply back");
+    assert.equal(showHeld(first.id), true);
+    await turns();
+    await whenApplicationPresented();
+    assert.equal(time(), "just now");
+    now += 2 * 60_000;
+    await tickClock((message) => {
+      throw new Error(message);
+    });
+    await turns();
+    await whenApplicationPresented();
+    assert.equal(time(), "2m ago");
+  } finally {
+    end();
+    Date.now = realNow;
+    Element.prototype.getBoundingClientRect = realBox;
   }
 });

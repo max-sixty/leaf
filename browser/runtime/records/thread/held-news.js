@@ -167,10 +167,8 @@ const gesturedOn = (get          , thread                ) =>
   get(threadStateAtom).gestured.includes(thread.id);
 
 // Whether the user acts in the thread a seat draws under `key` (`gesturedOn`). The
-// thread presenter's paint reads it through its `get` and leaves it out of its reading:
-// it moves alone only as a settled gesture leaves the ledger, which draws nothing new, so
-// a claim it makes after a seal costs nothing, where one in the reading would repaint
-// the threads as every gesture ends.
+// thread presenter's paint reads it through its `get`, so the threads draw again as each
+// gesture leaves the ledger.
 const gestured = (get          , key                    ) => {
   const thread = key === undefined ? null : threadNamed(key, get(threadStateAtom));
   return thread !== null && gesturedOn(get, thread);

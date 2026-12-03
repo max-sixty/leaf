@@ -716,7 +716,7 @@ test("region readiness observes completion and same-publication replacement with
   const painting = first.present();
   other.present();
   const seen = [];
-  const stop = coordinator.subscribe(() => {
+  const stop = coordinator.subscribeRegions(() => {
     seen.push(coordinator.currentRegionsPresented(["widget"]));
   });
   assert.equal(coordinator.currentRegionsPresented(["widget"]), false);
@@ -727,7 +727,7 @@ test("region readiness observes completion and same-publication replacement with
   assert.equal(coordinator.currentPresented(), false);
   assert.equal(seen.at(-1), true);
 
-  // A region joining or claimed presents nothing more, so subscribers don't hear it.
+  // A region joining or claimed presents nothing more, so its subscribers don't hear it.
   const heard = seen.length;
   const replacement = coordinator.attach("widget");
   assert.equal(coordinator.currentRegionsPresented(["widget"]), false);
@@ -755,26 +755,42 @@ test("region readiness observes completion and same-publication replacement with
 });
 
 // A subscriber that reads the page once it is presented, as the annotation preview does
-// (annotations/preview.js, `mountPreviews`), reads it once per presentation: it hears
-// the seal and the paint, never a publication beginning or a region being claimed, so
-// it never reads the page as it stood before the paint.
-test("a subscriber hears a presentation as it seals and paints, never as it opens", async () => {
+// (annotations/preview.js, `mountPreviews`), reads it once per pass: as the publication
+// is sealed and every region claimed in it has painted, a region a renderer attached
+// and resolves after its own commit included, so it never reads the page as it stood
+// before a paint. A region's subscriber hears the seal and each paint.
+test("a pass's subscriber hears it once, after every region it claimed has painted", async () => {
   const { coordinator } = setup();
   const first = coordinator.begin();
-  const region = coordinator.attach("thread");
-  await presented(region);
+  const thread = coordinator.attach("thread");
+  const root = coordinator.attach("page:root");
+  await presented(thread);
+  await presented(root);
   coordinator.seal(first);
   const heard = [];
+  const regions = [];
   const stop = coordinator.subscribe(() => heard.push(coordinator.currentPresented()));
+  const stopRegions = coordinator.subscribeRegions(() =>
+    regions.push(coordinator.currentPresented()),
+  );
   heard.length = 0;
+  regions.length = 0;
   const next = coordinator.begin();
-  const painting = region.present();
+  const painting = thread.present();
+  const committing = root.present();
   assert.deepEqual(heard, [], "a publication opening and a claim present nothing");
+  assert.deepEqual(regions, [], "a publication opening and a claim present nothing");
   coordinator.seal(next);
   painting.resolve();
   await painting.ready;
+  assert.deepEqual(heard, [], "the page root has not committed");
+  await Promise.resolve();
+  committing.resolve();
+  await committing.ready;
   stop();
-  assert.deepEqual(heard, [false, true]);
+  stopRegions();
+  assert.deepEqual(heard, [true]);
+  assert.deepEqual(regions, [false, false, true]);
 });
 
 test("a failing completion observer cannot fail or starve renderer completion", async () => {
@@ -1103,7 +1119,7 @@ test("a departure cannot briefly complete an unfinished publication", async () =
   const remaining = coordinator.attach("remaining").present();
   coordinator.seal(publication);
   const readings = [];
-  const stop = coordinator.subscribe(() => readings.push(coordinator.read()));
+  const stop = coordinator.subscribeRegions(() => readings.push(coordinator.read()));
   readings.length = 0;
 
   // Completion runs first in the microtask queue, before retirement removes the

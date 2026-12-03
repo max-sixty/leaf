@@ -134,7 +134,8 @@ export function createThreadPresentation({
   // A caller that asks for the reading directly, through `present`, gets it: every phase
   // owes a reading when asked. What else the paint reads it follows through `get`, so a
   // change to it, such as an age its messages show, claims another pass through the same
-  // presenter, whose pipeline interrupts any in-flight preparation fiber synchronously.
+  // presenter, whose pipeline interrupts any in-flight preparation fiber synchronously,
+  // unless the paint made the change itself as it ran (`regionPresenter`).
   const presenter = regionPresenter({
     region: "thread",
     reading: (get) => ({
@@ -147,6 +148,8 @@ export function createThreadPresentation({
   });
 
   const present = () => presenter.present();
+  // A seat in a widget's outlet asks this presenter to draw it again.
+  const seatCommands = { ...surfaceView, repaint: present };
 
   // Interruption from a superseding claim or disconnect aborts preparation and cancels
   // surface callbacks without touching the primary reader's live DOM; an actual failure
@@ -187,7 +190,7 @@ export function createThreadPresentation({
         drawingPaint.paint();
       };
       placeTargets();
-      const commitSurfaces = prepareSurfaces(get, collection, surfaceView);
+      const commitSurfaces = prepareSurfaces(get, collection, seatCommands);
       const primaryPreparation = primary?.owner.isConnected
         ? primary.reader.prepare(get, collection, abort.signal)
         : null;

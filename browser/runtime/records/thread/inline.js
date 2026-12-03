@@ -126,14 +126,21 @@ class ThreadSeat {
   // Where the margin's floating card stands its thread's parts (thread-card.js,
   // `ViewOutlets`); a seat in the page's flow gives none.
   #outlets              = {};
+  // Asks the presenter that drew the seat to draw it again (`configure`).
+  #repaint                = () => {};
 
   constructor(node         , commands                ) {
     this.node = node;
     this.#commands = commands;
   }
-  configure(response                          , outlets              = {}) {
+  configure(
+    response                          ,
+    outlets             ,
+    repaint               ,
+  ) {
     this.#response = response;
     this.#outlets = outlets;
+    this.#repaint = repaint;
   }
 
   // What the seat draws, its threads' readings and the news it holds of them read
@@ -168,10 +175,15 @@ class ThreadSeat {
               view.newsMoves(change),
           };
         },
-        () =>
-          Promise.all(
-            this.present(readAtom, this.#model).map(({ view }) => view.committed()),
-          ),
+        // A release draws what it shows at once, so an obligation it carries has its
+        // node as `showHeld` returns (records/obligations/view.js), and asks the
+        // presenter that drew the seat to draw it again, which follows what that draw
+        // reads, such as the ages of the messages it shows.
+        () => {
+          const drawn = this.present(readAtom, this.#model);
+          void this.#repaint();
+          return Promise.all(drawn.map(({ view }) => view.committed()));
+        },
       );
     const prior = this.#shown;
     const shown = this.#held ? this.#held.hold(get, model) : model;
@@ -193,7 +205,7 @@ class ThreadSeat {
       (thread) =>
         thread.surface !== "margin" &&
         thread.resolved &&
-        (!replyIsEditing(thread.key) || this.#settled.has(thread.key)),
+        (!replyIsEditing(get, thread.key) || this.#settled.has(thread.key)),
     );
     this.#settled = new Set(settled.map(({ key }) => key));
     // The disclosure owns semantic placement immediately. Only the old room stays
@@ -378,7 +390,8 @@ function seatFor(
   host         ,
   commands                ,
   response                          ,
-  outlets              = {},
+  outlets             ,
+  repaint               ,
 ) {
   let seat = seats.get(host);
   if (!seat) {
@@ -386,7 +399,7 @@ function seatFor(
     seats.set(host, seat);
     activeSeats.add(seat);
   }
-  seat.configure(response, outlets);
+  seat.configure(response, outlets, repaint);
   return seat;
 }
 function seatReading(
@@ -411,12 +424,13 @@ export function renderThreadSurface(
   threads                         ,
   commands
 
+
    ,
   response          = null,
 ) {
   const editor = () =>
     commands.composition.outlet() === host ? commands.composition.node() : null;
-  seatFor(host, commands, editor).present(
+  seatFor(host, commands, editor, {}, commands.repaint).present(
     get,
     seatReading(get, threads, "outlet", commands, response),
   );
@@ -434,8 +448,9 @@ export function renderMarginThread(
   thread              ,
   commands                ,
   outlets             ,
+  repaint               ,
 ) {
-  return seatFor(host, commands, () => null, outlets)
+  return seatFor(host, commands, () => null, outlets, repaint)
     .present(get, seatReading(get, [thread], "margin", commands, false))
     .filter(({ descriptor }) => descriptor.key === threadKey(thread))
     .map(({ view }) => ({

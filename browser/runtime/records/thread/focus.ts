@@ -4,6 +4,7 @@ import { focusDestination, focused, pressLed } from "../../dom/focus.js";
 import { holdCurrentLocation } from "../../dom/focus-holds.js";
 import { onPress } from "../../dom/press.js";
 import { coarsePointer } from "../../base/pointer.js";
+import { readAtom } from "../../base/state-atom.js";
 import { shownBox } from "../../dom/geometry.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { nextRender } from "../../lib/frame-pass.js";
@@ -52,7 +53,7 @@ export function focusThread(thread: Element, cause: "move" | "return") {
 // (records/thread/threads-in-panel.js), which a caret in the reply would cover, and where a
 // second `p` moves it back. Words the user left in the reply stay there for `c`.
 export const openingPart = ({ moved }: { moved?: string } = {}): "reply" | "thread" => {
-  if (moved !== undefined) return replyIsEditing(moved) ? "reply" : "thread";
+  if (moved !== undefined) return replyIsEditing(readAtom, moved) ? "reply" : "thread";
   return pressLed() && !coarsePointer.matches ? "reply" : "thread";
 };
 
@@ -130,7 +131,9 @@ export const currentLocationThreadId = () => heldThreadId() ?? pressed;
 const mayReplyTo = (id: string, intent: UserIntent) =>
   restrictUserIntent(intent, () => {
     const thread = threadNamed(id);
-    return Boolean(thread && (!thread.resolved || replyIsEditing(threadKey(thread))));
+    return Boolean(
+      thread && (!thread.resolved || replyIsEditing(readAtom, threadKey(thread))),
+    );
   });
 // Whether the thread `id` names stands open.
 const standsOpen = (id: string) => {

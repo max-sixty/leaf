@@ -77,9 +77,10 @@ finds its quote, or its visual part, activation records a `reanchor` for it
 (`authored_checks.source_history.revision_reanchors`). An automatic
 move never invents a passage: it falls back to the surviving section or detaches. A
 reply can choose a new passage. `events.build_threads` reads the latest reply
-transition or `reanchor` as the thread's location and keeps the old anchor as
-`rewritten_from` or `detached_from`. A thread detached after a rewrite moved it keeps
-the rewritten quote as `detached_from`, and the opening message keeps its quote.
+transition or `reanchor` as the thread's location, and keeps the words or part the
+thread was about as `detached_from` while it is detached, and as `rewritten_from` while
+it stands anywhere else, until a move puts it back on them. A second move keeps what
+the first kept, and the opening message keeps its quote.
 
 A comment the user writes in the panel with nothing selected is about the whole page and
 has no anchor. The browser records with it `viewing`, the ids of the addressable

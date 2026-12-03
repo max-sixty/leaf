@@ -1,7 +1,7 @@
 /**
- * Leaf's watcher and hook transport in Pi: the extension does for a Pi session what `hooks.json`
- * does for a Claude Code one (`PiHarness` in
- * `src/leaf/base/harnesses/pi.py`).
+ * Leaf's watcher and hook transport in Pi: the extension does for a Pi session what
+ * `claude-code.ts` and the background watch in `hooks.json` do for a Claude Code one
+ * (`PiHarness` in `src/leaf/base/harnesses/pi.py`).
  *
  * Highly experimental: a trial of Leaf on Pi. The site and most references
  * still name only Claude Code and Codex.
@@ -40,8 +40,8 @@
  * completions Leaf's page servers ask of the session (`src/leaf/agents/completions.py`),
  * running each on the session's active model via `ctx.modelRegistry.streamSimple`
  * with thinking off and reporting the result back through `--fork`. Hook
- * failures are silent, as `hooks.json` makes them: Leaf's state is its own to
- * report, and a Pi session is never held up by it beyond the hook's timeout.
+ * failures are silent: Leaf's state is its own to report, and a Pi session is
+ * never held up by it beyond the hook's timeout.
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
@@ -55,13 +55,15 @@ const LEAF = path.join(ROOT, "bin", "leaf");
 // The prompt and Stop hooks' timeout (`HOOK_TIMEOUT_S` in `harnesses/base.py`, which a test
 // holds this to).
 const HOOK_TIMEOUT_MS = 20_000;
-// SessionEnd's timeout, as its entry in `hooks.json` sets it.
+// SessionEnd's timeout, as `claude-code.ts` sets it.
 const SESSION_END_TIMEOUT_MS = 3_000;
 // The report step's timeout, as `claude-code.ts`'s `tellLeaf` sets it.
 const FORK_TIMEOUT_MS = 60_000;
 const CUSTOM_TYPE = "leaf";
-// A shell command that runs `leaf`, matching `hooks/claude-code.ts`.
-const LEAF_COMMAND = /(^|[\s;&|(/"'])leaf["']?(\s|$)/;
+// A shell command that runs `leaf`, by name or by path, where a command starts,
+// matching `hooks/claude-code.ts`.
+const LEAF_COMMAND =
+  /(?:^|[;&|(\n]|\$\(|`)\s*["']?(?:[^\s;&|()"'`]*\/)?leaf["']?(?:\s|$)/;
 
 type Payload = {
   hook_event_name: string;

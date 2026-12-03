@@ -1641,6 +1641,16 @@ export function readingPart(node: Node): Element | null {
     if (isElement(at) && isPart(at)) part = at;
   return part;
 }
+// The parts under `element`, each once and in document order: the outermost part over
+// each datum the element holds, so it costs what the element holds.
+export function partsUnder(element: Element) {
+  const found = new Set<Element>();
+  for (const datum of queryAllUnder(element, PART)) {
+    const part = readingPart(datum);
+    if (part && part !== element && under(part, element)) found.add(part);
+  }
+  return found;
+}
 // The stretch a node outside every part stands in: the nearest over it, or itself, as
 // the walk comes down; null for a node the frame's own walk reads. `stretchOver` is the
 // one whose walk reads a stretch's root, the nearest strictly over it.

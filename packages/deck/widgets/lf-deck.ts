@@ -220,7 +220,8 @@ function nextWaiting(open: number, length: number, reading: Reading) {
   const next = readings.findIndex((card, index) => index > open && card.waiting);
   return next < 0 ? null : next;
 }
-const nextStep = (open: number, length: number) => (open + 1 < length ? open + 1 : null);
+const nextStep = (open: number, length: number) =>
+  open + 1 < length ? open + 1 : null;
 
 const MoveReason = Schema.Literals(["step", "back", "answer"]);
 const Gesture = Schema.Struct({
@@ -485,8 +486,8 @@ const Motion = Mount.makeStream(
                   );
                 if (played.length) keeps(host, "data-lf-deck-flying", "");
                 // Hand focus directly to the destination (next question, card, or
-                // recap button) once drawn and its transform is registered so chrome
-                // anchored beside it seats at the resting box from frame 0.
+                // recap button) once drawn so keyboard answers work immediately without
+                // flickering onto the outer deck.
                 if (inside && under(here, host) && canMove())
                   Queue.offerUnsafe(queue, Msg.FocusReady({ id: move.id }));
                 layoutChanged(host);
@@ -499,6 +500,12 @@ const Motion = Mount.makeStream(
                   [
                     Effect.promise(() =>
                       Promise.allSettled(played.map((one) => one.finished)),
+                    ).pipe(
+                      Effect.tap(() =>
+                        Effect.sync(() => {
+                          if (played.length) layoutChanged(host);
+                        }),
+                      ),
                     ),
                     departure
                       ? Effect.promise(() =>
@@ -1175,9 +1182,7 @@ export const Deck = Html.component({
                 .attr("aria-hidden", "true")
                 .attr("data-lf-state", mark);
               if (exhibit)
-                return h.span
-                  .class("lf-deck-pip")
-                  .children(hereMark(current), pipBar);
+                return h.span.class("lf-deck-pip").children(hereMark(current), pipBar);
               return h.button
                 .attrs(pressAttributes("inline", "lf-deck-pip"))
                 .attr("aria-label", pipLabel(index, mark))
@@ -1197,9 +1202,7 @@ export const Deck = Html.component({
             : count
           ).children(countWords),
         ),
-        exhibit
-          ? summaryPress
-          : summaryPress.on("click", Msg.Jump({ card: null })),
+        exhibit ? summaryPress : summaryPress.on("click", Msg.Jump({ card: null })),
         exhibit
           ? forwardPress
           : open !== null
@@ -1247,9 +1250,7 @@ export const Deck = Html.component({
         .children(review),
       rows.length ? h.ol.class("lf-deck-recap").children(rows) : null,
     );
-    const sentinel = h.div
-      .class("lf-deck-sentinel")
-      .attr("aria-hidden", "true");
+    const sentinel = h.div.class("lf-deck-sentinel").attr("aria-hidden", "true");
     return h.div
       .ref(Drawing)
       .class("lf-deck-drawing")

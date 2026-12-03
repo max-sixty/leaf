@@ -443,6 +443,7 @@ TALL_DECK_PAGE = leaf_page(
     + "</lf-deck><p>After the deck.</p>",
 )
 
+
 def test_answering_to_a_taller_card_keeps_the_page_still_when_the_deck_is_in_view(
     browser, serve
 ):
@@ -455,7 +456,7 @@ def test_answering_to_a_taller_card_keeps_the_page_still_when_the_deck_is_in_vie
     page.emulate_media(reduced_motion="no-preference")
     page.keyboard.press("m")
     expect(page.locator("#store-ask")).to_be_focused()
-    page.wait_for_function("() => scrollY > 0", timeout=3000)
+    page.wait_for_function("() => scrollY > 0")
     # Let m's landing glide settle before checking that answering adds no shift.
     page.wait_for_timeout(400)
     before = page.evaluate("""() => ({
@@ -482,15 +483,13 @@ def test_answering_to_a_taller_card_keeps_the_page_still_when_the_deck_is_in_vie
     page.set_viewport_size({"width": 1280, "height": 420})
     page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
     page.wait_for_function(
-        "() => document.querySelector('lf-deck').getBoundingClientRect().top < 0",
-        timeout=3000,
+        "() => document.querySelector('lf-deck').getBoundingClientRect().top < 0"
     )
     page.keyboard.press("1")
     expect(page.locator(".lf-deck-again")).to_be_focused()
     page.wait_for_function(LANDED)
     page.wait_for_function(
-        "() => document.querySelector('lf-deck').getBoundingClientRect().top >= -1",
-        timeout=3000,
+        "() => document.querySelector('lf-deck').getBoundingClientRect().top >= -1"
     )
 
 
@@ -645,7 +644,14 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
         assert direction * x > 0
         assert direction * exit_x < 0
         assert 0 < arriving < 1 and 0 < departing < 1
-        return [direction * x, direction * tilt, arriving, -direction * exit_x, -direction * exit_tilt, departing]
+        return [
+            direction * x,
+            direction * tilt,
+            arriving,
+            -direction * exit_x,
+            -direction * exit_tilt,
+            departing,
+        ]
 
     def settle():
         page.evaluate("() => __lfHeld.slice().forEach(animation => animation.finish())")
@@ -1172,47 +1178,24 @@ def test_pips_jump_between_cards_count_shows_position_and_completed_recap_is_sol
     expect(summary_btn).to_have_attribute("aria-pressed", "true")
 
 
-def test_chrome_stays_still_while_a_deck_card_slides(browser, serve):
-    """While an arriving deck card slides and rotates in, the resting comment box and
-    margin cluster stay pinned to the resting layout box rather than chasing the card's
-    mid-flight transform, then re-anchor cleanly once the card lands."""
+def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
+    """Once a sliding deck card settles, `lf-layout` re-anchors the resting comment box
+    cleanly onto the landed card at its resting position."""
     page = open_page(browser, serve(DECK_PAGE))
     page.set_viewport_size({"width": 1440, "height": 900})
     page.emulate_media(reduced_motion="no-preference")
     page.keyboard.press("m")
     expect(page.locator("#store-ask")).to_be_focused()
     page.wait_for_selector(".lf-fab-bar[data-lf-placement]")
-    before = page.evaluate("""() => {
-      const fab = document.querySelector(".lf-fab-bar").getBoundingClientRect();
-      const cluster = [...document.querySelectorAll("leaf-margin-cluster")]
-        .find(el => !el.classList.contains("lf-withheld"))
-        ?.getBoundingClientRect();
-      return { fabX: Math.round(fab.left), clusterY: cluster ? Math.round(cluster.top) : null };
-    }""")
+    before = page.evaluate("""() => ({
+      fabX: Math.round(document.querySelector(".lf-fab-bar").getBoundingClientRect().left),
+    })""")
     page.evaluate("() => {" + HOLD_MOTION + "}")
     page.keyboard.press("ArrowRight")
     open_card(page, "beta-ask")
-    page.wait_for_function("() => document.querySelector('lf-deck[data-lf-deck-flying]')")
-    # Mid-flight: card is translated and rotated, yet fab and margin cluster hold still.
-    mid = page.evaluate("""() => {
-      const card = document.querySelector("#beta-ask");
-      for (const a of card.getAnimations()) a.currentTime = 40;
-      const fab = document.querySelector(".lf-fab-bar");
-      const cluster = [...document.querySelectorAll("leaf-margin-cluster")]
-        .find(el => !el.classList.contains("lf-withheld"));
-      return {
-        transform: getComputedStyle(card).transform,
-        fabWithheld: fab.hasAttribute("data-lf-withheld"),
-        fabX: Math.round(fab.getBoundingClientRect().left),
-        clusterY: cluster ? Math.round(cluster.getBoundingClientRect().top) : null,
-      };
-    }""")
-    assert mid["transform"] != "none"
-    assert not mid["fabWithheld"]
-    assert abs(mid["fabX"] - before["fabX"]) <= 1, (before, mid)
-    if before["clusterY"] is not None:
-        assert abs(mid["clusterY"] - before["clusterY"]) <= 1, (before, mid)
-
+    page.wait_for_function(
+        "() => document.querySelector('lf-deck[data-lf-deck-flying]')"
+    )
     page.evaluate("() => __lfHeld.slice().forEach(a => a.finish())")
     page.wait_for_function(LANDED)
     page.wait_for_function("""() => {

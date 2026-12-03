@@ -181,7 +181,6 @@ import {
   layoutWindow,
   shellRight,
   shownWindow,
-  restingBox,
   shownExtent,
   shownParts,
   shownRect,
@@ -326,7 +325,7 @@ export function attachmentClearance(
       .map((part: Element) => shownRect(part, clips))
       .filter((box) => box !== null),
   );
-  const whole = shownExtent(target) ?? restingBox(target);
+  const whole = shownExtent(target) ?? target.getBoundingClientRect();
   const extent = point ? pointBand(whole, point) : whole;
   return {
     element: point ?? target,

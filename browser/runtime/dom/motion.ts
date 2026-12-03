@@ -17,7 +17,6 @@
 
 import { pagePresented } from "../base/page-paint.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
-import { renderedParent } from "../lib/shadow-tree.js";
 import { elementBorderFrame } from "./element-axes.js";
 
 // The theme's reduced-motion guard covers CSS animation and transitions; motion
@@ -25,47 +24,6 @@ import { elementBorderFrame } from "./element-axes.js";
 // this instead.
 const preference = matchMedia("(prefers-reduced-motion: reduce)");
 const active = new Set<Animation>();
-// Elements currently carrying a transient transform motion started through `playMotion`,
-// whose resting geometry is their untransformed layout box.
-const TRANSFORM_KEYS = ["transform", "translate", "rotate", "scale"] as const;
-const animatesTransform = (keyframes: Keyframe[] | PropertyIndexedKeyframes) =>
-  Array.isArray(keyframes)
-    ? keyframes.some((frame) => TRANSFORM_KEYS.some((key) => key in frame))
-    : TRANSFORM_KEYS.some((key) => key in keyframes);
-const transforming = new Map<Element, Set<Animation>>();
-const settledListeners = new Set<(el: Element) => void>();
-
-// Elements from `node` up to the outermost ancestor carrying an active transform motion
-// started through `playMotion`, or null when none moves.
-export function motionMoved(node: Node | null): Set<Element> | null {
-  if (!transforming.size) return null;
-  const chain: Element[] = [];
-  let outermost = 0;
-  for (let at: Node | null = node; at; at = renderedParent(at)) {
-    if (at instanceof Element) {
-      chain.push(at);
-      if (transforming.has(at)) outermost = chain.length;
-    }
-  }
-  return outermost ? new Set(chain.slice(0, outermost)) : null;
-}
-
-// The outermost element around `node` (itself included) carrying an active transform
-// motion started through `playMotion`, or null when none moves.
-export function movingBox(node: Node | null): Element | null {
-  if (!transforming.size) return null;
-  let outermost: Element | null = null;
-  for (let at: Node | null = node; at; at = renderedParent(at))
-    if (at instanceof Element && transforming.has(at)) outermost = at;
-  return outermost;
-}
-
-export function onTransformSettled(listener: (el: Element) => void) {
-  settledListeners.add(listener);
-  return () => {
-    settledListeners.delete(listener);
-  };
-}
 export const reducedMotion = () => preference.matches;
 export const scrollBehavior = () => (motionPlays() ? "smooth" : "instant");
 export function onMotionPreferenceChange(listener: (reduced: boolean) => void) {
@@ -123,22 +81,6 @@ export function playMotion(
     fill: "both",
   });
   active.add(played);
-  const moves = animatesTransform(keyframes);
-  if (moves) {
-    let running = transforming.get(el);
-    if (!running) transforming.set(el, (running = new Set()));
-    running.add(played);
-  }
-  const release = () => {
-    active.delete(played);
-    if (!moves) return;
-    const running = transforming.get(el);
-    running?.delete(played);
-    if (running && !running.size) {
-      transforming.delete(el);
-      for (const listener of [...settledListeners]) listener(el);
-    }
-  };
   // Hold the last frame until the caller's direct `finished.then(cleanup)` has made
   // that frame true in DOM/CSS, then release the effect. The extra microtask is the
   // ordering: our reaction was registered first, so cancelling in it would expose the
@@ -150,10 +92,10 @@ export function playMotion(
   played.finished.then(
     () =>
       queueMicrotask(() => {
+        active.delete(played);
         played.cancel();
-        release();
       }),
-    release,
+    () => active.delete(played),
   );
   return played;
 }

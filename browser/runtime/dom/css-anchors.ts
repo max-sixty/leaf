@@ -56,14 +56,12 @@
  * that observation when the control returns. */
 import {
   headerCuts,
-  laidOut,
   nearObserver,
   nearWindow,
   scrollContainer,
   scrollsContent,
   shownParts,
 } from "./geometry.js";
-import { movingBox } from "./motion.js";
 import type { ClipCache } from "./geometry.js";
 import {
   isElement,
@@ -243,11 +241,6 @@ function outsideScopes(target: Element) {
 }
 export function anchorElement(target: Element) {
   let el = outsideScopes(target);
-  const moving = movingBox(el);
-  if (moving) {
-    const holder = renderedParent(moving);
-    if (holder && scrollsWith(el, holder)) el = holder;
-  }
   for (let at: Node | null = el; isElement(at); at = renderedParent(at))
     if (at.localName === "foreignObject") el = at;
   while (el instanceof SVGElement && el.ownerSVGElement) el = el.ownerSVGElement;
@@ -478,6 +471,38 @@ const moves = (style: CSSStyleDeclaration) =>
   style.rotate !== "none" ||
   style.scale !== "none" ||
   style.offsetPath !== "none";
+// Where layout put `el`'s border box, in client coordinates, leaving out every transform
+// on it and its ancestors. `moved` holds the boxes a transform moves: the anchor and its
+// ancestors up to the outermost one with a transform. Any other box stands where a
+// script reads it. A moved box stands at its offset from its offset parent's laid-out
+// box, less the scrolls between, which offsets leave out. Offsets are whole pixels, so
+// each step can stray half a pixel. A static body's offsets count from the document's
+// corner, and a fixed box's from the window's. Null where a box on the way has no offset
+// to read, or a zoom scales its offsets.
+function laidOut(el: Element, moved: Set<Element>): DOMRect | null {
+  if (!moved.has(el)) return el.getBoundingClientRect();
+  if (!isHTML(el) || el.currentCSSZoom !== 1) return null;
+  const parent = el.offsetParent;
+  let left = el.offsetLeft;
+  let top = el.offsetTop;
+  const box = () => new DOMRect(left, top, el.offsetWidth, el.offsetHeight);
+  if (!parent) return getComputedStyle(el).position === "fixed" ? box() : null;
+  if (parent === document.body && getComputedStyle(parent).position === "static") {
+    left -= scrollX;
+    top -= scrollY;
+  } else {
+    const from = laidOut(parent, moved);
+    if (!from) return null;
+    left += from.left + parent.clientLeft - parent.scrollLeft;
+    top += from.top + parent.clientTop - parent.scrollTop;
+  }
+  for (let at = renderedParent(el); at !== parent; at = renderedParent(at)) {
+    if (!isElement(at)) return null;
+    left -= at.scrollLeft;
+    top -= at.scrollTop;
+  }
+  return box();
+}
 // Whether a scroll of `box` can carry what is anchored inside it away from what it marks:
 // where a layout pixel of `box` shows as more or less than a pixel on screen, as under a
 // scale on it or a box around it. A CSS zoom resizes layout itself, which anchors

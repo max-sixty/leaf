@@ -23,16 +23,21 @@
  * paths, every link in it followed (`$.fs.stat`'s `realPath`), runs without asking
  * anyone, and any other call is denied. The module allows such a call itself, since the
  * session's permission mode would ask the user about a file outside the project, as a
- * page directory is. A main-loop turn that starts while the agent runs ends the
- * module's wait for it, so Leaf reads what it did before that turn's agent can change
- * the same files, and every call it makes after is denied. Its row is left out of the
- * agent list under the prompt, though `/tasks` still lists it, and no model is offered
- * Leaf's agent types, so only Leaf starts one. Claude Code neither tells the main
- * thread of an agent a plugin spawned nor wakes it as the agent ends, in an interactive
- * session as under `claude -p` (measured at 2.1.334), so Leaf tells the agent what its
- * own agent did (`carrier.py`). A reload of the module while such an agent runs forgets
- * it: the agent runs on under the session's own permissions, and its answer reaches no
- * one, as a fork's in flight doesn't.
+ * page directory is. In an interactive session in the default permission mode, a
+ * repair agent kept to a page directory outside the project ran its Grep, Read and Edit
+ * of `index.html` unasked, and the edit landed; its Reads of the page's `events.jsonl`
+ * and of a link among the page's companions pointing outside the page were denied
+ * (measured at 2.1.334, with the page named through `/tmp`, a link on macOS). A
+ * main-loop turn that starts while the agent runs ends the module's wait for it, and
+ * every call the agent makes after is denied. Leaf then reads what the agent did, in
+ * a race with that turn's agent that Leaf almost always wins (`clerk.py`). Its row is
+ * left out of the agent list under the prompt, though `/tasks` still lists it, and no
+ * model is offered Leaf's agent types, so only Leaf starts one. Claude Code neither
+ * tells the main thread of an agent a plugin spawned nor wakes it as the agent ends,
+ * in an interactive session as under `claude -p` (measured at 2.1.334), so Leaf tells
+ * the agent what its own agent did (`carrier.py`). A reload of the module while such
+ * an agent runs forgets it: the agent runs on under the session's own permissions, and
+ * its answer reaches no one, as a fork's in flight doesn't.
  * Claude Code loads the module from the copy of Leaf the session's process loaded,
  * whose `bin/leaf` its hooks run (`$.plugin.root`, measured at 2.1.305). A
  * `/reload-plugins` that loads another copy retires this instance, which ends its
@@ -806,8 +811,8 @@ const OVERTAKEN = { failed: "the session's next turn opened first" };
  * Leaf notes of it once it ends: its `answer`, or why there is none (`failed`), with
  * its usage and time. A plugin's spawn runs in the background and answers at the
  * agent's own `turn.complete`. A main-loop turn that starts first ends the wait, or
- * leaves the agent unstarted, so Leaf reads its work before that turn's agent can
- * change the same files; the agent may run on, denied every call (`refusal`). */
+ * leaves the agent unstarted, so Leaf reads its work as that turn starts; the agent
+ * may run on, denied every call (`refusal`). */
 async function spawnAgent(
   $: EngineInterface,
   request: SpawnRequest,

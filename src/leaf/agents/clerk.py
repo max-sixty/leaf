@@ -235,9 +235,11 @@ finding reaches the agent as the check found it, with why, and where Leaf fails 
 read the repair's report, the agent hears which revision to compare the page with,
 since the source may hold edits Leaf hasn't published. A turn that opens while
 the repair runs ends the module's wait for it: the module reports the repair then,
-so Leaf reads the page a hook's run after the turn opens, sooner than that turn's
-agent can read the page and edit it, and the repair agent is denied every call after
-(`hooks/claude-code.ts`).
+and the repair agent is denied every call after (`hooks/claude-code.ts`). Leaf reads
+the page one `leaf hook` run after the turn opens, which almost always comes before
+that turn's agent edits the page, since its first edit waits on a reply from the
+model. That is a race, not a guarantee: where the agent's edit comes first, the line
+telling it of the repair gives its own edit as the repair's.
 
 Leaf queues one line for each record, finding and repair (`QUEUED`) under the same
 locks as its page's write, so a later page's failure loses no earlier page's lines. The next

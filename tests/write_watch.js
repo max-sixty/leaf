@@ -224,6 +224,10 @@
     }
     return found;
   };
+  // A node of either CodeMirror host: a text field's shadow tree, or a file editor,
+  // which draws in the page's own tree.
+  const inEditor = (node) =>
+    hosts(node).length > 0 || Boolean(node.closest("lf-file-editor"));
   const EXPECTED = [
     // A repeated live announcement replaces its text node so assistive technology
     // hears a fresh arrival even when the words match the previous announcement.
@@ -246,25 +250,19 @@
     // change, as its class does when the caret arrives or a write from elsewhere marks
     // it, and its style is the same: a code line states its indent there (marks.css,
     // `[data-lf-pre-line]`).
-    (what, node) =>
-      what === "style" && is(node, "div.cm-line") && hosts(node).length > 0,
+    (what, node) => what === "style" && is(node, "div.cm-line") && inEditor(node),
     // CodeMirror's CompositeTile.sync replaces the children of a line, or of a mark in a
     // line, with equal nodes it reuses from elsewhere in the same update, in either
     // editor host. A line can get another line's break, and as the caret moves between
     // two quoted lines, one line's marker element moves to the other and takes its `>`.
     (what, node) =>
-      what === "children" &&
-      is(node, "div.cm-line, div.cm-line *") &&
-      hosts(node).length > 0,
+      what === "children" && is(node, "div.cm-line, div.cm-line *") && inEditor(node),
     // CodeMirror's GutterElement.setMarkers restates its class as marker sets
     // change, including when the resulting gutter class remains the same.
     (what, node) => what === "class" && is(node, "div.cm-gutterElement"),
     // CodeMirror's syncGutters reinserts the gutter beside unchanged content when
     // its editor view updates.
-    (what, node) =>
-      what === "children" &&
-      is(node, "div.cm-scroller") &&
-      hosts(node)[0]?.localName === "lf-file-editor",
+    (what, node) => what === "children" && is(node, "lf-file-editor div.cm-scroller"),
     // Trees restores native row focus after closing search, restating the focus
     // marker its row renderer already painted.
     (what, node) =>

@@ -8,8 +8,9 @@
  * revision keeps its shell.
  */
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { SourcePairs } from "../dom/dom-children.js";
+import { SourcePairs, tree } from "../dom/dom-children.js";
 
+import { authoredHolder } from "../base/widget-roots.js";
 import { keeps } from "../lib/keeps.js";
 import { under } from "../lib/shadow-tree.js";
 import { LEAF_SURFACE, inPage, pageDocument } from "../readings/passages.js";
@@ -426,6 +427,9 @@ export function patchRules(
     // beneath the user.
     traversed: (element) =>
       element.localName === "main" && element.parentElement === pageDocument(),
+    // A widget whose view holds its authored children in an outlet (`authored`,
+    // effect-widget.js) is patched inside that outlet, as it would be inside itself.
+    holder: (element) => tree(authoredHolder(element)),
     reaches: (before, after) =>
       reachesMembers(before, after, authoredRoot, arrivingRoot),
     same: (before, after) =>

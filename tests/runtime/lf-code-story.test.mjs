@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
-import { Component, Effect, Equal } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
 import {
   Code,
@@ -11,10 +11,7 @@ import {
   rowsOf,
 } from "../../packages/default/widgets/lf-code.js";
 
-const host = Equal.byReferenceUnsafe(document.createElement("lf-code"));
-host.id = "walk";
 const props = {
-  host,
   source: "def f():\n    return 1",
   language: null,
   lines: null,
@@ -133,7 +130,6 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
   defineWidget("lf-code-held", Component.provide(Code, coloring), {
     inputs: (element) => ({
       ...props,
-      host: element,
       source: element.getAttribute("source") ?? "",
       language: "python",
     }),

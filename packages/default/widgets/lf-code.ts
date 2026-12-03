@@ -56,8 +56,6 @@ import { bodyText } from "/runtime/lib/data-body.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { codeLanguage, syntax, tokenLines } from "/runtime/lib/syntax-tokens.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
-import { isHTML } from "/runtime/lib/shadow-tree.js";
 
 // An input event from the followed widget may come from script. Only the document's
 // reading of the user's own gestures counts as taking or giving up the pane.
@@ -166,14 +164,12 @@ export function rowsOf(
   };
 }
 
-const ElementNode = strictRef(isHTML);
-const ReadingProps = {
-  notes: Schema.Array(Schema.Struct({ at: Schema.Number, node: ElementNode })),
-  playhead: Schema.optional(Schema.NullOr(Schema.String)),
-};
+const Playhead = Schema.optional(Schema.NullOr(Schema.String));
 const Props = Schema.Struct({
-  ...ReadingProps,
-  host: ElementNode,
+  // Each authored note's line, and its place among the author's children
+  // (`authoredChildren`), where its outlet finds it.
+  notes: Schema.Array(Schema.Struct({ at: Schema.Number, place: Schema.Number })),
+  playhead: Playhead,
   source: Schema.String,
   language: Schema.NullOr(Schema.String),
   lines: Schema.NullOr(Schema.String),
@@ -236,9 +232,13 @@ function rowsAt(pre: HTMLElement, key: string | null) {
 
 const ConnectCode = Mount.make(
   "ConnectCode",
-  { args: { host: ElementNode, ...ReadingProps } },
-  (pre: HTMLPreElement, { host, playhead }, changes) =>
+  { args: { playhead: Playhead } },
+  (pre: HTMLPreElement, { playhead }, changes) =>
     Effect.gen(function* () {
+      // The block: the frame, the view's own node, stands in the box defineWidget
+      // draws the view in, directly in the block, whatever tag defines it.
+      const host = pre.closest(".lf-code-frame")!.parentElement!
+        .parentElement as HTMLElement;
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           const bar = pre.parentElement?.querySelector<HTMLElement>(
@@ -328,7 +328,7 @@ function drawRow(
   index: number,
   hi: boolean,
   mark: "first" | "marked" | null,
-  noteNodes: readonly HTMLElement[],
+  places: readonly number[],
 ) {
   const { from, notes } = row;
   const elided = row.kind === "elided";
@@ -351,9 +351,7 @@ function drawRow(
           "data-lf-to": String(row.to),
           "data-lf-elided": `${count} line${count === 1 ? "" : "s"}`,
         })
-        .children(
-          notes.map((index) => drawNote(h, index, "caption", noteNodes[index])),
-        ),
+        .children(notes.map((index) => drawNote(h, index, "caption", places[index]))),
     ];
   }
   return [
@@ -368,24 +366,24 @@ function drawRow(
         ),
         "\n",
       ),
-    ...notes.map((index) => drawNote(h, index, "note", noteNodes[index], inset)),
+    ...notes.map((index) => drawNote(h, index, "note", places[index], inset)),
   ];
 }
 
 // A note's outlet, between the lines the note reads between, where the adapter's
-// `Outlet` places the authored note.
+// `Outlet` places the authored note, at `place` among the author's children.
 function drawNote(
   h: Html.H<Msg>,
   index: number,
   kind: "note" | "caption",
-  node: HTMLElement | undefined,
+  place: number | undefined,
   inset?: string,
 ) {
   return h.span
     .key(`note-${index}`)
     .class(`lf-code-${kind}`)
     .attr("style", inset)
-    .onMount(Outlet({ nodes: node ? [node] : [] }));
+    .onMount(Outlet({ children: place === undefined ? [] : [place] }));
 }
 
 export const Code = Html.component({
@@ -422,7 +420,6 @@ export const Code = Html.component({
   subscriptions: ({ queries }) => [queries.colored.waiting && HoldPresentation()],
   view: (h, { wrap, notesShown }) => {
     const {
-      host,
       source,
       language,
       lines,
@@ -468,7 +465,7 @@ export const Code = Html.component({
             style: `--lf-code-digits: ${String(last).length}`,
           })
           .prop("lfCopy", () => source)
-          .onMount(ConnectCode({ host, notes, playhead }))
+          .onMount(ConnectCode({ playhead }))
           .children(
             rows.flatMap((row, index) => {
               const to = row.kind === "elided" ? row.to : row.from;
@@ -481,10 +478,10 @@ export const Code = Html.component({
                 index,
                 highlighted(row.from, to),
                 mark,
-                notes.map(({ node }) => node),
+                notes.map(({ place }) => place),
               );
             }),
-            foot.map((index) => drawNote(h, index, "note", notes[index]?.node)),
+            foot.map((index) => drawNote(h, index, "note", notes[index]?.place)),
           ),
         interactive
           ? h.div
@@ -535,11 +532,13 @@ export const Code = Html.component({
 
 const sourceSelector = ":scope > [data-lf-gen] > .lf-code-frame > .lf-code-source";
 
-// The authored notes, in authored order, wherever the outlets hold them.
+// The authored notes, in authored order, wherever the outlets hold them: each one's
+// line, and its place among the author's children.
 const notesOf = (host: HTMLElement) =>
-  authoredChildren(host).filter(
-    (node): node is HTMLElement =>
-      node instanceof HTMLElement && node.localName === "lf-note",
+  authoredChildren(host).flatMap((node, place) =>
+    node instanceof HTMLElement && node.localName === "lf-note"
+      ? [{ at: Number(node.getAttribute("at")), place }]
+      : [],
   );
 
 defineWidget("lf-code", Component.provide(Code, colorCode), {
@@ -550,12 +549,11 @@ defineWidget("lf-code", Component.provide(Code, colorCode), {
     notesShown: { get: ({ notesShown }) => notesShown, kept: true },
   },
   inputs: (host) => ({
-    host,
     source: bodyText(host),
     language: codeLanguage(host) ?? null,
     lines: host.getAttribute("lines"),
     hi: host.getAttribute("hi"),
-    notes: notesOf(host).map((node) => ({ node, at: Number(node.getAttribute("at")) })),
+    notes: notesOf(host),
     interactive: document.documentElement.hasAttribute("data-lf-interactive"),
     initialWrapTitle: () =>
       wraps(host.querySelector(sourceSelector)) ? "unwrap lines" : "wrap lines",

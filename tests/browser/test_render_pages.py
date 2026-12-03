@@ -2896,8 +2896,7 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
                  task: box('#t-inner'), inTask: box('#in-task'),
                  note: box('lf-code .lf-code-source lf-note'), inNote: box('#in-note'),
                  rowGroup: box('#row-pick'), rowCell: box('#row-a'),
-                 inRow: box('#in-row'), rowPick: box(document.querySelector('#row-a').shadowRoot
-                     .querySelector('.lf-pick')),
+                 inRow: box('#in-row'), rowPick: box(document.querySelector('#row-a .lf-pick')),
                  ownBox: box('#own-box'), inOwnBox: box('#in-own-box') };
     }""")
 

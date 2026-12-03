@@ -485,7 +485,7 @@ def test_a_moved_card_identifies_its_user_origin_across_tabs(browser, serve):
     expect(second.locator("#card-importer")).to_have_attribute(
         "data-lf-user-override", "1"
     )
-    expect(second.locator("#card-importer > .lf-quiet")).to_have_text("my change")
+    expect(second.locator("#card-importer .lf-quiet")).to_have_text("my change")
     expect(
         second.get_by_role(
             "button",
@@ -538,7 +538,7 @@ def test_a_moved_card_identifies_its_user_origin_across_tabs(browser, serve):
     expect(third.locator("#card-importer")).not_to_have_attribute(
         "data-lf-user-override", "1"
     )
-    expect(third.locator("#card-importer > .lf-quiet")).to_have_count(0)
+    expect(third.locator("#card-importer .lf-quiet")).to_have_count(0)
     expect(
         third.get_by_role("button", name="Move: Wire the importer — Done", exact=True)
     ).to_be_visible()
@@ -793,7 +793,7 @@ def test_a_thread_obligation_waits_until_answered(browser, serve):
     page.keyboard.press("Enter")
     expect(reply).to_be_focused()
     expect(reply).to_have_attribute("name", "reply")
-    expect(page.locator("#tq-one > lf-option[selected]")).to_have_count(0)
+    expect(page.locator("#tq-one lf-option[selected]")).to_have_count(0)
     # The box hands the user back to the thread it belongs to, which is the
     # container it is part of rather than the pick they pressed Enter from.
     page.keyboard.press("Escape")

@@ -533,7 +533,9 @@ def test_touch_return_keeps_newlines_until_the_user_taps_submit(browser, serve):
     field.press("Enter")
     field.type("Second paragraph")
     expect(field).to_have_js_property("value", "First paragraph\nSecond paragraph")
-    expect(field).to_have_attribute("aria-keyshortcuts", "Meta+Enter Control+Enter")
+    expect(field).to_have_attribute(
+        "aria-keyshortcuts", "Meta+Enter Control+Enter Meta+s Control+s"
+    )
     expect(field).to_be_visible()
     with sending(page, "the touch comment"):
         field.locator("xpath=..").locator(".lf-compose-submit").click()

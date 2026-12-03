@@ -11,7 +11,12 @@ import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { anchorForRange, resolveAnchor } from "/runtime/readings/anchor-resolution.js";
+import {
+  aimTargetAt,
+  anchorForRange,
+  captured,
+  resolveAnchor,
+} from "/runtime/readings/anchor-resolution.js";
 import { findQuote, pageText, readingPart } from "/runtime/readings/passages.js";
 import { registry } from "/runtime/state/registry.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
@@ -217,6 +222,39 @@ test("a passage across data whose words repeat is found where it was selected", 
       [second, 0, 4],
     ],
   );
+});
+
+// A widget marks the units a reader names in its datum (`data-lf-passage`), as a
+// rendered document's paragraphs and tables. Pointing at a word of one names its words
+// whole, as selecting them would: the copy pointed at, where the datum holds a paragraph
+// twice, and a table whole from any of its cells, which its comment stands at rather
+// than at its first cell. A marked picture, which has no words, leaves the pointer on
+// the datum.
+test("pointing in a datum names the passage its widget marks there, by its words", () => {
+  Object.assign(registry, { $layer: { generation: "datum-passage-aim" } });
+  const datum = page(
+    "<p data-lf-passage>Repeated <b>line</b></p>" +
+      "<table data-lf-passage><tr><td>Name</td><td>Value</td></tr></table>" +
+      '<p data-lf-passage>Repeated <b>line</b></p><img data-lf-passage alt="A chart">',
+  );
+  const [top, table, foot, picture] = datum.children;
+  for (const [copy, paragraph] of [
+    ["top", top],
+    ["foot", foot],
+  ]) {
+    const target = captured(aimTargetAt(paragraph.querySelector("b").firstChild));
+    assert.equal(target?.element, paragraph, `the ${copy} copy is the target`);
+    assert.equal(target.anchor.datum, "doc");
+    assert.equal(target.anchor.quote, "Repeated line");
+    const resolved = resolveAnchor(target.anchor);
+    assert.equal(resolved?.exact, true);
+    assert.equal(resolved.segments[0]?.node, paragraph.firstChild, `the ${copy} copy`);
+  }
+  const cell = captured(aimTargetAt(table.querySelectorAll("td")[1].firstChild));
+  assert.equal(cell?.element, table);
+  assert.equal(cell.anchor.quote, "Name Value");
+  assert.equal(resolveAnchor(cell.anchor)?.place, table);
+  assert.deepEqual(aimTargetAt(picture)?.anchor, { section: "w", datum: "doc" });
 });
 
 // Words on both sides of a datum's edge name no one passage anything finds again.

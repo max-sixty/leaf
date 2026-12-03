@@ -210,6 +210,10 @@ h.ul
 - `data-lf-identity`: stable subject id across source updates so comments keep their quote
   (without it, new deliveries mark comments outdated).
 - `data-lf-datum-label`: optional display label in thread chrome.
+- `data-lf-passage`: on an element inside a datum, makes it a comment target of its own,
+  as a rendered document's paragraph or table is: pointing at it names its words in the
+  datum, as selecting them would. The innermost marked element holds the pointer, and
+  one without words leaves it on the datum.
 - `data-lf-origin-path`: optional JSON array locating the datum inside the source value.
 
 `drawn`'s `detail` carries one entry (`{[inputProperty]: value}`), passing the exact object

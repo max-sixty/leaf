@@ -55,6 +55,7 @@ import { mayShow } from "../../readings/reading-place.js";
 import {
   aimTargetAt,
   anchoringIsReady,
+  captured as capturedTarget,
   resolveAnchor,
   sectionOf,
 } from "../../readings/anchor-resolution.js";
@@ -283,7 +284,7 @@ export function createDrawingController({
     if (atPointer.x < 0) return null;
     const at = elementFromPointAcross(atPointer.x, atPointer.y);
     if (!at || leafSurface(at)) return null;
-    const target = aimTargetAt(at) ?? targetNearest(atPointer);
+    const target = capturedTarget(aimTargetAt(at)) ?? targetNearest(atPointer);
     return (
       target && { ...target, frameReference: captureDrawingFrame(target.element, at) }
     );

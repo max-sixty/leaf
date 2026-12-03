@@ -499,6 +499,50 @@ export function datumAimTarget(datum             )                   {
   };
 }
 
+// An element a widget marks `data-lf-passage` inside one of its data is a target of its
+// own, as a block with an id is in authored content: pointing at it names its words,
+// as a selection of exactly those words would, so the comment stands on them while they
+// stand, and the target is called by them. A widget marks the units a reader names in
+// a datum that holds several, such as a rendered document's paragraphs and tables,
+// which have no identity of their own across the datum's replacements but their words.
+// A marked element without words, as a picture, or holding data of its own, leaves the
+// pointer on the datum. As a Design mode control part does, the target names its words
+// for the box and the label a pointer paints, and captures the context that tells
+// them apart only when a gesture commits it (`captured`).
+const PASSAGE = "[data-lf-passage]";
+
+function passageAimTarget(passage         , datum         )                   {
+  if (queryAllUnder(passage, DATUM).length) return null;
+  const range = document.createRange();
+  range.selectNodeContents(passage);
+  const segments = segmentsIn(range);
+  const quote = segments.some(says) ? quoteFrom(segments) : "";
+  const anchor = quote ? anchorForDatum(datum, { quote }) : null;
+  if (!anchor) return null;
+  const target = {
+    anchor,
+    element: passage,
+    label: aimLabel(passage, excerptWords(quote, LABEL_WORDS)),
+  };
+  return {
+    ...target,
+    capture: () => ({ ...target, anchor: anchorForRange(range) ?? anchor }),
+  };
+}
+
+// The element its widget marks around a passage in a datum whose words are all of the
+// element's, as a pointed block's are: the passage stands at that element, as a comment
+// on an element does, so its comment box keeps clear of the whole table it names
+// rather than of its first cell, and a drawing on a picture in it finds its frame there.
+function wholePassage(segments           , datum         ) {
+  const [first] = segments;
+  const marked = first && closestAcross(first.node, PASSAGE);
+  if (!marked || !under(marked, datum)) return null;
+  const range = document.createRange();
+  range.selectNodeContents(marked);
+  return quoteFrom(segmentsIn(range)) === quoteFrom(segments) ? marked : null;
+}
+
 
 
 // Capture enough context to identify the selected span, stopping at the reading’s
@@ -870,7 +914,13 @@ export function aimTargetAt(
   const visual = visualAt(node, { unclaimed: false });
   if (visual?.part) return partTarget(visual, visual.part);
   const datum = closestAcross(node, DATUM);
-  if (datum) return datumAimTarget(datum);
+  if (datum) {
+    const passage = closestAcross(node, PASSAGE);
+    return (
+      (passage && under(passage, datum) && passageAimTarget(passage, datum)) ||
+      datumAimTarget(datum)
+    );
+  }
   const addressable = addressableAt(node);
   return addressable ? addressableAimTarget(addressable) : null;
 }
@@ -897,7 +947,8 @@ export function focusTargetAt(node         )                   {
 }
 
 // A target as a comment takes it: a Design mode control part with its passage
-// captured (`designTargetAt`), and any other target as it is. What a caller added to
+// captured (`designTargetAt`), a passage a widget marks with its context
+// (`passageAimTarget`), and any other target as it is. What a caller added to
 // the target, such as the point a press landed on (pointed-place.js), stays with it.
 export const captured =                                         (target   )    => {
   if (!target?.capture) return target;
@@ -909,6 +960,7 @@ export function aimTargets(options             = {})              {
   const candidates = [
     ...pageQueryAll(ADDRESSABLE).filter(isAddressable),
     ...pageQueryAll(DATUM),
+    ...pageQueryAll(PASSAGE),
     ...(options.design ? pageQueryAll(designCandidates()) : []),
     ...pageQueryAll(declaredVisualSelector()).flatMap((visual) =>
       visualParts(visual).map((part) => part.element),
@@ -931,9 +983,11 @@ export function aimTargets(options             = {})              {
       return true;
     });
   }
+  // A target that captures its words when committed is one target per element: its
+  // words alone may repeat in another.
   const keys = new Set();
   return targets.filter((target) => {
-    const key = anchorKey(target.anchor);
+    const key = target.capture ? target.element : anchorKey(target.anchor);
     if (keys.has(key)) return false;
     keys.add(key);
     return true;
@@ -1054,7 +1108,8 @@ export function resolveAnchor(anchor        )                                   
     return first
       ? {
           ...resolvedPassage({
-            place: annotationAt(first.node, () => datum),
+            place:
+              wholePassage(segments, datum) ?? annotationAt(first.node, () => datum),
             segments,
           }),
           datumElement: datum,

@@ -936,12 +936,11 @@ function createApplication({
     registerChromeThreadPresentation: threadPresenter.registerChromeThreadPresentation,
     obligations: { choicesOf: items.choicesOf },
     queueActions,
-    arrivesAt: (item) => queueWalk.arrivesAt(item),
     onMe: queueWalk.onMe,
     withdraw: undo.withdraw,
     openThreadSubject: (id, options) =>
       threadDestinations.openThreadSubject(id, options),
-    showsOnPage: (key) => threadDestinations.showsOnPage(key),
+    showsOnPage: (get, key) => threadDestinations.showsOnPage(get, key),
     // Resume writing is built once the thread destinations it reveals in stand.
     resumeDraft: (context) => writingResume.resumeDraft(context),
   });

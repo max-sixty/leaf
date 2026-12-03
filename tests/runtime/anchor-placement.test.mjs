@@ -348,3 +348,75 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
     document.body.replaceChildren();
   }
 });
+
+// A thread placement doesn't track stands where its words do, as a view reads it
+// through `get`. Words a suggestion's decision retired stand nowhere, and once the
+// decision is undone they stand again, which the view follows.
+test("a view of where a thread stands follows a suggestion's decision being undone", async () => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+  const { applicationState } = await import("/runtime/state/semantic-state.js");
+  const { resolveThreadPlaceWith } =
+    await import("/runtime/records/thread/placement.js");
+  Object.assign(registry, {
+    "lf-suggestion": { inline: true },
+    $decisions: {
+      "lf-suggestion": {
+        verb: "decide",
+        retires: { accept: ["lf-old"], reject: ["lf-new"] },
+      },
+    },
+    $modules: { "lf-suggestion": "s.js" },
+    $layer: { generation: "placement-follows-settlements" },
+  });
+  document.body.innerHTML =
+    '<main><section id="part"><p id="said">Before <lf-suggestion id="s">' +
+    "<lf-old>old-unique-phrase</lf-old><lf-new>new-words</lf-new></lf-suggestion>" +
+    " after</p></section></main>";
+  applicationState.identify(1);
+  /** @param {string | null} outcome */
+  const decide = (outcome) =>
+    applicationState.captureDocument({
+      ...applicationState.read().document,
+      registry: {},
+      descriptors: new Map(),
+      authored: new Map([
+        [
+          "s",
+          {
+            tag: "lf-suggestion",
+            specs: new Map(),
+            positions: {},
+            state: {
+              decide: {
+                action: "decide",
+                value: null,
+                detail: outcome ? { outcome } : {},
+              },
+            },
+          },
+        ],
+      ]),
+    });
+  decide("accept");
+  const thread = { id: "untracked-on-old", anchor: { quote: "old-unique-phrase" } };
+  const place = Atom.make((get) => resolveThreadPlaceWith(get, thread));
+  let latest;
+  const stop = documentRuntime.registry.subscribe(place, (value) => (latest = value), {
+    immediate: true,
+  });
+  try {
+    assert.equal(latest, null);
+    decide(null);
+    assert.equal(latest?.id, "said");
+  } finally {
+    stop();
+    delete registry["lf-suggestion"];
+    delete registry.$decisions;
+    applicationState.captureDocument({
+      ...applicationState.read().document,
+      authored: new Map(),
+    });
+    document.body.replaceChildren();
+  }
+});

@@ -8,17 +8,18 @@ is not a candidate, and `check_source` checks no transition for it (see its gate
 `PredecessorReading.unchanged`). How it publishes the revision, with the events and
 anchor moves the revision causes, is `revision_publication`'s.
 
-Every state read of a live page activates the source first, and `page_memory`
-keeps the last answer (`held_activation`), keyed on the two readings
-`page_inputs.source_readings` returns: the source, and the history (the log and the
-revisions). That is how a saved `index.html` reaches an open tab: the save moves the
-news, and the state read the news prompts sees the source change and makes the
-revision. A cached "no
-new revision" stays valid while only the log grows, because admission checked each
-event against the revision it names. A refusal is checked again when the source or
-the history changes. A stamp leaves the answer for the source it published
-(`hold_published`), so the next read in that process doesn't check the same source
-again.
+Every state read of a live page activates the source first, and `page_memory` keeps
+the last answer (`held_activation`), keyed on the source's reading (the first of
+`page_inputs.source_readings`). That is how a saved `index.html` reaches an open
+tab: the save moves the news, and the state read the news prompts sees the source
+change and makes the revision. The answer stands while only the history (the log and
+the revisions) moves. A source that is the active revision stays so, because
+admission checked each event against the revision it names. A refused source stays
+refused until it is saved again, so a gesture never pays for a whole check of the
+source. A few findings compare the source with the log, such as an id a message
+already holds, and an event can clear one of those; the next save checks again. A
+stamp leaves the answer for the source it published (`hold_published`), so the next
+read in that process doesn't check the same source again.
 """
 
 from contextlib import nullcontext
@@ -34,12 +35,11 @@ from leaf.source.page_inputs import source_readings
 
 class _Answer(NamedTuple):
     source: str
-    history: str
     activation: Activation
 
 
 class _Held:
-    """The page's last activation answer and the readings it was given under."""
+    """The page's last activation answer and the source reading it was given for."""
 
     answer: _Answer | None = None
 
@@ -59,29 +59,23 @@ def activate_source(page_dir: Path, *, transaction=None) -> Activation:
         return _activate_source(page_dir, page)
 
 
-def held_activation(page_dir: Path, source: str, history: str) -> Activation | None:
+def held_activation(page_dir: Path, source: str) -> Activation | None:
     """The answer `activate_source` would give without checking anything, while the
-    one it holds still covers these `source_readings`, else None."""
+    one it holds was given for this source reading (`source_readings`), else None."""
     answer = memo(page_dir, _Held).answer
-    if (
-        answer
-        and answer.source == source
-        and (answer.activation.error is None or answer.history == history)
-    ):
-        return answer.activation
-    return None
+    return answer.activation if answer and answer.source == source else None
 
 
 def _activate_source(page_dir: Path, page) -> Activation:
-    source, history = source_readings(page_dir)
-    if (held := held_activation(page_dir, source, history)) is not None:
+    source = source_readings(page_dir)[0]
+    if (held := held_activation(page_dir, source)) is not None:
         return held
     activation = activate_checked_source(
         page,
         check_source(page_dir, page.events),
     )
     settled = activation._replace(created=False) if activation.created else activation
-    memo(page_dir, _Held).answer = _Answer(source, history, settled)
+    memo(page_dir, _Held).answer = _Answer(source, settled)
     return activation
 
 
@@ -93,6 +87,4 @@ def hold_published(page_dir: Path, source: str, activation: Activation) -> None:
     the active revision, so a state read in the same process, such as a page server
     beside the command, finds it active rather than checking it again; a write since
     that reading moves the page past this answer."""
-    memo(page_dir, _Held).answer = _Answer(
-        source, "", activation._replace(created=False)
-    )
+    memo(page_dir, _Held).answer = _Answer(source, activation._replace(created=False))

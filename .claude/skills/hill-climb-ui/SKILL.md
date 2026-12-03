@@ -13,13 +13,15 @@ fresh Leaf authors produce better pages. Load `/developing-leaf` for repository 
 
 ## The loop
 
-1. **Author fast Turn-1 pairs.** Start with single-turn authoring at desktop width
-   (`uv run leaf-dev eval run TASK... --harness codex --condition both --first-turn -j 4`)
-   rather than multi-turn workflows. Most layout, visual hierarchy, theme, widget, and
-   ergonomic gaps appear on Turn 1 in 3–6 minutes per sample instead of 15–30 minutes.
-   Reuse saved HTML controls within a campaign so later rounds re-author Leaf alone.
-   Reserve full multi-turn workflows for changes that touch comments, revisions, or
-   decision delivery.
+1. **Author fast single-turn pairs from prompt templates.** Start with single-turn prompt
+   templates in [`evals/prompts/case.yaml`](../../../evals/prompts/case.yaml)
+   (`uv run leaf-dev eval run prompts/patch-review --harness codex --condition both`, or
+   `'prompts/*' ... -j 4`) rather than multi-turn workflows. Most layout, visual hierarchy,
+   theme, widget, and ergonomic gaps appear on a single authored turn in 3–6 minutes per
+   sample instead of 15–30 minutes. Add new prompt templates as variants there when
+   testing a new task shape. Reuse saved HTML controls within a campaign so later rounds
+   re-author Leaf alone. Reserve full multi-turn workflows for changes that touch comments,
+   revisions, or decision delivery.
 2. **Operate both live pages like a skeptical user, then read the source and trace.**
    Open the live Leaf and HTML pages in headless Chromium at 1280×800 (yourself or via an
    unblindfolded live critic—Sol, Astra, or Opus). Click every primary control, switch
@@ -34,6 +36,7 @@ fresh Leaf authors produce better pages. Load `/developing-leaf` for repository 
    Then read Leaf's authored HTML/CSS and tool-call timeline beside HTML's: why did the
    Leaf author spend extra calls or pick a worse structure? Classify each gap by owner:
    **Leaf runtime/widget**, **Leaf theme/CSS**, **Leaf instructions**, or **author choice**.
+
 3. **Fix the root cause—subtractive first.** Before adding an instruction, widget option,
    or runtime rule, test whether **removing or relaxing** what got in the author's way
    (a theme rule, a pinned widget header, scroll magic, or a conflicting instruction)

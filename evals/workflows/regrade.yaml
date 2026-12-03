@@ -52,7 +52,10 @@ pair:
     stated constraints, before making other exploratory changes. Report whether
     the route completes. Additional exploration may reveal other behavior, but
     must remain separate: changing decisions outside this task cannot establish
-    that the prescribed route works or repair a failure observed on it.
+    that the prescribed route works or repair a failure observed on it. When no
+    prescribed decision task is supplied but the user's request asks for
+    decisions on the page, still try making representative decisions and
+    completing the page's offered route.
 
     Judge as the user who made the request would, from the rendered pages and
     the behavior you actually operate. Your inspection choices are not changes
@@ -64,9 +67,10 @@ pair:
 
     Compare A and B on:
     - evidence: the request's substantive facts are present and readable
-    - decisions: on the versions before the decision (or A and B directly on a
-      first-turn page), the user can see and take the prescribed decisions and complete
-      the page's offered route without awkward friction; judge navigation on the final versions
+    - decisions: on the versions before the decision (or A and B directly when no
+      separate before-decision version is supplied), the user can see and take the
+      task's decisions and complete the page's offered route without awkward friction;
+      judge navigation on the final versions
     - layout: at the declared window sizes, the page uses space cleanly, keeps clear
       visual hierarchy and typography, avoids unexpected scroll jumps, competing sticky
       regions, or fixed chrome covering content, and follows any recorded layout preference
@@ -165,7 +169,7 @@ discovery:
     window sizes that reveal what the focus asks about.
 
     The page named page is the authored result. Operate decision controls on
-    page_before_decision when supplied, or on page directly for a first-turn sample. Distinguish saved
+    page_before_decision when supplied, or on page directly otherwise. Distinguish saved
     state from your exploratory changes. Use ordinary page controls to vary content;
     don't edit source or manufacture defects by altering the DOM. A changed request
     needs new authoring runs, not a claim about these saved samples. You can propose

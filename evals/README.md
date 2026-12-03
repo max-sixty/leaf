@@ -37,11 +37,11 @@ pnpm run eval:view
 - **Conditions.** `--condition html` runs the plain HTML control on the tasks whose
   `metadata.conditions` declare one; `both` runs it beside Leaf. The control gets
   the same request, revisions and judge with no Leaf skill, runtime or widgets.
-- **First turn only.** `--first-turn` runs only the initial authoring turn on
-  `arrangement_eval` tasks (with the viewport preference included up front), skipping
-  simulated comment/decision phases and the multi-phase live judge. Use it for fast
-  Leaf-vs-HTML diagnosis and iteration (3–6 minutes per sample); pass the saved run to
-  `--from RUN --judge discovery` or `--judge pair` when needed.
+- **Prompt templates.** `prompts/<name>` (declared in `evals/prompts/case.yaml`) runs a
+  single-turn Leaf-vs-HTML authoring prompt through `authoring_eval` with no simulated
+  follow-up phases or workflow judge (3–6 minutes per sample). Add new prompt templates as
+  variants there, and pass any saved run to `--from RUN --judge discovery` or `--judge pair`
+  when needed.
 - **Promptfoo options.** Anything after the cases goes to `promptfoo eval`, such as
   `--repeat 3`, `-j 4` or `--filter-pattern`.
 

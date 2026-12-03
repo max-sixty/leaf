@@ -52,8 +52,6 @@ def call_api(prompt: str, options: dict, context: dict) -> dict:
     )
     if "viewports" in parameters:
         inputs["viewports"] = tuple(config["viewports"])
-    if "first_turn" in parameters:
-        inputs["first_turn"] = bool(config.get("first_turn", False))
     response = executor.execute_scenario(
         metadata["scenario"],
         Path(config["payload"]),

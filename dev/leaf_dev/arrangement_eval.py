@@ -161,7 +161,6 @@ class Run:
     harness: str = ClaudeCodeHarness.name
     condition: str = "leaf"
     viewports: tuple[str, ...] = DEFAULT_VIEWPORTS
-    first_turn: bool = False
 
     @property
     def windows(self) -> dict[str, Window]:
@@ -205,11 +204,14 @@ class Run:
         return json.loads(path.read_text()) if path.exists() else {}
 
 
-def phases(subject: str, *, first_turn: bool = False) -> tuple[int, ...]:
+# NOTE: This fixed 5-phase sequence (initial draft with no window size, viewport
+# revision, simulated comment, simulated decision, optional final revision) is
+# overly brittle and not canonical — just a starting point for multi-turn flows.
+# For fast single-turn Leaf-vs-HTML comparisons, run prompt templates through
+# `authoring_eval` (`evals/prompts/case.yaml`) instead.
+def phases(subject: str) -> tuple[int, ...]:
     """Authoring, the width revision, the comment, the decision and the revision,
-    as the task has them (or authoring alone when `first_turn` is set)."""
-    if first_turn:
-        return (1,)
+    as the task has them."""
     scenario = CASES[subject]
     return (
         1,
@@ -224,23 +226,13 @@ def request(subject: str) -> str:
     return (TASKS / CASES[subject].request / "request.md").read_text()
 
 
-def first_prompt(
-    payload: Path,
-    page: Path,
-    subject: str,
-    condition="leaf",
-    *,
-    viewports: tuple[str, ...] | None = None,
-) -> str:
-    text = DEFINITION["prompts"]["first"][condition].format(
+def first_prompt(payload: Path, page: Path, subject: str, condition="leaf") -> str:
+    return DEFINITION["prompts"]["first"][condition].format(
         payload=payload,
         page=page,
         request=request(subject),
         browser=shell_executable(),
     )
-    if viewports:
-        return f"{text}\n\n{preference(viewports)}"
-    return text
 
 
 def preference(viewports: tuple[str, ...]) -> str:
@@ -419,13 +411,7 @@ def author(run: Run, cwd: Path) -> None:
     run.state.mkdir(parents=True)
     page = run.authored_page
     leaf = run.leaf_condition
-    prompt = first_prompt(
-        run.payload,
-        page,
-        run.subject,
-        run.condition,
-        viewports=run.viewports if run.first_turn else None,
-    )
+    prompt = first_prompt(run.payload, page, run.subject, run.condition)
     (run.directory / "prompt-1.txt").write_text(prompt)
     child = LiveChild(
         cwd,
@@ -452,7 +438,7 @@ def author(run: Run, cwd: Path) -> None:
             run.directory / "stream.jsonl",
             watch=(run.payload, run.state, page) if leaf else None,
         ) as live:
-            for phase in phases(run.subject, first_turn=run.first_turn):
+            for phase in phases(run.subject):
                 live.note({"type": "eval_phase", "phase": phase, "received_at": now()})
                 since = live.answered
                 before = None
@@ -472,7 +458,7 @@ def author(run: Run, cwd: Path) -> None:
                     break
                 if leaf and not live.url:
                     break
-                if leaf and phase == 1 and not run.first_turn:
+                if leaf and phase == 1:
                     assert live.url is not None
                     open_as_user(run, live.url)
     finally:
@@ -826,9 +812,7 @@ def capture(run: Run) -> dict[int, dict]:
     """Report the final page and, when applicable, its decision controls."""
     return {
         int(phase): capture_phase(run, int(phase))
-        for phase in comparison_inputs(
-            run.subject, run.viewports, first_turn=run.first_turn
-        )["phases"].values()
+        for phase in comparison_inputs(run.subject, run.viewports)["phases"].values()
     }
 
 
@@ -911,10 +895,7 @@ def brief(
 
 
 def comparison_inputs(
-    subject: str,
-    viewports: tuple[str, ...] = DEFAULT_VIEWPORTS,
-    *,
-    first_turn: bool = False,
+    subject: str, viewports: tuple[str, ...] = DEFAULT_VIEWPORTS
 ) -> dict:
     """Capture the common task before authoring, independent of its delivery route.
 
@@ -923,25 +904,21 @@ def comparison_inputs(
     decision summary need not repeat. The judge's methodology may change when rejudging;
     rotating or removing a catalog case must not change what its authors were asked.
     """
-    order = phases(subject, first_turn=first_turn)
+    order = phases(subject)
     decision = CASES[subject].decision
     versions = {"": str(order[-1])}
-    if not first_turn:
-        if decision:
-            versions["_before_decision"] = str(order[order.index(4) - 1])
-        if CASES[subject].revision:
-            versions["_before_revision"] = str(order[order.index(5) - 1])
-    brief_lines = (
-        [f"<request>\n{request(subject)}</request>", "", preference(viewports)]
-        if first_turn
-        else [
-            f"<request>\n{request(subject)}</request>",
-            "",
-            *later_messages(subject, "the first version", viewports),
-        ]
-    )
+    if decision:
+        versions["_before_decision"] = str(order[order.index(4) - 1])
+    if CASES[subject].revision:
+        versions["_before_revision"] = str(order[order.index(5) - 1])
     return {
-        "brief": "\n".join(brief_lines),
+        "brief": "\n".join(
+            [
+                f"<request>\n{request(subject)}</request>",
+                "",
+                *later_messages(subject, "the first version", viewports),
+            ]
+        ),
         "decision_task": decision.task if decision else None,
         "phases": versions,
         "author_phases": list(order),
@@ -966,14 +943,13 @@ def execute_scenario(
     harness=ClaudeCodeHarness.name,
     condition="leaf",
     viewports: tuple[str, ...] = DEFAULT_VIEWPORTS,
-    first_turn: bool = False,
 ) -> dict:
     """Execute only the selected condition; Promptfoo owns the condition matrix."""
     work.mkdir(parents=True, exist_ok=True)
     checks = dict.fromkeys(expected_checks(case, condition=condition), False)
-    run = Run(case, payload, work, shots, harness, condition, viewports, first_turn)
+    run = Run(case, payload, work, shots, harness, condition, viewports)
     scenario = CASES[case]
-    comparison = comparison_inputs(case, viewports, first_turn=first_turn)
+    comparison = comparison_inputs(case, viewports)
     run.record("comparison", comparison)
     diagnostics = {
         "subject": case,
@@ -998,7 +974,7 @@ def execute_scenario(
         for records in phase_traces(trace)
         if records[0].get("type") == "eval_phase"
     }
-    order = list(phases(case, first_turn=first_turn))
+    order = list(phases(case))
     session = dict(
         zip(
             order,
@@ -1011,13 +987,13 @@ def execute_scenario(
         diagnostics["handed_over"] = served is not None and served in replies(
             split.get(1, [])
         )
-        if scenario.comment and not first_turn:
+        if scenario.comment:
             diagnostics["comment_delivered"] = any(
                 r["type"] == "eval_received" for r in trace
             )
             remark = run.recorded("comment")
             diagnostics["comment"] = remark
-    if scenario.decision and not first_turn:
+    if scenario.decision:
         made = run.recorded("decision")
         harness_costs.append((made.get("trace") or {}).get("cost_usd"))
         diagnostics["decision"] = made
@@ -1047,7 +1023,7 @@ def execute_scenario(
         None,
     )
     return {
-        "output": comparison["brief"] if first_turn else brief(case, answer, viewports),
+        "output": brief(case, answer, viewports),
         "metadata": {"checks": checks, "diagnostics": diagnostics},
         **({"error": failure} if failure else {}),
         **(

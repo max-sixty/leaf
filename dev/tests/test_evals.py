@@ -1129,36 +1129,31 @@ def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path)
         bound_sources(arm, page, tmp_path / "another-state")
 
 
-def test_first_turn_mode_configures_single_phase_and_skips_workflow_judge(tmp_path):
-    """`--first-turn` runs Phase 1 with the viewport preference and drops the
-    multi-phase authoring rubric, keeping saved pages ready for live inspection."""
-    from leaf_dev import arrangement_eval, regrade
+def test_prompt_templates_prepare_single_turn_leaf_and_html_runs(tmp_path):
+    """`evals/prompts/case.yaml` runs reusable single-turn Leaf-vs-HTML templates
+    through `authoring_eval` with smoke checks only and optional judge model overrides."""
+    from leaf_dev import regrade
 
     config = module.prepare(
-        ["patch-review"],
+        ["prompts/patch-review", "prompts/motion-design"],
         {"head": tmp_path / "arm"},
         tmp_path / "scratch",
         ("codex",),
         ("leaf", "html"),
         tmp_path / "samples",
-        first_turn=True,
     )
-    assert all(p["config"]["first_turn"] is True for p in config["providers"])
+    assert len(config["tests"]) == 4
     assert all(
-        all(a.get("metric") != "quality" for a in test["assert"])
+        {a["metric"] for a in test["assert"]} == {"completed", "page-valid"}
         for test in config["tests"]
     )
-    assert arrangement_eval.phases("patch-review", first_turn=True) == (1,)
-    comparison = arrangement_eval.comparison_inputs("patch-review", first_turn=True)
-    assert comparison["phases"] == {"": "1"}
-    assert comparison["author_phases"] == [1]
-    assert "1280" in arrangement_eval.first_prompt(
-        tmp_path / "arm",
-        tmp_path / "page",
-        "patch-review",
-        viewports=("desktop",),
-    )
-    assert regrade.comparison_handovers({"A": {"diagnostics": {}}}, comparison) == {}
+    motion_tests = [
+        test
+        for test in config["tests"]
+        if test["metadata"]["case"] == "prompts/motion-design"
+    ]
+    assert len(motion_tests) == 2
+    assert all(test["metadata"]["files"] == "motion-design" for test in motion_tests)
     assert regrade.judgment("discovery", tmp_path, model="gpt-6.2-sol")["config"] == {
         "evidence": str(tmp_path),
         "model": "gpt-6.2-sol",

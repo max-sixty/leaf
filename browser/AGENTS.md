@@ -492,8 +492,8 @@ re-evaluated on writes below it. A `:has(~ …)` asked of elements most selector
 such as every child of `main`, makes each such write restyle every block before the
 one written (`leaf-css/has-sibling-rare-subject`). Prefer
 a class that names the targets, or a condition its owner sets on the styled element
-or its parent, such as a property a style query reads, and measure with
-`leaf-dev bench --read paint --profile`.
+or its parent, such as a property a style query reads, and count what each write
+restyles with `leaf-dev bench --read count` (`styles`).
 
 A `:has()` on a compound that a combinator follows, as in
 `table:has(…) > * > tr > :first-child`, is asked again for every element the rule

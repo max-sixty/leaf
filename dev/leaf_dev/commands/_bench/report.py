@@ -6,6 +6,7 @@ import math
 import statistics
 from collections.abc import Container, Hashable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 
 import click
@@ -18,40 +19,33 @@ from leaf_dev.commands._bench.profile import (
     show_profile,
 )
 
-# The page size whose costs stand for the runtime's fixed work. Each exponent fits a
-# reading's growth above it, so it is a small fraction of the sizes fitted.
-BASE = 8
 # An exponent above this is superlinear growth. It stands halfway between linear and
-# quadratic: above BASE, linear growth fits about 1.07 over 64-256, and n log n 1.25.
+# quadratic: linear growth fits 1.0, and n log n about 1.2 over 32-256.
 SUPERLINEAR = 1.5
 # An exponent above this, halfway between constant and linear, is growth, where a
 # reading shouldn't grow with the page at all (`held`).
 GROWING = 0.5
 # How many of the largest sizes the exponent is fitted over.
-FITTED = 3
-# The counts a reading may be, the measures with an exponent, each by the floor its
-# growth above BASE must reach at a size for that size to be fitted where the reading
-# isn't held (`floor`). A count is the same on a slow host as on a fast one, so a
-# floor leaves out only what the page does on its own clock, such as a frame's
-# restyle or a timer's call, which a longer window meets more of: the requests a
-# window meets, the bytes of the answers to them, the blocks of script and the
-# elements and boxes a frame or two restyles and lays out, and a pass.
+FITTED = 4
+# The counts a reading may be, the measures with an exponent, each by the floor a
+# step's growth must reach for the step to be fitted (`exponent`). A count is the same
+# on a slow host as on a fast one, so a floor leaves out only what the page does on
+# its own clock, such as a frame's restyle or a timer's call, which a longer window
+# meets more of: a KB of answers, a request, the blocks of script and the elements and
+# boxes a frame or two restyles and lays out, and a pass. A walk of the page grows by
+# more between any two sizes fitted.
 COUNT_FLOORS = {
-    "KB": 10,
+    "KB": 1,
     "requests": 1,
     "blocks": 1000,
-    "styles": 50,
+    "styles": 16,
     "layouts": 1,
-    "boxes": 50,
+    "boxes": 16,
     "lines": 1000,
 }
-# A held count's floor is this share of its own count on the BASE page, and at least
-# one: a POST's 4 KB answer growing to 20 KB stays under the fixed 10 KB.
-HELD_FLOOR_SHARE = 0.25
-# A size where a function's hottest block grows by fewer runs than this above BASE
-# isn't fitted (`exponent`): a walk of a page of 64 sections, the smallest size
-# fitted, runs it more often than that.
-FUNCTION_FLOOR = 50
+# The floor of a step's growth in a function's hottest block (`function_fits`). A walk
+# of a page of 32 sections, the smallest default size, grows by more between sizes.
+FUNCTION_FLOOR = 24
 # How many of a span's functions over its limit the report names, steepest first.
 NAMED = 8
 # Root `AGENTS.md`, "Responsiveness": a gesture shows the server's reading within this
@@ -87,10 +81,14 @@ def held(reading: str, readings: Container[str]) -> bool:
     events on the page, which its `event KB` reading shows, or an agent's write,
     brings the server's reading of the page, and applying that may grow as computing
     it may. A `whole` input's result is made of the page, so any of its readings may
-    grow. A reading names its input first, as `click event KB` does, the size of the
-    answers to the click's POSTs."""
+    grow. Layout passes are held in every span, the load's included: each pass can
+    reach the whole page, so passes that grow with the page, as one forced for each
+    element does, cost its square. A reading names its input first, as
+    `click event KB` does, the size of the answers to the click's POSTs."""
     words = reading.split()
     name, measure = words[0], words[-1]
+    if measure == "layouts":
+        return True
     each = INPUTS.get(name)
     if each is None or each.whole or measure not in COUNT_FLOORS:
         return False
@@ -105,34 +103,26 @@ def limit(reading: str, readings: Container[str]) -> float:
     return GROWING if held(reading, readings) else SUPERLINEAR
 
 
-def floor(reading: str, base: dict[str, float], readings: Container[str]) -> float:
-    """`reading`'s floor (`exponent`), a count's, from `base`, the BASE page's
-    readings of the same run: a share of its own for a held one, and otherwise its
-    measure's (`COUNT_FLOORS`)."""
-    if held(reading, readings):
-        return max(HELD_FLOOR_SHARE * base[reading], 1)
-    return COUNT_FLOORS[reading.rsplit(" ", 1)[-1]]
-
-
 def exponent(
-    sizes: list[int], costs: list[float], floor: float, fitted: int = FITTED
+    sizes: list[int], counts: list[float], floor: float, fitted: int = FITTED
 ) -> float | None:
-    """The least-squares slope of log growth on log size over the `fitted` largest
-    sizes, where a cost's growth is what it adds to its cost at the first size,
-    BASE. A size whose growth is under `floor` is left out, its growth noise, and so
-    is one that didn't grow, which a held reading's floor lets through where the
-    input cost nothing on the BASE page. With fewer than all but one of the fitted
-    sizes left, or fewer than two, there is no exponent: a slope across two sizes
-    close together reads noise as growth."""
-    fixed = costs[0]
-    pairs = [
-        (math.log(n), math.log(c - fixed))
-        for n, c in list(zip(sizes, costs, strict=True))[-fitted:]
-        if c - fixed >= floor and c > fixed
+    """The exponent k of a count's growth over the `fitted` largest `sizes`, as
+    a + b n^k grows: one more than the least-squares slope of the log of each step's
+    growth per size, (c' - c) / (n' - n), on the log of the step's middle,
+    (n + n') / 2. A constant part cancels in each step's growth, so the exponent is
+    the growing part's however large the fixed part, and exact for k of 1 and 2. A
+    step whose growth is under `floor` is left out, its growth what the page does on
+    its own clock (`COUNT_FLOORS`), and with fewer than two steps left there is no
+    exponent."""
+    fitted_sizes = list(zip(sizes, counts, strict=True))[-fitted:]
+    points = [
+        (math.log((n + after) / 2), math.log((grown - count) / (after - n)))
+        for (n, count), (after, grown) in pairwise(fitted_sizes)
+        if grown - count >= floor
     ]
-    if len(pairs) < max(2, fitted - 1):
+    if len(points) < 2:
         return None
-    return statistics.linear_regression(*zip(*pairs, strict=True)).slope
+    return 1 + statistics.linear_regression(*zip(*points, strict=True)).slope
 
 
 def interleaved[K](rounds: int, keys: Sequence[K]) -> Iterator[tuple[int, K]]:
@@ -281,7 +271,7 @@ def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool
             reading: exponent(
                 [n or 0 for n in sizes],
                 [least[n, arm][reading] for n in sizes],
-                floor(reading, least[sizes[0], arm], seen[arm]),
+                COUNT_FLOORS[reading.rsplit(" ", 1)[-1]],
             )
             for reading in readings
             if reading.rsplit(" ", 1)[-1] in COUNT_FLOORS

@@ -48,9 +48,9 @@ from leaf_dev import ROOT
 from leaf_dev.commands._bench.pages import COLLECTIONS, Collection
 from leaf_dev.commands._bench.report import (
     BUDGET_MS,
+    COUNT_FLOORS,
     echo_functions,
     exponent,
-    floor,
     function_fits,
     interleaved,
     lowest,
@@ -433,7 +433,7 @@ def bench_server(
         sized = [row["n"] for row in rows]
         fits = {
             reading: exponent(
-                sized, [row[reading] for row in rows], floor(reading, rows[0], readings)
+                sized, [row[reading] for row in rows], COUNT_FLOORS["lines"]
             )
             for reading in readings[len(paths) :]
         }

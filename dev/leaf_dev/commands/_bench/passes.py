@@ -28,7 +28,7 @@ from leaf_dev.commands._bench.inputs import (
 )
 from leaf_dev.commands._bench.pages import COLLECTIONS
 from leaf_dev.commands._bench.profile import attribute, profiling, traced
-from leaf_dev.commands._bench.report import BASE, Record, interleaved
+from leaf_dev.commands._bench.report import Record, interleaved
 from leaf_dev.commands._bench.traffic import Traffic
 from leaf_dev.example_data import data_file, named_source
 from leaf_dev.main_thread import SCRIPT as MAIN_THREAD
@@ -375,9 +375,7 @@ def measure_page(
     `profile`, the first round profiles the CPU pass and the paint pass at the largest
     size, so where there are more rounds, the lowest reading is one the profiler
     didn't slow."""
-    sized: list[int | None] = (
-        [*sorted({BASE, *sizes})] if name in COLLECTIONS else [None]
-    )
+    sized: list[int | None] = [*sorted(sizes)] if name in COLLECTIONS else [None]
     keys = [(n, arm) for n in sized for arm in arms]
     traffic = {key: Traffic() for key in keys}
     records = []

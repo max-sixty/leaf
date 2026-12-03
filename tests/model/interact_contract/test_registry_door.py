@@ -821,15 +821,13 @@ def test_check_refuses_a_reference_naming_an_attribute_the_widget_has_not_got(
 @pytest.mark.parametrize(
     "reference",
     [
-        {"via": "$work.widgets", "where": {"role": "goal"}},
         {"owns": True},
         {"tag": "lf-option", "key": "id"},
     ],
 )
 def test_a_reference_names_an_element_and_nothing_more(page_dir, reference):
     """A reference maps its attribute to an empty object, which accepts any element
-    id: a role table, an owned target or a keyed member is refused at the registry
-    door."""
+    id: an owned target or a keyed member is refused at the registry door."""
     registry = vocabulary(page_dir)
     registry["lf-option"]["refers"]["for"] = reference
 

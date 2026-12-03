@@ -2264,7 +2264,6 @@ def test_each_view_offers_only_the_gestures_it_paints(page_dir):
         events,
         2,
         presence_model.presence(page_dir, events),
-        {},
         {1, 2},
         cleanup_model.now_iso(),
     )[0]["views"]

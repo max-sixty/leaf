@@ -293,7 +293,6 @@ def test_pinned_document_uses_unrequested_intermediate_history_for_registration(
         [],
         4,
         model.UNCLAIMED,
-        {"revision": 4, "version": 4},
         {3, 4},
         model.NOW,
         revisions=readings.__getitem__,
@@ -364,7 +363,6 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
         events,
         2,
         model.UNCLAIMED,
-        {"revision": 2, "version": 2},
         {1, 2},
         model.NOW,
     )

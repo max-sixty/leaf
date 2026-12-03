@@ -7,9 +7,8 @@
 
    - `state`, where the element is a widget whose tag declares `verbs`: its reading
      (`widgetState`, state/widget-reading.js), once its class is defined and again each
-     time the reading moves, whoever moved it. Leaf also sets it again, though the
-     reading stands, where something the element draws beside its `state` has moved
-     (`stateAgain`): setting `state` is how Leaf tells any element to draw;
+     time the reading moves, whoever moved it: setting `state` is how Leaf tells any
+     element to draw;
    - with `state`, the property a verb's record names (`record.property`, the
      registry's `$verbs.record`), to that verb's value ("Recorded properties" below);
    - the property each bound input names, and a written data body as its `value`
@@ -105,12 +104,7 @@
    (dom/shadow-stage.js), whatever its tag declares. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import {
-  createStateAtom,
-  readAtom,
-  untrackedRead,
-
-} from "../base/state-atom.js";
+import { readAtom, untrackedRead,               } from "../base/state-atom.js";
 import {
   attachApplicationPresentation,
   attachWidgetPresentation,
@@ -165,10 +159,6 @@ const valueOf = (reading                      , verb        ) => {
 const hosted                               = new WeakMap();
 // The elements that said `lf-connect`.
 const asked = new WeakSet         ();
-// The request that has each widget's `state` set again (`stateAgain`), and the
-// reader that follows it (`followStateAgain`).
-const againBy                                                            =
-  new WeakMap();
 
 // The `state`s a publication owes, each by its element. Each element's draw claims its
 // region and adds its pass here, and moves `owed` inside the batch it draws in
@@ -197,8 +187,7 @@ function host(element         ) {
   const verbs = Object.keys(descriptor?.declaration.verbs ?? {});
   // Made here, ahead of this element's own watch below, so the controller hears each
   // return first: it presents the preparation the widget still has under way before
-  // the return's sets are drawn, and a draw that asks whether that preparation is in
-  // (reports.js) finds it.
+  // the return's sets are drawn.
   const controller = verbs.length ? controllerOf(element) : null;
   if (controller) hearRecords(element);
   // The verbs whose value the element keeps in a property ("Recorded properties").
@@ -292,25 +281,6 @@ function host(element         ) {
       });
     attempt(failures, () => data.deliver(owns));
   };
-  // The counter wakes the element's draw (`stateAgain`) and report readers
-  // (`followStateAgain`). It is one for the element's lifetime, since a reader that
-  // follows it, such as an Effect UI root a move keeps, may have read it in an earlier
-  // connection. Its registry node lasts only while something reads it: the element's
-  // first leave releases the hold `createStateAtom` takes (`dispose`), and from then on
-  // the element's draw holds the node while the element stands. A request made while
-  // the element is away moves nothing, since a set made while away can ask again from
-  // inside the set without end. Each arrival moves the counter instead, so a reader that
-  // outlived the move reads again as the element returns, as its draw does.
-  const askedAgain = controller ? createStateAtom(0) : null;
-  if (askedAgain)
-    againBy.set(element, {
-      ask: () => {
-        if (!connection) return;
-        connection.needsState = true;
-        if (element.isConnected) askedAgain.set(askedAgain.peek() + 1);
-      },
-      follow: () => void askedAgain.read(),
-    });
   // Whether a pass owes `state`: a reading that moved, a fresh or requested connection,
   // or, on an element with no verbs that said `lf-connect`, the empty state that says
   // its inputs are set.
@@ -414,7 +384,6 @@ function host(element         ) {
   // check that the element still stands under its captured id reads the DOM, which no
   // atom follows, so a draw that no moved atom started reads its frame afresh.
   const frameOf = (get          )            => {
-    if (askedAgain) get(askedAgain.atom);
     const reading = controller ? controller.readWith(get) : null;
     const awaiting =
       (reading !== null && !verbs.every((verb) => verb in reading.state)) ||
@@ -478,7 +447,6 @@ function host(element         ) {
           ? attachWidgetPresentation(descriptor.id, "render")
           : attachApplicationPresentation(name);
         const leaveData = data.connect(name);
-        askedAgain?.set(askedAgain.peek() + 1);
         const drawAtom = Atom.make(frameOf);
         let stop                      = null;
         const current             = {
@@ -488,7 +456,6 @@ function host(element         ) {
           needsState: true,
           leave: () => {
             stop?.();
-            askedAgain?.dispose();
             leaveData?.();
             region.disconnect();
           },
@@ -537,19 +504,6 @@ document.addEventListener(CONNECT, (event) => {
     if (!entry.verbs || widgetDescriptor(element)) event.preventDefault();
   });
 });
-
-/** The request that has `element`'s `state` set again though its reading stands, or
- * undefined where Leaf sets no `state` on the element. It is how Leaf tells an element
- * to draw again when something it draws beside its `state` has moved, as its reports
- * turning ready does (reports.js). Leaf makes the set before any microtask runs, in
- * its place among the sets a publication owes, and on an element that is away, as it
- * returns. */
-export const stateAgain = (element         ) => againBy.get(element)?.ask;
-
-/** Read, in a reader that follows signals, what moves as `stateAgain`'s request is made
- * on `element` while it stands, so that reader reads again then too, as a draw told
- * to wait does (reports.js). */
-export const followStateAgain = (element         ) => againBy.get(element)?.follow();
 
 /** Drive each element whose tag declares `verbs` or `inputs` from outside while it
  * stands. An element is driven only once its class is defined: a property set on an

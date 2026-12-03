@@ -4,8 +4,7 @@
    each step: a publication opens unsealed, the region claims a paint, the publication
    seals, and the region paints. Were the region to claim after the seal, the observer
    would see the page presented with nothing owed for an instant, and a reader waiting
-   on the region, as a widget's report does (host/reports.js), would go ahead before
-   the marks it paints are on the page. The page's coverage stamp can't tell: it counts
+   on the region would go ahead before the marks it paints are on the page. The page's coverage stamp can't tell: it counts
    events, and a mark can change while the count stands. */
 import assert from "node:assert/strict";
 import test from "node:test";

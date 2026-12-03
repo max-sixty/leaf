@@ -36,10 +36,5 @@ def browser_projection(
     return {
         "entries": entries,
         "actions": [event["id"] for event, _spec in projection.actions.values()],
-        "reports": [
-            event["id"]
-            for reports in projection.reports.values()
-            for event, _spec in reports
-        ],
         "desired": [event["id"] for event, _spec in projection.desired.values()],
     }

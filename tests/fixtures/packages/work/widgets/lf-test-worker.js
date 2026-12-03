@@ -1,12 +1,7 @@
-/* An anonymous report consumer keeps clock and report identity tests independent
- * of the Atlas example's composition. */
+/* A plain-element worker draws its reported state and the report's note from its own
+ * `state`, independent of the Atlas example's composition. */
 import { effect, signal } from "/vendor/signals-core.js";
-import {
-  readReports,
-  readWork,
-  setChildLists,
-  whileConnected,
-} from "/runtime/widget-api.js";
+import { setChildLists, whileConnected } from "/runtime/widget-api.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { CONNECT } from "/runtime/lib/widget-events.js";
 
@@ -16,10 +11,7 @@ customElements.define(
     #state = signal(null);
     #stateSpan = null;
     #doingSpan = null;
-    #coldSpan = null;
-    #heardSpan = null;
-    #age = null;
-    #gaps = [];
+    #gap = null;
 
     get state() {
       return this.#state.value?.value;
@@ -37,18 +29,7 @@ customElements.define(
         this.#stateSpan.className = "lf-state";
         this.#doingSpan = document.createElement("span");
         this.#doingSpan.className = "lf-doing";
-        this.#coldSpan = document.createElement("span");
-        this.#coldSpan.className = "lf-cold";
-        this.#coldSpan.textContent = "quiet";
-        this.#heardSpan = document.createElement("span");
-        this.#heardSpan.className = "lf-heard";
-        this.#age = document.createElement("lf-age");
-        this.#heardSpan.append("last heard ", this.#age);
-        this.#gaps = [
-          document.createTextNode(" "),
-          document.createTextNode(" "),
-          document.createTextNode(" "),
-        ];
+        this.#gap = document.createTextNode(" ");
         this.append(this.line);
         whileConnected(this, () => effect(() => this.#draw()));
       }
@@ -61,29 +42,14 @@ customElements.define(
       if (!this.isConnected) return;
       const reading = this.#state.value?.value;
       if (!reading) return;
-      const state = reading.state.value;
+      const { value: state, detail } = reading.state;
       keeps(this, "state", state);
-      const { phase, reports } = readReports(this);
-      if (phase !== "ready") return;
-      const current = reports.findLast(
-        (row) =>
-          row.source === "report" &&
-          row.action === "state" &&
-          row.disposition === "effective",
-      );
-      const { heard, quiet } = readWork(this).workers.find(
-        (row) => row.element === this,
-      );
       keepsText(this.#stateSpan, state ?? "");
-      const [gapDoing, gapCold, gapHeard] = this.#gaps;
       const children = [this.#stateSpan];
-      if (current?.text) {
-        keepsText(this.#doingSpan, current.text);
-        children.push(gapDoing, this.#doingSpan);
+      if (detail?.text) {
+        keepsText(this.#doingSpan, detail.text);
+        children.push(this.#gap, this.#doingSpan);
       }
-      if (quiet) children.push(gapCold, this.#coldSpan);
-      keeps(this.#age, "datetime", heard);
-      children.push(gapHeard, this.#heardSpan);
       setChildLists([[this.line, children]]);
     }
   },

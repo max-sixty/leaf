@@ -1,36 +1,30 @@
 /* The worker puts its name and remit in a native disclosure. Its shadow view draws
- * the current state beside the authored name and the report before the remit. The
- * browser owns the fold; `HoldReading` lets the report stay still while it is read. */
+ * the worker's state beside the authored name and its latest report before the remit,
+ * both from its own `state`: the agent writes the `state` verb with `leaf page report`,
+ * and the report's `text` is its note. The browser owns the fold; `HoldReading` lets
+ * the note stay still while it is read. */
 import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, HoldReading, ShowHeld } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  HoldReading,
+  ShowHeld,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { SameNode } from "/runtime/lib/effect-helpers.js";
 import { keeps } from "/runtime/lib/keeps.js";
-import { readReports, readWork } from "/runtime/widget-api.js";
 
-const Report = Schema.Struct({
-  text: Schema.String,
-  heard: Schema.NullOr(Schema.String),
-});
-
-const Reading = Schema.NullOr(Report);
-const Status = {
-  host: SameNode,
-  stateWord: Schema.NullOr(Schema.String),
-  report: Reading,
-};
-const sameReport = Schema.toEquivalence(Reading);
 const Message = UiSchema.TaggedEnum({
   ShowLatest: {},
-  ReportRead: { report: Reading, pending: Schema.Boolean },
+  NoteRead: { note: Schema.String, pending: Schema.Boolean },
 });
 
-const HoldReport = HoldReading(
-  { report: Reading, shown: Reading },
+// The mount keeps the note it last showed, so the note the page's first answer holds
+// draws whole and only a later one waits.
+const HoldNote = HoldReading(
+  { note: Schema.String },
   {
-    current: ({ report }) => report,
-    shown: ({ shown }) => shown,
+    current: ({ note }) => note,
     regions: (mount) => [...mount.querySelectorAll(":scope > .atlas-worker-body")],
-    moves: (shown, current) => current !== null && !sameReport(shown, current),
   },
 );
 
@@ -63,32 +57,38 @@ const SyncWorker = Mount.makeStream(
   },
 );
 
+/** The worker's state word and its report's note, or the empty string where no report
+ * in force carries one. @param {unknown} state */
+const reading = (state) => {
+  const verb = /** @type {any} */ (state)?.state;
+  return {
+    stateWord: typeof verb?.value === "string" ? verb.value : null,
+    note: typeof verb?.detail?.text === "string" ? verb.detail.text : "",
+  };
+};
+
 export const AtlasWorker = Html.component({
   name: "AtlasWorker",
-  props: Schema.Struct({
-    ...Status,
-    quiet: Schema.Boolean,
-  }),
-  model: Schema.Struct({ report: Reading, pending: Schema.Boolean }),
+  props: Schema.Struct({ ...widgetProps, host: SameNode }),
+  model: Schema.Struct({ note: Schema.String, pending: Schema.Boolean }),
   message: Message,
 }).make({
-  init: ({ props }) => ({ report: props.report, pending: false }),
+  init: ({ props }) => ({ note: reading(props.state).note, pending: false }),
   update: {
-    ReportRead: ($, { report, pending }) => {
-      const nextReport = report ?? $.model.report;
-      return $.model.pending === pending && sameReport($.model.report, nextReport)
+    NoteRead: ($, { note, pending }) =>
+      $.model.pending === pending && $.model.note === note
         ? $
-        : $.evolve({ report: nextReport, pending });
-    },
+        : $.evolve({ note, pending }),
     ShowLatest: ($) => $.run(ShowHeld.make()),
   },
-  view: (h, { report, pending }) => {
-    const { host, stateWord, quiet } = h.props;
+  view: (h, { note, pending }) => {
+    const { host } = h.props;
+    const { stateWord, note: current } = reading(h.props.state);
     const disclosure = h.details
       .onMount(
-        HoldReport({ report: h.props.report, shown: report }).pipe(
+        HoldNote({ note: current }).pipe(
           Mount.map(({ shown, pending: nextPending }) =>
-            Message.ReportRead({ report: shown, pending: nextPending }),
+            Message.NoteRead({ note: shown, pending: nextPending }),
           ),
         ),
       )
@@ -101,22 +101,20 @@ export const AtlasWorker = Html.component({
             .attr("role", "status")
             .attr("data-lf-gen", "1")
             .attr("data-lf-said", "")
-            .children(`${stateWord ?? ""}${quiet ? " · quiet" : ""}`),
+            .children(stateWord ?? ""),
         ),
         h.div
           .class("atlas-worker-body")
           .attr("part", "body")
           .children(
-            h.p
-              .class("atlas-worker-report")
-              .attr("part", "report")
-              .attr("data-lf-gen", "1")
-              .attr("data-lf-said", "")
-              .children(
-                report?.text ?? "",
-                report?.heard ? " Last heard " : null,
-                report?.heard ? h.el("lf-age").attr("datetime", report.heard) : null,
-              ),
+            note
+              ? h.p
+                  .class("atlas-worker-report")
+                  .attr("part", "report")
+                  .attr("data-lf-gen", "1")
+                  .attr("data-lf-said", "")
+                  .children(note)
+              : null,
             h.slot,
           ),
       );
@@ -129,21 +127,5 @@ export const AtlasWorker = Html.component({
 
 defineWidget("lf-atlas-worker", AtlasWorker, {
   shadow: true,
-  inputs: (host) => {
-    const worker = readWork(host).workers.find((row) => row.element === host);
-    const { phase, reports } = readReports(host);
-    const report = reports.findLast(
-      (row) => row.source === "report" && row.disposition === "effective",
-    );
-    return {
-      host,
-      stateWord:
-        typeof worker?.state === "string" ? worker.state : host.getAttribute("state"),
-      quiet: worker?.quiet ?? false,
-      report:
-        phase === "ready"
-          ? { text: report?.text ?? "No report yet.", heard: worker?.heard ?? null }
-          : null,
-    };
-  },
+  inputs: (host) => ({ host }),
 });

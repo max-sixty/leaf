@@ -356,6 +356,9 @@ export function createThreadPreview({
   // entry, which a row asking whether the user is on that entry reads through this
   // revision, as it reads where the user is through dom/focus.js's (`onOpener`).
   const cardRevision = createStateAtom(0);
+  // Whether the open card stands away from what it discusses, scrolled past its place,
+  // which what the card accompanies reads through `get` (`accompanied`).
+  const cardAway = createStateAtom(false);
   const { targetFor, entryPoint, entryPlace } = inventory;
   // The card is the margin's, as the cluster it hangs from is, rather than a layer over
   // the page: a top-layer popover made every press on the page a light dismissal and
@@ -713,6 +716,7 @@ export function createThreadPreview({
     session.positionFrame = 0;
     session.side.forget();
     session.away = false;
+    if (session === previewSession) cardAway.set(false);
   }
   function retirePreviewSession(switching = false) {
     carry.placed();
@@ -971,6 +975,7 @@ export function createThreadPreview({
         preview.style.visibility = "hidden";
       }
       session.away = true;
+      cardAway.set(true);
       void floatingUi().then((ui) => stillCurrent() && watch(ui));
       return false;
     }
@@ -1151,6 +1156,7 @@ export function createThreadPreview({
         session.withheldFocus = null;
         const card = placementDriver.clientBox(position);
         session.away = card.bottom <= boundary.top || card.top >= boundary.bottom;
+        cardAway.set(session.away);
         // Leaving with what it is about, the card passes under the chrome, which stacks
         // over it, and a reading region it stands in cuts it at the region's edge as it
         // cuts the words, as does the edge of a block its row has crossed (`cut`). An
@@ -1265,6 +1271,7 @@ export function createThreadPreview({
         followed: false,
       };
       previewSession = session;
+      cardAway.set(session.away);
     } finally {
       syncShownThread();
       cardRevision.set(cardRevision.peek() + 1);
@@ -1640,6 +1647,7 @@ export function createThreadPreview({
     // The thread the open card shows, published in `documentRuntime.registry`, which
     // the entry's thread address follows (records/thread/address.js).
     shownThreadAtom,
+    cardRevisionAtom: cardRevision.atom,
     selection,
     show,
     refresh,
@@ -1648,8 +1656,8 @@ export function createThreadPreview({
     focusTarget,
     openerKeys,
     thread: () => previewList.querySelector(".lf-page-thread"),
-    accompanied: () =>
-      previewSession && !previewSession.away
+    accompanied: (get          ) =>
+      get(shownThreadAtom) !== null && !get(cardAway.atom)
         ? previewList.querySelector(".lf-page-thread")
         : null,
     // Whether the user is in the card's reply box.

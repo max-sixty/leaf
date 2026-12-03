@@ -23,15 +23,15 @@ import {
   descriptionOf,
 } from "./bindings.js";
 import { focused } from "../focus.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import { paintPageKeys, watchCommandScopes } from "./scopes.js";
+import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
+import { watchCommandScopes } from "./scopes.js";
 import type { Command, Scope } from "./bindings.js";
 // Native activation reads declarations without assembling or validating the keyboard
 // during feature construction. Both element and page commands share one control owner.
-watchCommandScopes(() => [
-  ...[...scopes.values()].flat(),
-  { rows: [...commands.values()] },
-]);
+watchCommandScopes((get) => {
+  get(registered.atom);
+  return [...[...scopes.values()].flat(), { rows: [...commands.values()] }];
+});
 import { renderedUnder } from "../../lib/shadow-tree.js";
 import { offlineInteractive } from "../../state/context.js";
 
@@ -142,6 +142,10 @@ type Rung = {
   root?: Element | Document | null;
   waits?: boolean;
 };
+// The register's membership as a fact a reading follows through `get`: it moves as a
+// scope or a command is declared or removed, so the stack and the page's naming read
+// it again then.
+const registered = createStateAtom(0);
 const scopes = new Map<string, Scope[]>();
 const commands = new Map<string, Command>();
 const rungs: Map<string, ((get: AtomRead) => Rung | null)[]> = new Map();
@@ -165,14 +169,14 @@ export function pageScope(name: string, declaration: Scope) {
   scopes.set(name, declarations);
   resolved = null;
   validated = false;
-  paintPageKeys();
+  registered.set(registered.peek() + 1);
   return () => {
     const remaining = scopes.get(name)?.filter((item) => item !== declaration) ?? [];
     if (remaining.length) scopes.set(name, remaining);
     else scopes.delete(name);
     resolved = null;
     validated = false;
-    paintPageKeys();
+    registered.set(registered.peek() + 1);
   };
 }
 
@@ -184,7 +188,7 @@ export function pageCommand<T extends Command>(row: T): T {
   commands.set(row.id, row);
   resolved = null;
   validated = false;
-  paintPageKeys();
+  registered.set(registered.peek() + 1);
   return row;
 }
 
@@ -232,17 +236,17 @@ function rung(get: AtomRead) {
 export const BACK_OUT = {
   id: "navigation.back",
   keys: ["Escape"],
-  title: () => {
-    const step = rung(readAtom);
-    return step ? titleOf(readAtom, step) : "Back";
+  title: (get: AtomRead) => {
+    const step = rung(get);
+    return step ? titleOf(get, step) : "Back";
   },
-  description: () => {
-    const step = rung(readAtom);
-    return step ? descriptionOf(readAtom, step) : undefined;
+  description: (get: AtomRead) => {
+    const step = rung(get);
+    return step ? descriptionOf(get, step) : undefined;
   },
   when: (get: AtomRead) => Boolean(rung(get)),
   // A step may wait for the page's listeners, as letting go of a control does (panel/page-keys/page.js).
-  waits: () => Boolean(rung(readAtom)?.waits),
+  waits: (get: AtomRead) => Boolean(rung(get)?.waits),
   run: () => rung(readAtom)?.out(),
 };
 
@@ -270,7 +274,7 @@ function assemble() {
     if (name === PAGE) return [{ rows }];
     // Rooted at the surface the live step is inside.
     if (name === RUNGS)
-      return [{ root: () => rung(readAtom)?.root ?? document, rows: [BACK_OUT] }];
+      return [{ root: (get) => rung(get)?.root ?? document, rows: [BACK_OUT] }];
     if (typeof name !== "string") return [name];
     return scopes.get(name) ?? [];
   });
@@ -281,7 +285,8 @@ function assemble() {
 // owners are still being constructed. So the stack is assembled and checked on the first
 // read of it, by which time every owner stands. The assembled stack is published before
 // that reading, because a row's key set may consult the register on its way to answering.
-export function pageScopes(): (Scope | typeof ELEMENTS)[] {
+export function pageScopes(get: AtomRead = readAtom): (Scope | typeof ELEMENTS)[] {
+  get(registered.atom);
   // Exports retain widget scopes and the native input claims the dispatcher places
   // among them. Page navigation and chrome have no surfaces in that document.
   if (offlineInteractive) return [ELEMENTS];

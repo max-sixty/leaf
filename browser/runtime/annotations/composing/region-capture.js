@@ -11,9 +11,10 @@ import {
   allButCommandReference,
 } from "../../dom/keyboard/register.js";
 import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
-import { paintKeys } from "../../dom/keyboard/scopes.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { offlineInteractive } from "../../state/context.js";
+import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
+import { repaint } from "../../dom/repaint.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { leafSurface, elementFromPointAcross } from "../../readings/passages.js";
 import { pressIsKeyboardActivation } from "../../base/pointer.js";
@@ -31,14 +32,16 @@ export function createRegionCapture({
 }
 
  ) {
-  let opening = false;
+  // Whether a capture is under way, from the press that opens it until it ends, which its
+  // door and its scope read through `get`, so their keys follow it.
+  const opening = createStateAtom(false);
   let selector                                                 = null;
   // A claimed drag owns its compatibility mouse events, even after release, for as long
   // as the press lasts (dom/press.js, `pressRecords`), and the next primary press starts a
   // new gesture, including on a chrome control. A timer cannot delimit that ownership:
   // its work may outlive the next tap.
   const claimed                     = pressRecords();
-  const active = () => opening;
+  const active = (get           = readAtom) => get(opening.atom);
   const claim = (event       ) => {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -121,7 +124,7 @@ export function createRegionCapture({
     touch: "Capture area",
     menu: "annotate",
     retainCurrentLocation: true,
-    when: () => anchoringIsReady() && !offlineInteractive && !opening,
+    when: (get) => anchoringIsReady(get) && !offlineInteractive && !active(get),
     run: async () => {
       let cancelled = false;
       const cancel = () => {
@@ -133,8 +136,8 @@ export function createRegionCapture({
       // Nest inside Design mode so capture keeps Design mode's target set and design intent.
       enterPageMode("region-capture", cancel, { nestIn: "design" });
       const intent = retainUserIntent();
-      opening = true;
-      paintKeys();
+      opening.set(true);
+      repaint();
       let removeScope                          ;
       try {
         const { createRegionSelector } = await import("./region-selector.js");
@@ -153,7 +156,7 @@ export function createRegionCapture({
           title: "Drag an area to capture",
           says: "Capture",
           escape: "inner",
-          at: () => Boolean(selector),
+          at: active,
           claims: allButCommandReference,
           rows: selector.rows,
         });
@@ -165,11 +168,11 @@ export function createRegionCapture({
         leavePageMode("region-capture");
         document.removeEventListener("touchstart", claimTouch, true);
         selector = null;
-        opening = false;
+        opening.set(false);
         document.documentElement.removeAttribute("data-lf-region-capture");
         refreshCrosshair();
         removeScope?.();
-        paintKeys();
+        repaint();
       }
     },
   });

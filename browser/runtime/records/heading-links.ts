@@ -57,6 +57,7 @@ import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { inlineStyle, keeps, keepsHidden, layoutPx } from "../lib/keeps.js";
 import { pageScope } from "../dom/keyboard/register.js";
+import { documentChangesAtom } from "../state/semantic-state.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { HEADING, pageQueryAll } from "../readings/passages.js";
 import { upFrom } from "../lib/shadow-tree.js";
@@ -308,9 +309,16 @@ export function watchHeadingLinks() {
   );
   pageScope("heading", {
     title: "On a section heading",
-    root: () => focused(readAtom),
-    at: (get) => Boolean(headingOn(focused(get))),
-    when: () => pageQueryAll(HEADING).some((heading) => headingOn(heading)),
+    root: (get) => focused(get),
+    // A heading's address is the authored page's, which a revision presents.
+    at: (get) => {
+      get(documentChangesAtom);
+      return Boolean(headingOn(focused(get)));
+    },
+    when: (get) => {
+      get(documentChangesAtom);
+      return pageQueryAll(HEADING).some((heading) => headingOn(heading));
+    },
     rows: [
       {
         id: "heading.link.copy",

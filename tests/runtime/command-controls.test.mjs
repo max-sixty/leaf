@@ -119,16 +119,17 @@ test("unread command input defers its key without promising a native action", ()
   const control = document.createElement("button");
   owner.append(control);
   document.body.append(owner);
-  let ready = false;
-  let available = false;
+  // The input and the capability, as atoms the row reads through `get`.
+  const ready = createStateAtom(false);
+  const available = createStateAtom(false);
   let runs = 0;
   const row = {
     id: "readiness.apply",
     title: "Apply",
     keys: ["x"],
     control,
-    ready: () => ready,
-    when: () => available,
+    ready: (get) => get(ready.atom),
+    when: (get) => get(available.atom),
     run: () => runs++,
   };
   keys(owner, commandScope("Readiness", [row]));
@@ -141,15 +142,17 @@ test("unread command input defers its key without promising a native action", ()
     assert.equal(dispatchKey(press()), false);
     control.click();
     assert.equal(runs, 0);
-    ready = true;
+    ready.set(true);
     assert.equal(commandReady(readAtom, row), true);
     assert.equal(commandAvailable(readAtom, row), false);
-    available = true;
+    available.set(true);
     assert.equal(commandAvailable(readAtom, row), true);
     dispatchKey(press());
     assert.equal(runs, 1);
   } finally {
     owner.remove();
+    ready.dispose();
+    available.dispose();
   }
 });
 

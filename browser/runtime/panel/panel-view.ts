@@ -7,11 +7,13 @@
 
    `floating-panel.js` owns the panel's navigation trail, openings, holds, search query
    and expanded state, derives one props snapshot per paint, and handles the domain events
-   this view emits. This component owns the view-local keyboard scopes (`DeclareKeys` /
-   `standKeys` on host, stage, search input and editor seat), list walk over the drawn
-   rows (`PanelRowAnyRef`, `walkTarget`, `landOn`), Versions column stepping, menu-search
-   focus handoffs and comment-field Escape. The panel draws one native search field for every scope.
-   Native comment editors retain their caret, words and undo history in an `Adopt` seat. */
+   this view emits. This component owns the view-local keyboard scopes (on host, stage,
+   search input and editor seat), list walk over the drawn rows (`PanelRowAnyRef`,
+   `walkTarget`, `landOn`), Versions column stepping, menu-search focus handoffs and
+   comment-field Escape. What those scopes' rows read of the drawn view, such as the
+   stops it lists, reaches them as their Mounts' args (`standOverFacts`). The panel draws
+   one native search field for every scope. Native comment editors retain their caret,
+   words and undo history in an `Adopt` seat. */
 import {
   settlementView,
   nextUnreadView,
@@ -19,9 +21,11 @@ import {
   DrawnThreadHead,
 } from "../records/thread/thread-head.js";
 import {
+  Atom,
   Command,
   Component,
   Effect,
+  Equal,
   Html,
   HtmlCommand,
   Mount,
@@ -34,14 +38,9 @@ import {
 } from "/vendor/effect-ui.js";
 import { keepFieldKeys } from "../base/field-keys.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
-import { readAtom, type AtomRead } from "../base/state-atom.js";
+import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { cycledRow } from "../dom/keyboard/bindings.js";
-import {
-  DeclareKeys,
-  type DeclaredKeys,
-  paintKeysWithin,
-  standKeys,
-} from "../dom/keyboard/scopes.js";
+import { DeclareKeys, type DeclaredKeys, standKeys } from "../dom/keyboard/scopes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { noop, SameNode, strictRef } from "../lib/effect-helpers.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
@@ -52,7 +51,7 @@ import { Adopt } from "../readings/effect-root.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
 import { PageSearch } from "../state/page-search.js";
-import { agentName } from "../state/semantic-state.js";
+import { agentNameWith } from "../state/semantic-state.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
@@ -374,15 +373,47 @@ export function panelWalkModel(stage: PanelStageProps | null) {
 }
 
 // Whether focus stands in the open view's list: on any roving row/column stop, or on the
-// list view itself when it holds at least one stop. Shared by `PANEL_KEYS` and
-// `floating-panel.ts` (`threads-controller.ts`).
-export function isInPanelList(get: AtomRead, host: Element): boolean {
+// list view itself while it lists at least one stop (`listed`, asked only there). Shared
+// by `panelKeys` and `floating-panel.ts` (`threads-controller.ts`).
+export function isInPanelList(
+  get: AtomRead,
+  host: Element,
+  listed: () => boolean,
+): boolean {
   const at = focused(get);
   if (!isHTML(at) || !host.contains(at)) return false;
   if (at.dataset.lfWalkKey !== undefined) return true;
-  return (
-    at.classList.contains("lf-fp-view") &&
-    at.querySelector("[data-lf-walk-key]") !== null
+  return at.classList.contains("lf-fp-view") && listed();
+}
+
+// Stands the keys `declared` gives on `node` over what each draw tells its Mount it drew
+// (`facts`), kept in a state atom the rows read through `get` and set as each draw
+// commits, so a draw that moves none of the facts reads no key again. The scope and the
+// atom go with the node.
+function standOverFacts<F, Msg>(
+  node: HTMLElement,
+  initial: F,
+  changes: Stream.Stream<F>,
+  declared: (facts: Atom.Atom<F>) => DeclaredKeys<Msg>,
+): Stream.Stream<Msg> {
+  return Stream.callback<Msg>((queue) =>
+    Effect.gen(function* () {
+      const facts = createStateAtom(initial, { equals: Equal.equals });
+      const withdraw = standKeys(
+        node,
+        declared(facts.atom),
+        (message) => void Queue.offerUnsafe(queue, message),
+      );
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          withdraw();
+          facts.dispose();
+        }),
+      );
+      yield* Stream.runForEach(changes, (next) =>
+        Effect.sync(() => void facts.set(next)),
+      );
+    }),
   );
 }
 
@@ -397,8 +428,8 @@ export const ReturnToLeaf = Command.make("FloatingPanel.returnToLeaf", {}, () =>
   }),
 );
 
-const focusedWalkKey = (within: Element): string | null => {
-  const at = focused(readAtom);
+const focusedWalkKey = (get: AtomRead, within: Element): string | null => {
+  const at = focused(get);
   return isHTML(at) && within.contains(at) ? (at.dataset.lfWalkKey ?? null) : null;
 };
 
@@ -422,108 +453,140 @@ export const EDITOR_LEAVE_KEYS: DeclaredKeys<FloatingPanelMessage> = (
   ],
 });
 
+// What the panel's own scope reads of the drawn view: whether the open view lists a
+// stop, whether the On tabs stand, and the stops that switch between a version and its
+// Compare (`panelWalkModel`).
+const PanelFacts = {
+  listed: Schema.Boolean,
+  tabs: Schema.Boolean,
+  comparable: Schema.Array(Schema.String),
+};
+type PanelFacts = Schema.Struct.Type<typeof PanelFacts>;
+
 // Stands `"In the floating panel"` on the panel host (`shell.parentElement ?? shell`):
 // list walk, On tab turning, and Versions column switching.
-export const PANEL_KEYS: DeclaredKeys<FloatingPanelMessage> = (shell, send) => {
-  const host = shell.parentElement ?? shell;
-  const viewElement = () => host.querySelector<HTMLElement>(".lf-fp-view");
-  const atView = (get: AtomRead) => {
-    const at = focused(get);
-    return isHTML(at) && host.contains(at) && at.classList.contains("lf-fp-view");
-  };
-  const inList = (get: AtomRead) => isInPanelList(get, host);
-  const tabAt = (get: AtomRead): { el: HTMLElement; id: TabId } | null => {
-    const el = focused(get)?.closest<HTMLElement>("[data-lf-tab]") ?? null;
-    const id = el && host.contains(el) ? (el.dataset.lfTab as TabId) : null;
-    return id !== null ? { el: el!, id } : null;
-  };
-  const atTabs = (get: AtomRead) => {
-    if (tabAt(get) === null && !inList(get) && !atView(get)) return false;
-    return shell.querySelector(".lf-fp-controls [data-lf-tab]") !== null;
-  };
+const panelKeys =
+  (facts: Atom.Atom<PanelFacts>): DeclaredKeys<FloatingPanelMessage> =>
+  (shell, send) => {
+    const host = shell.parentElement ?? shell;
+    const viewElement = () => host.querySelector<HTMLElement>(".lf-fp-view");
+    const atView = (get: AtomRead) => {
+      const at = focused(get);
+      return isHTML(at) && host.contains(at) && at.classList.contains("lf-fp-view");
+    };
+    const inList = (get: AtomRead) => isInPanelList(get, host, () => get(facts).listed);
+    const tabAt = (get: AtomRead): { el: HTMLElement; id: TabId } | null => {
+      const el = focused(get)?.closest<HTMLElement>("[data-lf-tab]") ?? null;
+      const id = el && host.contains(el) ? (el.dataset.lfTab as TabId) : null;
+      return id !== null ? { el: el!, id } : null;
+    };
+    const atTabs = (get: AtomRead) => {
+      if (tabAt(get) === null && !inList(get) && !atView(get)) return false;
+      return get(facts).tabs;
+    };
 
-  return {
-    at: host,
-    title: "In the floating panel",
-    rows: [
-      ...walkKeys({
-        id: "panel.floating.rows",
-        noun: "Row",
-        plural: "rows of the open view",
-        step: (binding) =>
-          send(FloatingPanelMessage.Walked({ binding, from: focusedWalkKey(host) })),
-      }).map((row) => ({ ...row, when: inList })),
-      {
-        id: "panel.floating.tabs",
-        keys: ["ArrowLeft", "ArrowRight"],
-        title: "move through the tabs",
-        description: () => `Menu, On Me, On ${agentName()} and Threads`,
-        travels: true,
-        when: atTabs,
-        runKey: (binding) => {
-          const strip = tabAt(readAtom);
-          const goBack = binding === rowArrows(strip?.el ?? host)[0];
-          send(
-            FloatingPanelMessage.SteppedTab({
-              direction: goBack ? -1 : 1,
-              fromTab: strip?.id ?? null,
-            }),
-          );
+    return {
+      at: host,
+      title: "In the floating panel",
+      rows: [
+        ...walkKeys({
+          id: "panel.floating.rows",
+          noun: "Row",
+          plural: "rows of the open view",
+          step: (binding) =>
+            send(
+              FloatingPanelMessage.Walked({
+                binding,
+                from: focusedWalkKey(readAtom, host),
+              }),
+            ),
+        }).map((row) => ({ ...row, when: inList })),
+        {
+          id: "panel.floating.tabs",
+          keys: ["ArrowLeft", "ArrowRight"],
+          title: "move through the tabs",
+          description: (get) => `Menu, On Me, On ${agentNameWith(get)} and Threads`,
+          travels: true,
+          when: atTabs,
+          runKey: (binding) => {
+            const strip = tabAt(readAtom);
+            const goBack = binding === rowArrows(strip?.el ?? host)[0];
+            send(
+              FloatingPanelMessage.SteppedTab({
+                direction: goBack ? -1 : 1,
+                fromTab: strip?.id ?? null,
+              }),
+            );
+          },
         },
-      },
-      {
-        id: "panel.floating.versions.column",
-        keys: ["ArrowLeft", "ArrowRight"],
-        title: "switch between version and Compare",
-        touch: false,
-        travels: true,
-        when: (get) => {
-          const at = focused(get);
-          return (
-            isHTML(at) && host.contains(at) && at.hasAttribute("data-lf-comparable")
-          );
+        {
+          id: "panel.floating.versions.column",
+          keys: ["ArrowLeft", "ArrowRight"],
+          title: "switch between version and Compare",
+          touch: false,
+          travels: true,
+          when: (get) => {
+            const key = focusedWalkKey(get, host);
+            return key !== null && get(facts).comparable.includes(key);
+          },
+          runKey: (binding) => {
+            const key = focusedWalkKey(readAtom, host);
+            if (!key) return;
+            const [goBack, forward] = rowArrows(viewElement() ?? host);
+            if (binding !== goBack && binding !== forward) return;
+            send(
+              FloatingPanelMessage.SwitchedVersionColumn({
+                direction: binding === forward ? "forward" : "back",
+                from: key,
+              }),
+            );
+          },
         },
-        runKey: (binding) => {
-          const key = focusedWalkKey(host);
-          if (!key) return;
-          const [goBack, forward] = rowArrows(viewElement() ?? host);
-          if (binding !== goBack && binding !== forward) return;
-          send(
-            FloatingPanelMessage.SwitchedVersionColumn({
-              direction: binding === forward ? "forward" : "back",
-              from: key,
-            }),
-          );
-        },
-      },
-    ],
+      ],
+    };
   };
-};
+export const PanelKeys = Mount.makeStream(
+  "FloatingPanel.keys",
+  { args: PanelFacts },
+  (shell: HTMLElement, args: PanelFacts, changes: Stream.Stream<PanelFacts>) =>
+    standOverFacts(shell, args, changes, panelKeys),
+);
 
 // Stands `"In the menu"` on `.lf-fp-stage` while the menu is open so ArrowUp from the
-// first menu row returns focus to the menu's search input.
-export const MENU_STAGE_KEYS: DeclaredKeys<FloatingPanelMessage> = (stage, send) => ({
-  at: stage,
-  title: "In the menu",
-  when: (get) => {
-    const at = focused(get);
-    return (
-      isHTML(at) &&
-      at.dataset.lfWalkKey !== undefined &&
-      stage.querySelector("[data-lf-walk-key]") === at
-    );
-  },
-  rows: [
-    {
-      id: "panel.floating.menu.search",
-      keys: ["ArrowUp"],
-      title: "back to the search",
-      touch: false,
-      travels: true,
-      run: () => send(FloatingPanelMessage.SteppedToMenuSearch()),
-    },
-  ],
-});
+// menu's first stop (`first`, as drawn) returns focus to the menu's search input.
+export const MenuStageKeys = Mount.makeStream(
+  "FloatingPanel.menuStageKeys",
+  { args: { first: Schema.NullOr(Schema.String) } },
+  (
+    stage: HTMLElement,
+    args: { first: string | null },
+    changes: Stream.Stream<{ first: string | null }>,
+  ) =>
+    standOverFacts(
+      stage,
+      args,
+      changes,
+      (facts): DeclaredKeys<FloatingPanelMessage> =>
+        (_node, send) => ({
+          at: stage,
+          title: "In the menu",
+          when: (get) => {
+            const key = focusedWalkKey(get, stage);
+            return key !== null && key === get(facts).first;
+          },
+          rows: [
+            {
+              id: "panel.floating.menu.search",
+              keys: ["ArrowUp"],
+              title: "back to the search",
+              touch: false,
+              travels: true,
+              run: () => send(FloatingPanelMessage.SteppedToMenuSearch()),
+            },
+          ],
+        }),
+    ),
+);
 
 // Binds view-scoped setup (thread parts, reading region, foot scroll, resize fit, and
 // `opening.drawn`) to the view element's mount lifetime.
@@ -673,66 +736,63 @@ export const PanelWalk = Mount.make(
     }),
 );
 
+// What the menu's search keys read of the drawn panel: whether the menu's search holds
+// the field, whether its query holds words, and whether the menu lists a stop.
+const SearchFacts = {
+  menuSearching: Schema.Boolean,
+  words: Schema.Boolean,
+  listed: Schema.Boolean,
+};
+type SearchFacts = Schema.Struct.Type<typeof SearchFacts>;
+
 // Keeps field keys on the panel's native search input and stands `"In the menu's search"`
 // on it while the menu is open: Enter clicks the first matching row synchronously in the
 // key's gesture (so the row's command attributes to Enter), and ArrowDown steps into the
 // menu rows.
 export const PanelSearchField = Mount.makeStream(
   "FloatingPanel.searchField",
-  { args: { menuSearching: Schema.Boolean } },
-  (
-    input: HTMLInputElement,
-    args: { menuSearching: boolean },
-    changes: Stream.Stream<{ menuSearching: boolean }>,
-  ) =>
-    Stream.callback<FloatingPanelMessage>((queue) =>
-      Effect.gen(function* () {
-        keepFieldKeys(input);
-        const send = (message: FloatingPanelMessage) =>
-          void Queue.offerUnsafe(queue, message);
-        let menuSearching = args.menuSearching;
-        const firstRow = () =>
-          input
-            .closest(".lf-fp-shell")
-            ?.querySelector<HTMLElement>(".lf-fp-stage [data-lf-walk-key]") ?? null;
-        const withdraw = standKeys(
-          input,
-          () => ({
-            at: input,
-            title: "In the menu's search",
-            when: () => menuSearching,
-            rows: [
-              {
-                id: "panel.floating.menu.first",
-                keys: ["Enter"],
-                title: "press the first row found",
-                touch: false,
-                when: () => input.value.trim() !== "" && firstRow() !== null,
-                run: () => firstRow()?.click(),
-              },
-              {
-                id: "panel.floating.menu.rows",
-                keys: ["ArrowDown"],
-                title: "to the rows",
-                touch: false,
-                travels: true,
-                when: () => firstRow() !== null,
-                run: () => send(FloatingPanelMessage.SteppedIntoMenuRows()),
-              },
-            ],
-          }),
-          send,
-        );
-        yield* Effect.addFinalizer(() => Effect.sync(() => withdraw()));
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            if (next.menuSearching === menuSearching) return;
-            menuSearching = next.menuSearching;
-            paintKeysWithin(input);
-          }),
-        );
-      }),
-    ),
+  { args: SearchFacts },
+  (input: HTMLInputElement, args: SearchFacts, changes: Stream.Stream<SearchFacts>) => {
+    keepFieldKeys(input);
+    const firstRow = () =>
+      input
+        .closest(".lf-fp-shell")
+        ?.querySelector<HTMLElement>(".lf-fp-stage [data-lf-walk-key]") ?? null;
+    return standOverFacts(
+      input,
+      args,
+      changes,
+      (facts): DeclaredKeys<FloatingPanelMessage> => {
+        // Read apart from the other facts, so the scopes the user is in are read again
+        // only as the menu's search comes or goes, not as its words change.
+        const searching = Atom.make((get) => get(facts).menuSearching);
+        return (_node, send) => ({
+          at: input,
+          title: "In the menu's search",
+          when: (get) => get(searching),
+          rows: [
+            {
+              id: "panel.floating.menu.first",
+              keys: ["Enter"],
+              title: "press the first row found",
+              touch: false,
+              when: (get) => get(facts).words && get(facts).listed,
+              run: () => firstRow()?.click(),
+            },
+            {
+              id: "panel.floating.menu.rows",
+              keys: ["ArrowDown"],
+              title: "to the rows",
+              touch: false,
+              travels: true,
+              when: (get) => get(facts).listed,
+              run: () => send(FloatingPanelMessage.SteppedIntoMenuRows()),
+            },
+          ],
+        });
+      },
+    );
+  },
 );
 
 const viewCloseButton = (h: H, unoffered: boolean) =>
@@ -1077,6 +1137,7 @@ export const FloatingPanelView = Html.component({
     const searchLabel = `Search ${searchMode}`;
     const roomLabel = expanded ? "Less room to write" : "More room to write";
     const walkModel = panelWalkModel(stage);
+    const listed = walkModel.stops.length > 0;
     const menuSearching = searchMode === "menu";
     const pageSearching = searchMode === "page";
     const field = h.input
@@ -1103,7 +1164,13 @@ export const FloatingPanelView = Html.component({
             : undefined,
       )
       .on("input", ({ value }) => emit(FloatingPanelEvents.UpdatedQuery({ value })))
-      .onMount(PanelSearchField({ menuSearching }));
+      .onMount(
+        PanelSearchField({
+          menuSearching,
+          words: menuSearching && query.trim() !== "",
+          listed: menuSearching && listed,
+        }),
+      );
     // The picker takes edits as they are typed. Its published search query is trimmed
     // for matching, so writing it back would erase a space before the next word.
     const searchField = pageSearching ? field : field.value(query);
@@ -1121,7 +1188,13 @@ export const FloatingPanelView = Html.component({
     );
     return h.div
       .class("lf-fp-shell")
-      .onMount(DeclareKeys({ declared: PANEL_KEYS }))
+      .onMount(
+        PanelKeys({
+          listed,
+          tabs: (controls?.tabs.length ?? 0) > 0,
+          comparable: [...walkModel.compareFor.keys(), ...walkModel.versionFor.keys()],
+        }),
+      )
       .children(
         h.div
           .key("card")
@@ -1156,7 +1229,9 @@ export const FloatingPanelView = Html.component({
                         : null,
                     ),
                   menuSearching
-                    ? stageEl.onMount(DeclareKeys({ declared: MENU_STAGE_KEYS }))
+                    ? stageEl.onMount(
+                        MenuStageKeys({ first: walkModel.stops[0] ?? null }),
+                      )
                     : stageEl,
                   h.div
                     .class("lf-fp-controls")

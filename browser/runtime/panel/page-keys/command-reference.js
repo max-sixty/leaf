@@ -68,6 +68,7 @@ import {
   showNativeLayer,
   closeNativeLayer,
   dismissPopoversOutside,
+  nativeLayers,
 } from "../../dom/keyboard/layer-stack.js";
 import {
   bindings,
@@ -1149,6 +1150,10 @@ export const CommandReference = Html.component({
 // ---------------------------------------------------------------------------
 
 let reference                                = null;
+// Whether the reference stands among the browser's layers, which its scope's `at` and
+// rows read through `get`.
+const standing = (get          ) =>
+  nativeLayers(get).some(({ root }) => root === commandReferenceDialog);
 let catalog                   = EMPTY_CATALOG;
 let commandReferenceReturn                 = null;
 
@@ -1296,7 +1301,7 @@ const closeCommandReference = (restoreFocus = true) =>
 // which the catalog is ranked against once for each change of the words.
 let ranked                                                                      = null;
 const inReference = (get          ) => {
-  if (!commandReferenceDialog.open) return false;
+  if (!standing(get)) return false;
   if (focusedCommand(get) !== null) return true;
   const at = focused(get);
   if (
@@ -1332,7 +1337,7 @@ pageScope("command reference", {
   title: "In the command reference",
   escape: "inner",
   root: () => commandReferenceDialog,
-  at: () => commandReferenceDialog.open,
+  at: standing,
   claims: EVERYTHING,
   rows: [
     {

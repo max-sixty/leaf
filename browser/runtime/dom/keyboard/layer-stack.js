@@ -82,7 +82,7 @@
 
 import { releaseFocus, closeLayer, handBack } from "../focus-layers.js";
 import { focused, focusDestination } from "../focus.js";
-import { readAtom,               } from "../../base/state-atom.js";
+import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import { canPlaceFocus } from "../focus-targets.js";
 import { move } from "../dom-move.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
@@ -124,6 +124,13 @@ export function carryChromeStyles(layer         ) {
 
 
 let entries                = [];
+// Moves as a layer joins the stack and once one has opened or closed, so a reading of
+// the layers through `get` (`nativeLayers`, `nativeModes`) reads them again then, and
+// reads the layer as it now stands: `beforetoggle` announces a close before it happens,
+// so a close moves this once it has happened, at once where Leaf closes the layer
+// (`closeNativeLayer`) and otherwise as the task that closed it ends.
+const layersMoved = createStateAtom(0);
+const moveLayers = () => void layersMoved.set(layersMoved.peek() + 1);
 const watchedRoots = new WeakSet();
 const nativeDialogShowModal = HTMLDialogElement.prototype.showModal;
 const nativePopoverShow = HTMLElement.prototype.showPopover;
@@ -174,6 +181,7 @@ function pushNativeLayer(node             , source                 = null) {
       entry.opening = false;
     });
   entries.push(entry);
+  moveLayers();
   return entry;
 }
 
@@ -191,6 +199,7 @@ function closing(event             ) {
   if (event.newState !== "closed") return;
   const entry = entries.find((candidate) => candidate.root === event.target);
   if (entry) entry.opening = false;
+  queueMicrotask(moveLayers);
   keepExpanded(entry?.source, false);
   if (entry?.kind === "popover")
     for (const layer of nativeLayers().toReversed())
@@ -358,6 +367,7 @@ export function closeNativeLayer(layer             ) {
         else releaseFocus();
       }),
   );
+  moveLayers();
 }
 
 // Each native layer once it has opened or closed, in the document or any stage, where
@@ -375,6 +385,7 @@ const changed = (event             ) => {
     isHint(event.target)
   )
     return;
+  moveLayers();
   for (const listener of changeListeners) listener(event);
 };
 
@@ -416,12 +427,15 @@ export function watchLayers(root
   root.addEventListener("beforetoggle", closing, true);
   root.addEventListener("toggle", opened, true);
   root.addEventListener("toggle", changed, true);
+  // An engine that fires no toggle for a dialog still fires its `close`.
+  root.addEventListener("close", moveLayers, true);
 }
 
 watchLayers(document);
 
 // The layers the browser is holding, bottom to top.
-export function nativeLayers() {
+export function nativeLayers(get           = readAtom) {
+  get(layersMoved.atom);
   prune();
   return entries.filter((entry) => entry.active());
 }
@@ -433,7 +447,7 @@ export function nativeLayers() {
 // covers none beneath it.
 export function nativeModes(get          ) {
   const active = focused(get);
-  return nativeLayers().filter(
+  return nativeLayers(get).filter(
     (entry) =>
       entry.kind !== "popover" ||
       entry.root.popover !== "manual" ||

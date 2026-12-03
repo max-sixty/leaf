@@ -218,7 +218,8 @@ function stepThread(
       const targetId =
         !current &&
         settled.kind !== "enter" &&
-        (settled.thread ?? destinations.threadAtCurrentLocation(settled.node));
+        (settled.thread ??
+          destinations.threadAtCurrentLocation(readAtom, settled.node));
       const atTarget = targetId && keys.includes(targetId) ? targetId : null;
       const next = current
         ? cycledRow(keys, current, dir)

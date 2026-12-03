@@ -4,6 +4,8 @@
  * where the page draws it (`drawnEnds`). None reads Chromium's retargeted light-DOM
  * endpoints as the selected words. */
 import { declaredRoot } from "./shadow.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { createStateAtom, type AtomRead } from "../base/state-atom.js";
 import {
   composedParentNode,
   holdingElement,
@@ -180,6 +182,23 @@ function letterAt(node: Node, offset: number) {
   letter.setEnd(node, from + 1);
   return letter;
 }
+
+// The page's selection as a fact a reading follows through `get`: it moves on each
+// `selectionchange`, which the platform fires for the user's changes and a script's
+// alike, so a key whose availability reads the selection reads it again then.
+const selectionMoves = createStateAtom(0);
+export const selectionAtom = selectionMoves.atom;
+document.addEventListener("selectionchange", () =>
+  selectionMoves.set(selectionMoves.peek() + 1),
+);
+// Whether the page holds a selection that selects nothing, a caret, as a reading follows
+// it through `get`: it moves only as that flips, so a caret stepping through typed words
+// reads nothing that reads it again.
+const collapsed = Atom.make((get) => {
+  get(selectionAtom);
+  return Boolean(getSelection()?.isCollapsed);
+}).pipe(Atom.keepAlive);
+export const selectionCollapsed = (get: AtomRead) => get(collapsed);
 
 // Whether `holdSelection` found no selection earlier in the script running now
 // (`holdSelection` says why it keeps this).

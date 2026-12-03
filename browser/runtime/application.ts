@@ -184,7 +184,8 @@ function createApplication({
   let writingResume: ReturnType<typeof createWritingResume>;
 
   let queuedInvalidation = false;
-  const stateApplying = () => stateApplication?.isApplying() ?? false;
+  const stateApplying = (get: AtomRead = readAtom) =>
+    stateApplication?.isApplying(get) ?? false;
 
   // The destinations are built after the overlay, whose thread preview they take, and
   // the views built below before them hold this forwarder to open a thread.
@@ -279,8 +280,8 @@ function createApplication({
     showDraft: (context) => writingResume.showDraft(context),
     threadDestinations: {
       openPageThread,
-      threadAtCurrentLocation: (node) =>
-        threadDestinations.threadAtCurrentLocation(node),
+      threadAtCurrentLocation: (get, node) =>
+        threadDestinations.threadAtCurrentLocation(get, node),
     },
   });
 
@@ -310,8 +311,8 @@ function createApplication({
   aim = createAim({
     marginTargetAt: (...args) => overlay?.marginTargetAt(...args) ?? null,
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
-    drawModeActive: () => drawing.drawModeActive(),
-    captureActive: () => regionCapture.active(),
+    drawModeActive: (get) => drawing.drawModeActive(get),
+    captureActive: (get) => regionCapture.active(get),
     designMode,
     targetPicker: {
       active: (get) => targets.choosing(get),
@@ -660,7 +661,7 @@ function createApplication({
   });
   threadDestinations = createThreadDestinations({
     primaryPresentation: () => threadPresenter.primaryPresentation(),
-    threadIdsAt: (node) => annotations.threadIdsAt(readAtom, node),
+    threadIdsAt: annotations.threadIdsAt,
     scrollToThread: anchorTravel.scrollToThread,
     revealThread: anchorTravel.revealThread,
     arrive: anchorTravel.arrive,
@@ -968,8 +969,8 @@ function createApplication({
     rememberSelection: passageSelection.remember,
     createPlacement: annotationRenderer?.createFloatingResponsePlacement,
     threadHere: (get) => threadDestinations.threadHere(get),
-    threadAtCurrentLocation: () => threadDestinations.threadAtCurrentLocation(),
-    threadTarget: (id) => threadDestinations.threadTarget(id),
+    threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
+    threadTarget: (get, id) => threadDestinations.threadTargetWith(get, id),
     currentTarget,
     markAt: anchorPaint.markAt,
     visualActionAnchor: anchorControls.visualActionAnchor,
@@ -1081,11 +1082,11 @@ function createApplication({
   const hasPageState = (get: AtomRead) =>
     Boolean(
       responseSurface.fabAnchorAt(get) ||
-      designMode.active() ||
-      drawing.drawModeActive() ||
+      designMode.active(get) ||
+      drawing.drawModeActive(get) ||
       openedChange(get) ||
       get(selectedBaseAtom) ||
-      overlay?.optionsRung(),
+      overlay?.optionsRung(get),
     );
 
   setMounted({

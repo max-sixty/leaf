@@ -38,6 +38,7 @@
 
 import { exactTarget } from "../../readings/resolved-target.js";
 import { composerCtx, draftsAtom } from "../../records/drafts.js";
+import { documentChangesAtom } from "../../state/semantic-state.js";
 import { captureDrawingFrame, resolveDrawingFrame } from "./drawing-geometry.js";
 import { elementFrame } from "../../dom/element-frame.js";
 import { clippedContents } from "../../dom/geometry.js";
@@ -217,7 +218,9 @@ export function createDrawingController({
   paintDrawings,
   shiftDrawingPaint,
 }: DrawingOptions) {
-  let drawModeOn = false;
+  // Whether the user is in Draw mode, which the mode's scope, its rung and its door read
+  // through `get`, so their keys follow it.
+  const drawMode = createStateAtom(false);
   let stroke: Stroke | null = null;
   // The anchor of the draft this session's first stroke went to.
   let session: { anchor: Anchor } | null = null;
@@ -234,13 +237,13 @@ export function createDrawingController({
   const claimsPointer = (event: PointerEvent) =>
     Boolean(claimed.kept()) && pressHolds(event);
 
-  const drawModeActive = () => drawModeOn;
+  const drawModeActive = (get: AtomRead = readAtom) => get(drawMode.atom);
 
   function setDrawMode(on: boolean, { spoken = true }: { spoken?: boolean } = {}) {
     on = Boolean(on);
     if (on) enterPageMode("draw", () => setDrawMode(false, { spoken: false }));
     else leavePageMode("draw");
-    drawModeOn = on;
+    drawMode.set(on);
     session = null;
     if (!on) stroke = null;
     document.documentElement.toggleAttribute("data-lf-draw-mode", on);
@@ -438,7 +441,7 @@ export function createDrawingController({
   }
 
   function begin(event: PointerEvent) {
-    if (!drawModeOn) return;
+    if (!drawMode.peek()) return;
     // A second finger makes the touch a pan or a zoom, the browser's (chrome.css),
     // which doesn't always cancel the first finger's pointer: one that landed earlier
     // and kept drawing lifts as an ordinary pointerup. So the second finger takes back
@@ -546,6 +549,8 @@ export function createDrawingController({
   function undoTarget(get: AtomRead) {
     const last = get(lastDrawn.atom);
     get(draftsAtom);
+    // Whether the ink still stands reads the page's own nodes.
+    get(documentChangesAtom);
     const held = last && heldDrawing(last.anchor);
     if (last && held && inkFrame(last.anchor, held)) return last;
     const open = heldDrawings(get).find((held) => held.open);
@@ -699,7 +704,7 @@ export function createDrawingController({
     }
     mounted = false;
     leavePageMode("draw");
-    drawModeOn = false;
+    drawMode.set(false);
     stroke = null;
     session = null;
     lastDrawn.set(null);
@@ -744,8 +749,8 @@ export function createDrawingController({
   pageScope("draw mode", DRAW_MODE);
   // As Design mode's: the drawing surface is state over the page, so it comes off the
   // ladder after anything standing over it and before the page itself.
-  pageRung("draw mode", () =>
-    drawModeActive()
+  pageRung("draw mode", (get) =>
+    drawModeActive(get)
       ? {
           title: "exit Draw mode",
 
@@ -759,7 +764,7 @@ export function createDrawingController({
     title: "draw mode",
     touch: "Draw mode",
     menu: "annotate",
-    when: () => anchoringIsReady() && !drawModeOn,
+    when: (get) => anchoringIsReady(get) && !drawModeActive(get),
     run: () => setDrawMode(true),
   });
 

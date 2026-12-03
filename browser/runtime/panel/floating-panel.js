@@ -258,7 +258,6 @@ import { leavesRowsWith } from "../host/live-leaves.js";
 
 
 
-import { paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { pageControls, readPageControls } from "../base/page-controls.js";
 import { readPlace,                 } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
@@ -1015,11 +1014,11 @@ export function createFloatingPanel({
       ],
     },
     thread: {
-      title: (route) => threadTitle(route.thread),
+      title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
       nominate: (route, collection, parts) => nominateThread(route, collection, parts),
     },
     queue: {
-      title: () => tabLabel(getQueueTab()),
+      title: (_route, get) => tabLabel(get(store.atom).queueTab, get(agentAtom)),
       quiet: () => true,
       nominate: (_route, collection, parts) => nominateAsked(collection, parts),
     },
@@ -1047,11 +1046,8 @@ export function createFloatingPanel({
   const viewOf =                               (
     route             ,
   )                         => VIEWS[route.view];
-  const titleOf = (route            , get           = readAtom) => {
-    if (route.view === "thread") return threadTitle(route.thread, get(threadStateAtom));
-    if (route.view === "queue") return tabLabel(getQueueTab(), get(agentAtom));
-    return viewOf(route).title(route);
-  };
+  const titleOf = (route            , get           = readAtom) =>
+    viewOf(route).title(route, get);
   // The views the menu's rows open, in the order they lead it.
   const OWN_VIEWS = Object.values(VIEWS).flatMap((view) =>
     view.row ? [view.row] : [],
@@ -1573,8 +1569,8 @@ export function createFloatingPanel({
     whenCommitted,
   });
 
-  // Synchronously reflect panel route/tab transitions into opening state, keyboard
-  // scopes (`scopes.ts`), and in-flight thread presentation superseding.
+  // Synchronously reflect panel route/tab transitions into opening state and in-flight
+  // thread presentation superseding.
   let observedState = store.peek();
   registry.subscribe(store.atom, (next) => {
     const prev = observedState;
@@ -1582,9 +1578,6 @@ export function createFloatingPanel({
     if (next.openingId !== opening.id) {
       opening = createOpening(next.openingId);
       clearLandingKeys();
-    }
-    if (next.trail !== prev.trail || next.queueTab !== prev.queueTab) {
-      paintKeysWithin(host);
     }
     const prevNom = panelNominationKey(prev);
     const nextNom = panelNominationKey(next);
@@ -1661,7 +1654,7 @@ export function createFloatingPanel({
     paint,
     openRow,
     putAwayThen,
-    inList: () => isInPanelList(readAtom, host),
+    inList: () => isInPanelList(readAtom, host, () => listRows().length > 0),
     threadRows: () => threadRows(),
   });
 
@@ -2098,7 +2091,7 @@ export function createFloatingPanel({
     const leaveReply = pendingLeaveReply;
     pendingLeaveReply = false;
     if (leaveReply && !top?.thread && !activeSearch()) focusDestination(leaf, "return");
-    paintKeysWithin(host);
+    versionsCommands.noteDrawn();
     syncRoom();
     holdRoom({ fit: false });
     if (deferHeightCount === 0) playPendingHeight();
@@ -2280,8 +2273,16 @@ export function createFloatingPanel({
     setRest,
     foldItem,
     closeThreadSearch,
-    leafOpensNow: () =>
-      leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null, fieldInput())),
+    leafOpensNow: (get) =>
+      leafOpens(
+        fieldReading(
+          get(store.trailAtom).at(-1)?.thread ?? null,
+          fieldInput(),
+          null,
+          get,
+        ),
+        get,
+      ),
     refit,
   });
 

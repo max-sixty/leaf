@@ -171,7 +171,7 @@ import {
   carryingThreadPlace,
   currentLocationThreadId,
 } from "../../records/thread/focus.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
+import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 
 import { claimed } from "../../records/thread/surfaces.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
@@ -387,6 +387,11 @@ export function createMarginProjection({
   // The rail then shows that owner's complete control set without spending margin entries on
   // readings in force or unrelated actions; Page Map still reads the whole entry.
   let expandedOptionsOwner: string | null = null;
+  // Which entry's options stand open and the hosts and entries a render drew, which
+  // Escape's steps over the margin read (`optionsRung`, `keyboardRung`). Each change to
+  // them says so, so those steps follow them through `get`.
+  const marginRevision = createStateAtom(0);
+  const marginMoved = () => marginRevision.set(marginRevision.peek() + 1);
   let hoveredHost: Element | null = null;
   // The control under the pointer in that cluster.
   let hoveredControl: Element | null = null;
@@ -570,6 +575,7 @@ export function createMarginProjection({
     if (card.selection()?.entry && !preservePreview) closePreview();
     expandedOptionsKey = nextKey;
     expandedOptionsOwner = nextOwner;
+    marginMoved();
     const paint = () => {
       // Folding is closing a layer (dom/focus-layers.js, `closeLayer`): the refresh moves no one, and
       // a closer that names a landing, as the fold's own Escape does, puts the user there.
@@ -715,6 +721,7 @@ export function createMarginProjection({
       awaitingRow = null;
       expandedOptionsKey = null;
       expandedOptionsOwner = null;
+      marginMoved();
     }
     roving.clearReveal();
     roving.noteRowsChanged();
@@ -873,6 +880,7 @@ export function createMarginProjection({
     if (activated && consumesFocusedOwner) {
       expandedOptionsKey = null;
       expandedOptionsOwner = null;
+      marginMoved();
       renderAnnotations.refresh();
     }
   }
@@ -935,6 +943,7 @@ export function createMarginProjection({
     const previousOwner = expandedOptionsOwner;
     expandedOptionsKey = entry.key;
     expandedOptionsOwner = null;
+    marginMoved();
     renderAnnotations.refresh();
     if (previousOwner === "responses")
       document.dispatchEvent(new CustomEvent("lf-margin-entry-options-closed"));
@@ -1113,6 +1122,7 @@ export function createMarginProjection({
       presentCluster(host, marker, more, entry, projection, focus);
     });
     walkLength = walked;
+    marginMoved();
     // Each drawn cluster's marker takes its new face once every row has reconciled, so
     // focus a paint hands to a marker moves after the clusters that read it.
     for (const host of drawnHosts)
@@ -1473,7 +1483,7 @@ export function createMarginProjection({
       entry &&
       expandedOptionsKey === entry.key &&
       expandedOptionsKey !== forcedInlineOptionsKey() &&
-      optionsRung(),
+      optionsRung(readAtom),
     );
   };
   // The target a close from inside the card lands beside, where it is still drawn.
@@ -1486,6 +1496,9 @@ export function createMarginProjection({
       : undefined;
   };
   function keyboardRung(get: AtomRead, { atFocus = true } = {}) {
+    get(marginRevision.atom);
+    get(card.shownThreadAtom);
+    get(card.cardRevisionAtom);
     const active = focused(get);
     const host = closestAcross(active, "[data-lf-margin-for]");
     const selectedControl = card.selection()?.control;
@@ -1544,7 +1557,10 @@ export function createMarginProjection({
   // state consumes the earlier disclosure step: Escape leaves the action the user is
   // being on instead of first pretending to close controls that remain open by
   // contract.
-  function optionsRung() {
+  function optionsRung(get: AtomRead) {
+    get(marginRevision.atom);
+    get(card.shownThreadAtom);
+    get(card.cardRevisionAtom);
     const key = expandedOptionsKey;
     const host = key === null ? undefined : hosts.get(key);
     if (!host?.lfEntry || host.lfEntry.key !== expandedOptionsKey) return null;
@@ -1566,7 +1582,7 @@ export function createMarginProjection({
     keyboardRung(get, { atFocus }) ?? null;
   pageScope("page map", {
     title: "In the margin",
-    root: () => pageMapRung(readAtom)?.root ?? document,
+    root: (get) => pageMapRung(get)?.root ?? document,
     when: (get) => Boolean(pageMapRung(get, false)),
     at: (get) => Boolean(pageMapRung(get)),
     rows: [
@@ -1892,7 +1908,7 @@ export function createMarginProjection({
     clusterMarginEntries(marginEntryHost(target));
   // The conversation accompanying a page target while no Thread holds focus.
   // Core reads held identity first, including inside widget shadow roots.
-  const accompaniedThreadHere = () => card.accompanied();
+  const accompaniedThreadHere = (get: AtomRead) => card.accompanied(get);
   // The page target this owner's chrome shows (records/current-target.js): a margin cluster
   // control's and the card's — its threads and its own controls.
   declareSide((node) => {

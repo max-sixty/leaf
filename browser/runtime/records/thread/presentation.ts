@@ -112,7 +112,7 @@ export function createThreadPresentation({
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   continueThread: Parameters<typeof holdReplyCompositions>[1];
   returnToPage: ReturnType<typeof createThreadDestinations>["returnToPage"];
-  threadAt: ReturnType<typeof createThreadDestinations>["threadAtCurrentLocation"];
+  threadAt: (node: Element) => string | null;
   travellingTo: (id: string) => boolean;
   marginCommitted: () => unknown;
   read: Pick<ReturnType<typeof createReadTracking>, "begin" | "present" | "abort">;

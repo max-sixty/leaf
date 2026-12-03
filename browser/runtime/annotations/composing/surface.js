@@ -74,6 +74,7 @@ import {
   pageRange,
   programmaticSelection,
   selectEnds,
+  selectionAtom,
   selectionBackward,
 } from "../../dom/native-selection.js";
 import {
@@ -130,6 +131,7 @@ import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import {
   leftThePage,
   pageSelection,
+  pageSelectionAtom,
   selectionAnchor,
   snapSelection,
 } from "./capture.js";
@@ -330,9 +332,9 @@ export function createResponseSurface({
   // comment holds the widget it is about and nothing in it, so the hold is offered only
   // on the widget's own target.
   const fabHold = createStateAtom               (null);
-  const fabHoldAt = () =>
-    seatOf({ anchor: fabAnchor.read(), about: composerAbout() })
-      ? fabHold.read()
+  const fabHoldAt = (get           = readAtom) =>
+    seatOf({ anchor: get(fabAnchor.atom), about: composerAbout() })
+      ? get(fabHold.atom)
       : null;
   const presentFab = () => {
     keeps(fabBar, "data-lf-presentation", fabInlineOutlet ? "inline" : null);
@@ -766,7 +768,7 @@ export function createResponseSurface({
   const fabOptionsAvailable = (get          ) => {
     const anchor = get(fabAnchor.atom);
     return Boolean(
-      anchor && hasOtherResponses(anchor) && composer.responseOptionsAvailable(),
+      anchor && hasOtherResponses(anchor) && composer.responseOptionsStand(get),
     );
   };
   const showFabOptions = ({ reaction = false } = {}) =>
@@ -780,7 +782,8 @@ export function createResponseSurface({
   // Whether words stand selected on the page, which a comment on the selection would
   // quote. It reads none of the context a capture reads around them, so a repaint
   // asking where `c` goes, and each surface asking whether `c` is live, capture nothing.
-  const hasPageSelectionTarget = () => {
+  const hasPageSelectionTarget = (get           = readAtom) => {
+    if (!get(pageSelectionAtom)) return false;
     const selection = pageSelection();
     return selection !== null && rangeHoldsWords(pageRange(selection));
   };
@@ -811,8 +814,9 @@ export function createResponseSurface({
   };
   // The words selected on the page, as the passage a comment on them quotes, or null
   // while none are or anchoring can't quote them yet.
-  const selectedWords = () => {
-    const selection = anchoringIsReady() ? pageSelection() : null;
+  const selectedWords = (get           = readAtom) => {
+    get(selectionAtom);
+    const selection = anchoringIsReady(get) ? pageSelection() : null;
     const anchor = selection ? selectionAnchor(selection) : null;
     return hasQuote(anchor) ? anchor : null;
   };
@@ -1029,12 +1033,9 @@ export function createResponseSurface({
   ) {
     return composer.openComposer(anchor, text, options);
   }
-  function fabHoldsCapturedPassage() {
-    return (
-      fabInputTakingFocus ||
-      fabBar.contains(fabFocused()) ||
-      reactionContextContains(fabFocused())
-    );
+  function fabHoldsCapturedPassage(get           = readAtom) {
+    const at = focused(get, fabInlineOutlet ? null : document);
+    return fabInputTakingFocus || fabBar.contains(at) || reactionContextContains(at);
   }
   // Wired once the chrome is mounted: the box is selection.js's.
   function wireFabInput() {
@@ -1232,9 +1233,11 @@ export function createResponseSurface({
   // the browser still holds those words. Focusing Comment captures the passage, and a
   // written draft keeps it even after focus moves elsewhere; neither belongs to the
   // native selection then.
-  const barePassage = () => {
-    const passage = fabAnchor.read();
-    return passage?.quote && !fabHoldsCapturedPassage() && !composer.composerHolds()
+  const barePassage = (get           = readAtom) => {
+    const passage = get(fabAnchor.atom);
+    return passage?.quote &&
+      !fabHoldsCapturedPassage(get) &&
+      !composer.composerHolds(get)
       ? passage
       : null;
   };
@@ -1500,7 +1503,7 @@ export function createResponseSurface({
     const inlineBox = inline && threadInput(inline);
     return {
       here: currentTarget(get),
-      threadId: threadAtCurrentLocation(),
+      threadId: threadAtCurrentLocation(get),
       said:
         currentLocationThread(get) ??
         (inlineBox ? { held: inline, box: inlineBox } : null),
@@ -1524,7 +1527,7 @@ export function createResponseSurface({
     // selecting have no box, though the old words' box stands until the press completes.
     // Only the box needs to know which words are selected, so the title and `when`
     // capture none.
-    if (anchoringIsReady() && hasPageSelectionTarget())
+    if (anchoringIsReady(get) && hasPageSelectionTarget(get))
       return {
         ...commenting("selection"),
         get box() {
@@ -1553,7 +1556,7 @@ export function createResponseSurface({
     // So with no card shown, an element inside a commented block takes a thread of its
     // own, and a selection still starts one on its words.
 
-    const target = threadId && threadTarget(threadId);
+    const target = threadId && threadTarget(get, threadId);
     const subject =
       threadId &&
       (!here ||
@@ -1568,8 +1571,8 @@ export function createResponseSurface({
     // is no destination, even while a press under way still shows it.
     if (
       anchor &&
-      !barePassage() &&
-      (fabHoldsCapturedPassage() ||
+      !barePassage(get) &&
+      (fabHoldsCapturedPassage(get) ||
         (!said && !subject && (!here || sameAnchor(here.anchor, anchor))))
     )
       return {
@@ -1727,16 +1730,16 @@ export function createResponseSurface({
     keys: ["c"],
     // The surfaces name the destination in front of the user rather than the capability:
     // "Comment" covered all four and so promised none of them.
-    title: () => commentDestination(readAtom).title,
+    title: (get) => commentDestination(get).title,
     // It goes to the destination it names, revealing a box off screen.
     travels: true,
     // The currently mounted box `c` enters, declared as a non-gating `target` so `c`
     // stays live when no box is mounted while `readReaching` and Go-to still know which
     // box wears `c`. While the box's words cover its placeholder, `bindingBadge` lends
     // its corner key seat to command hints (`input.js`, `coveredBox`).
-    target: () => commentDestination(readAtom).box,
-    bindingBadge: () => {
-      const { box, onWords } = commentDestination(readAtom);
+    target: (get) => commentDestination(get).box,
+    bindingBadge: (get) => {
+      const { box, onWords } = commentDestination(get);
       return onWords ? coveredBox(box)?.key : undefined;
     },
     // A selection made before the anchor pass has run can't be quoted yet, and commenting
@@ -1748,8 +1751,8 @@ export function createResponseSurface({
     // (panel/field-readings.js, `still`), is no place for c to write; words selected on the
     // page still are, since a comment on them opens a box of its own.
     when: (get) =>
-      (anchoringIsReady() || !pageSelection()) &&
-      (hasPageSelectionTarget() || !takesNoWords(get, commentDestination(get).box)),
+      (anchoringIsReady(get) || !get(pageSelectionAtom)) &&
+      (hasPageSelectionTarget(get) || !takesNoWords(get, commentDestination(get).box)),
     // The press goes where the badge and title it was read from said: one reading
     // decides all three.
     run: () => commentDestination(readAtom).go(),
@@ -1774,7 +1777,8 @@ export function createResponseSurface({
   const composerOptions = commandScope("In the comment box", [
     {
       id: "comment.options",
-      keys: () => (composer.responseOptionsAreOpen() || fabHoldAt() ? [] : ["Tab"]),
+      keys: (get) =>
+        composer.responseOptionsAreOpen(get) || fabHoldAt(get) ? [] : ["Tab"],
       title: "other responses",
       control: fabOptionsTrigger,
       when: fabOptionsAvailable,
@@ -1790,14 +1794,14 @@ export function createResponseSurface({
   // have focus — the user clicked away and the composer still stands, holding their draft.
   pageScope("composer", {
     title: "In the comment box",
-    at: (get) => get(composerOpenAtom) && !placement?.withheld(),
+    at: (get) => get(composerOpenAtom) && !placement?.withheld(get),
     rows: [
       {
         id: "composer.close",
         touch: false,
         keys: ["Escape"],
-        title: () => (composer.composerHolds() ? "close — draft kept" : "close"),
-        when: () => !composer.responseOptionsAreOpen(),
+        title: (get) => (composer.composerHolds(get) ? "close — draft kept" : "close"),
+        when: (get) => !composer.responseOptionsAreOpen(get),
         run: () => dismissFab(),
       },
     ],
@@ -1808,7 +1812,7 @@ export function createResponseSurface({
   // asked first: a read of the selection after an edit lays the page out, and a field's
   // keys ask this ladder as it repaints for each key typed in the comment box.
   pageRung("selection", (get) =>
-    (fabAnchorAt(get) && !placement?.withheld()) || pageSelection()
+    (fabAnchorAt(get) && !placement?.withheld(get)) || get(pageSelectionAtom)
       ? {
           title: "unselect",
           out: dismissFab,

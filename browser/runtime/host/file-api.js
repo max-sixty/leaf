@@ -11,7 +11,7 @@
    the page's server, under a widget's `ReadFile` and `SaveFile` (effect-widget.js). */
 import { pageUrl, serverReachable, serverReachableWith } from "../state/context.js";
 import { LayerRefused, RequestError, requestJson } from "../transport/layer-client.js";
-import { applicationState, selectPart } from "../state/semantic-state.js";
+import { applicationState } from "../state/semantic-state.js";
 
 
 
@@ -78,11 +78,16 @@ export async function saveFile(
 
 // Each binding's label through a selection of its own, so a reader of one file's label
 // reads again only as that label moves.
-const labels = new Map                                                      ();
+const labels = new Map
+
+
+ ();
 const labelOf = (binding        ) => {
   let label = labels.get(binding);
   if (!label) {
-    label = selectPart((root) => root.authoritative?.files[binding]?.label ?? null);
+    label = applicationState.select(
+      (root) => root.authoritative?.files[binding]?.label ?? null,
+    );
     labels.set(binding, label);
   }
   return label;

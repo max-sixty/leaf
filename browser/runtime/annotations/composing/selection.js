@@ -58,7 +58,7 @@ import { sendMessage } from "../../records/draft-delivery.js";
 import { pageSelection } from "./capture.js";
 import { anchorForRange } from "../../readings/anchor-resolution.js";
 import { THREAD } from "../../records/thread/selectors.js";
-import { keys, paintKeys, paintKeysWithin } from "../../dom/keyboard/scopes.js";
+import { keys } from "../../dom/keyboard/scopes.js";
 import { showNativeLayer, closeNativeLayer } from "../../dom/keyboard/layer-stack.js";
 import { pageScope } from "../../dom/keyboard/register.js";
 import {
@@ -382,7 +382,11 @@ export function createSelectionComposer({
   // and nothing else as empty.
   const holdsContent = (draft                           ) =>
     Boolean(draft || pendingDrawing.read());
-  const composerHolds = () => holdsContent(syncComposer.value());
+  const composerHolds = (get           = readAtom) => {
+    get(syncComposer.emptyAtom);
+    get(pendingDrawing.atom);
+    return holdsContent(syncComposer.value());
+  };
 
   // The composer's suggest-mode rendering — the offer of it, the button label and the
   // placeholder — derived from the current state in one place, so the four paths that
@@ -418,7 +422,10 @@ export function createSelectionComposer({
     focusDestination(composerInput, "return");
   }
 
-  let responseOptionsOpen = false;
+  // Whether the response options stand open, and whether any stand to open, which the
+  // box's keys read through `get`.
+  const optionsOpen = createStateAtom(false);
+  const optionsStand = createStateAtom(false);
   const availableResponseOptions = () => {
     const controls                                = fabOptions.querySelectorAll(
       ".lf-response-action:not([hidden])",
@@ -426,7 +433,7 @@ export function createSelectionComposer({
     return [...controls];
   };
 
-  const responseOptionsAreOpen = () => responseOptionsOpen;
+  const responseOptionsAreOpen = (get           = readAtom) => get(optionsOpen.atom);
   const responseOptionsAvailable = () => availableResponseOptions().length > 0;
   const responseOptionButtons = () =>
     availableResponseOptions().filter((control) => control.checkVisibility());
@@ -455,14 +462,13 @@ export function createSelectionComposer({
     // where it put them.
     const mayFocus = retainUserIntent();
     void fabPositioned().then((positioned) => {
-      if (!positioned || !responseOptionsOpen) return;
+      if (!positioned || !optionsOpen.peek()) return;
       const options = responseOptionButtons();
       const destination =
         focus === "reaction"
           ? options.find((control) => control.classList.contains("lf-react"))
           : options[0];
       if (destination) mayFocus.handoff(() => focusDestination(destination, "move"));
-      paintKeys();
     });
   };
 
@@ -471,16 +477,15 @@ export function createSelectionComposer({
     { focus = null }                                          = {},
   ) {
     const next = Boolean(open && fabAnchorAt(readAtom) && responseOptionsAvailable());
-    if (next === responseOptionsOpen) {
+    if (next === optionsOpen.peek()) {
       if (next && focus) focusResponseOption(focus);
       return next;
     }
     if (next) setReact(false);
-    responseOptionsOpen = next;
+    optionsOpen.set(next);
     if (next) showNativeLayer(fabOptions, { source: fabOptionsTrigger });
     else closeNativeLayer(fabOptions);
     if (next && focus) focusResponseOption(focus);
-    paintKeys();
     return next;
   }
 
@@ -494,9 +499,8 @@ export function createSelectionComposer({
       ),
     );
     keepsHidden(fabOptionsTrigger, !responseOptionsAvailable());
-    if (responseOptionsOpen && !responseOptionsAvailable()) setResponseOptions(false);
-    // The box's own keys read which responses stand (`comment.options`).
-    paintKeysWithin(fabInput);
+    optionsStand.set(responseOptionsAvailable());
+    if (optionsOpen.peek() && !responseOptionsAvailable()) setResponseOptions(false);
   }
 
   function resetResponseOptions() {
@@ -913,7 +917,7 @@ export function createSelectionComposer({
       if (!isNativeLayer(fabOptions)) setResponseOptions(false);
     });
     onCurrentLocation((node                ) => {
-      if (node && responseOptionsOpen && !fabBar.contains(node))
+      if (node && optionsOpen.peek() && !fabBar.contains(node))
         setResponseOptions(false);
     });
     fab.onclick = () => {
@@ -999,7 +1003,7 @@ export function createSelectionComposer({
   pageScope("response options", {
     title: RESPONSE_OPTIONS_TITLE,
     escape: "inner",
-    at: (get) => responseOptionsAreOpen() && focused(get) === fabInput,
+    at: (get) => responseOptionsAreOpen(get) && focused(get) === fabInput,
     rows: responseOptionRows(),
   });
   function declareResponseOptionKeys() {
@@ -1019,6 +1023,7 @@ export function createSelectionComposer({
     composerHolds,
     responseOptionsAreOpen,
     responseOptionsAvailable,
+    responseOptionsStand: (get          ) => get(optionsStand.atom),
     setResponseOptions,
     syncResponseOptions,
     resetResponseOptions,

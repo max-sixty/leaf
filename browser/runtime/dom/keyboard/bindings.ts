@@ -141,12 +141,17 @@
    sequential sequence: spaces separate alternatives. A sequence's destination is reached
    only once its first key is pressed, so the complete route stays in the keyboard command
    reference. A predicate or cell reads its state through `get`, so this projection and
-   the visible surfaces follow it together; one that reads the document has the
-   document's writer call `paintKeys` or `paintKeysWithin` (scopes.js). */
+   the visible surfaces follow it together, and a predicate's answer is kept until what
+   it read moves (`holds`). One that reads the page as presented reads the presentation
+   through `get` as well (state/semantic-state.js, `documentChangesAtom`); one that reads
+   other state of the document has that state's writer call `paintKeys` or
+   `paintKeysWithin`, or say `lf-commands` (scopes.js). */
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
+import { Atom } from "/vendor/effect-ui.js";
 
 import type {
   Cell,
@@ -253,14 +258,6 @@ export const submitBindings = () =>
 // and draws whenever this document holds keyboard focus.
 export const advertisesKeys = (get: AtomRead) =>
   !coarsePointer.matches && get(documentHoldsKeysAtom);
-// A mechanical change a key pass or a press took (dom/keyboard/scopes.js, `settleKeys`):
-// what a reading of the register reads from the document rather than through `get`, as
-// the scopes around where the user is or a control's `disabled`, may have moved. Each
-// reading the register keeps (dispatch.js, control-keys.js) reads it, so it reads again
-// then and otherwise only when what it read through `get` moves.
-const keysMoved = createStateAtom(0);
-export const keysMovedAtom = keysMoved.atom;
-export const keysMovedNow = () => void keysMoved.set(keysMoved.peek() + 1);
 // Speech keeps every declared modifier explicit. A compact keycap may show Shift+t as T,
 // which is the keyboard's face, while a listener needs the physical press because many
 // speech configurations do not distinguish letter case. The maintainer chose to keep that
@@ -293,6 +290,69 @@ export const word = <
   get: AtomRead,
   cell: Cell<T>,
 ): T => (typeof cell === "function" ? cell(get) : cell);
+// A predicate a declaration writes, a scope's `at`, `when` or `ready` or a row's or
+// route's `when` or `ready`, answers from what it reads through `get`, so its answer is
+// an atom of its own (`holds`): the dispatcher, a frame and a view each read it again
+// only once something it read moves, and a press that moves none of them reads none of
+// them. Only the predicate's answer is kept. Each reading of the register reads what it
+// finds in the document, as the scopes around where the user is, a native layer
+// standing or a control's `disabled`, where it is made: at a press and in each paint.
+// A predicate that reads the document is read again where that document's writer marks
+// it (scopes.js, `paintKeys`, `paintKeysWithin`, `lf-commands`), and a key press reads
+// again the predicates of each row its key reaches (`rereadRow`), since a row may decide
+// from what stands as the key goes down, as message editing's ↑ reads the caret. An
+// answer no reading holds is kept for `ANSWER_IDLE` after its last read, so the next
+// press or frame finds it, and then let go, so a declaration that leaves takes its
+// answers with it. Keyed by the predicate, so declarations that share one, as a
+// widget's scope and its contextual aliases do, share its answer.
+type Predicate = (get: AtomRead) => boolean;
+const ANSWER_IDLE = 10_000;
+const answerAtomOf: WeakMap<Predicate, Atom.Atom<boolean>> = new WeakMap();
+const answerAtoms: WeakSet<Atom.Atom<boolean>> = new WeakSet();
+function answerOf(predicate: Predicate) {
+  let answer = answerAtomOf.get(predicate);
+  if (!answer) {
+    answer = Atom.make((get) => Boolean(predicate(get))).pipe(
+      Atom.setIdleTTL(ANSWER_IDLE),
+    );
+    answerAtomOf.set(predicate, answer);
+    answerAtoms.add(answer);
+  }
+  return answer;
+}
+/** What `predicate` answers now, read through `get` from its atom. */
+export const holds = (get: AtomRead, predicate: Predicate) => get(answerOf(predicate));
+// Read again the answers of `predicates` that a reading holds; one nothing has read is
+// left unmade.
+function reread(predicates: Iterable<Predicate | undefined>) {
+  const { registry } = documentRuntime;
+  const nodes = registry.getNodes();
+  for (const predicate of predicates) {
+    const answer = predicate && answerAtomOf.get(predicate);
+    if (answer && nodes.has(answer)) registry.refresh(answer);
+  }
+}
+const rowPredicates = (row: Command) => [
+  row.when,
+  row.ready,
+  scopeReadiness.get(row),
+  ...commandRoutes(readAtom, row).flatMap((route) => [route.when, route.ready]),
+];
+/** Read again the answers of the predicates `row` and its routes declare, as a key
+ * press does for each row its key reaches (dispatch.js). */
+export const rereadRow = (row: Command) => reread(rowPredicates(row));
+/** Read again the answers of the predicates `scopes` and their rows declare, as a mark
+ * on the element they stand on asks (scopes.js, `mark`). */
+export function rereadPredicates(scopes: Iterable<Scope>) {
+  for (const scope of scopes)
+    reread([scope.at, scope.when, scope.ready, ...scope.rows.flatMap(rowPredicates)]);
+}
+/** Read again every answer held now, as `paintKeys()` asks of the whole page. */
+export function rereadEveryPredicate() {
+  const { registry } = documentRuntime;
+  for (const atom of [...registry.getNodes().keys()])
+    if (typeof atom !== "string" && answerAtoms.has(atom)) registry.refresh(atom);
+}
 export const declaredBindings = (get: AtomRead, row: Command) =>
   word(get, row.keys) ?? [];
 export const contextBindings = (get: AtomRead, row: Command) =>
@@ -342,7 +402,13 @@ export const routedCommand = (route: CommandRoute | null | undefined) =>
   route?.[ROUTED_COMMAND] ?? null;
 // A preference removes character-only routes, including Shift variants, without
 // withdrawing their commands or native activation. Declaration checks stay unfiltered.
-export const quickShortcuts = () => window.lfKeyboard.quick;
+// The preference as a fact a reading follows through `get`: it moves as the page says
+// the preference changed (`lf-keyboard-preference`).
+const quick = createStateAtom(window.lfKeyboard.quick);
+document.addEventListener("lf-keyboard-preference", () =>
+  quick.set(window.lfKeyboard.quick),
+);
+export const quickShortcuts = (get: AtomRead = readAtom) => get(quick.atom);
 export const setQuickShortcuts = (on: boolean) => window.lfKeyboard.setQuick(on);
 export const isCharacterBinding = (binding: string) => {
   const { key, mods } = parsed(binding);
@@ -362,8 +428,12 @@ export function characterBindingOf(ev: KeyboardEvent): string | null {
 }
 export const bindingEnabled = (binding: string) =>
   bindingEnabledFor(binding, quickShortcuts());
-export const bindings = (get: AtomRead, row: Command) =>
-  declaredBindings(get, row).filter(bindingEnabled);
+export const bindings = (get: AtomRead, row: Command) => {
+  const quick = quickShortcuts(get);
+  return declaredBindings(get, row).filter((binding) =>
+    bindingEnabledFor(binding, quick),
+  );
+};
 // The command identities under one row. Equivalent bindings keep the row's identity
 // and share its implementation; distinct results are routes and expose only those exact
 // identities. Dispatch and every command-facing projection consume this split.
@@ -472,8 +542,8 @@ export const declaredCommandAvailable = (
   route: CommandRoute | null = null,
 ) =>
   commandReady(get, row, route) &&
-  (!row.when || row.when(get)) &&
-  (!route?.when || route.when(get));
+  (!row.when || holds(get, row.when)) &&
+  (!route?.when || holds(get, route.when));
 // Unlike `when`, readiness says a command's input has not arrived yet, so the
 // dispatcher declines the key until that input can be read without letting an outer
 // scope's binding take its place.
@@ -504,11 +574,11 @@ export const commandReady = (
     if (entry && !commandReady(get, reference.row, entry.route)) return false;
   }
   const ready = route?.ready ?? row.ready ?? scopeReadiness.get(row);
-  return ready ? ready(get) : true;
+  return ready ? holds(get, ready) : true;
 };
 // A pending scope keeps its declarations until its capability input can be read.
 export const scopeAvailable = (get: AtomRead, scope: Pick<Scope, "when" | "ready">) =>
-  !commandReady(get, scope) || !scope.when || scope.when(get);
+  !commandReady(get, scope) || !scope.when || holds(get, scope.when);
 export const commandAvailable = (
   get: AtomRead,
   row: Command,

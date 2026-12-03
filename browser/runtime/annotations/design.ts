@@ -26,7 +26,7 @@ import {
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 import { repaint } from "../dom/repaint.js";
-import { createStateAtom } from "../base/state-atom.js";
+import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { announce } from "../transport/notifications.js";
 import { inChrome } from "../base/ui-marks.js";
 import type { createResponseSurface } from "./composing/surface.js";
@@ -421,8 +421,8 @@ export function createDesignMode({
   // takes it off from the ladder last, before the page itself: a composer opened in the
   // mode closes first, its own scope being nearer, then a panel the mode's own send
   // opened, then the mode.
-  pageRung("design mode", () =>
-    designMode.peek()
+  pageRung("design mode", (get) =>
+    get(designMode.atom)
       ? {
           title: "exit Design mode",
 
@@ -445,7 +445,7 @@ export function createDesignMode({
 
   return {
     destroy,
-    active: () => designMode.peek(),
+    active: (get: AtomRead = readAtom) => get(designMode.atom),
     setActive: setDesignMode,
     queueLegend,
     legendScrolled,

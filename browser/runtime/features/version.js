@@ -51,7 +51,7 @@ import { SourcePairs, patchRetains, patchTree } from "../dom/dom-children.js";
 import { isTyping, whenNotTyping } from "../dom/focus.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 
-import { paintKeys, pruneScopedElements } from "../dom/keyboard/scopes.js";
+import { pruneScopedElements } from "../dom/keyboard/scopes.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -295,7 +295,6 @@ export function toggleChangeCard(change        ) {
   const current = comparisonState.peek();
   const opened = current.opened === change ? null : change;
   comparisonState.set(Object.freeze({ ...current, opened }));
-  paintKeys();
   return opened ? "showing the change" : "change hidden";
 }
 
@@ -303,7 +302,6 @@ export function closeChangeCard() {
   const current = comparisonState.peek();
   if (!current.opened) return;
   comparisonState.set(Object.freeze({ ...current, opened: null }));
-  paintKeys();
 }
 
 // In-flight preparation hold for `showComparison`, so async comparison marks (like tab
@@ -345,7 +343,6 @@ function setDiff(
       opened: null,
     }),
   );
-  paintKeys();
 }
 
 // The one way a comparison starts, from a row's Compare, from the return notice's Show
@@ -377,7 +374,6 @@ export async function showComparison(base                ) {
       if (current.pendingBase !== null)
         comparisonState.set(Object.freeze({ ...current, pendingBase: null }));
       leavePageMode("comparison");
-      paintKeys();
       raiseError(`Couldn't load ${base.name}`);
     }
     if (diffHold === hold) releaseDiffHold("cancel");
@@ -552,7 +548,7 @@ export function createVersionController({
     id: "version.open",
     ready: savedReadingSettled,
     keys: ["Shift+v"],
-    title: () => (versions.shows(readAtom) ? "close Versions" : "Versions"),
+    title: (get          ) => (versions.shows(get) ? "close Versions" : "Versions"),
     run: () => versions.press(),
     opens: () => versions.scope,
     // The same predicate the menu's Escape stands on, so the key cannot open a layer the

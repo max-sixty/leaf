@@ -138,7 +138,7 @@ export function createTargetPicker({
   armChanged,
   searchPanel,
 }                     ) {
-  const canChoose = () => anchoringIsReady();
+  const canChoose = (get          ) => anchoringIsReady(get);
 
   // Mode predicates feed tracked keyboard controls and the shared panel, so mode
   // changes publish themselves even when accepting a match retains its list.
@@ -172,7 +172,9 @@ export function createTargetPicker({
   let landing                                                             = null;
   // How long a slice searches before the page may draw.
   const SLICE_MS = 8;
-  let searchReturnsToHints = false;
+  // Whether search was opened from the hints, so its way out goes back to them, which the
+  // way out's title reads through `get`.
+  const searchReturnsToHints = createStateAtom(false);
   let repeatedSearch                                          = null;
   const matchNodeId = objectIds();
 
@@ -289,7 +291,7 @@ export function createTargetPicker({
     restore          = false,
     mode                     = "hints",
   ) {
-    if (on && (!anchoringIsReady() || (mode === "hints" && !canChoose()))) return;
+    if (on && !canChoose(readAtom)) return;
     if (on) {
       openLayer(pickerMode);
       enterPageMode("target-picker", () => closeTargetPicker(), {
@@ -307,7 +309,7 @@ export function createTargetPicker({
   }
   function paintTargetPicker(on         , mode                    ) {
     if (on) clearMatches();
-    searchReturnsToHints = false;
+    searchReturnsToHints.set(false);
     if (on && mode === "search") {
       hints.disarm();
       setPageSearch(true);
@@ -367,7 +369,7 @@ export function createTargetPicker({
     const fromHints = targetPickerOpen(readAtom);
     if (fromHints) setPageSearch(true);
     else setTargetPicker(true, false, "search");
-    searchReturnsToHints = fromHints;
+    searchReturnsToHints.set(fromHints);
   }
 
   function matchRect(segments       , reading                   = room()) {
@@ -688,7 +690,7 @@ export function createTargetPicker({
 
   function back() {
     if (pageSearchOpen(readAtom)) {
-      if (searchReturnsToHints) return setPageSearch(false);
+      if (searchReturnsToHints.peek()) return setPageSearch(false);
       closeTargetPicker(true);
       announce("Page search closed.");
       return;
@@ -849,7 +851,7 @@ export function createTargetPicker({
     menu: "navigate",
     keys: ["/"],
     title: "search page",
-    when: (get) => anchoringIsReady() && !pageSearchOpen(get),
+    when: (get) => anchoringIsReady(get) && !pageSearchOpen(get),
     run: openPageSearch,
   };
 
@@ -885,7 +887,7 @@ export function createTargetPicker({
   // as a step of its own (`TARGETING_LETTER`), so the way out's words, key and press
   // always end what they name.
   const lettersTyped = (get          ) =>
-    !pageSearchOpen(get) && Boolean(hints.prefix());
+    !pageSearchOpen(get) && Boolean(hints.prefix(get));
   const TARGETING_LETTER          = {
     id: "targeting.letter.back",
     keys: ["Escape"],
@@ -896,10 +898,10 @@ export function createTargetPicker({
   };
   const TARGETING_BACK          = {
     id: "targeting.back",
-    keys: () => (lettersTyped(readAtom) ? [] : ["Escape"]),
-    title: () =>
-      pageSearchOpen(readAtom)
-        ? searchReturnsToHints
+    keys: (get) => (lettersTyped(get) ? [] : ["Escape"]),
+    title: (get) =>
+      pageSearchOpen(get)
+        ? get(searchReturnsToHints.atom)
           ? "back to hints"
           : "close search"
         : "close picker",
@@ -1064,8 +1066,8 @@ export function createTargetPicker({
   pageCommand({
     id: "target.picker.open",
     keys: ["s"],
-    description: () =>
-      bindings(readAtom, TARGET_HINT_TYPE).length
+    description: (get) =>
+      bindings(get, TARGET_HINT_TYPE).length
         ? "Choose an element by pressing it or typing its hint, then comment"
         : "Choose an element by pressing it or browsing targets with Tab and Enter, then comment",
     title: "select mode",
@@ -1080,8 +1082,9 @@ export function createTargetPicker({
   return {
     visibleTargets,
     chooseTarget,
-    // The map, not the mode: a direct slash opens the mode for search alone.
-    choosing: (get          ) => hints.armed() && !pageSearchOpen(get),
+    // The map, not the mode: a direct slash opens the mode for search alone, and the map
+    // stands while the mode shows the hints.
+    choosing: (get          ) => get(pickerMode.atom) === "hints",
     paintTargetPickerHints,
     targetPickerOpen,
     pageSearchOpen,

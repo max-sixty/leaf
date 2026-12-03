@@ -264,7 +264,7 @@ import {
   showNativeLayer,
 } from "../dom/keyboard/layer-stack.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";
 import { userCaret } from "../dom/native-selection.js";
 import { pageScope } from "../dom/keyboard/register.js";
@@ -456,12 +456,14 @@ let shown               = null;
 // preview put away took the next Escape, or the next back gesture, and did nothing, so
 // inside an open popover the press after the preview's closed nothing, even a frame
 // later.
+// The scope reads where that step stands through `get`: the surface the preview shows
+// in, or its tip, or null where none stands (`escapeStep`).
 const standsForEscape = () => Boolean(shown && !shown.away);
-let stoodForEscape = false;
+const escapeStep = createStateAtom                (null);
 function stepMoved() {
-  if (standsForEscape() === stoodForEscape) return;
-  stoodForEscape = !stoodForEscape;
-  paintCloseRequests();
+  const stood = escapeStep.peek() !== null;
+  escapeStep.set(standsForEscape() ? (shown?.reading.surface ?? tip) : null);
+  if (standsForEscape() !== stood) paintCloseRequests();
 }
 
 
@@ -1491,8 +1493,8 @@ export function mountPreviews(chrome             ) {
   pageScope("preview", {
     title: "A preview",
     escape: "inner",
-    root: () => shown?.reading.surface ?? tip,
-    at: standsForEscape,
+    root: (get) => get(escapeStep.atom) ?? tip,
+    at: (get) => get(escapeStep.atom) !== null,
     rows: [
       {
         id: "preview.dismiss",
@@ -1511,7 +1513,7 @@ export function mountPreviews(chrome             ) {
   // walks keeps it, and it has no title, so the reference lists it with the page's own
   // keys.
   pageScope("preview here", {
-    root: () => focused(readAtom),
+    root: (get) => focused(get),
     rows: [
       {
         id: "preview.show",

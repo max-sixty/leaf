@@ -31,7 +31,7 @@ import { focusElement } from "../../dom/focus-targets.js";
 import { rove } from "../../lib/roving.js";
 import { cycledRow } from "../../dom/keyboard/bindings.js";
 import { rowWalk } from "../../records/walk-position.js";
-import { keys, paintKeys } from "../../dom/keyboard/scopes.js";
+import { keys } from "../../dom/keyboard/scopes.js";
 import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
 import { seenRect, shownWindow, watchRoom } from "../../dom/geometry.js";
@@ -372,7 +372,8 @@ export function createMarginRoving({
     }
   });
 
-  let marginKeysAvailable = false;
+  // Whether the margin holds entries, the scope's `when`, which it reads through `get`.
+  const marginKeysAvailable = createStateAtom(false);
   // The margin's keys are one scope on the projection, which holds every cluster in every
   // lane (margin-carriers.js, `laneFor`), so a press on any entry or marker reaches them and
   // nothing between the cluster and the projection declares keys of its own. Its
@@ -419,7 +420,7 @@ export function createMarginRoving({
     // Tab from the entry a card hangs from enters the card (thread-preview.js).
     ...openerKeys,
   ];
-  keys(nav, "In the margin", marginKeys, () => marginKeysAvailable);
+  keys(nav, "In the margin", marginKeys, (get) => get(marginKeysAvailable.atom));
 
   function observeMarker(marker: HTMLElement) {
     // Out of the Tab order until the rail's stop reaches it (`holdTabStop`).
@@ -457,10 +458,7 @@ export function createMarginRoving({
     // asks the narrower question of whether its press works from the current focus.
     // Repeating live geometry in the scope's `when` forced a layout per location when
     // paintKeys reflected it.
-    if (marginKeysAvailable !== hasEntries) {
-      marginKeysAvailable = hasEntries;
-      paintKeys();
-    }
+    marginKeysAvailable.set(hasEntries);
   }
 
   function mount() {

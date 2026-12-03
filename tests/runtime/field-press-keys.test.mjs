@@ -1,13 +1,18 @@
 /* The panel's field offers a notice's press by the keys that would make its command now,
-   which the command's `when` reads, from the page as well as anywhere else, so the
-   field's reading follows the page as it is presented. */
+   which the command's `when` reads, from the page as well as anywhere else: a `when`
+   that reads the page reads its presentation through `get`, so the field's reading
+   follows the page as it is presented. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { pageCommand } from "/runtime/dom/keyboard/register.js";
 import { createFieldController } from "/runtime/panel/field-controller.js";
-import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
+import {
+  applicationState,
+  documentChangesAtom,
+  presentDocument,
+} from "/runtime/state/semantic-state.js";
 import { notice } from "/runtime/transport/notifications.js";
 
 applicationState.setPhase("ready");
@@ -20,7 +25,7 @@ pageCommand({
   touch: false,
   title: "react",
   description: "React to what you stand on",
-  when: () => gate.hasAttribute("data-open"),
+  when: (get) => (get(documentChangesAtom), gate.hasAttribute("data-open")),
   run: () => {},
 });
 

@@ -16,7 +16,7 @@ import { letGo, release } from "../../dom/focus-layers.js";
 import { focused } from "../../dom/focus.js";
 import { pageQueryAll } from "../../readings/passages.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
-import { pageSelection } from "../../annotations/composing/capture.js";
+import { pageSelectionAtom } from "../../annotations/composing/capture.js";
 import { heldThread } from "../../records/thread/focus.js";
 import { readAtom,               } from "../../base/state-atom.js";
 import { heldObligation } from "../../records/current-target.js";
@@ -56,7 +56,7 @@ function currentLocationOn(
   };
   pageScope(name, {
     title,
-    root: () => focused(readAtom),
+    root: (get) => focused(get),
     at,
     // Across the declared shadow roots, where the addresses stop at the document: a row on
     // a staged disclosure names a key the browser does not answer, so a scope that could
@@ -90,11 +90,11 @@ currentLocationOn("disclosure", "On a disclosure", DISCLOSURE_SELECTOR, [
   {
     id: "disclosure.toggle",
     touch: false,
-    keys: () => DISCLOSE(focused(readAtom)),
+    keys: (get) => DISCLOSE(focused(get)),
     // Read where it is painted rather than named once for both branches: what the press
     // does is whichever way the disclosure is set, and a word fixed at declaration could
     // only ever say one of them.
-    title: () => (disclosureAt(focused(readAtom))?.open ? "close" : "open"),
+    title: (get) => (disclosureAt(focused(get))?.open ? "close" : "open"),
     // Through the element's own click, so keyboard and pointer are one behaviour: a
     // <summary>'s click is the toggle the browser was already making, and a widget's
     // control runs the handler its own pointer press runs. Enter and Space are the
@@ -159,13 +159,13 @@ export function declareCurrentLocation({
     if (claimsEsc(get, focused(get))) return null;
     if (inChrome(focused(get, document))) return null;
     const thread = heldThread(get);
-    if (pageSelection() || pageState(get)) return null;
+    if (get(pageSelectionAtom) || pageState(get)) return null;
     return thread || heldObligation(get) || !inUi(focused(get)) ? document.body : null;
   };
   pageScope("current-location", {
     title: "Current location",
     reach: "when on a thread, question, or control",
-    root: () => focused(readAtom),
+    root: (get) => focused(get),
     escape: "inner",
     at: holding,
     rows: [

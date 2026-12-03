@@ -19,7 +19,7 @@ import {
   focused,
   onCurrentLocation,
 } from "../dom/focus.js";
-import { readAtom,               } from "../base/state-atom.js";
+import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { focusElement } from "../dom/focus-targets.js";
 import { letGo } from "../dom/focus-layers.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
@@ -38,6 +38,7 @@ import { renderedUnder, under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusPlace } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
+import { agentNameWith } from "../state/semantic-state.js";
 import { announce } from "../transport/notifications.js";
 import {
   FOLD,
@@ -63,18 +64,9 @@ export function isLatestVersionOffered(reading                 )          {
   return latest.shown !== null && !latest.disabled;
 }
 
-// The version the user stands on in Versions: the row holding focus, else the one
-// Versions opened at (versions-list.js, `versionsListView`).
-const standingVersionIn = (view                    ) => {
-  const on = view && currentLocationIn(readAtom, view) ? focused(readAtom) : null;
-  return (
-    on?.closest(".lf-fp-version") ??
-    view?.querySelector(".lf-fp-version[data-lf-at]") ??
-    null
-  );
-};
-const standingCompareIn = (view                    ) =>
-  standingVersionIn(view)?.querySelector(":scope > .lf-fp-compare") ?? null;
+// A version row's Compare, where it has one (versions-list.js, `versionsListView`).
+const compareOf = (version                            ) =>
+  version?.querySelector(":scope > .lf-fp-compare") ?? null;
 
 const numberedVersions = (get          ) =>
   get(versionsAtom)
@@ -96,7 +88,8 @@ const numberedVersions = (get          ) =>
 // version pinned, `l` opens the live latest version, and `v` compares with the standing
 // version. Versions is a list for choosing, so while it stands the page's character keys
 // rest rather than move the page under it; two doors stay open: `?`, and Go-to, whose
-// `g V` puts Versions away as it opened it.
+// `g V` puts Versions away as it opened it. The panel calls `noteDrawn` once each draw
+// has committed.
 export function createVersionsCommands({
   shownView,
   versionsShown,
@@ -105,7 +98,15 @@ export function createVersionsCommands({
 }                         )
 
 
+
   {
+  // The Compare of the version Versions opened at, as the panel's last draw committed
+  // it, so `v`'s control follows the rows Versions draws.
+  const offeredCompare = createStateAtom                (null);
+  const noteDrawn = () =>
+    void offeredCompare.set(
+      compareOf(shownView()?.querySelector(".lf-fp-version[data-lf-at]")),
+    );
   // Versions' key for the live page, from an older version: what Open latest does, where
   // a version's digit opens that version pinned, so it stays as later versions land. It
   // puts Versions away as a digit does (`showVersion`); its row in the list is a
@@ -121,15 +122,23 @@ export function createVersionsCommands({
   // Versions' key that compares the version the user stands on, by pressing its
   // Compare, so `g V v` marks what changed since the version Versions offers, and on a
   // lit Compare takes the marks off. The Compare beside each row is a finger's route.
-  // While Versions stands, the row holding focus decides through `control`; before it
-  // opens, the version it opens at does (features/version-picker.js, `offeredVersion`), so the keys of
-  // Show changes can say `g V v` (dom/keyboard/control-keys.js, `pressNow`).
+  // While Versions stands, the row holding focus decides through `control`, else the row
+  // Versions opened at; before it opens, the version it opens at does
+  // (features/version-picker.js, `offeredVersion`), so the keys of Show changes can say
+  // `g V v` (dom/keyboard/control-keys.js, `pressNow`).
   const compareRow          = {
     id: "panel.floating.versions.compare",
     keys: ["v"],
     title: "compare",
     touch: false,
-    control: () => standingCompareIn(shownView()),
+    control: (get) => {
+      const view = shownView();
+      const on =
+        view && currentLocationIn(get, view)
+          ? focused(get)?.closest(".lf-fp-version")
+          : null;
+      return on ? compareOf(on) : get(offeredCompare.atom);
+    },
     when: (get) => {
       if (versionsShown(get)) return true;
       const offered = offeredVersion(get);
@@ -138,9 +147,9 @@ export function createVersionsCommands({
   };
   const pickRow          = {
     id: "panel.floating.versions.pick",
-    keys: () => numberedVersions(readAtom).map(({ version }) => String(version)),
-    label: () => {
-      const top = numberedVersions(readAtom).at(-1)?.version;
+    keys: (get) => numberedVersions(get).map(({ version }) => String(version)),
+    label: (get) => {
+      const top = numberedVersions(get).at(-1)?.version;
       return top !== undefined && top > 1 ? `1–${top}` : "1";
     },
     title: "show version",
@@ -154,7 +163,7 @@ export function createVersionsCommands({
     },
   };
   const claims = (binding        ) => isCharacterBinding(binding) && !pageDoor(binding);
-  return { keys: [pickRow, latestRow, compareRow], claims };
+  return { keys: [pickRow, latestRow, compareRow], claims, noteDrawn };
 }
 
 
@@ -213,7 +222,7 @@ export function createPanelKeyboardController({
   const leavesShown = (get          ) => shownView(get) === "leaves";
   const onViewStands = (get          ) =>
     getTrail(get).some((level) => ON_VIEW.has(level.view));
-  const titleOf = (route            ) => viewOf(route).title(route);
+  const titleOf = (route            , get          ) => viewOf(route).title(route, get);
 
   // What stands open above the row, the menu as any view, is a step of the page's Escape,
   // taken wherever focus has fallen once the field has been left
@@ -269,7 +278,7 @@ export function createPanelKeyboardController({
       return { root: host, title: "collapse card", out: () => foldItem(openItem) };
     return {
       root: host,
-      title: `close ${titleOf(top)}`,
+      title: `close ${titleOf(top, get)}`,
       // Putting a view away returns the user to the page, where the view's thread or
       // list took them from. Let go before clearing the trail so `onLetGo` still reads
       // the open thread's page place.
@@ -330,7 +339,7 @@ export function createPanelKeyboardController({
   pageCommand({
     id: LEAF,
     keys: ["o"],
-    title: () => (onViewStands(readAtom) ? "close" : LEAF_PRESSES[leafOpensNow()]),
+    title: (get) => (onViewStands(get) ? "close" : LEAF_PRESSES[leafOpensNow(get)]),
     description: "Press the leaf: the list its marks point at, or the menu",
     control: leaf,
     touch: false,
@@ -370,7 +379,7 @@ export function createPanelKeyboardController({
       scope: doorScope(views.queue, onMeShown),
     },
     agent: {
-      name: () => tabLabel("agent"),
+      name: (get          ) => tabLabel("agent", agentNameWith(get)),
       shows: agentShown,
       press: () => openOnList("agent"),
       scope: doorScope(views.queue, agentShown),

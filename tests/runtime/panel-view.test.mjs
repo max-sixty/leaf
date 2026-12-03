@@ -13,8 +13,8 @@ import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import {
   EDITOR_LEAVE_KEYS,
   FloatingPanelView,
-  MENU_STAGE_KEYS,
-  PANEL_KEYS,
+  MenuStageKeys,
+  PanelKeys,
   PanelSearchField,
   PanelWalk,
   PresentView,
@@ -53,8 +53,15 @@ const scene = (props, steps) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(FloatingPanelView, props);
     const walkModel = panelWalkModel(props.stage);
+    const listed = walkModel.stops.length > 0;
     const menuSearching = props.searchMode === "menu";
-    s.expectMount(DeclareKeys({ declared: PANEL_KEYS }));
+    s.expectMount(
+      PanelKeys({
+        listed,
+        tabs: (props.controls?.tabs.length ?? 0) > 0,
+        comparable: [...walkModel.compareFor.keys(), ...walkModel.versionFor.keys()],
+      }),
+    );
     s.expectMount(
       PanelWalk({
         openingKey: props.stage?.openingKey ?? null,
@@ -66,9 +73,15 @@ const scene = (props, steps) =>
       }),
     );
     if (menuSearching) {
-      s.expectMount(DeclareKeys({ declared: MENU_STAGE_KEYS }));
+      s.expectMount(MenuStageKeys({ first: walkModel.stops[0] ?? null }));
     }
-    s.expectMount(PanelSearchField({ menuSearching }));
+    s.expectMount(
+      PanelSearchField({
+        menuSearching,
+        words: menuSearching && props.query.trim() !== "",
+        listed: menuSearching && listed,
+      }),
+    );
     if (props.stage !== null) {
       s.expectMount(DeclareKeys({ declared: EDITOR_LEAVE_KEYS }));
     }

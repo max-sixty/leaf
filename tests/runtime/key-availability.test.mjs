@@ -1,7 +1,9 @@
 /* A key's availability follows what its command's `when` reads through `get`: its
    button's `aria-disabled` and the key in its scope's `aria-keyshortcuts` move when the
    obligations or the user's place it read move, and are not read again when anything
-   else does. Each element's and button's reading is let go of once it leaves. */
+   else does. Each element's and button's reading is let go of once it leaves; a
+   predicate's answer is kept for a while after its last read (bindings.js, `holds`),
+   which Effect lets go of on its own, so the nodes counted here are the readings. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -20,6 +22,11 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+// The registry's nodes less the answers kept a while after their last read.
+const readings = () =>
+  [...documentRuntime.registry.getNodes().keys()].filter(
+    (atom) => typeof atom === "string" || atom.idleTTL === undefined,
+  ).length;
 
 // The page's answer, with `view` on its first view's record.
 const answer = (changes = {}, view = {}) => {
@@ -120,22 +127,21 @@ test("a key follows the user's place its when reads, away from its own scope", (
 });
 
 test("a scope and a button that leave the page let go of their readings", async () => {
-  const { registry } = documentRuntime;
   // Settle the nodes the first reflection makes for the page as a whole.
   const warm = scoped(() => true);
   warm.owner.remove();
   await settled();
   reflectKeys();
   await settled();
-  const baseline = registry.getNodes().size;
+  const baseline = readings();
   const { owner } = scoped(() => true);
-  assert.ok(registry.getNodes().size > baseline, "a standing scope is read");
+  assert.ok(readings() > baseline, "a standing scope is read");
   owner.remove();
   await settled();
   reflectKeys();
   await settled();
   await settled();
-  assert.equal(registry.getNodes().size, baseline);
+  assert.equal(readings(), baseline);
 });
 
 test("a predicate's atom moving reads each reading of it once, as its first reading did", () => {
@@ -180,13 +186,12 @@ test("a scope whose first reading gives one key two meanings is reported and wit
 });
 
 test("a withdrawn scope, an emptied projection and a button that leaves its scope let go", async () => {
-  const { registry } = documentRuntime;
   const warm = scoped(() => true);
   warm.owner.remove();
   await settled();
   reflectKeys();
   await settled();
-  const baseline = registry.getNodes().size;
+  const baseline = readings();
   // What leaves the page is heard a task later, and read at the next pass.
   const settle = async () => {
     await settled();
@@ -209,7 +214,7 @@ test("a withdrawn scope, an emptied projection and a button that leaves its scop
   reflectFirstScopes();
   withdraw();
   await settle();
-  assert.equal(registry.getNodes().size, baseline, "a withdrawn scope");
+  assert.equal(readings(), baseline, "a withdrawn scope");
   // Controls that no projector ever gave a scope, as unscoped margin entries are.
   const controls = Array.from({ length: 3 }, () => document.createElement("button"));
   for (const control of controls) {
@@ -217,19 +222,19 @@ test("a withdrawn scope, an emptied projection and a button that leaves its scop
     projectCommandScope(control, Symbol("unscoped"), null);
   }
   await settle();
-  assert.equal(registry.getNodes().size, baseline, "an empty projection");
+  assert.equal(readings(), baseline, "an empty projection");
   // A button removed while the scope that names it stays.
   const { owner, button } = scoped(() => true);
   await settle();
-  const standing = registry.getNodes().size;
+  const standing = readings();
   button.remove();
   await settle();
-  assert.equal(registry.getNodes().size, standing - 1, "a button out of the page");
+  assert.equal(readings(), standing - 1, "a button out of the page");
   owner.remove();
   kept.remove();
   for (const control of controls) control.remove();
   await settle();
-  assert.equal(registry.getNodes().size, baseline);
+  assert.equal(readings(), baseline);
 });
 
 test("a row's keys and control cells follow what they read through get", () => {

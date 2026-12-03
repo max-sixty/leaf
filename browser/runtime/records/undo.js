@@ -472,7 +472,7 @@ export function createUndo({
     return first?.newest ? first.event : null;
   };
   function undoable(get          ) {
-    return stateApplying() ? null : head(get);
+    return stateApplying(get) ? null : head(get);
   }
   // The user's newest gesture while it is an action still in the ledger, which the list
   // doesn't hold yet. It goes by its pending id, the name the page draws it under until
@@ -653,7 +653,7 @@ export function createUndo({
   // gesture before the one the user just made, and a reading still being applied may
   // replace the list.
   function settled() {
-    if (!stateApplying() && !unaccountedGesture(readAtom)) return true;
+    if (!stateApplying(readAtom) && !unaccountedGesture(readAtom)) return true;
     raiseError(WAIT);
     return false;
   }
@@ -766,17 +766,17 @@ export function createUndo({
     // reading being applied leaves the words standing while it holds the press back.
     // The menu's row cuts long words, so it says the age at its end rather than after
     // them.
-    description: () => {
-      const event = next(readAtom);
+    description: (get) => {
+      const event = next(get);
       return event ? `Undo: ${takes(event)}` : "Undo the latest update";
     },
     title: "undo",
-    touch: () => {
-      const event = next(readAtom);
+    touch: (get) => {
+      const event = next(get);
       return event ? `Undo: ${said(event)}` : "Undo";
     },
-    touchValue: () => {
-      const event = next(readAtom);
+    touchValue: (get) => {
+      const event = next(get);
       return event ? ago(event.ts) : "";
     },
     menu: "page",

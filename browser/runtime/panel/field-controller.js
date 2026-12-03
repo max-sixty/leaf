@@ -615,7 +615,7 @@ export function createFieldController({
           id: "comment.page.draft",
           touch: false,
           keys: ["Mod+s"],
-          title: () => (sync.value().trim() ? "save draft" : "restore draft"),
+          title: (get) => (get(sync.emptyAtom) ? "restore draft" : "save draft"),
           when: (get) => !stanceHolds(get),
           run: () => {
             if (errorOver(readAtom, input)) {

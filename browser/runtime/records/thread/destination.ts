@@ -167,7 +167,7 @@ export type SendFrame = {
 /** The margin's thread card, where the overlay draws one
  * (annotations/annotation-overlay/margin-projection.js, `threadPreview`). */
 type ThreadPreview = {
-  accompanied: () => Element | null;
+  accompanied: (get: AtomRead) => Element | null;
   focusTarget: (
     id: string,
     options: { part: ThreadPart },
@@ -211,7 +211,7 @@ export function createThreadDestinations({
     id: string,
   ) => ReturnType<ThreadPlacements["placedAt"]>;
   primaryPresentation?: () => PrimaryPresentation | null;
-  threadIdsAt: (node: Element) => readonly string[];
+  threadIdsAt: (get: AtomRead, node: Element) => readonly string[];
   scrollToThread: (
     id: string,
     options: {
@@ -256,12 +256,12 @@ export function createThreadDestinations({
   // is at none. Returning to the page can leave a margin card open with focus on the
   // body, and its visible conversation remains the current one in that state. A walk
   // asks the same of the node its origin was read from (records/current-target.js).
-  const threadAt = (active: Element | null) => {
+  const threadAt = (get: AtomRead, active: Element | null) => {
     const held = threadIn(active);
     if (held) return held;
-    const shown = preview?.accompanied() ?? null;
+    const shown = preview?.accompanied(get) ?? null;
     if (!active || active === document.body) return shown;
-    const ids = threadIdsAt(active);
+    const ids = threadIdsAt(get, active);
     const drawn = [
       shown,
       ...ids.map((id) => surfaceFocusTarget(id, { part: "thread" })),
@@ -277,11 +277,11 @@ export function createThreadDestinations({
   onCurrentLocation((node) => {
     lastIn = drawnThreadId(threadIn(node)) ?? lastIn;
   });
-  const threadHere = (get: AtomRead) => threadAt(focused(get));
-  const threadAtCurrentLocation = (active = focused(readAtom)) => {
-    const here = drawnThreadId(threadAt(active));
+  const threadHere = (get: AtomRead) => threadAt(get, focused(get));
+  const threadAtCurrentLocation = (get: AtomRead, active = focused(get)) => {
+    const here = drawnThreadId(threadAt(get, active));
     if (here) return here;
-    const ids = active ? threadIdsAt(active) : [];
+    const ids = active ? threadIdsAt(get, active) : [];
     return (ids.some((id) => id === lastIn) ? lastIn : ids[0]) ?? null;
   };
   const addressedPart = (thread: ThreadRecord, id: string, part: ThreadPart) => ({
@@ -860,5 +860,6 @@ export function createThreadDestinations({
     threadHere,
     threadAtCurrentLocation,
     threadTarget,
+    threadTargetWith,
   };
 }

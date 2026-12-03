@@ -129,7 +129,8 @@ import {
 import { focusedThreadTarget } from "../../records/thread/focus.js";
 import { focusBox } from "../../dom/focus-paint.js";
 import { focusDestination, focused } from "../../dom/focus.js";
-import { createStateAtom, readAtom } from "../../base/state-atom.js";
+import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
+import { documentChangesAtom } from "../../state/semantic-state.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { typesText } from "../../dom/focus-targets.js";
 import { addressableSays } from "../../readings/addressable-names.js";
@@ -312,7 +313,7 @@ export function createGoToSequence({
     {
       id: "navigation.panel.threads",
       keys: ["Shift+t"],
-      title: () => (doors.threads.shows(readAtom) ? "close Threads" : "Threads"),
+      title: (get) => (doors.threads.shows(get) ? "close Threads" : "Threads"),
       run: () => doors.threads.press(),
       opens: () => doors.threads.scope,
       when: () => true,
@@ -322,7 +323,7 @@ export function createGoToSequence({
       keys: ["Shift+m"],
       // Its door is On Me's, so where the On view shows the agent's list it turns to
       // the user's rather than closing.
-      title: () => (doors.queue.shows(readAtom) ? "close On Me" : "On Me"),
+      title: (get) => (doors.queue.shows(get) ? "close On Me" : "On Me"),
       run: () => doors.queue.press(),
       opens: () => doors.queue.scope,
       when: () => true,
@@ -331,10 +332,10 @@ export function createGoToSequence({
       id: "navigation.panel.agent",
       keys: ["Shift+a"],
       // On Me's door turned the other way: A for the agent, whatever its name.
-      title: () =>
-        doors.agent.shows(readAtom)
-          ? `close ${doors.agent.name()}`
-          : doors.agent.name(),
+      title: (get) =>
+        doors.agent.shows(get)
+          ? `close ${doors.agent.name(get)}`
+          : doors.agent.name(get),
       run: () => doors.agent.press(),
       opens: () => doors.agent.scope,
       when: () => true,
@@ -342,7 +343,7 @@ export function createGoToSequence({
     {
       id: "navigation.panel.leaves",
       keys: ["Shift+l"],
-      title: () => (doors.leaves.shows(readAtom) ? "close All pages" : "All pages"),
+      title: (get) => (doors.leaves.shows(get) ? "close All pages" : "All pages"),
       run: () => doors.leaves.press(),
       opens: () => doors.leaves.scope,
       when: (get) => doors.leaves.shows(get) || leavesOffered(get),
@@ -592,7 +593,9 @@ export function createGoToSequence({
   // the map is read none is (hints.js, `arm`); a key typed sooner enters `onGoToMiss`,
   // which reads the map synchronously (`hints.ready`) so a fast page-keyed press still
   // takes its target before reporting a miss.
-  let pageCodes: string[] = [];
+  const pageCodes = createStateAtom<readonly string[]>([], {
+    equals: (a, b) => a.length === b.length && a.every((code, at) => code === b[at]),
+  });
   // The keys that reach the page's controls and commands from where the user stood as
   // they pressed `g`, read before the sequence takes the keyboard; null while it rests.
   let pageKeys: ReturnType<typeof reachingNow> | null = null;
@@ -748,9 +751,12 @@ export function createGoToSequence({
         : worn;
     // A key stays claimed until the sequence rests, so one whose target the scene has
     // since lost reports the miss, as a retired letter does.
-    pageCodes = [
-      ...new Set([...pageCodes, ...scene.flatMap(({ named }) => named?.binding ?? [])]),
-    ];
+    pageCodes.set([
+      ...new Set([
+        ...pageCodes.peek(),
+        ...scene.flatMap(({ named }) => named?.binding ?? []),
+      ]),
+    ]);
     return [
       ...codedHints(
         scene.filter(({ named }) => named === null),
@@ -801,11 +807,11 @@ export function createGoToSequence({
 
   // Every complete route starts with the same stable prefix. A partial generated hint is
   // added to the live sequence so the chips can paint how far it has advanced.
-  const sequencePrefix = () => [labelOf(readAtom, OPEN_GO_TO)].filter(Boolean);
-  const sequenceKeys = () => [
-    ...sequencePrefix(),
-    ...(targetFilter ? [targetFilter.key] : []),
-    ...hints.prefix(),
+  const sequencePrefix = (get: AtomRead) => [labelOf(get, OPEN_GO_TO)].filter(Boolean);
+  const sequenceKeys = (get: AtomRead) => [
+    ...sequencePrefix(get),
+    ...filterKeys(get),
+    ...hints.prefix(get),
   ];
   // Each candidate's chip keeps its seat from one paint to the next by an opaque number
   // for its member.
@@ -840,7 +846,13 @@ export function createGoToSequence({
   // Whether the sequence is armed, which its scope's `at` and its rows' `when` read
   // through `get`, so the keys follow it as it arms and rests.
   const armed = createStateAtom(false);
-  let targetFilter: TargetFilter | null = null;
+  // The kind filter the user has asked for, which the sequence's rows and words read
+  // through `get`, as they read the letters typed (hints.js, `prefix`).
+  const targetFilter = createStateAtom<TargetFilter | null>(null);
+  const filterKeys = (get: AtomRead) => {
+    const filter = get(targetFilter.atom);
+    return filter ? [filter.key] : [];
+  };
 
   // A generated label over an inline link must not become a span the passage walk then
   // has to understand, so the chips are chrome and the scene is read rather than marked.
@@ -848,8 +860,8 @@ export function createGoToSequence({
     {
       layer: goToHintLayer,
       read: visibleCandidates,
-      kept: (candidate) => !targetFilter || targetFilter.matches(candidate),
-      prefix: () => [...sequencePrefix(), ...(targetFilter ? [targetFilter.key] : [])],
+      kept: (candidate) => targetFilter.peek()?.matches(candidate) ?? true,
+      prefix: () => [...sequencePrefix(readAtom), ...filterKeys(readAtom)],
       identity: (candidate) => candidate.member,
       layout: (candidates) =>
         candidates.map((candidate) => ({
@@ -884,17 +896,17 @@ export function createGoToSequence({
     // map typed after them would read the page (dom/scrolling.js, `landGlides`); stopped
     // where they stood, `g` pressed as `t` set off left the page short of the thread.
     if (on) landGlides();
-    if (on && !armed.peek()) pageKeys = reachingNow({ fresh: true });
+    if (on && !armed.peek()) pageKeys = reachingNow();
     armed.set(on);
     document.body.toggleAttribute(PAGE_PAINT_ATTRIBUTE.goto, on);
-    targetFilter = null;
+    targetFilter.set(null);
     // The page's jumps stand as the sequence arms and go as it rests, so the map read
     // for a key before the scene is drawn (hints.js, `arm`) moves none: a key that read
     // and took a target in one press would stand a jump and put it away again.
     standPageJumps();
     if (!on) {
       pageKeys = null;
-      pageCodes = [];
+      pageCodes.set([]);
       hints.disarm();
       return repaint();
     }
@@ -909,15 +921,21 @@ export function createGoToSequence({
     repaint();
   }
 
-  const targetCapability = () => TARGET_KINDS.some((entry) => entry.list().length > 0);
-  const atGoToTargets = () => !targetFilter && !hints.prefix();
+  // Whether the page holds a target of some kind, read from its nodes, which move as a
+  // change to the document is presented (`documentChangesAtom`).
+  const targetCapability = (get: AtomRead) => {
+    get(documentChangesAtom);
+    return TARGET_KINDS.some((entry) => entry.list().length > 0);
+  };
+  const atGoToTargets = (get: AtomRead) =>
+    !get(targetFilter.atom) && !hints.prefix(get);
   // Whether Escape has a letter or a filter to take back before it closes the sequence.
-  const stepsBack = () => !atGoToTargets();
+  const stepsBack = (get: AtomRead) => !atGoToTargets(get);
 
   function filterTargets(binding: string) {
     const chosen = TARGET_FILTERS.find(({ key }) => key === binding);
     if (!chosen) return;
-    targetFilter = chosen;
+    targetFilter.set(chosen);
     // The narrowed hints show the eye what the filter found, so a listener alone is
     // told; with none, the field says so while the filter stands (`goToStatus`).
     const found = hints.narrow();
@@ -942,7 +960,7 @@ export function createGoToSequence({
   // map is read the answer is that it may (`offered`), so the field says nothing yet.
   function goToStatus() {
     if (!armed.peek() || hints.offered()) return null;
-    return `No visible ${targetFilter ? targetFilter.words[1] : "targets"}`;
+    return `No visible ${targetFilter.peek()?.words[1] ?? "targets"}`;
   }
 
   // The sequence is one scope: generated visible targets, named global destinations, structural
@@ -952,7 +970,10 @@ export function createGoToSequence({
   let goRows: Command[] | null = null;
   const GO_TO_SCOPE: Scope = {
     title: "Go to",
-    says: () => (targetFilter ? `Go to · ${targetFilter.words[1]}` : "Go to"),
+    says: (get) => {
+      const filter = get(targetFilter.atom);
+      return filter ? `Go to · ${filter.words[1]}` : "Go to";
+    },
     escape: "inner",
     root: () => document,
     reach: "with g armed",
@@ -1000,7 +1021,7 @@ export function createGoToSequence({
         ],
         title: "thread top / bottom",
         travels: true,
-        when: (get) => atGoToTargets() && Boolean(focusedThreadTarget(get)),
+        when: (get) => atGoToTargets(get) && Boolean(focusedThreadTarget(get)),
         runKey: (binding) => {
           const thread = focusedThreadTarget(readAtom);
           setGoToSequence(false);
@@ -1013,7 +1034,7 @@ export function createGoToSequence({
         // This changes focus without unwinding an open surface.
         keys: PAGE_RETURN_KEYS,
         title: "page",
-        when: () => atGoToTargets(),
+        when: atGoToTargets,
         runKey: () => {
           setGoToSequence(false);
           letGo();
@@ -1028,27 +1049,24 @@ export function createGoToSequence({
         // rather than falling through to an unrelated page shortcut such as `d`. A
         // page key a target wears is answered as its code, spelled as its chip spells it,
         // and a hidden one reports the miss too.
-        keys: () => [
+        keys: (get) => [
           ...new Set([
-            ...(atGoToTargets() ? GO_TO_HINT_KEYS : HINT_KEYS),
-            ...pageCodes,
+            ...(atGoToTargets(get) ? GO_TO_HINT_KEYS : HINT_KEYS),
+            ...get(pageCodes.atom),
           ]),
         ],
         label: "letters",
-        sequenceSteps: () => [
-          ...(targetFilter ? [targetFilter.key] : []),
-          ...(hints.prefix() ? [...hints.prefix(), "…"] : ["letters"]),
-        ],
-        completeSequenceSteps: () => [
-          ...(targetFilter ? [targetFilter.key] : []),
-          "letters",
-        ],
+        sequenceSteps: (get) => {
+          const typed = hints.prefix(get);
+          return [...filterKeys(get), ...(typed ? [...typed, "…"] : ["letters"])];
+        },
+        completeSequenceSteps: (get) => [...filterKeys(get), "letters"],
         title: "visible target",
         travels: true,
         // Once armed, keep the alphabet claimed even when a filter has no members. A key
         // then reports the miss inside this sequence rather than falling through to a page
         // command whose letter happened to match it.
-        when: (get) => (get(armed.atom) ? true : targetCapability()),
+        when: (get) => get(armed.atom) || targetCapability(get),
         runKey: (binding: string) => hints.type(spell(binding)),
       },
       {
@@ -1063,12 +1081,12 @@ export function createGoToSequence({
         label: FILTER_KEYS.join(" / "),
         sequenceSteps: ["kind"],
         title: "filter by kind",
-        when: () => atGoToTargets() && targetCapability(),
+        when: (get) => atGoToTargets(get) && targetCapability(get),
         runKey: filterTargets,
       },
       ...hints.walkRows({
         id: "navigation.target",
-        when: (get) => (get(armed.atom) ? hints.offered() : targetCapability()),
+        when: (get) => (get(armed.atom) ? hints.offered(get) : targetCapability(get)),
         choose: {
           title: "go to target",
         },
@@ -1084,7 +1102,7 @@ export function createGoToSequence({
           // A direct destination's finger route is its permanent page command in
           // More. Arming this keyboard sequence doesn't seat another gesture control.
           touch: false,
-          when: (get) => atGoToTargets() && live(get, destination),
+          when: (get) => atGoToTargets(get) && live(get, destination),
           runKey: (binding) => {
             confirmKey(binding);
             setGoToSequence(false);
@@ -1120,11 +1138,11 @@ export function createGoToSequence({
         touch: false,
         keys: ["Escape"],
         sequenceControl: true,
-        title: () => (hints.prefix() ? "back one letter" : "all targets"),
+        title: (get) => (hints.prefix(get) ? "back one letter" : "all targets"),
         when: stepsBack,
         run: () => {
           if (hints.backOneLetter()) return;
-          targetFilter = null;
+          targetFilter.set(null);
           hints.narrow();
           announce("All go-to targets.");
         },
@@ -1133,7 +1151,7 @@ export function createGoToSequence({
       // sequence off from any of them; Escape reaches it once nothing is left to back.
       {
         id: "navigation.go-to.close",
-        keys: () => (stepsBack() ? [] : ["Escape"]),
+        keys: (get) => (stepsBack(get) ? [] : ["Escape"]),
         sequenceControl: true,
         title: "close Go to",
         exit: true,
@@ -1187,13 +1205,13 @@ export function createGoToSequence({
   // map on a potentially worn page key lets a fast press (`g /`, `g .`, `g 1`) typed
   // before `armingDrawn` still land.
   function onGoToMiss(binding: string): boolean {
-    if (!pageCodes.includes(binding) && mayWearPageKey(binding)) hints.ready();
+    if (!pageCodes.peek().includes(binding) && mayWearPageKey(binding)) hints.ready();
     const key = spell(binding);
-    if (pageCodes.includes(binding)) {
+    if (pageCodes.peek().includes(binding)) {
       hints.type(key);
       return true;
     }
-    bounceMiss([...sequenceKeys(), key]);
+    bounceMiss([...sequenceKeys(readAtom), key]);
     return true;
   }
 

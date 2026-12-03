@@ -17,6 +17,7 @@ import {
   readApplication,
 } from "../state/semantic-state.js";
 import { runtime } from "../state/context.js";
+import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { reportCarried, sameLayer } from "../transport/layer-client.js";
 import { afterOwedFrame } from "../base/rendering.js";
 import { countTraffic } from "../transport/traffic.js";
@@ -84,7 +85,9 @@ export function createStateApplication({
   // it replaced: a notice waiting its turn would keep both alive.
   const newsFormat = (current               ) => (value                         ) =>
     semanticNewsNotice(currentSemanticNews(value, current.reading, current.observed));
-  let stateApplying = false;
+  // Whether an adopted reading is still being presented, which Undo's key reads through
+  // `get`, so the key follows it as the presentation ends.
+  const stateApplying = createStateAtom(false);
   let admission = Promise.resolve();
   // Every answer handed in through any door, a state read or a gesture's POST, while
   // it is still being prepared or applied. Until one is adopted or dropped,
@@ -240,7 +243,7 @@ export function createStateApplication({
       }
       islands.commit();
       observeServerNow(state.now, reportCarried);
-      stateApplying = true;
+      stateApplying.set(true);
       try {
         // Optional interface preparation joins imports and installation, without
         // pretending to be a semantic renderer. Adoption already claimed every document
@@ -298,13 +301,13 @@ export function createStateApplication({
         reportCarried(error, `State presentation failed`);
         throw error;
       } finally {
-        stateApplying = false;
+        stateApplying.set(false);
       }
     });
   }
 
   return {
-    isApplying: () => stateApplying,
+    isApplying: (get           = readAtom) => get(stateApplying.atom),
     stateInHand,
     receiveState,
     runSerialized,

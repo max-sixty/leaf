@@ -56,8 +56,8 @@ export function createAim({
 }: {
   marginTargetAt: (node: Element) => Element | null;
   commentOnTarget: (target: AimTarget) => unknown;
-  drawModeActive: () => boolean;
-  captureActive: () => boolean;
+  drawModeActive: (get: AtomRead) => boolean;
+  captureActive: (get: AtomRead) => boolean;
   designMode: ReturnType<typeof createDesignMode>;
   targetPicker: {
     active: (get: AtomRead) => boolean;
@@ -65,12 +65,12 @@ export function createAim({
   };
 }) {
   let aiming = false;
-  const pointerModeActive = () => drawModeActive() || captureActive();
+  const pointerModeActive = () => drawModeActive(readAtom) || captureActive(readAtom);
   // The explicit target picker selects inside Design mode too: its shared target map
   // owns the pointer until a choice opens a comment in the current mode. Without that
   // map, Design owns its own presses. Draw keeps the page for ink in either case.
   const aimIsAvailable = (get: AtomRead) =>
-    !drawModeActive() && (!designMode.active() || targetPicker.active(get));
+    !drawModeActive(get) && (!designMode.active(get) || targetPicker.active(get));
   // Whether the page is armed, given whether the modifier is held: the one reading the
   // box and the press claim both derive from, so the box cannot promise what the press
   // does not do.

@@ -43,7 +43,7 @@ import { registerContribution } from "../features/contributions.js";
 import { runtime } from "../state/context.js";
 import { reactionEmoji } from "../state/registry.js";
 import { composerOpenAtom, fabBar, fabOptions } from "./composing/selection.js";
-import { pageSelection } from "./composing/capture.js";
+import { pageSelection, pageSelectionAtom } from "./composing/capture.js";
 import { responseAction } from "../dom/widget-elements.js";
 import { el } from "../lib/elements.js";
 import { offerAction } from "../lib/controls.js";
@@ -64,7 +64,12 @@ import { claimsEsc, keys } from "../dom/keyboard/scopes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
-import {                mirrored, readAtom } from "../base/state-atom.js";
+import {
+
+  createStateAtom,
+  mirrored,
+  readAtom,
+} from "../base/state-atom.js";
 import { drawn } from "../dom/focus-targets.js";
 import { repaint } from "../dom/repaint.js";
 
@@ -224,9 +229,10 @@ export function createReactionController({
   ) {
     surfaces.set(surface, { palette, trigger });
     return {
-      toggle: () => setReact(!(reactArmed && reactSurface === surface), { surface }),
+      toggle: () =>
+        setReact(!(reactArmed.peek() && reactSurface.peek() === surface), { surface }),
       close: () => {
-        if (reactSurface === surface) setReact(false);
+        if (reactSurface.peek() === surface) setReact(false);
       },
     };
   }
@@ -294,7 +300,9 @@ export function createReactionController({
   // thread the user is in, an already raised bar, a completed native
   // selection, or the addressable element holding focus. This same reading decides whether the page
   // command exists, so dispatch cannot advertise a reaction before its target.
-  let reactArmed = false;
+  // Whether the list is open, and the surface it stands on, which the mode's scope reads
+  // through `get`, so its keys follow the list as it opens, closes or moves.
+  const reactArmed = createStateAtom(false);
   let reactRaised = false;
   // The margin lends reaction mode its disclosure and returns a release that restores
   // the user's previous fold only while this mode still owns it.
@@ -303,7 +311,7 @@ export function createReactionController({
   // press armed it, which the close hands them back to.
   const reactLayer = {};
   const reactFrom = () => openerOf(reactLayer);
-  let reactSurface                                        = null;
+  const reactSurface = createStateAtom                                       (null);
   // An open reply list closes once its trigger is out of view. The list is in the
   // top layer, and its anchor only stops painting it there, so without this the user
   // would read on through another thread while Tab, arrows and digits still answered
@@ -325,11 +333,13 @@ export function createReactionController({
     const strip = said && latestAgentStrip(said.held);
     if (strip) return { kind: "surface", surface: strip };
     if (fabAnchorAt(get)) return { kind: "anchor" };
-    if (hasPageSelectionTarget()) return { kind: "selection" };
+    if (hasPageSelectionTarget(get)) return { kind: "selection" };
     const target = currentTarget(get);
     return target ? { kind: "target", target } : null;
   }
   const hasReactionTarget = (get          ) => Boolean(reactionTarget(get));
+  // Whether words stand selected on the page, read again as the selection moves.
+  const selectsWords = (get          ) => get(pageSelectionAtom);
 
   function raiseMarginSurface() {
     const anchor = fabAnchorAt(readAtom);
@@ -395,7 +405,7 @@ export function createReactionController({
   // geometry. Returning true keeps the floating Comment bar from trying to re-place the
   // same gesture while the margin has it; message-local reaction strips need no claim.
   function syncReactLayout() {
-    return reactArmed && reactSurface === marginSurface;
+    return reactArmed.peek() && reactSurface.peek() === marginSurface;
   }
 
   function setReact(
@@ -403,18 +413,19 @@ export function createReactionController({
     { surface = null }                               = {},
   ) {
     if (on && !reactionAvailable(readAtom)) return;
-    if (!on && !reactArmed) {
+    if (!on && !reactArmed.peek()) {
       const residue = marginOffer || fabBar.hasAttribute("data-lf-margin-raised");
       if (!residue) return;
       // Off is also the invariant repair path. A projection can retire the target and
       // its option group before the response scope observes the close; remove any
       // contributed surface that outlived that ordering.
-      closeSurface(reactSurface);
+      closeSurface(reactSurface.peek());
       lowerMarginSurface();
       repaint();
       return;
     }
-    if (on === reactArmed && (surface === reactSurface || !surface)) return;
+    if (on === reactArmed.peek() && (surface === reactSurface.peek() || !surface))
+      return;
     if (on && claimsEsc(readAtom, focused(readAtom))) return;
     // Closing hides the palette synchronously. Capture its focused control first: a
     // reply's list hands focus back to its opener as it closes, and the margin's goes
@@ -426,12 +437,12 @@ export function createReactionController({
       repaint();
       return;
     }
-    closeSurface(reactSurface);
+    closeSurface(reactSurface.peek());
     openLayer(reactLayer);
-    if (surface) reactSurface = surface;
+    if (surface) reactSurface.set(surface);
     else {
       const target = reactionTarget(readAtom);
-      if (target?.kind === "surface") reactSurface = target.surface;
+      if (target?.kind === "surface") reactSurface.set(target.surface);
       else if (target?.kind === "anchor" || target?.kind === "target") {
         if (target.kind === "target") {
           // The target's margin row may stand where the target itself is
@@ -445,25 +456,25 @@ export function createReactionController({
         if (!raiseMarginSurface()) {
           if (reactRaised) showFab(null);
           reactRaised = false;
-          reactSurface = null;
+          reactSurface.set(null);
           openLayer(reactLayer, null);
           raiseError("That reaction target is no longer available");
           return;
         }
-        reactSurface = marginSurface;
+        reactSurface.set(marginSurface);
       } else {
-        reactSurface = null;
+        reactSurface.set(null);
         openLayer(reactLayer, null);
         return;
       }
     }
-    const picker = pickerFor(reactSurface);
-    if (reactSurface !== marginSurface && !picker) {
-      reactSurface = null;
+    const picker = pickerFor(reactSurface.peek());
+    if (reactSurface.peek() !== marginSurface && !picker) {
+      reactSurface.set(null);
       openLayer(reactLayer, null);
       return;
     }
-    reactArmed = true;
+    reactArmed.set(true);
     if (picker) {
       // `e` opens the latest reply of the thread the user is in, which may be
       // scrolled out of the list: it comes into view to be answered, since a list
@@ -474,10 +485,10 @@ export function createReactionController({
       // out of sight does.
       scrollIntoView(picker.trigger, { block: "nearest", behavior: "instant" });
       showNativeLayer(picker.palette, { source: picker.trigger });
-      const opened = reactSurface;
+      const opened = reactSurface.peek();
       const seen = (trigger         ) => shownRect(trigger, new Map());
       reactDeparture = whenNone([picker.trigger], seen, () => {
-        if (reactSurface === opened) setReact(false);
+        if (reactSurface.peek() === opened) setReact(false);
       });
       const first =
         surface &&
@@ -499,7 +510,7 @@ export function createReactionController({
   // held news repaints the thread. A press armed from nowhere has only the bar's field.
   function closeReact(active                ) {
     const from = reactFrom();
-    const trigger = pickerFor(reactSurface)?.trigger;
+    const trigger = pickerFor(reactSurface.peek())?.trigger;
     const input = fabBar.querySelector(".lf-fab-input");
     const owed =
       fabBar.contains(from) ||
@@ -512,9 +523,9 @@ export function createReactionController({
     const candidates = from ? [input, from, trigger] : [input];
     closeLayer(
       () => {
-        closeSurface(reactSurface);
-        reactArmed = false;
-        reactSurface = null;
+        closeSurface(reactSurface.peek());
+        reactArmed.set(false);
+        reactSurface.set(null);
         openLayer(reactLayer, null);
         if (reactRaised) showFab(null);
         reactRaised = false;
@@ -534,7 +545,7 @@ export function createReactionController({
   }
 
   function stepResponse(binding        ) {
-    const choices = responseChoices(reactSurface);
+    const choices = responseChoices(reactSurface.peek());
     if (!hasRows(choices)) return;
     const backward = [rowArrows(choices[0])[0], "ArrowUp", "Shift+Tab"].includes(
       binding,
@@ -550,10 +561,13 @@ export function createReactionController({
     // Opening the modal reference dismisses this transient mode. Its section still reads
     // the liveness captured at that boundary rather than listing every conditional choice.
     liveInCommandReference: true,
-    at: () => reactArmed,
+    at: (get) => get(reactArmed.atom),
     // The open list is where the mode stands. The margin's list has no node of its own
     // and stands wherever its entry does.
-    root: () => (reactSurface instanceof Element ? reactSurface : document),
+    root: (get) => {
+      const surface = get(reactSurface.atom);
+      return surface instanceof Element ? surface : document;
+    },
     claims: allButCommandReference,
     rows: [
       {
@@ -576,7 +590,7 @@ export function createReactionController({
         title: "react",
         when: reactionAvailable,
         runKey: (binding) => {
-          if (reactSurface === marginSurface) {
+          if (reactSurface.peek() === marginSurface) {
             const ordinal = +binding - 1;
             const emoji = reactionEmoji()[ordinal];
             if (emoji)
@@ -585,8 +599,9 @@ export function createReactionController({
               });
             return;
           }
-          const buttons =
-            pickerFor(reactSurface)?.palette.querySelectorAll(".lf-react");
+          const buttons = pickerFor(reactSurface.peek())?.palette.querySelectorAll(
+            ".lf-react",
+          );
           nativePress(buttons?.[+binding - 1])?.();
         },
       },
@@ -606,7 +621,9 @@ export function createReactionController({
         keys: PRESS,
         title: "choose",
         when: (get) =>
-          responseChoices(reactSurface).some((choice) => choice === focused(get)),
+          responseChoices(get(reactSurface.atom)).some(
+            (choice) => choice === focused(get),
+          ),
         run: () => nativePress(focused(readAtom))?.(),
       },
       {
@@ -619,15 +636,15 @@ export function createReactionController({
     ],
   }                ;
 
-  const isReactArmed = () => reactArmed;
+  const isReactArmed = () => reactArmed.peek();
   const reactionContextContains = (node                ) =>
-    reactArmed &&
-    reactSurface === marginSurface &&
+    reactArmed.peek() &&
+    reactSurface.peek() === marginSurface &&
     marginEntryContextContains?.(fabTargetAt(), node);
 
   function mount() {
     document.addEventListener("lf-margin-entry-options-closed", () => {
-      if (reactArmed && reactSurface === marginSurface) setReact(false);
+      if (reactArmed.peek() && reactSurface.peek() === marginSurface) setReact(false);
     });
     // The margin's entries are drawn from the threads and the annotation inventory, so a
     // change to either may retire or move the offer's target, and a reaction put on or
@@ -640,12 +657,13 @@ export function createReactionController({
     }));
     margin.subscribe(() => {
       if (
-        reactArmed &&
-        reactSurface === marginSurface &&
+        reactArmed.peek() &&
+        reactSurface.peek() === marginSurface &&
         (!marginTarget?.isConnected || fabTargetAt() !== marginTarget)
       )
         setReact(false);
-      else if (reactArmed && reactSurface === marginSurface) marginOffer?.update();
+      else if (reactArmed.peek() && reactSurface.peek() === marginSurface)
+        marginOffer?.update();
       if (fabAnchorAt(readAtom)) paintBarReactions(fabAnchorAt(readAtom));
     });
   }
@@ -666,7 +684,7 @@ export function createReactionController({
       reactionAvailable(get) &&
       reactionEmoji().length > 0 &&
       hasReactionTarget(get) &&
-      (anchoringIsReady() || !pageSelection()),
+      (anchoringIsReady(get) || !selectsWords(get)),
     run: () => {
       // Selection capture normally follows the pointer gesture in its queued turn. A fast
       // `e` may arrive before that turn even though the native Selection is already

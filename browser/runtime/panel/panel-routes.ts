@@ -3,6 +3,7 @@
    `box-motion-controller.ts`, `menu-controller.ts`, `threads-controller.ts`,
    `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
+import type { AtomRead } from "../base/state-atom.js";
 import type { Command } from "../dom/keyboard/bindings.js";
 import { threadName } from "../records/thread/messages.js";
 import type {
@@ -107,7 +108,7 @@ export function pathToRoute(route: PanelRoute): readonly PanelRoute[] {
 }
 
 export interface PanelView<R extends PanelRoute> {
-  title: (route: R) => string;
+  title: (route: R, get: AtomRead) => string;
   quiet?: (route: R) => boolean;
   nominate?: (
     route: R,

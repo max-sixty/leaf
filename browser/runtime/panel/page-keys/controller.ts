@@ -22,7 +22,7 @@
 import { dispatchKey } from "../../dom/keyboard/dispatch.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { quickShortcuts } from "../../dom/keyboard/bindings.js";
-import { claimsEsc, paintKeys } from "../../dom/keyboard/scopes.js";
+import { claimsEsc } from "../../dom/keyboard/scopes.js";
 import {
   controlNavigationKeys,
   onDocumentKeyboardFocus,
@@ -172,7 +172,6 @@ export function mountKeyboard({
     if (ev.key.length !== 1 && !ev.defaultPrevented && !ev.isComposing) run(ev, true);
   });
   document.addEventListener("lf-keyboard-preference", () => {
-    paintKeys();
     if (!quickShortcuts()) disarm();
   });
   // Focus entering a box, or a control that claims Escape, disarms the sequence — a

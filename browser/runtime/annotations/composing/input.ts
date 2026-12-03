@@ -624,6 +624,7 @@ export function wireInput(
   // to the words (readings/effect-root.js, `mountChrome`).
   let empty = draftValue() === "";
   let micTakes = false;
+  let shownPhase = "idle";
   const emptyAtom = Atom.make((get) => {
     get(boxKeysRevision.atom);
     return empty;
@@ -631,6 +632,10 @@ export function wireInput(
   const micAtom = Atom.make((get) => {
     get(boxKeysRevision.atom);
     return micTakes;
+  });
+  const phaseAtom = Atom.make((get) => {
+    get(boxKeysRevision.atom);
+    return shownPhase;
   });
   const paint = () => {
     const inputs = documentRuntime.registry.get(boxInputsAtom);
@@ -762,8 +767,9 @@ export function wireInput(
     if (submitIn) paintSeatedSend(submitIn, sendProps);
     const nowEmpty = draftValue() === "";
     const nowMic = offersDictation && micShown && !dictationHeld(readAtom);
-    if (nowEmpty !== empty || nowMic !== micTakes) {
-      [empty, micTakes] = [nowEmpty, nowMic];
+    const nowPhase = dictationPhase();
+    if (nowEmpty !== empty || nowMic !== micTakes || nowPhase !== shownPhase) {
+      [empty, micTakes, shownPhase] = [nowEmpty, nowMic, nowPhase];
       boxKeysRevision.set(boxKeysRevision.peek() + 1);
     }
   };
@@ -966,7 +972,7 @@ export function wireInput(
     dictateRow = {
       id: "text.dictate",
       keys: PRESS,
-      title: () => (dictationPhase() === "idle" ? "dictate" : "stop dictation"),
+      title: (get) => (get(phaseAtom) === "idle" ? "dictate" : "stop dictation"),
       when: (get) => get(micAtom),
       run: () => void activateDictation(),
     };

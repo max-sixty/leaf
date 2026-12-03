@@ -61,8 +61,8 @@
    footprint rather than the box's, so the box stands where its card can, and counts
    what the reading region can still scroll toward a side's room. A touch screen
    prefers under because Leaf cannot read where the platform's selection menu stands.
-   `commentPlacement` holds the side (`side-held`) until the boundary's `key` or
-   `extent`'s width changes.
+   `commentPlacement` holds the side (`side-held`) until the boundary's `key`, the
+   chrome over the columns the surface stood across, or `extent`'s width changes.
 
    On every side it stands clear of what it is about by `subjectGap` (`place-clear`).
    Beside (`place-beside`), message width takes priority over keeping the margin row
@@ -230,6 +230,7 @@ type Boundary = Room & {
   key: BoundaryKey;
 };
 type AdoptedFrame = { box: Extent; placement: CapturedPlacement };
+type Stood = { columns: Columns; top: number; bottom: number };
 type HeldBox = { top: number; height: number; under: number };
 type Direction = "ltr" | "rtl";
 type PlacementRequest = {
@@ -424,9 +425,12 @@ const AXES: readonly ("x" | "y")[] = ["x", "y"];
 // (the row's line and column) has crossed. Crossing an edge cuts
 // the card and never moves it: bounding the room there pushed a card hanging past a
 // log's foot up over its row once the row's line passed the foot. Its
-// `key` is what holds the side (`choose`): the window's edges, or the region's whole box
-// size and the window's, since a scroll of the page moves and clips a region's shown
-// bounds without changing the room it has, and a resize changes it.
+// `key` is what holds the side (`choose`): the window's size and the room's edges
+// across it, or the region's whole box size and the window's, since a scroll of the
+// page moves and clips a region's shown bounds without changing the room it has, and a
+// resize changes it. The chrome holds it too, but only over the columns the surface
+// stands across (`chromeRoom`), so a panel view opening beside a card the user carried
+// leaves it where they put it.
 // It spans every column the surface could stand in, so the side is chosen from it;
 // `across(columns)` is the same room for a surface standing in those columns, where
 // chrome beside them, such as the floating panel's row under the page column, takes
@@ -460,12 +464,7 @@ export function commentBoundary({
       });
       const held = within.holders;
       if (!held) return Object.assign(shown, { holders: { top: null, bottom: null } });
-      const open = shownWindow({
-        gap: COMMENT_GAP,
-        viewport: "layout",
-        across: columns,
-        rest: true,
-      });
+      const open = chromeRoom(columns);
       return Object.assign(shown, {
         holders: {
           top: shown.top > open.top ? held.top : null,
@@ -509,7 +508,7 @@ export function commentBoundary({
   const layout = layoutWindow();
   const key: BoundaryKey = inRegion
     ? [whole.width, whole.height, layout.right, layout.bottom]
-    : [whole.left, whole.top, whole.right, whole.bottom];
+    : [whole.left, whole.right, layout.right, layout.bottom];
   return Object.assign(shell, {
     cut,
     scroller: flow,
@@ -528,6 +527,17 @@ function startsUnder(node: Node, scroller: Element) {
   }
   return count + scrollStarts(scroller);
 }
+
+// The window less the chrome over `columns`, where the chrome comes to rest
+// (`commentBoundary`).
+const chromeRoom = (columns: Columns | null) =>
+  shownWindow({ gap: COMMENT_GAP, viewport: "layout", across: columns, rest: true });
+
+// Whether the chrome over the columns a surface stood across has moved since.
+const chromeMoved = ({ columns, top, bottom }: Stood) => {
+  const now = chromeRoom(columns);
+  return Math.abs(now.top - top) > 0.5 || Math.abs(now.bottom - bottom) > 0.5;
+};
 
 const sameBoundary = (a: BoundaryKey, b: BoundaryKey) =>
   Math.abs(a[0] - b[0]) <= 0.5 &&
@@ -805,6 +815,9 @@ export function commentPlacement() {
   // attachment line, its height, how much of it stood under its own line, and whether
   // it covered the words it is about.
   let held: (HeldBox & { covers: boolean }) | null = null;
+  // The columns the surface last landed across, and the room the chrome left it there
+  // (`chromeRoom`), which holds the side as the boundary's key does.
+  let stood: Stood | null = null;
   // The tallest the surface, and what stands over its own line, have each stood since
   // the rule's line last moved, and that line.
   let tallest: { whole: number; over: number; line: number } | null = null;
@@ -834,6 +847,7 @@ export function commentPlacement() {
     held = null;
     tallest = null;
     underLine = null;
+    stood = null;
   };
   function options(
     side: Side,
@@ -957,6 +971,7 @@ export function commentPlacement() {
     // returning `shown` and `heldIn` in the answer's middleware data, so `plane` reads
     // the answer it is given and the order of the two solves stops mattering.
     let shown: Room = boundary;
+    let columns: Columns | null = null;
     // The room from the edge the surface is held by to the boundary, in client pixels,
     // and no more than the boundary's width where that edge has scrolled past it.
     const lane = (scale: { x: number }) =>
@@ -994,7 +1009,8 @@ export function commentPlacement() {
         boundary.left,
         boundary.right - reach,
       );
-      shown = boundary.across({ left: start, right: start + reach });
+      columns = { left: start, right: start + reach };
+      shown = boundary.across(columns);
       return { boundary: [], rootBoundary: shown, padding: 0 };
     };
     const spot = held ?? initialHold;
@@ -1180,6 +1196,16 @@ export function commentPlacement() {
         },
       })),
       !spot && sizing,
+      // The columns the answer stands across, and the room the chrome leaves it there
+      // (`stood`).
+      {
+        name: "stood",
+        fn: () => {
+          if (!columns) return {};
+          const { top, bottom } = chromeRoom(columns);
+          return { data: { columns, top, bottom } satisfies Stood };
+        },
+      },
     ].filter((middleware) => !!middleware);
     return {
       reference: box,
@@ -1271,6 +1297,7 @@ export function commentPlacement() {
         input &&
         (key.unanchored !== input.unanchored ||
           !sameBoundary(key.boundary, input.boundary) ||
+          (stood && chromeMoved(stood)) ||
           Math.abs(key.width - input.width) > 0.5 ||
           ((side === "left" || side === "right") &&
             clear &&
@@ -1328,6 +1355,7 @@ export function commentPlacement() {
     landed({ x, y, middlewareData }: Position) {
       initialHold = null;
       reopened = false;
+      stood = middlewareData.stood ?? null;
       const { scale, attachmentInline, line }: ScaledData = middlewareData.scaled;
       const { width }: { width: number } = middlewareData.held;
       // A surface keeps the edge it is held by as far from its words as it landed, on

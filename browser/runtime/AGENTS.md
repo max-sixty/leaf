@@ -260,6 +260,7 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | Land the glides under way for a key whose work reads the page where it stands                         | `dom/scrolling.js` `landGlides`                                                        |
 | Whether a size change there would move what is seen                                                   | `dom/geometry.js` `growthIsSeen`, `growthAfterIsSeen`                                  |
 | When a reading of what is seen starts or stops holding, or holds for none of some nodes               | `dom/geometry.js` `whenChanges`, `whenNone`                                            |
+| When the chrome changes the room it leaves a box placed over the page                                 | `dom/geometry.js` `watchCovers`                                                        |
 | How much of the window the page shows                                                                 | `dom/geometry.js` `shownWindow`                                                        |
 | The window's box, less its scrollbars                                                                 | `dom/geometry.js` `layoutWindow`                                                       |
 | Whether a box shows what it holds, not only its own box as one hidden until found does                | `dom/geometry.js` `showsContents`                                                      |

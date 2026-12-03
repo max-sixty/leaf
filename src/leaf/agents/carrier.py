@@ -1,12 +1,15 @@
 """What Leaf's Claude Code hooks module (`hooks/claude-code.ts`) and Pi extension
 (`hooks/pi.ts`) run for Leaf, and what they report back of each. Leaf's Python
 decides every model call the session makes for it, as instructions, and the
-module or extension runs each and reports what it came to. Claude Code runs
-conversation forks, completions and subagents; Pi runs completions only. Claude
+module or extension runs each and reports what it came to. Claude Code runs forks
+of the conversation and completions; Pi runs completions only. A fork is light or a
+spawn fork. A light fork answers from the conversation in a request or two and can
+call no tool, which suits a question the conversation settles, such as the turn-end
+check's. A spawn fork runs as the agent would, in the background with the session's
+tools and permissions, for work that needs them, such as repairing a page. Claude
 Code's module adds what it alone sees: the tool calls the main thread is running,
-the main thread's last request, which a fork resends, the start of each main-loop
-turn, which ends what a subagent Leaf started may do, and the end of a main-loop
-turn the model answered.
+the main thread's last request, which a light fork resends, and the end of a
+main-loop turn the model answered.
 
 The user asked that the agent hear what every call Leaf runs did, at its next step and
 as its own record, which it keeps or changes as it would one it wrote: what the
@@ -30,8 +33,7 @@ checks that the two agree.
 
 An instruction is an object: its `id`, unique among the session's instructions, since
 the module runs each id once however often it is listed; `do`, what to run;
-`request`, which the module passes to that call as it stands; for `spawn`, `roots`,
-the paths the agent may touch; and `basis`, which the
+`request`, which the module passes to that call as it stands; and `basis`, which the
 module hands back untouched with every report of it, and whose `kind` names the step
 that takes the result. A basis can come back to a newer Leaf than wrote it, as when
 the follower that listed it runs on under an older one, so a change to a basis's shape
@@ -40,9 +42,9 @@ is one to this contract.
 | `do` | the module runs `request` through | its report adds |
 | --- | --- | --- |
 | `report` | nothing | nothing more |
-| `fork` | `$.model.fork`, a fork of the conversation that can call no tool (`fork`) | `answer`, or why there is none (`failed`); `usage`, `elapsed_ms` and what it resent of the main thread's conversation (`resent`) |
+| `light-fork` | `$.model.fork`, a light fork (`light_fork`) | `answer`, or why there is none (`failed`); `usage`, `elapsed_ms` and what it resent of the main thread's conversation (`resent`) |
+| `spawn-fork` | `$.agent.spawn` with `subagentType: "fork"`, a spawn fork (`spawn_fork`), which the module reports once it ends; it starts none outside the permission modes that keep the fork's calls from asking the user (`UNASKED_MODES` in `hooks/claude-code.ts`) | `answer`, the fork's final text, or why there is none (`failed`); `usage`, `elapsed_ms` |
 | `complete` | `$.model.complete` (Claude Code) or `ctx.modelRegistry.streamSimple` (Pi), on the session's model client | `text` (and `model` on Pi), or `failed` with an API error's `status` and `error`; `usage`, `elapsed_ms` |
-| `spawn` | `$.agent.spawn`, a background subagent of the type `subagentType` names, running in the directory `cwd`: a call of Read, Grep or Edit on a path that lands under one of `roots`, every link in it followed, runs without asking anyone, and any other call is denied. A main-loop turn that starts after the report or listing that gave the instruction has the module report the instruction at once, as `failed`: the agent isn't started where the turn came first, and every call it makes after is denied (`spawn`) | `answer`, the agent's final text, or why there is none (`failed`); `usage`, `elapsed_ms` |
 
 A report is `leaf hook --fork` (`hooks.cmd_fork`), whose payload carries `running`,
 the calls the main thread is running, each `{"tool", "input"}`, and either `turn_end`,
@@ -60,12 +62,10 @@ after. The pages follower lists instructions too (`hooks.cmd_pages`), the module
 in for what the session's pages ask, such as a completion a page server wants or a
 line fork for a round of the user's that awaits the agent's working line."""
 
-from pathlib import Path
 
-
-def fork(instruction: str, prompt: str, basis: dict) -> dict:
-    """The instruction `instruction` to fork the conversation with `prompt`, whose
-    report comes back with `basis`.
+def light_fork(instruction: str, prompt: str, basis: dict) -> dict:
+    """The instruction `instruction` to fork the conversation lightly with `prompt`,
+    whose report comes back with `basis`.
 
     The fork thinks at the session's effort, and Leaf's prompts ask it to answer
     straight away. A fork at another effort reads the conversation from the cache only
@@ -80,7 +80,7 @@ def fork(instruction: str, prompt: str, basis: dict) -> dict:
     # environment variable to set (`ModelForkRequest.effort`).
     return {
         "id": instruction,
-        "do": "fork",
+        "do": "light-fork",
         "request": {"prompt": prompt},
         "basis": basis,
     }
@@ -92,24 +92,22 @@ def complete(instruction: str, request: dict, basis: dict) -> dict:
     return {"id": instruction, "do": "complete", "request": request, "basis": basis}
 
 
-def spawn(instruction: str, request: dict, roots: list[Path], basis: dict) -> dict:
-    """The instruction `instruction` to start the subagent `request` names, which
-    runs in the directory `request["cwd"]` and may touch only the paths `roots`, each
-    with every link in it followed, and whose report, once it ends, comes back with
-    `basis`."""
+def spawn_fork(instruction: str, prompt: str, basis: dict) -> dict:
+    """The instruction `instruction` to start a spawn fork with `prompt`, whose report,
+    once the fork ends, comes back with `basis`."""
     return {
         "id": instruction,
-        "do": "spawn",
-        "request": request,
-        "roots": [str(root) for root in roots],
+        "do": "spawn-fork",
+        "request": {"prompt": prompt},
         "basis": basis,
     }
 
 
 def run_facts(payload: dict) -> dict:
     """What a page's diagnostics note of a fork's run, from the module's report of it
-    (`fork`): its `usage`, its time (`elapsedMs`) and what it resent of the main
-    thread's conversation (`request`), each where the report gives it."""
+    (`light_fork`, `spawn_fork`): its `usage`, its time (`elapsedMs`) and what it
+    resent of the main thread's conversation (`request`), each where the report gives
+    it."""
     facts = {
         "usage": payload.get("usage"),
         "elapsedMs": payload.get("elapsed_ms"),

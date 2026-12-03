@@ -772,7 +772,9 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
 
     assert page.evaluate(
         """async () => {
-          window.localController = (await window.__lfCheckApi()).controllerOf;
+          const api = await window.__lfCheckApi();
+          window.localController = api.controllerOf;
+          window.localRead = api.readAtom;
           window.pageLocal = document.querySelector('#page-local');
           return localController(pageLocal)
             .dispatch({kind: 'undo', target: 'not-a-candidate'}) === null;
@@ -791,7 +793,7 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     drifted = page.evaluate(
         """() => {
           pageLocal.id = 'drifted-local';
-          const reading = localController(pageLocal).read();
+          const reading = localController(pageLocal).readWith(localRead);
           return {
             available: reading.actions.choose.available,
             undo: reading.actions.choose.undo.length,
@@ -806,7 +808,7 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     stale_refused = page.evaluate(
         """() => {
           const controller = localController(pageLocal);
-          const candidate = controller.read().actions.choose.undo[0];
+          const candidate = controller.readWith(localRead).actions.choose.undo[0];
           const objectTarget = controller.dispatch({
             kind: 'undo',
             target: candidate,

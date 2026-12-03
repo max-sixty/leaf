@@ -15,7 +15,6 @@ from interact_support import (
     inlined,
     record_claim,
 )
-from model.test_hook_registration import _registered_hook_command
 
 from leaf.base import claims as claims_model
 from leaf.base import files as files_model
@@ -23,20 +22,23 @@ from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 
+# The launcher Claude Code's hooks module runs (`hooks/claude-code.ts`).
+LAUNCHER = str(PLUGIN_ROOT / "bin" / "leaf")
+
 
 @pytest.mark.parametrize("event", ["PostToolBatch", "UserPromptSubmit"])
 def test_the_registered_hook_delivers_or_says_nothing(claimed, event):
-    """The harness command calls Leaf's launcher, and Leaf answers under uv.
+    """Claude Code's module runs Leaf's launcher, and Leaf answers under uv.
 
-    Exercise the exact registration, stdin, environment selection and returned
-    context; an unowned session has nothing to hand over.
+    Exercise the launcher with the module's arguments, stdin and returned context;
+    an unowned session has nothing to hand over.
     """
 
     def run(payload, env=None):
         return subprocess.run(
-            ["/bin/sh", "-c", _registered_hook_command("claude-code", event)],
+            [LAUNCHER, "hook", "--harness", "claude-code", "--if-claimed"],
             input=payload,
-            env=(env or os.environ) | {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)},
+            env=env or os.environ,
             capture_output=True,
             text=True,
             timeout=COMPOSITE_TIMEOUT,
@@ -83,7 +85,7 @@ def test_the_registered_hook_delivers_or_says_nothing(claimed, event):
 
 
 def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
-    """The registered SessionEnd command runs through `bin/leaf session-end`,
+    """Claude Code's module ends a session through `bin/leaf session-end`,
     releasing this session's claims and markers while leaving malformed claims,
     missing pages, and foreign claims untouched."""
     record_claim(page_dir, id="ended-session")
@@ -104,11 +106,10 @@ def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
     foreign_claim = service_model.page_claim(foreign)
 
     done = subprocess.run(
-        ["/bin/sh", "-c", _registered_hook_command("claude-code", "SessionEnd")],
+        [LAUNCHER, "session-end"],
         input=json.dumps(
             {"hook_event_name": "SessionEnd", "session_id": "ended-session"}
         ),
-        env=os.environ | {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)},
         capture_output=True,
         text=True,
         timeout=COMPOSITE_TIMEOUT,
@@ -123,9 +124,8 @@ def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
 
     # An empty shutdown succeeds quietly without writing session files.
     done = subprocess.run(
-        ["/bin/sh", "-c", _registered_hook_command("claude-code", "SessionEnd")],
+        [LAUNCHER, "session-end"],
         input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "empty"}),
-        env=os.environ | {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)},
         capture_output=True,
         text=True,
         timeout=COMPOSITE_TIMEOUT,

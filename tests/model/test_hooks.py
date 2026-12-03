@@ -192,7 +192,6 @@ def test_pi_pages_follower_lists_completions_without_claude_module_or_forks(
         {"prompt": "Name it"},
     )
     assert instruction["basis"] == {"kind": "completion", "completion": request["id"]}
-    assert sessions_model.module_process("pi-s1") is None
     completions_model.replied(
         "pi-s1", {**instruction, "text": "Named", "model": "openai-codex/gpt-6.1-sol"}
     )
@@ -220,34 +219,6 @@ def test_the_follower_hears_a_completion_as_it_is_asked():
     asking.join()
     heard.close()
     assert woke, "the request woke nothing"
-
-
-def test_a_stop_tells_the_user_once_where_claude_code_left_the_module_unloaded(
-    claimed, monkeypatch, capsys
-):
-    """Claude Code refuses a hooks module it can't validate and says so only in its
-    debug log, so the user saw no more than the line above the prompt gone. Only
-    the module starts a pages follower, which records its process, so a Stop in a
-    session holding a page tells the user once in a process no follower ran in,
-    as after a resume into a process that refused the module."""
-    stop = {"hook_event_name": "Stop", "session_id": "s1"}
-    # A process before this one, which the session was resumed out of.
-    sessions_model.mark_module("s1", 1)
-    hooks_model.cmd_hook("claude-code", stop)
-    notice = json.loads(capsys.readouterr().out)["systemMessage"]
-    assert "didn't load Leaf's hooks module" in notice
-    assert f"claude plugin validate {cleanup_model.PLUGIN_ROOT}" in notice
-    hooks_model.cmd_hook("claude-code", stop)
-    assert capsys.readouterr().out == ""
-
-    # A follower started in this process, as the module starts one, records it.
-    sessions_model.mark_module("s1", 1)
-    with monkeypatch.context() as patched:
-        patched.setattr(hooks_model, "owned_pages", lambda _sid: [])
-        hooks_model.cmd_pages({"session_id": "s1"})
-    capsys.readouterr()
-    hooks_model.cmd_hook("claude-code", stop)
-    assert capsys.readouterr().out == ""
 
 
 def test_the_stop_hook_records_the_ending_of_the_turn_behind_a_claim(claimed, capsys):
@@ -881,33 +852,6 @@ def test_pi_takes_input_of_any_size_inline(page_dir, monkeypatch, capsys):
         (comment["id"], text)
     ]
     assert acknowledged_through(page_dir) == last_deliverable_seq(page_dir)
-
-
-def test_one_tool_calls_hooks_do_its_work_once():
-    """Claude Code runs the PreToolUse registration once for each of its `if`
-    rules a command matches, at once, before the call; the first opens the turn a
-    claim would join, and the rest leave it as they find it. Another call's hook
-    does its work again."""
-
-    def before(call: str) -> None:
-        hooks_model.cmd_hook(
-            "claude-code",
-            {"hook_event_name": "PreToolUse", "session_id": "s9", "tool_use_id": call},
-        )
-
-    before("toolu_1")
-    record = sessions_model.session_record("s9")
-    assert record is not None
-    assert record["turn_closed"] is None
-    sessions_model.close_session_turn("s9", None, expected=record)
-    before("toolu_1")
-    turn_record_3 = sessions_model.session_record("s9")
-    assert turn_record_3 is not None
-    assert turn_record_3["turn_closed"] is not None
-    before("toolu_2")
-    turn_record_4 = sessions_model.session_record("s9")
-    assert turn_record_4 is not None
-    assert turn_record_4["turn_closed"] is None
 
 
 def test_claude_codes_turn_confirms_what_its_hooks_hand_over(claimed, capsys):

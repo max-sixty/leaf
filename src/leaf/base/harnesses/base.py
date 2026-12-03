@@ -27,8 +27,9 @@ from leaf.base.sessions import hooks_ran
 DeliveryReceipt = Literal["none", "on_return", "transcript", "record"]
 
 # The time every harness gives the prompt and Stop hooks: each registration's
-# `timeout` (`hooks/hooks.json`, `hooks/codex.json`, `hooks.json`) and Pi
-# extension's bound (`hooks/pi.ts`), which `test_hook_registration` holds to this.
+# `timeout` (`hooks/codex.json`, `hooks.json`) and the bound Pi's extension and
+# Claude Code's module set (`hooks/pi.ts`, `hooks/claude-code.ts`), which
+# `test_hook_registration` holds to this.
 HOOK_TIMEOUT_S = 20
 # What Leaf's nudge to a session says after the page's path; the hooks module
 # draws it by these words.
@@ -183,13 +184,6 @@ class Harness:
         watch it has orphaned can wake nobody, and would hold the session's lease
         over the input a `nudge` could still deliver."""
         return True
-
-    def unloaded_module(self) -> dict | None:
-        """The hook output telling the user that the harness didn't load Leaf's own
-        module into the process this hook runs under, which a Stop ending the turn
-        of a session holding a page prints (`hooks.cmd_hook`); None where the
-        harness has no such module, loaded it, or the user has been told."""
-        return None
 
     @classmethod
     def run_ack(cls, command: str) -> str:

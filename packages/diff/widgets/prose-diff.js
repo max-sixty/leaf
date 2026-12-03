@@ -42,6 +42,8 @@ import {
 
 
 
+
+
 const BLOCK_CONTAINERS = new Set([
   "UL",
   "OL",
@@ -709,7 +711,9 @@ function diffBlockPair(bEl         , aEl         , doc          )               
     if (tag === "DETAILS" && (anyChanged || aEl.hasAttribute("open"))) {
       out.setAttribute("open", "");
     }
-    return { changed: anyChanged, node: out };
+    return tag === "UL" || tag === "OL"
+      ? { changed: anyChanged, node: out, items: childBlocks }
+      : { changed: anyChanged, node: out };
   }
   // Fallback for replaced non-prose elements such as <picture> or <hr>.
   const wrapper = doc.createElement("div");
@@ -849,9 +853,63 @@ function foldKeyHash(text        )         {
   return (hash >>> 0).toString(36);
 }
 
+/** What the fold shows or hides: a top-level block, or an item of a top-level list, so
+ * an unchanged list beside a change shows its nearest item rather than all of them. */
+
+
+
+
+
+
+function foldUnits(blocks                           )             {
+  const units             = [];
+  for (const block of blocks) {
+    const element = block.node;
+    if (element.localName !== "ul" && element.localName !== "ol") {
+      units.push(block);
+      continue;
+    }
+    const items =
+      block.items ?? [...element.children].map((node) => ({ changed: false, node }));
+    items.forEach(({ changed, node }, index) =>
+      units.push({ changed, node, list: { element, index } }),
+    );
+  }
+  return units;
+}
+
+/** Append units in order, putting each run of one list's items in a copy of that list.
+ * An ordered list's copy starts at its first item's number. */
+function appendUnits(
+  parent            ,
+  units                     ,
+  doc          ,
+)       {
+  let source                 = null;
+  let copy                 = null;
+  for (const unit of units) {
+    if (!unit.list) {
+      parent.append(unit.node);
+      source = null;
+      continue;
+    }
+    if (!copy || unit.list.element !== source) {
+      source = unit.list.element;
+      copy = doc.createElement(source.localName);
+      for (const { name, value } of source.attributes) copy.setAttribute(name, value);
+      if (source.localName === "ol" && unit.list.index > 0) {
+        const first = Number(source.getAttribute("start") ?? 1);
+        copy.setAttribute("start", String(first + unit.list.index));
+      }
+      parent.append(copy);
+    }
+    copy.append(unit.node);
+  }
+}
+
 /** Group unchanged runs away from changes into native `<details>` folds, keeping
- * `context` unchanged blocks beside every change and folding only runs of at least
- * `minFold` hidden blocks. Any fold whose `data-lf-fold-key` is in `openFoldKeys` starts
+ * `context` unchanged units beside every change and folding only runs of at least
+ * `minFold` hidden units. Any fold whose `data-lf-fold-key` is in `openFoldKeys` starts
  * open so reader-expanded disclosures survive redraws. */
 export function buildFoldedProseTree(
   blocks                           ,
@@ -869,50 +927,53 @@ export function buildFoldedProseTree(
     return fragment;
   }
 
-  const visible = new Array         (blocks.length).fill(false);
-  for (let i = 0; i < blocks.length; i++) {
-    if (!blocks[i] .changed) continue;
+  const units = foldUnits(blocks);
+  const visible = new Array         (units.length).fill(false);
+  for (let i = 0; i < units.length; i++) {
+    if (!units[i] .changed) continue;
     const start = Math.max(0, i - context);
-    const end = Math.min(blocks.length - 1, i + context);
+    const end = Math.min(units.length - 1, i + context);
     for (let j = start; j <= end; j++) visible[j] = true;
   }
 
   const seenFoldKeys = new Map                ();
+  let shown = 0;
   let i = 0;
-  while (i < blocks.length) {
+  while (i < units.length) {
     if (visible[i]) {
-      fragment.append(blocks[i] .node);
       i++;
       continue;
     }
     let j = i;
-    while (j < blocks.length && !visible[j]) j++;
+    while (j < units.length && !visible[j]) j++;
     const count = j - i;
     if (count < minFold) {
-      for (let k = i; k < j; k++) fragment.append(blocks[k] .node);
-    } else {
-      const firstBlock = blocks[i] .node;
-      const fp = blockFingerprint(firstBlock);
-      const baseKey = `${firstBlock.tagName}:${fp.length}:${foldKeyHash(fp)}`;
-      const seen = (seenFoldKeys.get(baseKey) ?? 0) + 1;
-      seenFoldKeys.set(baseKey, seen);
-      const foldKey = seen === 1 ? baseKey : `${baseKey}#${seen}`;
-
-      const details = doc.createElement("details");
-      details.className = "lf-prose-diff-fold";
-      details.dataset.lfFoldKey = foldKey;
-      if (openFoldKeys?.has(foldKey)) details.open = true;
-      const summary = doc.createElement("summary");
-      summary.className = "lf-prose-diff-fold-summary lf-disclosure-marker";
-      summary.textContent = counted(count, "unchanged section");
-      details.append(summary);
-      const body = doc.createElement("div");
-      body.className = "lf-prose-diff-fold-body";
-      for (let k = i; k < j; k++) body.append(blocks[k] .node);
-      details.append(body);
-      fragment.append(details);
+      i = j;
+      continue;
     }
-    i = j;
+    appendUnits(fragment, units.slice(shown, i), doc);
+    const firstNode = units[i] .node;
+    const fp = blockFingerprint(firstNode);
+    const baseKey = `${firstNode.tagName}:${fp.length}:${foldKeyHash(fp)}`;
+    const seen = (seenFoldKeys.get(baseKey) ?? 0) + 1;
+    seenFoldKeys.set(baseKey, seen);
+    const foldKey = seen === 1 ? baseKey : `${baseKey}#${seen}`;
+
+    const details = doc.createElement("details");
+    details.className = "lf-prose-diff-fold";
+    details.dataset.lfFoldKey = foldKey;
+    if (openFoldKeys?.has(foldKey)) details.open = true;
+    const summary = doc.createElement("summary");
+    summary.className = "lf-prose-diff-fold-summary lf-disclosure-marker";
+    summary.textContent = counted(count, "unchanged section");
+    details.append(summary);
+    const body = doc.createElement("div");
+    body.className = "lf-prose-diff-fold-body";
+    appendUnits(body, units.slice(i, j), doc);
+    details.append(body);
+    fragment.append(details);
+    shown = i = j;
   }
+  appendUnits(fragment, units.slice(shown), doc);
   return fragment;
 }

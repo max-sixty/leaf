@@ -212,6 +212,41 @@ test("folds long runs of unchanged blocks outside 1-block context", () => {
   assert.equal(folds2[1]?.open, false);
 });
 
+test("folds a top-level list's unchanged items, keeping its numbering", () => {
+  const items = (changed = -1) =>
+    Array.from(
+      { length: 9 },
+      (_, i) => `<li>Item ${i + 1}${i === changed ? " edited" : ""}.</li>`,
+    ).join("");
+  /** @param {string} before @param {string} after */
+  const folded = (before, after) => {
+    const res = diffProseFragments(frag(before), frag(after), document);
+    const box = document.createElement("div");
+    box.append(buildFoldedProseTree(res.blocks, document, 1, 3));
+    return box;
+  };
+  /** Each top-level child: a fold's item numbers, or a block's tag, start and size. */
+  const shape = (/** @type {Element} */ box) =>
+    [...box.children].map((child) =>
+      child.localName === "details"
+        ? `fold ${[...child.querySelectorAll("li")].map((li) => li.textContent?.match(/\d+/)?.[0]).join(",")}`
+        : `${child.localName}${child.hasAttribute("start") ? `@${child.getAttribute("start")}` : ""} ${child.children.length}`,
+    );
+
+  // An unchanged list beside a change shows only its nearest item.
+  const beside = folded(
+    `<ol>${items()}</ol><p>Old closing.</p>`,
+    `<ol>${items()}</ol><p>New closing.</p>`,
+  );
+  assert.deepEqual(shape(beside), ["fold 1,2,3,4,5,6,7,8", "ol@9 1", "p 2"]);
+  // A list with one changed item folds the items away from it on both sides.
+  const within = folded(`<ol>${items()}</ol>`, `<ol>${items(4)}</ol>`);
+  assert.deepEqual(shape(within), ["fold 1,2,3", "ol@4 3", "fold 7,8,9"]);
+  const foldedLists = within.querySelectorAll("details ol");
+  assert.equal(foldedLists[0]?.hasAttribute("start"), false);
+  assert.equal(foldedLists[1]?.getAttribute("start"), "7");
+});
+
 test("detects indentation-only changes in code blocks nested in lists and blockquotes", () => {
   const before = frag(`
     <ul>

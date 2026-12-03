@@ -1,10 +1,11 @@
 Guidance for reviewing a change, such as a pull request (no widgets of its own; combine
 with packages like `diff` or `diagram` as the review needs).
 
-Lead with the finding, the behavior that changes, and any unresolved risks. Name the
-revision you reviewed, and keep the change author's description apart from your own
-assessment. Give the reviewer direct access to the full patch and supporting source
-alongside the claims they back, rather than burying the code behind collapsed sections.
+Lead with the finding, the behavior that changes, and any unresolved risks, and include
+the repository, reviewed revision, author, checks, and source link in the opening brief.
+Keep the change author's description apart from your own assessment. Show beside each
+finding, uncollapsed, the hunks and source lines it rests on, and keep the full patch on
+the page for the user to check the rest.
 
 When control flow or ownership changes, prefer one diagram with the changes marked (or a
 matched before-and-after pair) over two unrelated diagrams, keeping shared steps

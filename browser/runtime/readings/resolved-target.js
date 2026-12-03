@@ -216,8 +216,8 @@ export function passageGeometry(resolved                                   ) {
   };
 }
 
-// The block a passage is all the words of, which a comment on it stands by as by an
-// element: clear of the whole block, held in while any of it shows, pictures included.
+// The block a passage is all the words of, which a comment on it keeps clear of and
+// is held in beside while any of it shows, pictures included, as beside an element.
 export const passageBlock = (resolved                                   ) =>
   resolved?.kind === "passage" && resolved.whole ? resolved.place : null;
 

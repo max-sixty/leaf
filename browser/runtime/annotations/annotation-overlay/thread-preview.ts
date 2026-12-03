@@ -869,7 +869,7 @@ export function createThreadPreview({
   };
   // What the card stands by, read as the comment box reads it (comment-placement.js):
   // its target's shown box, or the row a pointing gesture named in it, and the line it
-  // stands level with, a quoted passage's first unless the passage is a whole block. A thread with no target stands by its
+  // stands level with, a quoted passage's first. A thread with no target stands by its
   // cluster.
   function threadCardPlace(session: Session, control: Element) {
     const target = targetFor(session.entry);
@@ -894,11 +894,12 @@ export function createThreadPreview({
     }
     const thread = threadCardThread(session);
     const placed = placedAt(thread.id);
-    const words =
-      !point && thread.anchor?.quote && !passageBlock(placed)
-        ? passageGeometry(placed)
-        : null;
-    const place = commentAttachment({ target, point, passage: words });
+    const words = !point && thread.anchor?.quote ? passageGeometry(placed) : null;
+    const place = commentAttachment({
+      target,
+      point,
+      passage: words && { ...words, whole: Boolean(passageBlock(placed)) },
+    });
     // Floating UI follows the scrollers around what the card stands by, so a card on a
     // row deep in a target follows the box that scrolls that row, not only the target's.
     return { element: place?.element ?? target, place };

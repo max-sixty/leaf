@@ -364,9 +364,11 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
   await tick();
   assert.equal(presented.length, 2);
   finishPresenting();
-  deferredArrival(new Promise(() => {}));
+  deferredArrival(new Promise((resolve) => (arrive = resolve)));
   projectMarked(document.querySelector("#shown"), null);
   await tick();
   assert.equal(presented.length, 3);
+  arrive();
+  await whenArrived();
   document.body.replaceChildren();
 });

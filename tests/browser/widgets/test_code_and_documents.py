@@ -889,9 +889,8 @@ def test_the_page_presents_without_waiting_for_a_closed_tab_s_document(browser, 
     task of its own, so presentation waits only for the document in view. Drawn first,
     many long documents in tabs would hold presentation for seconds in Firefox, which
     can then restyle every row of every closed tab as the page presents. Each announces
-    its draw as it draws (`drawn`), which stamps its data's provenance then; the page
-    presents the stamps together once the last document has drawn
-    (records/projection/data.js)."""
+    its draw as it draws (`drawn`), which stamps its data's provenance then
+    (records/projection/data.js says when the page presents the stamps)."""
     tabs = "".join(
         f'<lf-tab id="tab-{at}" label="Doc {at}"><lf-text-document id="doc-{at}" '
         f'source="text-{at}"></lf-text-document></lf-tab>'

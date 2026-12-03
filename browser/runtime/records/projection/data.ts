@@ -71,15 +71,16 @@
    through the module's `projectMarked`, which reaches the owner the application
    constructed.
 
-   A stamp on a widget the page shows is presented at once. A stamp inside a closed box
-   (`closedOver`), such as a tab nobody opened, is presented once the page's arrivals
-   have landed (`afterArrival`), together with every other such stamp made meanwhile.
-   The documents in a page's closed tabs each draw in a task of their own once the page
-   has presented, and each presentation reads the whole page, so presenting after each
-   draw made the page's arrival grow with the number of documents times the page's
-   size. Until the last of them has drawn, a comment on a closed tab's words stands on
-   its widget, also in a tab the user opens meanwhile. The user chose that wait over
-   presenting each draw. */
+   A stamp inside a closed box (`closedOver`), such as a tab nobody opened, is presented
+   once the page's arrivals have landed (`afterArrival`), together with every other such
+   stamp made meanwhile; any other stamp is presented at once. Each presentation reads
+   the whole page, and the documents in a page's closed tabs each draw in a task of
+   their own after the page presents, so presenting each of their stamps made the
+   page's arrival grow with the number of documents times the page's size. Until the
+   arrivals land, a comment on a closed tab's words stands on its widget, also in a tab
+   the user opens meanwhile, and the page's other arrivals, such as an image
+   comparison, can make that wait longer than the documents' draws. The user chose that
+   wait over presenting each draw. */
 
 import { registry } from "../../state/registry.js";
 import { reachScrollers } from "../../dom/reach.js";

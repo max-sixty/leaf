@@ -939,8 +939,7 @@ class RunColours {
 
 // First draws the page doesn't show, as in a closed tab, made once it has presented, one
 // a task in the order their documents asked (`show`). A comment on a document's data
-// stands on the document until the page presents its draw, which it does for all of
-// them once the last has drawn (records/projection/data.js).
+// stands on the document until the page presents its draw (records/projection/data.js).
 const drawingLater                                                                 = [];
 let drawingAfterPresentation                       = null;
 function drawLater(readings          , args             , rendering        ) {

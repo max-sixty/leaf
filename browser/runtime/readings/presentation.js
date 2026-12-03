@@ -55,9 +55,10 @@
    that reads every document the page can show starts the rest (`startNearWork`), in each
    live sample's child too. None of them hands a package the bare `presented` wait.
    `deferredArrival` is the declaration alone, which these routes and the runtime's own
-   owners make for work they have started. `afterArrival` is the runtime's wait for all
-   of them, for work each would otherwise repeat, such as presenting the stamps of the
-   documents closed tabs draw (records/projection/data.js). */
+   owners make for work they have started. `afterArrival` runs the runtime's own work
+   once they have all landed, for work that would otherwise run after each of many
+   steps, such as presenting each document a closed tab draws
+   (records/projection/data.js). */
 
 import { whileConnected } from "../dom/arrivals.js";
 import { applicationPresented } from "../state/semantic-state.js";
@@ -110,9 +111,9 @@ export function deferredArrival                                (work   ) {
   return work;
 }
 
-/** Run `work` once every declared arrival has landed, as an arrival itself until what
- * it returns settles, so the page reads as arrived only after it. Work that each of
- * many arrivals would otherwise repeat runs once, after the last of them. */
+/** Run `work` once no declared arrival is outstanding, as an arrival itself until what
+ * it returns settles, so the page reads as arrived only after it. Work queued for that
+ * moment starts together. */
 export function afterArrival(work               ) {
   if (arriving.size) landing.push(work);
   else deferredArrival(Promise.resolve().then(work));

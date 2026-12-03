@@ -179,7 +179,7 @@ def test_a_moved_card_keeps_its_title_beside_its_grip(browser, serve):
     page.keyboard.press("ArrowRight")
     page.keyboard.press("Enter")
     round_trip(page)
-    expect(card.locator(":scope > .lf-quiet")).to_have_text("my change")
+    expect(card.locator(".lf-quiet")).to_have_text("my change")
     assert card.evaluate(title_top) == before
 
 

@@ -68,16 +68,19 @@
    it marks by the time a pass's drawing is in, which the pass says with
    `layoutChanged` (state/visual-parts.js).
 
-   Where one publication moves several readings, their `state`s are set in the page's
-   rendered order, a parent before what it holds, whichever class was defined first: a
-   parent's draw may move a member to where that member's own draw then finds it. A
-   draw an element starts by itself is promised no order. What a pass's own setters
-   move, such as a gesture a `state` setter sends or an output an input's setter
-   changes, is drawn in a pass of its own once this one returns, still before the stack
-   that moved it returns, so the later pass's sets are the ones that stand, and each
-   bound input is set to what it reads at its turn, not to what the pass read as it
-   began. A connection's first pass, and the pass an `lf-connect` asks for, are drawn
-   at once wherever they start.
+   A pass sets an element's bound inputs and then its `state`, back to back, once the
+   publication that moved them has moved all it moves (host/owed.js), so a widget that
+   draws once its sets are made, as an Effect UI widget does, draws them together.
+   Where one publication moves several elements' readings, their passes run in the
+   page's rendered order, a parent before what it holds, whichever class was defined
+   first: a parent's draw may move a member to where that member's own draw then finds
+   it. A draw an element starts by itself is promised no order. What a pass's own
+   setters move, such as a gesture a `state` setter sends or an output an input's
+   setter changes, is drawn in a pass of its own once this one returns, still before
+   the stack that moved it returns, so the later pass's sets are the ones that stand,
+   and each bound input is set to what it reads at its turn, not to what the pass read
+   as it began. A connection's first pass, and the pass an `lf-connect` asks for, are
+   drawn at once wherever they start.
 
    A draw owns the element from its start until it settles, while the element's
    connection stands and no later draw of the element has begun (`owns`), so each draw
@@ -160,7 +163,6 @@ const hosted                               = new WeakMap();
 // The elements that said `lf-connect`.
 const asked = new WeakSet         ();
 
-// The `state`s a publication owes wait their turn among its other draws (host/owed.js).
 function host(element         ) {
   if (hosted.has(element)) return;
   const descriptor = widgetDescriptor(element);
@@ -374,8 +376,12 @@ function host(element         ) {
   // The number of the element's latest draw, which owns the element (`owns`, as the
   // header says).
   let draws = 0;
-  // A pass runs in one batch, so what its own setters move notifies the element's
-  // subscriber, and so draws the next pass, only once this pass returns.
+  // A draw claims the element's region at once, and makes its sets in one pass: the
+  // bound inputs, then `state`. The first pass of each connection, or an explicit
+  // `lf-connect`, runs at once so the element reads it as it builds; a later one
+  // waits its turn among the passes its publication owes (host/owed.js). A pass runs
+  // in one batch, so what its own setters move draws the next pass only once this one
+  // returns.
   const draw = (current            , frame           , reconnecting = false) =>
     Atom.batch(() => {
       if (connection !== current) return;
@@ -389,10 +395,10 @@ function host(element         ) {
         take(current)?.resolve(drawingOf(element));
         return;
       }
-      const failures            = [];
-      setInputs(failures, owns);
-      if (!owns()) return;
-      const finish = () => {
+      const pass = () => {
+        if (!owns()) return;
+        const failures            = [];
+        setInputs(failures, owns);
         if (!owns()) return;
         if (owesState(current, reading)) setState(current, reading, failures, owns);
         if (!owns()) return;
@@ -404,12 +410,8 @@ function host(element         ) {
           void (connection === current && element.isConnected && widgetMounted());
         void drawingOf(element).then(read, read);
       };
-      // The first pass of each connection, or an explicit `lf-connect`, runs at once
-      // so the element reads it as it builds. A later `state` waits its turn among the
-      // readings its publication moved.
-      if (current.firstPass || reconnecting || !owesState(current, reading))
-        return untrackedRead(finish);
-      owe(element, "host", finish);
+      if (current.firstPass || reconnecting) untrackedRead(pass);
+      else owe(element, "host", pass);
     });
   hosted.set(element, () => {
     const before = connection;

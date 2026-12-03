@@ -907,6 +907,77 @@ test("a publication that moves a widget's inputs and its state draws it once", a
   }
 });
 
+// A bound property and `state` are both the host's sets, made in one pass, so a
+// publication that moves both gives the widget both in one set of props.
+test("a publication that moves a widget's bound property and its state draws it once", async () => {
+  const { Atom, Html, Schema, UiSchema } = await import("/vendor/effect-ui.js");
+  const { defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
+  const producer = rowsProducer("r1");
+  const tag = `lf-bound-${tags}`;
+  const element = document.createElement(tag);
+  element.id = `bound-${tags}`;
+  element.setAttribute("pick", "a");
+  element.setAttribute("for", producer.id);
+  captureWidgets(
+    tag,
+    {
+      ...PICK,
+      inputs: { rows: { reference: "for", contract: "rows", property: "rows" } },
+    },
+    element,
+  );
+  let views = 0;
+  /** @type {string[]} */
+  const given = [];
+  /** @param {{ rows?: unknown, state?: { pick?: { value?: unknown } } }} props */
+  const pair = (props) =>
+    `${String(props.rows)}/${String(props.state?.pick?.value ?? "none")}`;
+  const Bound = Html.component({
+    name: "Bound",
+    props: Schema.Struct({ ...widgetProps, rows: Schema.optional(Schema.Unknown) }),
+    model: Schema.Struct({}),
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => {
+      views++;
+      return h.output.children(pair(h.props));
+    },
+    // Read with each set of props the root is given, so each records the props it saw.
+    subscriptions: ({ props }) => {
+      given.push(pair(props));
+      return [];
+    },
+  });
+  defineWidget(tag, Bound, { properties: ["rows"] });
+  try {
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "r1/a");
+    const before = views;
+    given.length = 0;
+    let pending = 0;
+    element.addEventListener("pending-task", () => pending++);
+    Atom.batch(() => {
+      producer.rows = "r2";
+      producer.dispatchEvent(new Event("change"));
+      element.setAttribute("pick", "b");
+      applicationState.captureDocument({
+        ...readApplication().document,
+        authored: stageAuthoredStates(document.body),
+      });
+    });
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "r2/b");
+    assert.equal(views - before, 1);
+    assert.deepEqual(given, ["r2/b"]);
+    assert.equal(pending, 1);
+  } finally {
+    element.remove();
+    producer.remove();
+  }
+});
+
 test("a setter that moves what another of its element's inputs reads leaves that input set to the new value", async () => {
   const producerTag = `lf-plain-producer-${++tags}`;
   const tag = `lf-plain-${tags}`;

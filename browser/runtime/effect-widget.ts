@@ -312,27 +312,28 @@
    before the outlet node leaves the document.
 
    Drawing follows the protocol's "Drawing" rule. The root mounts once the element has
-   connected and the host has made its sets for this connection, so its first props
-   hold them all: as `connectedCallback` returns where no host cancels `lf-connect` or
-   the host made its sets inside it, and otherwise at the end of the host's pass that
-   sets `state`, a microtask later, which the pass waits on through the `pending-task`
-   the element dispatches for the mount. A property set earlier, as a sibling
-   connecting first may set one, waits for that mount. A later set draws in Effect
-   UI's flush, a microtask later and before the next frame, where it gives the root
-   props that differ, field by field by `Equal.equals`, from those the root holds. The
-   adapter gives the root only props with a field whose value is a new one
-   (`Object.is`), and starts a draw for each of those and each member's message, but
+   connected and the host has made its sets for this connection, so its first props hold
+   them all: as `connectedCallback` returns where no host cancels `lf-connect` or the
+   host made its sets inside it, and otherwise at the end of the host's pass that sets
+   `state`, a microtask later, which the pass waits on through the `pending-task` the
+   element dispatches for the mount. A property set earlier, as a sibling connecting
+   first may set one, waits for that mount. A later set of `state` or a property, and a
+   new reading of the inputs, reach the root once the publication under way has moved
+   all it moves (host/owed.js), so the root is given them in one set of props. That set
+   draws in Effect UI's flush, a microtask later and before the next frame, where it
+   gives the root props that differ, field by field by `Equal.equals`, from those the
+   root holds. The adapter gives the root only props with a field whose value is a new
+   one (`Object.is`), and starts a draw for each of those and each member's message, but
    none on a failed root; where Effect UI finds the new field equal, as a fresh but
-   equal array an inputs reading returns, it draws nothing, and the adapter's work
-   after that draw runs for nothing. Each
-   set that starts a draw dispatches a `pending-task` whose promise settles after the
-   flush. Effect UI draws every set made before its flush in that one flush, and a
-   later one in the next, so the adapter's work for its draws runs once, after the
-   latest of them has committed: it puts the user back where they stood at the latest
-   of those draws that found them in the widget (Focus, typed words and moves, below),
-   and says the draws (Declarations, above). A set or an input a Mount of the first
-   draw moves, as a declaration that registers the widget's thread surface moves the
-   opener its inputs read, reaches the root once it stands.
+   equal array an inputs reading returns, it draws nothing, and the adapter's work after
+   that draw runs for nothing. Each set that starts a draw dispatches a `pending-task`
+   whose promise settles after the flush. Effect UI draws every set made before its
+   flush in that one flush, and a later one in the next, so the adapter's work for its
+   draws runs once, after the latest of them has committed: it puts the user back where
+   they stood at the latest of those draws that found them in the widget (Focus, typed
+   words and moves, below), and says the draws (Declarations, above). A set or an input
+   a Mount of the first draw moves, as a declaration that registers the widget's thread
+   surface moves the opener its inputs read, reaches the root once it stands.
 
    Focus, typed words and moves. A draw patches the nodes it keeps, so focus, a field's
    words and its caret stay where they are, and a keyed node moved among its parent's
@@ -1344,7 +1345,7 @@ export function defineWidget<Props extends object, Model, Msg>(
             if (value !== null && typeof value === "object")
               Equal.byReferenceUnsafe(value);
             this.#properties = { ...this.#properties, [name]: value };
-            if (this.#phase.tag === "live") this.#update(this.#phase);
+            if (this.#phase.tag === "live") this.#owe(this.#phase);
           },
         });
       for (const [name, { get, set }] of named)
@@ -1457,7 +1458,7 @@ export function defineWidget<Props extends object, Model, Msg>(
         case "waiting-inputs":
           return;
         case "live":
-          this.#update(phase);
+          this.#owe(phase);
           return;
       }
     }
@@ -1580,12 +1581,7 @@ export function defineWidget<Props extends object, Model, Msg>(
           // props it gives draw nothing new.
           if (phase.unread && !phase.failed) this.#mended();
           phase.unread = false;
-          // The new inputs reach the root once the publication that moved them has
-          // moved everything else it moves, so one that also moves the element's
-          // `state` gives the root both in one set of props (host/owed.js).
-          owe(this, "props", () => {
-            if (this.#phase === phase) this.#update(phase);
-          });
+          this.#owe(phase);
           return;
       }
     }
@@ -1854,8 +1850,13 @@ export function defineWidget<Props extends object, Model, Msg>(
       return true;
     }
 
-    #update(phase: LivePhase) {
-      if (this.#give(phase)) this.#redraws(phase);
+    // Gives the root its props once the publication under way has moved everything
+    // it moves, so one that moves the element's inputs, `state` and bound properties
+    // together gives the root them all in one set of props (host/owed.js).
+    #owe(phase: LivePhase) {
+      owe(this, "props", () => {
+        if (this.#phase === phase && this.#give(phase)) this.#redraws(phase);
+      });
     }
 
     // Reads the members once the updates of this task have been applied. The log

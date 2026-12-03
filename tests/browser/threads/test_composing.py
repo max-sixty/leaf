@@ -102,10 +102,12 @@ def test_a_refused_reply_folds_away_and_its_words_return_whole(browser, serve, s
     box.scroll_into_view_if_needed()
     expect(box).to_be_visible()
     # Freeze the fold as it starts, so the reading covers its interval rather than
-    # racing its duration.
+    # racing its duration. The fold is the animation that collapses the message's
+    # block size: the message's arrival transition can still be playing beside it.
     card.evaluate("""node => new MutationObserver(() => {
         const folding = node.querySelector('.lf-msg[inert]');
-        const animation = folding?.getAnimations()[0];
+        const animation = folding?.getAnimations().find(played =>
+            played.effect.getKeyframes().some(frame => 'blockSize' in frame));
         if (!animation || animation === window.retirement) return;
         window.retirement = animation;
         animation.pause();

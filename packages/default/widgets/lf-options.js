@@ -465,13 +465,10 @@ const groupKeys = (
         : []),
       ...(multiple
         ? [
-            // Done is the view's own button, which its digit presses. The view holds the
-            // options, and a group nested in one draws a Done of its own before this one,
-            // so the row names the Done outside the outlet.
             {
               id: "option.done",
               contextKeys: digit("done"),
-              control: ".lf-done:not(:scope [data-lf-authored] *)",
+              control: ".lf-done",
               decision: true,
               commits: true,
               bindingBadge: doneBadge(host),

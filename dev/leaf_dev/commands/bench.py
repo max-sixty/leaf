@@ -144,8 +144,8 @@ SIZES = (32, 64, 128, 256)
     "--read",
     "reads",
     multiple=True,
-    type=click.Choice(["cpu", "paint", "server"]),
-    help="Read only this; repeat for more [default: cpu and paint].",
+    type=click.Choice(["count", "cpu", "paint", "server"]),
+    help="Read only this; repeat for more [default: count, cpu and paint].",
 )
 @click.option(
     "--rounds",
@@ -169,8 +169,11 @@ def bench(
     profile: bool,
 ) -> None:
     """Measure what a page costs to load and to answer each input."""
-    # Firefox reads only CPU: the paint pass reads Chrome's DevTools protocol.
-    chosen = set(reads or (("cpu", "paint") if engine == "chromium" else ("cpu",)))
+    # Firefox reads only CPU: the count and paint passes read Chrome's DevTools
+    # protocol.
+    chosen = set(
+        reads or (("count", "cpu", "paint") if engine == "chromium" else ("cpu",))
+    )
     named_pages = [name for name in pages if name not in COLLECTIONS]
     for name in named_pages:
         try:
@@ -184,10 +187,10 @@ def bench(
         raise click.UsageError(
             "--browser: this reads Chromium's and Firefox's CPU only"
         )
-    if engine == "firefox" and "paint" in chosen:
+    if engine == "firefox" and chosen & {"count", "paint"}:
         raise click.UsageError(
-            "--browser firefox reads only cpu: the paint pass reads Chrome's DevTools "
-            "protocol"
+            "--browser firefox reads only cpu: the count and paint passes read "
+            "Chrome's DevTools protocol"
         )
     if engine == "firefox" and profile:
         raise click.UsageError(
@@ -212,7 +215,7 @@ def bench(
         """Keep what the run has read so far, so a failed page leaves the others."""
         (run / "results.json").write_text(json.dumps(results, indent=1, default=str))
 
-    if browser_reads := chosen & {"cpu", "paint"}:
+    if browser_reads := chosen & {"count", "cpu", "paint"}:
         sized = [int(n) for n in sizes.split(",")] if sizes else list(SIZES)
         with (
             TemporaryDirectory(dir=run) as built,
@@ -243,9 +246,7 @@ def bench(
                 write()
     if "server" in chosen:
         sized = sorted({BASE, *(map(int, sizes.split(",")) if sizes else SERVER_SIZES)})
-        results["server"] = bench_server(
-            pages or SERVER_AXES, sized, rounds, profile, run
-        )
+        results["server"] = bench_server(pages or SERVER_AXES, sized, rounds, run)
         write()
     click.echo(
         f"load average {load_average()} after; results in {run.relative_to(ROOT)}"

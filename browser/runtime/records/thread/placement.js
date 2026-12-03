@@ -92,10 +92,15 @@ import { anchorPlacement,             } from "./anchor-placement.js";
 // `mirrored`), which follows placement and what settled away but not the presentation.
 
 
-const pagePlace = (get          , place                            )                 =>
-  place?.isConnected && !leafSurface(place) && !settledAwayWith(get, place)
-    ? place
-    : null;
+// What settled away is read whether or not a place stands, since words a decision
+// retired stand nowhere (`resolveAnchor`) until the decision is undone.
+const pagePlace = (
+  get          ,
+  place                            ,
+)                 => {
+  const away = settledAwayWith(get, place);
+  return place?.isConnected && !leafSurface(place) && !away ? place : null;
+};
 
 const threadPlaceOf = (get          , t           , placedAt          ) =>
   pagePlace(get, placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null));

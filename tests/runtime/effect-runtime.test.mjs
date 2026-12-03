@@ -535,3 +535,26 @@ test("userChoice follows a write to the store from elsewhere in the same documen
   assert.equal(choice.read(), "summary");
   assert.deepEqual(seen, [null, "summary"]);
 });
+
+// A write to another key, or to another store, leaves a choice unread.
+test("userChoice reads the store again only for a write to its own key", (t) => {
+  const key = "lf-test-user-choice-own";
+  t.after(() => userStore.set(key, null));
+  userChoice(key, ["list", "summary"]);
+  const { get } = userStore;
+  const asked = [];
+  userStore.get = (name) => {
+    asked.push(name);
+    return get.call(userStore, name);
+  };
+  t.after(() => {
+    userStore.get = get;
+  });
+  userStore.set("lf-test-user-choice-other", "list");
+  window.lfStorage.tabStore.set(key, "list");
+  assert.deepEqual(asked, []);
+  window.lfStorage.tabStore.set(key, null);
+  userStore.set("lf-test-user-choice-other", null);
+  userStore.set(key, "list");
+  assert.deepEqual(asked, [key]);
+});

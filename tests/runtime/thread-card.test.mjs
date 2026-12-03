@@ -36,7 +36,15 @@ const cardModel = (name = "A thread") => ({
 });
 
 test("a thread card's output updates its commands without invalidating its presenter", async () => {
-  const model = cardModel();
+  // About a datum, whose label the quote reads from the data the page drew.
+  const model = {
+    ...cardModel(),
+    source: {
+      id: "card-presentation",
+      anchor: { section: "card-data", datum: "row" },
+      root: {},
+    },
+  };
   const view = new ThreadView({ reply: { wireInput }, reaction: {} }, model);
   let paints = 0;
   const stopPaint = effect(() => {

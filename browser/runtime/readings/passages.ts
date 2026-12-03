@@ -342,9 +342,12 @@ export function renderRetired(el: Element, outcome: string | null) {
 // detaching the anchor a user put on it and taking the mark out from under a thread
 // still open, where the same suggestion on the page keeps both.
 export const settledAway = (el: Element) => settledAwayWith(mirrored, el);
-export function settledAwayWith(get: AtomRead, el: Element) {
+// Asked of no element, it reads the settlements and answers false, so a reader that
+// found nothing follows what would let it find something.
+export function settledAwayWith(get: AtomRead, el: Element | null | undefined) {
   // A reader outside the walk follows the settlements it answers from.
   const holders = settlementsWith(get);
+  if (!el) return false;
   let at: Element | null = el;
   for (; at; at = upFrom(at)) if (retiredSlot(at, holders)) return true;
   // Only an element a settlement names holds retired slots (`retiredSlot`), so asked of

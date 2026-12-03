@@ -66,7 +66,11 @@ export const userChoice =                   (key        , values              ) 
     choice.set(current());
   };
   window.addEventListener("storage", catchUp);
-  document.addEventListener("lf-stored", catchUp);
+  const kept = userStore.where(key);
+  document.addEventListener("lf-stored", (event) => {
+    const written = (event                            ).detail;
+    if (written.store === kept.store && written.key === kept.key) catchUp();
+  });
   const readWith = (get          ) => get(choice.atom);
   return Object.freeze({
     read: () => readWith(mirrored),

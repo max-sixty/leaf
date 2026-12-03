@@ -76,6 +76,10 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // An element holding words a page search highlight paints, which the search highlight
   // rules name (lib/keeps.js, `holdWords`; marks.css).
   searchWords: "data-lf-search-words",
+  // On a disclosure whose fold Leaf restored, until the frame after the one that first
+  // draws it, so no transition answers the restore (records/declared-words.js,
+  // `keepFold`; base.css).
+  restoring: "data-lf-restoring",
 });
 
 export const PAGE_PAINT_ATTRIBUTE = Object.freeze({

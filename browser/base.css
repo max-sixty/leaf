@@ -472,6 +472,15 @@ body {
       animation: none !important;
       transition: none !important;
     }
+    /* A fold Leaf restores as it arrives shows at rest (records/declared-words.js,
+     * `keepFold`). */
+    [data-lf-restoring],
+    [data-lf-restoring]::details-content,
+    [data-lf-restoring] *,
+    [data-lf-restoring] *::before,
+    [data-lf-restoring] *::after {
+      transition: none !important;
+    }
     /* A declared shadow tree cannot see body's stamp, so transition suppression
      * reaches it as an inherited property its startup rule queries
      * (styles/shadow-leading.css). */

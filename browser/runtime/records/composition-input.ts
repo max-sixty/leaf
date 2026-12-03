@@ -74,6 +74,7 @@ export type InputSync = {
   hasMedia: () => boolean;
   arrive: () => void;
   load: (value: string) => void;
+  own?: () => void;
   button: () => HTMLButtonElement | null;
   composition: () => { field: HTMLElement | null; frame: HTMLElement };
   addMedia: (images: readonly Blob[]) => Promise<boolean>;

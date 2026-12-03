@@ -602,6 +602,32 @@
     /* At rest no press stands in the field, so the status takes its whole width. */
     --lf-field-end-room: 0px;
   }
+  /* While widening or narrowing plays (`box-motion-controller.ts`), let `.lf-fp-inner`
+     and (in a bare row, or while resizing the reply row) the compose chain fill the
+     animated card cleanly so top controls follow `card.top` and foot controls ride `card.bottom`. */
+  .lf-floating-panel[data-lf-expand-motion] .lf-fp-inner {
+    flex: 1 1 0%;
+    min-height: 0;
+    max-height: none;
+  }
+  .lf-floating-panel[data-lf-expand-motion="row"] .lf-fp-row {
+    flex: 1 1 0%;
+    min-height: 0;
+  }
+  .lf-floating-panel[data-lf-expand-motion]
+    :is(.lf-fp-field, .lf-fp-editors, .lf-fp-box, .lf-fp-field .lf-compose-field) {
+    align-self: stretch;
+    min-height: 0;
+  }
+  .lf-floating-panel[data-lf-expand-motion]
+    .lf-fp-row
+    > .lf-fp-field
+    .lf-compose-field
+    > leaf-text {
+    align-self: stretch;
+    min-height: 0;
+    max-height: none;
+  }
   /* The message's face, so each line of a draft stands where the message's will; the
      field wears it, and its words with it, so Send reads their line (response.css). */
   .lf-fp-field .lf-compose-field {

@@ -195,27 +195,6 @@ export function foldBlock(
   return played;
 }
 
-/** Active layout-resizing WAAPI animation running on `el` or an ancestor, if any. */
-export function activeLayoutMotion(el         )                   {
-  for (const anim of active) {
-    if (anim.playState === "finished" || anim.playState === "idle") continue;
-    const effect = anim.effect;
-    if (
-      effect instanceof KeyframeEffect &&
-      effect.target instanceof Element &&
-      effect.target.contains(el) &&
-      effect
-        .getKeyframes()
-        .some(
-          (kf) =>
-            "width" in kf || "height" in kf || "inlineSize" in kf || "blockSize" in kf,
-        )
-    )
-      return anim;
-  }
-  return null;
-}
-
 /** Play a transient WAAPI animation without fill, tracked in `active` for reduced motion. */
 export function tweenMotion(
   el         ,

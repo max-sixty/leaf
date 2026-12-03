@@ -215,9 +215,12 @@ export function createBoxMotionController({
   const heightMotion = createHeightTransition(card, {
     onTarget: (h) => {
       announceReach();
-      if (h === null && waitRoom) {
-        waitRoom = false;
-        holdRoom();
+      if (h === null) {
+        syncExpandMotion();
+        if (waitRoom) {
+          waitRoom = false;
+          holdRoom();
+        }
       }
     },
   });
@@ -247,7 +250,14 @@ export function createBoxMotionController({
     return field instanceof HTMLElement ? field.scrollTop : null;
   };
 
+  const syncExpandMotion = () => {
+    if (!boxMotion && !heightMotion.active() && innerMotions.length === 0) {
+      delete host.dataset.lfExpandMotion;
+    }
+  };
+
   const clearBoxMotion = () => {
+    delete host.dataset.lfExpandMotion;
     boxMotion?.cancel();
     boxMotion = null;
     for (const anim of innerMotions.splice(0)) anim.cancel();
@@ -314,7 +324,10 @@ export function createBoxMotionController({
         ],
         { duration, easing },
         (finished) => {
-          if (boxMotion === finished) boxMotion = null;
+          if (boxMotion === finished) {
+            boxMotion = null;
+            syncExpandMotion();
+          }
         },
       );
       if (anim) boxMotion = anim;
@@ -326,58 +339,28 @@ export function createBoxMotionController({
         const anim = tweenMotion(el, frames, { duration, easing }, (finished) => {
           const at = innerMotions.indexOf(finished);
           if (at >= 0) innerMotions.splice(at, 1);
+          syncExpandMotion();
         });
         if (anim) innerMotions.push(anim);
       };
-      const stretchFieldChain = () => {
-        for (const selector of [
-          ".lf-fp-field",
-          ".lf-fp-editors",
-          ".lf-fp-box",
-          ".lf-fp-field .lf-compose-field",
-        ]) {
-          hold(host.querySelector(selector), [
-            { alignSelf: "stretch", minHeight: "0px" },
-            { alignSelf: "stretch", minHeight: "0px" },
+      if (kind === "expand") {
+        // Hold equal-height expand/collapse moves (e.g. wrapped draft matching `6lh`) at
+        // resting card height while `[data-lf-expand-motion="row"]` lifts field bounds.
+        if (!playedHeight && restCard > 0) {
+          hold(card, [
+            { height: `${restCard}px`, maxHeight: "none" },
+            { height: `${restCard}px`, maxHeight: "none" },
           ]);
         }
-        hold(host.querySelector(".lf-fp-field .lf-compose-field > leaf-text"), [
-          { alignSelf: "stretch", minHeight: "0px", maxHeight: "none" },
-          { alignSelf: "stretch", minHeight: "0px", maxHeight: "none" },
-        ]);
-      };
-      if (kind === "expand" || kind === "open-expand") {
-        // Fill the animated card vertically (`flex: 1 1 0%; min-height: 0`) so top controls,
-        // words, and shelf ride `card.top` while `.lf-fp-leaf`, Send, and `c` stay pinned to `card.bottom`.
-        hold(host.querySelector(".lf-fp-inner"), [
-          { flex: "1 1 0%", minHeight: "0px", maxHeight: "none" },
-          { flex: "1 1 0%", minHeight: "0px", maxHeight: "none" },
-        ]);
-        if (kind === "expand") {
-          // Hold equal-height expand/collapse moves (e.g. wrapped draft matching `6lh`) at
-          // resting card height so removing `leaf-text` min/max bounds mid-tween cannot bounce it.
-          if (!playedHeight && restCard > 0) {
-            hold(card, [
-              { height: `${restCard}px`, maxHeight: "none" },
-              { height: `${restCard}px`, maxHeight: "none" },
-            ]);
-          }
-          hold(host.querySelector(".lf-fp-row"), [
-            { flex: "1 1 0%", minHeight: "0px" },
-            { flex: "1 1 0%", minHeight: "0px" },
-          ]);
-          stretchFieldChain();
-        } else if (
-          fromRow !== null &&
-          toRow !== null &&
-          Math.abs(toRow - fromRow) >= 1
-        ) {
+        host.dataset.lfExpandMotion = "row";
+      } else if (kind === "open-expand") {
+        if (fromRow !== null && toRow !== null && Math.abs(toRow - fromRow) >= 1) {
           hold(host.querySelector(".lf-fp-row"), [
             { height: `${fromRow}px`, minHeight: "0px" },
             { height: `${toRow}px`, minHeight: "0px" },
           ]);
-          stretchFieldChain();
         }
+        host.dataset.lfExpandMotion = "open";
       }
       const toRowPad = readRowPad();
       if (fromRowPad && toRowPad && fromRowPad !== toRowPad) {

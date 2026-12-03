@@ -198,7 +198,6 @@
  * the user scrolled away from it.
  */
 import { scrollIntoView } from "../../readings/landing-scroll.js";
-import { activeLayoutMotion } from "../../dom/motion.js";
 import { moveScrollerBy } from "../../dom/scrolling.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { afterPresentation } from "../../readings/presentation.js";
@@ -566,40 +565,22 @@ class LeafText extends HTMLElement {
   // reading runs on each scroll anyway for `corner-taken`, so the timeline would add two
   // registered properties and their keyframes and save no work.
   #overflow = sizeObserver(() => this.#measureOverflow());
-  #motionWait                   = null;
 
   #measureOverflow() {
     const content = this.#content;
     if (content.kind !== "view") return;
-    const moving = this.#length > 0 ? activeLayoutMotion(this) : null;
-    if (moving && this.#motionWait !== moving) {
-      this.#motionWait = moving;
-      const settle = () => {
-        if (this.#motionWait === moving) this.#motionWait = null;
-        if (this.isConnected) this.#measureOverflow();
-      };
-      moving.finished.then(settle, settle);
-    }
     content.view.requestMeasure({
       key: this.#overflow,
-      // Words, not the host's padding, run past an edge. Hold the corner-taken states
-      // steady while a container box animation is sliding through intermediate widths so
-      // `c` and Send never blink off on a transient wrap.
+      // Words, not the host's padding, run past an edge.
       read: (view) => {
         const style = getComputedStyle(this);
-        const cornerHeld = this.#length > 0 && activeLayoutMotion(this) !== null;
         return {
           scrolls: this.scrollHeight > this.clientHeight,
           above: this.scrollTop > Number.parseFloat(style.paddingTop) + 1,
           below:
             this.scrollTop + this.clientHeight <
             this.scrollHeight - Number.parseFloat(style.paddingBottom) - 1,
-          ...(cornerHeld
-            ? {
-                corner: this.#states.has("corner-taken"),
-                keyCorner: this.#states.has("key-corner-taken"),
-              }
-            : this.#cornerTaken(content.module, view, style)),
+          ...this.#cornerTaken(content.module, view, style),
         };
       },
       write: (reading) => {

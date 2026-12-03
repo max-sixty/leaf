@@ -435,7 +435,7 @@ Motion helps the eye follow a change, and costs the user time whenever they wait
   `tests/journeys/test_floating_box_motion.py`). A deliberate change of a container's
   size, such as folding the panel, More room, a view switch, a card switching threads or
   a send, may tween its edges (`createHeightTransition` in `runtime/dom/motion.js`,
-  `styles/floating-panel.css`), and the box rests at its natural size. Motion that shows
+  `runtime/panel/box-motion-controller.js`), and the box rests at its natural size. Motion that shows
   where something came from or went plays for a key as for a pointer, as a sent message
   rises into its thread, a panel view grows from its row, a resolved thread folds away and
   the page glides by a paging key.

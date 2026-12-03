@@ -711,8 +711,8 @@ def _verify_panel_expand_motion(page):
         assert f["sendOpacity"] == 1 and f["keyOpacity"] == 1, f
         assert f["leaf"]["bottom"] <= f["card"]["bottom"] + SLACK, f
 
-    # 1b) Overflowing scrolled fenced-code draft: Frame 0 keeps `scrollTop`, and `c` and
-    # Send stay steady across both expand and collapse instead of blinking off mid-wrap.
+    # 1b) Overflowing scrolled fenced-code draft: Frame 0 keeps `scrollTop` instead of
+    # jumping to the top across the destination measurement pass.
     set_cm(
         "Headline comment above a long quoted code block that overflows at narrow width.\n\n```\n"
         + "Fixed-width line wrapping into two visual rows at 540 pixels and settling cleanly wide.\n"
@@ -728,14 +728,9 @@ def _verify_panel_expand_motion(page):
         narrow_scroll,
         code_exp[0],
     )
-    for f in code_exp:
-        assert f["sendOpacity"] == 1 and f["keyOpacity"] == 1, f
+    _assert_one_way_series(code_exp, "code expand", bare_pairs)
     code_col = _sample_panel_expand(page, row_expand)
-    in_motion = [f for f in code_col if f["host"]["width"] > 541]
-    assert in_motion, code_col
-    for f in in_motion:
-        assert f["sendOpacity"] == 1 and f["keyOpacity"] == 1, f
-    assert code_col[-1]["keyCorner"] and code_col[-1]["keyOpacity"] == 0, code_col[-1]
+    _assert_one_way_series(code_col, "code collapse", bare_pairs)
 
     # 2) Equal-height wrapped draft (`6lh` at narrow via line wrap and at wide via
     # `min-height`): card height holds steady with no collapse-and-snap bounce.

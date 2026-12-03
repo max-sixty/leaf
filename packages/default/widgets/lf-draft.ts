@@ -111,7 +111,8 @@
  * As the editor the user was in closes, the update says where they go, so a keyboard
  * user isn't dropped at the page top: back to Edit, once the toolbar draws it
  * (`HtmlCommand.focus`), or, while a save is in flight and Edit can't act, the draft
- * itself, which no ref names (`FocusDraft`).
+ * itself, which `FocusDraft` finds from Edit. The props are data, the draft named by
+ * its id, and each Mount finds the draft from its own node.
  *
  * A new reading while the editor stands repaints the hidden body and leaves the
  * editor's words alone, so the widget holds no drawing back for it. */
@@ -122,7 +123,9 @@ import {
   Html,
   HtmlCommand,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -146,8 +149,7 @@ import {
   widgetProps,
   type WidgetState,
 } from "/runtime/effect-widget.js";
-import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
-import { isHTML } from "/runtime/lib/shadow-tree.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -170,7 +172,8 @@ const PAUSE = 500;
 
 const DraftProps = Schema.Struct({
   ...widgetProps,
-  host: strictRef(isHTML),
+  // The draft's id, which names the Markdown file its `text` output holds.
+  id: Schema.String,
   exhibit: Schema.Boolean,
   named: Schema.String,
   // The key of the draft that keeps the editor's unsent words (`draft`).
@@ -675,17 +678,6 @@ const EditDraft = Mount.makeStream(
     ),
 );
 
-// Puts the user on the draft itself, which no ref names, as Leaf returns them there.
-export const FocusDraft = Command.make(
-  "FocusDraft",
-  { args: { host: strictRef(isHTML) } },
-  ({ host }) =>
-    Effect.sync(() => {
-      focusDestination(host, "return");
-      return Component.noop;
-    }),
-);
-
 const TOOLS: [Tool, string][] = [
   ["edit", "edit"],
   ["save", "save"],
@@ -693,6 +685,17 @@ const TOOLS: [Tool, string][] = [
 ];
 // The toolbar's marks, `Mark.at(key)` for each `Tool`.
 const Mark = Html.ref("Draft.mark", "button");
+
+// Puts the user on the draft itself, which it finds from Edit, as Leaf returns them
+// there.
+export const FocusDraft = Command.make("FocusDraft", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const edit = Option.getOrNull(yield* refs.lookup(Mark.at("edit")));
+    if (edit) focusDestination(hostOf(edit), "return");
+    return Component.noop;
+  }),
+);
 
 export const Draft = Html.component({
   name: "Draft",
@@ -726,7 +729,7 @@ export const Draft = Html.component({
       return closed.run(
         $.model.submitted === null
           ? HtmlCommand.focus(Mark.at("edit"), noop)
-          : FocusDraft.make({ host: $.props.host }),
+          : FocusDraft.make(),
       );
     },
     TypedInEditor: ($) => $.evolve({ typing: true, pointed: false, failed: false }),
@@ -832,7 +835,7 @@ defineWidget("lf-draft", Draft, {
         props.exhibit
           ? undefined
           : {
-              name: `${props.host.id}.md`,
+              name: `${props.id}.md`,
               text: model.held ?? model.submitted ?? readingOf(props.state).saved,
             },
     },
@@ -841,7 +844,7 @@ defineWidget("lf-draft", Draft, {
   inputs: (element, { get }) => {
     const label = nameOf(get, element);
     return {
-      host: element,
+      id: element.id,
       exhibit: element.matches("[data-lf-exhibit] *"),
       named: label ? `“${label}”` : `the ${addressableWord(element)}`,
       draft: `edit:${element.id}`,

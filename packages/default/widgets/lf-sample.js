@@ -15,6 +15,10 @@
  * ignores the last signal it sent. Assign a different active signal to repeat the
  * request. A new value replaces an unsent request and leaves a sent one with the child,
  * which checks focus when it acts. A fresh Mount can send the current active signal.
+ *
+ * The props are data. The frame's and the dialog's Mounts find the sample from their own
+ * node, and the return from the child (`ReturnToSample`) finds it from the Full view
+ * press the view drew.
  */
 import {
   Command,
@@ -24,7 +28,9 @@ import {
   Html,
   HtmlCommand,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -40,10 +46,9 @@ import { actionPress } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
-import { isHTML } from "/runtime/lib/shadow-tree.js";
 
-const ElementNode = strictRef(isHTML);
+// The sample whose view drew `node`.
+const sampleOf = (node         ) => node.closest             ("lf-sample") ;
 const LoadState = Schema.Literals(["idle", "loading", "ready", "failed"]);
 const Target = Schema.Struct({
   id: Schema.optional(Schema.String),
@@ -85,7 +90,6 @@ const LivePage = Mount.makeStream(
   "MountSamplePage",
   {
     args: {
-      host: ElementNode,
       template: Schema.String,
       asWindow: Schema.Boolean,
       ...requests,
@@ -94,6 +98,7 @@ const LivePage = Mount.makeStream(
   (frame                   , initial, changes) =>
     Stream.callback               ((out) =>
       Effect.gen(function* () {
+        const host = sampleOf(frame);
         const notices = yield* Queue.unbounded                        ();
         const lifetime = new AbortController();
         const { signal } = lifetime;
@@ -112,17 +117,17 @@ const LivePage = Mount.makeStream(
           { signal },
         );
         const emit = (name        , detail        ) =>
-          initial.host.dispatchEvent(
+          host.dispatchEvent(
             new CustomEvent(name, { bubbles: true, composed: true, detail }),
           );
         const failed = (error         ) => {
           if (signal.aborted || cancelled(error)) return;
           const failure = describeFailure(error);
           send(Message.FailedLoad({ failure }));
-          emit("lf-sample-failed", { sample: initial.host, failure });
+          emit("lf-sample-failed", { sample: host, failure });
         };
         const report = (error         ) => {
-          if (!signal.aborted && !cancelled(error)) reportFailure(initial.host, error);
+          if (!signal.aborted && !cancelled(error)) reportFailure(host, error);
         };
         const setWindow = () => {
           if (!child || !loaded || args.asWindow === asWindow) return;
@@ -164,7 +169,7 @@ const LivePage = Mount.makeStream(
               showTarget();
               restoreLocation();
               send(Message.SucceededLoad());
-              emit("lf-sample-ready", { sample: initial.host });
+              emit("lf-sample-ready", { sample: host });
             },
             (error         ) => {
               if (reading === child?.ready) failed(error);
@@ -227,10 +232,11 @@ const LivePage = Mount.makeStream(
 // uses the open attribute because show() would focus and could scroll the page.
 const Modal = Mount.make(
   "SampleModality",
-  { beforeCommit: true, args: { host: ElementNode, expanded: Schema.Boolean } },
-  (dialog                   , { host }, changes) =>
+  { beforeCommit: true, args: { expanded: Schema.Boolean } },
+  (dialog                   , _args, changes) =>
     Stream.runForEach(changes, ({ expanded }) =>
       Effect.sync(() => {
+        const host = sampleOf(dialog);
         if (expanded) {
           const controls = dialog.querySelector(".lf-sample-controls");
           const frame = dialog.querySelector("iframe");
@@ -253,22 +259,21 @@ const Modal = Mount.make(
     ).pipe(Effect.as(Component.noop)),
 );
 
-const ReturnToSample = Command.make(
-  "ReturnToSample",
-  { args: { host: ElementNode } },
-  ({ host }) =>
-    Effect.sync(() => {
-      focusDestination(host, "return");
-      return Component.noop;
-    }),
-);
 const FullButton = Html.ref("Sample.full", "button");
+// Puts the user on the sample, found from the Full view press the view drew.
+const ReturnToSample = Command.make("ReturnToSample", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const press = Option.getOrNull(yield* refs.lookup(FullButton));
+    if (press) focusDestination(sampleOf(press), "return");
+    return Component.noop;
+  }),
+);
 const Action = "lf-sample-action";
 
 export const SampleComponent = Html.component({
   name: "Sample",
   props: Schema.Struct({
-    host: ElementNode,
     template: Schema.NullOr(Schema.String),
     label: Schema.String,
     window: Schema.Boolean,
@@ -320,10 +325,10 @@ export const SampleComponent = Html.component({
         ? $.evolve({ expanded: false }).run(
             HtmlCommand.focus(FullButton, () => Component.noop),
           )
-        : $.run(ReturnToSample.make({ host: $.props.host })),
+        : $.run(ReturnToSample.make()),
   },
   view: (h, { loadState, failure, expanded, frame }) => {
-    const { host, template, label, window, threadTarget, restoreLocation } = h.props;
+    const { template, label, window, threadTarget, restoreLocation } = h.props;
     if (template === null) return h.span.attr("hidden", "");
     const loading = loadState === "loading";
     return h.dialog
@@ -332,7 +337,7 @@ export const SampleComponent = Html.component({
       .attr("role", expanded ? "dialog" : "presentation")
       .attr("aria-label", expanded ? label : undefined)
       .on("cancel", Message.CancelledView(), { preventDefault: true })
-      .onMount(Modal({ host, expanded }))
+      .onMount(Modal({ expanded }))
       .children(
         h.div.class("lf-sample-controls lf-ui").children(
           h.div.children(
@@ -373,7 +378,6 @@ export const SampleComponent = Html.component({
             .attr("title", label)
             .onMount(
               LivePage({
-                host,
                 template,
                 asWindow: window || expanded,
                 threadTarget,
@@ -388,7 +392,6 @@ export const SampleComponent = Html.component({
 defineWidget("lf-sample", SampleComponent, {
   properties: ["threadTarget", "restoreLocation"],
   inputs: (host) => ({
-    host,
     template: host.querySelector(":scope > template[data-sample]")?.id ?? null,
     label: host.getAttribute("label") || "Leaf sample",
     window: host.hasAttribute("window"),

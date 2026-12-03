@@ -46,10 +46,11 @@
  * flight, while a conflict holds it, or while a failure holds it with a draft or a
  * save whose answer was lost, stays owed until a later read or save covers it; a
  * clean file whose last request failed, as before the page bound it, reads again.
- * Ordinary writes have no status transition. A write pending for one second earns a
- * quiet word in the header's fixed status slot until the newest buffer is
- * acknowledged. A failure and a conflict stand in that same slot, so the editor's top
- * and height measure the same in every state (`browser/AGENTS.md`, "The page holds still under the user's aim"). A
+ * At rest, a writable editor shows a quiet "Auto-saves" cue in the header's fixed
+ * status slot once its file is loaded, and ordinary fast writes make no status
+ * transition. A write pending for one second shows "Saving changes…" in that same slot
+ * until the newest buffer is acknowledged. A failure and a conflict stand in that same
+ * slot, so the editor's top and height measure the same in every state (`browser/AGENTS.md`, "The page holds still under the user's aim"). A
  * failure reads "Not saved" beside Retry, a symbol, with the error as the status's
  * tooltip and Retry's description. A conflict reads "Changed on disk", an inline press
  * in the warning's tone, opening a small menu of its choices: Compare, Save draft, Use
@@ -1090,7 +1091,9 @@ function draw(h             , model       , props       ) {
         : "Unavailable"
       : open.slow
         ? "Saving changes…"
-        : "";
+        : writable && base
+          ? "Auto-saves"
+          : "";
   // The file's name, its lines and the comparison are words a comment can quote
   // (`data-lf-said`); the status and the menu are controls.
   return h.div

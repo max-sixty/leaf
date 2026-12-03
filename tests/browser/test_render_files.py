@@ -705,7 +705,7 @@ def test_file_editor_takes_in_an_outside_write_to_other_lines(browser, serve, tm
         held[0].continue_()
     assert file.read_text() == merged
     expect(widget.locator(".lf-file-editor-status")).to_have_text(
-        "", use_inner_text=True
+        "Auto-saves", use_inner_text=True
     )
     # The agent's line is marked as written elsewhere, and the reader's is not.
     written = editor.locator(".cm-line.lf-written")
@@ -792,7 +792,7 @@ def test_a_reload_that_loses_a_saves_answer_keeps_the_typing_after_it(
     assert file.read_text() == "Original.\n"
     assert left == ["beforeunload"]
     expect(widget.locator(".lf-file-editor-status")).to_have_text(
-        "", use_inner_text=True
+        "Auto-saves", use_inner_text=True
     )
 
 
@@ -864,7 +864,7 @@ def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
         retry.click()
     expect(retry).to_be_hidden()
     expect(widget.locator(".lf-file-editor-status")).to_have_text(
-        "", use_inner_text=True
+        "Auto-saves", use_inner_text=True
     )
     expect(editor).to_be_focused()
     # The answer reaches the driver before the editor takes it, and until then the

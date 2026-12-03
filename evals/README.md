@@ -205,52 +205,55 @@ For a hill-climbing campaign, pass its review as ordinary Leaf markup with
 `--review FILE`. Start with an `<h1>` and a tab set. The generator adds **Outputs**
 as the last tab, with the original samples, grades and judge observations.
 
-Open on **Results**. For each finding, keep four things together: what happened as
-the reader used the page, why that made their task harder, what changed in Leaf or
-in the evaluation, and what happened when the task was tried again. Lead with the
-most consequential finding, even when the overall preference split or the better
-page also had the defect. Describe a rejected trial or an outstanding problem in
-the same place as the observation that prompted it. If no change was tried or no
-post-change result was measured, say which. A later author producing a better
-page shows what is possible; attributing the improvement to a change takes a
-comparison that isolates it.
+Open on **Results**. Give the reader enough to choose a finding from the first
+screen. Say what they were trying to do, what went wrong and how it turned out.
+Lead with the most consequential finding, even when it affected the winning page.
+Opening a finding should take the reader straight to evidence they haven't seen.
+Show the original action and its consequence beside what the repair changed and
+what happened on retry. Use the telling crop, gesture or measurement here.
+Name each deeper comparison for the question it answers, so the reader can
+choose one without knowing the trial names. Full captures, methods and raw
+records can sit behind those comparisons or in **Outputs**.
 
-Keep the first view short enough to scan. Link each result to its evidence: the
-same gesture before and after, the saved outputs of independent authors, or the
-change itself. Put full captures, transcripts, methods and secondary comparisons
-behind those links or disclosures. A finding needs one account across the report.
+Keep a rejected trial with the finding that prompted it, including why it was
+rejected. Say when no repair was tried or its effect is still unmeasured.
+Independently authored pages show what authors produced. Attributing a difference
+to the repair takes a comparison that isolates it.
+
+This disclosure opens the evidence for one finding in the overview.
 
 ```html
 <h1 id="title">Patch review</h1>
 <lf-tabs id="review-views">
   <lf-tab id="results" label="Results">
-    <section id="file-selection">
-      <h2>Selecting a file</h2>
-      <dl>
-        <dt>What happened</dt>
-        <dd>Clicking a filename put its heading behind the header.</dd>
-        <dt>Why it mattered</dt>
-        <dd>The reviewer had to scroll back to confirm which file had opened.</dd>
-        <dt>What changed</dt>
-        <dd>File navigation now honors the space the diff viewer reserves above it.</dd>
-        <dt>What happened afterwards</dt>
-        <dd>
-          On the same four pages, the filename and first character were visible after 64
-          of 64 switches, up from 4 of 64.
-        </dd>
-      </dl>
+    <details id="file-selection">
+      <summary>
+        Reviewers had to scroll back to identify the file they opened.
+        After the navigation fix, all 64 file switches showed its name.
+      </summary>
+      <p>
+        Select the tests file in the sidebar. Its heading used to land behind the
+        sticky header. Navigation now leaves room for the header. On the same four
+        pages, the filename and first character were visible on 4 of 64 switches
+        before the change and 64 of 64 after it.
+      </p>
+      <lf-eval-cite
+        file="/path/to/selection-before.png"
+        label="The header covers the selected filename"
+      ></lf-eval-cite>
+      <lf-eval-cite
+        file="/path/to/selection-after.png"
+        label="The filename is visible below the header"
+      ></lf-eval-cite>
       <details>
-        <summary>See the same file open before and after</summary>
-        <lf-eval-cite
-          file="/path/to/selection-before.png"
-          label="Original landing"
-        ></lf-eval-cite>
-        <lf-eval-cite
-          file="/path/to/selection-after.png"
-          label="Landing after the fix"
-        ></lf-eval-cite>
+        <summary>Did the fix help pages that reserved space elsewhere?</summary>
+        <p>
+          One older page reserved space on the section around the diff viewer.
+          Its header still hid the filename on both runtimes.
+        </p>
+        <lf-eval-cite file="/path/to/file-switches.csv" label="All file switches" links></lf-eval-cite>
       </details>
-    </section>
+    </details>
   </lf-tab>
 </lf-tabs>
 ```

@@ -13,9 +13,11 @@ them again.
 
 On Me holds records whose next actor is the user. On <agent> holds the open update
 records the agent owes, then the agent's to-dos. A widget's obligation becomes the
-agent's while a thread about it awaits the agent's word, and that thread's newest
-unanswered turn already publishes an update record there; On <agent> lists that
-update alone (`obligations.anchors_with_agent`, `thread_obligation_readings`).
+agent's while a thread about it awaits the agent's word or an open to-do names it in
+`holds`; that thread's newest unanswered turn or that to-do already publishes its own
+record on On <agent>, so On <agent> lists that update or to-do alone
+(`obligations.anchors_with_agent`, `obligations.apply_todo_holds`,
+`thread_obligation_readings`).
 
 On Me has one row per place the user has a move at, since the walk over it (`m`)
 stops once at each place and the panel draws a card per row. The records the user

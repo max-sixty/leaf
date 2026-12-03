@@ -58,6 +58,10 @@ a `later` or `on_hold` to-do moves it to `started` (`lane="active"`) and clears
 `waiting_on`; `todo_status` moves any non-closed to-do to `active`, `later`, or `on_hold`
 and clears any active start lease.
 
+`holds` on a `todo`, `todo_status`, or `reply` carrying `todo` lists widget
+obligation ids (`widget:<id>`) that wait on the to-do (`obligations.apply_todo_holds`).
+Omitting `holds` on `todo_status` keeps the to-do's existing holds intact.
+
 A `todo_status` or `todo_end` names only a to-do. A question the agent asked in a thread,
 which the user answered elsewhere or which no longer applies, ends when the agent
 resolves the thread (`obligations`).
@@ -91,6 +95,7 @@ Experimental: to-dos and the two lists are new, and their shape is expected to
 change a lot. Change them freely; nothing outside this repository depends on them.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Literal
@@ -296,6 +301,7 @@ def _reduce_todos(
                 **on("agent"),
                 "lane": lane,
                 "waiting_on": waiting_on if lane == "on_hold" else None,
+                "holds": list(opened.get("holds") or []),
                 "line": None,
                 "seq": opened["seq"],
                 "ts": opened["ts"],
@@ -320,6 +326,8 @@ def _reduce_todos(
                 todos[identity]["waiting_on"] = (
                     event["waiting_on"] if lane == "on_hold" else None
                 )
+                if "holds" in event:
+                    todos[identity]["holds"] = list(event["holds"])
                 todos[identity]["line"] = None
                 progress_seqs[identity] = max(progress_seqs[identity], event["seq"])
         elif kind == "status":
@@ -355,6 +363,30 @@ def _reduce_todos(
     return list(todos.values()), states, progress_seqs
 
 
+def normalize_holds(holds: Sequence[str] | None) -> list[str] | None:
+    """Normalize widget hold targets from CLI or caller input into deduplicated
+    `widget:<id>` ids."""
+    if not holds:
+        return None
+    return list(
+        dict.fromkeys(
+            target if target.startswith("widget:") else f"widget:{target}"
+            for target in holds
+        )
+    )
+
+
+def _holds_error(holds: list[str] | None, items) -> Finding | None:
+    """Every id in `holds` must name a widget obligation on the page or in a thread."""
+    if not holds:
+        return None
+    widgets = {item["id"] for item in items() if item["source"]["kind"] == "widget"}
+    for target in holds:
+        if target not in widgets:
+            return Finding("unknown-hold-target", values={"target": target})
+    return None
+
+
 def todo_error(
     event: dict,
     log: TodoReading,
@@ -366,13 +398,16 @@ def todo_error(
 ) -> Finding | None:
     """Why the append door refuses a to-do, start, status change, or completion, or None.
 
-    A to-do stands on an admitted thread, widget, page element or page. Replies can
-    also open work on their own thread (`todo_reading`). A start names an open to-do or
-    an owed update. `todo_status` and `todo_end` name a non-closed to-do
+    A to-do stands on an admitted thread, widget, page element or page, and any `holds`
+    on it or on a reply opening one must name widget obligations (`widget:<id>`).
+    Replies can also open work on their own thread (`todo_reading`). A start names an
+    open to-do or an owed update. `todo_status` and `todo_end` name a non-closed to-do
     (`TODO_TRANSITIONS`), and naming a user obligation or owed update is refused with
     how that item settles.
     """
     kind = event["kind"]
+    if kind == "reply":
+        return _holds_error(event.get("holds"), items)
     if kind == "todo":
         subject = event["subject"]
         if subject["kind"] == "thread":
@@ -380,12 +415,13 @@ def todo_error(
                 log.events, log.withdrawn
             ):
                 return Finding("missing-thread", values={"thread": subject["id"]})
-            return None
-        if subject["kind"] == "widget":
-            return seat_error(subject["id"])
-        if subject["kind"] == "element":
-            return element_error(subject["id"])
-        return None
+        elif subject["kind"] == "widget":
+            if error := seat_error(subject["id"]):
+                return error
+        elif subject["kind"] == "element":
+            if error := element_error(subject["id"]):
+                return error
+        return _holds_error(event.get("holds"), items)
     if kind == "start":
         item = event["item"]
         if item in owed or (
@@ -422,4 +458,6 @@ def todo_error(
     state = log.states[identity]
     if (state, action) not in TODO_TRANSITIONS:
         return Finding("ended-todo", values={**named, "state": todo["outcome"]})
+    if kind == "todo_status":
+        return _holds_error(event.get("holds"), items)
     return None

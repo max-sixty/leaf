@@ -1152,6 +1152,16 @@
           "description": "On a to-do: what its work waits on, in the agent's words, while in `on_hold` (`todos`), or null.",
           "type": ["string", "null"]
         },
+        "holds": {
+          "description": "On a to-do: the widget obligation ids this to-do explicitly holds off On Me while open (`todos`).",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "held_by": {
+          "description": "On a widget obligation: the ids of open updates or to-dos currently holding this obligation off On Me (`obligations`).",
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "line": {
           "description": "On a to-do: the start in force on it, whose text is the line the agent last said of it, or null.",
           "anyOf": [{ "$ref": "#/$defs/Start" }, { "type": "null" }]
@@ -1205,7 +1215,8 @@
                 { "type": "null" }
               ]
             }
-          }
+          },
+          "required": ["held_by"]
         },
         {
           "properties": {
@@ -1258,6 +1269,7 @@
           "required": [
             "lane",
             "waiting_on",
+            "holds",
             "line",
             "seq",
             "ts",

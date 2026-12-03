@@ -155,6 +155,39 @@ def test_a_link_to_a_shape_in_an_authored_picture_puts_focus_on_it(browser, serv
     expect(page.locator("#loop")).to_be_focused()
 
 
+def test_a_followed_link_tints_what_it_lands_on(browser, serve):
+    """A link to one paragraph of a long section lands it among other prose, so the
+    paragraph takes the tint of an arrival (dom/motion.js, `backgroundFlash`), and the
+    reader sees which one the link meant. A link to a section tints only the heading
+    that names it."""
+    prose = "".join(
+        f"<p id='p{i}'>Paragraph {i}. " + "Filler. " * 40 + "</p>" for i in range(12)
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A finding among prose",
+                f"""
+<h1>A finding among prose</h1>
+<p>The prototype's <a id="to-finding" href="#p7">finding</a>, under
+<a id="to-results" href="#results">its results</a>.</p>
+<section id="results"><h2 id="results-h">Results</h2>{prose}</section>
+""",
+            )
+        ),
+    )
+    tinted = """(id) => document.getElementById(id).getAnimations().some((played) =>
+      played.effect.getKeyframes().some((frame) => 'backgroundColor' in frame))"""
+    page.locator("#to-finding").click()
+    expect(page.locator("#p7")).to_be_focused()
+    page.wait_for_function(tinted, arg="p7")
+    page.go_back()
+    page.locator("#to-results").click()
+    page.wait_for_function(tinted, arg="results-h")
+    assert not page.evaluate(tinted, "results")
+
+
 def test_history_returns_the_working_place_as_well_as_the_viewport(browser, serve):
     """Back and Forward restore the place commands read, not just its pixels."""
     page = open_page(

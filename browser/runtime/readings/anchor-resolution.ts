@@ -961,13 +961,10 @@ function runStart(source: Element | null, key: string, last: Element) {
 // as a document's unchosen Source tab holds its preview's, so the copy the page shows
 // open is the one the quote names, and a hidden copy only where none is open. Two
 // copies either way are words the page shows more than once, so the quote stands on its
-// section.
-function quoteInData(
-  quote: string,
-  anchor: Anchor,
-  section: Element,
-): PassageTarget | null {
-  if (quoteCopies(pageText(), quote, section)) return null;
+// section. Which datum that is gets asked of every datum in the section, as many as a
+// long diff's lines, so the answer is kept with the anchor until the words it read
+// move (`keptEach`), and each presentation's placement asks the same anchor again.
+const quotedDatum = keptEach((anchor: Anchor, quote: string, section: Element) => {
   // The datum of each copy, by whether a closed box hides it.
   const open: Element[] = [];
   const closed: Element[] = [];
@@ -976,7 +973,17 @@ function quoteInData(
     if (copies) (closedOver(part) ? closed : open).push(...Array(copies).fill(part));
   }
   const [datum, ...more] = open.length ? open : closed;
-  if (!datum || more.length) return null;
+  return datum && !more.length ? datum : null;
+});
+
+function quoteInData(
+  quote: string,
+  anchor: Anchor,
+  section: Element,
+): PassageTarget | null {
+  if (quoteCopies(pageText(), quote, section)) return null;
+  const datum = quotedDatum(anchor, quote, section);
+  if (!datum) return null;
   const segments = findQuote(pageText(datum), quote, anchor, datum);
   const [first] = segments;
   return first

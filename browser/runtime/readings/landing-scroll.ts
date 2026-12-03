@@ -138,7 +138,7 @@ import {
   stopGlide,
   whereGlidesLand,
 } from "../dom/scrolling.js";
-import { clippingAxes, nearestScrollBy } from "../dom/rect.js";
+import { clippingAxes, nearestScrollBy } from "../lib/rect.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { renderedParent, renderedUnder } from "../lib/shadow-tree.js";
 import { setScroll } from "../dom/arrivals.js";

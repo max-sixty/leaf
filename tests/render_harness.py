@@ -165,7 +165,7 @@ def shift_watch_source():
     """Bind the sensor to the runtime's control, clipping, scroll-space and
     skipped-content readings."""
     source = (
-        'import { clippingAxes } from "./browser/runtime/dom/rect.js";\n'
+        'import { clippingAxes } from "./browser/runtime/lib/rect.js";\n'
         'import { elementAxes, scrollAxes } from "./browser/runtime/dom/element-axes.js";\n'
         'import { renderedParent, skipped } from "./browser/runtime/lib/shadow-tree.js";\n'
         + WATCH_PLATFORM_SOURCE.read_text()

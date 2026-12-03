@@ -37,7 +37,7 @@
  */
 import { canvas2D } from "../lib/canvas.js";
 import { carriedBox, elementBorderFrame } from "../dom/element-axes.js";
-import { hasArea, intersect, overlaps } from "../dom/rect.js";
+import { hasArea, intersect, overlaps } from "../lib/rect.js";
 import { describeFailure } from "../lib/exception.js";
 import type { Box } from "../base/box.js";
 import type { PageImage } from "../base/sample-protocol.js";

@@ -85,7 +85,7 @@ import { actionClass } from "../lib/control-faces.js";
 import { PRESSABLE, titleOf } from "../dom/widget-elements.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { clippedContents, drawsText, placeHolder } from "../dom/geometry.js";
-import { hasArea } from "../dom/rect.js";
+import { hasArea } from "../lib/rect.js";
 import { linkPreview } from "./place-preview.js";
 
 import type { Box } from "../base/box.js";

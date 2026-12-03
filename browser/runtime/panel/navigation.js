@@ -29,7 +29,7 @@ import {
   shownRect,
 
 } from "../dom/geometry.js";
-import { hasArea, intersect } from "../dom/rect.js";
+import { hasArea, intersect } from "../lib/rect.js";
 import {
   chooseReadingRegion,
   chosenReadingRegion,

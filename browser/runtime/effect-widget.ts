@@ -76,89 +76,94 @@
      element, which keeps what is set. Each is a prop of that name. An assigned
      object is the same prop value only as itself.
 
-   Members. `options.members` are properties of the element that read the Model and
-   the props, each `{ get(model, props), set?, kept? }` under its name. A member is the
-   one way a widget names a value for what stands around it: an output another widget
-   binds (package-data.md, "Widget outputs"), a value a page's script reads or sets,
-   and what the tab keeps.
+   Members. `options.members` names the properties of the element that give a value
+   of the widget's to what stands around it, each `{ set?, kept? }` under its name. A
+   member is the one way a widget names such a value: an output another widget binds
+   (package-data.md, "Widget outputs"), a value a page's script reads or sets, and
+   what the tab keeps. The component reports their values, as one record by name, to
+   `Members`, an owner `defineWidget` puts over it in a root of its own (below):
 
-   - Reading one gives what its `get` reads off the Model and props as they stand. A
-     value equal to the one the adapter last read is that one's object (`share`), so a
-     reader told of a `change` reads nothing into a member that didn't move. Out of
-     the document a member gives what the closed root last gave.
-   - Setting one sends the root the message its `set` returns. A writable member takes
-     back the value its getter gives, and a `set` throws a value the widget won't
-     take, which the script hears at its assignment; a message the Model ignores would
-     tell it nothing. A member with no `set` is read-only: assigning it throws in
-     strict code, as assigning any getter does. A set made while no root stands
-     waits for the next root, which takes the waiting sets in the order they were
-     made. A member set from a listener while the root takes them lands ahead of
-     those still to come, since Effect UI dispatches the events a message's update
-     emits before its `send` returns. A property or member the page set before the
-     tag was defined counts, so either module may load first.
+     reads: {
+       members: {
+         owner: Members,
+         optional: true,
+         report: (model, props) => ({ text: model.held ?? props.saved }),
+       },
+     },
+
+   `optional` lets the component stand with no owner, as in a Story test. The record
+   holds a value for each name `options.members` lists, and the element reads no
+   other; `defineWidget` throws for a widget with members whose component reads no
+   `Members`. A component with a writable member lists `MemberSets()` in its
+   `subscriptions`, the way a set reaches it.
+
+   - Reading one gives what the latest report gave. A value equal to the one before
+     is that one's object (`share`), so a reader told of a `change` reads nothing into
+     a member that didn't move. Out of the document a member gives what the closed
+     root last gave.
+   - Effect UI runs the report in the flush that draws a change to the Model or the
+     props, a microtask after the change, so code that reads a member in the task
+     that changed it, as a script reading back its own set does, reads the value from
+     before the change.
+   - Setting one sends the component the message its `set` returns, through its
+     `MemberSets`. A `set` throws a value the widget won't take, which the script
+     hears at its assignment; a message the Model ignores would tell it nothing. A
+     member with no `set` is read-only: assigning it throws in strict code, as
+     assigning any getter does. A set made while no root stands, or before its
+     `MemberSets` starts, waits for them, and the component takes the waiting sets in
+     the order they were made. A property or member the page set before the tag was
+     defined counts, so either module may load first.
    - A member with neither `set` nor `kept` is an output. The element says `change` on
-     itself, an event that doesn't bubble, once an update or a set of props has left
-     one of them another value, and as its root first stands where one gives a value.
+     itself, an event that doesn't bubble, once a report has given one of them another
+     value, and a microtask after its root first stands where one gives a value.
      `change` says that the value moved, which may be before the draw that shows it
      commits. A member a script sets says nothing as it moves: the script that set it
      knows, and what the user did to it the component says with an event of its own.
      Nor does a kept member, whose reader is the tab. So lf-motion.ts's `currentTime`,
      which moves at every frame of a playback, tells no reader of each frame, and
      lf-diff.ts's kept filter tells none of each keystroke. Where a reader should hear
-     of an output less often than the Model moves, its `get` gives the coarser value.
+     of an output less often than the Model moves, the report gives the coarser value.
    - A `kept` member is what the tab keeps for the element's next root: its value, as
-     JSON, whenever it gives another one than at the reading before. A `get` that
-     gives `undefined` keeps what the tab holds, as lf-motion.ts's clock does while it
-     plays, which is kept as it comes to rest. A record is kept an entry to a key, so
-     a member that gives a record of many entries, as lf-file-editor.ts gives a draft
-     for each file, writes only the entries that changed (state/tab-store.js). What a
-     root starts with is not written: it is the widget's default or what the tab
-     already holds, and keeping a default would hide a later version's from this tab.
-     A set a script made before the root stood reaches it after that first reading,
+     JSON, whenever a report gives another one. A report that gives `undefined` keeps
+     what the tab holds, as lf-motion.ts's clock does while it plays, which is kept as
+     it comes to rest. A record is kept an entry to a key, so a member that gives a
+     record of many entries, as lf-file-editor.ts gives a draft for each file, writes
+     only the entries that changed (state/tab-store.js). What a root starts with, the
+     report of its first draw, is not written: it is the widget's default or what the
+     tab already holds, and keeping a default would hide a later version's from this
+     tab. A set a script made before the root stood reaches it after that first draw,
      so it is kept. A kept value that reads a prop is kept as the prop moves it, as
      lf-activity.ts's presentation follows the history, so a member that should keep
      only what the user chose reads the Model alone, and gives `undefined` until they
      choose, as lf-code.ts's `wrap` does. An element with no id keeps nothing.
-
-   The adapter reads the members after each update the root takes, whoever sent its
-   message, and after each set of props that differs. Effect UI's `MessageLog` tells it
-   of those: the mount provides a log for a root whose widget declares members, which
-   keeps no entry and reads only that an update or a set of props reached the root. A
-   widget with no member gets no log, and its root records nothing. The entry is
-   recorded inside the update, and the adapter reads the members in a microtask queued
-   there. JavaScript runs that microtask once the update has returned, so it reads the
-   Model the update left, whatever Effect UI does about the draw: the flush that draws
-   the update commits in the same task, before the reading or after it, and no member
-   reads a node, so nothing here waits on it. A `get` is given the props the root
-   holds, which the log names, the object the view reads as `h.props`: Effect UI
-   keeps the props it held where a new set equals them, so a widget that remembers
-   what it derived from a Model and its props finds it again. A root that closes
-   reads the members once more, so what its last task changed is kept.
-
-   The log is Effect UI's development and test hook, and this is its one use in a
-   page. It would stop telling the adapter of updates if Effect UI recorded no entry
-   in a production build, or none for a message the component sends itself. The
-   member tests in tests/runtime/effect-widget.test.mjs press a button the view drew
-   and then read the member, its `change` and the tab, so they fail where it does.
+   - A change made in the task that removes the element is kept, before the removal
+     or after it. Its report reaches the element in the flush that change queued, so
+     an element with members closes its root two microtasks after it leaves the
+     document, past that flush, where one with none closes it after one (Lifecycle,
+     below). This relies on Effect UI queuing its flush with `queueMicrotask` as the
+     change is made and reporting inside it; the runtime test of a change made as the
+     widget leaves fails where it doesn't.
 
    The decisions behind this form, for a later change to weigh again:
 
-   - Leaf reads a widget's outputs and what it keeps off the Model. The other way,
-     where the widget lists a Subscription for its outputs and issues a Command at
-     each change it keeps, is a name and a rule for every widget with the need, and a
-     Subscription that reports each update restarts at each.
+   - The component reports its members, the way Effect UI has a component tell an
+     owner above it a value. Reading each member's `get` off the Model after every
+     update that Effect UI's development message log records rests on a hook a
+     production build may drop. Effect UI's host `update` would have Leaf run a second
+     update after every message, and would split every widget with members into a
+     logic and a view; Atoms the widget writes would ask a write at every update that
+     changes one. The report costs each widget a second list of its members' names,
+     where `options.members` gives their options, and `MemberSets` where Leaf sets
+     one, since a message Leaf sends the root reaches only `Members`' root and not the
+     component under it.
    - `change` follows `set` and `kept`, with no key of its own. Each reader of an
      output in the tree, Leaf's binding (host/data.js) and a page's own listener,
      reads a value it never sets and the tab doesn't keep, and a key saying so would
      be one more thing each author gets right or wrong. A value that is both kept and
-     an output is two members with one `get`.
+     an output is two members the report gives the same value.
    - A record is kept an entry to a key, where keeping it whole would move every
      file's draft at each keystroke in one (root AGENTS.md, "Responsiveness"). The
      member's author writes nothing for it.
-   - Reading the members waits on no draw. Effect UI tells a root's owner when an
-     update is taken and never when its flush has committed, so a wait for the draw
-     would be a count of microtasks, a guess a view transition or another scheduler
-     breaks.
 
    `options.statics` are the class's static members Leaf reads off a widget's class,
    such as `lfPatch` (module-authoring.md, "Revisions") and `answered`
@@ -259,8 +264,7 @@
    and `kept`, as the `props` Schema types them, and may leave out only optional ones,
    such as the `properties`. A prop named in `properties` that the Schema requires
    still comes from `inputs`. A widget may have no `inputs` where every prop is
-   optional. A member's `get` reads the Model and the props, and its `set` returns a
-   message. A member named as a property every element has, such as `id`, or as one
+   optional. A member's `set` returns a message. A member named as a property every element has, such as `id`, or as one
    `declare` sets, would hide it from every reader of the element, Leaf's included, so
    `defineWidget` throws for one. Each Command and
    Mount whose requirement the component's type carries asks only for Leaf's services
@@ -393,7 +397,7 @@
    dispatches nothing. A descendant's `lf-connect` reads `inputs` again, since a
    revision may have replaced the members they read. Moving the element keeps its root
    (`connectedMoveCallback`), and leaving the document closes it a microtask later, as
-   `defineElement`'s elements do.
+   `defineElement`'s elements do, or two for an element with members (Members, above).
 
    Effect UI's limits that shape this module:
 
@@ -410,12 +414,12 @@
      place and says the widget's declarations only around the draws it starts, and a
      draw from the component's own messages is said by the widget's Mount
      (Declarations), and holds the user's place by no key. So the component says where
-     the user goes (Focus, typed words and moves, above). The log that tells the
-     adapter of every update (Members, above) could start both for every draw, and
-     doesn't: the hold reads every keyed row the widget draws while the user is in
+     the user goes (Focus, typed words and moves, above). The report that reaches the
+     adapter at every flush of a widget with members (Members, above) could start both
+     for every draw, and doesn't: the hold reads every keyed row the widget draws while the user is in
      one, and saying `lf-commands` has the keyboard read every scope under the
      element again, so each would run at every keystroke in a widget that hears typing.
-     The log tells of an update, never of its flush, so work that reads what a draw
+     A report says nothing of when its flush commits, so work that reads what a draw
      left would also still wait as the keeper does.
      A bound row that asks to move issues `HtmlCommand.focus` on its own control,
      since a ref reaches only the instance that issues the Command.
@@ -453,8 +457,7 @@ import {
   Effect,
   Equal,
   Exit,
-  type Html,
-  MessageLog,
+  Html,
   Mount,
   Option,
   Queue,
@@ -462,6 +465,7 @@ import {
   Scope,
   Stream,
   Subscription,
+  UiSchema,
 } from "/vendor/effect-ui.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { AUTHORED } from "./base/ui-marks.js";
@@ -546,10 +550,10 @@ type Inputs<Props> = Props extends unknown
   ? Omit<Props, "state" | "kept"> & { state?: never; kept?: never }
   : never;
 
-// The options of a widget whose component takes `Props`, holds `Model` and hears `Msg`.
+// The options of a widget whose component takes `Props` and hears `Msg`.
 // `inputs` may leave out optional props, such as the `properties`, which the page's
 // code may set. No member is named `state`, whose setter Leaf's sets reach.
-type WidgetOptions<Props, Model, Msg> = {
+type WidgetOptions<Props, Msg> = {
   shadow?: boolean;
   styles?: string;
   statics?: Record<string, unknown>;
@@ -558,21 +562,16 @@ type WidgetOptions<Props, Model, Msg> = {
     reading: { get: AtomRead; reread: () => void; signal: AbortSignal },
   ) => NoInfer<Inputs<Props>>;
   properties?: readonly Exclude<keyof Props & string, "state" | "kept">[];
-  members?: Record<
-    string,
-    {
-      get: (model: Model, props: Props) => unknown;
-      set?: (value: unknown) => Msg;
-      kept?: boolean;
-    }
-  > & { state?: never };
+  members?: Record<string, { set?: (value: unknown) => Msg; kept?: boolean }> & {
+    state?: never;
+  };
 };
 
 // A widget leaves its options out, or `inputs` out of them, only where every prop is
 // optional, since nothing else gives a required one.
-type Options<Props, Model, Msg> = {} extends Props
-  ? [options?: Partial<WidgetOptions<Props, Model, Msg>>]
-  : [options: WidgetOptions<Props, Model, Msg>];
+type Options<Props, Msg> = {} extends Props
+  ? [options?: Partial<WidgetOptions<Props, Msg>>]
+  : [options: WidgetOptions<Props, Msg>];
 
 // Every member Leaf reads off a widget's element (runtime-globals.d.ts).
 const DECLARED = [
@@ -940,6 +939,96 @@ class PresentationHost extends UiCommand.Service<PresentationHost>()(
   { args: { complete: Schema.Any } },
 ) {}
 
+// What the adapter hears of the tree of a widget with members: what the `Members`
+// owner collected, each event the component emits, and the component's failure.
+type Seat = {
+  readonly collected: (reports: ReadonlyArray<Record<string, unknown>>) => void;
+  readonly emitted: (event: { readonly _tag: string }) => void;
+  readonly failed: (cause: unknown) => void;
+};
+
+/** The owner `defineWidget` puts over the component of a widget with members, which
+ *  reports their values to it as a record by name:
+ *  `reads: { members: { owner: Members, optional: true, report: (model, props) =>
+ *  ({ text: ... }) } }`. Each member's options (`kept`, `set`) stay in
+ *  `defineWidget`'s `members`, and `optional` lets the component stand with no owner,
+ *  as in a Story test (Members, above). */
+const Collected = UiSchema.TaggedEnum({
+  Collected: { reports: Schema.Array(Schema.Any) },
+});
+export const Members = Html.component({
+  name: "leaf/Members",
+  model: Schema.Null,
+  message: Collected,
+  events: Collected,
+  shares: {
+    value: () => null,
+    schema: Schema.Null,
+    collects: {
+      schema: Schema.Record(Schema.String, Schema.Unknown),
+      onChange: (reports) => Collected.Collected({ reports }),
+    },
+  },
+}).make({
+  init: () => null,
+  update: { Collected: ($, { reports }) => $.emit(Collected.Collected({ reports })) },
+  parts: () => ({}),
+});
+
+// The root of a widget with members: the `Members` owner over the widget's component,
+// which takes the root's `props`, and the `seat` the adapter hears both through.
+const reporting = (tag: string, component: Component.Any, shadow: boolean) => {
+  const child = component as unknown as (
+    h: unknown,
+    options: {
+      props: unknown;
+      onEmit: (event: { readonly _tag: string }) => undefined;
+      onFailure: (failure: { readonly cause: unknown }) => undefined;
+      fallback: () => unknown;
+    },
+  ) => never;
+  return Html.component({
+    name: `${tag}:members`,
+    props: Schema.Struct({ props: Schema.Any, seat: Schema.Any }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => {
+      const seat: Seat = h.props.seat;
+      return Members(h, {
+        onEmit: ({ reports }) => void seat.collected(reports),
+        view: () =>
+          child(h, {
+            props: h.props.props,
+            onEmit: (event) => void seat.emitted(event),
+            onFailure: ({ cause }) => void seat.failed(cause),
+            fallback: () => (shadow ? h.slot : h.span),
+          }),
+      });
+    },
+  });
+};
+
+// Gives the adapter the way to send the component of a widget with members a message.
+class SetsHost extends UiCommand.Service<SetsHost>()("leaf/SetsHost", {
+  args: { emit: Schema.Any },
+}) {}
+
+/** Takes the messages Leaf sends for a widget's writable members: a component whose
+ *  widget has a member with a `set` lists it, `subscriptions: () => [MemberSets()]`.
+ *  A set waits until it stands. */
+export const MemberSets = (): Subscription.Subscription<never> =>
+  Subscription.direct("MemberSets", undefined, undefined, (context, controls) => {
+    const host = Effect.runSyncWith(context)(Effect.serviceOption(SetsHost));
+    if (Option.isNone(host)) return () => {};
+    const tell = (emit: unknown) =>
+      Effect.runSync(host.value({ emit }) as Effect.Effect<void>);
+    tell(controls.emit);
+    return () => tell(undefined);
+  });
+
 /** Holds Leaf's presentation or arrival of the page for as long as the component's
  *  `subscriptions` returns it:
  *  `subscriptions: ({ queries }) => [queries.colored.waiting && HoldPresentation()]`.
@@ -1271,11 +1360,24 @@ export function defineWidget<Props extends object, Model, Msg>(
   >,
   ...[
     { shadow = false, styles, statics, inputs, properties = [], members = {} } = {},
-  ]: Options<Props, Model, Msg>
+  ]: Options<Props, Msg>
 ) {
   if (styles !== undefined && !shadow)
     throw new TypeError("defineWidget: styles requires shadow: true");
   const named = Object.entries(members);
+  // A widget with members mounts a root of the adapter's own, the `Members` owner over
+  // its component, which reports them there (Members, above).
+  const reported = named.length > 0;
+  const reads = (
+    component.definition as { reads?: Record<string, { owner?: unknown }> }
+  ).reads;
+  if (reported && !Object.values(reads ?? {}).some((read) => read.owner === Members))
+    throw new TypeError(
+      `defineWidget: ${tag} has members, so its component reads Members`,
+    );
+  const rooted = (
+    reported ? reporting(tag, component as unknown as Component.Any, shadow) : component
+  ) as typeof component;
   for (const [name] of named)
     if (name in HTMLElement.prototype || (DECLARED as readonly string[]).includes(name))
       throw new TypeError(`defineWidget: every element has a property ${name}`);
@@ -1297,22 +1399,19 @@ export function defineWidget<Props extends object, Model, Msg>(
     readonly scope: Scope.Closeable;
     readonly container: HTMLDivElement;
     readonly unwatch: (() => void) | undefined;
-    // The root, once its first draw has returned, the props the adapter last gave it,
-    // and the props it holds, which are an earlier object where Effect UI found the
-    // ones given equal to them.
-    mounted?: {
-      readonly root: Renderer.Root<Model, Msg, Props>;
-      props: Props;
-      held: Props;
-    };
+    // The root, once its first draw has returned, and the props the adapter last gave
+    // it.
+    mounted?: { readonly root: Renderer.Root<Model, Msg, Props>; props: Props };
     inputs: Partial<Inputs<Props>>;
     // What keeps the user's place across each draw the adapter starts.
     readonly keeper: ReturnType<typeof keepAcross>;
     unread: boolean;
     failed: boolean;
     announced: boolean;
-    // Whether a reading of the members is queued.
-    reading: boolean;
+    // The way to send the component a message while its `MemberSets` stands.
+    emit?: ((message: Msg) => void) | undefined;
+    // What the root of a widget with members hears its tree through, beside its props.
+    seat?: Seat;
   };
   // Each connection is in one of these phases; scheduled and deferred callbacks compare
   // the phase object by identity so a callback from an older connection or root cannot
@@ -1350,26 +1449,22 @@ export function defineWidget<Props extends object, Model, Msg>(
             if (this.#phase.tag === "live") this.#owe(this.#phase);
           },
         });
-      for (const [name, { get, set }] of named)
+      for (const [name, { set }] of named)
         Object.defineProperty(this.prototype, name, {
           get(this: InstanceType<typeof Widget>) {
-            const phase = this.#phase;
-            const was = this.#values.get(name);
-            const mounted = phase.tag === "live" ? phase.mounted : undefined;
-            const model = mounted?.root.model();
-            return mounted && model !== undefined
-              ? share(was, get(model, mounted.held))
-              : was;
+            return this.#values.get(name);
           },
           ...(set && {
             set(this: InstanceType<typeof Widget>, value: unknown) {
               const message = set(value);
               const phase = this.#phase;
-              // A message can redraw the view though its update keeps the Model, as a
-              // Command it starts does for a view that asks `isRunning`, or fails it.
-              if (phase.tag !== "live" || !phase.mounted) this.#held.push(message);
-              else if (!phase.failed) {
-                phase.mounted.root.send(message);
+              if (phase.tag === "live" && phase.failed) return;
+              if (phase.tag !== "live" || !phase.mounted || !phase.emit)
+                this.#held.push(message);
+              else {
+                phase.emit(message);
+                // A message can redraw the view though its update keeps the Model, as
+                // a Command it starts does for a view that asks `isRunning`, or fail it.
                 this.#redraws(phase);
               }
             },
@@ -1378,9 +1473,8 @@ export function defineWidget<Props extends object, Model, Msg>(
     }
     #state: WidgetState | undefined = undefined;
     #properties: Record<string, unknown> = {};
-    // What each member gave at the latest reading of them all, which is what it
-    // gives while no root stands, what `change` was last said of, and the object an
-    // equal value is given as.
+    // What each member gave at the latest report, which is what `change` was last
+    // said of, and the object an equal value is given as.
     #values = new Map<string, unknown>();
     // Whether an output has moved since the element last said `change`.
     #moved = false;
@@ -1388,7 +1482,8 @@ export function defineWidget<Props extends object, Model, Msg>(
     // root's `kept` prop, and what it holds for each as Leaf last read or wrote it.
     #kept: Kept | undefined = undefined;
     #tab = new Map<string, unknown>();
-    // The messages `members` set while no root stood, which the next root takes.
+    // The messages `members` set while no root or `MemberSets` stood, which the next
+    // to stand takes.
     #held: Msg[] = [];
     // The failure box standing beside the authored children.
     #failure: HTMLElement | undefined = undefined;
@@ -1516,12 +1611,17 @@ export function defineWidget<Props extends object, Model, Msg>(
           this.#phase = { tag: "idle", freshState: false };
           phase.unwatch();
           return;
-        case "live":
-          queueMicrotask(() => {
+        case "live": {
+          const teardown = () => {
             if (this.isConnected || this.#phase !== phase) return;
             this.#teardown(phase);
-          });
+          };
+          // A change made later in this task reports in the flush it queues, after this
+          // microtask, so the teardown of a widget with members waits one more, past
+          // that flush (Members, above).
+          queueMicrotask(reported ? () => queueMicrotask(teardown) : teardown);
           return;
+        }
       }
     }
 
@@ -1705,45 +1805,47 @@ export function defineWidget<Props extends object, Model, Msg>(
         unread: false,
         failed: false,
         announced: false,
-        reading: false,
       };
       this.#phase = live;
       committedOf.set(this, () => live.keeper.committed());
+      // The component's failure, whether its root's own or, under `Members`, its own.
+      const fell = (cause: Cause.Cause<unknown>) => {
+        if (this.#phase === live) live.failed = true;
+        queueMicrotask(() => {
+          if (this.#phase === live) failSoft(this, Cause.squash(cause));
+        });
+      };
+      if (reported)
+        live.seat = {
+          collected: (reports) => {
+            if (this.#phase !== live || reports.length === 0) return;
+            // What the root starts with, the report of its first draw, is not kept.
+            this.#take(Object.assign({}, ...reports), live.mounted !== undefined);
+            if (live.mounted) this.#sayMoved();
+          },
+          emitted: (event) => this.#emit(event),
+          failed: (cause) => fell(cause as Cause.Cause<unknown>),
+        };
       let props: Props, root: Renderer.Root<Model, Msg, Props>;
       try {
         props = this.#props(live.inputs);
         root = Effect.runSync(
-          mountRoot(component, props, container, {
+          mountRoot(rooted, this.#rootProps(live, props), container, {
             key: `${tag}:${mounts++}`,
             onEmit: (event) => this.#emit(event),
             fallback: (failure, h) => {
-              if (this.#phase === live) live.failed = true;
-              queueMicrotask(() => {
-                if (this.#phase === live) failSoft(this, Cause.squash(failure.cause));
-              });
+              fell(failure.cause);
               return this.shadowRoot ? h.slot : h.span;
             },
           }).pipe(
             Scope.provide(scope),
             leafServices(this),
-            // The log is the one word Effect UI gives of an update the component's own
-            // message starts (Members, above). A widget with no member provides none,
-            // so its root records nothing.
-            (mounting) =>
-              named.length === 0
-                ? mounting
-                : Effect.provideService(mounting, MessageLog, {
-                    enabled: true,
-                    record: (entry) => {
-                      const { mounted } = live;
-                      if (entry._tag !== "Update" && entry._tag !== "PropsChanged")
-                        return;
-                      if (!mounted || entry.path !== mounted.root.path) return;
-                      if (entry._tag === "PropsChanged")
-                        mounted.held = entry.props as Props;
-                      this.#readSoon(live);
-                    },
-                  }),
+            Effect.provideService(SetsHost, ({ emit }) =>
+              Effect.sync(() => {
+                live.emit = emit;
+                if (emit && live.mounted && this.#sendHeld(live)) this.#redraws(live);
+              }),
+            ),
             Effect.provideService(PresentationHost, ({ complete }) =>
               Effect.sync(() => {
                 this.dispatchEvent(new PendingTaskEvent(complete as Promise<void>));
@@ -1758,27 +1860,33 @@ export function defineWidget<Props extends object, Model, Msg>(
         }
         return;
       }
-      live.mounted = { root, props, held: props };
-      // What the root starts with is read before a message reaches it, so the tab
-      // keeps what a set made ahead of the root changes, and nothing it starts with.
-      this.#readMembers(live, false);
+      live.mounted = { root, props };
+      // What the first draw reported is said once the root stands.
+      if (reported)
+        queueMicrotask(() => {
+          if (this.#phase === live) this.#sayMoved();
+        });
       // A Mount the first draw started may have moved what the props read before the
       // root stood to take it, and the messages held for the root read those props.
       // Their draw is said once they have all reached the root.
       const moved = this.#give(live);
+      const held = this.#sendHeld(live);
+      if (this.isConnected) this.#drawn(live);
+      if (moved || held) this.#redraws(live);
+    }
+
+    // Gives the component the messages `members` set while no root or `MemberSets`
+    // stood, in the order they were made, and returns whether there were any.
+    #sendHeld(live: LivePhase) {
+      if (!live.emit) return false;
       const held = live.failed ? [] : this.#held;
       this.#held = [];
-      for (const message of held) root.send(message);
-      this.#readSoon(live);
-      if (this.isConnected) this.#drawn(live);
-      if (moved || held.length) this.#redraws(live);
+      for (const message of held) live.emit(message);
+      return held.length > 0;
     }
 
     // Returns whether the element stayed idle after cleanup (false if cleanup reattached it).
     #teardown(phase: LivePhase) {
-      // What the root's last task changed is read before the root goes.
-      this.#readMembers(phase);
-      this.#sayMoved();
       // Rescue any seated comment composer or live reply editors before removing the
       // container so focus, caret and unsent words survive teardown synchronously.
       mounted()?.releaseThreadSeats?.(phase.container);
@@ -1848,8 +1956,13 @@ export function defineWidget<Props extends object, Model, Msg>(
       // whole inputs where Effect UI stops at a differing primitive.
       if (!mounted || phase.failed || sameFields(props, mounted.props)) return false;
       mounted.props = props;
-      mounted.root.setProps(props);
+      mounted.root.setProps(this.#rootProps(phase, props));
       return true;
+    }
+
+    // What the root takes: the props, or a reporting widget's props beside its seat.
+    #rootProps(phase: LivePhase, props: Props) {
+      return (phase.seat ? { props, seat: phase.seat } : props) as Props;
     }
 
     // The draw that sets made since the root was last given its props start, which
@@ -1879,48 +1992,24 @@ export function defineWidget<Props extends object, Model, Msg>(
       });
     }
 
-    // Reads the members once the updates of this task have been applied. The log
-    // records an update from inside it, and a microtask queued there runs after that
-    // update has returned, whatever queues its flush and whenever that runs.
-    #readSoon(phase: LivePhase) {
-      if (named.length === 0 || phase.reading) return;
-      phase.reading = true;
-      queueMicrotask(() => {
-        phase.reading = false;
-        if (this.#phase !== phase) return;
-        this.#readMembers(phase);
-        this.#sayMoved();
-      });
-    }
-
-    // Says `change` once for the outputs that moved since the element last said it.
-    #sayMoved() {
-      if (!this.#moved) return;
-      this.#moved = false;
-      this.dispatchEvent(new Event("change"));
-    }
-
-    // Reads each member off the Model and the props the root holds. It notes where
-    // an output, a member with neither `set` nor `kept`, gives another value than at
-    // the last reading, for `#sayMoved`. A kept member that gives another value is
-    // kept, an entry at a time where it gives a record (state/tab-store.js), unless
-    // `keeps` is false, as at a root's first reading (Members, above). A `get` that
-    // throws, or gives what JSON can't hold, is the widget's failure.
-    #readMembers(phase: LivePhase, keeps = true) {
-      const { mounted } = phase;
-      const model = mounted?.root.model();
-      if (!mounted || model === undefined) return;
+    // Takes the members the `Members` owner collected. It notes where an output, a
+    // member with neither `set` nor `kept`, gives another value than the report before,
+    // for `#sayMoved`. A kept member that gives another value is kept, an entry at a
+    // time where it gives a record (state/tab-store.js), unless `keeps` is false, as
+    // for the report of a root's first draw (Members, above). A value JSON can't hold
+    // is the widget's failure.
+    #take(record: Record<string, unknown>, keeps: boolean) {
       try {
-        for (const [name, { get, set, kept }] of named) {
+        for (const [name, { set, kept }] of named) {
           const was = this.#values.get(name);
-          const now = share(was, get(model, mounted.held));
+          const now = share(was, record[name]);
           if (now === was) continue;
           this.#values.set(name, now);
           this.#moved ||= !set && !kept;
           if (!kept || !keeps || now === undefined) continue;
           // An entry equal to the one the tab holds is that one, and is not written.
-          // The tab then holds the member's own objects, so the next reading tells
-          // an unchanged entry by itself, without reading what it holds.
+          // The tab then holds the member's own objects, so the next report tells an
+          // unchanged entry by itself, without reading what it holds.
           const held = this.#tab.get(name);
           const next = share(held, now);
           if (next !== held) keepMember(this, name, held, next);
@@ -1929,6 +2018,13 @@ export function defineWidget<Props extends object, Model, Msg>(
       } catch (error) {
         failSoft(this, error);
       }
+    }
+
+    // Says `change` once for the outputs that moved since the element last said it.
+    #sayMoved() {
+      if (!this.#moved) return;
+      this.#moved = false;
+      this.dispatchEvent(new Event("change"));
     }
 
     // The root draws a change in Effect UI's flush, the microtask that `setProps` or

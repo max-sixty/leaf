@@ -59,7 +59,12 @@ import {
   readHistory,
 
 } from "/runtime/widget-api.js";
-import { defineWidget, HoldReading, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  HoldReading,
+  Members,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -305,6 +310,13 @@ export const Activity = Html.component({
   props: ActivityProps,
   model: ActivityModel,
   message: ActivityMessage,
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      report: (model, props) => ({ presentation: presentationOf(model, props) }),
+    },
+  },
 }).make({
   // A feed drawn again after it left the page, or in a fresh document, opens as the
   // reader left it.
@@ -445,7 +457,7 @@ export const Activity = Html.component({
 });
 
 defineWidget("lf-activity", Activity, {
-  members: { presentation: { get: presentationOf, kept: true } },
+  members: { presentation: { kept: true } },
   inputs: (_element, { get, reread, signal }) => {
     const history = readHistory(get);
     const ready = history.phase === "ready";

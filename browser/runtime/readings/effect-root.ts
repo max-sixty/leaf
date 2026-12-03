@@ -159,8 +159,8 @@ function attachedDevToolsLog(doc: Document): MessageLog | undefined {
  *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the
  *  root's events and `fallback` draws in the root's place where it fails, as
  *  `Renderer.mount` takes them. When a developer preview attaches `@effect/ui-devtools`
- *  to `container.ownerDocument.defaultView`, entries fan out to both any outer
- *  `MessageLog` (such as `effect-widget.ts`'s member watcher) and the DevTools log. */
+ *  to `container.ownerDocument.defaultView`, the root records its entries in the
+ *  DevTools log. */
 export const mountRoot = <Props, Model, Msg, Events, R>(
   component: Component.Component<
     string,
@@ -192,18 +192,7 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
         ...options,
       },
     ).pipe(Effect.provide(documentContextFor(container.ownerDocument)));
-    if (!devLog) return mounted;
-    return Effect.updateService(mounted, MessageLog, (outer) =>
-      outer.enabled
-        ? {
-            enabled: true,
-            record: (entry) => {
-              outer.record(entry);
-              devLog.record(entry);
-            },
-          }
-        : devLog,
-    );
+    return devLog ? Effect.provideService(mounted, MessageLog, devLog) : mounted;
   });
 
 // Runs `then` once the draw a `setProps` or `send` just started has committed, where

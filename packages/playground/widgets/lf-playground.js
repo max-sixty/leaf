@@ -151,6 +151,8 @@ import {
   authoredChildren,
   defineWidget,
   Contribute,
+  Members,
+  MemberSets,
   Outlet,
   widgetProps,
 
@@ -1424,6 +1426,24 @@ export const Playground = Html.component({
   props: Props,
   model: Model,
   message: Message,
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      // `instruction` is the task's plain text, which a script sets as it draws, or
+      // null for the authored instruction.
+      report: (model) => ({
+        values: model.values,
+        instruction: model.instruction,
+        slices: Object.fromEntries(
+          Object.entries(model.editors).map(([name, editor]) => [
+            name,
+            { default: model.defaults[name] ?? null, editor },
+          ]),
+        ),
+      }),
+    },
+  },
 }).make({
   init: ({ props }) => {
     const defaults = Object.fromEntries(
@@ -1587,6 +1607,7 @@ export const Playground = Html.component({
     MeasuredControls: ($, { height }) => $.evolve({ controlsHeight: height }),
   },
   subscriptions: ({ props, model }) => [
+    MemberSets(),
     // A tune that arrives, or a change in whether one can be recorded, is read once.
     Subscription.make(
       "PlaygroundTune",
@@ -2022,7 +2043,6 @@ defineWidget("lf-playground", Playground, {
   },
   members: {
     values: {
-      get: (model       ) => model.values,
       set: (value         ) => {
         if (!isRecord(value)) throw new TypeError("values takes a record of values");
         return Message.SetValues({
@@ -2035,10 +2055,7 @@ defineWidget("lf-playground", Playground, {
         });
       },
     },
-    // The task's plain text, which a script sets as it draws, or null for the authored
-    // instruction.
     instruction: {
-      get: (model       ) => model.instruction,
       set: (value         ) => {
         if (value === null) return Message.SetInstruction({ text: null });
         if (typeof value !== "string" || !value.trim())
@@ -2047,13 +2064,6 @@ defineWidget("lf-playground", Playground, {
       },
     },
     slices: {
-      get: (model       ) =>
-        Object.fromEntries(
-          Object.entries(model.editors).map(([name, editor]) => [
-            name,
-            { default: model.defaults[name] ?? null, editor },
-          ]),
-        ),
       set: (value         ) => {
         if (!isRecord(value)) throw new TypeError("slices takes a record of slices");
         return Message.DeclaredSlices({

@@ -73,8 +73,11 @@ if (!sessionStorage.getItem('delay-query-contributors'))
       filters: {default: {region: input.defaultValue}, editor: 'query-editor'},
     };
     input.addEventListener('input', () => playground.values = {filters: {region: input.value}}, {signal});
+    // Until the slice declared above is drawn, `values` lacks it, and the `change`
+    // that draw dispatches brings it.
     const draw = () => {
-      const values = playground.values;
+      const {values} = playground;
+      if (!values?.filters) return;
       if (input.value !== values.filters.region) input.value = values.filters.region;
       playground.instruction =
         `Implement ${values.stream} alerts for region ${values.filters.region}.`;

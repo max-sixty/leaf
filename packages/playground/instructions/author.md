@@ -336,7 +336,10 @@ native focus behavior. Keep visual candidates outside the editor: their focus st
 place while a control changes the design, so the user can compare focus treatments,
 including an input's. Read a slice from `values`, and set it by setting `values` to a
 record of what it changes, as `playground.values = { filters: next }`; set it on
-input, so a later control change or submission sees the edit. Names are distinct from
+input, so a later control change or submission sees the edit. `values` holds what the
+playground last drew, so code that reads it in the task that declared a slice or set
+`values` gets the record from before, and the `change` that follows brings the new
+one. Names are distinct from
 field names, and the editor's own controls carry no `name`, which would make them fields
 too. Keep no second configuration object. Reset restores the authored defaults, and
 settings made in another tab load here. Undo withdraws a submitted decision while

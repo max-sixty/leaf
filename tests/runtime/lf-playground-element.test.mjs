@@ -68,6 +68,7 @@ test("an edit the playground hasn't recorded comes back with it as it returns to
     await settled();
     // The script declares its slices on each connection, and the edit waits for them.
     host.slices = slices;
+    await settled();
     assert.deepEqual(host.values, { region: "us" });
   } finally {
     host.remove();
@@ -79,22 +80,29 @@ test("a script's contract round-trips and refuses a blank instruction to the scr
     "script-contract",
     `<p id="editor">Preview</p><lf-playground-output>Use it.</lf-playground-output>`,
   );
+  // A member gives what the playground reported, a microtask after the set that moved
+  // it (effect-widget.js, Members).
+  const reported = () => Promise.resolve();
   try {
     host.slices = {
       a: { default: 1, editor: "editor" },
       b: { default: 2, editor: "editor" },
     };
     host.values = { a: 3 };
+    await reported();
     const { values } = host;
     host.values = values;
+    await reported();
     assert.deepEqual(host.values, { a: 3, b: 2 });
     host.slices = { a: { default: 1, editor: "editor" } };
+    await reported();
     assert.deepEqual(host.values, { a: 3 });
     assert.deepEqual(Object.keys(host.slices), ["a"]);
     assert.throws(() => {
       host.instruction = "  ";
     }, /non-empty text/);
     host.instruction = "Use a.";
+    await reported();
     assert.equal(host.instruction, "Use a.");
   } finally {
     host.remove();

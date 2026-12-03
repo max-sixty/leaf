@@ -248,7 +248,8 @@ container above it.
 ## Travel and history
 
 Link to a place on the page with an ordinary fragment link; Leaf clears any panel
-covering the page and opens whatever holds the element. A fragment can also name a
+covering the page, opens whatever holds the element, and tints the element as it
+lands, as `backgroundFlash` (below) tints an arrival. A fragment can also name a
 part of a widget by the widget's id and a key
 ([module-reading.md, "Following a reference"](module-reading.md#following-a-reference)).
 A widget that opens the part a

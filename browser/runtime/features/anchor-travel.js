@@ -58,7 +58,8 @@ import {
   awaitsDrawing,
 } from "../readings/anchor-resolution.js";
 import { placeHolder, showsContents } from "../dom/geometry.js";
-import { scrollBehavior } from "../dom/motion.js";
+import { leadingTitle } from "../readings/addressable-names.js";
+import { backgroundFlash, scrollBehavior } from "../dom/motion.js";
 import { renderedParent } from "../lib/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import { unconcealedReadingRegions } from "../readings/reading-regions.js";
@@ -432,6 +433,17 @@ export function createAnchorTravel({
   // user's current location, so subsequent commands would still act from the source.
   // Every activation route shares this arrival rather than supplying its own focus. A
   // fragment naming nothing here is not claimed, and the browser keeps it.
+  //
+  // The destination then takes the tint an arrival takes (dom/motion.js,
+  // `backgroundFlash`), as a page on the open web styles its `:target`, so the reader
+  // sees which element the link meant: a link may name a row or a paragraph as well as
+  // a section, and a paragraph landed among others reads as the middle of the prose.
+  // A section, an article or a disclosure tints only the heading or summary that names
+  // it (readings/addressable-names.js, `leadingTitle`), which already says where the
+  // link went; the whole box would wash the window. Rejected: `:target`, which moves
+  // only when the browser scrolls to the fragment itself. Here that would be
+  // `NavigateEvent.scroll()`, which Firefox 159 runs only for a document's first
+  // fragment, and `:target` names no widget's key.
   function followFragment(url     ) {
     return fragmentTarget(url.hash) && fragmentNavigationStep(url, true);
   }
@@ -468,7 +480,7 @@ export function createAnchorTravel({
         address?.key == null ? null : revealAddressed(address.element, address.key);
       if (drawing?.then) await drawing;
       if (!mayArrive()) return false;
-      return arrive(
+      const landed = await arrive(
         () => {
           const address = fragmentAddress(url.hash);
           if (!address) return null;
@@ -484,6 +496,9 @@ export function createAnchorTravel({
         },
         { intent: mayArrive },
       );
+      const destination = landed && focus && fragmentTarget(url.hash);
+      if (destination) backgroundFlash(leadingTitle(destination) ?? destination);
+      return landed;
     };
   }
 

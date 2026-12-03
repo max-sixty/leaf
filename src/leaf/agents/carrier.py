@@ -42,7 +42,7 @@ is one to this contract.
 | `report` | nothing | nothing more |
 | `fork` | `$.model.fork`, a fork of the conversation that can call no tool (`fork`) | `answer`, or why there is none (`failed`); `usage`, `elapsed_ms` and what it resent of the main thread's conversation (`resent`) |
 | `complete` | `$.model.complete` (Claude Code) or `ctx.modelRegistry.streamSimple` (Pi), on the session's model client | `text` (and `model` on Pi), or `failed` with an API error's `status` and `error`; `usage`, `elapsed_ms` |
-| `spawn` | `$.agent.spawn`, a background subagent of the type `subagentType` names, running in the directory `cwd`: a call of Read, Grep or Edit on a path that lands under one of `roots`, every link in it followed, runs without asking anyone, and any other call is denied. A main-loop turn that starts after the report or listing that gave the instruction has the module report the instruction at once, as `failed`: the agent isn't started where the turn came first, and every call it makes after is denied (`spawn`) | `answer`, the agent's final text, or why there is none (`failed`); `usage`, `elapsed_ms` |
+| `spawn` | `$.agent.spawn`, a background subagent of the type `subagentType` names, such as `fork`, a fork of the conversation with the session's tools: a call of Read, Grep or Edit on an absolute path that lands under one of `roots`, every link in it followed, runs without asking anyone, and any other call is denied. A main-loop turn that starts after the report or listing that gave the instruction has the module report the instruction at once, as `failed`: the agent isn't started where the turn came first, and every call it makes after is denied (`spawn`) | `answer`, the agent's final text, or why there is none (`failed`); `usage`, `elapsed_ms` |
 
 A report is `leaf hook --fork` (`hooks.cmd_fork`), whose payload carries `running`,
 the calls the main thread is running, each `{"tool", "input"}`, and either `turn_end`,
@@ -93,10 +93,9 @@ def complete(instruction: str, request: dict, basis: dict) -> dict:
 
 
 def spawn(instruction: str, request: dict, roots: list[Path], basis: dict) -> dict:
-    """The instruction `instruction` to start the subagent `request` names, which
-    runs in the directory `request["cwd"]` and may touch only the paths `roots`, each
-    with every link in it followed, and whose report, once it ends, comes back with
-    `basis`."""
+    """The instruction `instruction` to start the subagent `request` names, which may
+    touch only the paths `roots`, each with every link in it followed, and whose
+    report, once it ends, comes back with `basis`."""
     return {
         "id": instruction,
         "do": "spawn",

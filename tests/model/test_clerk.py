@@ -68,6 +68,8 @@ def take_answer(
     which `reply` words as a message."""
     applied = clerk_model.take_answer(session, text, asked, run)
     for step in applied.get("do", []):
+        if step["do"] != "complete":
+            continue
         threads = [
             {"ask": number, "title": ask["title"], "text": ask["text"]}
             for number, ask in enumerate(step["basis"]["answer"]["asks"], 1)
@@ -843,11 +845,10 @@ def test_nothing_the_check_finds_wakes_the_agent(
     answer = json.loads(reply(page, "Pick one?"))
     answer["findings"] = [
         {
-            "kind": "stale",
+            "kind": "unshown",
             "page": str(page),
-            "summary": "The page still opens on the merged cutoff change.",
-            "quote": "Next, look at the slow queries.",
-            "edit": None,
+            "summary": "The backfill runs, and no page shows it.",
+            "quote": "Started the backfill in the background.",
         }
     ]
     done = take_answer("s1", json.dumps(answer), question["basis"])
@@ -939,41 +940,39 @@ def test_the_fork_fixes_a_few_stale_words_and_tells_the_agent(
     )
 
 
-def _briefed(
-    page, brief: str | None = None, summary: str = "The cutoff has moved."
-) -> str:
-    """The fork's answer naming one stale passage it gives no few-word fix for, with
-    a brief for the repair agent, or none and why in its `summary`."""
+MOVED = "The cutoff now lives in jobs/cutoff.py:12, moved there in #881."
+
+
+def _unfixed(page, edit: dict | None = None) -> str:
+    """The fork's answer naming one stale passage with no few-word fix, or with
+    `edit`."""
     finding = {
         "kind": "stale",
         "page": str(page),
-        "summary": summary,
+        "summary": MOVED,
         "quote": "The cutoff is in jobs/cutoff.py now.",
-        "edit": None,
-        "brief": brief,
+        "edit": edit,
     }
     return json.dumps({"asks": [], "findings": [finding]})
 
 
-MOVED = "Say the cutoff now lives in jobs/cutoff.py:12, moved there in #881."
-
-
-def test_a_briefed_repair_tells_the_agent_the_words_it_changed(claimed, capsys):
-    """Where a stale passage needs more than a few words, the fork's brief starts the
-    page's repair agent, kept to the page's directory. Once it ends, Leaf publishes
-    what it saved and tells the agent, at its next step and without waking it, the
-    words the page now reads differently, read from the page rather than the repair
-    agent's account, with what the repair agent says it left undone."""
+def test_a_repair_fork_tells_the_agent_the_words_it_changed(claimed, capsys):
+    """A stale passage Leaf has no few-word fix for starts the page's repair fork, a
+    fork of the conversation kept to the page's source and companions, with the
+    passage as the check found it. Once it ends, Leaf publishes what it saved and
+    tells the agent, at its next step and without waking it, the words the page now
+    reads differently, read from the page rather than the repair fork's account, with
+    what the repair fork says it left undone."""
     page = claimed.resolve()
     activate_source(claimed)
     hook(capsys, "UserPromptSubmit")
     question = asked()
-    applied = clerk_model.take_answer("s1", _briefed(page, MOVED), question["basis"])
+    applied = clerk_model.take_answer("s1", _unfixed(page), question["basis"])
     assert (applied["told"], applied["changed"]) == ([], [])
     [step] = applied["do"]
     assert step["do"] == "spawn"
-    assert step["request"]["subagentType"] == "leaf:page-repair"
-    assert step["request"]["cwd"] == str(page)
+    assert step["request"]["subagentType"] == "fork"
+    assert step["roots"] == [str(page / "index.html"), str(page / "page")]
     assert MOVED in step["request"]["prompt"]
 
     source = claimed / "index.html"
@@ -993,7 +992,7 @@ def test_a_briefed_repair_tells_the_agent_the_words_it_changed(claimed, capsys):
     assert "The cutoff lives in jobs/cutoff.py:12, since #881." in _reads(claimed)
     assert done["told"] == [
         f'Leaf changed "jobs/backfill.py:88." to "jobs/cutoff.py:12, since #881." in '
-        f"{page}/index.html and published it (The cutoff has moved). Revert or edit "
+        f"{page}/index.html and published it ({MOVED.rstrip('.')}). Revert or edit "
         "it if wrong, and carry it into any file you build this page from.\nThe "
         f"repair left this undone: {undone}"
     ]
@@ -1004,47 +1003,36 @@ def test_a_briefed_repair_tells_the_agent_the_words_it_changed(claimed, capsys):
 
 
 def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
-    """A repair the fork declines, one that changes none of the page's words, and
-    one a turn opened since the fork read the conversation each reach the agent as
-    the finding, with why, for it to act on at its next step. A repair whose report
-    Leaf fails to apply tells the agent the revision to compare the page with."""
+    """A repair that changes none of the page's words, as where the repair fork
+    leaves the fix to the agent, and one a turn opened since the fork read the
+    conversation each reach the agent as the finding, with why, for it to act on at
+    its next step. A repair whose report Leaf fails to apply tells the agent the
+    revision to compare the page with."""
     page = claimed.resolve()
     activate_source(claimed)
     hook(capsys, "UserPromptSubmit")
     question = asked()
-    users_call = (
-        "The plan the page leads with is stale; which leads is the user's call."
-    )
-    declined = clerk_model.take_answer(
-        "s1", _briefed(page, summary=users_call), question["basis"]
-    )
-    assert "do" not in declined
-    [line] = declined["told"]
-    assert f"{users_call}{_rests()}\nLeaf changed nothing" in line
-
-    [step] = clerk_model.take_answer("s1", _briefed(page, MOVED), question["basis"])[
-        "do"
-    ]
-    built = "The brief gives no commit for the new cutoff."
+    [step] = clerk_model.take_answer("s1", _unfixed(page), question["basis"])["do"]
+    users_call = "Which cutoff the page leads with is the user's call."
     for report, why in [
         (
-            {"answer": json.dumps({"undone": built})},
-            f"The repair agent changed none of the page's words: {built}",
+            {"answer": json.dumps({"undone": users_call})},
+            f"The repair fork changed none of the page's words: {users_call}",
         ),
         (
             {"answer": "I changed nothing."},
-            "The repair agent changed none of the page's words: I changed nothing.",
+            "The repair fork changed none of the page's words: I changed nothing.",
         ),
         (
             {"failed": "aborted"},
-            "The repair agent gave no answer (aborted).",
+            "The repair fork gave no answer (aborted).",
         ),
     ]:
         done = clerk_model.repaired(
             "s1", {"done": step["id"], "basis": step["basis"], **report}
         )
         [line] = done["told"]
-        assert f"The cutoff has moved.{_rests()}\n{why}\nLeaf changed nothing" in line
+        assert f"{MOVED}{_rests()}\n{why}\nLeaf changed nothing" in line
     unread = {"failed": "Leaf failed", "step_failed": True}
     done = clerk_model.repaired(
         "s1", {"done": step["id"], "basis": step["basis"], **unread}
@@ -1057,7 +1045,7 @@ def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
     assert clerk_model.waking("s1") == []
 
     hook(capsys, "UserPromptSubmit", "p2")
-    later = clerk_model.take_answer("s1", _briefed(page, MOVED), question["basis"])
+    later = clerk_model.take_answer("s1", _unfixed(page), question["basis"])
     assert "do" not in later
     assert "a turn before the user's latest message" in later["told"][0]
 
@@ -1266,7 +1254,7 @@ def test_leaf_changes_the_words_the_user_reads_or_nothing(
     claimed, capsys, head, body, words, replacement, after
 ):
     """Leaf changes the one place in the source the user reads the words from, or,
-    where it finds none, nothing at all, and the finding reaches the agent alone."""
+    where it finds none, nothing at all, and leaves the passage to the repair fork."""
     source = PAGE.replace("<title>t</title>", head or "<title>t</title>").replace(
         "<h2>Plan</h2>", f"<h2>Plan</h2>\n{body}"
     )
@@ -1275,7 +1263,8 @@ def test_leaf_changes_the_words_the_user_reads_or_nothing(
     written = (claimed / "index.html").read_text()
     if after is None:
         assert done["changed"] == [] and written == source
-        assert "Leaf changed nothing for this" in hook(capsys, "PostToolBatch")
+        [step] = done["do"]
+        assert f'"{words}" to "{replacement}"' in step["request"]["prompt"]
         return
     assert len(done["changed"]) == 1
     assert written == source.replace(body, after)
@@ -1302,14 +1291,17 @@ def test_leaf_changes_the_words_the_user_reads_or_nothing(
     ],
     ids=["unshown", "repeated", "crossing", "link", "code"],
 )
-def test_a_fix_leaf_cant_place_reaches_the_agent_as_the_finding(
+def test_a_fix_leaf_cant_place_goes_to_the_repair_fork(
     claimed, capsys, words, replacement
 ):
+    """A fix Leaf can't place leaves the source as it was, and the repair fork gets
+    the passage with the check's fix."""
     source = (claimed / "index.html").read_text()
     done = _fixed(capsys, claimed, words, replacement)
-    assert done["changed"] == []
+    assert (done["changed"], done["told"]) == ([], [])
     assert (claimed / "index.html").read_text() == source
-    assert "Leaf changed nothing for this" in hook(capsys, "PostToolBatch")
+    [step] = done["do"]
+    assert f'"{words}" to "{replacement}"' in step["request"]["prompt"]
 
 
 def test_a_body_the_user_rewrote_keeps_their_words(claimed, capsys):

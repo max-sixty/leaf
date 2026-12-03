@@ -82,7 +82,7 @@ budget_summary:
     line_fork_idle: 985
     line_fork_running: 1046
     summary_fork: 2765
-    clerk_static_without_page_text: 8874
+    clerk_static_without_page_text: 8122
 
 delivery_clauses_index:
   c01:
@@ -498,14 +498,46 @@ fork_prompts:
 
     Reply with this JSON alone: {"from": "<the range's first message id>", "through": "<its last message id>", "text": "<the summary's Markdown>"}, or {"fold": false} where nothing in the thread compresses without losing wording the current exchange still turns on.
     </leaf-summary-fork>
+  clerk_repair_fork: 'Leaf started you, a fork of this conversation, to repair the
+    page at <page>. You are not the agent: do only this repair, then answer. Leaf
+    tells the agent what you changed.
+
+
+    Leaf''s turn-end check found the page out of date here:
+
+    - The page says the backfill runs nightly; it moved to Tuesdays. It rests on
+    these words of the conversation: "The backfill moves to Tuesdays."
+
+
+    The page''s source is <page>/index.html, and Leaf publishes what you save there.
+    You may Read, Edit and Grep only that file and the files under <page>/page,
+    each by its absolute path; Leaf denies every other call, Bash included.
+
+
+    1. Find each passage. Where you have Grep, Grep the source for words the finding
+    quotes or names, then Read only the lines around the matches. Otherwise Read
+    the source a few hundred lines at a time with offset and limit, since a page
+    can run to megabytes.
+
+    2. Check that what the finding calls out of date still is, against the page
+    as it reads now. Where it isn''t, or the fix needs a choice only the agent or
+    the user can make, or a change to Leaf''s records, such as a thread or a to-do,
+    change nothing.
+
+    3. Otherwise rewrite only what the finding names, with Edit, in the page''s
+    own register and markup. Keep every element and its id: change words, not structure.
+
+
+    Reply with only this JSON object, no code fence: {"undone": "<what you left
+    undone, and why>" or null}'
   clerk_static_overhead_chars:
-    turn_end_check_md: 6587
+    turn_end_check_md: 5882
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 628
       'conversation-loop.md: For an action you take once the user agrees': 1036
-    answer_form: 623
+    answer_form: 576
     writer_system: 10570
-    total_static_chars: 8874
+    total_static_chars: 8122
   clerk_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled
@@ -514,7 +546,7 @@ fork_prompts:
       thread current")
   clerk_answer_form: |-
     Reply with only this JSON object, no code fence, with empty lists where there is nothing, and each title under 80 characters:
-    {"asks": [{"page": "<page path>", "title": "<title>", "text": "<notes>", "passage": "<the page's words, or empty>", "again": "<the id of the question it asks again, or empty>", "quote": "<the agent's words>"}], "findings": [{"kind": "stale" or "settled" or "unshown" or "overtaken", "page": "<page path>", "summary": "<summary>", "quote": "<the words it rests on>", "edit": {"words": "<the page's words>", "replacement": "<the new words>"} or null, "brief": "<the repair agent's brief>" or null}]}
+    {"asks": [{"page": "<page path>", "title": "<title>", "text": "<notes>", "passage": "<the page's words, or empty>", "again": "<the id of the question it asks again, or empty>", "quote": "<the agent's words>"}], "findings": [{"kind": "stale" or "settled" or "unshown" or "overtaken", "page": "<page path>", "summary": "<summary>", "quote": "<the words it rests on>", "edit": {"words": "<the page's words>", "replacement": "<the new words>"} or null}]}
   clerk_page_block_sample: |-
     Page "Rollout plan" (<page>)
     On Me, what the page lists as waiting on the user:

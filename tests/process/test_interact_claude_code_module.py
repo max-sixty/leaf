@@ -726,26 +726,25 @@ def test_a_turn_end_forks_the_conversation_for_the_clerk(
     driven.quit()
 
 
-def test_a_briefed_stale_passage_starts_a_repair_agent_kept_to_the_page(
+def test_a_stale_passage_starts_a_repair_fork_kept_to_the_page(
     page_dir, monkeypatch, spawn, sessionless
 ):
-    """A stale passage the clerk's fork briefs a repair for starts Leaf's page-repair
-    agent in the page's directory. Its file tools run without asking anyone on the
-    page's source and companions, followed through any link; any other call is
-    denied, Leaf's records and a link out of the directory included. Its row stays
-    out of the agent list, no model is offered Leaf's agent types, and its answer goes
-    to Leaf, which tells the agent the words it changed. A main-loop turn that starts
-    while a repair runs has Leaf take the repair's words then, and denies the repair
-    agent every call after."""
+    """A stale passage the clerk's fork gives no few-word fix for starts a fork of
+    the conversation that repairs the page. Its file tools run without asking anyone
+    on the page's source and companions, named by absolute path and followed through
+    any link; any other call is denied, Leaf's records and a link out of the directory
+    included. Its row stays out of the agent list, and its answer goes to Leaf, which
+    tells the agent the words it changed. A main-loop turn that starts while a repair
+    runs has Leaf take the repair's words then, and denies the repair fork every call
+    after."""
     page = page_dir.resolve()
-    brief = "Say the cutoff now lives in jobs/cutoff.py:12, moved there in #881."
+    summary = "The cutoff now lives in jobs/cutoff.py:12, moved there in #881."
     finding = {
         "kind": "stale",
         "page": str(page),
-        "summary": "The cutoff has moved.",
+        "summary": summary,
         "quote": "The cutoff is in jobs/cutoff.py now.",
         "edit": None,
-        "brief": brief,
     }
     reply = json.dumps({"asks": [], "findings": [finding]})
     driven = ClaudeCode(spawn, "cc-repair", {"forkAnswer": reply})
@@ -754,17 +753,16 @@ def test_a_briefed_stale_passage_starts_a_repair_agent_kept_to_the_page(
     ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
     driven.emit("turn.complete", {**ended, "reason": "answer"})
     started = driven.spawns.get(timeout=STATED_TIMEOUT)
-    assert started["subagentType"] == "leaf:page-repair"
-    assert Path(started["cwd"]).resolve() == page
-    assert brief in started["prompt"]
-    root = started["cwd"]
+    assert started["subagentType"] == "fork"
+    assert summary in started["prompt"]
+    root = str(page)
 
     def check(tool: str, given: dict, read_only: bool = True, agent="agent-1") -> dict:
         e = {"tool": tool, "input": given, "isReadOnly": read_only, "agentId": agent}
         return driven.emit("tool.check", e)["result"]
 
     def repair(old: str, new: str, end: tuple[str, dict]) -> str:
-        """The line Leaf queues once the repair agent has changed `old` to `new` and
+        """The line Leaf queues once the repair fork has changed `old` to `new` and
         the event `end` has ended the module's wait for it."""
         index = page_dir / "index.html"
         index.write_text(index.read_text().replace(old, new))
@@ -788,7 +786,6 @@ def test_a_briefed_stale_passage_starts_a_repair_agent_kept_to_the_page(
     [revision] = sorted((page_dir / "revisions").glob("r*.html"))[-1:]
     for tool, given in [
         ("Read", {"file_path": source}),
-        ("Read", {"file_path": "index.html"}),
         ("Grep", {"pattern": "cutoff", "path": source}),
         ("Grep", {"pattern": "cutoff", "path": f"{root}/page"}),
     ]:
@@ -801,6 +798,7 @@ def test_a_briefed_stale_passage_starts_a_repair_agent_kept_to_the_page(
         ("Edit", {"file_path": f"{root}/link.html"}),
         ("Edit", {"file_path": f"{root}/page/new.md"}),
         ("Edit", {"file_path": "~/notes.txt"}),
+        ("Read", {"file_path": "index.html"}),
         ("Read", {"file_path": "~/.ssh/config"}),
         ("Read", {"file_path": str(outside)}),
         ("Grep", {"pattern": "cutoff"}),
@@ -819,11 +817,6 @@ def test_a_briefed_stale_passage_starts_a_repair_agent_kept_to_the_page(
     assert driven.emit("ui.render:AgentRow", row)["result"]["props"]["isHidden"]
     theirs = {**row, "props": {"spawnedBy": "user", "id": "a9"}}
     assert driven.emit("ui.render:AgentRow", theirs)["result"] == theirs
-    offered = {"agent": "leaf:page-repair"}
-    assert driven.emit("agent.offer", offered)["result"] == {"isOffered": False}
-    assert driven.emit("agent.offer", {"agent": "Explore"})["result"] == {
-        "agent": "Explore"
-    }
 
     answer = json.dumps({"undone": None})
     answered = {**ended, "reason": "answer", "answer": answer, "agentId": "agent-1"}
@@ -838,7 +831,7 @@ def test_a_briefed_stale_passage_starts_a_repair_agent_kept_to_the_page(
 
     driven.emit("turn.complete", {**ended, "reason": "answer", "turnId": "t2"})
     started = driven.spawns.get(timeout=STATED_TIMEOUT)
-    assert started["subagentType"] == clerk_model.REPAIRER
+    assert started["subagentType"] == "fork"
     assert check("Read", {"file_path": source}, agent="agent-2") == {
         "decision": "allow"
     }

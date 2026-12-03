@@ -17,35 +17,40 @@ advisor they otherwise rejected. Only the agent opens a to-do on its own list, s
 that list holds work the user wants done.
 
 The fork fixes a stale passage itself only where a few words fix it, such as a lede
-that still says work is running. For a fix that needs more, Leaf starts an agent of
-its own on the passage, the page-repair agent (`hooks/agents/page-repair.md`), rather
-than waking the session (`carrier.py`). The user chose that because each wake spends
-a turn of the agent they are working with on Leaf's bookkeeping, though a woken agent
-repaired more of the stale passages a trial replayed. Briefed by the fork with the
-facts only the conversation holds, the repair agent in that trial made no claim the
-conversation didn't support, and the agent still hears every word it changed and
-keeps, edits or reverts it as it would its own edit. So the fork writes, for each
-stale passage it can't fix in a few words, a brief for the repair agent, and what the
-repair agent leaves undone reaches the agent as a finding does.
+that still says work is running. Leaf repairs any other stale passage with a second
+fork of the conversation, one that can edit the page (`repair`), rather than by
+waking the session (`carrier.py`): the user chose that because each wake spends a
+turn of the agent they are working with on Leaf's bookkeeping. The user asked for a
+fork over the fresh agent Leaf first started, which began with only the page and a
+brief the check wrote. That agent cost about a quarter of a fork's repair, some 30K
+input-token equivalents against the 120K a woken agent's own repairs took, but it
+held only the facts its brief gave it: on 30 stale passages a trial replayed it
+fixed 13, where the woken agent, which holds what a fork holds, fixed 18. It also
+needed an agent type of Leaf's own, a brief in every check's answer and rules for
+when the check should write none. A fork holds every fact the conversation does, so
+the check only names the stale passage, and the repair fork judges, as the agent
+would, whether the fix is its to make. The agent hears every word the repair fork
+changed and keeps, edits or reverts it as it would its own edit, and what the repair
+fork leaves undone reaches the agent as a finding does.
 
 The user expects the turn-end check, Leaf's other forks (`forks.py`,
 `summary_fork.py`), the instructions the harness carries (`carrier.py`) and the queue
 of lines for the agent (`QUEUED`) to need a review that consolidates them and gives
-each concern one canonical home. They chose the repair agent as the most reasonable
+each concern one canonical home. They chose the repair fork as the most reasonable
 step forward that is close at hand, ahead of that review.
 
 Four principles, the user's, bound what the fork may do:
 
 - It adds attention, and one actor kept to the page. The fork is the agent looking
   again at its own bookkeeping; it does none of the user's work. The one actor Leaf
-  adds is the repair agent, which touches only the page's source and companions,
+  adds is the repair fork, which touches only the page's source and companions,
   starts only while no turn has opened since the fork read the conversation, and is
   denied every call once one has (`hooks/claude-code.ts`), since that turn's agent
   may be changing the same files.
 - The user never meets it. What it writes is the agent's own record, authored by the
   agent's session with nothing marking the fork, and it adds no mark, message, status
   or control of its own: the user rejected marking its to-dos "added by Leaf" as a
-  second entity on the page. The repair agent's row is left out of the agent list
+  second entity on the page. The repair fork's row is left out of the agent list
   under the prompt, though Claude Code's `/tasks` still lists it.
 - The agent stays sovereign. The agent hears each record and each repair at its next
   step, with its id or words, as its own, and keeps, withdraws or replaces it as it
@@ -122,12 +127,12 @@ answer it must give (`ANSWER`), and what Leaf does with that answer
 Code's hooks module reports each main-loop turn the model answered (`turn_ended`),
 makes the fork Leaf answers with, reports its answer (`checked`), and, where the
 answer has asks, makes the completion writing their threads and reports it
-(`written`), and, where the answer briefs a repair, starts the repair agent and
-reports its end (`repaired`), as it carries every instruction (`carrier.py`). Leaf
-applies the answer once, when the threads are written, so its records and lines go
-out together as one answer's. Pi's extension would fork by resending its
-session, handing the answer back the same way; it doesn't yet. A local Codex task
-offers Leaf no way to fork it.
+(`written`), and, where the answer names a stale passage Leaf didn't fix, starts the
+repair fork and reports its end (`repaired`), as it carries every instruction
+(`carrier.py`). Leaf applies the answer once, when the threads are written, so its
+records and lines go out together as one answer's. Pi's extension would fork by
+resending its session, handing the answer back the same way; it doesn't yet. A local
+Codex task offers Leaf no way to fork it.
 
 The fork can't author the page, so each ask is the agent's message in a thread, whose
 title and message the writer writes as the agent's guidance has it write one
@@ -213,33 +218,35 @@ or paragraph break among them stays, checks that the page then reads as before b
 for them, and publishes the save as an agent's is checked and published, putting the
 source back where the check fails. A fix whose changing words cross markup, whose
 new words hold a tag, that would drop a line break, or that Leaf can't otherwise
-place reaches the agent as the finding alone. When Leaf publishes a fix, the
+place goes to the repair fork instead. When Leaf publishes a fix, the
 agent gets a one-line summary of the change so it can revert or carry it back to a
 generator file if needed.
 
-A stale finding that needs more than a few words carries instead the fork's brief
-for the repair agent: what to change, and every fact the repair needs that only the
-conversation holds, since the repair agent has none of it. Where no repair agent
-should make the repair, as for a choice only the agent or the user can make or a
-change to Leaf's own records, the finding carries no brief, and its summary says why.
-A page built from another file is repaired too: the line telling the agent of the
-repair asks it to carry the change into that file, as a fix's does.
-While no turn has opened since the fork read the conversation, Leaf starts one repair
-agent for each page with briefs (`repair`), so two never edit one page's source at
-once. Once it ends, Leaf publishes the source as an agent's save is published and
-tells the agent the words the page reads differently than in the revision the repair
-started from (`repaired`), in a fix's form, with what the repair agent says it left
-undone. The words come from the page's revisions rather than from the repair agent's
-account, so the agent hears what the page now says. Where it changed nothing, each
-finding reaches the agent as the check found it, with why, and where Leaf fails to
-read the repair's report, the agent hears which revision to compare the page with,
-since the source may hold edits Leaf hasn't published. A turn that opens while
-the repair runs ends the module's wait for it: the module reports the repair then,
-and the repair agent is denied every call after (`hooks/claude-code.ts`). Leaf reads
-the page one `leaf hook` run after the turn opens, which almost always comes before
-that turn's agent edits the page, since its first edit waits on a reply from the
-model. That is a race, not a guarantee: where the agent's edit comes first, the line
-telling it of the repair gives its own edit as the repair's.
+Every other stale passage, one the fork gave no edit for or whose edit Leaf couldn't
+make, goes to the repair fork. While no turn has opened since the fork read the
+conversation, Leaf starts one repair fork for each page with such passages
+(`repair`), so two never edit one page's source at once. Leaf's prompt names each
+passage as the check found it, says the repair fork is not the agent and does only
+this repair, and carries its rules: find the passage by searching the source or by
+reading it in parts, check that it is still stale, rewrite only what the finding
+names in the page's own register, and change nothing where the fix needs a choice
+only the agent or the user can make or a change to Leaf's own records. A page built
+from another file is repaired too: the line telling the agent of the repair asks it
+to carry the change into that file, as a fix's does. Once the repair fork ends, Leaf
+publishes the source as an agent's save is published and tells the agent the words
+the page reads differently than in the revision the repair started from (`repaired`),
+in a fix's form, with what the repair fork says it left undone. The words come from
+the page's revisions rather than from the repair fork's account, so the agent hears
+what the page now says. Where it changed nothing, each finding reaches the agent as
+the check found it, with why, and where Leaf fails to read the repair's report, the
+agent hears which revision to compare the page with, since the source may hold edits
+Leaf hasn't published. A turn that opens while the repair runs ends the module's wait
+for it: the module reports the repair then, and the repair fork is denied every call
+after (`hooks/claude-code.ts`). Leaf reads the page one `leaf hook` run after the
+turn opens, which almost always comes before that turn's agent edits the page, since
+its first edit waits on a reply from the model. That is a race, not a guarantee:
+where the agent's edit comes first, the line telling it of the repair gives its own
+edit as the repair's.
 
 Leaf queues one line for each record, finding and repair (`QUEUED`) under the same
 locks as its page's write, so a later page's failure loses no earlier page's lines. The next
@@ -256,7 +263,7 @@ for input, would close that gap.
 None of these lines wakes the session (`carrier.py`), even for a finding only the
 agent can act on. The turn that ends a stretch of work is the one most likely to leave
 a page stale, and its next step may be the user's return, by when they have read the
-page; the repair agent closes part of that gap for stale passages. A line another part
+page; the repair fork closes part of that gap for stale passages. A line another part
 of Leaf queues may still wake an idle session (`queue`'s `wake`), as a renewal Leaf
 held back does (`vendoring.follow_copy`).
 
@@ -270,7 +277,7 @@ main conversation (`resends` in `hooks/claude-code.ts`, which says where a repla
 cuts it), whose `effort` the fork thinks at. A fork that failed, or
 gave an answer `ANSWER` refuses, is noted with its reason. A repair records its
 end on its one page as a `page_repair` observation: its `run` and `outcome`, the
-repair agent's answer or why it gave none, its usage and time, and the words it
+repair fork's answer or why it gave none, its usage and time, and the words it
 changed. Claude Code keeps no copy of a `$.model.fork` exchange, only its token
 counts in the debug log, so this record is what a later replay or audit scores
 against what the agent did next.
@@ -403,9 +410,9 @@ ANSWER = {
                     # original message by.
                     "quote": {"type": "string"},
                     # A stale passage's fix where a few words make it: the page's
-                    # words and the words to put in their place (`_fix`). This and
-                    # the two below are optional, since a fork that leaves one off
-                    # another kind of finding would otherwise lose the whole answer.
+                    # words and the words to put in their place (`_fix`). Optional,
+                    # since a fork that leaves it off another kind of finding would
+                    # otherwise lose the whole answer.
                     "edit": {
                         "anyOf": [
                             {"type": "null"},
@@ -420,9 +427,6 @@ ANSWER = {
                             },
                         ]
                     },
-                    # Where a stale passage needs more than a few words, the repair
-                    # agent's brief (`repair`).
-                    "brief": {"anyOf": [{"type": "null"}, _WORDS]},
                 },
                 "required": ["kind", "page", "summary", "quote"],
                 "additionalProperties": False,
@@ -470,7 +474,7 @@ def answer_form() -> str:
         + " or ".join(f'"{kind}"' for kind in FOUND)
         + ', "page": "<page path>", "summary": "<summary>", "quote": "<the words it '
         'rests on>", "edit": {"words": "<the page\'s words>", "replacement": "<the '
-        'new words>"} or null, "brief": "<the repair agent\'s brief>" or null}]}'
+        'new words>"} or null}]}'
     )
 
 
@@ -791,7 +795,7 @@ def checked(session_id: str, payload: dict) -> dict:
     reports it (`hooks.cmd_fork`): its `answer`, or why there is none (`failed`), with
     its `usage`, `elapsed_ms` and what it resent of the main thread's conversation
     (`resent`, noted as `request`) where the harness gives them (`take_answer`), and a
-    line for the module's debug log saying what came of it, and the repair agents to
+    line for the module's debug log saying what came of it, and the repair forks to
     start (`do`). An answer with asks instead lists the completion that writes their
     threads (`do`), which the module makes next and whose report applies the answer
     (`written`). An answer `ANSWER` refuses writes nothing, and says why
@@ -953,13 +957,13 @@ def apply_answer(
     session_id: str, answer: dict, asked: dict | None, run: dict | None = None
 ) -> dict:
     """Act on `answer` for each page `session_id` holds: put its asks On Me
-    (`_ask`), make each stale passage's fix (`_fix`) and start the page's repair agent
-    on the stale passages the fork briefed it on (`repair`) while the session's turn
-    is still the one `asked` names, and pass each other finding to the agent whatever
-    turn has opened since, queueing a line for each for the agent's next step.
-    Returns what it wrote, changed and told, the repair agents to start (`do`), and
-    why it wrote no records if it didn't. Each page's diagnostics note what the fork
-    named there and what came of it, with `run`."""
+    (`_ask`), make each stale passage's fix (`_fix`) and start the page's repair fork
+    on the stale passages Leaf didn't fix (`repair`) while the session's turn is still
+    the one `asked` names, and pass each other finding to the agent whatever turn has
+    opened since, queueing a line for each for the agent's next step. Returns what it
+    wrote, changed and told, the repair forks to start (`do`), and why it wrote no
+    records if it didn't. Each page's diagnostics note what the fork named there and
+    what came of it, with `run`."""
     from leaf.base.leases import page_locked
     from leaf.records.transaction import PageTransaction, owned_pages
 
@@ -992,7 +996,7 @@ def apply_answer(
                     continue
                 identity = {"agent": claim["agent"], "session": claim["id"]}
                 current = basis(session_id) == asked
-                lines, briefed = [], []
+                lines, unfixed = [], []
                 # A record refused partway leaves those before it on the page, so the
                 # agent hears of each record written, whatever stops the rest.
                 try:
@@ -1015,8 +1019,8 @@ def apply_answer(
                         if fixed:
                             changed.append({"page": path, **fixed})
                             here["changed"].append(fixed)
-                        elif stale and not edit and item.get("brief"):
-                            briefed.append(item)
+                        elif stale:
+                            unfixed.append(item)
                             continue
                         lines.append(
                             _found(
@@ -1028,8 +1032,8 @@ def apply_answer(
                             )
                         )
                     # After the fixes, so the repair's words leave out theirs.
-                    if briefed:
-                        repairs.append(repair(page_dir, briefed, asked))
+                    if unfixed:
+                        repairs.append(repair(page_dir, unfixed, asked))
                         here["repair"] = repairs[-1]["id"]
                 except Exception as error:
                     here["error"] = str(error)
@@ -1108,12 +1112,8 @@ def written(session_id: str, payload: dict) -> dict:
     return {**applied, "log": _logged(applied)}
 
 
-# The agent type Leaf starts on a page's stale passages, as the plugin registers
-# `hooks/agents/page-repair.md`.
-REPAIRER = "leaf:page-repair"
-
-# The repair agent's answer (`repaired`), which the last paragraph of its prompt asks
-# for (`repair`).
+# The repair fork's answer (`repaired`), which the last paragraph of its prompt asks
+# for (`_repair_prompt`).
 REPAIRED = {
     "type": "object",
     "properties": {"undone": {"anyOf": [{"type": "null"}, _WORDS]}},
@@ -1122,41 +1122,74 @@ REPAIRED = {
 }
 
 
+def _repair_prompt(page_dir: Path, items: list[dict]) -> str:
+    """What Leaf asks the repair fork to do on the stale passages `items` of the page
+    at `page_dir`: each as the check found it, with the edit Leaf couldn't make where
+    the check gave one, and the rules the fork follows."""
+    source = page_dir / "index.html"
+    found = []
+    for item in items:
+        quoted = (
+            f' It rests on these words of the conversation: "{item["quote"]}"'
+            if item["quote"]
+            else ""
+        )
+        edit = item.get("edit")
+        tried = (
+            f" The check's fix, which Leaf couldn't make: \"{edit['words']}\" to "
+            f'"{edit["replacement"]}".'
+            if edit
+            else ""
+        )
+        found.append(f"- {item['summary']}{quoted}{tried}")
+    return "\n\n".join(
+        [
+            f"Leaf started you, a fork of this conversation, to repair the page at "
+            f"{page_dir}. You are not the agent: do only this repair, then answer. "
+            "Leaf tells the agent what you changed.",
+            "Leaf's turn-end check found the page out of date here:\n"
+            + "\n".join(found),
+            f"The page's source is {source}, and Leaf publishes what you save there. "
+            f"You may Read, Edit and Grep only that file and the files under "
+            f"{page_dir / 'page'}, each by its absolute path; Leaf denies every other "
+            "call, Bash included.",
+            "1. Find each passage. Where you have Grep, Grep the source for words the "
+            "finding quotes or names, then Read only the lines around the matches. "
+            "Otherwise Read the source a few hundred lines at a time with offset and "
+            "limit, since a page can run to megabytes.\n"
+            "2. Check that what the finding calls out of date still is, against the page "
+            "as it reads now. Where it isn't, or the fix needs a choice only the agent "
+            "or the user can make, or a change to Leaf's records, such as a thread or "
+            "a to-do, change nothing.\n"
+            "3. Otherwise rewrite only what the finding names, with Edit, in the page's "
+            "own register and markup. Keep every element and its id: change words, not "
+            "structure.",
+            "Reply with only this JSON object, no code fence: "
+            '{"undone": "<what you left undone, and why>" or null}',
+        ]
+    )
+
+
 def repair(page_dir: Path, items: list[dict], asked: dict | None) -> dict:
-    """The instruction starting the repair agent (`REPAIRER`) on the stale passages
-    `items` of the page at `page_dir`, each with the brief the fork wrote for it, in
-    the page's directory and kept to the files the page's author owns there, its
-    source and companions (`publishing.authored_roots`), so it can't change Leaf's
-    records or reach a file outside through a link (`carrier.spawn`). Its report
-    comes back with the findings, the turn the fork read (`asked`) and the page's
-    revision now, which the repair starts from (`repaired`)."""
+    """The instruction starting the repair fork, a fork of the session's conversation,
+    on the stale passages `items` of the page at `page_dir` (`_repair_prompt`), kept
+    to the files the page's author owns there, its source and companions
+    (`publishing.authored_roots`), so it can't change Leaf's records or reach a file
+    outside through a link (`carrier.spawn`). Its report comes back with the findings,
+    the turn the fork read (`asked`) and the page's revision now, which the repair
+    starts from (`repaired`)."""
     import uuid
 
     from leaf.agents.carrier import spawn
     from leaf.base.files import require_revision
     from leaf.records.publishing import authored_roots
 
-    briefs = (
-        [items[0]["brief"]]
-        if len(items) == 1
-        else [f"Repair {n}. {item['brief']}" for n, item in enumerate(items, 1)]
-    )
-    prompt = "\n\n".join(
-        [
-            f"Page directory: {page_dir}",
-            *briefs,
-            "Reply with only this JSON object, no code fence: "
-            '{"undone": "<what the brief asked that you left undone, and why>" or '
-            "null}",
-        ]
-    )
     return spawn(
         f"repair:{uuid.uuid4().hex}",
         {
-            "prompt": prompt,
-            "subagentType": REPAIRER,
+            "prompt": _repair_prompt(page_dir, items),
+            "subagentType": "fork",
             "description": "Leaf: repair a stale passage",
-            "cwd": str(page_dir),
         },
         authored_roots(page_dir.resolve()),
         {
@@ -1170,14 +1203,14 @@ def repair(page_dir: Path, items: list[dict], asked: dict | None) -> dict:
 
 
 def repaired(session_id: str, payload: dict) -> dict:
-    """What came of the repair agent `repair` started, as the hooks module reports it
+    """What came of the repair fork `repair` started, as the hooks module reports it
     (`hooks.cmd_fork`): its `answer` (`REPAIRED`), or why there is none (`failed`),
     with its `usage` and `elapsed_ms`. Leaf publishes the page's source as an agent's
     save is published and queues for the agent's next step the words the page now
     reads differently than at the revision the repair started from (`_published`),
-    with what the repair agent says it left undone; where none do, each finding goes
+    with what the repair fork says it left undone; where none do, each finding goes
     to the agent as the check found it (`_found`), with why. An answer that doesn't
-    parse is quoted as the agent's account. Where this step failed (`step_failed`),
+    parse is quoted as the repair fork's account. Where this step failed (`step_failed`),
     the agent hears that the page may hold edits Leaf couldn't read, and the revision
     to compare it with. Returns what Leaf changed and told, and a line for the
     module's debug log."""
@@ -1197,7 +1230,7 @@ def repaired(session_id: str, payload: dict) -> dict:
         noted = {**run, "outcome": "failed", "failed": failed}
         _note(page_dir, session_id, asked, noted, "page_repair")
         line = (
-            f"Leaf started a repair agent on {path}/index.html at revision "
+            f"Leaf started a fork to repair {path}/index.html at revision "
             f"{held['revision']} and couldn't read what came of it "
             f"({payload['failed']}). The page may hold its edits unpublished: compare "
             f"index.html with {revision_path(page_dir, held['revision'])} before you "
@@ -1206,7 +1239,7 @@ def repaired(session_id: str, payload: dict) -> dict:
         queue(session_id, [line])
         return {"changed": [], "told": [line], "log": f"the page repair: {failed}"}
     if (answer := payload.get("answer")) is None:
-        stopped = f"The repair agent gave no answer ({payload['failed']})"
+        stopped = f"The repair fork gave no answer ({payload['failed']})"
         why, left = f"{stopped}.", f"\n{stopped}, so check what it left undone."
     else:
         try:
@@ -1214,7 +1247,7 @@ def repaired(session_id: str, payload: dict) -> dict:
         except Refused:
             undone = answer
         account = undone or "it said nothing was left undone"
-        why = f"The repair agent changed none of the page's words: {account}"
+        why = f"The repair fork changed none of the page's words: {account}"
         left = f"\nThe repair left this undone: {undone}" if undone else ""
     changes, lines = [], []
     try:
@@ -1228,7 +1261,7 @@ def repaired(session_id: str, payload: dict) -> dict:
             if error is not None:
                 why = (
                     f"{path}/index.html doesn't pass its check now, so Leaf published "
-                    f"nothing the repair agent saved: {error}"
+                    f"nothing the repair fork saved: {error}"
                 )
             else:
                 changes = _changes(

@@ -6,8 +6,8 @@
  * (`carry`): forks of the
  * conversation, such as the turn-end check's and the one that writes the agent's
  * working line on a thread's waiting messages, completions on the session's
- * model, such as a thread's title, and subagents Leaf starts, such as the
- * page-repair agent. Leaf's Python decides each one and what its
+ * model, such as a thread's title, and subagents Leaf starts, such as the fork
+ * that repairs a page's stale passages. Leaf's Python decides each one and what its
  * result means, as instructions the module runs and reports on
  * (`src/leaf/agents/carrier.py`, whose header holds that contract), so a change to Leaf's
  * forks needs no change here. The module adds what only it sees: the tool calls the
@@ -18,26 +18,31 @@
  * as any session's does, and for an agent the module spawned itself.
  *
  * An agent Leaf starts works for Leaf, so the module keeps it to the paths Leaf names
- * and out of the user's sight (`spawnAgent`). Its calls are decided at `tool.check` by
- * its id (`refusal`): a Read, Grep or Edit of a path that lands under one of those
+ * and out of the user's sight (`spawnAgent`). The fork that repairs a page holds every
+ * tool the session does, so its calls are decided at `tool.check` by its id
+ * (`refusal`): a Read, Grep or Edit of an absolute path that lands under one of those
  * paths, every link in it followed (`$.fs.stat`'s `realPath`), runs without asking
- * anyone, and any other call is denied. The module allows such a call itself, since the
- * session's permission mode would ask the user about a file outside the project, as a
- * page directory is. In an interactive session in the default permission mode, a
- * repair agent kept to a page directory outside the project ran its Grep, Read and Edit
- * of `index.html` unasked, and the edit landed; its Reads of the page's `events.jsonl`
- * and of a link among the page's companions pointing outside the page were denied
- * (measured at 2.1.334, with the page named through `/tmp`, a link on macOS). A
- * main-loop turn that starts while the agent runs ends the module's wait for it, and
- * every call the agent makes after is denied. Leaf then reads what the agent did, in
- * a race with that turn's agent that Leaf almost always wins (`clerk.py`). Its row is
- * left out of the agent list under the prompt, though `/tasks` still lists it, and no
- * model is offered Leaf's agent types, so only Leaf starts one. Claude Code neither
+ * anyone, and any other call is denied. The module allows such a call itself, since
+ * the session's permission mode would ask the user about a file outside the project,
+ * as a page directory is. A fork runs in the session's directory whatever directory
+ * the spawn names (read in 2.1.334's types), so the guard takes only absolute paths.
+ * In an interactive session in the default permission mode, a repair fork's first
+ * request read from the cache all the main thread's last request had sent, and it
+ * repaired a page outside the project from the conversation's facts in three requests
+ * and 5 s, its Read and Edit of `index.html` running unasked; its Bash, its Write and
+ * its Reads of the page's `events.jsonl`, of a link among the page's companions
+ * pointing outside the page and of a file in the project were denied (measured at
+ * 2.1.335, where the session had no Grep tool and searched through Bash). A main-loop
+ * turn that starts while the agent runs ends the module's wait for it, and every call
+ * the agent makes after is denied. Leaf then reads what the agent did, in a race with
+ * that turn's agent that Leaf almost always wins (`clerk.py`). Its row is left out of
+ * the agent list under the prompt, though `/tasks` still lists it. Claude Code neither
  * tells the main thread of an agent a plugin spawned nor wakes it as the agent ends,
- * in an interactive session as under `claude -p` (measured at 2.1.334), so Leaf tells
- * the agent what its own agent did (`carrier.py`). A reload of the module while such
- * an agent runs forgets it: the agent runs on under the session's own permissions, and
- * its answer reaches no one, as a fork's in flight doesn't.
+ * in an interactive session as under `claude -p` (measured at 2.1.334, and for a fork
+ * interactively at 2.1.335), so Leaf tells the agent what its own agent did
+ * (`carrier.py`). A reload of the module while such an agent runs forgets it: the
+ * agent runs on under the session's own permissions, and its answer reaches no one,
+ * as a fork's in flight doesn't.
  * Claude Code loads the module from the copy of Leaf the session's process loaded,
  * whose `bin/leaf` its hooks run (`$.plugin.root`, measured at 2.1.305). A
  * `/reload-plugins` that loads another copy retires this instance, which ends its
@@ -199,9 +204,6 @@ type Instruction = {
 
 // What a fork takes, as Claude Code declares it.
 type ForkRequest = Parameters<EngineInterface["model"]["fork"]>[0];
-
-// What a spawn takes: Claude Code's arguments, with the directory the agent runs in.
-type SpawnRequest = AgentSpawnArgs & { cwd: string };
 
 // What Leaf answers a report with: the instructions to run next, and a line for Claude
 // Code's debug log.
@@ -623,7 +625,7 @@ async function perform(
     case "spawn":
       return spawnAgent(
         $,
-        instruction.request as SpawnRequest,
+        instruction.request as AgentSpawnArgs,
         instruction.roots ?? [],
         turn,
       );
@@ -791,11 +793,10 @@ async function complete(
   return { ...ran, elapsed_ms: (await $.clock.now()) - started };
 }
 
-// The agents this instance spawned and that still run, by id: the directory each
-// runs in, the paths it may touch (`roots`), the count of main-loop turns started
-// when Leaf gave its instruction, and what waits for its end.
+// The agents this instance spawned and that still run, by id: the paths each may
+// touch (`roots`), the count of main-loop turns started when Leaf gave its
+// instruction, and what waits for its end.
 type Spawned = {
-  cwd: string;
   roots: string[];
   turn: number;
   ended: (ran: Record<string, unknown>) => void;
@@ -815,7 +816,7 @@ const OVERTAKEN = { failed: "the session's next turn opened first" };
  * may run on, denied every call (`refusal`). */
 async function spawnAgent(
   $: EngineInterface,
-  request: SpawnRequest,
+  request: AgentSpawnArgs,
   roots: string[],
   turn: number,
 ): Promise<Record<string, unknown>> {
@@ -828,7 +829,7 @@ async function spawnAgent(
     if (reply !== undefined && reply.agentId === undefined) {
       ran = { failed: reply.deny ?? "Claude Code started no agent" };
     } else if (reply?.agentId !== undefined) {
-      spawned.set(reply.agentId, { cwd: request.cwd, roots, turn, ended });
+      spawned.set(reply.agentId, { roots, turn, ended });
       if (turnsStarted !== turn) ended(OVERTAKEN);
       ran = await ending;
     }
@@ -838,9 +839,8 @@ async function spawnAgent(
   return { ...ran, elapsed_ms: (await $.clock.now()) - started };
 }
 
-// The tools an agent the module spawned may call, the page-repair agent's, each by
-// the field naming the path it touches; a search that leaves out `path` searches the
-// directory the agent runs in.
+// The tools an agent the module spawned may call, each by the field naming the path
+// it touches.
 const FILE_FIELDS: Record<string, string> = {
   Read: "file_path",
   Grep: "path",
@@ -849,8 +849,9 @@ const FILE_FIELDS: Record<string, string> = {
 
 /** Why `agent` may not make the call of `tool` with `input`, or undefined where it
  * may: any call once a main-loop turn has started since Leaf gave its instruction,
- * a tool other than those `FILE_FIELDS` names, and a path that doesn't land under
- * one of the agent's roots once every link in it is followed, or leads nowhere. */
+ * a tool other than those `FILE_FIELDS` names, and a path that isn't absolute, leads
+ * nowhere, or doesn't land under one of the agent's roots once every link in it is
+ * followed. */
 async function refusal(
   $: EngineInterface,
   agent: Spawned,
@@ -863,15 +864,15 @@ async function refusal(
   if (field === undefined)
     return `Leaf lets this agent call only ${Object.keys(FILE_FIELDS).join(", ")}.`;
   const named = input[field];
-  const path = typeof named === "string" ? named : agent.cwd;
-  const target = path.startsWith("/") ? path : `${agent.cwd}/${path}`;
-  const real = (await $.fs.stat(target, { resolve: true }).catch(() => undefined))
-    ?.realPath;
+  const real =
+    typeof named === "string" && named.startsWith("/")
+      ? (await $.fs.stat(named, { resolve: true }).catch(() => undefined))?.realPath
+      : undefined;
   if (
     real === undefined ||
     !agent.roots.some((root) => real === root || real.startsWith(`${root}/`))
   )
-    return `Leaf lets this agent touch only ${agent.roots.join(" and ")}.`;
+    return `Leaf lets this agent touch only ${agent.roots.join(" and ")}, each named by its absolute path.`;
   return undefined;
 }
 
@@ -1023,16 +1024,13 @@ export const register: Register = (on) => {
   );
 
   // Leaf's agents work out of the user's sight: the list under the prompt leaves out
-  // the row of one the module spawned, and no model is offered Leaf's agent types.
+  // the row of one the module spawned.
   on("ui.render", { component: "AgentRow" }, ($, e, next) =>
     next(
       e.props.spawnedBy === $.plugin.name
         ? { ...e, props: { ...e.props, isHidden: true } }
         : e,
     ),
-  );
-  on("agent.offer", ($, e, next) =>
-    e.agent.startsWith(`${$.plugin.name}:`) ? { isOffered: false } : next(e),
   );
 
   // The band is shared: Leaf's lines go above whatever the plugins beneath draw.

@@ -1878,10 +1878,14 @@ const Connect = Mount.makeStream(
 
         // A reveal Leaf asks for: the file selected or the filter cleared, the file
         // opened, any collapsed gap hiding the line expanded, and, where its lines are
-        // yet to be drawn, a promise of them.
+        // yet to be drawn or the view is yet to hear its file open, a promise of them.
+        // A loaded file draws its thread outlet only once the view hears the fold's
+        // `toggle`, which fires after the fold opens, whoever opened it, so the promise
+        // waits for that commit too.
         const revealing: {
           path: string;
           coordinate: DiffCoordinate | null;
+          opening: boolean;
           done: () => void;
         }[] = [];
         const revealDatum = (key: string) => {
@@ -1894,6 +1898,7 @@ const Connect = Mount.makeStream(
           // Leaf can ask again for a part it has shown, so each step does nothing once
           // done.
           if (entry.filtered) send(DiffMessage.RevealedFile({ path: entry.path }));
+          const opening = Boolean(fold) && !entry.open;
           if (fold && !fold.open) fold.open = true;
           const hidden =
             !coordinate.file && !lineNode(entry.path, coordinate)
@@ -1907,12 +1912,16 @@ const Connect = Mount.makeStream(
                 end: hidden.end,
               }),
             );
-          if (!entry.textual || (entry.loaded && !entry.filtered && !hidden))
+          if (
+            !entry.textual ||
+            (entry.loaded && !entry.filtered && !hidden && !opening)
+          )
             return null;
           return new Promise<void>((done) =>
             revealing.push({
               path: entry.path,
               coordinate: hidden ? coordinate : null,
+              opening,
               done,
             }),
           );
@@ -1965,13 +1974,16 @@ const Connect = Mount.makeStream(
               const settled = ({
                 path,
                 coordinate,
+                opening,
               }: {
                 path: string;
                 coordinate: DiffCoordinate | null;
+                opening: boolean;
               }) => {
                 const file = next.files.find((file) => file.path === path);
                 if (!file || !file.textual) return true;
-                if (!file.loaded || file.filtered) return false;
+                if (!file.loaded || file.filtered || (opening && !file.open))
+                  return false;
                 if (!coordinate) return true;
                 return (
                   Boolean(lineNode(path, coordinate)) ||

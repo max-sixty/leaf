@@ -196,10 +196,7 @@ def news_route(endpoint: RouteEndpoint) -> Response:
     pages cannot hold the origin's connections away from modules, gestures or
     revisions. Presence caches its process and lease observations; page files
     are read anew, including external data and authored dependencies. A look
-    that finds a saved source activates it first, holding the page's transaction
-    through the source check, so its token names the revision the state read it
-    prompts will answer with (`LivePage._activated`), in the order `page_state`
-    explains.
+    never waits for the page's transaction (`LivePage.news`).
     """
     endpoint.housekeeping = True
     drafts = endpoint.source.drafts()

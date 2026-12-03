@@ -174,8 +174,7 @@ lf-prose-diff {
 @media print {
   .lf-prose-diff-head,
   .lf-prose-diff-fold,
-  .lf-prose-diff-block-del,
-  .lf-prose-diff-block-ins,
+  .lf-prose-diff-body :is(.lf-prose-diff-block-del, .lf-prose-diff-block-ins),
   .lf-prose-diff-row-del,
   .lf-prose-diff-row-ins {
     background: transparent;

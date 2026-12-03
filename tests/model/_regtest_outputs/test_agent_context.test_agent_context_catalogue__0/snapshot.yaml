@@ -55,7 +55,6 @@ budget_summary:
     status_reminder_with_line: 203
     status_reminder_without_line: 192
     restart_lapsed: 303
-    unloaded_module: 309
   remedies_chars:
     attention_opening: 21
     answer_instruction: 109
@@ -368,11 +367,6 @@ lifecycle_notices:
     the one that wrote it, or it predates the pickup of a newer update in its thread.
     Answer once that work is done, or, while it runs, start it again with `leaf
     task status <page> <id> running --text "<what is still running>"`
-  unloaded_module: >-
-    Leaf: Claude Code didn't load Leaf's hooks module in this session, so Leaf's
-    line above the prompt is gone, and so is the work Leaf does from this conversation,
-    such as the working line on thread messages. `claude plugin validate <plugin-root>`
-    says why; once a Leaf update fixes it, /reload-plugins loads it.
 
 remedies:
   attention_opening: >-

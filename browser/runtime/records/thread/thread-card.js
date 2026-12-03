@@ -246,11 +246,11 @@ function quoteReading(get          , thread              ) {
   const placement = placedThreadWith(get, thread.id);
   const anchored = Boolean(thread.anchor) || Boolean(thread.detached_from);
   const detached = anchored && (Boolean(thread.detached_from) || placement == null);
-  // A version that moved the thread off what it was about left it on its section
-  // (`rewritten_from`, events.md), and words the page no longer shows stand on the
-  // element that held them, their section or datum, rather than as a passage; the
-  // head still names those words, marked as changed. Words standing in for a part their
-  // widget hasn't drawn yet haven't.
+  // A version or a reply that moved the thread off what it was about left it on its
+  // section or on other words (`rewritten_from`, events.md), and words the page no
+  // longer shows stand on the element that held them, their section or datum, rather
+  // than as a passage; the head still names those words, marked as changed. Words
+  // standing in for a part their widget hasn't drawn yet haven't.
   const repeated = placement?.kind !== "passage" && quoteRepeats(thread.anchor);
   const changed =
     Boolean(thread.rewritten_from) ||
@@ -283,8 +283,11 @@ function quoteReading(get          , thread              ) {
     unmarked: Boolean(status) || Boolean(words && !placement?.exact),
     // A surviving element can still be a destination after its quoted words
     // have gone (rewritten text, replaced data or a virtual datum). Only a
-    // resolved passage can supply the original quote's complete reading.
-    localReading: Boolean(words) && placement?.kind !== "passage",
+    // resolved passage of those words can supply the quote's complete reading, which
+    // a passage a move put the thread on (`rewritten_from`) doesn't hold.
+    localReading:
+      Boolean(words) &&
+      (placement?.kind !== "passage" || Boolean(thread.rewritten_from)),
     trail:
       !detached && placement?.place
         ? partTrail(get, placement.place)

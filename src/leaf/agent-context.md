@@ -46,9 +46,7 @@ digest pruning rules, see `skills/leaf/references/event-batches.md`.
   already-acknowledged owed updates; and inline or pointer delivery whenever
   `Harness.watches_between_turns()` is false (including Codex even with an
   active adapter, Antigravity, and `--print` sessions; see
-  `src/leaf/session-lifetime.md`). On Claude Code, `unloaded_module` also emits
-  a user-facing terminal `systemMessage` when the hooks module is absent rather
-  than adding text to model context.
+  `src/leaf/session-lifetime.md`).
 - **Bounds and unbounded edges**: `Harness.hook_context_bytes` and
   `CONFIRM_WITHIN` apply when a delivery batch is offered (`src/leaf/session-lifetime.md`
   owns repeated-Stop continuation). Unbounded today: the count of owed items
@@ -62,15 +60,16 @@ digest pruning rules, see `skills/leaf/references/event-batches.md`.
 ### SessionStart after compaction
 
 - **Hook events**: `SessionStart`.
-- **Condition**: Fires with `source == "compact"` (`compact` matcher in
-  `hooks/hooks.json`, unfiltered in `hooks/codex.json`).
+- **Condition**: Fires with `source == "compact"` (Claude Code's module runs
+  Leaf's hook only then, `hooks/claude-code.ts`; unfiltered in
+  `hooks/codex.json`).
 - **Carries**: The post-compaction skill-reload notice (`reload_skill`), which
   tells an agent holding a page to reread `skills/leaf/SKILL.md` only if its
   full text is absent, along with any skill references dropped by compaction and
   `leaf page instructions`.
 - **Bounds and unbounded edges**: Fixed template; fires once per compaction on
   sessions holding a page.
-- **Owners**: `src/leaf/commands/hooks.py`, `hooks/hooks.json`,
+- **Owners**: `src/leaf/commands/hooks.py`, `hooks/claude-code.ts`,
   `hooks/codex.json`.
 
 ### Codex adapter and App Server deliveries
@@ -168,12 +167,12 @@ the input reached after the offer.
 `leaf_delivery` tool outputs with no hook byte limit (`hook_context_bytes = None`,
 `delivery_receipt = "none"`).
 
-| Harness       | `hook_context_bytes` | `delivery_receipt` | Hook registration  |
-| ------------- | -------------------- | ------------------ | ------------------ |
-| `claude-code` | `9990`               | `transcript`       | `hooks/hooks.json` |
-| `codex`       | `10000`              | `record`           | `hooks/codex.json` |
-| `pi`          | `none`               | `on_return`        | `hooks/pi.ts`      |
-| `antigravity` | `48000`              | `on_return`        | `hooks.json`       |
+| Harness       | `hook_context_bytes` | `delivery_receipt` | Hook registration      |
+| ------------- | -------------------- | ------------------ | ---------------------- |
+| `claude-code` | `9990`               | `transcript`       | `hooks/claude-code.ts` |
+| `codex`       | `10000`              | `record`           | `hooks/codex.json`     |
+| `pi`          | `none`               | `on_return`        | `hooks/pi.ts`          |
+| `antigravity` | `48000`              | `on_return`        | `hooks.json`           |
 
 ## Bounds
 

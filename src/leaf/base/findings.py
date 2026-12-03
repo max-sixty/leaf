@@ -426,8 +426,9 @@ def _question_group(v: dict) -> str:
 
 # The places a reply can give a thread a revision moved to its section.
 _PLACEMENTS = (
-    "--quote with the words it is about now, --section with the element it is about"
-    " now, or --detach where the page no longer says what it was about"
+    "--quote with the words that now show the change, such as those that replaced the"
+    " thread's words or, after a cut, carry their point, --section with the element"
+    " that shows it, or --detach where nothing on the page does"
 )
 
 
@@ -2316,9 +2317,9 @@ _TEXT = {
         "the URL reaches only this machine; re-serve with --host NAME for a user"
         " elsewhere"
     ),
-    # A native file watch the kernel refused (`file_changes`), which polls instead.
+    # A native file watch the system refused (`file_changes`), which polls instead.
     "watch-limit": lambda at, v: (
-        f"the kernel has no native file watch left ({v['limit']} is reached), so"
+        f"the system has no native file watch left ({v['limit']} is reached), so"
         f" this process polls {', '.join(v['roots'])} instead and notices changes"
         " later"
     ),

@@ -37,7 +37,7 @@ from leaf.base.harness import HARNESSES, HOOK_HARNESSES, hook_harness
 from leaf.base.harnesses import antigravity as antigravity_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
-from leaf.base.sessions import STATUS_RENEWAL, mark_module
+from leaf.base.sessions import STATUS_RENEWAL
 from leaf.commands import cli as cli_model
 from leaf.commands import hook_transport
 from leaf.commands import hooks as hooks_model
@@ -495,7 +495,8 @@ def test_agent_context_map_matches_code():
         )
 
     # 3. `Hook events` lines in Delivery paths match every context-carrying hook
-    #    event registered across JSON hook configs and `hooks/pi.ts` (two-way).
+    #    event registered across JSON hook configs, Claude Code's module and
+    #    `hooks/pi.ts` (two-way).
     delivery_paths = _section_text(text, "Delivery paths")
     registered_events: set[str] = set()
     for rel_path, key in (
@@ -505,6 +506,8 @@ def test_agent_context_map_matches_code():
     ):
         payload = json.loads((_REPO_ROOT / rel_path).read_text(encoding="utf-8"))
         registered_events.update(payload[key].keys())
+    module_text = (_REPO_ROOT / "hooks" / "claude-code.ts").read_text(encoding="utf-8")
+    registered_events.update(re.findall(r'on\("classic\.([^"]+)"', module_text))
     pi_text = (_REPO_ROOT / "hooks" / "pi.ts").read_text(encoding="utf-8")
     pi_events = set(re.findall(r'pi\.on\("([^"]+)"', pi_text))
     assert pi_events, "expected pi.on(...) registrations in hooks/pi.ts"
@@ -625,9 +628,6 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             "obligations": [{"id": "update:u1"}],
         },
     )
-    mark_module("s1", 1)
-    unloaded = claude.unloaded_module()
-    assert unloaded is not None
 
     lifecycle_notices = {
         "session_start_compact": hooks_model.reload_skill("s1") or "",
@@ -703,7 +703,6 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "restart_lapsed": hook_transport.restart(
             [{"started_by": [{"item": "u1"}, {"item": "u2"}]}]
         ),
-        "unloaded_module": unloaded["systemMessage"],
     }
 
     # 4. Stop / prompt remedies across harnesses.

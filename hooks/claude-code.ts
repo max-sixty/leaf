@@ -1,9 +1,10 @@
 /**
- * Leaf's Claude Code hooks module: the band above the prompt that shows the
- * session's pages, the drawing of Leaf's own rows in the conversation, the limit
- * on how long a foreground command holds the turn while the session holds a page
- * (`limitSteps`), and the carrier of the model calls Leaf asks of the session
- * (`carry`): forks of the conversation, both light ones, such as the turn-end check's
+ * Leaf's Claude Code hooks module: the runner of Leaf's hooks (`hook`), the band above
+ * the prompt that shows the session's pages, the drawing of Leaf's own rows in the
+ * conversation, the limit on how long a foreground command holds the turn while the
+ * session holds a page (`limitSteps`), and the carrier of the model calls Leaf asks
+ * of the session (`carry`): forks of the conversation, both light ones, such as the
+ * turn-end check's
  * and the one that writes the agent's working line on a thread's waiting messages,
  * and spawn forks, such as the one that repairs a page's stale passages, and
  * completions on the session's model, such as a thread's title. Leaf's Python decides
@@ -13,9 +14,28 @@
  * the main thread is running (`running`), the main thread's last request
  * (`lastStep`), and the end of a main-loop turn (`turnEnded`) and of a spawn fork
  * (`spawnFork`). A subagent the session spawns runs these hooks too, naming itself
- * (`agentId`), and they leave its calls and turns alone, but for starting the pages
- * follower after a `leaf` command, as any session's does, and for the end of a spawn
- * fork the module started.
+ * (`agentId`), and they leave its calls and turns alone, but for Leaf's hook before a
+ * `leaf` command and starting the pages follower after it, as any session's do, and
+ * for the end of a spawn fork the module started.
+ *
+ * The module runs `leaf hook` with each payload Leaf's delivery reads, where a
+ * command hook would otherwise run it: at a prompt, a tool batch, a Stop and the start
+ * after a compaction, with `--if-claimed`, handing the turn the context Leaf prints
+ * beside what the hooks beneath add (`delivered`); before each `leaf` command, the
+ * PreToolUse hook, which opens the turn the command's claim joins; and as the session
+ * ends, `leaf session-end`. Claude Code records and reads a module's context as it
+ * does a command hook's, and a Stop's context continues the turn (measured at
+ * 2.1.335). Running them here lets one owner see every launch fail, so a broken
+ * launcher is reported once rather than after every prompt, tool batch and stop. The
+ * first hook or pages follower that fails (`hook` says how) pauses every launch the
+ * module makes, until the user retries with `/reload-plugins`, which raises
+ * `command.run` even where Claude Code keeps the same module (measured at 2.1.332),
+ * or the session ends: its diagnostic goes to the debug log and the band says Leaf
+ * paused. A report of an instruction that fails is that instruction's own failure
+ * (`carrier.py`) and pauses nothing, and a manual `leaf` command still runs. The
+ * background watch registered beneath runs only on a payload a running module marked
+ * (`leaf_module`), since without one nothing would deliver what it wakes for
+ * (`background-watch.py`).
  *
  * A spawn fork runs as the agent would, with the session's tools and permissions, and
  * the module reports it once its own `turn.complete` arrives (`spawnFork`). In an
@@ -39,7 +59,7 @@
  * forgets it: the fork runs on, and its answer reaches no one, as a light fork's in
  * flight doesn't.
  * Claude Code loads the module from the copy of Leaf the session's process loaded,
- * whose `bin/leaf` its hooks run (`$.plugin.root`, measured at 2.1.305). A
+ * whose `bin/leaf` it runs (`$.plugin.root`, measured at 2.1.305). A
  * `/reload-plugins` that loads another copy retires this instance, which ends its
  * pages follower, and raises session.start on a new instance from that copy. In an
  * interactive session that loads a checkout in place (`--plugin-dir`), a save that
@@ -47,8 +67,11 @@
  * to any other file, Leaf's Python included, leaves the instance and its follower
  * running the code they started with, through `/reload-plugins` and
  * `/reload-plugins --force` too (measured at 2.1.332).
- * It neither watches nor wakes the session: `hooks.json`'s background Stop registration
- * keeps the watch between turns. A watch here would wake with a prompt, which
+ * It neither watches nor wakes the session: `hooks.json`'s background Stop and prompt
+ * registrations keep the watch between turns, the one launch Claude Code makes itself.
+ * Claude Code shows nothing of such a hook's failure (measured at 2.1.335), and a
+ * broken launcher fails the module's own hooks at the same events, which pause Leaf.
+ * A watch here would wake with a prompt, which
  * Claude Code drops from an Escape until the user next types, so every wake after
  * an Escape would become a cross-session nudge (measured at 2.1.307 with the
  * claude-code journey).
@@ -82,10 +105,7 @@
  * A module's processes inherit Claude Code's own environment, which names no
  * session of its own, so every call states the session and Claude Code's process
  * as a hook's environment does. That process is the parent of every process the
- * module starts (measured at Claude Code 2.1.291). The gate keeps its first failure. A
- * paused band remains until the user retries with `/reload-plugins`; that command
- * raises `command.run` even when Claude Code keeps the same module (measured at
- * 2.1.332). A fresh instance also reads the pause from the gate.
+ * module starts (measured at Claude Code 2.1.291).
  *
  * The band has a line for each live page the session holds: the word Leaf in the
  * tone the page's Leaf panel gives its leaf, a link to the page, how much is On the
@@ -141,10 +161,10 @@
  * `pnpm run check:hooks` also runs `claude plugin validate` from the Claude Code
  * that `package.json` pins, which fails where Claude Code would refuse to load this
  * module, as it refuses a `$.env.get` whose name isn't a string literal. A refused
- * module leaves the session with no band and none of Leaf's forks, and Claude
- * Code reports the refusal only in its debug log, so the follower records the
- * process it runs in and Leaf's Stop hook tells the user where none ran
- * (`ClaudeCodeHarness.unloaded_module`).
+ * module leaves the session with none of Leaf but the background watch, and Claude
+ * Code reports the refusal only in its debug log. The maintainer chose that over
+ * command hooks that deliver without the module, whose shell needed a gate of its
+ * own to pause.
  */
 
 import type {
@@ -235,13 +255,10 @@ const listing = new Set<string>();
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 
-// A launcher's first failure pauses automatic work across the module and settings
-// hooks. Its diagnostic stays in the gate's record and the debug log. The band
-// also works if the install (including the gate itself) disappeared mid-session.
+// Whether a launch's failure has paused the module's launches, and how many times a
+// reload or the session's end has started them over, which dates each launch's result.
 let paused = false;
 let generation = 0;
-let watched: { session: string; path: string } | undefined;
-let recording: Promise<unknown> | undefined;
 
 // What the first hook after a load or reload reads once, which every later one awaits.
 let initialized: Promise<void> | undefined;
@@ -265,8 +282,9 @@ function environment(session: string) {
   return { CLAUDE_CODE_SESSION_ID: session, CLAUDE_PID: claudePid };
 }
 
-function gate($: EngineInterface) {
-  return `${$.plugin.root}/hooks/scripts/claude-hook`;
+/** The launcher of the copy of Leaf the module came from. */
+function launcher($: EngineInterface) {
+  return `${$.plugin.root}/bin/leaf`;
 }
 
 function stopFollower() {
@@ -275,7 +293,9 @@ function stopFollower() {
   return current?.stop();
 }
 
-function pauseBand($: EngineInterface, diagnostic: string) {
+/** Pause the module's launches, after one that failed with `diagnostic`, until the
+ * user retries with /reload-plugins. */
+function pause($: EngineInterface, diagnostic: string) {
   if (paused) return;
   paused = true;
   $.ui.log(diagnostic, { to: "debug" });
@@ -283,46 +303,81 @@ function pauseBand($: EngineInterface, diagnostic: string) {
   show($, []);
 }
 
-/** Claude Code watches the gate's marker even when no page is held. Its parent
- * directory must exist before the engine watches a file that doesn't exist yet. */
-async function markerFor($: EngineInterface, session: string) {
-  if (watched?.session === session) return watched.path;
-  const result = await $.process.run([gate($), "path"], { env: environment(session) });
-  const path = result.stdout.trim();
-  if (path) watched = { session, path };
-  return path;
-}
+// How long a hook may run, in ms: the time Leaf counts on (`HOOK_TIMEOUT_S` in
+// `harnesses/base.py`, which a test holds this to), and `leaf session-end`'s, within
+// the short bound Claude Code gives the session's end.
+const HOOK_TIMEOUT_MS = 20_000;
+const SESSION_END_TIMEOUT_MS = 3_000;
 
-/** Log the first diagnostic once before a reload can remove its marker. If the
- * install vanished, the follower's own error still explains the pause. */
-async function readPause($: EngineInterface, session: string, fallback = "") {
-  if (paused) return;
+/** Run `leaf` with `args` on the hook payload `payload`, as Claude Code runs a command
+ * hook, and the contexts its output hands the turn (`Harness.hook_context`). A launch
+ * that can't start, exits with an error or prints what isn't a hook's output pauses
+ * the module's launches. One that runs out of `timeoutMs`, as on a loaded machine, or
+ * that the event's hooks were cancelled under (`signal`), as Escape cancels a
+ * prompt's, misses its event alone, and the next event's hook tries again; Leaf's
+ * receipt finds that its context never entered (`delivery.confirm_entered`). */
+async function hook(
+  $: EngineInterface,
+  args: string[],
+  payload: { hook_event_name: string; [field: string]: unknown },
+  signal: AbortSignal | undefined,
+  timeoutMs = HOOK_TIMEOUT_MS,
+): Promise<string[]> {
+  if (paused) return [];
   const attempt = generation;
-  let diagnostic = fallback;
+  const named = `Leaf's ${payload.hook_event_name} hook`;
+  const started = await $.clock.now();
+  const failed = async (diagnostic: string) => {
+    if (attempt !== generation) return;
+    if (signal?.aborted)
+      $.ui.log(`${named} was cancelled: ${diagnostic}`, { to: "debug" });
+    else if ((await $.clock.now()) - started >= timeoutMs)
+      $.ui.log(`${named} ran out of its ${timeoutMs} ms: ${diagnostic}`, {
+        to: "debug",
+      });
+    else pause($, `${named} ${diagnostic}`);
+  };
   try {
-    diagnostic = (await $.fs.read(await markerFor($, session))).trim();
-  } catch {
-    // No marker after a reset, or no gate left to record the failure.
+    const ran = await $.process.run([launcher($), ...args], {
+      env: environment(await sessionOf($)),
+      stdin: JSON.stringify(payload),
+      timeoutMs,
+    });
+    if (ran.exitCode !== 0) {
+      const stderr = ran.stderr.trim();
+      await failed(`exited with code ${ran.exitCode}${stderr ? `: ${stderr}` : ""}`);
+      return [];
+    }
+    if (attempt !== generation) return [];
+    const printed = ran.stdout.trim();
+    const context =
+      printed && JSON.parse(printed).hookSpecificOutput?.additionalContext;
+    return context ? [context] : [];
+  } catch (error) {
+    await failed(`failed: ${error}`);
+    return [];
   }
-  if (attempt === generation && diagnostic) pauseBand($, diagnostic);
 }
 
-function pauseFollower($: EngineInterface, session: string, diagnostic: string) {
-  if (paused || recording) return recording;
-  const attempt = generation;
-  recording = $.process
-    .run([gate($), "pause"], {
-      env: environment(session),
-      stdin: diagnostic,
-    })
-    .catch(() => undefined)
-    .then(() =>
-      attempt === generation ? readPause($, session, diagnostic) : undefined,
-    )
-    .finally(() => {
-      recording = undefined;
-    });
-  return recording;
+/** Run Leaf's hook for the classic event `e`, as Claude Code runs the command hooks
+ * of one event, beside the hooks beneath, and hand the turn the context of each. */
+async function delivered<
+  E extends { hook_event_name: string },
+  R extends { additionalContext?: string[] },
+>(
+  $: EngineInterface,
+  e: E,
+  next: ((e: E) => Promise<R>) & { signal?: AbortSignal },
+): Promise<R> {
+  const [context, beneath] = await Promise.all([
+    hook($, ["hook", "--harness", "claude-code", "--if-claimed"], e, next.signal),
+    next(paused ? e : { ...e, leaf_module: true }),
+  ]);
+  if (context.length === 0) return beneath;
+  return {
+    ...beneath,
+    additionalContext: [...(beneath.additionalContext ?? []), ...context],
+  };
 }
 
 // The command that opens its first argument in this machine's browser.
@@ -416,7 +471,7 @@ async function settleLimit($: EngineInterface) {
 
 /** Start the follower of the session's pages, or once the running one exits. */
 function follow($: EngineInterface, session: string) {
-  if (paused || recording) return;
+  if (paused) return;
   if (following) {
     followAgain = true;
     return;
@@ -427,8 +482,7 @@ function follow($: EngineInterface, session: string) {
   try {
     stream = $.process.spawn({
       argv: [
-        gate($),
-        "pages",
+        launcher($),
         "hook",
         "--harness",
         "claude-code",
@@ -439,11 +493,7 @@ function follow($: EngineInterface, session: string) {
       input: JSON.stringify({ hook_event_name: "Pages", session_id: session }),
     });
   } catch (error) {
-    void pauseFollower(
-      $,
-      session,
-      `Leaf: the pages follower could not start: ${error}`,
-    );
+    pause($, `Leaf: the pages follower could not start: ${error}`);
     return;
   }
   const current = { stop: () => stream.return(undefined as never) };
@@ -464,11 +514,7 @@ function follow($: EngineInterface, session: string) {
         line = lines.pop() ?? "";
         const last = lines.at(-1);
         if (last === undefined || following !== current) continue;
-        const listed: Listing | { paused: true } = JSON.parse(last);
-        if ("paused" in listed) {
-          await readPause($, session);
-          continue;
-        }
+        const listed: Listing = JSON.parse(last);
         show($, listed.pages, since);
         void carry($, session, listed.do);
       }
@@ -482,11 +528,10 @@ function follow($: EngineInterface, session: string) {
           (result.code !== null && [129, 130, 137, 143].includes(result.code))
         )
           $.ui.log(diagnostic, { to: "debug" });
-        else await pauseFollower($, session, diagnostic);
+        else pause($, diagnostic);
       }
     } catch (error) {
-      if (following === current)
-        await pauseFollower($, session, `Leaf: the pages follower failed: ${error}`);
+      if (following === current) pause($, `Leaf: the pages follower failed: ${error}`);
     } finally {
       // It exits once the session holds no page, or never starts in one holding none,
       // and to be started again under a Leaf that moved on.
@@ -511,7 +556,7 @@ async function tellLeaf(
   if (paused) return;
   const attempt = generation;
   const ran = await $.process.run(
-    [gate($), "fork", "hook", "--harness", "claude-code", "--if-claimed", "--fork"],
+    [launcher($), "hook", "--harness", "claude-code", "--if-claimed", "--fork"],
     {
       env: environment(session),
       stdin: JSON.stringify({
@@ -817,47 +862,30 @@ async function spawnFork(
 
 export const register: Register = (on) => {
   on("command.run", { command: "reload-plugins" }, async ($, e, next) => {
-    const session = await sessionOf($);
-    await recording;
-    await readPause($, session);
     if (!paused) return next(e);
     generation++;
     begun.clear();
-    try {
-      // The pinned host exposes only reads through $.fs. Both the unlink command
-      // and the marker survive replacement of the plugin that supplied its path.
-      const marker = await markerFor($, session);
-      if (marker) await $.process.run(["/bin/rm", "-f", marker]);
-    } catch {
-      // A vanished launcher may have left only the in-memory pause. Relay the reload.
-    }
     paused = false;
     const result = await next(e);
     $.ui.invalidate("ui.render");
-    follow($, session);
+    follow($, await sessionOf($));
     return result;
   });
 
-  on("classic.SessionStart", async ($, e, next) => {
-    const result = await next(e);
-    try {
-      const path = await markerFor($, e.session_id);
-      if (path) return { ...result, watchPaths: [...(result.watchPaths ?? []), path] };
-    } catch (error) {
-      pauseBand($, String(error));
-    }
-    return result;
-  });
-
-  on("classic.FileChanged", async ($, e, next) => {
-    // A fresh module can inherit the watch an earlier instance registered.
-    if (
-      !paused &&
-      e.event !== "unlink" &&
-      e.file_path === (await markerFor($, e.session_id))
-    )
-      await readPause($, e.session_id);
-    return next(e);
+  on("classic.UserPromptSubmit", ($, e, next) => delivered($, e, next));
+  on("classic.PostToolBatch", ($, e, next) => delivered($, e, next));
+  on("classic.Stop", ($, e, next) => delivered($, e, next));
+  // Only after a compaction: a resumed session's first reply waits on its start
+  // hooks, and Leaf has nothing to add at any other start (`hooks.reload_skill`).
+  on("classic.SessionStart", ($, e, next) =>
+    e.source === "compact" ? delivered($, e, next) : next(e),
+  );
+  on("classic.SessionEnd", async ($, e, next) => {
+    const [, ended] = await Promise.all([
+      hook($, ["session-end"], e, next.signal, SESSION_END_TIMEOUT_MS),
+      next(e),
+    ]);
+    return ended;
   });
 
   on("session.start", async ($, e, next) => {
@@ -867,11 +895,24 @@ export const register: Register = (on) => {
     return started;
   });
 
-  // A call that runs `leaf`, as `hooks.json`'s PreToolUse registrations match one.
+  // A call that runs `leaf`, by name or by path, where a command starts.
   on(
     "tool.call",
-    { tool: "Bash", command: /(^|[\s;&|(/"'])leaf["']?(\s|$)/ },
+    {
+      tool: "Bash",
+      command: /(?:^|[;&|(\n]|\$\(|`)\s*["']?(?:[^\s;&|()"'`]*\/)?leaf["']?(?:\s|$)/,
+    },
     async ($, e, next) => {
+      // Leaf's PreToolUse hook, before the command: where the session holds no page,
+      // it opens the turn a claim the command makes joins (`hooks.py`).
+      const info = await $.session.info();
+      const payload = {
+        hook_event_name: "PreToolUse",
+        session_id: await sessionOf($),
+        transcript_path: info.transcriptPath,
+        ...(info.promptId === undefined ? {} : { prompt_id: info.promptId }),
+      };
+      await hook($, ["hook", "--harness", "claude-code"], payload, next.signal);
       const result = await next(e);
       // The command may have taken a page on, so the limit holds from the next call,
       // until a listing the follower takes after it shows none.
@@ -1079,7 +1120,6 @@ export const register: Register = (on) => {
     generation++;
     begun.clear();
     paused = false;
-    watched = undefined;
     show($, []);
     await stopFollower();
     return next(e);

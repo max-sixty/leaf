@@ -28,8 +28,9 @@ widget's guidance says.
 
 `leaf thread create` anchors in the active revision as the user sees it. Quote exact
 words the user can see once, within one widget part, including words a page's script
-draws. The page finds them as it draws them: where it doesn't show them once, the
-thread stands on its section, or in Threads without one. Its section is the
+draws and, within the `--section` you name, words a widget draws from its data, such
+as a document's preview. The page finds them as it draws them: where it doesn't show
+them once, the thread stands on its section, or in Threads without one. Its section is the
 `--section` you named, or else the element around the one copy Leaf's reading of the
 page's files finds. Where that reading finds the words zero or several times, the
 record the command prints carries a note saying where the thread stands. The command refuses a
@@ -157,26 +158,24 @@ coordinator instructions say.
 
 ## Preserve revised anchors
 
-When a revision rewrites a quoted passage, check every open thread on it, including
-ones you are not answering this turn. `leaf page check`, and the first successful
-reply on a revision, list each open thread whose anchor no longer resolves and where the
-revision moves it: to its section if that survives, otherwise detached.
-
-Your next reply in words in a thread the revision moved to its section says where the
-thread stands now, and is refused until it does. Where you know what replaced the passage,
-move the thread onto it with `--section`, narrowed by `--quote` or, in a visual,
-`--part`:
+The user checks a revision by going from its thread to the words that now show the
+change, so the reply that reports a rewrite or a cut of a thread's words moves the
+thread there with `--section`, narrowed by `--quote` or, in a visual, `--part`: onto
+what replaced the words, or after a cut onto the words that now carry their point or
+close the gap. The thread's head goes on quoting the words the user commented on,
+marked as changed:
 
 ```bash
 leaf thread reply <answer.ref> --done --section <element-id> --quote "<new passage>" --text "Updated this and moved the thread to the result."
 ```
 
-When the subject itself leaves the page, detach the thread rather than moving it onto
-nearby content:
-
-```bash
-leaf thread reply <answer.ref> --done --detach --text "Removed this; the thread no longer has a page target."
-```
+Check every open thread on a passage a revision rewrites, including ones you are not
+answering this turn. `leaf page check`, and the first successful reply on a revision,
+list each open thread whose anchor no longer resolves and where the revision moves it:
+to its section if that survives, otherwise detached. Your next reply in words in a
+thread the revision moved to its section is refused until it says where the thread
+stands now. Where nothing on the page shows the change, as after you moved the
+thread's subject to another page, `--detach` leaves the thread on no passage.
 
 A detached thread stays open in Threads, its quote marked as not in the latest
 version. A later reply may move it to a real replacement;

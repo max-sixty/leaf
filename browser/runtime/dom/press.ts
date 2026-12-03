@@ -28,9 +28,7 @@ type Press = {
 type PressLifecycleHooks = {
   /** Runs when a new primary press begins, ahead of external `onPress` readers; may
    * return the first `end` callback to run when that press ends. */
-  onBegin: (path: EventTarget[]) => (() => void) | null | void;
-  /** Runs after external `onPress` readers have seen `pointerdown`. */
-  onStarted: (event: PointerEvent, path: EventTarget[]) => void;
+  onBegin: (event: PointerEvent, path: EventTarget[]) => (() => void) | null | void;
   /** Runs on `pointerup` / `pointercancel` ahead of `endPress`, independent of
    * `press?.pointerId` and `press.released`. */
   onPointerEnd: (event: PointerEvent, type: "pointerup" | "pointercancel") => void;
@@ -230,13 +228,12 @@ export function startPressTracking(hooks: PressLifecycleHooks) {
         clickClaimed: false,
       };
       press = begun;
-      const firstEnd = hooks.onBegin(path);
+      const firstEnd = hooks.onBegin(event, path);
       if (firstEnd) begun.ends.push(firstEnd);
       for (const read of pressReaders) {
         const end = read(event, path);
         if (end) begun.ends.push(end);
       }
-      hooks.onStarted(event, path);
     },
     { capture: true, passive: true },
   );

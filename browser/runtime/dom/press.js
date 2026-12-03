@@ -36,8 +36,6 @@ import { renderedParent } from "../lib/shadow-tree.js";
 
 
 
-
-
 // The primary pointer's press, from its `pointerdown` until it is over: its pointer and
 // the nodes under its start, read after the event has gone, when the platform no longer
 // reports its path. `onPress(start, path)` hears each press begin and returns what
@@ -230,13 +228,12 @@ export function startPressTracking(hooks                     ) {
         clickClaimed: false,
       };
       press = begun;
-      const firstEnd = hooks.onBegin(path);
+      const firstEnd = hooks.onBegin(event, path);
       if (firstEnd) begun.ends.push(firstEnd);
       for (const read of pressReaders) {
         const end = read(event, path);
         if (end) begun.ends.push(end);
       }
-      hooks.onStarted(event, path);
     },
     { capture: true, passive: true },
   );

@@ -34,6 +34,7 @@
    is them working there: a hold that inputs voided would drop the user from the box
    they are typing in whenever a render replaced it. Rejected: merging the placement
    count and `inputCount` into one, which would void a hold on every keystroke. */
+import { Atom } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { MODIFIER_KEYS, TAB_STOP } from "./control-selectors.js";
 import { eventSource } from "../base/pointer.js";
@@ -302,34 +303,30 @@ function landLabelPress() {
 // nodes of that tree. Every reading of focus elsewhere in the runtime asks here, so none
 // misses a label press or a shadow tree (eslint's `architecture/current-location-reads`);
 // a package asks the browser.
-// A reading follows where the user is through `get`, which reads `locationMoves`, and a
-// one-shot query passes `readAtom`; both work the answer out from the same state, so
-// they agree, and the atom only says when to ask again. It moves (`locationMoved`) once
-// this module has made each change to what the answer reads: a reading it publishes, a
-// press's `pointerdown` read whole (with the label press it may start), a press's
-// release, a label press landing or ended by a key, and a tab panel's press passing on.
-// A focus move this module reads only later, as a departure a task after its
-// `focusout`, reaches a reading through `get` then. `locationMoved` skips the write
-// where the answer is the one the last write told and no reading has found another
-// since, since no reading can then hold another answer. The readings of focus grow with
-// the page, so the skip keeps a press that leaves the user where they were from
-// rerunning any of them.
+// A reading that follows where the user is through `get` and a one-shot query through
+// `readAtom` both read one atom, `standing`, which works the answer out again whenever
+// `locationMoves` moves. So the two agree, and since the atom tells its readers only of
+// a new answer, a press that leaves the user where they were reruns none of the
+// readings of focus, which grow with the page. This module moves `locationMoves`
+// (`locationMoved`) once it has made each change to what the answer reads: a reading it
+// publishes, a press's `pointerdown` with any label press it starts, a press's release,
+// a label press landing or ended by a key, and a tab panel's press passing on. A change
+// it doesn't make moves it where the browser tells of it: focus leaving for nowhere at
+// its `focusout`, and a change to the tree that takes the answer's node out of the
+// document at the change's record (`treeChanged`). Until that record a read gives the
+// body in the node's place, since no node out of the document is where the user is.
 const locationMoves = createStateAtom(0);
-let told                          = null;
-let foundOther = false;
-const answer = () => heldByLabel() ?? standingFor(deepFocus());
+const standing = Atom.make((get) => {
+  get(locationMoves.atom);
+  return heldByLabel() ?? standingFor(deepFocus());
+});
 function locationMoved() {
-  const at = answer();
-  if (at === (told?.deref() ?? null) && !foundOther) return;
-  told = at && new WeakRef(at);
-  foundOther = false;
   tell(() => locationMoves.set(locationMoves.peek() + 1));
 }
 export const focused = (get          , tree              = null) => {
-  get(locationMoves.atom);
-  const at = answer();
-  if (at !== (told?.deref() ?? null)) foundOther = true;
-  return tree ? hostIn(at, tree) : at;
+  const at = get(standing);
+  const here = at?.isConnected === false ? document.body : at;
+  return tree ? hostIn(here, tree) : here;
 };
 
 // Whether the user is in `scope`, across every shadow tree between them.
@@ -525,16 +522,19 @@ const pressedPanelPath = (
   path.includes(at);
 function passPanel(panel         ) {
   if (passing === panel) passing = null;
-  if (!labelPress && deepFocus() === panel) {
-    // WebKit drops the caret with the focus of the box around it.
-    const selection = getSelection();
-    const caret = selection?.rangeCount ? selection.getRangeAt(0) : null;
-    const up = landing(panel);
-    if (up) focusDestination(up, "press");
-    else blurFocused();
-    if (caret && !selection?.rangeCount) selection?.addRange(caret);
+  try {
+    if (!labelPress && deepFocus() === panel) {
+      // WebKit drops the caret with the focus of the box around it.
+      const selection = getSelection();
+      const caret = selection?.rangeCount ? selection.getRangeAt(0) : null;
+      const up = landing(panel);
+      if (up) focusDestination(up, "press");
+      else blurFocused();
+      if (caret && !selection?.rangeCount) selection?.addRange(caret);
+    }
+  } finally {
+    locationMoved();
   }
-  locationMoved();
 }
 // The node standing for focus on `at`: where a press on a tab panel's contents will land.
 export const standingFor = (at                ) => {
@@ -597,11 +597,14 @@ function publish(node                , cause                      ) {
   if (node && activePress && !activePress.released) takenOver = true;
   watchCurrentLocationAround(node);
   painter.schedulePaint(node, cause === "return");
+  // Each reading updates whether keyboard input reaches the document. Where a reader of
+  // that update moves the user, it starts a newer reading, and this one gives way to it.
+  const reading = ++readings;
   tell(syncKeyboardFocus);
+  if (readings !== reading) return;
   if (node === (published?.deref() ?? null) && !departed) return locationMoved();
   departed = false;
   const left = published?.deref() ?? null;
-  const reading = ++readings;
   // A drop leaves the place where readers last heard the user was, so the next
   // reading, the owner putting them back there included, is told against it.
   if (cause === "drop") departed = true;
@@ -662,8 +665,10 @@ function enter(event       ) {
 }
 // It reads its tree's changes too: a change that removes the node the user is on fires
 // `focusout` in Chromium alone, and none in Firefox or WebKit, so the record of the
-// change says they left it. The same record repaints the focus marks, whose ancestry
-// it may have moved.
+// change says they left it. Where it took the node the readings stand on, a label
+// press's held node included, it moves them at once, though the readers hear of the
+// departure only a task later, as after any `focusout`. The same record repaints the
+// focus marks, whose ancestry it may have moved.
 const watched = new WeakSet      ();
 export function watchCurrentLocationIn(root      ) {
   if (watched.has(root)) return;
@@ -676,6 +681,7 @@ export function watchCurrentLocationIn(root      ) {
 function treeChanged() {
   const at = published?.deref();
   if (at && !at.isConnected && !departed) readDeparture(at);
+  if (readAtom(standing)?.isConnected === false) locationMoved();
   painter.queueFocusPaint();
 }
 watchCurrentLocationIn(document);
@@ -713,6 +719,10 @@ document.addEventListener(
     if (event.relatedTarget !== null) departed = true;
     const left = eventSource(event);
     if (isElement(left)) readDeparture(left);
+    // Leaving for nowhere moves every reading of where the user is at once, though the
+    // readers hear of it only a task later. Leaving for a node waits for the arrival's
+    // own reading, so that no reading tells of the body on the way.
+    if (event.relatedTarget === null) locationMoved();
   },
   true,
 );
@@ -836,22 +846,20 @@ function startLabelPress(event              , path               ) {
   labelPress = { held, pointerId: event.pointerId, label };
 }
 startPressTracking({
-  onBegin(path) {
+  // A press moves the reading once this module has read its `pointerdown`, including
+  // any label press it starts, and before any reader of the press asks where the user
+  // is: moved before the label press, it would tell them of the body for a moment when
+  // the user presses a label in the tab panel they are on. Its release moves the
+  // reading again, in `passPanel` where the press passes a tab panel on.
+  onBegin(event, path) {
     takenOver = false;
-    // Its release moves the reading, in `passPanel` where the press passes a tab panel on.
+    startLabelPress(event, path);
+    locationMoved();
     return () => {
       const at = deepFocus();
       if (pressedPanelPath(at, path)) passPanel(at);
       else locationMoved();
     };
-  },
-  // A press moves the reading once this module has read all of its `pointerdown`,
-  // including any label press it starts. Moving it as the press begins would tell a
-  // reading through `get` of the body for a moment when the user presses a label in the
-  // tab panel they are on.
-  onStarted(event, path) {
-    startLabelPress(event, path);
-    locationMoved();
   },
   onPointerEnd(event, type) {
     if (

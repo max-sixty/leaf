@@ -124,3 +124,51 @@ test("a pass owed outside any publication runs at once", () => {
   order.push("owed");
   assert.deepEqual(order, ["pass", "owed"]);
 });
+
+test("a pass that throws leaves the rest of the publication's passes run, and its error thrown after them", () => {
+  const first = document.createElement("p");
+  const second = document.createElement("p");
+  document.body.append(first, second);
+  const moved = Atom.make(0);
+  /** @type {string[]} */
+  const order = [];
+  const stop = registry.subscribe(moved, () => {
+    owe(first, "host", () => {
+      throw new Error("first pass failed");
+    });
+    owe(second, "host", () => order.push("second host"));
+    owe(first, "props", () => order.push("first props"));
+  });
+  try {
+    assert.throws(() => batched(() => registry.set(moved, 1)), /first pass failed/);
+    assert.deepEqual(order, ["second host", "first props"]);
+  } finally {
+    stop();
+    first.remove();
+    second.remove();
+  }
+});
+
+test("a publication whose writes throw throws their error, though a pass it owes throws too", () => {
+  const element = document.createElement("p");
+  document.body.append(element);
+  const moved = Atom.make(0);
+  const stop = registry.subscribe(moved, () =>
+    owe(element, "host", () => {
+      throw new Error("pass failed");
+    }),
+  );
+  try {
+    assert.throws(
+      () =>
+        batched(() => {
+          registry.set(moved, 1);
+          throw new Error("writes failed");
+        }),
+      /writes failed/,
+    );
+  } finally {
+    stop();
+    element.remove();
+  }
+});

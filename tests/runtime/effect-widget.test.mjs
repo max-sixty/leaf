@@ -629,6 +629,65 @@ test("a member a script sets after a property reads the property the script set"
   }
 });
 
+// The draw a set announces settles even where giving the root its props throws, so
+// nothing waiting on the widget waits for good.
+test("a widget's announced draw settles though giving its props throws", async () => {
+  const { batched } = await import("/runtime/base/batched.js");
+  let armed = false;
+  const Noted = Html.component({
+    name: "Noted",
+    props: Schema.Struct({
+      ...widgetProps,
+      rows: Schema.optional(Schema.Unknown),
+      note: Schema.optional(Schema.Unknown),
+    }),
+    model: Schema.Struct({}),
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.output.children(String(h.props.rows)),
+  });
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Noted, {
+    properties: ["rows"],
+    // Read as the root is given its props, it throws once armed.
+    inputs: () => ({
+      get note() {
+        if (armed) throw new Error("note unreadable");
+        return "n";
+      },
+    }),
+  });
+  const el = /** @type {HTMLElement & {rows: unknown}} */ (document.createElement(tag));
+  el.rows = "r1";
+  document.body.append(el);
+  try {
+    await settled();
+    /** @type {string[]} */
+    const outcomes = [];
+    el.addEventListener("pending-task", (event) =>
+      /** @type {any} */ (event).complete.then(
+        () => outcomes.push("settled"),
+        () => outcomes.push("rejected"),
+      ),
+    );
+    assert.throws(
+      () =>
+        batched(() => {
+          el.rows = "r2";
+          armed = true;
+        }),
+      /note unreadable/,
+    );
+    await settled();
+    assert.deepEqual(outcomes, ["settled"]);
+  } finally {
+    armed = false;
+    el.remove();
+  }
+});
+
 test("a member a script sets says no change as it moves, by the script's set or the component's own message", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Stepping, {

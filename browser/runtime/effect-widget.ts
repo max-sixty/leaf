@@ -1868,10 +1868,14 @@ export function defineWidget<Props extends object, Model, Msg>(
       this.dispatchEvent(new PendingTaskEvent(owed.promise));
       owe(this, "props", () => {
         this.#owed = null;
-        const now = this.#phase;
-        owed.resolve(
-          now.tag === "live" && this.#give(now) ? this.#started(now) : undefined,
-        );
+        // The announced draw settles whatever the pass meets.
+        let drawn: Promise<void> | undefined;
+        try {
+          const now = this.#phase;
+          if (now.tag === "live" && this.#give(now)) drawn = this.#started(now);
+        } finally {
+          owed.resolve(drawn);
+        }
       });
     }
 

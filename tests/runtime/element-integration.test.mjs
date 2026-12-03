@@ -1189,6 +1189,43 @@ test("a document stage that paints after a publication reads the widget as drawn
   }
 });
 
+// A page search moves what every widget that reads it is given, so they are given it
+// in rendered order, whichever subscribed first.
+test("widgets that read the page search are given a new search in rendered order", async () => {
+  const { PageSearch, publishPageSearch, EMPTY_PAGE_SEARCH } =
+    await import("/runtime/state/page-search.js");
+  const tag = `lf-searching-${++tags}`;
+  const seen = await shownWidget(
+    tag,
+    ["who", "query"],
+    (props) => `${String(props.who)}:${String(props.query)}`,
+    {
+      inputs: (/** @type {Element} */ host, { get }) => ({
+        who: host.id,
+        query: get(PageSearch.atom).query,
+      }),
+    },
+  );
+  const first = document.createElement(tag);
+  first.id = "first";
+  const second = document.createElement(tag);
+  second.id = "second";
+  try {
+    // The second stands first, so its reading subscribes first.
+    document.body.append(second);
+    await settled();
+    second.before(first);
+    await settled();
+    seen.given.length = 0;
+    publishPageSearch({ ...EMPTY_PAGE_SEARCH, open: true, query: "words" });
+    assert.deepEqual(seen.given, ["first:words", "second:words"]);
+  } finally {
+    publishPageSearch(EMPTY_PAGE_SEARCH);
+    first.remove();
+    second.remove();
+  }
+});
+
 // The child is hosted first, as its class is defined first, so its draw subscribes
 // first. Both wait for a reading that holds their verbs, and once it comes the parent
 // is set its state first.

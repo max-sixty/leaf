@@ -3931,9 +3931,9 @@ def test_a_snapshot_tells_history_in_the_words_of_the_revision_it_names(page_dir
     """A captured preview describes a gesture in the words of the revision it was
     made on, and goes on doing so once the page publishes another.
 
-    The shown document asks for history only after an older revision received a
-    gesture, so the snapshot serves more than the shown document: it reads each
-    revision its log names when a reading asks for it (`PageSnapshot`).
+    The gesture was made on revision 1, whose words revision 2 renamed, so the
+    history row quotes revision 1, which the snapshot reads when the state read asks
+    for it (`PageSnapshot`).
     """
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="picks">')
     (page_dir / "index.html").write_text(source)

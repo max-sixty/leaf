@@ -45,13 +45,14 @@ class PageSnapshot:
     """The exact page facts an ephemeral browser server may expose.
 
     The log, the stored data, the page's presence and the list of its revisions are
-    frozen at capture, beside the candidate the snapshot shows. A stored revision on
-    that list is read only when a request asks for it, through the page's held
-    readings, as the live page reads it (`LivePage`). Its files never change once it
-    is listed (`revision_artifact`), so a later read serves what the capture listed,
-    and a snapshot costs the revisions its server is asked for rather than the page's
-    whole history. Declared data media is frozen beside its current value; it never
-    changes an immutable authored revision's artifact."""
+    frozen at capture, beside the candidate the snapshot shows and the layer it is
+    served under. A stored revision on that list is read only when a request asks
+    for it, through the page's held readings, as the live page reads it
+    (`LivePage`): its own files never change once it is listed
+    (`revision_artifact`), and it is read under the layer the page's package copies
+    hold then. So a snapshot costs the revisions its server is asked for rather than
+    the page's whole history. Declared data media is frozen beside its current
+    value; it never changes an immutable authored revision's artifact."""
 
     context: PageRead
     page_dir: Path
@@ -148,7 +149,7 @@ def capture_page_snapshot(
 
     `log` and `data` are the part of the page's log and stored data to freeze in
     place of all of them, which every reading of the capture folds from
-    (`exporting`).
+    (`exporting`, `render_gate.messages`).
     """
     if artifact is not None and artifact.html != document.data:
         raise ValueError("preview artifact does not contain the checked document")

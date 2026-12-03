@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from interact_support import PAGE, fresh_process, publish
+from interact_support import PAGE, append_command, fresh_process, publish
 
 from leaf.base.findings import Finding, Rejected
 from leaf.base.leases import lock_is_held
@@ -26,6 +26,7 @@ from leaf.pages.render_gate.command import (
 from leaf.pages.render_gate.messages import message_check
 from leaf.pages.validation.command import check_page
 from leaf.serving import user_views
+from leaf.serving.served_state.service import PageStateService
 from leaf.source import render_checks, revision_artifact
 from leaf.source.structure import SourceDocument
 from model.test_user_views import report
@@ -286,19 +287,30 @@ def test_a_render_checks_capture_holds_the_page_lease_only_to_read_the_log(
     assert held == [False]
 
 
-def test_a_messages_render_check_parses_no_stored_revision_to_capture(
+def test_a_messages_render_check_parses_none_of_the_pages_versions(
     page_dir, monkeypatch
 ):
-    """A message's render check serves the message as a page of its own beside the
-    page's log (`render_gate.messages`). Its capture parses none of the page's stored
-    revisions, so a reply costs the same on a page of three versions as of seven
-    hundred; its server reads a stored revision when a request asks for it
-    (`page_snapshot.PageSnapshot`)."""
+    """A message's render check serves the message as a page of its own, with none
+    of the page's log (`render_gate.messages`). Neither its capture nor the state its
+    browser first reads parses a stored version of the page, so a reply costs no
+    more on a page of many versions and threads. Here a thread placed on the first
+    of three versions is about an option the message page lacks, which a run over
+    the page's log would quote from that version."""
     for heading in ("Plan", "Second plan", "Third plan"):
         (page_dir / "index.html").write_text(
             PAGE.replace("<h2>Plan</h2>", f"<h2>{heading}</h2>")
         )
         publish(page_dir)
+    append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "flag-first"},
+            "text": "Why lead with this?",
+        },
+    )
     parsed = []
 
     class Parsed(revision_artifact.SourceDocument):
@@ -310,6 +322,8 @@ def test_a_messages_render_check_parses_no_stored_revision_to_capture(
 
     def browser_check(page_dir, snapshot, **_):
         captured.append(len(parsed))
+        PageStateService(page_dir, source=snapshot).page_state()
+        captured.append(len(parsed))
         return BrowserCheck(["page code"], "Chrome", page_code=[])
 
     monkeypatch.setattr(revision_artifact, "SourceDocument", Parsed)
@@ -320,7 +334,7 @@ def test_a_messages_render_check_parses_no_stored_revision_to_capture(
     )
     with fresh_process():
         message_check(page_dir, "reply", patch)
-    assert captured == [0]
+    assert captured == [0, 0]
 
 
 def test_the_render_check_reads_the_desktop_in_the_last_reported_window(

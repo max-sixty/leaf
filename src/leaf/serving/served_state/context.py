@@ -2,10 +2,9 @@
 
 Live readers construct this inside their page transaction and keep that transaction
 through projection: revision documents remain lazy. Frozen previews supply the log,
-data and list of revisions they captured, so every fold, including historical gesture
-words, stays inside the capture; they read a listed revision lazily too, since it
-never changes (`page_snapshot.PageSnapshot`). Neither mode chooses its inputs again
-downstream.
+data and list of revisions they captured. A listed revision's files never change, so
+they read it on demand too (`page_snapshot.PageSnapshot`). Neither mode chooses its
+inputs again downstream.
 """
 
 from __future__ import annotations
@@ -68,9 +67,9 @@ class PageRead:
 
     @cached_property
     def layer(self) -> dict:
-        """The layer identity a page with no active revision is served under. Read
-        on first use, so a reader that never serves the page does not need its layer
-        to be readable."""
+        """The layer identity the page is served under: its active revision's, or
+        the page's own before it has one. Read on first use, so a reader that never
+        serves the page does not need its layer to be readable."""
         return self.stored_layer()
 
     @cached_property

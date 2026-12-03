@@ -5,10 +5,14 @@
 
 import { keeps } from "/runtime/lib/keeps.js";
 import {
+  boxPoint,
   datumOf,
   datumPoint,
+  drawnOf,
+  linesOf,
   nearest,
   readPoints,
+  runOf,
   sayPoint,
   shapeOf,
 } from "./chart-points.js";
@@ -18,6 +22,14 @@ const SVG = "http://www.w3.org/2000/svg";
 export const POINT = "point:";
 
 
+
+// Whether `x`, `y` in the window falls in `shape`'s fill, or its stroke.
+function within(shape                    , x        , y        , stroke         ) {
+  const screen = shape.getScreenCTM();
+  if (!screen) return false;
+  const at = new DOMPoint(x, y).matrixTransform(screen.inverse());
+  return stroke ? shape.isPointInStroke(at) : shape.isPointInFill(at);
+}
 
 export const pointKey = (point              )                  =>
   point && { series: point.series, n: point.n };
@@ -158,7 +170,29 @@ function drawPlot(bundle            , body          , width        , height     
   const rule = document.createElementNS(SVG, "line");
   ring.append(rule, dot);
   drawing.append(marks, ring);
-  return { built, svg: drawing, reading: points.done(), marks, aim, ring, dot, rule };
+  const reading = points.done();
+  // The reach of the reading's point, round its ring and along each line, as wide as
+  // the smallest box a user aims at (chart.css): shapes that draw nothing and take no
+  // pointer, which the browser asks whether the pointer is within. A line's copy
+  // stands in the line's own transforms.
+  const reach = document.createElementNS(SVG, "g");
+  reach.setAttribute("class", "lf-chart-reach");
+  const around = document.createElementNS(SVG, "circle");
+  around.setAttribute("display", "none");
+  reach.append(around);
+  const copies = new WeakMap                         ();
+  for (const line of linesOf(reading)) {
+    const copy = document.createElementNS(SVG, "path");
+    copy.setAttribute("d", line.getAttribute("d") ?? "");
+    const moves = [];
+    for (let at                 = line; at && at !== drawing; at = at.parentElement)
+      moves.unshift(at.getAttribute("transform") ?? "");
+    copy.setAttribute("transform", moves.join(" ").trim());
+    copies.set(line, copy);
+    reach.append(copy);
+  }
+  drawing.append(reach);
+  return { built, svg: drawing, reading, marks, aim, ring, dot, rule, around, copies };
 }
 
 export class ChartDrawing {
@@ -190,6 +224,23 @@ export class ChartDrawing {
     if (!screen) return null;
     const at = new DOMPoint(x, y).matrixTransform(screen.inverse());
     return nearest(this.reading, at.x, at.y);
+  }
+
+  // The point a pointer at `x`, `y` in the window, over `node`, is on: the datum whose
+  // box Plot drew as the node, or else `near`, the reading's point, where the pointer
+  // is within what Plot drew for it, a dot filled or not or an area through it, or
+  // within its reach round its ring or along its line.
+  pointAt(node         , x        , y        , near              ) {
+    const boxed = boxPoint(this.reading, node);
+    if (boxed || !near) return boxed;
+    const shape = drawnOf(this.reading, near);
+    const run = runOf(this.reading, near);
+    const area = run?.kind === "area" ? run.path : null;
+    const copy = run?.kind === "line" ? this.nodes.copies.get(run.path) : null;
+    const on = [shape, area, this.nodes.around].some(
+      (drawn) => drawn instanceof SVGGeometryElement && within(drawn, x, y, false),
+    );
+    return on || (copy && within(copy, x, y, true)) ? near : null;
   }
 
   // Find only the marks a comment or a series' endpoints need. Plot may have
@@ -234,7 +285,7 @@ export class ChartDrawing {
   }
 
   present(at              , away              ) {
-    const { ring, rule, aim } = this.nodes;
+    const { ring, rule, aim, around } = this.nodes;
     keeps(ring, "display", at ? null : "none");
     if (at) {
       keeps(ring, "transform", `translate(${at.x} ${at.y})`);
@@ -243,6 +294,8 @@ export class ChartDrawing {
       keeps(rule, "y2", String(across ? 0 : at.drawn.bottom - at.y));
     }
     const point = at ?? away;
+    keeps(around, "display", point ? null : "none");
+    if (point) ringRound(around, point);
     const ringed = point && !shapeOf(this.reading, point) ? point : null;
     keeps(aim, "display", ringed ? null : "none");
     if (ringed) ringRound(aim, ringed);

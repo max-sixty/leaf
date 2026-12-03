@@ -148,13 +148,21 @@ export type Point = {
   datum?: string;
   same?: Point;
 };
-type Rendered = { node: Element | null; shapes?: Map<number, Element | null> };
+// What a mark draws for its data: a box per datum, a line or an area through a run of
+// data, or anything else, such as a dot per datum.
+type Kind = "box" | "line" | "area" | "other";
+type Rendered = {
+  node: Element | null;
+  kind: Kind;
+  shapes?: Map<number, Element | null>;
+};
 export type Reading = {
   points: Point[];
   series: Point[][];
   frames: Frame[];
   axis: "x" | "y";
   named?: Map<string, Point>;
+  boxed?: Map<Element, Point>;
   rendered: Map<number | undefined, Rendered>[];
 };
 type Render = (
@@ -251,20 +259,27 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
   // by what it says, so a place many points share costs one reading of each.
   const standing = new Map<string, { first: Point; said?: Map<string, Point> }>();
   let chart: Scales | null = null;
-  // What each mark that fills a box for each datum drew in each facet it drew, by the
-  // facet's number, for the shape that is a datum's bar or cell (`shapeOf`). The
-  // number is Plot's own (`index.fi`), which its types don't declare, so a mark drawn
-  // twice under one number, as every facet would be without it, names no shape there.
+  // What each mark that says its values drew in each facet it drew, by the facet's
+  // number: the shape that is a datum's bar, cell or dot (`drawnOf`), and the path that
+  // is a run's line or area (`runOf`). The number is Plot's own (`index.fi`), which its
+  // types don't declare, so a mark drawn twice under one number, as every facet would
+  // be without it, names no drawing there.
   const boxes = [Plot.BarX, Plot.BarY, Plot.Cell, Plot.Rect];
   const rendered: Map<number | undefined, Rendered>[] = tipped.map(() => new Map());
   tipped.forEach((mark, order) => {
-    if (!boxes.some((kind) => mark instanceof kind)) return;
+    const kind: Kind = boxes.some((box) => mark instanceof box)
+      ? "box"
+      : mark instanceof Plot.Line
+        ? "line"
+        : mark instanceof Plot.Area
+          ? "area"
+          : "other";
     const render = mark.render;
     const drawings = rendered[order];
     mark.render = function (index, ...rest) {
       const node = render.call(this, index, ...rest);
       const facet = index?.fi;
-      drawings?.set(facet, { node: drawings.has(facet) ? null : node });
+      drawings?.set(facet, { node: drawings.has(facet) ? null : node, kind });
       return node;
     };
   });
@@ -517,14 +532,21 @@ function* entries({ i, drawn }: Point) {
  * as a bar, a bin, a cell or a rect does: in the point's facet, the `<rect>`, or the
  * `<path>` a bar with rounded corners is, that Plot's join bound to the datum's index
  * (d3's `__data__`), inside any link or clip Plot wraps it in. Null for a dot, a line's
- * vertex or an area's, and wherever the chart can't be sure which shape is the
- * datum's: where two shapes hold it, where the mark drew twice in what reads as one
+ * vertex or an area's, which wear a ring instead (`drawnOf` finds a dot's shape). */
+export const shapeOf = (reading: Reading, point: Point) =>
+  reading.rendered[point.order]?.get(point.drawn.fi)?.kind === "box"
+    ? drawnOf(reading, point)
+    : null;
+
+/** The shape Plot drew for a point's datum alone, as a bar or a dot. Null where there
+ * is none, as for a line's vertex, and wherever the chart can't be sure which shape is
+ * the datum's: where two shapes hold it, where the mark drew twice in what reads as one
  * facet, or where a render transform has drawn the mark again since, as Plot's pointer
- * does, replacing what it drew first. A transform that joins other data to the shapes
- * it drew, reusing them, has the facet's shapes read again. The first ask of a facet
- * reads its shapes, one pass, and each ask after it is one lookup while the shape it
- * finds still holds its datum. */
-export function shapeOf(
+ * does, replacing what it drew first. A transform that joins other data to the shapes it drew, reusing them,
+ * has the facet's shapes read again. The first ask of a facet reads its shapes, one
+ * pass, and each ask after it is one lookup while the shape it finds still holds its
+ * datum. */
+export function drawnOf(
   { rendered }: Reading,
   { order, i, drawn }: Point,
 ): Element | null {
@@ -541,10 +563,53 @@ export function shapeOf(
 
 const boundTo = (shape: Element) => (shape as { __data__?: unknown }).__data__;
 
+/** The point whose datum Plot drew as the box `node`, where its mark fills a box for
+ * each datum (`shapeOf`), or null. The first ask of a drawing finds each such point's
+ * shape, one pass, so each ask after it is one lookup. */
+export function boxPoint(reading: Reading, node: Element) {
+  if (!reading.boxed) {
+    reading.boxed = new Map();
+    for (const point of reading.points) {
+      const shape = shapeOf(reading, point);
+      if (shape) reading.boxed.set(shape, point);
+    }
+  }
+  return reading.boxed.get(node) ?? null;
+}
+
+// Whether Plot bound `node` to datum `i`, or to a run of data holding it, as a line's
+// path is.
+const holds = (node: Element, i: number) => {
+  const bound = boundTo(node);
+  return (
+    bound === i ||
+    (typeof bound === "object" &&
+      bound !== null &&
+      Array.prototype.includes.call(bound, i))
+  );
+};
+
+/** The path a line or an area mark drew through `point`, with the mark's kind, or
+ * null. */
+export function runOf({ rendered }: Reading, { order, i, drawn }: Point) {
+  const facet = rendered[order]?.get(drawn.fi);
+  if (!facet?.node || (facet.kind !== "line" && facet.kind !== "area")) return null;
+  for (const path of facet.node.querySelectorAll("path"))
+    if (holds(path, i)) return { path, kind: facet.kind };
+  return null;
+}
+
+/** Each line a mark that says its values drew, in the facets it drew. */
+export function* linesOf({ rendered }: Reading) {
+  for (const facets of rendered)
+    for (const { node, kind } of facets.values())
+      if (kind === "line" && node) yield* node.querySelectorAll("path");
+}
+
 /** Each datum's shape under a mark's drawing, or null for a datum two shapes hold. */
 function shapesIn(root: Element) {
   const shapes = new Map<number, Element | null>();
-  for (const shape of root.querySelectorAll("rect, path")) {
+  for (const shape of root.querySelectorAll("rect, path, circle")) {
     const datum = boundTo(shape);
     if (typeof datum === "number") shapes.set(datum, shapes.has(datum) ? null : shape);
   }

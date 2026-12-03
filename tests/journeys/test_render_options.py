@@ -80,9 +80,7 @@ def test_a_selected_obligation_keeps_one_action_context_while_tab_reaches_its_fi
     expect(mark).to_have_attribute("role", "checkbox")
     expect(mark).to_have_attribute("aria-checked", "false")
     expect(
-        page.locator(
-            "#storage-options lf-option .lf-key-badge[data-lf-binding-badge]"
-        )
+        page.locator("#storage-options lf-option .lf-key-badge[data-lf-binding-badge]")
     ).to_have_text(["1", "2"])
     assert active_digit_bindings(page) == "1–3"
     assert "Escape" in available_commands(page)["navigation.release"]

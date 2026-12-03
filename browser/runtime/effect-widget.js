@@ -946,6 +946,8 @@ export const Outlet = Mount.make(
 
 
 
+
+
 // What a child was last given of each property, so a draw that gives it the same data
 // sets nothing, and a child that arrives, as a revision's replacement does, is given all.
 const given = new WeakMap                               ();
@@ -987,7 +989,9 @@ const HoldAuthored = Mount.make(
       throw new Error("authored: the outlet stands in no widget's root");
     const frame = box.style;
     if (outlet.firstChild)
-      throw new Error("authored: the view drew inside the outlet, which holds the author's");
+      throw new Error(
+        "authored: the view drew inside the outlet, which holds the author's",
+      );
     let states = args                  ;
     const state = (nodes                ) => {
       for (const node of nodes) if (node instanceof Element) stateChild(node, states);
@@ -1027,7 +1031,8 @@ const HoldAuthored = Mount.make(
           const failure = [...element.childNodes].find(
             (node) => boxes.has(node) && node !== box,
           );
-          for (const node of [...outlet.childNodes]) move(element, node, failure ?? null);
+          for (const node of [...outlet.childNodes])
+            move(element, node, failure ?? null);
         }),
       ),
       Effect.as(Component.noop),

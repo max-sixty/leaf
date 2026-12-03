@@ -494,9 +494,7 @@ def test_worktree_disclosures_keep_diff_reading_state_and_unknown_totals(
         page.get_by_text("The supplied checkout is temporarily unavailable.")
     ).to_be_visible()
     expect(page.get_by_text("Keep reply drafts safely keyed by thread")).to_be_visible()
-    expect(page.locator("#drafts aside")).to_have_attribute(
-        "title", "Agent commentary"
-    )
+    expect(page.locator("#drafts aside")).to_have_attribute("title", "Agent commentary")
     expect(search).to_have_value("app.py")
     expect(file_summary.locator("..")).not_to_have_attribute("open")
     expect(snapshot.locator("code")).to_be_visible()

@@ -942,7 +942,9 @@ export const Outlet = Mount.make(
  *  attributes it writes, `undefined` taking one away, and the properties it sets, as a
  *  host sets `state`. A name a child isn't given is the author's, and stays as written. */
 export type AuthoredStates = {
-  readonly attrs?: Readonly<Record<string, Readonly<Record<string, string | undefined>>>>;
+  readonly attrs?: Readonly<
+    Record<string, Readonly<Record<string, string | undefined>>>
+  >;
   readonly props?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 };
 
@@ -987,7 +989,9 @@ const HoldAuthored = Mount.make(
       throw new Error("authored: the outlet stands in no widget's root");
     const frame = box.style;
     if (outlet.firstChild)
-      throw new Error("authored: the view drew inside the outlet, which holds the author's");
+      throw new Error(
+        "authored: the view drew inside the outlet, which holds the author's",
+      );
     let states = args as AuthoredStates;
     const state = (nodes: Iterable<Node>) => {
       for (const node of nodes) if (node instanceof Element) stateChild(node, states);
@@ -1027,7 +1031,8 @@ const HoldAuthored = Mount.make(
           const failure = [...element.childNodes].find(
             (node) => boxes.has(node) && node !== box,
           );
-          for (const node of [...outlet.childNodes]) move(element, node, failure ?? null);
+          for (const node of [...outlet.childNodes])
+            move(element, node, failure ?? null);
         }),
       ),
       Effect.as(Component.noop),

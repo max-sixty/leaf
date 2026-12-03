@@ -361,9 +361,7 @@ def test_an_added_option_keeps_the_row_its_field_held(browser, serve, group):
     authored = page.locator(f"#{group} lf-option:not([data-lf-added])").evaluate_all(
         "options => options.map(option => option.id)"
     )
-    order = (
-        f"() => [...document.querySelectorAll('#{group} lf-option')].map(o => o.id)"
-    )
+    order = f"() => [...document.querySelectorAll('#{group} lf-option')].map(o => o.id)"
     added_id = added.get_attribute("id")
     assert page.evaluate(order) == [*authored, added_id]
 

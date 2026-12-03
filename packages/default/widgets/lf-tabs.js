@@ -128,8 +128,7 @@
  * version diff is on, each tab counts the marked passages its panel holds, including
  * inactive panels. While page search is open (mutually exclusive with the version diff),
  * `TabSearch` derives per-panel match counts and the active match's panel from
- * `PageSearch.atom` (`/runtime/effect-widget.js`), which `inputs` reads, showing each
- * matching tab's count
+ * `PageSearch.atom` (`/runtime/effect-widget.js`), showing each matching tab's count
  * in the same chip slot via attributes on an always-mounted `aria-hidden` chip (amber
  * for matches, green for the panel holding the active match) and describing it in
  * `aria-description`.
@@ -139,6 +138,7 @@ import {
   Command,
   Component,
   Effect,
+  Equal,
   Html,
   Mount,
   Option,
@@ -168,7 +168,8 @@ import { actionSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { rove } from "/runtime/lib/roving.js";
-import { hostIn } from "/runtime/lib/shadow-tree.js";
+import { hostIn, isElement } from "/runtime/lib/shadow-tree.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { WALK, layoutChanged } from "/runtime/lib/widget-events.js";
 import { counted } from "/runtime/lib/words.js";
 import { tally } from "/runtime/lib/obligation-tally.js";
@@ -182,6 +183,8 @@ import {
 
 // The tags this component draws under: a tab set, and a page's parts (lf-parts.js).
 const SETS = "lf-tabs, lf-parts";
+
+
 
 
 
@@ -214,17 +217,14 @@ const TabsPanel = Schema.Struct({
 });
 
 
-// The page search's matches in each panel, in the panels' order, and the panel holding
-// the active match (`TabSearch`).
-const TabsSearch = Schema.Struct({
-  open: Schema.Boolean,
-  counts: Schema.Array(Schema.Number),
-  active: Schema.Number,
-});
-
 const TabsProps = Schema.Struct({
   panels: Schema.Array(TabsPanel),
-  search: TabsSearch,
+  // The set's element and its panels' serial, from which `reads` finds the panels
+  // whose search counts the tabs show (`tabPanelsCache`). The serial moves where a
+  // revision replaces a panel with one of the same words, which leaves every other
+  // prop as it was.
+  element: strictRef(isElement),
+  panelScope: Schema.Number,
   side: Schema.Boolean,
   parts: Schema.Boolean,
   // Whether the set is the page's navigation (`data-lf-page-views`), and whether its
@@ -884,9 +884,14 @@ export const TrackStrip = Mount.makeStream(
 
 export const EMPTY_TAB_SEARCH                 = EMPTY_SEARCH_COUNTS;
 
-const tabPanelsCache = new WeakMap                        ();
+// Each set's panels, which stay the same object while the set holds the same nodes, so
+// their search counts aren't built again for each reading. The object compares as
+// itself (`TabSearch` compares its argument), since comparing its nodes would walk what
+// their properties reach.
+const tabPanelsCache = new WeakMap                    ();
+let panelSets = 0;
 
-function stablePanels(host             , panels                    )            {
+function stablePanels(host         , panels                    )            {
   const held = tabPanelsCache.get(host);
   if (
     held &&
@@ -894,7 +899,11 @@ function stablePanels(host             , panels                    )            
     held.panels.every((node, i) => node === panels[i])
   )
     return held;
-  const next            = { host, panels };
+  const next            = Equal.byReferenceUnsafe({
+    host,
+    panels,
+    serial: ++panelSets,
+  });
   tabPanelsCache.set(host, next);
   return next;
 }
@@ -917,9 +926,10 @@ function createPanelSearchIndex(host         , panels                    ) {
 }
 
 /** Per-tab-set derived page search state: match count per panel and which panel
- *  holds the active match, which `inputs` reads, so the set's props move only when a
- *  panel's count or the active match's panel does. */
+ *  holds the active match, kept outside `view` so `TabSet` stays pure and `Tab` only
+ *  re-renders the set when a panel's count or the active match's panel changes. */
 export const TabSearch = createSearchCountsFamily({
+  name: "TabSearch",
   ready: (scope           ) => scope.panels.length > 0,
   build: (scope           ) => createPanelSearchIndex(scope.host, scope.panels),
 });
@@ -933,6 +943,12 @@ export const TabSet = Html.component({
   props: TabsProps,
   model: TabsModel,
   message: TabsMessage,
+  reads: {
+    search: {
+      owner: TabSearch,
+      select: (_model, props) => tabPanelsCache.get(props.element) ,
+    },
+  },
 }).make({
   init: ($) => {
     const { props } = $;
@@ -969,7 +985,8 @@ export const TabSet = Html.component({
   },
   view: (h, model) => {
     const props = h.props;
-    const { side, agent, search } = props;
+    const { side, agent } = props;
+    const { search } = h.reads;
     const down = side || (props.parts && props.root);
     const tab = (panel           , index        ) => {
       const matches = search.open ? (search.counts[index] ?? 0) : 0;
@@ -1099,7 +1116,8 @@ export const tabSetInputs =
     });
     return {
       panels,
-      search: get(TabSearch(stablePanels(host, panelNodes))),
+      element: host,
+      panelScope: stablePanels(host, panelNodes).serial,
       side,
       parts,
       root,

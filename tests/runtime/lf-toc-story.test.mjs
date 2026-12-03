@@ -14,6 +14,7 @@ import {
   FollowPosture,
   FollowReading,
   Toc,
+  TocSearch,
 } from "../../packages/default/widgets/lf-toc.js";
 
 const task = () => new Promise((resolve) => setTimeout(resolve));
@@ -50,7 +51,8 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
   Effect.gen(function* () {
     const noMarks = { threads: 0, onMe: 0, changes: 0 };
     const props = {
-      search: EMPTY_TOC_SEARCH,
+      element: document.createElement("lf-toc"),
+      outline: 1,
       open: true,
       sections: [
         {
@@ -78,6 +80,7 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
     };
 
     const scene = yield* HtmlScene.make(Toc, props);
+    scene.shared(TocSearch, EMPTY_TOC_SEARCH);
     const hrefs = ["#title", "#s1", "#s2"];
     const keys = ["start", "#s1", "#s2"];
     scene.expectMount(FollowReading({ hrefs, keys }));
@@ -97,10 +100,7 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
 
     assert.deepEqual(markerStates(), [undefined, undefined, undefined]);
 
-    scene.props((given) => ({
-      ...given,
-      search: { open: true, counts: [1, 2, 3], active: 2 },
-    }));
+    scene.shared(TocSearch, { open: true, counts: [1, 2, 3], active: 2 });
     assert.deepEqual(markerStates(), ["match", "match", "active"]);
     assert.deepEqual(itemStates(), ["match", "active"]);
     assert.deepEqual(linkPreviews(), [
@@ -119,7 +119,7 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
       null,
     ]);
 
-    scene.props((given) => ({ ...given, search: EMPTY_TOC_SEARCH }));
+    scene.shared(TocSearch, EMPTY_TOC_SEARCH);
     assert.deepEqual(markerStates(), [undefined, undefined, undefined]);
     assert.deepEqual(itemStates(), [undefined, undefined]);
   }).pipe(Effect.scoped, Effect.runSync));
@@ -232,6 +232,34 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
   document.dispatchEvent(new CustomEvent("lf-page-interface"));
   await task();
   assert.deepEqual(rowStates(), ["match", null, "active", null]);
+
+  // A revision that recreates a section unchanged leaves the rows as they were, and
+  // the counts place matches by the new section, on either side of its start.
+  const third = /** @type {Element} */ (main.querySelector("#s3"));
+  const recreated = /** @type {Element} */ (third.cloneNode(true));
+  third.replaceWith(recreated);
+  document.dispatchEvent(new CustomEvent("lf-page-interface"));
+  await task();
+  /** @param {Node | null | undefined} text @param {number} start @param {number} end */
+  const range = (text, start, end) => ({
+    startContainer: text,
+    startOffset: start,
+    endContainer: text,
+    endOffset: end,
+    collapsed: false,
+  });
+  publishPageSearch({
+    open: true,
+    query: "e",
+    finding: false,
+    active: 0,
+    matches: /** @type {any} */ ([
+      range(main.querySelector("#p2")?.firstChild, 1, 2),
+      range(recreated.querySelector("p")?.firstChild, 6, 7),
+    ]),
+  });
+  await task();
+  assert.deepEqual(rowStates(), [null, "active", "match", null]);
 
   // Closing search clears every match mark.
   publishPageSearch(EMPTY_PAGE_SEARCH);

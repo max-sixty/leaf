@@ -69,10 +69,11 @@
  * Marks. Each row also marks where the page's On Me items, its other open threads, its
  * page search matches (`PageSearch`, effect-widget.js) and, while the changes view is
  * on, its changes stand (toc-marks.js), and its link previews how many of each its
- * section holds. `inputs` reads threads, obligations and changes, and each section's
- * search counts and active-match section, which `TocSearch` derives from
- * `PageSearch.atom`, so stepping through matches (`Tab` / `Shift+Tab`) re-renders only
- * when the active match enters a different section. A row wears one mark, `data-lf-toc-mark`: `on-me`
+ * section holds. `inputs` reads threads, obligations and changes, while `TocSearch`
+ * derives each section's search counts and active-match section from `PageSearch.atom`
+ * so stepping through matches (`Tab` / `Shift+Tab`) re-renders only when the active
+ * match enters a different section, and a search keystroke doesn't read the outline
+ * again. A row wears one mark, `data-lf-toc-mark`: `on-me`
  * where its section holds an On Me item (a widget question or an anchored thread waiting
  * on the user), else `thread`. While the changes view is on, `data-lf-toc-changed` marks
  * a changed section; while page search is open (mutually exclusive with changes),
@@ -87,6 +88,7 @@
  * and that preview describes the link to a screen reader where focus lands on it. */
 import {
   Effect,
+  Equal,
   Html,
   Mount,
   Option,
@@ -110,7 +112,8 @@ import { readThreads } from "/runtime/threads.js";
 import { defineWidget, Members, widgetProps } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
-import { closestAcross } from "/runtime/lib/shadow-tree.js";
+import { closestAcross, isElement } from "/runtime/lib/shadow-tree.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
 import {
   createSearchCountsFamily,
   EMPTY_SEARCH_COUNTS,
@@ -137,6 +140,8 @@ type TocOutline = {
     readonly heading: Element | null;
     readonly destination: Element;
   }[];
+  // Which outline this is of those the page has read (`stableOutline`).
+  readonly serial: number;
 };
 
 // The lens is never shorter than this, or than 1.2% of the map, so it stays in sight.
@@ -873,22 +878,22 @@ export type TocSearchState = SearchCountsState;
 export const EMPTY_TOC_SEARCH: TocSearchState = EMPTY_SEARCH_COUNTS;
 
 /** Per-outline derived page search state: match count per section and which section
- *  holds the active match, which `inputs` reads, so `Tab` moves the props only when
- *  the active match enters another section. */
+ *  holds the active match, kept outside `view` so `Toc` stays pure and `Tab` only
+ *  re-renders `Toc` when the active match enters another section. */
 export const TocSearch = createSearchCountsFamily({
+  name: "TocSearch",
   ready: (outline: TocOutline) => Boolean(outline.main && outline.sections.length),
   build: (outline: TocOutline) =>
     createSectionSearchMatcher(outline.main!, outline.sections),
 });
 
 const TocProps = Schema.Struct({
-  // The page search's matches in each row's section, and the row holding the active
-  // match (`TocSearch`).
-  search: Schema.Struct({
-    open: Schema.Boolean,
-    counts: Schema.Array(Schema.Number),
-    active: Schema.Number,
-  }),
+  // The widget's element and its outline's serial, from which `reads` finds the
+  // outline whose search counts the rows show (`keptOutlines`). The serial moves
+  // where a revision replaces a node the outline reads with one of the same words,
+  // which leaves every other prop as it was.
+  element: strictRef(isElement),
+  outline: Schema.Number,
   // The author's `open`.
   open: Schema.Boolean,
   kept: widgetProps.kept,
@@ -1075,6 +1080,10 @@ export const Toc = Html.component({
   model: TocModel,
   message: TocMessage,
   reads: {
+    search: {
+      owner: TocSearch,
+      select: (_model, props) => keptOutlines.get(props.element)!,
+    },
     members: { owner: Members, optional: true, report: ({ fold }) => ({ fold }) },
   },
 }).make({
@@ -1098,7 +1107,7 @@ export const Toc = Html.component({
   view: (h, model) => {
     const rows = h.props.sections;
     const offMap = new Set(model.offMap);
-    const marks = standingMarks(rows, h.props.search, offMap);
+    const marks = standingMarks(rows, h.reads.search, offMap);
     let current = rows.length ? Math.min(model.current, rows.length - 1) : -1;
     while (current > 0 && offMap.has(current)) current--;
     const first = marks[0] ?? NO_STANDING_MARKS;
@@ -1237,10 +1246,15 @@ export const Toc = Html.component({
   },
 });
 
-const keptOutlines = new WeakMap<HTMLElement, TocOutline>();
+// Each contents' outline, which stays the same object while the outline reads the same
+// nodes, so its search counts aren't built again for each reading. It compares as
+// itself (`TocSearch` compares its argument), since comparing its nodes would walk what
+// their properties reach.
+const keptOutlines = new WeakMap<Element, TocOutline>();
+let outlines = 0;
 
 function stableOutline(
-  host: HTMLElement,
+  host: Element,
   main: Element | null,
   sections: readonly Section[],
 ): TocOutline {
@@ -1256,10 +1270,11 @@ function stableOutline(
     )
   )
     return prev;
-  const next: TocOutline = {
+  const next: TocOutline = Equal.byReferenceUnsafe({
     main,
     sections: sections.map(({ heading, destination }) => ({ heading, destination })),
-  };
+    serial: ++outlines,
+  });
   keptOutlines.set(host, next);
   return next;
 }
@@ -1286,7 +1301,8 @@ defineWidget("lf-toc", Toc, {
           })
         : new Map();
     return {
-      search: get(TocSearch(stableOutline(element, main, sections))),
+      element,
+      outline: stableOutline(element, main, sections).serial,
       open: element.hasAttribute("open"),
       sections: sections.map(({ key, label, href, depth, heading }) => ({
         key,

@@ -33,6 +33,7 @@
 import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
 import { batch, computed, signal, untracked } from "/vendor/signals-core.js";
 import { mirrorAtom } from "./state-atom.js";
+import { batched } from "./batched.js";
 
 export type Immutable<T> =
   T extends ReadonlyMap<infer K, infer V>
@@ -336,7 +337,7 @@ export function createApplicationPublisher<S extends ApplicationSnapshot>(
         // Preact effects still flush in `batch()`'s finally block if an Effect
         // subscriber throws.
         rootMirror.value = rootMirror.peek() + 1;
-        Atom.batch(() => registry.set(rootAtom, next));
+        batched(() => registry.set(rootAtom, next));
       });
       return registry.get(rootAtom);
     },

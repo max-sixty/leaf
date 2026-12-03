@@ -69,19 +69,20 @@
    `layoutChanged` (state/visual-parts.js).
 
    A pass sets an element's bound inputs and then its `state`, back to back, once the
-   publication that moved them has moved all it moves (host/owed.js), so a widget that
-   draws once its sets are made, as an Effect UI widget does, draws them together.
-   Where one publication moves several elements' readings, their passes run in the
-   page's rendered order, a parent before what it holds, whichever class was defined
-   first: a parent's draw may move a member to where that member's own draw then finds
-   it. A draw an element starts by itself is promised no order. What a pass's own
-   setters move, such as a gesture a `state` setter sends or an output an input's
-   setter changes, is drawn in a pass of its own once this one returns, still before
-   the stack that moved it returns, so the later pass's sets are the ones that stand,
-   and each bound input is set to what it reads at its turn, not to what the pass read
-   as it began. The pass a connection draws as it connects, and the one an `lf-connect`
-   asks for, are drawn at once wherever they start; a first pass that waited for the
-   element's verbs or its data waits its turn as a later pass does.
+   publication that moved them has moved all it moves (base/batched.js). Where one
+   publication moves several elements' readings, their passes run in the page's rendered
+   order, a parent before what it holds, whichever class was defined first: a parent's
+   draw may move a member to where that member's own draw then finds it. A draw an
+   element starts by itself is promised no order. What a pass's own setters move, such
+   as a gesture a `state` setter sends or an output an input's setter changes, is drawn
+   in a pass of its own once this one returns, still before the stack that moved it
+   returns, so the later pass's sets are the ones that stand, and each bound input is
+   set to what it reads at its turn, not to what the pass read as it began. An Effect UI
+   widget is given its props once no pass is left, so it draws what the whole
+   publication moved in one set of props (effect-widget.js). The pass a connection draws
+   as it connects, and the one an `lf-connect` asks for, are drawn at once wherever they
+   start; a first pass that waited for the element's verbs or its data waits its turn as
+   a later pass does.
 
    A draw owns the element from its start until it settles, while the element's
    connection stands and no later draw of the element has begun (`owns`), so each draw
@@ -142,7 +143,7 @@ import {
   showFailure,
 } from "../lib/failure.js";
 import { adoptShadowStage } from "../dom/shadow-stage.js";
-import { owe } from "./owed.js";
+import { batched, owe } from "../base/batched.js";
 
 
 
@@ -380,10 +381,10 @@ function host(element         ) {
   // A draw claims the element's region at once, and makes its sets in one pass: the
   // bound inputs, then `state`. The pass a connection or an `lf-connect` draws runs
   // `now`, so the element reads it as it builds; every other waits its turn among the
-  // passes its publication owes (host/owed.js). A pass runs in one batch, so what its
+  // passes its publication owes (base/batched.js). A pass runs in one batch, so what its
   // own setters move draws the next pass only once this one returns.
   const draw = (current            , frame           , now = false) =>
-    Atom.batch(() => {
+    batched(() => {
       if (connection !== current) return;
       const drawn = ++draws;
       const owns = () => connection === current && draws === drawn;
@@ -410,7 +411,7 @@ function host(element         ) {
         void drawingOf(element).then(read, read);
       };
       if (now) untrackedRead(pass);
-      else owe(element, pass);
+      else owe(element, "host", pass);
     });
   hosted.set(element, () => {
     const before = connection;

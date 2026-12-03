@@ -585,6 +585,50 @@ test("a member with no set is an output: the element gives it, and says change a
   }
 });
 
+// A property a script sets reaches the root before a member it sets next sends its
+// message, so each set of props and each update after the script's first set reads
+// the new property.
+test("a member a script sets after a property reads the property the script set", async () => {
+  const Rows = Html.component({
+    name: "Rows",
+    props: Schema.Struct({ ...widgetProps, rows: Schema.optional(Schema.Unknown) }),
+    model: Schema.Struct({ at: Schema.Number }),
+    message: DialMessage,
+  }).make({
+    init: () => ({ at: 0 }),
+    update: (_$, /** @type {{at: number}} */ message) => ({ at: message.at }),
+    view: (h) => h.output.children(String(h.props.rows)),
+    subscriptions: ({ props, model }) => {
+      seen.push(`${String(props.rows)}@${model.at}`);
+      return [];
+    },
+  });
+  /** @type {string[]} */
+  const seen = [];
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Rows, { properties: ["rows"], members: dialMembers });
+  const el = /** @type {HTMLElement & {rows: unknown, at: number}} */ (
+    document.createElement(tag)
+  );
+  el.rows = "r1";
+  document.body.append(el);
+  try {
+    await settled();
+    seen.length = 0;
+    el.rows = "r2";
+    el.at = 2;
+    await settled();
+    assert.deepEqual(
+      seen.filter((entry) => entry.startsWith("r1")),
+      [],
+      "nothing after the script's first set reads the old property",
+    );
+    assert.equal(seen.at(-1), "r2@2");
+  } finally {
+    el.remove();
+  }
+});
+
 test("a member a script sets says no change as it moves, by the script's set or the component's own message", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Stepping, {

@@ -1153,6 +1153,42 @@ test("a widget Leaf starts driving once it has mounted is announced as mounted o
   }
 });
 
+// A document-wide stage paints on the pass after a publication, by which time the
+// publication's sets have drawn, so it reads the widget's nodes as the publication
+// left them (state/semantic-state.js).
+test("a document stage that paints after a publication reads the widget as drawn", async () => {
+  const { regionPresenter } = await import("/runtime/state/semantic-state.js");
+  const tag = `lf-staged-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `staged-${tags}`;
+  element.setAttribute("pick", "a");
+  captureWidgets(tag, PICK, element);
+  await shownWidget(tag, [], picked);
+  const authoredPick = applicationState.select(
+    (root) => root.document.authored.get(element.id)?.state?.pick?.value ?? null,
+  );
+  let watching = true;
+  /** @type {(string | undefined)[]} */
+  const painted = [];
+  regionPresenter({
+    region: "thread",
+    reading: (get) => (watching ? { pick: get(authoredPick.atom) } : null),
+    paint: () => void painted.push(element.querySelector("output")?.textContent),
+  });
+  try {
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "a");
+    painted.length = 0;
+    element.setAttribute("pick", "b");
+    recapture();
+    await settled();
+    assert.deepEqual(painted, ["b"]);
+  } finally {
+    watching = false;
+    element.remove();
+  }
+});
+
 // The child is hosted first, as its class is defined first, so its draw subscribes
 // first. Both wait for a reading that holds their verbs, and once it comes the parent
 // is set its state first.

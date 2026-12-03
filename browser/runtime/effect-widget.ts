@@ -321,22 +321,21 @@
    new reading of the inputs, that gives the props a field with a new value
    (`Object.is`) starts a draw, which it announces with a `pending-task` as it is made,
    so the host's pass that made the set waits for the draw. The root is given its props
-   once the script that made the set has made all it makes (base/rendering.js,
-   `afterScript`), however many passes of sets and readings that script ran, so it is
-   given what that script moved in one set of props, and the `pending-task` settles once
-   that set has drawn. No draw starts on a failed root. Effect UI draws the set in its
-   flush, a microtask later and before the next frame, where the props differ, field by
-   field by `Equal.equals`, from those the root holds; where it finds the new field
+   once the publication that made the set has made all it makes (base/batched.js), so it
+   is given what one publication moves in one set of props, and the `pending-task`
+   settles once that set has drawn. A set made outside a publication, as a page script's
+   is, gives them at once. No draw starts on a failed root. Effect UI draws the set in
+   its flush, a microtask later and before the next frame, where the props differ, field
+   by field by `Equal.equals`, from those the root holds; where it finds the new field
    equal, as a fresh but equal array an inputs reading returns, it draws nothing, and
    the adapter's work after that draw runs for nothing. A member's message starts a draw
    of its own. Effect UI draws every set made before its flush in that one flush, and a
    later one in the next, so the adapter's work for its draws runs once, after the
-   latest of them has committed, a draw that sets owe by then started first: it puts the
-   user back where they stood at the latest of those draws that found them in the widget
-   (Focus, typed words and moves, below), and says the draws (Declarations, above). A
-   set or an input a Mount of the first draw moves, as a declaration that registers the
-   widget's thread surface moves the opener its inputs read, reaches the root once it
-   stands.
+   latest of them has committed: it puts the user back where they stood at the latest of
+   those draws that found them in the widget (Focus, typed words and moves, below), and
+   says the draws (Declarations, above). A set or an input a Mount of the first draw
+   moves, as a declaration that registers the widget's thread surface moves the opener
+   its inputs read, reaches the root once it stands.
 
    Focus, typed words and moves. A draw patches the nodes it keeps, so focus, a field's
    words and its caret stay where they are, and a keyed node moved among its parent's
@@ -484,7 +483,7 @@ import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices, type LeafServices } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
-import { afterScript } from "./base/rendering.js";
+import { owe } from "./base/batched.js";
 import {
   claimViewExit,
   ensurePrepaintReveal,
@@ -1354,9 +1353,6 @@ export function defineWidget<Props extends object, Model, Msg>(
       for (const [name, { get, set }] of named)
         Object.defineProperty(this.prototype, name, {
           get(this: InstanceType<typeof Widget>) {
-            // The root is given what its sets have moved first, so the member reads the
-            // props as they stand.
-            this.#giveOwed();
             const phase = this.#phase;
             const was = this.#values.get(name);
             const mounted = phase.tag === "live" ? phase.mounted : undefined;
@@ -1700,9 +1696,8 @@ export function defineWidget<Props extends object, Model, Msg>(
             owns: (item) => drawerOf(item.parentNode) === this,
             standIns: [this],
           },
-          // A draw owed by then starts first, so the pass ends after it instead.
           () => {
-            if (this.#phase !== live || this.#giveOwed()) return;
+            if (this.#phase !== live) return;
             if (this.isConnected) this.#drawn(live);
             else live.announced = false;
           },
@@ -1857,33 +1852,28 @@ export function defineWidget<Props extends object, Model, Msg>(
       return true;
     }
 
-    // The draw the sets made since the root was last given its props start, which the
-    // first of them announced.
+    // The draw that sets made since the root was last given its props start, which
+    // the first of them announced.
     #owed: PromiseWithResolvers<void> | null = null;
 
     // A set of `state` or a property, or a new reading of the inputs, that moves the
-    // props announces the draw it starts as it is made, inside the pass that made it,
-    // and the root is given its props once the script that made the set has made all
-    // it makes (Drawing, above).
+    // props announces the draw it starts as it is made, inside the host's pass that
+    // made it, and the root is given its props once the publication has made all it
+    // makes, or at once outside one (Drawing, above).
     #owe(phase: LivePhase) {
       const { mounted } = phase;
       if (this.#owed || !mounted || phase.failed) return;
       if (sameFields(this.#props(phase.inputs), mounted.props)) return;
-      this.#owed = Promise.withResolvers();
-      this.dispatchEvent(new PendingTaskEvent(this.#owed.promise));
-      afterScript(this.#giveOwed);
+      const owed = (this.#owed = Promise.withResolvers<void>());
+      this.dispatchEvent(new PendingTaskEvent(owed.promise));
+      owe(this, "props", () => {
+        this.#owed = null;
+        const now = this.#phase;
+        owed.resolve(
+          now.tag === "live" && this.#give(now) ? this.#started(now) : undefined,
+        );
+      });
     }
-
-    // Gives the root what the sets owe it, and says whether that started a draw.
-    #giveOwed = () => {
-      const owed = this.#owed;
-      if (!owed) return false;
-      this.#owed = null;
-      const phase = this.#phase;
-      const given = phase.tag === "live" && this.#give(phase);
-      owed.resolve(given ? this.#started(phase) : undefined);
-      return given;
-    };
 
     // Reads the members once the updates of this task have been applied. The log
     // records an update from inside it, and a microtask queued there runs after that

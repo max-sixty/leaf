@@ -197,8 +197,9 @@ customElements.define("lf-tally", class extends HTMLElement {
     expect(page.locator("body")).to_have_attribute("data-lf-applied", "3")
     kept = page.evaluate(
         """async () => {
-          const {state} = (await window.__lfCheckApi())
-            .controllerOf(document.getElementById('tally-fitted')).read();
+          const {controllerOf, readAtom} = await window.__lfCheckApi();
+          const {state} = controllerOf(document.getElementById('tally-fitted'))
+            .readWith(readAtom);
           return [state.set.value, state.observe.value];
         }"""
     )
@@ -421,10 +422,10 @@ def test_a_part_and_its_own_widget_keep_same_named_verbs_independent(
     expect(page.locator("#piece")).to_have_attribute("pinned", "yes")
     kept = page.evaluate(
         """async () => {
-          const {controllerOf} = await window.__lfCheckApi();
+          const {controllerOf, readAtom} = await window.__lfCheckApi();
           return ['owner', 'piece'].map(id => {
             const widget = document.getElementById(id);
-            const {state} = controllerOf(widget).read();
+            const {state} = controllerOf(widget).readWith(readAtom);
             return [id, (state.move.units?.piece ?? state.move).action];
           });
         }"""

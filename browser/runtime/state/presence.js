@@ -9,6 +9,8 @@ import {                createStateAtom } from "../base/state-atom.js";
 
 let clockSkew = 0;
 let calibrated = false;
+// The skew atom readers last recomputed against.
+let notifiedSkew = 0;
 // A reactive dependency for the shared clock's temporal readings.
 const pulse = createStateAtom(0);
 // Bumped when server time first arrives or the skew moves a second, so atom readers of the clock
@@ -92,11 +94,11 @@ export const observeServerNow = (
   calibrated = true;
   // Every reading carries the server's time to the millisecond, so the measured skew
   // jitters with each one. No reading shows a time finer than a second, so atom readers
-  // recompute only when the skew moves by a whole second; `saidNow` still uses the
-  // exact skew.
-  const moved = Math.round(next / 1000) !== Math.round(clockSkew / 1000);
+  // recompute only once the skew is a whole second from the one they last read;
+  // `saidNow` still uses the exact skew.
   clockSkew = next;
-  if (first || moved) {
+  if (first || Math.abs(next - notifiedSkew) >= 1000) {
+    notifiedSkew = next;
     try {
       calibration.set(calibration.peek() + 1);
     } catch (error) {

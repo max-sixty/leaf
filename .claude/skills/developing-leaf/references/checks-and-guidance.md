@@ -13,12 +13,6 @@ where a tile row wraps, and leave the decision to the agent.
 
 `page check` and its render checks enforce Leaf's page contracts: they report widget
 initialization failures and unintended clipping of content or controls.
-Never add a check, validator, or instruction warning that flags standard web platform
-features (`localStorage`/`sessionStorage`, `<form>`, `<button>`, `<details>`, CSS
-Grid/Flex, inline scripts) merely because an author might use them instead of a Leaf
-primitive (root `AGENTS.md`, "Leaf's role"). Those features have legitimate uses for
-client-side UI preferences, filters, dialogs, and layout; policing them blocks ordinary
-HTML authoring without proving any user guarantee was broken.
 A rare authoring mistake costs one fix, or a clearer line in the instruction the agent
 misread, so prefer widening a general check to adding one for a particular mistake.
 Add a narrow check, or a note a command prints, only where agents get something wrong

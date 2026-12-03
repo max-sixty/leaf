@@ -55,6 +55,7 @@ import { mayShow } from "../../readings/reading-place.js";
 import {
   aimTargetAt,
   anchoringIsReady,
+  captured as capturedTarget,
   resolveAnchor,
   sectionOf,
 } from "../../readings/anchor-resolution.js";
@@ -82,6 +83,7 @@ import { announce } from "../../transport/notifications.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import type { DraftDrawing } from "../../../types/domain.js";
 import type { Box } from "../../base/box.js";
+import type { AimTarget } from "../../readings/anchor-resolution.js";
 import type { PressRecords } from "../../dom/press.js";
 import type { DrawingInk } from "./drawing-record.js";
 import type { Scope } from "../../dom/keyboard/bindings.js";
@@ -189,7 +191,7 @@ type Stroke = {
 };
 type DrawingOptions = {
   refreshAim: () => unknown;
-  visibleTargets: () => readonly (DrawingTarget & {
+  visibleTargets: () => readonly (AimTarget & {
     rect: Box & { width: number; height: number };
   })[];
   anchoredDrawing: (anchor: Anchor) => Drawing | null;
@@ -283,7 +285,7 @@ export function createDrawingController({
     if (atPointer.x < 0) return null;
     const at = elementFromPointAcross(atPointer.x, atPointer.y);
     if (!at || leafSurface(at)) return null;
-    const target = aimTargetAt(at) ?? targetNearest(atPointer);
+    const target = capturedTarget(aimTargetAt(at) ?? targetNearest(atPointer));
     return (
       target && { ...target, frameReference: captureDrawingFrame(target.element, at) }
     );

@@ -346,6 +346,8 @@ def test_an_added_option_keeps_the_row_its_field_held(browser, serve, group):
     form = page.locator(f"#{group} .lf-another")
     field = text_field(form, name="Another option", exact=True)
     write(field, "Ask the neighbours first")
+    # The editor reveals its caret in its next measure, which may scroll the page.
+    rendered(page)
     # The row inside the hairline any cell but the last draws under itself.
     inner = """el => { const r = el.getBoundingClientRect();
                        const s = getComputedStyle(el);

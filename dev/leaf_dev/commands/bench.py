@@ -70,9 +70,8 @@ input causes shouldn't grow at all (`held`), so above GROWING it marks a walk of
 page on each input, or the page sent whole for a change to part of it. Any other
 count, and any of an input whose result is the whole page (`Input`), may grow with the
 page, so above SUPERLINEAR it marks a step nesting one walk of the page inside
-another, as a layout pass forced for each element does. A mark is for the reader;
-nothing passes or fails on it (tests/AGENTS.md, "Results do not depend on execution
-speed").
+another, as a layout pass forced for each element does. A mark is for the reader to
+weigh; nothing passes or fails on it.
 
 Each pass reads a page built afresh, so no input meets what another pass or round made
 on the page, and a pass takes the inputs on the page's own content before those that

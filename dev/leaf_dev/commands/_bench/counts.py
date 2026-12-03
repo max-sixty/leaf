@@ -22,6 +22,10 @@ however many functions whose blocks grow with the page alone stand beside it in 
 span's `blocks`. A function is named as a CPU profile names it (`leaf_dev.profiles`),
 by its name, its file and its line, so it keeps its name across sizes and arms.
 
+No count sees the work inside one call into the browser: matching a selector against
+an element, a `querySelectorAll` walking the document, a hit test or a paint. A cost
+that grows there shows only in the CPU pass's time.
+
 Counting slows the page: block coverage counts in every function V8 runs, and the
 trace records every pass. So counts are read in a pass of their own (`count_pass`),
 apart from every pass that times the page.

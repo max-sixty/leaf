@@ -244,12 +244,12 @@ jobs:
 
   # The daily benchmark: `leaf-dev bench` on its generated pages, in the browser and
   # on the server, on a runner of its own so the suite's tests don't share its cores.
-  # No reading passes or fails anything (tests/AGENTS.md, "Results do not depend on
-  # execution speed"); the job fails only when the command does. Its report, each
-  # reading by size with the exponent of its growth, goes to the job's summary, its log
-  # and the `bench-report` artifact. GitHub serves no job summary to its API, so Tend's
-  # daily `review-runs` reads the artifact and weighs whether a cost grows
-  # (`.claude/skills/running-tend/SKILL.md`, "Review-runs: benchmark costs that grow").
+  # No reading passes or fails anything; the job fails only when the command does. Its
+  # report, each reading by size and each count with the exponent of its growth, goes
+  # to the job's summary, its log and the `bench-report` artifact. GitHub serves no job
+  # summary to its API, so Tend's daily `review-runs` reads the artifact and weighs
+  # whether a cost grows (`.claude/skills/running-tend/SKILL.md`, "Review-runs:
+  # benchmark costs that grow").
   #
   # The load's and each input's main-thread CPU and each gesture's `shown` at 64
   # sections, the size of the largest real pages, are charted on the `gh-pages`
@@ -277,11 +277,11 @@ jobs:
       # size and arm (`lowest`), which the server's run leaves empty, and keeps what a
       # failed run read before it failed.
       - name: Measure the pages in the browser
-        timeout-minutes: 120
+        timeout-minutes: 180
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench --sizes 64,128,256 --rounds 2 | tee .tmp/bench-report/browser.txt
+          uv run leaf-dev bench --rounds 2 | tee .tmp/bench-report/browser.txt
           { echo '```'; cat .tmp/bench-report/browser.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       # The page of tabs of large text documents, reading only the inputs that need its
@@ -290,11 +290,11 @@ jobs:
       # input.
       - name: Measure the documents page in the browser
         if: success() || failure()
-        timeout-minutes: 30
+        timeout-minutes: 45
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench documents --sizes 64,128,256 --rounds 2 \
+          uv run leaf-dev bench documents --rounds 2 \
             --input design --input inspect --input pick --input part \
             --input draw --input capture \
             --input data --input reveal --input search --input matches --input browse \

@@ -178,6 +178,11 @@ test("Clock updates on server calibration as well as ticks, ignores atClock pins
     });
     assert.equal(seen.at(-1), base + 6 * MINUTE);
 
+    // A reading whose skew differs only by network jitter wakes no atom reader.
+    const before = seen.length;
+    observeServerNow(new Date(Date.now() + 5 * MINUTE + 3).toISOString());
+    assert.equal(seen.length, before);
+
     // A failing subscriber on calibration is isolated through reportError.
     const reported = [];
     const bad = documentRuntime.registry.subscribe(Clock.atom, () => {

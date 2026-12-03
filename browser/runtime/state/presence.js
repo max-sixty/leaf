@@ -11,7 +11,7 @@ let clockSkew = 0;
 let calibrated = false;
 // A reactive dependency for the shared clock's temporal readings.
 const pulse = createStateAtom(0);
-// Bumped when server time first arrives or skew changes, so atom readers of the clock
+// Bumped when server time first arrives or the skew moves a second, so atom readers of the clock
 // see server-calibrated time without adding extra ticks to legacy `pulse` readers.
 const calibration = createStateAtom(0);
 // The moment a reading answers for while one made at a moment already past is read
@@ -90,8 +90,13 @@ export const observeServerNow = (
   const next = parsed - Date.now();
   const first = !calibrated;
   calibrated = true;
-  if (first || next !== clockSkew) {
-    clockSkew = next;
+  // Every reading carries the server's time to the millisecond, so the measured skew
+  // jitters with each one. No reading shows a time finer than a second, so atom readers
+  // recompute only when the skew moves by a whole second; `saidNow` still uses the
+  // exact skew.
+  const moved = Math.round(next / 1000) !== Math.round(clockSkew / 1000);
+  clockSkew = next;
+  if (first || moved) {
     try {
       calibration.set(calibration.peek() + 1);
     } catch (error) {

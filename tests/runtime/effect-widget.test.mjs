@@ -10,6 +10,7 @@ import {
   Command,
   Component,
   Effect,
+  Equal,
   Html,
   HtmlCommand,
   Mount,
@@ -190,6 +191,14 @@ test("what its inputs read gives it new props when an atom they read moves", asy
   note.set("second");
   await Promise.all(pending);
   assert.equal(text(), "second");
+  el.remove();
+});
+
+test("props that hold the element compare it as itself, not by what its properties reach", () => {
+  const el = widget();
+  document.body.append(el);
+  // Field by field, the comparison would walk the document the element stands in.
+  assert.equal(Equal.equals({ host: el, note: "a" }, { host: el, note: "a" }), true);
   el.remove();
 });
 

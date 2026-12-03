@@ -74,8 +74,9 @@
      `module-widgets.md`, "Effect lifetimes", describes when to use the signal. To
      hold a reading while its growth would be seen, use `HoldReading` (below).
      It returns data and no DOM node but the element itself: props compare by
-     `Equal.equals`, which would walk any other node through its whole document, and
-     stops at the element, which stays the same node (`===`).
+     `Equal.equals`, which would walk any other node through what its properties
+     reach, and the element, which `defineWidget` marks to compare by reference,
+     compares as itself.
    - `options.properties`, names of properties the page's own code sets on the
      element, which keeps what is set. Each is a prop of that name. An assigned
      object is the same prop value only as itself.
@@ -1643,6 +1644,9 @@ export function defineWidget<Props extends object, Model, Msg>(
 
     constructor() {
       super();
+      // Props that hold the element compare it as itself (`inputs`), never field by
+      // field, which would walk what its own properties reach.
+      Equal.byReferenceUnsafe(this);
       if (shadow) {
         const root = this.attachShadow({ mode: "open" });
         if (sheet) root.adoptedStyleSheets = [sheet];

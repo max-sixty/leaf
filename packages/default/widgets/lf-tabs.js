@@ -12,12 +12,13 @@
  * shows of its panel, and the Model holds which panel is open, as view state for this
  * user. Each act on the set is a message, and what it does beyond the view is a
  * Command its update returns (`OpenPanel`, `ShowTab`, `PageStrip`), which acts on the
- * authored panels the props carry and on the strip and tabs the view drew, reached by
- * their refs once the act's draw has committed (`Renderer.Refs`). One Mount on the
- * view's node (`TrackStrip`) listens: it subscribes to `viewsOf(host).reveals` and measures
- * the strip, whose measure the view draws (`ResizedStrip`). It writes one thing, the
- * set's mark as the page's navigation where that changes after the set arrived, which
- * no message carries.
+ * strip and tabs the view drew, reached by their refs once the act's draw has
+ * committed (`Renderer.Refs`), and on the set the strip stands in and its authored
+ * panels (`viewsOf(host).members`), which it finds from the strip; the props name
+ * panels by id. One Mount on the view's node (`TrackStrip`) listens: it subscribes to
+ * `viewsOf(host).reveals` and measures the strip, whose measure the view draws
+ * (`ResizedStrip`). It writes one thing, the set's mark as the page's navigation where
+ * that changes after the set arrived, which no message carries.
  *
  * The open panel. Which tab a set opens on is the runtime's (`viewsOf(host).opening()`), which
  * selects the member before its first paint (`views`); it seeds the Model. Switching is
@@ -167,11 +168,11 @@ import { actionSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { rove } from "/runtime/lib/roving.js";
-import { hostIn, isElement, isHTML } from "/runtime/lib/shadow-tree.js";
+import { hostIn, isElement } from "/runtime/lib/shadow-tree.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { WALK, layoutChanged } from "/runtime/lib/widget-events.js";
 import { counted } from "/runtime/lib/words.js";
 import { tally } from "/runtime/lib/obligation-tally.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
 import {
   createSearchCountsFamily,
   EMPTY_SEARCH_COUNTS,
@@ -180,17 +181,15 @@ import {
 
 } from "./search-counts.js";
 
-const ElementNode = strictRef(isElement);
-const HostNode = strictRef(isHTML);
+// The tags this component draws under: a tab set, and a page's parts (lf-parts.js).
+const SETS = "lf-tabs, lf-parts";
 
 
 
 
 
-const TabPanelsSchema = Schema.declare(
-  (value)                     =>
-    value !== null && typeof value === "object" && "host" in value && "panels" in value,
-);
+
+
 
 // A panel's obligations, where the list runs down beside the panels and the panel's
 // markup asks the user something: counted as `tally` counts them, with the answer's
@@ -207,7 +206,6 @@ const TabsAsked = Schema.Struct({
 // such as a file's name in code type over a coloured diffstat; `label` stays the
 // panel's name, the tab's accessible name, and every place that takes only text.
 const TabsPanel = Schema.Struct({
-  node: ElementNode,
   id: Schema.String,
   label: Schema.String,
   summary: Schema.NullOr(Schema.String),
@@ -220,9 +218,13 @@ const TabsPanel = Schema.Struct({
 
 
 const TabsProps = Schema.Struct({
-  host: HostNode,
-  panelScope: TabPanelsSchema,
   panels: Schema.Array(TabsPanel),
+  // The set's element and its panels' serial, from which `reads` finds the panels
+  // whose search counts the tabs show (`tabPanelsCache`). The serial moves where a
+  // revision replaces a panel with one of the same words, which leaves every other
+  // prop as it was.
+  element: strictRef(isElement),
+  panelScope: Schema.Number,
   side: Schema.Boolean,
   parts: Schema.Boolean,
   // Whether the set is the page's navigation (`data-lf-page-views`), and whether its
@@ -355,29 +357,35 @@ function showTab(strip             , tab             , within                ) {
 
 const Opening = Schema.Literals(["arrival", "press", "step", "reveal"]);
 
-/** What opening `open` does, by how it opened: the set's arrival, a press, a step by
- *  key or a reveal. `previous` is the panel open before, which is `open` again where
- *  the user pressed or stepped to the open tab: that opens nothing new and still brings
- *  the tab back into the strip, the user's way back to it after scrolling the row
- *  away. */
+/** What opening the panel `opens` does, by how it opened: the set's arrival, a press,
+ *  a step by key or a reveal. `left` is the panel open before, which is `opens` again
+ *  where the user pressed or stepped to the open tab: that opens nothing new and still
+ *  brings the tab back into the strip, the user's way back to it after scrolling the
+ *  row away. Each names its panel by id, and the Command finds the set from its strip
+ *  and the panels among the set's members. */
 export const OpenPanel = Command.make(
   "OpenPanel",
   {
     args: {
-      host: HostNode,
-      panels: Schema.Array(ElementNode),
-      open: Schema.NullOr(ElementNode),
-      previous: Schema.NullOr(ElementNode),
+      opens: Schema.NullOr(Schema.String),
+      left: Schema.NullOr(Schema.String),
       how: Opening,
       side: Schema.Boolean,
       root: Schema.Boolean,
       flow: Schema.Boolean,
     },
   },
-  ({ host, panels, open, previous, how, side, root, flow }) =>
+  ({ opens, left: leftId, how, side, root, flow }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const strip = Option.getOrNull(yield* refs.lookup(StripRef));
+      const host = strip?.closest             (SETS);
+      if (!strip || !host) return Component.noop;
+      const panels = viewsOf(host).members;
+      const panelOf = (id               ) =>
+        (id !== null && panels.find((panel) => panel.id === id)) || null;
+      const open = panelOf(opens);
+      const previous = panelOf(leftId);
       const tab = open && Option.getOrNull(yield* refs.lookup(TabRef.at(open.id)));
       const switched = open !== null && open !== previous;
       const left =
@@ -393,7 +401,6 @@ export const OpenPanel = Command.make(
         switched &&
         (how === "press" || how === "step") &&
         !flow &&
-        strip !== null &&
         host.getBoundingClientRect().top < strip.getBoundingClientRect().top - 1;
       if (switched) {
         // Leaf shows the panel, names it in the address where the set is the page's
@@ -408,7 +415,7 @@ export const OpenPanel = Command.make(
         for (const motion of left?.firstElementChild?.getAnimations() ?? [])
           motion.cancel();
       }
-      if (strip && tab) {
+      if (tab) {
         if (how === "step" && open) {
           // A step lands the user on the tab it opened, without the browser's scroll,
           // which would carry a stuck tab back to its place in flow. Its place is said
@@ -501,10 +508,8 @@ const opening = (
   how                     ,
 ) =>
   OpenPanel.make({
-    host: props.host,
-    panels: props.panels.map((panel) => panel.node),
-    open: props.panels[to]?.node ?? null,
-    previous: props.panels[from]?.node ?? null,
+    opens: props.panels[to]?.id ?? null,
+    left: props.panels[from]?.id ?? null,
     how,
     side: props.side,
     root: props.root,
@@ -820,27 +825,26 @@ const Tab = (
 //   part, as on a phone; beside the part it covers none of it.
 export const TrackStrip = Mount.makeStream(
   "TrackStrip",
-  { args: { host: HostNode, panels: Schema.Array(ElementNode), root: Schema.Boolean } },
-  (_view             , { host, panels: first }, changes) =>
+  { args: { root: Schema.Boolean } },
+  (view             , _args, changes) =>
     Stream.callback                                   ((queue) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         const strip = Option.getOrNull(yield* refs.lookup(StripRef));
-        // What the latest draw gives: its panels, and whether the set is the page's
-        // navigation. A set that becomes it after it arrived, as when a revision takes
-        // away the tab set before it in `main`, says so at once, which a prop change
-        // dispatches nothing for; each opening says it too (`OpenPanel`).
-        let panels = first;
+        const host = view.closest             (SETS) ;
+        const views = viewsOf(host);
+        // Whether the set is the page's navigation, as the latest draw gives it. A set
+        // that becomes it after it arrived, as when a revision takes away the tab set
+        // before it in `main`, says so at once, which a prop change dispatches nothing
+        // for; each opening says it too (`OpenPanel`).
         yield* Stream.runForEach(changes, (args) =>
           Effect.sync(() => {
-            panels = args.panels;
             keeps(host, "data-lf-page-views", args.root ? "" : null);
           }),
         ).pipe(Effect.forkScoped);
-        yield* Stream.runForEach(viewsOf(host).reveals, (panel) =>
+        yield* Stream.runForEach(views.reveals, (panel) =>
           Effect.sync(() => {
-            if (panels.includes(panel))
-              Queue.offerUnsafe(queue, TabsMessage.RevealedPanel({ id: panel.id }));
+            Queue.offerUnsafe(queue, TabsMessage.RevealedPanel({ id: panel.id }));
           }),
         ).pipe(Effect.forkScoped);
         yield* Effect.acquireRelease(
@@ -848,7 +852,7 @@ export const TrackStrip = Mount.makeStream(
             const sizes = sizeObserver(() => {
               if (!strip) return;
               const style = getComputedStyle(strip);
-              const open = panels.find((panel) => !panel.hasAttribute("hidden"));
+              const open = views.members.find((panel) => !panel.hasAttribute("hidden"));
               Queue.offerUnsafe(
                 queue,
                 TabsMessage.ResizedStrip({
@@ -880,9 +884,14 @@ export const TrackStrip = Mount.makeStream(
 
 export const EMPTY_TAB_SEARCH                 = EMPTY_SEARCH_COUNTS;
 
-const tabPanelsCache = new WeakMap                        ();
+// Each set's panels, which stay the same object while the set holds the same nodes, so
+// their search counts aren't built again for each reading. The object compares as
+// itself (`TabSearch` compares its argument), since comparing its nodes would walk what
+// their properties reach.
+const tabPanelsCache = new WeakMap                    ();
+let panelSets = 0;
 
-function stablePanels(host             , panels                    )            {
+function stablePanels(host         , panels                    )            {
   const held = tabPanelsCache.get(host);
   if (
     held &&
@@ -890,7 +899,11 @@ function stablePanels(host             , panels                    )            
     held.panels.every((node, i) => node === panels[i])
   )
     return held;
-  const next            = Equal.byReferenceUnsafe({ host, panels });
+  const next            = Equal.byReferenceUnsafe({
+    host,
+    panels,
+    serial: ++panelSets,
+  });
   tabPanelsCache.set(host, next);
   return next;
 }
@@ -913,8 +926,8 @@ function createPanelSearchIndex(host         , panels                    ) {
 }
 
 /** Per-tab-set derived page search state: match count per panel and which panel
- *  holds the active match, kept outside `view` so `TabSet` stays pure and only
- *  re-renders when a panel's count or active-match panel changes. */
+ *  holds the active match, kept outside `view` so `TabSet` stays pure and `Tab` only
+ *  re-renders the set when a panel's count or the active match's panel changes. */
 export const TabSearch = createSearchCountsFamily({
   name: "TabSearch",
   ready: (scope           ) => scope.panels.length > 0,
@@ -933,7 +946,7 @@ export const TabSet = Html.component({
   reads: {
     search: {
       owner: TabSearch,
-      select: (_model, props) => props.panelScope,
+      select: (_model, props) => tabPanelsCache.get(props.element) ,
     },
   },
 }).make({
@@ -972,8 +985,8 @@ export const TabSet = Html.component({
   },
   view: (h, model) => {
     const props = h.props;
-    const { search } = h.reads;
     const { side, agent } = props;
+    const { search } = h.reads;
     const down = side || (props.parts && props.root);
     const tab = (panel           , index        ) => {
       const matches = search.open ? (search.counts[index] ?? 0) : 0;
@@ -1029,13 +1042,7 @@ export const TabSet = Html.component({
       );
     return h.div
       .style({ display: "contents" })
-      .onMount(
-        TrackStrip({
-          host: props.host,
-          panels: props.panels.map((panel) => panel.node),
-          root: props.root,
-        }),
-      )
+      .onMount(TrackStrip({ root: props.root }))
       .children(
         model.travel ? strip.on("scroll", () => TabsMessage.ScrolledStrip()) : strip,
       );
@@ -1094,7 +1101,6 @@ export const tabSetInputs =
       const held = down ? readObligations(get, node) : null;
       const items = held?.asks ? held.all : null;
       return {
-        node,
         id: node.id,
         label: node.getAttribute("label") ?? "",
         summary: node.getAttribute("summary"),
@@ -1109,9 +1115,9 @@ export const tabSetInputs =
       };
     });
     return {
-      host,
-      panelScope: stablePanels(host, panelNodes),
       panels,
+      element: host,
+      panelScope: stablePanels(host, panelNodes).serial,
       side,
       parts,
       root,

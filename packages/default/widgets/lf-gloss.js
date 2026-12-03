@@ -16,8 +16,13 @@
  * adding a second mark to the prose, and its description is the card, which a screen
  * reader hears on focus, bound directly to the authored node. An auto popover owns
  * the card's top-layer lifecycle and light dismissal; scoped CSS anchors keep the
- * card with its own phrase. Listeners and `lfPreview` rebind when the authored popover
- * card is replaced and withdraw when it is removed.
+ * card with its own phrase. The props hold the phrase and the card's words, and the
+ * proxy's Mount finds the card beside the proxy: its listeners, the proxy's
+ * description and `lfPreview` bind afresh as the card's words change, as when a card
+ * with other words replaces it, and withdraw when the card is removed. A revision that
+ * changes the card replaces the gloss whole, so only a page's script can swap the card
+ * for one with the same words, which leaves them on the old card until the words
+ * change.
  *
  * The browser owns whether the card is open. The Model reflects that state in
  * `aria-expanded`. A press requests a toggle, and the card's Mount reports native
@@ -27,19 +32,18 @@ import {
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { declare, defineWidget } from "/runtime/effect-widget.js";
-import { aimedAt, named, readAtom, says } from "/runtime/widget-api.js";
+import { aimedAt, named, says } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
-import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
-const ElementNode = strictRef(isHTML);
 const Message = UiSchema.TaggedEnum({
   Pressed: { startedOpen: Schema.Boolean },
   CardChanged: { open: Schema.Boolean },
@@ -47,23 +51,34 @@ const Message = UiSchema.TaggedEnum({
 
 const openCard = (card             ) => card.matches(":popover-open");
 
+// The author's card in the gloss whose view drew `mark`.
+const cardBeside = (mark         ) =>
+  mark.closest("lf-gloss")?.querySelector             (":scope > [popover]") ?? null;
+
+// The phrase's proxy, beside which the press's Command finds the card.
+const MarkRef = Html.ref("Gloss.mark", "button");
+
 export const ToggleCard = Command.make(
   "ToggleGlossCard",
-  { args: { card: ElementNode, startedOpen: Schema.Boolean } },
-  ({ card, startedOpen }) =>
-    Effect.sync(() => {
+  { args: { startedOpen: Schema.Boolean } },
+  ({ startedOpen }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const mark = Option.getOrNull(yield* refs.lookup(MarkRef));
+      const card = mark && cardBeside(mark);
       // Light dismissal can close the card between pointerdown and click.
-      if (card.isConnected) card.togglePopover(!startedOpen && !openCard(card));
-      return Message.CardChanged({ open: openCard(card) });
+      if (card?.isConnected) card.togglePopover(!startedOpen && !openCard(card));
+      return Message.CardChanged({ open: Boolean(card && openCard(card)) });
     }),
 );
 
 const Card = Mount.makeStream(
   "GlossCard",
-  { args: { host: ElementNode, card: ElementNode } },
+  { args: { phrase: Schema.String, words: Schema.String } },
   (mark                   , _initial, changes) =>
     Stream.callback                     ((queue) =>
       Effect.gen(function* () {
+        const host = mark.closest             ("lf-gloss") ;
         let controller                         = null;
         let undeclare                      = null;
         const release = () => {
@@ -71,12 +86,16 @@ const Card = Mount.makeStream(
           controller = null;
           undeclare?.();
           undeclare = null;
+          mark.ariaControlsElements = mark.ariaDescribedByElements = null;
         };
         yield* Effect.addFinalizer(() => Effect.sync(release));
-        const bind = ({ host, card }                                          ) => {
+        const bind = ({ phrase, words }                                   ) => {
+          const card = cardBeside(mark);
+          if (!card) return release();
           for (const name of ["lf-gloss-popover", "lf-popover"])
             card.classList.toggle(name, true);
           keeps(card, "role", "note");
+          mark.ariaControlsElements = mark.ariaDescribedByElements = [card];
           const previousController = controller;
           const previousUndeclare = undeclare;
           const nextController = new AbortController();
@@ -86,9 +105,7 @@ const Card = Mount.makeStream(
           // `lfPreview` never drops across a popover swap.
           undeclare = declare(mark, {
             lfPreview: () =>
-              openCard(card)
-                ? false
-                : { name: named(readAtom, host), detail: [says(readAtom, card)] },
+              openCard(card) ? false : { name: phrase, detail: [words] },
           });
           previousController?.abort();
           previousUndeclare?.();
@@ -140,9 +157,10 @@ const Card = Mount.makeStream(
 export const Gloss = Html.component({
   name: "Gloss",
   props: Schema.Struct({
-    host: ElementNode,
-    card: Schema.NullOr(ElementNode),
+    // The phrase, and the words of the card that explains it, or null where the gloss
+    // holds no card.
     phrase: Schema.String,
+    words: Schema.NullOr(Schema.String),
   }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: Message,
@@ -150,29 +168,26 @@ export const Gloss = Html.component({
   init: () => ({ open: false }),
   update: {
     Pressed: ($, { startedOpen }) =>
-      $.props.card
-        ? $.run(ToggleCard.make({ card: $.props.card, startedOpen }))
-        : $.model,
+      $.props.words === null ? $.model : $.run(ToggleCard.make({ startedOpen })),
     CardChanged: ($, { open }) => $.evolve({ open }),
   },
   view: (h, { open }) => {
-    const { host, card, phrase } = h.props;
-    if (!card) return h.span.attr("hidden", "");
+    const { phrase, words } = h.props;
+    if (words === null) return h.span.attr("hidden", "");
     return h.button
+      .ref(MarkRef)
       .attrs(pressAttributes("proxy", "lf-gloss-mark"))
       .attr("aria-label", `Explain “${phrase}”`)
-      .props({
-        ariaControlsElements: [card],
-        ariaDescribedByElements: [card],
-      })
       .attr("aria-expanded", open ? "true" : "false")
-      .onMount(Card({ host, card }));
+      .onMount(Card({ phrase, words }));
   },
 });
 
 defineWidget("lf-gloss", Gloss, {
   inputs: (host, { get }) => {
     const card = host.querySelector             (":scope > [popover]");
-    return { host, card, phrase: card ? named(get, host) : "" };
+    return card
+      ? { phrase: named(get, host), words: says(get, card) }
+      : { phrase: "", words: null };
   },
 });

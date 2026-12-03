@@ -15,10 +15,6 @@ import {
   BoardMessage,
 } from "../../packages/default/widgets/lf-board.js";
 
-// The board's element stands in as a plain object, which a story compares by its
-// fields: a node would be compared by every property it reaches.
-const host = { id: "sprint" };
-
 /** @param {Record<string, string[]>} value */
 const reading = (value) => ({
   move: {
@@ -34,7 +30,6 @@ const reading = (value) => ({
 const card = (id, more = {}) => ({ id, title: id, shows: null, choice: null, ...more });
 
 const props = {
-  host,
   exhibit: false,
   columns: [
     { id: "todo", label: "Todo", value: "" },
@@ -71,7 +66,7 @@ const grab = (
 ) =>
   s
     .send(BoardMessage.PressedGrab({ card: id }))
-    .expectExact(AnnounceGrab.make({ host, card: id, words }))
+    .expectExact(AnnounceGrab.make({ card: id, words }))
     .resolve(AnnounceGrab, Component.noop);
 
 test("a keyboard grab carried to the next column records one ranked move", () =>
@@ -331,7 +326,6 @@ test("a card showing a choice asks its owner for the column's value, past a colu
       s.send(BoardMessage.PressedDrop())
         .expectExact(
           AskOwner.make({
-            host,
             card: "rail",
             value: "next",
             says: "Moved “rail” to Doing",

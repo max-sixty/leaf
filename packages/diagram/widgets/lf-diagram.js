@@ -26,8 +26,6 @@ import { bodyText } from "/runtime/lib/data-body.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { labelWords } from "/runtime/lib/words.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
-import { isHTML } from "/runtime/lib/shadow-tree.js";
 
 // Room for a 15px overlay track plus the drawing's stroke. CSS lets a native
 // classic track consume this same padding, retaining 1px around the marks.
@@ -198,16 +196,16 @@ function installDrawing(
 
 let diagrams = 0;
 
-const Host = strictRef(isHTML);
-
 // Pele on the node the view draws: it parses the source once its renderer and the
 // page's fonts are ready, and lays the diagram out at each width `widthToDraw` gives.
-// The page waits for the first drawing, or for the Mount to end without one.
+// The page waits for the first drawing, or for the Mount to end without one. The
+// diagram it draws for is the one the node stands in.
 const Paint = Mount.make(
   "PaintDiagram",
-  { args: { host: Host, source: Schema.String } },
-  (node             , { host }, changes) =>
+  { args: { source: Schema.String } },
+  (node             , _args, changes) =>
     Effect.gen(function* () {
+      const host = node.closest             ("lf-diagram") ;
       const first = Promise.withResolvers      ();
       host.dispatchEvent(new PendingTaskEvent(first.promise));
       yield* Effect.addFinalizer(() =>
@@ -273,18 +271,16 @@ const Paint = Mount.make(
 
 export const Diagram = Html.component({
   name: "Diagram",
-  props: Schema.Struct({ host: Host, source: Schema.String }),
+  props: Schema.Struct({ source: Schema.String }),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
   init: () => ({}),
   update: {},
   view: (h) =>
-    h.div
-      .class("lf-diagram-drawing")
-      .onMount(Paint({ host: h.props.host, source: h.props.source })),
+    h.div.class("lf-diagram-drawing").onMount(Paint({ source: h.props.source })),
 });
 
 defineWidget("lf-diagram", Diagram, {
-  inputs: (host) => ({ host, source: bodyText(host) }),
+  inputs: (host) => ({ source: bodyText(host) }),
 });

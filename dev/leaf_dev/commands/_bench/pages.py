@@ -385,11 +385,12 @@ def trace_journey() -> dict:
 
 
 def prose_sections(n: int, track: str = "") -> str:
-    """`n` sections of headings and paragraphs after one ask: the document grows, and
-    the widgets don't. `track` is what a sidebar beside it holds, if anything."""
+    """`n` sections of headings and paragraphs after one ask, each naming `WORD`: the
+    document grows, and the widgets don't. `track` is what a sidebar beside it holds,
+    if anything."""
     sections = "".join(
         f'<section id="s{g}"><h2>Section {g}</h2>'
-        f"<p>Some words about section {g}, enough for a line or two of reading.</p>"
+        f"<p>Some words about the {WORD} of section {g}, enough for a line or two.</p>"
         f'<p>Another paragraph in section {g} with a <a href="#s1">link</a>.</p>'
         "</section>"
         for g in range(1, n + 1)

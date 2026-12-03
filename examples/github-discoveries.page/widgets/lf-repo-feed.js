@@ -20,6 +20,7 @@ import {
   Mount,
   Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiAtom,
@@ -39,7 +40,6 @@ import {
 import { pageLinks } from "/runtime/widget-api.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
-import { SameNode } from "/runtime/lib/effect-helpers.js";
 import { loadMarkdown, renderMarkdown } from "/runtime/lib/markdown.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
@@ -100,7 +100,6 @@ const RepoFeedMessage = UiSchema.TaggedEnum({
 const M = RepoFeedMessage;
 const RepoFeedProps = Schema.Struct({
   ...widgetProps,
-  host: SameNode,
   id: Schema.String,
   value: Schema.optional(Reading),
   exhibit: Schema.Boolean,
@@ -188,7 +187,6 @@ const PresentFeed = Mount.makeStream(
   "PresentFeed",
   {
     args: {
-      host: SameNode,
       live: Reading,
       shown: Reading,
       visible: Schema.Array(Schema.String),
@@ -202,7 +200,7 @@ const PresentFeed = Mount.makeStream(
         /** @type {Queue.Queue<typeof RepoFeedMessage.Type, import("/vendor/effect-ui.js").Cause.Done>} */ queue,
       ) =>
         Effect.gen(function* () {
-          const { host } = initial;
+          const host = /** @type {HTMLElement} */ (node.closest("lf-repo-feed"));
           let current = initial;
           /** @type {Map<string, PromiseWithResolvers<void>>} */
           const reveals = new Map();
@@ -286,14 +284,21 @@ const ObserveMore = Mount.makeStream(
     ),
 );
 
+// The box the view draws, from which a Command finds the feed.
+const FeedBox = Html.ref("RepoFeed.feed", "div");
+
 const LoadFeedMarkdown = Command.make(
   "LoadFeedMarkdown",
-  { args: { host: SameNode }, mode: "switch" },
-  ({ host }) =>
-    Effect.promise(async () => {
+  { args: {}, mode: "switch" },
+  () =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const host = Option.getOrNull(yield* refs.lookup(FeedBox))?.closest(
+        "lf-repo-feed",
+      );
       const loading = loadMarkdown();
-      host.dispatchEvent(new PendingTaskEvent(loading));
-      return M.LoadedMarkdown({ ready: await loading });
+      host?.dispatchEvent(new PendingTaskEvent(loading));
+      return M.LoadedMarkdown({ ready: yield* Effect.promise(() => loading) });
     }),
 );
 
@@ -444,7 +449,7 @@ export const RepoFeed = Html.component({
       scan: initialScan,
       opened: [],
       markdown: false,
-    }).run(LoadFeedMarkdown.make({ host: $.props.host })),
+    }).run(LoadFeedMarkdown.make({})),
   update: {
     ReadFeed: ($, { shown, pending }) => {
       const current = $.model.reading;
@@ -522,9 +527,7 @@ export const RepoFeed = Html.component({
       const step = $.model.opened.includes(id)
         ? $
         : $.evolve({ opened: [...$.model.opened, id] });
-      return $.model.markdown
-        ? step
-        : step.run(LoadFeedMarkdown.make({ host: $.props.host }));
+      return $.model.markdown ? step : step.run(LoadFeedMarkdown.make({}));
     },
     LoadedMarkdown: ($, { ready }) => $.evolve({ markdown: ready }),
     ProgressedCollection: ($, { stage }) => $.evolve({ stage }),
@@ -552,6 +555,7 @@ export const RepoFeed = Html.component({
     const value = live ?? h.props.value ?? null;
     const content = (/** @type {any} */ child) =>
       h.div
+        .ref(FeedBox)
         .style({ display: "contents" })
         .onMount(
           HoldFeed({ value, distance, topic, limit }).pipe(
@@ -565,7 +569,6 @@ export const RepoFeed = Html.component({
             .style({ display: "contents" })
             .onMount(
               PresentFeed({
-                host: h.props.host,
                 live,
                 shown,
                 visible: visible.map((item) => item.id),
@@ -984,7 +987,6 @@ defineWidget("lf-repo-feed", RepoFeed, {
       )
         threads.set(anchor.datum, key);
     return {
-      host,
       id,
       threads: Object.fromEntries(threads),
       exhibit: host.matches("[data-lf-exhibit] *"),

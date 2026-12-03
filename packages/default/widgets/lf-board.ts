@@ -91,8 +91,12 @@
  * - The view draws the label under the pointer, sized as its card was. While a pointer
  *   presses a grip, `ShowBoard` works out the slot under it from the column the browser
  *   finds there, and scrolls the board or its scroller while the pointer stands at an
- *   edge. While the user holds a card, `subscriptions` keeps `HoldBoard` active, which
- *   says the user's hold until it leaves.
+ *   edge. While the user holds a card, it says the user's hold on the board (`hold`),
+ *   from the draw that takes the card up until the one that puts it down.
+ * - The props are data: the columns and cards by id, words and choice. The Commands
+ *   that act on the board's own nodes, asking a card's owner for a pick (`AskOwner`)
+ *   and saying a grab's keys (`AnnounceGrab`), find the board from the node its view
+ *   draws (`BoardRef`) once the act's draw has committed, and its cards there by id.
  *
  * The drag is the platform's Pointer Events, with Leaf's `onPress` following each press
  * through its end or cancellation, as Leaf's own drags (a thread card's grip, a drawn
@@ -126,10 +130,11 @@ import {
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
-  Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -158,8 +163,6 @@ import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { ANNOUNCE, hold } from "/runtime/lib/widget-events.js";
 import { CardFace, cardHolding, gripOf, ownerOf } from "./lf-card.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
-import { isHTML } from "/runtime/lib/shadow-tree.js";
 
 /** A `choice` value, as the registry's `$data.contracts` declares it. */
 const Choice = Schema.Struct({
@@ -192,7 +195,6 @@ type CardInput = typeof CardInput.Type;
 
 const BoardProps = Schema.Struct({
   ...widgetProps,
-  host: Schema.optional(strictRef(isHTML)),
   exhibit: Schema.Boolean,
   columns: Schema.Array(Column),
   cards: Schema.Array(CardInput),
@@ -305,6 +307,20 @@ const cardsIn = (column: Element) => [
 ];
 const hostOf = (node: Element) => node.closest<HTMLElement>("lf-board")!;
 
+// The view's own node, from which a Command finds its board.
+const BoardRef = Html.ref("Board.view", "div");
+
+// The card `card` of the board whose view drew `BoardRef`, once the act's draw has
+// committed.
+const cardShown = (card: string) =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const view = Option.getOrNull(yield* refs.lookup(BoardRef));
+    return view
+      ? cardsOf(hostOf(view)).find((candidate) => candidate.id === card)
+      : undefined;
+  });
+
 /** Ask the widget whose choice `card` shows to pick `value`, from a button the board
  *  makes and keeps out of the page, whose words name the move (`package-data.md`,
  *  "Asking another widget to act"). */
@@ -312,15 +328,14 @@ export const AskOwner = Command.make(
   "AskOwner",
   {
     args: {
-      host: strictRef(isHTML),
       card: Schema.String,
       value: Schema.String,
       says: Schema.String,
     },
   },
-  ({ host, card, value, says }) =>
-    Effect.sync(() => {
-      const shown = cardsOf(host).find((candidate) => candidate.id === card);
+  ({ card, value, says }) =>
+    Effect.gen(function* () {
+      const shown = yield* cardShown(card);
       const id = shown && ownerOf(shown);
       const owner = shown && id ? elementById(readAtom, id, shown) : null;
       owner?.dispatchEvent(
@@ -344,14 +359,13 @@ export const AnnounceGrab = Command.make(
   "AnnounceGrab",
   {
     args: {
-      host: strictRef(isHTML),
       card: Schema.String,
       words: Schema.String,
     },
   },
-  ({ host, card, words }) =>
-    Effect.sync(() => {
-      const shown = cardsOf(host).find((candidate) => candidate.id === card);
+  ({ card, words }) =>
+    Effect.gen(function* () {
+      const shown = yield* cardShown(card);
       // Read as the words are said, once the grab's draw has stated the grip's keys.
       const detail = {
         words,
@@ -487,13 +501,12 @@ function send(
 ) {
   const props = $.props;
   const label = labelOf(props, to.column);
-  if (!props.host || props.state === undefined) return $.evolve(next);
+  if (props.state === undefined) return $.evolve(next);
   if (cardOf(props, card)?.shows)
     return to.column === from
       ? $.evolve(next)
       : $.evolve(next).run(
           AskOwner.make({
-            host: props.host,
             card,
             value: props.columns.find((column) => column.id === to.column)?.value ?? "",
             says: `Moved “${titleOf(props, card)}” to ${label}`,
@@ -565,13 +578,12 @@ export const Board = Html.component({
     PressedGrab: ($, { card }) => {
       const { props, model } = $;
       const grab = !model.drag && !model.press && taken(props, card);
-      if (!grab || !props.host) return model;
+      if (!grab) return model;
       return $.evolve({
         drag: { ...grab, pointer: null },
         reveal: null,
       }).run(
         AnnounceGrab.make({
-          host: props.host,
           card,
           words: `${titleOf(props, card)} grabbed — ${where(props, grab.placement, card)}`,
         }),
@@ -700,7 +712,6 @@ export const Board = Html.component({
         ? cancel($, false)
         : $.model,
   },
-  subscriptions: ({ model, props }) => [model.drag !== null && HoldBoard(props.host)],
   view: (h, model) => {
     const props = h.props;
     const placement = model.drag?.placement ?? placementOf(props, model.landed);
@@ -739,6 +750,7 @@ export const Board = Html.component({
       faces,
       lifted: drag && !drag.pointer ? drag.card : null,
       dragged: pointer?.card ?? null,
+      hold: holding,
       holding: holding || press !== null,
       reveal: model.reveal,
       shows: Object.fromEntries(
@@ -763,6 +775,7 @@ export const Board = Html.component({
           : null,
     };
     return h.div
+      .ref(BoardRef)
       .style({ display: "contents" })
       .onMount(ShowBoard({ show }))
       .children(
@@ -801,6 +814,9 @@ const Show = Schema.Struct({
   // The card a grab holds, and the card a pointer drags.
   lifted: Schema.NullOr(Schema.String),
   dragged: Schema.NullOr(Schema.String),
+  // Whether the user holds a card, by a grab or a drag, which the board says as their
+  // hold on it (`hold`), and whether they hold one or press a grip, when no grip grabs.
+  hold: Schema.Boolean,
   holding: Schema.Boolean,
   reveal: Schema.NullOr(Reveal),
   shows: Schema.Record(Schema.String, Schema.Boolean),
@@ -1026,6 +1042,9 @@ class BoardLight {
   // When the press went down, the event's `timeStamp`.
   #since = 0;
   #frame = 0;
+  // What ends the user's hold on the board, while they hold a card: `lf-hold` keeps
+  // revisions and undo off the cards under the hand.
+  #release: (() => void) | null = null;
 
   constructor(host: HTMLElement, send: Send) {
     this.host = host;
@@ -1033,15 +1052,25 @@ class BoardLight {
   }
 
   close() {
+    this.#holds(false);
     this.#following(null);
     for (const stop of this.#stops) stop();
     for (const card of this.#marked) card.classList.remove("lf-lift", "lf-ghost");
     this.#marked.clear();
   }
 
+  #holds(held: boolean) {
+    if (held && !this.#release) this.#release = hold(this.host);
+    else if (!held && this.#release) {
+      this.#release();
+      this.#release = null;
+    }
+  }
+
   show(show: Show) {
     const first = !this.#shown;
     this.#shown = true;
+    this.#holds(show.hold);
     const { host } = this;
     if (first) {
       host.toggleAttribute("data-lf-scroll", true);
@@ -1247,15 +1276,6 @@ const ShowBoard = Mount.makeStream(
     ),
 );
 
-// The user's hold through the gesture, settled as the card is put down or the root
-// closes, either of which ends the Subscription: `lf-hold` keeps revisions and undo off
-// the cards under the hand.
-const HoldBoard = (host: unknown): Subscription.Subscription<never> =>
-  Subscription.direct("HoldBoard", undefined, undefined, () => {
-    if (!(host instanceof Element)) return () => {};
-    return hold(host);
-  });
-
 // How near an edge of a scroller the pointer brings it to scroll, and how far it
 // scrolls in a frame at the very edge, in px.
 const EDGE = 32;
@@ -1318,7 +1338,6 @@ defineWidget("lf-board", Board, {
     // The board reads its cards again as one says its choice moved (lf-card.js).
     board.addEventListener("change", reread, { capture: true, signal });
     return {
-      host: board,
       // A quoted board is an exhibit: no grips, no drag, no grip keys in the command
       // reference dialog — it stays the static board the theme renders anyway.
       exhibit: board.matches("[data-lf-exhibit] *"),

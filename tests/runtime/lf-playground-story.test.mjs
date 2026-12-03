@@ -5,19 +5,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Component, Effect, Equal } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
 import {
   Playground,
   PlaygroundMessage as Message,
 } from "../../packages/playground/widgets/lf-playground.js";
 
 /** A text field named `name` whose authored value is `value`. */
-const field = (name, value) => {
-  const input = Equal.byReferenceUnsafe(document.createElement("input"));
-  input.name = name;
-  input.defaultValue = value;
-  return { name, kind: "text", quoted: true, controls: [input], initial: value };
-};
+const field = (name, value) => ({
+  name,
+  kind: "text",
+  quoted: true,
+  options: [],
+  input: { name, value },
+  initial: value,
+});
 const verbs = ({
   tune = null,
   choose = null,
@@ -41,16 +43,15 @@ const verbs = ({
 });
 const props = (state) => ({
   state,
-  host: Equal.byReferenceUnsafe(document.createElement("lf-playground")),
+  id: "settings",
   interactive: true,
   fields: [field("title", "Field note"), field("tone", "quiet")],
   presets: [],
   asides: [],
   stage: [],
-  output: Equal.byReferenceUnsafe(document.createElement("lf-playground-output")),
-  slots: [],
-  pageSubmit: null,
-  pageReset: null,
+  output: 0,
+  pageSubmit: false,
+  pageReset: false,
   initialEdited: {},
   initialSubmitLabel: "Use these settings",
   initialInstruction: "Build it.",

@@ -17,9 +17,10 @@
      `update` what the user and the browser did to them. A view that shows all the
      author's children in one place among what it draws, as a shadow root's `<slot>`
      would, places `authored(h)` there (below), as lf-options.js places its options
-     between its settled row and its add cell. One that places chosen nodes in several
-     places, as lf-playground.js places the author's fields in the regions of the
-     `<form>` it draws, places each set in an `Outlet` (below). Either way they stay the
+     between its settled row and its add cell. One that places chosen children in
+     several places, as lf-playground.js places the author's fields in the regions of
+     the `<form>` it draws, names each set by their places among the author's children
+     in an `Outlet` (below). Either way they stay the
      author's words for every reading though the box is generated.
    - With `shadow: true` it draws in an open shadow root of its own, mounted inside an
      unmarked `display: contents` `div` appended beside `<style data-lf-gen="1">` (so
@@ -72,8 +73,10 @@
      no atom carries in what it reads, such as an authored node's attribute.
      `module-widgets.md`, "Effect lifetimes", describes when to use the signal. To
      hold a reading while its growth would be seen, use `HoldReading` (below).
-     DOM nodes from this window compare by identity, including as Mount args, when
-     `inputs` returns them in arrays or enumerable string-keyed fields of plain records.
+     It returns data and no DOM node but the element itself: props compare by
+     `Equal.equals`, which would walk any other node through what its properties
+     reach, and the element, which `defineWidget` marks to compare by reference,
+     compares as itself.
    - `options.properties`, names of properties the page's own code sets on the
      element, which keeps what is set. Each is a prop of that name. An assigned
      object is the same prop value only as itself.
@@ -219,7 +222,8 @@
        at its message, and any other where the On Me walk would arrive. An obligation
        the page no longer holds opens nothing.
      - `{nextOnMeIn: region}`: the next obligation waiting on the user inside the
-       element `region`, as `m` steps through On Me.
+       element the address `region` names, read from the widget's element as
+       `elementById` reads it, as `m` steps through On Me.
      - `{datum, reference, success, missing, focus?}`: the datum `datum` names through
        the element's reference attribute `reference` (features/anchor-travel.js,
        `navigateToDatum`), announcing `success` or `missing`. Focus stays where the
@@ -476,18 +480,8 @@ import {
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { move } from "./dom/dom-move.js";
-import {
-  adoptNodes,
-  keepAcross,
-  markInputNodes,
-  mountRoot,
-} from "./readings/effect-root.js";
-import {
-  SameNode,
-  afterCommit,
-  listenEvents,
-  strictRef,
-} from "./lib/effect-helpers.js";
+import { adoptNodes, keepAcross, mountRoot } from "./readings/effect-root.js";
+import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { keeps } from "./lib/keeps.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
@@ -619,9 +613,10 @@ const drawerOf = (at             ) => {
  *  reads one (dom/keyboard/bindings.js), whose press the view names as data, since it
  *  holds no node to close over. `message` is a message of the component's own, which
  *  a press sends to the instance whose view drew the row, as a click's message
- *  reaches it; `control` may be a selector, read as the first element at or under the node
- *  `Contribute` stands on (`controlAt`); and `when` may be the boolean the Model gives.
- *  A row names one of `message`, `run` and `runKey` at most. */
+ *  reaches it; `control` and `bindingBadge` may each be a selector, read as the first
+ *  element at or under the node `Contribute` stands on (`controlAt`); and `when` may be
+ *  the boolean the Model gives. A row names one of `message`, `run` and `runKey` at
+ *  most. */
 
 
 
@@ -636,9 +631,13 @@ const drawerOf = (at             ) => {
 
 
 
-// A row's control, the first element at or under `node` that `selector` matches. Leaf
-// reads every row's control on each reading of the scope, so a query per read would
-// cost a scope of n rows n searches of its n controls. The element found answers again
+
+
+
+
+// A row's control or badge, the first element at or under `node` that `selector`
+// matches. Leaf reads every row's control on each reading of the scope, so a query per
+// read would cost a scope of n rows n searches of its n controls. The element found answers again
 // while it still stands under `node` and still matches; one that left or changed is
 // searched for afresh.
 const controlAt = (node         , selector        ) => {
@@ -659,13 +658,14 @@ const bound = (
 ) => ({
   ...keys,
   rows: keys.rows.map((written) => {
-    const { message, control, when, ...row } = written;
+    const { message, control, bindingBadge, when, ...row } = written;
     if ([message !== undefined, row.run, row.runKey].filter(Boolean).length > 1)
       throw new TypeError(
         `leaf: ${row.id} names more than one of message, run and runKey`,
       );
     // A malformed selector is refused here, with the scope, not at a press.
-    if (typeof control === "string") node.matches(control);
+    for (const selector of [control, bindingBadge])
+      if (typeof selector === "string") node.matches(selector);
     return {
       ...row,
       ...(message !== undefined && { run: () => send(message) }),
@@ -674,6 +674,12 @@ const bound = (
       }),
       ...(control !== undefined && {
         control: typeof control === "string" ? controlAt(node, control) : control,
+      }),
+      ...(bindingBadge !== undefined && {
+        bindingBadge:
+          typeof bindingBadge === "string"
+            ? controlAt(node, bindingBadge)
+            : bindingBadge,
       }),
     };
   }),
@@ -881,10 +887,12 @@ const authoredOrders = new WeakMap
 
 const placeIn = (places                   , node      ) => places.get(node) ?? Infinity;
 
-/** An element a view drew for the author's `nodes`: `h.div.onMount(Outlet({ nodes }))`.
- *  It makes them the outlet's only children, follows them as each draw changes them,
- *  and gives them back to the widget's element as it leaves, each where the author
- *  wrote it among the children standing there. The view draws nothing inside an
+/** An element a view drew for some of the author's children:
+ *  `h.div.onMount(Outlet({ children }))`, where `children` are their places among the
+ *  children the author wrote, in the order `authoredChildren` gives them, which
+ *  `inputs` reads. It makes them the outlet's only children, follows them as each draw
+ *  changes which, and gives them back to the widget's element as it leaves, each where
+ *  the author wrote it among the children standing there. The view draws nothing inside an
  *  outlet, and an outlet that starts with children throws: Effect UI empties an
  *  element whose drawn children all go, which would drop the author's nodes and the
  *  words typed in them. The outlet marks itself the author's, so what it holds, bare
@@ -893,7 +901,7 @@ const placeIn = (places                   , node      ) => places.get(node) ?? I
  *  as Leaf's chrome adopts a retained node (readings/effect-root.ts, `adoptNodes`). */
 export const Outlet = Mount.make(
   "Outlet",
-  { args: { nodes: Schema.Array(SameNode) } },
+  { args: { children: Schema.Array(Schema.Number) } },
   (outlet         , _args, changes) =>
     Effect.gen(function* () {
       const element = drawerOf(outlet.parentNode);
@@ -917,7 +925,12 @@ export const Outlet = Mount.make(
             if (!order.outlets) authoredOrders.delete(element);
           }),
       );
-      return yield* adoptNodes(outlet, changes, {
+      // The nodes at the places each draw names, read as it names them.
+      const nodes = Stream.map(changes, ({ children }) => {
+        const authored = authoredChildren(element);
+        return { nodes: children.flatMap((place) => authored[place] ?? []) };
+      });
+      return yield* adoptNodes(outlet, nodes, {
         // The order the author wrote the element's children in, recorded before the
         // outlet takes any.
         placing: () => {
@@ -1631,6 +1644,9 @@ export function defineWidget                                  (
 
     constructor() {
       super();
+      // Props that hold the element compare it as itself (`inputs`), never field by
+      // field, which would walk what its own properties reach.
+      Equal.byReferenceUnsafe(this);
       if (shadow) {
         const root = this.attachShadow({ mode: "open" });
         if (sheet) root.adoptedStyleSheets = [sheet];
@@ -1767,9 +1783,7 @@ export function defineWidget                                  (
     // that moved an atom it reads.
     #readInputs(get          , reread            , signal             )              {
       try {
-        const next = inputs?.(this, { get, reread, signal }) ?? {};
-        markInputNodes(next);
-        return { ok: true, value: next };
+        return { ok: true, value: inputs?.(this, { get, reread, signal }) ?? {} };
       } catch (error) {
         return { ok: false, error };
       }

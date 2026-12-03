@@ -67,19 +67,36 @@ def set_status(page: PageTransaction, state: str) -> dict:
 
 def cmd_waiting(page_dir: Path) -> dict:
     """Keep the page open for feedback, which puts down every start that stands
-    (`todos.item_starts`), and return the declaration's record. The updates still
-    owed an answer, which the page goes on showing over it, are noted with the
-    command that answers each."""
+    (`todos.item_starts`), and return the declaration's record with a compact
+    summary of where the page stands (`on_user`, `on_agent`, `source_error`). The
+    updates still owed an answer, which the page goes on showing over it, are
+    noted with the command that answers each."""
     from leaf.records.revisioning import activate_source
+    from leaf.serving.served_state.context import read_page
+    from leaf.serving.served_state.page import read_served_page
 
     with PageTransaction(page_dir) as page:
-        activate_source(page_dir, transaction=page)
+        activation = activate_source(page_dir, transaction=page)
         status = set_status(page, "waiting")
-        owed = read_work(page_dir, page.events).obligations
+        context = read_page(page_dir, page.events)
+        served = read_served_page(context).state
+        owed = context.work.obligations
     if owed:
         answers = [answer_command(item["answer"], page_dir) for item in owed]
         note(Finding("page-open-owes", values={"answers": answers}))
-    return status
+    active = served["active"]
+    view = (
+        served["browser"]["views"][str(active["revision"])]
+        if active is not None and served["browser"] is not None
+        else None
+    )
+    queues = view["queues"] if view is not None else {"on_user": [], "on_agent": []}
+    return {
+        **status,
+        "on_user": len(queues["on_user"]),
+        "on_agent": len(queues["on_agent"]),
+        "source_error": activation.error,
+    }
 
 
 def cmd_idle(page_dir: Path) -> dict:

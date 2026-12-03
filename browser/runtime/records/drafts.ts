@@ -147,7 +147,6 @@ type DraftCopy = {
 type WaitingDraft = {
   attempts: string[];
   copy: Pick<DraftCopy, "record" | "stored" | "store" | "version" | "durable"> | null;
-  moves?: { from: string; attempt: string }[];
 };
 export type WritingPlace = {
   context: string;
@@ -320,8 +319,7 @@ function adopt(
     copy &&
     !(copy.durable && copy.store === store) &&
     !copy.record.settled &&
-    sentAttempts.get(ctx) !== copy.record.attempt &&
-    movedAttempts.get(ctx) !== copy.record.attempt
+    sentAttempts.get(ctx) !== copy.record.attempt
       ? copy.record
       : null;
   if (copy && mine && record && !record.settled) {
@@ -340,7 +338,7 @@ function adopt(
     record ??
     (shown && !shown.settled ? { attempt: shown.attempt, settled: true } : shown);
   if (next === null) return false;
-  dropMoves(ctx);
+  moving.delete(ctx);
   draftCache.set(ctx, {
     record: next as DraftRecord,
     stored: next.settled ? null : next.attempt,
@@ -375,27 +373,12 @@ function hearReading({ store, version, drafts }: DraftsReading) {
   const news: string[] = [];
   for (const ctx of new Set([...draftCache.keys(), ...Object.keys(drafts)])) {
     const incoming = drafts[ctx] ?? null;
-    const movedAttempt = movedAttempts.get(ctx);
-    if (movedAttempt !== undefined) {
-      if (incoming && incoming.attempt === movedAttempt) {
-        draftCache.set(ctx, {
-          record: recordOf(incoming)!,
-          stored: incoming.attempt,
-          store,
-          version: incoming.version,
-          durable: true,
-          ours: new Set(),
-        });
-        continue;
-      }
-      cancelMovedSource(ctx, movedAttempt);
-    }
     const copy = draftCache.get(ctx);
     if (copy && copy.store !== store) {
       if (incoming && !replaces(ctx, copy, incoming.attempt)) {
         if (adopt(ctx, recordOf(incoming), store, incoming.version)) news.push(ctx);
-      } else {
-        const nextCopy: DraftCopy = {
+      } else
+        draftCache.set(ctx, {
           ...copy,
           stored: incoming?.attempt ?? null,
           store,
@@ -403,31 +386,13 @@ function hearReading({ store, version, drafts }: DraftsReading) {
           durable: incoming
             ? sameDraftRecord(recordOf(incoming), copy.record)
             : Boolean(copy.record.settled),
-        };
-        draftCache.set(ctx, nextCopy);
-        if (nextCopy.durable && incoming)
-          completeMoves(ctx, (move) => move.carrying.has(nextCopy.record));
-      }
+        });
       continue;
     }
     if (copy && (incoming ? incoming.version <= copy.version : version < copy.version))
       continue;
     if (copy && !copy.durable) {
       if (incoming === null || incoming.attempt === copy.stored) continue;
-      if (
-        incoming.attempt === copy.record.attempt &&
-        sameDraftRecord(recordOf(incoming), copy.record)
-      ) {
-        draftCache.set(ctx, {
-          ...copy,
-          stored: incoming.attempt,
-          store,
-          version: incoming.version,
-          durable: true,
-        });
-        completeMoves(ctx, (move) => move.carrying.has(copy.record));
-        continue;
-      }
       if (superseded(ctx, copy, incoming.attempt)) {
         draftCache.set(ctx, { ...copy, stored: incoming.attempt });
         continue;
@@ -560,31 +525,12 @@ addEventListener("pagehide", () => {
       continue;
     }
     const { record, stored, store, version, durable } = copy;
-    const sending = sentAttempts.get(ctx) === record.attempt;
-    const movedOut = movedAttempts.get(ctx) === record.attempt;
     const left =
-      sending || movedOut ? null : { record, stored, store, version, durable };
-    if (movedOut && !record.settled) {
-      const unanswered = [...copy.ours, ...earlier];
-      waiting.push([
-        ctx,
-        {
-          attempts: [...unanswered, record.attempt, ...(stored ? [stored] : [])],
-          copy: null,
-        },
-      ]);
-      continue;
-    }
-    const moves = left
-      ? moving.get(ctx)?.map(({ from, attempt }) => ({ from, attempt }))
-      : undefined;
-    const entry = (attempts: string[]): WaitingDraft => ({
-      attempts,
-      copy: left,
-      ...(moves?.length ? { moves } : {}),
-    });
+      sentAttempts.get(ctx) === record.attempt
+        ? null
+        : { record, stored, store, version, durable };
     if (durable) {
-      waiting.push([ctx, entry(earlier)]);
+      waiting.push([ctx, { attempts: earlier, copy: left }]);
       continue;
     }
     draftCache.set(ctx, { ...copy, ours: new Set([...copy.ours, record.attempt]) });
@@ -592,7 +538,10 @@ addEventListener("pagehide", () => {
     void postDraft(ctx, [stored, ...unanswered], record, true).catch(() => {});
     waiting.push([
       ctx,
-      entry([...unanswered, record.attempt, ...(stored ? [stored] : [])]),
+      {
+        attempts: [...unanswered, record.attempt, ...(stored ? [stored] : [])],
+        copy: left,
+      },
     ]);
   }
   tabStore.set(WAITING_DRAFTS, waiting.length ? JSON.stringify(waiting) : null);
@@ -607,15 +556,12 @@ function takeWaitingDrafts() {
   const reloaded = readNavigationKind() === "reload";
   if (!left || !reloaded) return;
   try {
-    for (const [ctx, { attempts, copy, moves }] of JSON.parse(left) as [
+    for (const [ctx, { attempts, copy }] of JSON.parse(left) as [
       string,
       WaitingDraft,
     ][]) {
       inherited.set(ctx, new Set(attempts));
       if (copy) draftCache.set(ctx, { ...copy, ours: new Set() });
-      if (copy && moves)
-        for (const { from, attempt } of moves)
-          queueMoveEntry(from, attempt, ctx, copy.record);
     }
   } catch {
     // Unreadable copies leave the drafts the document was served with.
@@ -631,59 +577,10 @@ export const draftsWaiting = () =>
 // another tab or device wrote there meanwhile take them in (`adopt`), and the
 // generation holding both carries them; where those words already hold them, the move
 // ends and they stay where they were too.
-type PendingMove = {
-  from: string;
-  attempt: string;
-  carrying: WeakSet<DraftRecord>;
-};
-const moving: Map<string, PendingMove[]> = new Map();
-function queueMoveEntry(
-  from: string,
-  attempt: string,
-  to: string,
-  moved: DraftRecord,
-) {
-  const entry: PendingMove = { from, attempt, carrying: new WeakSet([moved]) };
-  const entries = moving.get(to);
-  if (entries) entries.push(entry);
-  else moving.set(to, [entry]);
-  movedAttempts.set(from, attempt);
-}
-function completeMoves(to: string, isCarrying: (move: PendingMove) => boolean) {
-  const entries = moving.get(to);
-  if (!entries?.length) return [];
-  const settledSources: string[] = [];
-  const remaining: PendingMove[] = [];
-  for (const move of entries) {
-    if (!isCarrying(move)) {
-      remaining.push(move);
-      continue;
-    }
-    if (movedAttempts.get(move.from) === move.attempt) movedAttempts.delete(move.from);
-    if (settleDraft(move.from, move.attempt)) settledSources.push(move.from);
-  }
-  if (remaining.length) moving.set(to, remaining);
-  else moving.delete(to);
-  return settledSources;
-}
-function dropMoves(to: string) {
-  const entries = moving.get(to);
-  if (!entries) return;
-  for (const { from, attempt } of entries) {
-    if (movedAttempts.get(from) === attempt) movedAttempts.delete(from);
-  }
-  moving.delete(to);
-}
-function cancelMovedSource(from: string, attempt: string) {
-  if (movedAttempts.get(from) === attempt) movedAttempts.delete(from);
-  for (const [to, entries] of moving) {
-    const remaining = entries.filter(
-      (move) => !(move.from === from && move.attempt === attempt),
-    );
-    if (remaining.length) moving.set(to, remaining);
-    else moving.delete(to);
-  }
-}
+const moving: Map<
+  string,
+  { from: string; attempt: string; carrying: WeakSet<DraftRecord> }
+> = new Map();
 // The server's answer to a write: the draft as it now holds it. A generation this
 // document's words go over (`replaces`) leaves them standing; any other is another
 // tab's or device's, which takes in the words this document has yet to send
@@ -720,11 +617,14 @@ function heardWrite(
     durable: copy.durable || (written && copy.record === sent),
     ours: new Set(),
   });
-  const settledSources = written
-    ? completeMoves(ctx, (move) => move.carrying.has(sent))
-    : [];
+  const move = moving.get(ctx);
+  let left: string | null = null;
+  if (move && written && move.carrying.has(sent)) {
+    moving.delete(ctx);
+    if (settleDraft(move.from, move.attempt)) left = move.from;
+  }
   if (spoken) tellRecord(ctx);
-  for (const left of settledSources) tellRecord(left);
+  if (left) tellRecord(left);
 }
 
 type DraftPart = "page" | "comment" | "reply" | "rewrite";
@@ -735,11 +635,11 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite";
 // panel/threads-controller.ts, `draftsListing`), and a press on a row or Resume writing brings the
 // user back to one (`createWritingResume`). Opening another box opens that box's own
 // draft and moves no words into it. Rejected: an explicit Comment on
-// another target, or `c` into a thread, moving the unsent words there. Words move only
-// when their box is gone (`moveToPage`) or when the user parks or resumes a panel
-// comment (`moveDraft`).
-// - `page`: the page's live comment in the floating panel's field (`PAGE_DRAFT`), or a
-//   saved panel comment parked under an id (`pageDraftContext`, listed under Drafts);
+// another target, or `c` into a thread, moving the unsent words there. Words move when
+// their box is gone (`moveToPage`), or when parked from or restored into the page's
+// draft (`swapPageDraft`).
+// - `page`: the page's own comment (`PAGE_DRAFT`, unlisted) or a saved page comment
+//   (`pageDraftContext`, listed under Drafts);
 // - `comment`: a comment on a passage or element, under its anchor's key
 //   (`composerCtx`), its record holding the anchor (`ComposerDraft`);
 // - `reply`: a thread's reply box, under the thread's key (`threadKey`, a first
@@ -834,9 +734,6 @@ export const isReply = (ctx: string) => threadDraft(ctx)?.part === "reply";
 // tab. That is what lets a second tab still show and send the same generation, and what
 // brings the words back here on a refusal with nothing to restore them from.
 const sentAttempts: ListingMap<string> = new ListingMap(); // ctx -> attempt
-// Generations moved into another draft (`moveDraft`): read empty locally and in Drafts
-// right away while the source stays unsettled on the server until the destination lands.
-const movedAttempts: ListingMap<string> = new ListingMap(); // ctx -> attempt
 export const maskSentAttempt = (ctx: string, attempt: string) => {
   sentAttempts.set(ctx, attempt);
 };
@@ -850,25 +747,16 @@ const unsettledDraftRecord = (ctx: string) => {
 };
 export const activeDraftRecord = (ctx: string) => {
   const record = unsettledDraftRecord(ctx);
-  if (!record) return null;
-  return sentAttempts.get(ctx) === record.attempt ||
-    movedAttempts.get(ctx) === record.attempt
-    ? null
-    : record;
+  return sentAttempts.get(ctx) === record?.attempt ? null : record;
 };
 // Sending hides a generation's words while its result stands on screen, but does
 // not end its editor's lifetime: refusal still owes those words that same editor.
-export const draftHasContent = (ctx: string) => {
-  const record = unsettledDraftRecord(ctx);
-  return Boolean(record?.text && movedAttempts.get(ctx) !== record.attempt);
-};
+export const draftHasContent = (ctx: string) =>
+  Boolean(unsettledDraftRecord(ctx)?.text);
 const keepDraft = (ctx: string, record: DraftRecord) => {
-  const moved = movedAttempts.get(ctx);
-  if (moved && (moved !== record.attempt || record.settled)) movedAttempts.delete(ctx);
   const copy = draftCache.get(ctx);
-  const moves = moving.get(ctx);
-  if (moves && copy)
-    for (const move of moves) if (move.carrying.has(copy.record)) move.carrying.add(record);
+  const move = moving.get(ctx);
+  if (move && copy && move.carrying.has(copy.record)) move.carrying.add(record);
   draftCache.set(ctx, {
     record,
     stored: copy?.stored ?? null,
@@ -909,10 +797,7 @@ export const saveDraft = (
 // edit made meanwhile starts without it.
 const carriedHeld = (ctx: string) => {
   const previous = rawDraftRecord(ctx);
-  return previous &&
-    !previous.settled &&
-    sentAttempts.get(ctx) !== previous.attempt &&
-    movedAttempts.get(ctx) !== previous.attempt
+  return previous && !previous.settled && sentAttempts.get(ctx) !== previous.attempt
     ? previous.held
     : undefined;
 };
@@ -930,15 +815,6 @@ export const clearDraft = (ctx: string) => {
   if (!current || current.settled) return false;
   return settleDraft(ctx, current.attempt);
 };
-function queueMove(from: string, attempt: string, to: string, moved: DraftRecord | null) {
-  if (offlineInteractive || !moved) {
-    const settled = settleDraft(from, attempt);
-    if (settled) tellRecord(from);
-  } else {
-    queueMoveEntry(from, attempt, to, moved);
-    tellRecord(from);
-  }
-}
 // Words whose box is gone move into another draft (`moveToPage`), the one move a
 // draft makes. The source settles once the server holds the words in the destination
 // (`moving`), so a destination write it turns away never discards them. Moves any held
@@ -950,13 +826,19 @@ export function moveDraft(from: string, to: string, text: string): string | null
   const held =
     [carriedHeld(to), carriedHeld(from)].filter(Boolean).join("\n\n") || null;
   saveDraft(to, text, undefined, held);
-  queueMove(from, source.attempt, to, rawDraftRecord(to));
+  const moved = rawDraftRecord(to);
+  if (offlineInteractive || !moved) {
+    const settled = settleDraft(from, source.attempt);
+    if (settled) tellRecord(from);
+  } else
+    moving.set(to, { from, attempt: source.attempt, carrying: new WeakSet([moved]) });
   return activeDraftRecord(to)?.text ?? text;
 }
-// Swap a saved draft (`from`) into `to` while optionally parking `to`'s current words
-// into `parkTo` in one local update so `to` neither flashes empty nor merges `to`'s
-// previous refused reply onto `from`.
-export function swapMovedDraft(
+// Move a page draft (`from`) into `to` — optionally parking `to`'s current words into
+// `parkTo` — and settle `from` immediately so the box updates in the same task, `to`
+// never merges `to`'s previous refused reply onto `from`, and existing draft writes,
+// `adopt`, and `WAITING_DRAFTS` carry both contexts across reloads and concurrent tabs.
+export function swapPageDraft(
   from: string,
   to: string,
   parkTo: string | null = null,
@@ -968,7 +850,8 @@ export function swapMovedDraft(
   if (parked && parkTo && current)
     saveDraft(parkTo, current.text, undefined, current.held ?? null);
   saveDraft(to, source.text, undefined, source.held ?? null);
-  queueMove(from, source.attempt, to, rawDraftRecord(to));
+  settleDraft(from, source.attempt);
+  tellRecord(from);
   const text = activeDraftRecord(to)?.text ?? source.text;
   tellDraft(to, text);
   return { text, parked };

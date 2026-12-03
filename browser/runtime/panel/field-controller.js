@@ -28,13 +28,13 @@ import {
 } from "../base/voice.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
-import { currentLocationIn, focusDestination, focusRevisionAtom } from "../dom/focus.js";
-import { letGo } from "../dom/focus-layers.js";
 import {
-  documentHoldsKeysAtom,
-  inputCount,
-  readCaret,
-} from "../dom/focus-targets.js";
+  currentLocationIn,
+  focusDestination,
+  focusRevisionAtom,
+} from "../dom/focus.js";
+import { letGo } from "../dom/focus-layers.js";
+import { documentHoldsKeysAtom, inputCount, readCaret } from "../dom/focus-targets.js";
 import {
   advertisesKeys,
   spell,
@@ -71,7 +71,12 @@ import { threadStateAtom } from "../records/thread/state.js";
 import { RESOLVED } from "../records/thread/workflow.js";
 import { walkWords } from "../records/walk-position.js";
 import { onUserCountAtom } from "../state/queue-api.js";
-import { errorOver, errorsAtom, passErrors, passErrorsAt } from "../transport/errors.js";
+import {
+  errorOver,
+  errorsAtom,
+  passErrors,
+  passErrorsAt,
+} from "../transport/errors.js";
 import {
   answeringStepAtom,
   notice,

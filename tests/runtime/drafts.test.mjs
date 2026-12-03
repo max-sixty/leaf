@@ -30,6 +30,12 @@ globalThis.fetch = (url, init) => {
 };
 /** @param {RequestInfo | URL} url @param {RequestInit} [init] */
 const answerFetch = async (url, init) => {
+  if (String(url).endsWith("/api/drafts"))
+    return Response.json({
+      store: "store",
+      version,
+      drafts: Object.fromEntries(server),
+    });
   if (!String(url).endsWith("/api/draft")) return new Response(null, { status: 204 });
   if (unreachable) throw new TypeError("Failed to fetch");
   const { context, expect, record } = JSON.parse(String(init?.body));
@@ -71,8 +77,10 @@ const {
   clearDraft,
   currentWritingPlace,
   draftAnchor,
+  draftHasContent,
   draftSends,
   draftsWaiting,
+  hearDrafts,
   holdReply,
   isSavedPageDraft,
   loadDraft,
@@ -80,7 +88,7 @@ const {
   composerPayload,
   draftsReading,
   saveDraft,
-  swapMovedDraft,
+  swapPageDraft,
   tellDraft,
 } = await import("/runtime/records/drafts.js");
 const {
@@ -91,7 +99,8 @@ const {
   watchDraft,
 } = await import("/runtime/records/draft-editors.js");
 const { giveBackWords, sendDraft } = await import("/runtime/records/draft-delivery.js");
-const { createWritingResume, parkPageDraft, popPageDraft } = await import("/runtime/records/draft-resume.js");
+const { createWritingResume, parkPageDraft, popPageDraft } =
+  await import("/runtime/records/draft-resume.js");
 
 /** Another tab's or device's generation of the draft at `ctx`, written to the server
  * behind this document. @param {string} ctx @param {string} text @param {object} [payload] */
@@ -591,7 +600,8 @@ test("saving and resuming a panel draft parks and swaps through PAGE_DRAFT clean
     assert.equal(loadDraft(firstCtx), null);
     assert.equal(
       draftsReading().some(
-        (d) => isSavedPageDraft(d.context) && loadDraft(d.context)?.text === "Unsent in box",
+        (d) =>
+          isSavedPageDraft(d.context) && loadDraft(d.context)?.text === "Unsent in box",
       ),
       true,
     );
@@ -607,7 +617,7 @@ test("saving and resuming a panel draft parks and swaps through PAGE_DRAFT clean
   }
 });
 
-test("swapMovedDraft preserves held refused replies on the parked copy without leaking onto the resumed draft", async () => {
+test("swapPageDraft preserves held refused replies on the parked copy without leaking onto the resumed draft", async () => {
   await writesSettled();
   const savedCtx = "page:saved-held-reply";
   const parkCtx = "page:parked-held-reply";
@@ -616,7 +626,7 @@ test("swapMovedDraft preserves held refused replies on the parked copy without l
   assert.equal(holdReply(PAGE_DRAFT, "Refused reply on panel"), true);
   await writesSettled();
 
-  const swapped = swapMovedDraft(savedCtx, PAGE_DRAFT, parkCtx);
+  const swapped = swapPageDraft(savedCtx, PAGE_DRAFT, parkCtx);
   assert.deepEqual(swapped, { text: "Saved general thought", parked: true });
   assert.equal(loadDraft(PAGE_DRAFT)?.text, "Saved general thought");
   assert.equal(loadDraft(PAGE_DRAFT)?.held, undefined);
@@ -634,7 +644,7 @@ test("swapMovedDraft preserves held refused replies on the parked copy without l
   await writesSettled();
 });
 
-test("concurrent moves targeting PAGE_DRAFT both settle once their writes catch up", async () => {
+test("concurrent swaps targeting PAGE_DRAFT both settle once their writes catch up", async () => {
   await writesSettled();
   const firstCtx = "page:concurrent-1";
   const secondCtx = "page:concurrent-2";
@@ -644,14 +654,12 @@ test("concurrent moves targeting PAGE_DRAFT both settle once their writes catch 
   await writesSettled();
 
   held = [];
-  swapMovedDraft(firstCtx, PAGE_DRAFT);
-  swapMovedDraft(secondCtx, PAGE_DRAFT, parkCtx);
+  swapPageDraft(firstCtx, PAGE_DRAFT);
+  swapPageDraft(secondCtx, PAGE_DRAFT, parkCtx);
   assert.equal(loadDraft(firstCtx), null);
   assert.equal(loadDraft(secondCtx), null);
   assert.equal(loadDraft(PAGE_DRAFT)?.text, "Second saved");
   assert.equal(loadDraft(parkCtx)?.text, "First saved");
-  assert.ok(server.has(firstCtx));
-  assert.ok(server.has(secondCtx));
 
   const release = held;
   held = null;
@@ -667,33 +675,34 @@ test("concurrent moves targeting PAGE_DRAFT both settle once their writes catch 
   await writesSettled();
 });
 
-test("a page going away mid-move keeps the moved source masked and records moves on the destination", async () => {
+test("a drafts reading during a queued edit does not bring back a parked general draft", async () => {
   await writesSettled();
-  const savedCtx = "page:mid-move";
-  saveDraft(savedCtx, "Words moving back");
-  await writesSettled();
-
   held = [];
-  swapMovedDraft(savedCtx, PAGE_DRAFT);
-  assert.equal(loadDraft(savedCtx), null);
-  window.dispatchEvent(new Event("pagehide"));
+  saveDraft(PAGE_DRAFT, "First keystroke");
+  saveDraft(PAGE_DRAFT, "Second keystroke");
+  const parkedCtx = parkPageDraft("Second keystroke", [16, 16]);
+  assert.ok(parkedCtx && isSavedPageDraft(parkedCtx));
 
-  // Resets or checks reading lf-drafts-waiting still receive [key, entry][] tuples.
+  // A reading arriving while the server still holds the earlier generation leaves
+  // PAGE_DRAFT settled locally and lets the settle write finish cleanly.
+  hearDrafts({ store: "store", version: version + 5 });
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(draftHasContent(PAGE_DRAFT), false);
+  assert.equal(loadDraft(parkedCtx)?.text, "Second keystroke");
+
+  window.dispatchEvent(new Event("pagehide"));
   const left = new Map(JSON.parse(tabMemory.get("lf-drafts-waiting") ?? "[]"));
-  assert.equal(left.get(savedCtx)?.copy, null);
-  assert.deepEqual(
-    left.get(PAGE_DRAFT)?.moves?.map((move) => move.from),
-    [savedCtx],
-  );
-  // Leaving mid-move never sends a settle for the source before destination writes land.
-  assert.ok(server.has(savedCtx));
+  assert.equal(left.get(PAGE_DRAFT)?.copy?.record?.settled, true);
+  assert.equal(left.get(parkedCtx)?.copy?.record?.text, "Second keystroke");
 
   const release = held;
   held = null;
   for (const answer of release) answer();
   await writesSettled();
-  assert.equal(server.get(savedCtx), undefined);
-  clearDraft(PAGE_DRAFT);
+  assert.equal(server.get(PAGE_DRAFT), undefined);
+  assert.equal(server.get(parkedCtx)?.text, "Second keystroke");
+
+  clearDraft(parkedCtx);
   await writesSettled();
 });
 

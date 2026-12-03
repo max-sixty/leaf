@@ -27,7 +27,7 @@ import {
   noticeDraftKept,
   pageDraftContext,
   saveDraft,
-  swapMovedDraft,
+  swapPageDraft,
   tellDraft,
 } from "./drafts.js";
 import {
@@ -75,8 +75,10 @@ export function parkPageDraft(
 ): string | null {
   if (!raw.trim()) return null;
   const target = pageDraftContext(randomId());
-  if (moveDraft(PAGE_DRAFT, target, raw) === null) saveDraft(target, raw);
-  tellDraft(PAGE_DRAFT, null);
+  if (!swapPageDraft(PAGE_DRAFT, target)) {
+    saveDraft(target, raw);
+    tellDraft(PAGE_DRAFT, null);
+  }
   forgetWritingPlace(PAGE_DRAFT);
   keepWritingPlace({ context: target, selection, generation: randomId() });
   return target;
@@ -95,10 +97,9 @@ function promoteSavedPageDraft(
   selection: Caret | null,
 ): WritingPlace | null {
   const editor = firstEditorForContext(PAGE_DRAFT);
-  const currentSelection =
-    readCaret(editor?.input ?? null) ?? atEnd(PAGE_DRAFT);
+  const currentSelection = readCaret(editor?.input ?? null) ?? atEnd(PAGE_DRAFT);
   const parkedContext = pageDraftContext(randomId());
-  const swapped = swapMovedDraft(ctx, PAGE_DRAFT, parkedContext);
+  const swapped = swapPageDraft(ctx, PAGE_DRAFT, parkedContext);
   if (!swapped) {
     forgetWritingPlace(ctx);
     return null;

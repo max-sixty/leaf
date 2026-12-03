@@ -351,7 +351,15 @@ export function watchDraft(
   } = {},
 ) {
   // An editor is a box the draft is written in, or a place Resume writing can open one.
-  const editor = (input || resume) && { ctx, input, mirrored, resume, own, closed, box };
+  const editor = (input || resume) && {
+    ctx,
+    input,
+    mirrored,
+    resume,
+    own,
+    closed,
+    box,
+  };
   if (editor) addEditor(editor);
   const stop = listenToDraft(ctx, callback);
   return () => {

@@ -338,7 +338,6 @@ function adopt(
     record ??
     (shown && !shown.settled ? { attempt: shown.attempt, settled: true } : shown);
   if (next === null) return false;
-  moving.delete(ctx);
   draftCache.set(ctx, {
     record: next               ,
     stored: next.settled ? null : next.attempt,
@@ -571,16 +570,6 @@ function takeWaitingDrafts() {
 // another tab or device would find.
 export const draftsWaiting = () =>
   [...draftCache.values()].filter(({ durable }) => !durable).length;
-// Words whose box is gone move into the page's draft (`moveDraft`), and leave the
-// draft they came from once the server holds them there: once it takes the generation
-// carrying them, or a later one this document wrote over it (`carrying`). Words
-// another tab or device wrote there meanwhile take them in (`adopt`), and the
-// generation holding both carries them; where those words already hold them, the move
-// ends and they stay where they were too.
-const moving
-
-
-  = new Map();
 // The server's answer to a write: the draft as it now holds it. A generation this
 // document's words go over (`replaces`) leaves them standing; any other is another
 // tab's or device's, which takes in the words this document has yet to send
@@ -617,14 +606,7 @@ function heardWrite(
     durable: copy.durable || (written && copy.record === sent),
     ours: new Set(),
   });
-  const move = moving.get(ctx);
-  let left                = null;
-  if (move && written && move.carrying.has(sent)) {
-    moving.delete(ctx);
-    if (settleDraft(move.from, move.attempt)) left = move.from;
-  }
   if (spoken) tellRecord(ctx);
-  if (left) tellRecord(left);
 }
 
 
@@ -755,8 +737,6 @@ export const draftHasContent = (ctx        ) =>
   Boolean(unsettledDraftRecord(ctx)?.text);
 const keepDraft = (ctx        , record             ) => {
   const copy = draftCache.get(ctx);
-  const move = moving.get(ctx);
-  if (move && copy && move.carrying.has(copy.record)) move.carrying.add(record);
   draftCache.set(ctx, {
     record,
     stored: copy?.stored ?? null,
@@ -815,10 +795,11 @@ export const clearDraft = (ctx        ) => {
   if (!current || current.settled) return false;
   return settleDraft(ctx, current.attempt);
 };
-// Words whose box is gone move into another draft (`moveToPage`), the one move a
-// draft makes. The source settles once the server holds the words in the destination
-// (`moving`), so a destination write it turns away never discards them. Moves any held
-// reply with the draft and returns the moved text for callers to announce.
+// Words whose box is gone move into another draft (`moveToPage`), joining any held
+// reply already there. Both `moveDraft` and `swapPageDraft` write the destination and
+// settle the source immediately: the destination's non-durable copy stays carried by
+// normal writes, `adopt` (which merges another tab's concurrent generation via
+// `bothWords`), and `WAITING_DRAFTS`.
 export function moveDraft(from        , to        , text        )                {
   const source = activeDraftRecord(from);
   if (!source || from === to) return null;
@@ -826,18 +807,12 @@ export function moveDraft(from        , to        , text        )               
   const held =
     [carriedHeld(to), carriedHeld(from)].filter(Boolean).join("\n\n") || null;
   saveDraft(to, text, undefined, held);
-  const moved = rawDraftRecord(to);
-  if (offlineInteractive || !moved) {
-    const settled = settleDraft(from, source.attempt);
-    if (settled) tellRecord(from);
-  } else
-    moving.set(to, { from, attempt: source.attempt, carrying: new WeakSet([moved]) });
+  if (settleDraft(from, source.attempt)) tellRecord(from);
   return activeDraftRecord(to)?.text ?? text;
 }
 // Move a page draft (`from`) into `to` — optionally parking `to`'s current words into
-// `parkTo` — and settle `from` immediately so the box updates in the same task, `to`
-// never merges `to`'s previous refused reply onto `from`, and existing draft writes,
-// `adopt`, and `WAITING_DRAFTS` carry both contexts across reloads and concurrent tabs.
+// `parkTo` — settling `from` immediately under the same rule as `moveDraft`, without
+// merging `to`'s previous refused reply onto `from`.
 export function swapPageDraft(
   from        ,
   to        ,

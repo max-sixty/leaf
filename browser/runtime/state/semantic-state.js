@@ -62,7 +62,9 @@ export const readApplication = applicationState.read;
 // is read for the page's life, by readers that read it once as often as by ones that
 // follow it, so it stays mounted: a reading once is then a look at its value rather
 // than a node built and dropped.
-export const selectPart =    (derive                                                 ) => {
+export const selectPart =    (
+  derive                                                 ,
+) => {
   const part = applicationState.select(derive);
   documentRuntime.registry.mount(part.atom);
   return part;

@@ -201,7 +201,8 @@ const mayHold = (get: AtomRead, node: Node | null | undefined) => {
 };
 // Whether an obligation holds `node`, reading the obligations only where one may.
 const holding = (get: AtomRead, node: Node | null | undefined) =>
-  mayHold(get, node) && Boolean(obligationHolding(readObligations(get).all, node ?? null));
+  mayHold(get, node) &&
+  Boolean(obligationHolding(readObligations(get).all, node ?? null));
 export const placeOf = (get: AtomRead, node: Node | null | undefined) =>
   placeFrom(get, node, new Set(), true);
 // Where the user has arrived on the page: where they are, unless a side beside the
@@ -214,7 +215,9 @@ export const arrivalOf = (get: AtomRead, node: Node | null | undefined) =>
 // node is; it never decides whether the obligation belongs to that inventory.
 export const obligationAt = (get: AtomRead, node: Node | null | undefined) => {
   const place = placeOf(get, node);
-  return mayHold(get, place) ? obligationHolding(readObligations(get).all, place) : null;
+  return mayHold(get, place)
+    ? obligationHolding(readObligations(get).all, place)
+    : null;
 };
 
 // The obligation, answered or not, the user at `node` is in: the question a thread's view

@@ -27,18 +27,17 @@ GROWING = 0.5
 # How many of the largest sizes the exponent is fitted over.
 FITTED = 4
 # The counts a reading may be, the measures with an exponent, each by the floor a
-# step's growth must reach for the step to be fitted (`exponent`). A count is the same
-# on a slow host as on a fast one, so a floor leaves out only what the page does on
-# its own clock, such as a frame's restyle or a timer's call, which a longer window
-# meets more of: a KB of answers, a request, the blocks of script and the elements and
-# boxes a frame or two restyles and lays out, and a pass. A walk of the page grows by
-# more between any two sizes fitted.
+# step's growth must reach for the step to be fitted (`exponent`). A floor leaves out
+# what the page does on its own clock, such as a frame's restyle or a timer's call,
+# which a longer window meets more of: a KB of answers, a request, the blocks of
+# script and the elements and boxes a frame or two restyles and lays out, and a pass.
+# A walk of the page grows by more between any two sizes fitted.
 COUNT_FLOORS = {
     "KB": 1,
     "requests": 1,
     "blocks": 1000,
     "styles": 16,
-    "layouts": 1,
+    "passes": 1,
     "boxes": 16,
     "lines": 1000,
 }
@@ -80,13 +79,13 @@ def held(reading: str, readings: Container[str]) -> bool:
     events on the page, which its `event KB` reading shows, or an agent's write,
     brings the server's reading of the page, and applying that may grow as computing
     it may. A `whole` input's result is made of the page, so any of its readings may
-    grow. Layout passes are held in every span, the load's included: each pass can
-    reach the whole page, so passes that grow with the page, as one forced for each
-    element does, cost its square. A reading names its input first, as
+    grow. Style and layout passes are held in every span, the load's included: each
+    pass can reach the whole page, so passes that grow with the page, as one forced
+    for each element does, cost its square. A reading names its input first, as
     `click event KB` does, the size of the answers to the click's POSTs."""
     words = reading.split()
     name, measure = words[0], words[-1]
-    if measure == "layouts":
+    if measure == "passes":
         return True
     each = INPUTS.get(name)
     if each is None or each.whole or measure not in COUNT_FLOORS:
@@ -106,18 +105,27 @@ def exponent(
     sizes: list[int], counts: list[float], floor: float, fitted: int = FITTED
 ) -> float | None:
     """The exponent k of a count's growth over the `fitted` largest `sizes`, as
-    a + b n^k grows, or None where it doesn't grow over all of them. Each step from
-    one size to the next grows by (c' - c) / (n' - n) per size, a rate taken at the
-    step's middle, (n + n') / 2, and the rates of two steps in a row stand at the
-    ratio of their middles to the power k - 1. A constant part cancels in each step's
-    growth, so k is the growing part's however large the fixed part, and exact for k
-    of 1 and 2.
+    a + b n^k grows, or None where it doesn't grow over all of them: the lowest of
+    two readings of k, which agree for such a count.
 
-    k is the lowest that any two steps in a row give, so a count grows superlinearly
-    only where it does so across every size fitted, as a walk inside a walk does at
-    each size; a burst at one size, as when a run's timing adds a pass, raises one
-    step's rate alone. A step that grows by less than `floor` is what the page does
-    on its own clock (`COUNT_FLOORS`), so a count with such a step doesn't grow."""
+    - The growth of its steps: each step from one size to the next grows by
+      (c' - c) / (n' - n) per size, a rate taken at the step's middle, (n + n') / 2,
+      and the rates of two steps in a row stand at the ratio of their middles to the
+      power k - 1. A constant part cancels in each step's growth, so this reads the
+      growing part's k however large the fixed part, exact for k of 1 and 2. Of the
+      pairs of steps, the lowest k counts.
+    - The count's own growth over the sizes, log(c_last / c_first) over
+      log(n_last / n_first), which a fixed part holds below k.
+
+    A run's timing can add a pass to the page's work at one size and not the next,
+    which jolts the steps: 531, 787, 1,555 and 4,115 runs over 32-256, linear work
+    that took a pass more at 32 and 256 than at 64 and 128, read k = 1.6 from the
+    steps and 1.0 from the count's own growth. A pass more at most doubles a count,
+    which raises its own growth's k by at most 0.33 over 32-256, so a linear count
+    stays below SUPERLINEAR and a constant one below GROWING, while a walk inside a
+    walk reads 2.0 both ways. A step that grows by less than `floor` is what the page
+    does on its own clock (`COUNT_FLOORS`), so a count with such a step doesn't
+    grow."""
     steps = list(pairwise(list(zip(sizes, counts, strict=True))[-fitted:]))
     if len(steps) < 2 or any(grown - count < floor for (_, count), (_, grown) in steps):
         return None
@@ -125,9 +133,16 @@ def exponent(
         (math.log((n + after) / 2), math.log((grown - count) / (after - n)))
         for (n, count), (after, grown) in steps
     ]
+    (smallest, first), (largest, last) = steps[0][0], steps[-1][1]
+    own = (
+        math.log(last / first) / math.log(largest / smallest) if first > 0 else math.inf
+    )
     return min(
-        1 + (rate - earlier) / (middle - before)
-        for (before, earlier), (middle, rate) in pairwise(rates)
+        own,
+        *(
+            1 + (rate - earlier) / (middle - before)
+            for (before, earlier), (middle, rate) in pairwise(rates)
+        ),
     )
 
 

@@ -26,10 +26,11 @@ option to click, reads none of that input, and the report names it as missing.
 `cpu`:
 
 - `count` counts the work of the page's load and of each input in a tab of its own
-  (`count_pass`): the blocks of script V8 runs, the elements Blink styles, its layout
-  passes and the boxes they lay out (`counting`), each input's the mean over several,
-  and beside an input that posts events, the size of their answers. Each span also
-  counts each function's hottest block, its calls or a loop's turns.
+  (`count_pass`): the blocks of script V8 runs, the elements Blink styles, its style
+  and layout passes, and the boxes it lays out (`counting`). An input's counts are the
+  mean of several samples, and beside an input that posts events stands the size of
+  their answers. Each span also counts each function's hottest block, its calls or a
+  loop's turns.
 - `cpu` reads the page's main-thread CPU in another tab (`cpu_pass`): the load
   until the page settles and its main thread goes quiet, then each input's mean over
   several, less the page's idle CPU over the same time. Beside an input that posts
@@ -55,32 +56,33 @@ to attribute every request in the window to its starter, and which names the POS
 attempt.
 
 Each reading is a row of its page's table, with a column for each size and arm. With
-three sizes or more, each count has an exponent, fitted from its growth between each
-size and the next (`exponent`), and an exponent above the count's `limit` is marked
-`!`. A busy host slows the page but adds little to what it counts, and a time is a
-level for the reader, with no exponent. A span's script
+three sizes or more, each count has an exponent, fitted from its growth across the
+sizes (`exponent`), and an exponent above the count's `limit` is marked `!`. A busy
+host slows the page but scarcely changes what it counts, so one run marks what
+another does, and a time is a level for the reader, with no exponent. A span's script
 grows as fast as its steepest function once the page is large enough, so its
 `blocks` take that function's exponent where it is steeper (`steepest`), and the
 report names each function over the limit by its hottest block's runs at each size:
 a walk of one collection for each member of another, which the rest of the span's
-script hides at these sizes. The work of an input the browser answers alone, such as
-a keystroke or a wheel step, and the requests and bytes an input causes shouldn't
-grow at all (`held`), so above GROWING a count marks a walk of the page on each
-input, or the page sent whole for a change to part of it, and so do layout passes in
-any span, since each pass can reach the whole page. Any other count, and any of an
-input whose result is the whole page (`Input`), may grow with the page, so above
-SUPERLINEAR it marks a step nesting one walk of the page inside another. A mark is for
-the reader to weigh; nothing passes or fails on it.
+script hides at these sizes.
+
+The work of an input the browser answers alone, such as a keystroke or a wheel step,
+and the requests and bytes an input causes shouldn't grow at all (`held`). Above
+GROWING, such a count marks a walk of the page on each input, or the page sent whole
+for a change to part of it. Style and layout passes are held in every span, since
+each pass can reach the whole page. Any other count, and any of an input whose
+result is the whole page (`Input`), may grow with the page, and above SUPERLINEAR it
+marks a step nesting one walk of the page inside another. A mark is for the reader to
+weigh; nothing passes or fails on it.
 
 Each pass reads a page built afresh, so no input meets what another pass or round made
 on the page, and a pass takes the inputs on the page's own content before those that
 add threads and to-dos. --rounds measures every page N times. The rounds are
 interleaved (`interleaved`): each takes every size in turn and every arm at each size,
 so a burst of load lands on one reading of each page, and the table shows each
-reading's lowest, since a busy host adds time to a reading and never takes it away.
-A run's timing can add work too, as when a page presents in two passes what a quicker
-run presents in one, so a count and each function's runs take their lowest as well,
-and two rounds, the default, give a second run the same marks.
+reading's lowest, since a busy host adds time to a reading and never takes it away. A
+run's timing can add work too, as when a page presents in two passes what a quicker
+run presents in one, so a count and each function's runs take their lowest as well.
 Every round's readings, each paint window's requests and the pages land in a run
 directory under `.tmp/bench/`, whose `results.json` also keeps the table's lowest
 readings by page, size and arm (`lowest`).
@@ -92,10 +94,10 @@ thread from the input to the last painted goal (`attribute`). Profiling slows th
 page, so read proportions from a profiled run and durations from one without.
 
 --browser firefox measures Playwright's Firefox, on macOS, and reads only `cpu`, so
-its table marks no growth: the script a page runs is Leaf's in either engine, and
-Chromium counts it. Firefox offers no count of its tasks, so there an input's CPU is
-the page's main thread's as the OS counts it (`ContentClock`), the clock Chromium's
-thread ticks read.
+its table marks no growth. The script a page runs is Leaf's in either engine, and
+Chromium counts it; Gecko's own style and layout work goes uncounted. Firefox offers
+no count of its tasks, so there an input's CPU is the page's main thread's as the OS
+counts it (`ContentClock`), the clock Chromium's thread ticks read.
 To name what took Firefox's time, run under the Gecko profiler's variables;
 the browser writes a profile of the whole run as it closes, which
 <https://profiler.firefox.com> reads, and its samples' `threadCPUDelta` sum to the
@@ -165,7 +167,7 @@ SIZES = (32, 64, 128, 256)
     "--rounds",
     type=click.IntRange(1),
     help="Measure every page this many times, interleaved, and report each reading's "
-    "lowest [default: 2, or for the server 3].",
+    "lowest [default: 1, or for the server 3].",
 )
 @engine_option
 @base_option()
@@ -239,7 +241,7 @@ def bench(
             click.echo(f"{describe(arms)}, load average {load_average()}\n")
             for name in pages or AXES:
                 records = measure_page(
-                    browser, arms, name, sized, inputs, browser_reads, rounds or 2, run,
+                    browser, arms, name, sized, inputs, browser_reads, rounds or 1, run,
                     profile, authored,
                 )  # fmt: skip
                 report(records, arms, run, profile)

@@ -59,6 +59,7 @@ from leaf_dev.commands._bench.report import (
     table,
 )
 from leaf_dev.example_data import file_bindings, file_companions
+from leaf_dev.profiles import function_name
 
 # A server path takes a browser input's time on a page several times the size, so
 # the server's pages reach further in the same time.
@@ -350,18 +351,18 @@ def lines_run(call: Callable[[], object]) -> tuple[int, dict[str, int]]:
     def line(code, number: int) -> None:
         lines[code, number] += 1
 
-    monitoring.use_tool_id(tool, "leaf-dev bench")
-    monitoring.register_callback(tool, event, line)
-    monitoring.set_events(tool, event)
-    try:
-        with uncollected():
+    with uncollected():
+        monitoring.use_tool_id(tool, "leaf-dev bench")
+        monitoring.register_callback(tool, event, line)
+        monitoring.set_events(tool, event)
+        try:
             call()
-    finally:
-        monitoring.set_events(tool, 0)
-        monitoring.free_tool_id(tool)
+        finally:
+            monitoring.set_events(tool, 0)
+            monitoring.free_tool_id(tool)
     hottest: dict[str, int] = {}
     for (code, _), runs in lines.items():
-        name = f"{code.co_name} {Path(code.co_filename).name}:{code.co_firstlineno}"
+        name = function_name(code.co_name, code.co_filename, code.co_firstlineno)
         hottest[name] = max(hottest.get(name, 0), runs)
     return lines.total(), hottest
 

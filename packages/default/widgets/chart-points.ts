@@ -312,7 +312,9 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
         ...(py && { py: { ...py, filter: null } }),
       },
       title: null,
-      render: read as any,
+      render: read as unknown as NonNullable<
+        NonNullable<Parameters<PlotModule["tip"]>[1]>["render"]
+      >,
     });
     const tip = reader as unknown as Drawable;
     tip.facet = mark.facet;

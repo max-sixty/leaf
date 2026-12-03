@@ -79,7 +79,7 @@ const offlinePayload = offlineMarker
 type Allocations = AuthoredAllocations;
 /** A page-wide allocation `body` states (`$authored`), or null where it states none. */
 const allocation = <A extends keyof Allocations>(name: A): Allocations[A] | null =>
-  document.body.getAttribute(name) as any;
+  document.body.getAttribute(name) as Allocations[A] | null;
 export const annotationMode: Allocations["data-annotations"] =
   allocation("data-annotations") ?? "overlay";
 

@@ -28,6 +28,7 @@
  * ruler reports as it connects and whenever its width or the page's fonts change
  * (`MeasureRuler`); stepping changes states and the playhead, never geometry. */
 import {
+  Component,
   Effect,
   Html,
   Mount,
@@ -475,6 +476,30 @@ const DeclareTimeline = Mount.makeStream(
     ),
 );
 
+type TimelineUpdate = Component.Update<
+  typeof TimelineModel.Type,
+  TimelineMessage,
+  never,
+  typeof TimelineProps.Type
+>;
+
+function selectStep($: TimelineUpdate, target: number, announce: boolean) {
+  const { reading } = $.props;
+  const current = clamp(target, reading);
+  const selected = reading.steps[current];
+  if (current === $.model.current || !selected) return $.model;
+  const step = $.evolve({ current });
+  if (!announce) return step;
+  const events = selected.events
+    .map((index) => describe(reading, reading.events[index]!))
+    .join("; ");
+  return step.run(
+    Announce.make({
+      words: `Step ${current + 1} of ${reading.steps.length}. ${events}`,
+    }),
+  );
+}
+
 export const Timeline = Html.component({
   name: "Timeline",
   props: TimelineProps,
@@ -489,28 +514,16 @@ export const Timeline = Html.component({
     ),
     ruler: null,
   }),
-  update: ($, message) => {
-    if (message._tag === "MeasuredRuler") {
-      const { width, font } = message;
+  update: {
+    MeasuredRuler: ($, { width, font }) => {
       const ruler = $.model.ruler;
       return ruler?.width === width && ruler.font === font
         ? $.model
         : $.evolve({ ruler: { width, font } });
-    }
-    const { reading } = $.props;
-    const current = clamp(message.step, reading);
-    const selected = reading.steps[current];
-    if (current === $.model.current || !selected) return $.model;
-    const step = $.evolve({ current });
-    if (message._tag !== "PressedStepControl") return step;
-    const events = selected.events
-      .map((index) => describe(reading, reading.events[index]!))
-      .join("; ");
-    return step.run(
-      Announce.make({
-        words: `Step ${current + 1} of ${reading.steps.length}. ${events}`,
-      }),
-    );
+    },
+    PressedStepControl: ($, { step }) => selectStep($, step, true),
+    PickedStep: ($, { step }) => selectStep($, step, false),
+    RevealedEvent: ($, { step }) => selectStep($, step, false),
   },
   view: (h, model) => {
     const { reading, label } = h.props;

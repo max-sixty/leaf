@@ -4,7 +4,7 @@
    objects and rendered line geometry, accounting for opaque shadow hosts (such as typeset
    formulas) and vertical/horizontal writing modes. */
 
-import { union } from "../dom/rect.js";
+import { union } from "../lib/rect.js";
 import { declaredRoot } from "../dom/shadow.js";
 import { segmentBlock } from "./passages.js";
 import type { Segment } from "./passages.js";

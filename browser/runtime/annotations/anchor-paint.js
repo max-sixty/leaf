@@ -42,7 +42,7 @@ import {
 } from "../records/thread/anchor-placement.js";
 import { pointRange } from "./preview.js";
 import { declareRanges } from "./preview-placement.js";
-import { holds } from "../dom/rect.js";
+import { holds } from "../lib/rect.js";
 import { shadowHost, closestAcross } from "../lib/shadow-tree.js";
 import { annotationsHidden, watchAnnotations } from "./annotation-layer.js";
 import { holdWords, keepsOnOne } from "../lib/keeps.js";

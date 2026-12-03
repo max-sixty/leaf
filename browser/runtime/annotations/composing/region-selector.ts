@@ -41,7 +41,7 @@ import { handBack, closeLayer } from "../../dom/focus-layers.js";
 import { keeps, keepsHidden, keepsText } from "../../lib/keeps.js";
 import { runtime } from "../../state/context.js";
 import { nextRender } from "../../lib/frame-pass.js";
-import { clamp } from "../../dom/rect.js";
+import { clamp } from "../../lib/rect.js";
 import { layoutWindow } from "../../dom/geometry.js";
 import { notice } from "../../transport/notifications.js";
 import { pageImage } from "../../host/page-image.js";

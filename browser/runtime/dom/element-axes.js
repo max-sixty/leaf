@@ -8,7 +8,7 @@
  * on a path reads as though it stood unturned, and one under a perspective as though
  * seen square on. */
 import { isElement, isHTML, isSVG, renderedParent } from "../lib/shadow-tree.js";
-import { union } from "./rect.js";
+import { union } from "../lib/rect.js";
 
 
 const IDENTITY = new window.DOMMatrixReadOnly();

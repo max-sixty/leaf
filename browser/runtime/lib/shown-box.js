@@ -2,8 +2,15 @@
    document can load it, so a widget on a plain HTML page waits for its room as it does
    on a Leaf page. Leaf's dom/geometry.js builds its readings of what the page shows on the
    boxes this module reads. */
-import { skipped } from "./shadow-tree.js";
+import {
+  eachRenderedChild,
+  isElement,
+  isText,
+  leavesUndrawn,
+  skipped,
+} from "./shadow-tree.js";
 import { sizeObserver } from "./frame-pass.js";
+import { hasArea, union } from "./rect.js";
 
 // What a node's contents are drawn in, read through the one range this module keeps.
 // A Range a page makes stays live until a collection reclaims it, and every change to
@@ -21,11 +28,53 @@ function readContents   (node      , read                     )    {
     contents.collapse(true);
   }
 }
-// The boxes of the lines `node`'s contents are drawn in, and the box around them all.
+// The boxes of the lines `node`'s contents are drawn in.
 export const contentsRects = (node      ) =>
   readContents(node, (range) => [...range.getClientRects()]);
-const contentsBox = (node      ) =>
-  readContents(node, (range) => range.getBoundingClientRect());
+
+// Each part `el` shows as, handed to `each` in tree order: `el` where its box has area,
+// and otherwise the parts of each child it draws (`eachRenderedChild`), its runs of
+// words included. An element without area can still draw what it holds, as a wrapper
+// that displays as its contents does, or a box of no height round floats. It draws none
+// of it where it displays nothing, and leaves undrawn what a closed disclosure or
+// `content-visibility` skips (`leavesUndrawn`), such as a shut tab's panel holds.
+//
+// So a walk from an element the page draws reads no box in skipped content. Asked for
+// one there, the browser lays the skipped content out to answer: beside a tab list
+// holding fifty shut panels, that took a third of a second a press. A walk that starts
+// inside skipped content does read it, as a mark that must stand once the content is
+// drawn needs to. `leave` names a child the walk passes over with all it holds.
+export function eachShownPart(
+  el         ,
+  each                                ,
+  leave                              = () => false,
+) {
+  const box = el.getBoundingClientRect();
+  if (box.width && box.height) return each(el);
+  const style = getComputedStyle(el);
+  if (style.display === "none") return;
+  eachRenderedChild(el, (child) => {
+    if (leavesUndrawn(el, child, style)) return;
+    if (isText(child)) {
+      if (child.data.trim()) each(child);
+    } else if (isElement(child) && !leave(child)) {
+      eachShownPart(child, each, leave);
+    }
+  });
+}
+// The box round the parts a boxless element shows as, each run of words by its lines.
+function contentsBox(node         ) {
+  const boxes            = [];
+  eachShownPart(node, (part) => {
+    boxes.push(
+      isText(part)
+        ? readContents(part, (range) => range.getBoundingClientRect())
+        : part.getBoundingClientRect(),
+    );
+  });
+  const box = union(boxes.filter(hasArea));
+  return box ? new DOMRect(box.left, box.top, box.width, box.height) : new DOMRect();
+}
 
 // What draws something to see without words: a replaced element, or a widget, which is
 // a custom element. Empty boxes and spacers draw nothing, so no place stands on them.
@@ -33,17 +82,18 @@ export const DRAWING = "img, svg, canvas, video, picture, iframe, object, embed"
 export const draws = (element         ) =>
   element.matches(DRAWING) || element.localName.includes("-");
 
-// The box an element shows as. An element that generates none of its own — a
-// display: contents wrapper — shows as what its contents paint, so its bounds are
-// theirs, and a range asks the platform for that union in one read. Its own rect is
-// (0,0) at the document's origin, which is not a degenerate box but a wrong one: it
-// reads as a real place at the top of the page, so whatever measured it travelled there.
+// The box an element shows as. An element that generates none of its own, a
+// `display: contents` wrapper, shows as what its contents paint, so its bounds are
+// theirs (`contentsBox`). Its own rect is (0,0) at the document's origin, which is not
+// a degenerate box but a wrong one: it reads as a real place at the top of the page, so
+// whatever measured it travelled there.
 //
 // Every light widget `defineWidget` draws stands in a box that displays as contents
 // (runtime/effect-widget.js), and the wrong answer is the platform's rather than any
-// widget's: a page or a project layer styles any wrapper this way in a line. So the answer is a fact about elements, kept here rather than in
-// one reader, and every reader asks this one function, or dom/geometry.js's `shownBox`
-// built on it, where an element is.
+// widget's: a page or a project layer styles any wrapper this way in a line. So the
+// answer is a fact about elements, kept here rather than in one reader, and every
+// reader asks this one function, or dom/geometry.js's `shownBox` built on it, where an
+// element is.
 export function elementBox(el         ) {
   const r = el.getBoundingClientRect();
   // A zero-sized box still belongs to its element. Only a boxless wrapper takes

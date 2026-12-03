@@ -281,7 +281,7 @@ import { watchOwner } from "../dom/arrivals.js";
 import { aimableAt } from "../dom/widget-elements.js";
 import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { seenRect, visualViewport } from "../dom/geometry.js";
-import { holds } from "../dom/rect.js";
+import { holds } from "../lib/rect.js";
 
 
 

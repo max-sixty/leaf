@@ -18,7 +18,6 @@ import {
   announceRoom,
   declareCover,
   declareRestClip,
-  layoutWindow,
 } from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
 import { createHeightTransition, playMotion } from "../dom/motion.js";
@@ -202,7 +201,7 @@ export function createBoxMotionController({
   let sendGen = 0;
 
   let roomFrame = 0;
-  let reachStated                = null;
+  let coverStated                = null;
   let waitRoom = false;
   const heightMotion = createHeightTransition(card, {
     onTarget: (h) => {
@@ -297,15 +296,16 @@ export function createBoxMotionController({
     if (pendingHeight !== "send") pendingHeight = kind;
   }
 
-  // The box's cover changed height (`declareCover` above), which no scroll or resize
-  // tells the readings of what the user sees (dom/geometry.js, `watchRoom`).
+  // The box's cover changed (`declareCover` above), which no scroll or resize tells
+  // the readings of what the user sees (dom/geometry.js, `watchRoom`). A fold changes
+  // its width alone, since the leaf is as tall as the row (floating-panel.css,
+  // `--lf-fp-folded`).
   function announceReach() {
-    const box = restRect();
-    const reach = atLayoutPrecision(
-      box.height > 0 ? layoutWindow().bottom - box.top : 0,
-    );
-    if (reach === reachStated) return;
-    reachStated = reach;
+    const { left, top, right, bottom, height } = restRect();
+    const cover =
+      height > 0 ? [left, top, right, bottom].map(atLayoutPrecision).join() : "";
+    if (cover === coverStated) return;
+    coverStated = cover;
     // This runs in the box's size delivery, which may write only what no one observes
     // (page-geometry.js). A box placed in the room, such as an open thread card, places
     // itself again on the news (dom/geometry.js, `watchCovers`), and could resize a box

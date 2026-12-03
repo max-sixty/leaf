@@ -255,14 +255,18 @@ function mark(source: ButtonSource) {
   for (const control of named.get(source)?.keys() ?? []) dirtyButtons.add(control);
 }
 // Leaving the page or arriving in it marks the source. Registering reads the arrivals
-// already made, whose owners' callbacks no reading may subscribe to.
+// already made, whose owners' callbacks no reading may subscribe to. An element that
+// returns has its declaration read again (`hearCommands`), since what it said while it
+// was away, as a view's withdrawal as its root closes, reached no one.
 function stand(source: Element) {
   if (lifetimes.has(source)) return;
   lifetimes.add(source);
   let registered = false;
   watchOwner(source, {
     connect() {
-      if (registered) reread(source);
+      if (!registered) return;
+      hearCommands(source);
+      reread(source);
     },
     disconnect: () => reread(source),
   });
@@ -1156,10 +1160,9 @@ addEventListener(COMMANDS, (event) => {
   const [element] = event.composedPath();
   if (element instanceof Element) hearCommands(element);
 });
-/** Read the keys `element` states (`lfCommands`), as its `lf-commands` says to. A view's
- * `Contribute` (effect-widget.js) calls this itself, since it may withdraw the keys of a
- * node that has already left the page, whose event would reach no one. */
-export function hearCommands(element: Element) {
+// Read the keys `element` states (`lfCommands`), as its `lf-commands` says to, or as it
+// returns to the page (`stand`).
+function hearCommands(element: Element) {
   const declaration = element.lfCommands ?? null;
   if (declaration !== null) heard.add(element);
   const standing = elementScopes.get(element);

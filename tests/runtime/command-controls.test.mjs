@@ -2798,6 +2798,34 @@ test("a widget's commands stand from when it says them until it withdraws them",
   }
 });
 
+test("keys withdrawn while their element was out of the page stand no more once it returns", async () => {
+  const { scopesAt } = await import("../../browser/runtime/dom/keyboard/scopes.js");
+  const owner = document.createElement("section");
+  const rows = [{ id: "declared.away", title: "run", keys: ["Alt+2"], run: () => {} }];
+  const say = () =>
+    owner.dispatchEvent(
+      new CustomEvent("lf-commands", { bubbles: true, composed: true }),
+    );
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+  document.body.append(owner);
+  owner.lfCommands = { title: "Away", rows };
+  say();
+  try {
+    assert.equal(scopesAt(owner).length > 0, true);
+    owner.remove();
+    await settle();
+    // Withdrawn out of the page, as a view's root withdraws its keys as it closes, which
+    // nothing hears.
+    owner.lfCommands = null;
+    say();
+    document.body.append(owner);
+    await settle();
+    assert.deepEqual(scopesAt(owner), []);
+  } finally {
+    owner.remove();
+  }
+});
+
 test("a view draws its keys: a row sends its message to the instance that drew them, or presses the control its selector names", async () => {
   const { Html, Schema, UiSchema } = await import("/vendor/effect-ui.js");
   const { Contribute, defineWidget, widgetProps } =

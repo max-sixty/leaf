@@ -1688,7 +1688,6 @@ widgets into a `<div style="display: contents">` sibling so Effect UI clears onl
 own container. `<style>` cascades before `adoptedStyleSheets`, so renderer-owned sheets
 still cascade after the theme. Recheck by adopting one constructed `CSSStyleSheet` in
 `browser/runtime/stage-integration.ts` and running a bench page with many declared shadow
-stages — `uv run leaf-dev bench boards --read cpu --sizes 64,256 --rounds 3 --base` (or
-`asks` while `lf-options` / `lf-option` use shadow roots): once load and interaction CPU
+stages — `uv run leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`: once load and interaction CPU
 no longer regress at 256 sections, `stage-integration.ts` can adopt one shared sheet again
 and shadow widgets can mount directly into `shadowRoot`.

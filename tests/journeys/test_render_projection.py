@@ -793,7 +793,7 @@ def test_a_thread_obligation_waits_until_answered(browser, serve):
     page.keyboard.press("Enter")
     expect(reply).to_be_focused()
     expect(reply).to_have_attribute("name", "reply")
-    expect(page.locator("#tq-one > lf-option[selected]")).to_have_count(0)
+    expect(page.locator("#tq-one lf-option[selected]")).to_have_count(0)
     # The box hands the user back to the thread it belongs to, which is the
     # container it is part of rather than the pick they pressed Enter from.
     page.keyboard.press("Escape")

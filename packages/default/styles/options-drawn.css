@@ -1,6 +1,5 @@
 /* What lf-options and lf-option draw around the author's children (lf-options.js, "How
- * it is drawn"): where each control their views draw stands against another, which a
- * rule on a part can't say, since it takes no condition on what stands beside it.
+ * it is drawn"): where each control their views draw stands against another.
  * Everything a theme dresses, the controls' faces and the cells' boxes, is options.css,
  * through the parts (`mark`, `key`, `ref`; `cell` with `settled`, `another` or `done`),
  * which this sheet comes before; a property one of those rules sets is never set here
@@ -9,8 +8,9 @@
  * nested in an option.
  *
  * The views say which form their group takes (`data-lf-form`, card or row) and whether
- * it is settled (`data-lf-settled`), since an option's view can't see its group. A mark
- * that takes a pick is a checkbox; an exhibit's is an image. */
+ * it is settled (`data-lf-settled`), so a rule reads them off the view it dresses
+ * rather than off a group, which may itself stand in another's option. A mark that
+ * takes a pick is a checkbox; an exhibit's is an image. */
 
 /* An option's words ask it whether it shares a row (`--lf-option-in-row`, options.css),
  * a property that doesn't inherit, and a style query asks an element's parent, which

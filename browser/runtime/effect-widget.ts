@@ -14,10 +14,13 @@
      widget that draws its authored children in their place hides them from its
      stylesheet while it draws. lf-gloss.js decorates its authored children from
      here: `inputs` hands it the author's nodes, and a Mount listens to them and tells
-     `update` what the user and the browser did to them. A view that places the
-     author's nodes among what it draws, as lf-playground.js places the author's fields
-     in the regions of the `<form>` it draws, places them in an `Outlet` (below), where
-     they stay the author's words for every reading though the box is generated.
+     `update` what the user and the browser did to them. A view that shows all the
+     author's children in one place among what it draws, as a shadow root's `<slot>`
+     would, places `authored(h)` there (below), as lf-options.js places its options
+     between its settled row and its add cell. One that places chosen nodes in several
+     places, as lf-playground.js places the author's fields in the regions of the
+     `<form>` it draws, places each set in an `Outlet` (below). Either way they stay the
+     author's words for every reading though the box is generated.
    - With `shadow: true` it draws in an open shadow root of its own, mounted inside an
      unmarked `display: contents` `div` appended beside `<style data-lf-gen="1">` (so
      Effect UI's mount clears only its own box and leaves the theme `<style>` sibling
@@ -26,8 +29,7 @@
      children in place, and a bare slot shows them while a connection waits for its root.
      A widget that draws on both sides of those children, or around them, draws its
      controls around the slot and exposes them to the theme as shadow parts
-     (`part=` / `::part`), as lf-options.js's header says ("How it is drawn: a decorating
-     widget"). A page's own stylesheets stay in the document, so a widget in a page's
+     (`part=` / `::part`). A page's own stylesheets stay in the document, so a widget in a page's
      `page/` styles what its root draws through those parts or `options.styles` (CSS text
      compiled once per tag and adopted into each instance's shadow root before first
      paint).
@@ -978,9 +980,11 @@ const HoldAuthored = Mount.make(
       for (const { addedNodes } of records) state(addedNodes);
     });
     return Effect.suspend(() => {
+      // Held first, so a widget that reads its children while they move, as a nested
+      // widget's arrival asks it to, reads each once (`authoredChildren`).
+      holdsAuthored(element, outlet);
       for (const node of [...element.childNodes])
         if (!boxes.has(node)) move(outlet, node);
-      holdsAuthored(element, outlet);
       arrivals.observe(outlet, { childList: true });
       state(outlet.childNodes);
       return Stream.runForEach(Stream.drop(changes, 1), (next) =>
@@ -1280,8 +1284,9 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
 }
 
 /** The child nodes the author wrote in `element`, in the order they wrote them: those
- *  `authored` holds, else its own children but the box its view draws in and Leaf's
- *  failure box, with each node an `Outlet` holds back in its place. A widget's `inputs`
+ *  `authored` holds, then any still standing in the element, else its own children but
+ *  the box its view draws in and Leaf's failure box, with each node an `Outlet` holds
+ *  back in its place. A widget's `inputs`
  *  reads its children so, since it reads again after a draw placed them in its outlets.
  *
  *  Each change of an outlet records the order of the children it finds standing in the
@@ -1292,9 +1297,9 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
  *  closes and its outlets give every node back in that order, and a revision replaces
  *  a widget that declares no `lfPatch`, so the next root records the order again. */
 export function authoredChildren(element: Element): Node[] {
-  const holder = authoredHolder(element);
-  if (holder !== element) return [...holder.childNodes];
   const children: Node[] = [...element.childNodes].filter((node) => !boxes.has(node));
+  const holder = authoredHolder(element);
+  if (holder !== element) return [...holder.childNodes, ...children];
   const places = authoredOrders.get(element)?.places;
   if (!places) return children;
   const held = [...places.keys()].filter(

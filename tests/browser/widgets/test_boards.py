@@ -866,7 +866,7 @@ def test_a_section_and_a_board_answer_one_decision(browser, serve):
 
     def stands(column, option):
         expect(page.locator(f"#{column} > #card-rail")).to_have_count(1)
-        chosen = page.locator("#rail > lf-option[selected]")
+        chosen = page.locator("#rail lf-option[selected]")
         if option:
             expect(chosen).to_have_attribute("id", option)
         else:
@@ -1198,7 +1198,7 @@ def test_a_column_two_options_name_takes_no_drop(browser, serve, subtests):
         with sending(page, "the pointer drop"):
             page.mouse.up()
         expect(page.locator("#col-open > #card-rail")).to_have_count(1)
-        expect(page.locator("#rail > lf-option[selected]")).to_have_count(0)
+        expect(page.locator("#rail lf-option[selected]")).to_have_count(0)
 
         # The grip's arrow passes over the column on its way to the next that takes it.
         with sending(page, "the keyboard drop"):

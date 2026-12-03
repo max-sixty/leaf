@@ -27,8 +27,7 @@ from leaf.base.rows import compact_activity
 from leaf.log.event_log import read_events
 from leaf.log.projection import page_reading
 from leaf.records.activity import source_handed_over
-from leaf.records.revision_publication import Activation
-from leaf.records.revisioning import activate_source, held_activation
+from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction
 from leaf.serving.drafts import read_drafts
 from leaf.serving.served_state import browser as served_browser
@@ -148,30 +147,26 @@ class LivePage:
         return read_drafts(self.page_dir)
 
     def news(self) -> str:
-        """The token naming the page's current reading, the same one a state read
-        would answer with now."""
-        _activation, files = self._activated()
+        """The token naming the page's current reading, as the page's files stand.
+
+        A look never takes the log's lease, which the page's transaction holds, so
+        it never waits for another reader or writer of the page. A state read holds
+        the transaction while it reads the whole log, which takes seconds on a large
+        page. A look that waited that long would tell the tab the server had gone
+        (`NEWS_TIMEOUT_MS` in `state-feed.ts`), and the tab would end its read and
+        ask again while the server, which can't cancel a read, still worked on the
+        first one.
+
+        So the news activates nothing. A saved source moves the news by its own
+        stamp. The state read that the news prompts activates the source and
+        answers with the reading after the activation, and the next look names the
+        same reading. A look that lands in the middle of a write, such as an append
+        or a publication, can name stamps the page never settled at
+        (`page_inputs.page_reading`), which costs the tab one more state read."""
+        files = page_inputs.unleased_page_reading(self.page_dir)
         return page_inputs.join_reading(
             files, presence_model.presence_reading(self.page_dir, files)
         )
-
-    def _activated(self, page: PageTransaction | None = None) -> tuple[Activation, str]:
-        """Activate the source, then stamp the page's files, in the order
-        `PageEndpoint.page_state` explains. News and state reads both take their
-        token here, so after a source save the news a tab sees already names the
-        revision the state read it prompts will answer with, and the tab reads
-        once. A state read passes the transaction it holds. News stamps the page
-        once and takes a transaction only when the activation held for those
-        stamps doesn't cover them, since otherwise activating would change nothing
-        they name."""
-        if page is None:
-            files, sources = page_inputs.page_readings(self.page_dir)
-            if (activation := held_activation(self.page_dir, *sources)) is not None:
-                return activation, files
-            with PageTransaction(self.page_dir) as page:
-                return self._activated(page)
-        activation = activate_source(self.page_dir, transaction=page)
-        return activation, page_inputs.held_page_reading(self.page_dir)
 
     def other_pages(self) -> list[dict]:
         return presence_model.neighbor_reading(self.page_dir)
@@ -179,8 +174,10 @@ class LivePage:
     @contextmanager
     def state_read(self):
         with PageTransaction(self.page_dir) as page:
-            # The token is taken before the facts it names.
-            activation, reading = self._activated(page)
+            # Activate, then take the token, then read the facts it names, in the
+            # order `PageEndpoint.page_state` explains.
+            activation = activate_source(self.page_dir, transaction=page)
+            reading = page_inputs.unleased_page_reading(self.page_dir)
             context = read_page(
                 self.page_dir, page.events, layer_identity=self.layer_identity
             )
@@ -319,7 +316,6 @@ class PageStateService:
                 read.revision(revision),
                 read.events,
                 revision,
-                revisions=read.revisions,
                 revision_reader=read.revision,
             )
         return {"document": browser_document(page)}

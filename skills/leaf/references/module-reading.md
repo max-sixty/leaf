@@ -4,12 +4,21 @@ Read with [module-authoring.md](module-authoring.md).
 
 ## Reading the page
 
-Read an element's words with `says(element)`, which returns them as passages and
+A function of Leaf's that reads what Leaf knows, such as `says`, `readObligations` or
+`readThreads`, takes `get` first. A widget calls such a reader in
+`options.inputs(element, { get, reread, signal })` and passes that `get`, so Leaf reads
+`inputs` again when something the reader read moves. A reading's lazy fields, such as a
+region's `places`, read through the same `get` as they are read, so read them in
+`inputs` too. Code that reads once outside `inputs`, such as a press handler, a preview
+or a page script, passes `readAtom` from `/runtime/widget-api.js` in `get`'s place: it
+reads what stands now and follows nothing.
+
+Read an element's words with `says(get, element)`, which returns them as passages and
 comments read them. `textContent` also returns words passages leave out, among them a
 generated control's words and the words Leaf writes into an element the author wrote,
 such as the quiet word on a part the user changed (`module-scroll-and-motion.md`,
 "Notices and spoken words"). For text to copy or send,
-`says(element, {format: "lines"})` keeps rendered block boundaries, explicit line
+`says(get, element, {format: "lines"})` keeps rendered block boundaries, explicit line
 breaks and preformatted whitespace. Read a connected element so its computed styles
 supply these boundaries; a closed popover is supported.
 Inline values stay in their sentence, and ordinary HTML source indentation collapses.
@@ -17,7 +26,7 @@ Inline values stay in their sentence, and ordinary HTML source indentation colla
 to stop at.
 `phrasing(element)` says whether an element stands within a line of words, as HTML's
 phrasing content and a widget declaring `inline` do, rather than starting a block.
-To name one of the widget's own parts, use `named(element)`, which returns only the words
+To name one of the widget's own parts, use `named(get, element)`, which returns only the words
 the author wrote, less a popover's, such as a gloss's explanation. Read a widget's
 `<pre>` body with the library's
 [`data-body.js`](../../../browser/runtime/lib/data-body.js), never the element's
@@ -25,14 +34,14 @@ the author wrote, less a popover's, such as a gloss's explanation. Read a widget
 property instead, which Leaf sets to the `<pre>`'s text when the markup binds nothing
 (`package-data.md`, "External or derived data").
 
-`elementById(address, from)` returns the element an address names, or null. An
+`elementById(get, address, from)` returns the element an address names, or null. An
 address is an element's id, or a widget's id and a key (`id:key`), which names the part
 the widget has drawn for that key, else the widget. A link's fragment (`#…`) holds
 either form URL-encoded, and `elementById` decodes it; any other address is read as
 written.
 
 Pass the element that holds the address as `from`, as in
-`elementById(element.getAttribute("for"), element)`. An agent's message can repeat ids
+`elementById(get, element.getAttribute("for"), element)`. An agent's message can repeat ids
 the page holds, so an address written in a message names that message's element first
 and the page's after it. An id neither holds can still name an element Leaf draws, such
 as a widget in a reply a Thread shows. The lookup reaches into widgets' shadow trees,
@@ -51,9 +60,9 @@ the document around it, as a contents list does, reads it with
 
 ### Naming
 
-To name something elsewhere, such as in a feed row, use `nameOf(thing)`, the name Leaf
+To name something elsewhere, such as in a feed row, use `nameOf(get, thing)`, the name Leaf
 gives it in words. It names an element, the page (`document`), a thread from
-`readThreads()` and an obligation from `readObligations()`, and returns "" where Leaf
+`readThreads(get)` and an obligation from `readObligations(get)`, and returns "" where Leaf
 gives no name.
 An element's name is its title, caption or label; failing those, a paragraph or list
 item is named by its first words, and another element by the nearest named element
@@ -72,13 +81,13 @@ that takes it (the registry's `$attributes`), whether or not the widget draws it
 The page's name is its own `<title>`, which `document.title` doesn't give while the
 tab's title counts what waits on the user in front of it.
 
-`titledElement(heading)` is the element a heading titles: its `hgroup`, the `section`
+`titledElement(get, heading)` is the element a heading titles: its `hgroup`, the `section`
 or `article` that opens with it, alone or in that `hgroup`, and a heading inside a
 widget titles only itself. A heading after other content, or opening any other
 element, titles only itself. `lf-toc` links each heading to one of them, and a heading's
 link preview counts a thread about any of them.
 
-`anchorLabel(anchor, about)` names a comment's anchor as Threads does.
+`anchorLabel(get, anchor, about)` names a comment's anchor as Threads does.
 
 ### Following a reference
 
@@ -183,21 +192,21 @@ symbol and the words its press says.
 ## Page readings
 
 Each function here returns a page reading. A component's `options.inputs` that reads
-one
-synchronously runs again when the reading changes, and gives the component new props
-(`module-widgets.md`); a read after an `await` is not followed.
+one synchronously through its `get` ("Reading the page") runs again when the reading
+changes, and gives the component new props (`module-widgets.md`); a read after an
+`await` is not followed.
 
 ### Reading and opening obligations
 
 An obligation is what a widget waits on the user for, what an update the user
 handed over is owed, or a to-do the agent opened; the On lists show each one under its
-next actor. `readObligations()` returns `{phase, all, user, unanswered, byId}`: `all`
+next actor. `readObligations(get)` returns `{phase, all, user, unanswered, byId}`: `all`
 holds every obligation whose source is still there, answered and withdrawn ones
 included, `user` the open obligations waiting on the user, `unanswered` every open
 obligation, including those with the agent, and `byId` a `Map` from each one's `id` to
 its record.
 
-`readObligations(region)` returns `{phase, all, user, unanswered, places, asks}` for a
+`readObligations(get, region)` returns `{phase, all, user, unanswered, places, asks}` for a
 region of the page, keeping widget answer progress separate from actionable On Me work:
 
 - `all` and `unanswered` hold only the region's live widget obligations — those whose
@@ -272,7 +281,7 @@ arrives. Each `source.kind` adds its own facts:
   its thread's resolved anchor for an anchored thread — and other updates stand in no
   region.
 
-`answerWords(obligation)` words an answer for display, using a widget's `answerWords`
+`answerWords(get, obligation)` words an answer for display, using a widget's `answerWords`
 (`module-state.md`, "Declared widget state") and the widget's state in the current
 reading, so call it in `inputs` beside the `readObligations` that read the obligation.
 
@@ -285,50 +294,22 @@ To take the user to an obligation, a component issues `Navigate` with
 `to: {obligation: id}`, which arrives where On Me's row for it does. To take them to the
 next obligation waiting on them inside an element, it uses `to: {nextOnMeIn: region}`,
 as `m` steps through On Me. A control that steps through On Me prevents `mousedown`'s
-default, so focus stays put and a second press steps on. `nameOf(obligation)` names an
+default, so focus stays put and a second press steps on. `nameOf(get, obligation)` names an
 obligation as On Me does ("Naming"). The user answers an obligation only through its
 widget's own command or its thread. Act on a collection only when its `phase` is
 `ready`.
 
-### Work hierarchies
+### Page history
 
-`readWork(element)` reads a work hierarchy, such as its goals and the workers on them,
-so a widget that counts its children's work reads it here rather than from their
-reports. A goal reads its own work, itself and the work inside it, and a worker reads
-only itself. Any other element reads the work of the scope it is or stands in, so a
-widget that needs the whole scope passes the scope's element. An element outside every
-scope reads the work on its page, or in its message, that stands in no scope. Leaf owns
-the work roles, and a package maps its tags onto them in `$work.widgets`
-([package-data.md, "Work roles"](package-data.md#work-roles)), which composition
-checks. The result lists `goals`, `workers`, `leaves`, `stopped` goals, `liveWorkers`,
-and `running` and `quiet` workers, each with its authored `element`, and `done` counts
-finished leaves; a goal or worker finds its own row there by that `element`. Atlas in
-`examples/command-hub.page/` is the worked example.
-
-### Page history and reports
-
-A widget that shows the page's history reads `readHistory()`: `{phase, events}`, the
+A widget that shows the page's history reads `readHistory(get)`: `{phase, events}`, the
 server's newest 50 rows, newest first, each carrying its
 thread, whether it was undone, the agent's name as `agent`, and a gesture's words. A
 widget restoring something the tab kept (its `kept` prop) compares it with the history once `phase` is
 `ready`.
 
-A widget an agent reports on reads `readReports(element)` in its `options.inputs`:
-`{phase, reports}`. `phase` turns `ready` once the server's reading has arrived and the
-state the reports describe is drawn. Until then the widget draws no report. Leaf sets
-the widget's `state` again as `phase` turns `ready`, and `options.inputs`, which read
-the reports, runs again then, so the component draws its reports. Each
-report has `id`, `target`, `source`, `action`, `detail`, `text`, `ts` and `disposition`:
-`effective`, `outranked` by a newer report on the same unit and verb, or `settled` by a
-stamped version. The element form is for the widget's own drawing: its `phase` waits on
-that element's drawing, and Leaf sets only that element's `state` again. Pass `{kind:
-"widget", id}` for another widget's reports, `{kind: "thread", id}` for a Thread's, or
-nothing for all of them. Their `phase` is the page's, and the component's
-`options.inputs` follows them as a page reading.
-
 ### Reading version changes
 
-`comparisonChanges(owner)` returns the changes inside `owner` in the current version
+`comparisonChanges(get, owner)` returns the changes inside `owner` in the current version
 comparison, or every change with no owner, and an empty array with no comparison
 active. A change is one stretch of the comparison: a run of changed elements in one
 view, such as a tab, a `details`, or the content a disclosure control

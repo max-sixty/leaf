@@ -5,6 +5,7 @@ import { readApplication } from "../state/semantic-state.js";
 import { holdsState } from "../state/projection/model.js";
 import { registry } from "../state/registry.js";
 import { widgetStatic } from "../records/obligations/answer.js";
+import { readAtom } from "../base/state-atom.js";
 import { reportFailure } from "../lib/failure.js";
 
 // What a widget that asks says of its obligation as its state now stands, which each
@@ -31,7 +32,7 @@ export function widgetAnswered(
   if (!kind || !verb) return undefined;
   const folded = root.effective.widgets.get(widget);
   const byDefault = () => Boolean(folded && holdsState(folded, verb));
-  const own = widgetStatic(kind, widget, "answered");
+  const own = widgetStatic(readAtom, kind, widget, "answered");
   if (!own) return byDefault();
   if (!own.element) {
     console.error(

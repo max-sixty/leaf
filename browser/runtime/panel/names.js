@@ -12,22 +12,32 @@
      own function.
    - An element with no name gets "", not the word for its kind. Callers fall back
      differently (the kind word, "the" and the word, the page's title, nothing), and
-     each fallback is words the user reads, so a fallback here would change them. */
-import { addressableLabel } from "../readings/addressable-names.js";
-import { queueTitle } from "./queue-title.js";
+     each fallback is words the user reads, so a fallback here would change them.
+
+   The name is read through `get`: an element's and the page's are read from the page,
+   so the reader follows the page as it is presented (`presentDocument`), and an
+   element's from its words, so it follows the settlements that take words off the page
+   too; an obligation's also follows the threads and obligations its title reads
+   (`queueTitleWith`). A thread's is read off the record the caller hands it. */
+import { addressableLabelWith } from "../readings/addressable-names.js";
+import { queueTitleWith } from "./queue-title.js";
 import { authoredTitle } from "../base/tab-title.js";
 import { threadName } from "../records/thread/messages.js";
+import { documentChangesAtom } from "../state/semantic-state.js";
+
 
 
 
 /** The name Leaf gives `thing` in words, or "" where it gives none. */
 export function nameOf(
+  get          ,
   thing                                                                         ,
 ) {
   if (!thing) return "";
-  if ("nodeType" in thing)
-    return thing.nodeType === Node.DOCUMENT_NODE
-      ? authoredTitle(thing            )
-      : addressableLabel(thing           );
-  return "msgs" in thing ? threadName(thing) : queueTitle(thing);
+  if (!("nodeType" in thing))
+    return "msgs" in thing ? threadName(thing) : queueTitleWith(get, thing);
+  if (thing.nodeType !== Node.DOCUMENT_NODE)
+    return addressableLabelWith(get, thing           );
+  get(documentChangesAtom);
+  return authoredTitle(thing            );
 }

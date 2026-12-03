@@ -62,12 +62,12 @@
    - `kept`, what the tab held for the widget's kept members as the root started, by
      member (`widgetProps`), and nothing for a member the tab held nothing for. The
      root holds it for its whole life, so what Leaf keeps meanwhile draws nothing.
-   - What `options.inputs(element, reread, signal)` returns. It is called inside a
-     signal effect, so a signal-backed reader it calls, such as `readObligations`,
-     gives the component new props when it moves. It reads the element's attributes
-     too: `init`, `update` and `view` know the element only through what it returns
-     (module-widgets.md). `reread()` asks for it to be read again, for a change no
-     signal carries in what it reads, such as an authored node's attribute.
+   - What `options.inputs(element, { get, reread, signal })` returns. It is read
+     through one atom, so a reader it calls with `get`, such as `readObligations`,
+     gives the component new props when what it read moves. It reads the element's
+     attributes too: `init`, `update` and `view` know the element only through what it
+     returns (module-widgets.md). `reread()` asks for it to be read again, for a change
+     no atom carries in what it reads, such as an authored node's attribute.
      `module-widgets.md`, "Effect lifetimes", describes when to use the signal. To
      hold a reading while its growth would be seen, use `HoldReading` (below).
      DOM nodes from this window compare by identity, including as Mount args, when
@@ -442,6 +442,7 @@
      loses focusability for an instant and Chromium blurs it. A widget keeps such a
      node focusable across both states (lf-activity.js, a row's target). */
 import {
+  Atom,
 
   Cause,
   Command as UiCommand,
@@ -459,7 +460,6 @@ import {
   Stream,
   Subscription,
 } from "/vendor/effect-ui.js";
-import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { move } from "./dom/dom-move.js";
@@ -480,6 +480,7 @@ import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices,                   } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
+import { owe } from "./host/owed.js";
 import {
   claimViewExit,
   ensurePrepaintReveal,
@@ -488,7 +489,8 @@ import {
 } from "./base/view-reveals.js";
 import { sameFields, share } from "./base/snapshot.js";
 import { keepMember, keptMembers } from "./state/tab-store.js";
-import { tick } from "./state/version-signal.js";
+import { documentRuntime } from "./base/effect-runtime.js";
+
 import { drawsInto } from "./base/widget-roots.js";
 
 
@@ -544,7 +546,6 @@ export const widgetProps = {
 // The options of a widget whose component takes `Props`, holds `Model` and hears `Msg`.
 // `inputs` may leave out optional props, such as the `properties`, which the page's
 // code may set. No member is named `state`, whose setter Leaf's sets reach.
-
 
 
 
@@ -1391,11 +1392,8 @@ export function defineWidget                                  (
     // The bare slot a shadow root shows while a connection waits for its root.
     #waitingSlot                              = undefined;
     #phase        = { tag: "idle", freshState: false };
-    // Moved by `reread`, and read with the inputs, so the watch reads them again.
-    #asked = signal(0);
-    #reread = () => {
-      tick(this.#asked);
-    };
+    // Reads the inputs of the latest mount again, and nothing once that mount ends.
+    #reread = () => {};
 
     constructor() {
       super();
@@ -1471,20 +1469,18 @@ export function defineWidget                                  (
         return;
       }
       if (phase.tag !== "idle") return;
-      untracked(() => {
-        const connecting        = { tag: "connecting", freshState: phase.freshState };
-        this.#phase = connecting;
-        const hosted = !this.dispatchEvent(
-          new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
-        );
-        if (this.#phase !== connecting || !this.isConnected) return;
-        if (hosted && !connecting.freshState) {
-          this.#phase = { tag: "waiting-host" };
-          this.#waiting();
-          return;
-        }
-        this.#startMount();
-      });
+      const connecting        = { tag: "connecting", freshState: phase.freshState };
+      this.#phase = connecting;
+      const hosted = !this.dispatchEvent(
+        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
+      );
+      if (this.#phase !== connecting || !this.isConnected) return;
+      if (hosted && !connecting.freshState) {
+        this.#phase = { tag: "waiting-host" };
+        this.#waiting();
+        return;
+      }
+      this.#startMount();
     }
 
     // With `moveBefore()`, a move calls only this, so the root stays.
@@ -1528,11 +1524,11 @@ export function defineWidget                                  (
 
     // What `inputs` reads, or its thrown error: ownership is checked before reporting a
     // failure, so an obsolete read cannot fault its replacement, and a failure stays on
-    // this widget rather than aborting the update that moved a signal it reads.
-    #readInputs(signal             )              {
+    // this widget rather than failing the atom it is read through, or the publication
+    // that moved an atom it reads.
+    #readInputs(get          , reread            , signal             )              {
       try {
-        void this.#asked.value;
-        const next = inputs?.(this, this.#reread, signal) ?? {};
+        const next = inputs?.(this, { get, reread, signal }) ?? {};
         markInputNodes(next);
         return { ok: true, value: next };
       } catch (error) {
@@ -1555,38 +1551,41 @@ export function defineWidget                                  (
         case "waiting-inputs":
           if (phase.unwatch !== source) return;
           if (!result.ok) {
-            untracked(() => failSoft(this, result.error));
+            failSoft(this, result.error);
             return;
           }
-          untracked(() => {
-            this.#mended();
-            this.#schedule({ unwatch: phase.unwatch, inputs: result.value });
-          });
+          this.#mended();
+          this.#schedule({ unwatch: phase.unwatch, inputs: result.value });
           return;
         case "scheduled":
           if (phase.watched?.unwatch !== source) return;
           if (!result.ok) {
             this.#phase = { tag: "waiting-inputs", unwatch: phase.watched.unwatch };
             this.#waiting();
-            untracked(() => failSoft(this, result.error));
+            failSoft(this, result.error);
             return;
           }
           phase.watched.inputs = result.value;
-          untracked(() => this.#mended());
+          this.#mended();
           return;
         case "live":
           if (phase.unwatch !== source) return;
           if (!result.ok) {
             phase.unread = true;
-            untracked(() => failSoft(this, result.error));
+            failSoft(this, result.error);
             return;
           }
           phase.inputs = result.value;
           // A reading after one that failed takes that failure's box away, even where the
           // props it gives draw nothing new.
-          if (phase.unread && !phase.failed) untracked(() => this.#mended());
+          if (phase.unread && !phase.failed) this.#mended();
           phase.unread = false;
-          untracked(() => this.#update(phase));
+          // The new inputs reach the root once the publication that moved them has
+          // moved everything else it moves, so one that also moves the element's
+          // `state` gives the root both in one set of props (host/owed.js).
+          owe(this, "props", () => {
+            if (this.#phase === phase) this.#update(phase);
+          });
           return;
       }
     }
@@ -1602,7 +1601,7 @@ export function defineWidget                                  (
 
     // A set the host makes after `lf-connect` returns belongs to a pass of sets that is
     // still running, so the mount waits for its end. Input recovery schedules outside the
-    // signal watch too, so a Mount's first draw can still wake the watch synchronously.
+    // atom's listener too, so a Mount's first draw can still read the inputs again.
     #schedule(watched                ) {
       const scheduled        = watched
         ? { tag: "scheduled", watched }
@@ -1626,31 +1625,48 @@ export function defineWidget                                  (
         this.#mountRoot({}, undefined);
         return;
       }
-      // The first run reads the inputs the mount draws from; later runs are the
-      // signals they read moving. What a run adds lasts until its cleanup, before the
-      // next run or as the watch ends with the root. A root waits for a reading that
-      // succeeds, since one drawn from none would fail on props it never had.
+      // The inputs are read through one atom, which reads what they read through `get`:
+      // its first build is the reading the mount draws from, and each later one is
+      // something it read moving, or `reread`. A build's signal aborts as the next one
+      // replaces it, or as the subscription ends with the root. A root waits for a
+      // reading that succeeds, since one drawn from none would fail on props it never
+      // had.
       const entry = this.#phase;
-      let initial                         ;
-      let seeding = true;
-      const unwatch = watch(() => {
-        if (!seeding && !this.#ownsWatch(unwatch)) return;
-        const reading = new AbortController();
-        const result = this.#readInputs(reading.signal);
-        if (seeding) initial = result;
-        else this.#inputsChanged(unwatch, result);
-        return () => reading.abort();
+      const registry = documentRuntime.registry;
+      // The latest build's reading, which also ends as the subscription does, since the
+      // registry drops the atom's node, and runs its finalizers, only later.
+      let reading                         = null;
+      const inputsAtom = Atom.make((get)              => {
+        const built = (reading = new AbortController());
+        get.addFinalizer(() => built.abort());
+        return this.#readInputs(get, reread, built.signal);
       });
-      seeding = false;
-      const first = initial;
-      if (this.#phase !== entry || !this.isConnected || !first) {
+      // `reread` reads this mount's inputs again, and does nothing once the mount has
+      // ended, as a listener its inputs left behind may still call it.
+      let ended = false;
+      const reread = () => {
+        if (!ended) registry.refresh(inputsAtom);
+      };
+      this.#reread = reread;
+      // A subscription builds the atom before it listens, so its listener hears only
+      // the readings after the first.
+      const unsubscribe = registry.subscribe(inputsAtom, (result) => {
+        if (this.#ownsWatch(unwatch)) this.#inputsChanged(unwatch, result);
+      });
+      const unwatch = () => {
+        ended = true;
+        unsubscribe();
+        reading?.abort();
+      };
+      const first = registry.get(inputsAtom);
+      if (this.#phase !== entry || !this.isConnected) {
         unwatch();
         return;
       }
       if (!first.ok) {
         this.#phase = { tag: "waiting-inputs", unwatch };
         this.#waiting();
-        untracked(() => failSoft(this, first.error));
+        failSoft(this, first.error);
         return;
       }
       this.#mountRoot(first.value, unwatch);
@@ -1740,7 +1756,7 @@ export function defineWidget                                  (
       } catch (error) {
         if (this.#teardown(live)) {
           this.#waiting();
-          untracked(() => failSoft(this, error));
+          failSoft(this, error);
         }
         return;
       }
@@ -1890,7 +1906,7 @@ export function defineWidget                                  (
           this.#tab.set(name, now);
         }
       } catch (error) {
-        untracked(() => failSoft(this, error));
+        failSoft(this, error);
       }
     }
 

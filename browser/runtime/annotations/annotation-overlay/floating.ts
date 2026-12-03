@@ -6,7 +6,9 @@
    into the box's own positioning space: a containing block, a frame, or WebKit's
    visual-viewport offset for a fixed box under pinch zoom. `autoUpdate` follows every
    resize and layout shift that can move it, and `floatingPlacement` every scroll
-   (below). Which side a surface takes and how far it stands is stated as its
+   (below) and every change of the room the chrome leaves it (dom/geometry.js,
+   `watchCovers`), as the floating panel folding into the window's corner under a
+   card. Which side a surface takes and how far it stands is stated as its
    middleware, by comment-placement.js for both.
 
    `floatingPlacement` is one box's lifecycle around those two calls: it watches the
@@ -77,6 +79,7 @@ import { afterPresentation } from "../../readings/presentation.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { keeps, layoutPx as px, atLayoutPrecision } from "../../lib/keeps.js";
 import { focused, onCurrentLocation } from "../../dom/focus.js";
+import { watchCovers } from "../../dom/geometry.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import {
   anchorBox,
@@ -381,6 +384,7 @@ export function floatingPlacement({
       const stopGeometry = autoUpdate(reference, floating, update, {
         ancestorScroll: false,
       });
+      const stopCovers = watchCovers(update);
       // Visibility can change without moving or resizing a box. Observe the subject's
       // composed ancestry alongside Floating UI's geometry watch, including while the
       // surface is withheld. A `display: contents` subject has no box of its own, so its
@@ -411,6 +415,7 @@ export function floatingPlacement({
       observeVisibility();
       stopWatching = () => {
         visibility.disconnect();
+        stopCovers();
         stopGeometry();
       };
     },

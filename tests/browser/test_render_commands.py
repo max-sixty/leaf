@@ -249,11 +249,11 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
 
     def assert_source_words():
         reading = shot.evaluate("""async node => {
-          const {says} = await import('/runtime/widget-api.js');
+          const {readAtom, says} = await import('/runtime/widget-api.js');
           const labels = [...node.querySelectorAll('.lf-shotcap')]
             .filter(label => label.checkVisibility());
-          return {whole: says(node), visible: labels.map(label =>
-            ({text: label.textContent, said: says(label)}))};
+          return {whole: says(readAtom, node), visible: labels.map(label =>
+            ({text: label.textContent, said: says(readAtom, label)}))};
         }""")
         assert len(reading["visible"]) == 2
         assert reading["whole"] == " ".join(
@@ -325,7 +325,9 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
     assert all(fill != "rgba(0, 0, 0, 0)" for fill in label_fills)
     for caption in captions.all():
         caption.tap() if touch else caption.click()
-        expect(shot.locator("wa-comparison")).to_have_attribute("position", "50")
+        expect(shot.locator(".lf-shotcomparison")).to_have_attribute(
+            "data-lf-position", "50"
+        )
         expect(shot.get_by_role("radio", name="Slider", exact=True)).to_have_attribute(
             "aria-checked", "true"
         )
@@ -338,11 +340,11 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
     )
     assert "before" in page.evaluate("getSelection().toString()").lower()
 
-    comparison = shot.locator("wa-comparison")
+    comparison = shot.locator(".lf-shotcomparison")
     for endpoint in ("100", "0"):
         point = {"x": 20, "y": 40}
         comparison.tap(position=point) if touch else comparison.click(position=point)
-        expect(comparison).to_have_attribute("position", endpoint)
+        expect(comparison).to_have_attribute("data-lf-position", endpoint)
         hidden = 1 if endpoint == "100" else 0
         expect(captions.nth(hidden)).to_have_css("background-color", "rgba(0, 0, 0, 0)")
         expect(captions.nth(1 - hidden)).to_have_css(
@@ -353,11 +355,11 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
         expect(shot.get_by_role("radio", name="Slider", exact=True)).to_have_attribute(
             "aria-checked", "true"
         )
-    handle = comparison.get_by_role("scrollbar")
+    handle = comparison.get_by_role("slider")
     handle.focus()
     for key, position in (("End", "100"), ("Home", "0"), ("ArrowRight", "1")):
         page.keyboard.press(key)
-        expect(comparison).to_have_attribute("position", position)
+        expect(comparison).to_have_attribute("data-lf-position", position)
         for index in (0, 1):
             hidden = (index == 0 and position == "0") or (
                 index == 1 and position == "100"
@@ -462,13 +464,13 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     expect(shot.locator(".lf-shotview")).to_have_attribute(
         "data-lf-shot-mode", "slider"
     )
-    comparison = shot.locator("wa-comparison")
-    expect(comparison).to_have_attribute("position", "50")
+    comparison = shot.locator(".lf-shotcomparison")
+    expect(comparison).to_have_attribute("data-lf-position", "50")
     viewer = page.get_by_role("dialog", name="Image preview")
-    comparison.get_by_role("scrollbar").press("End")
-    expect(comparison).to_have_attribute("position", "100")
-    comparison.get_by_role("scrollbar").press("Home")
-    expect(comparison).to_have_attribute("position", "0")
+    comparison.get_by_role("slider").press("End")
+    expect(comparison).to_have_attribute("data-lf-position", "100")
+    comparison.get_by_role("slider").press("Home")
+    expect(comparison).to_have_attribute("data-lf-position", "0")
     expect(viewer).not_to_be_visible()
 
     shot.get_by_role("radio", name="Pair", exact=True).click()
@@ -638,20 +640,21 @@ def test_a_tall_shot_drags_where_it_was_grabbed_without_moving_the_page(browser,
     )
     page = open_page(browser, url)
     page.locator("lf-shot").get_by_role("radio", name="Slider", exact=True).click()
-    comparison = page.locator("lf-shot wa-comparison")
-    handle = comparison.get_by_role("scrollbar")
+    comparison = page.locator("lf-shot .lf-shotcomparison")
+    handle = comparison.get_by_role("slider")
+    handle_face = comparison.locator(".lf-shot-divider-handle")
     expect(handle).to_have_accessible_name("Before and after — the navigation rail")
 
     for width in (1200, 390):
         resized(page, width, 900)
-        comparison.evaluate("node => { node.position = 50; }")
+        handle.fill("50")
         page.evaluate(
             """() => { const r = document.querySelector('lf-shot .lf-shotframe')
                                   .getBoundingClientRect();
                        document.scrollingElement.scrollBy(0, r.top - 140); }"""
         )
         box = comparison.bounding_box()
-        handle_box = handle.bounding_box()
+        handle_box = handle_face.bounding_box()
         image_heights = comparison.locator("img").evaluate_all(
             "nodes => nodes.map(node => node.getBoundingClientRect().height)"
         )
@@ -663,17 +666,17 @@ def test_a_tall_shot_drags_where_it_was_grabbed_without_moving_the_page(browser,
         )
         # Reading the image keeps the handle faint; aiming at it brings it up.
         page.mouse.move(box["x"] + 20, box["y"] + 40)
-        expect(handle).to_have_css("opacity", "0.52")
-        handle.hover()
-        expect(handle).to_have_css("opacity", "1")
+        expect(handle_face).to_have_css("opacity", "0.52")
+        handle_face.hover()
+        expect(handle_face).to_have_css("opacity", "1")
         scroll_before = page.evaluate("document.scrollingElement.scrollTop")
         page.mouse.move(*divider)
         page.mouse.down()
         page.mouse.move(divider[0] + 24, divider[1], steps=3)
-        expect(handle).to_have_css("opacity", "1")
+        expect(handle_face).to_have_css("opacity", "1")
         page.mouse.up()
         scroll_settled(page)
-        assert 50 < float(comparison.get_attribute("position")) < 100
+        assert 50 < float(comparison.get_attribute("data-lf-position")) < 100
         expect(page.get_by_role("dialog", name="Image preview")).not_to_be_visible()
         assert (
             abs(page.evaluate("document.scrollingElement.scrollTop") - scroll_before)
@@ -688,18 +691,23 @@ def test_a_key_after_a_press_on_a_shot_divider_rings_it(browser, serve):
         browser, serve(SHOT_PAGE, media={SHOT_SRC[n]: d for n, d in SHOTS.items()})
     )
     page.locator("lf-shot").get_by_role("radio", name="Slider", exact=True).click()
-    handle = page.locator("lf-shot wa-comparison").get_by_role("scrollbar")
-    handle.scroll_into_view_if_needed()
-    box = handle.bounding_box()
+    comparison = page.locator("lf-shot .lf-shotcomparison")
+    handle = comparison.get_by_role("slider")
+    handle_face = comparison.locator(".lf-shot-divider-handle")
+    handle_face.scroll_into_view_if_needed()
+    box = handle_face.bounding_box()
     assert box is not None
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.down()
     page.mouse.up()
     expect(handle).to_be_focused()
     assert not handle.evaluate("node => node.matches(':focus-visible')")
+    expect(handle_face).not_to_have_attribute("data-lf-control-focus-visible", "")
     page.keyboard.press("ArrowLeft")
     expect(handle).to_be_focused()
     assert handle.evaluate("node => node.matches(':focus-visible')")
+    expect(handle_face).to_have_attribute("data-lf-control-focus-visible", "")
+    expect(handle_face).to_have_css("outline-style", "solid")
 
 
 @pytest.mark.parametrize("holder", ["tabs", "pane"])
@@ -925,15 +933,15 @@ def test_a_shot_takes_a_view_pressed_as_the_page_shows_and_keeps_its_divider(
         "--lf-shot-pixels", re.compile(r"^url\(")
     )
     views.get_by_role("radio", name="Slider", exact=True).click()
-    comparison = shot.locator("wa-comparison")
-    expect(comparison).to_have_attribute("position", "50")
-    handle = comparison.get_by_role("scrollbar")
+    comparison = shot.locator(".lf-shotcomparison")
+    expect(comparison).to_have_attribute("data-lf-position", "50")
+    handle = comparison.get_by_role("slider")
     handle.press("Home")
     handle.press("ArrowRight")
-    position = comparison.get_attribute("position")
+    position = comparison.get_attribute("data-lf-position")
     views.get_by_role("radio", name="Pixels", exact=True).click()
     views.get_by_role("radio", name="Slider", exact=True).click()
-    expect(comparison).to_have_attribute("position", position)
+    expect(comparison).to_have_attribute("data-lf-position", position)
 
 
 def test_a_shot_opens_in_the_view_its_author_names(browser, serve):
@@ -955,7 +963,7 @@ def test_a_shot_opens_in_the_view_its_author_names(browser, serve):
             shot.locator(".lf-shot-views").get_by_role("radio", name=name, exact=True)
         ).to_have_attribute("aria-checked", "true")
     pair = page.locator("#opens-pair")
-    expect(pair.locator("wa-comparison")).to_have_count(0)
+    expect(pair.locator(".lf-shotcomparison")).to_have_count(0)
     for frame in pair.locator(".lf-shotframe img").all():
         expect(frame).to_be_visible()
     expect(page.locator("#opens-pixels .lf-shot-pixel-mask")).to_have_css(

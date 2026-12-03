@@ -138,6 +138,7 @@ import {
   nameOf,
   onPress,
   phrasing,
+  readAtom,
   shownWindow,
 } from "/runtime/widget-api.js";
 import {
@@ -556,7 +557,9 @@ function applyDepth(
       const button = marker.firstElementChild;
       if (button instanceof HTMLElement)
         button.lfPreview = () => {
-          const items = outermost(folded).map(nameOf).filter(Boolean);
+          const items = outermost(folded)
+            .map((block) => nameOf(readAtom, block))
+            .filter(Boolean);
           return items.length
             ? { list: { items, more: (count        ) => `and ${count} more` } }
             : null;
@@ -1055,13 +1058,19 @@ const Dial = Html.component({
           optionClass: "lf-dial-depth",
           value: (name) => name,
           checked: (name) => name === depth,
+          onPick: (name) => Message.Chosen({ depth: name }),
+          // The gaps between the radios also belong to the dial's preview.
+          root: (group) => group.on("click", reaim),
           render: (button, name, { checked }) =>
             button
-              .key(name)
               .ref(DepthRadioRef.at(name))
               .attr(PARTIAL, checked && lastGap ? "" : undefined)
+              // Re-pressing the checked depth folds partial Skim back to Skim and
+              // keeps an open hang preview aimed at that depth.
               .on("click", (press) =>
-                plainClick(press) ? Message.Chosen({ depth: name }) : undefined,
+                checked && plainClick(press)
+                  ? Message.Chosen({ depth: name })
+                  : undefined,
               )
               .children(
                 LABELS[name],
@@ -1069,9 +1078,7 @@ const Dial = Html.component({
                   .class("lf-dial-time")
                   .children(sizes ? ` ${minutes(sizes[name])}` : ""),
               ),
-        })
-          // The gaps between the radios also belong to the dial's preview.
-          .on("click", reaim),
+        }),
         h.div
           .attrs(offerAttributes("div", "lf-dial-hang-panel"))
           .attr("aria-hidden", "true")

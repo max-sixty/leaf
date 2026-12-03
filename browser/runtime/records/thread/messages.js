@@ -72,7 +72,7 @@ import { designName } from "../../base/design-readings.js";
 import {
   LABEL_WORDS,
   registeredTag,
-  sectionLabel,
+  sectionLabelWith,
 } from "../../readings/addressable-names.js";
 import { addressableWord, tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
@@ -82,7 +82,12 @@ import { showsContents } from "../../dom/geometry.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
-import { agentName, pageClaimed } from "../../state/semantic-state.js";
+import {
+  agentName,
+  documentChangesAtom,
+  pageClaimedAtom,
+} from "../../state/semantic-state.js";
+import { mirrored, readAtom,               } from "../../base/state-atom.js";
 
 
 
@@ -222,6 +227,7 @@ export const threadName = (thread
 // the page can't tell whether an agent hears it, so the thread goes by its opening
 // words, and the head line over its view reads Untitled (`viewHeadingNodes`).
 const titlePending = (
+  get          ,
   thread
 
 
@@ -234,7 +240,7 @@ const titlePending = (
   thread.attention?.next_actor === "agent" &&
   thread.attention.source.kind === "update" &&
   thread.attention.state !== "blocked" &&
-  pageClaimed();
+  get(pageClaimedAtom);
 
 // A thread's name wherever a surface draws it, as Threads, Page Map, On cards and the
 // head line over the thread's view (`viewHeadingNodes`) do: while a title is on its way,
@@ -243,13 +249,19 @@ const titlePending = (
 // The opening words stay in its accessible name, after the placeholder, so a screen
 // reader still tells two pending threads apart.
 /** What the heading says, which reads the page's claim, for a view that draws it later:
- *  its owner reads it as it reads the rest of what the view draws, and the view draws
- *  it with its builder `h` (`threadHeadingNodes`, `viewHeadingNodes`). */
-export const threadHeadingWords = (thread                                    ) => ({
-  pending: titlePending(thread),
+ *  its owner reads it through `get` as it reads the rest of what the view draws, and the
+ *  view draws it with its builder `h` (`threadHeadingNodes`, `viewHeadingNodes`). */
+export const threadHeadingWordsWith = (
+  get          ,
+  thread                                    ,
+) => ({
+  pending: titlePending(get, thread),
   name: threadName(thread),
   titled: thread.title != null,
 });
+/** The same words for a Preact reader, through the mirrors. */
+export const threadHeadingWords = (thread                                    ) =>
+  threadHeadingWordsWith(mirrored, thread);
 
 /** The heading `words` says, drawn by an Effect UI view with its builder `h`. */
 export const threadHeadingNodes =      (
@@ -960,7 +972,7 @@ export class MessageHandle                             {
       ...model,
       said: saidWhen(model.timestamp),
       // A to-do's word opens On <agent> at the to-do's row (`showTodo`).
-      opens: `Open in On ${agentName()}`,
+      opens: `Open On ${agentName()}`,
       kept,
       holds,
       island: island && { nodes: island, take: this.#authoredTake },
@@ -1075,6 +1087,7 @@ export const addressableAt = (id        ) =>
 // page holds no element for goes by `gone`, the label it had where it last stood
 // (`goneLabel`), else its id.
 function coordinatePlace(
+  get          ,
   anchor                           ,
   about                           ,
   gone                    ,
@@ -1094,7 +1107,7 @@ function coordinatePlace(
     const part = visualPartLabel(addressable, anchor.visual) ?? anchor.visual;
     return `§ ${addressable ? `${addressableWord(addressable)} · ${part}` : `${absent} · ${part}`}`;
   }
-  return `§ ${addressable ? sectionLabel(addressable) : absent}`;
+  return `§ ${addressable ? sectionLabelWith(get, addressable) : absent}`;
 }
 
 // The words a thread is about, as its head quotes them: those a version's rewrite took
@@ -1124,24 +1137,39 @@ export function goneLabel(
 // Where an anchor stands, apart from the words it quotes: "design · heading · t", or
 // "" for a passage, which its words name alone. A named control part belongs to the
 // place in every reading, not just Design. `gone` names a section the page no longer
-// holds (`coordinatePlace`).
-export const anchorPlace = (
+// holds (`coordinatePlace`). The place is read from the page, so a reader that takes
+// `get` follows the page as it is presented (`presentDocument`), and a section's label
+// from its words, the settlements too (readings/addressable-names.js).
+export const anchorPlaceWith = (
+  get          ,
   anchor                           ,
   about                            ,
   gone         ,
-) =>
-  [about === "design" && "design", anchor?.part, coordinatePlace(anchor, about, gone)]
+) => {
+  get(documentChangesAtom);
+  return [
+    about === "design" && "design",
+    anchor?.part,
+    coordinatePlace(get, anchor, about, gone),
+  ]
     .filter(Boolean)
     .join(" · ");
+};
 
 // An anchor in running text, such as an accessible name or a feed's line: its place,
 // then the words it quotes, which only the marks set off from the words around them. A
 // surface that draws the two apart, as a thread's quote does (thread-card.js,
-// `quoteReading`), reads `anchorPlace` and the quote instead.
-export const anchorLabel = (
+// `quoteReading`), reads `anchorPlaceWith` and the quote instead. Code that reads it
+// once, as a paint or a press does, reads `anchorLabel`.
+export const anchorLabelWith = (
+  get          ,
   anchor                           ,
   about                            ,
 ) =>
-  [anchorPlace(anchor, about), anchor?.quote && `“${anchor.quote}”`]
+  [anchorPlaceWith(get, anchor, about), anchor?.quote && `“${anchor.quote}”`]
     .filter(Boolean)
     .join(" · ");
+export const anchorLabel = (
+  anchor                           ,
+  about                            ,
+) => anchorLabelWith(readAtom, anchor, about);

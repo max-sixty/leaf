@@ -130,9 +130,9 @@ test("records that differ only in how the element keeps the value are one record
 });
 
 test("a layer-wide declaration is frozen as the registry adopts it", () => {
-  load("frozen", { $work: { widgets: { "lf-task": { role: "goal" } } } });
+  load("frozen", { $tones: { names: ["calm"] } });
   assert.throws(() => {
-    registry.$work.widgets["lf-task"].role = "worker";
+    registry.$tones.names[0] = "loud";
   }, TypeError);
-  assert.equal(registry.$work.widgets["lf-task"].role, "goal");
+  assert.equal(registry.$tones.names[0], "calm");
 });

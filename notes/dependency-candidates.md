@@ -78,5 +78,54 @@ Practices pattern. Read, and probed in Chromium, on 2026-11-12.
   and UI SDK 0.1.0-beta.1, side by side on a plain page in Chromium and Firefox: the
   radio group, button radio group, slider, select and tooltip behave the same under
   real keys, expose the same accessibility tree, and axe-core reports no violation in
-  either. Leaf keeps Web Awesome for its controls, since replacing it would change no
-  behavior.
+  either. Leaf later retired Web Awesome's JavaScript runtime altogether in favour of
+  native controls and `effect/ui/kit`, keeping only Web Awesome's build-time CSS
+  projections.
+
+## Effect UI Kit
+
+`effect/ui/kit` (shipped in `effect` 4.2.0, MIT, already vendored in
+`browser/vendor/effect-ui.js`) provides 55 headless Effect UI components (ARIA wiring,
+roving focus, pointer drag, dismissal, floating positioning, virtualization). Read,
+audited against Leaf's browser runtime and bundled packages, and bundle-measured on
+2026-12-02 (`esbuild --bundle --format=esm --minify --conditions=production` over the
+702.2 KB raw / 236.3 KB gzip `effect-ui.js` base).
+
+- **Adopted.** Leaf adopted `RadioGroup` (+8.3 KB raw / +2.8 KB gzip standalone) in
+  `browser/runtime/lib/controls.ts` across `lf-shot`, `lf-dial`, `lf-trace` and
+  `lf-trace-compare`, and `Slider` (+11.6 KB raw / +4.3 KB gzip standalone; combined
+  delta on `browser/vendor/effect-ui.js`: +18.4 KB raw / +6.4 KB gzip, 702.3 → 720.6
+  KB raw, 236.3 → 242.8 KB gzip) in `lf-shot` to replace `<wa-comparison>`, retiring
+  the 315.9 KB raw / 77.3 KB gzip Web Awesome JS + Lit bundles. `RadioGroup` routes
+  focus through `HtmlCommand.Focus` (Leaf's `Html.Host` → `focusDestination`), and
+  `Slider` renders a light-DOM `<input type="range">` with `--slider-thumb-position`,
+  RTL reversal and pointer-then-key focus visibility (its `TrackPointer` mount calls
+  `input.focus()`/`input.blur()` directly with window-capture focus-event suppression,
+  which Leaf's `keydown` repaint tracks).
+- **Keep on the platform and Leaf's runtime.** Most other kit modules duplicate
+  mechanisms Leaf already owns or relies on the browser for:
+  - **Overlays & popups** (`Dialog` +8.9 KB, `Popover` +19.1 KB, `Menu` +24.6 KB,
+    `Tooltip + PreviewCard` +15.0 KB, `Dismissal` +1.5 KB, `Positioning` +6.8 KB gzip):
+    Leaf's modals, menus and hints use native `<dialog>`, `popover="auto"`,
+    `popover="hint"`, CSS `anchor()`, Leaf's `browser/runtime/dom/keyboard/` register
+    and layer stack (`keyboard/layer-stack.ts`), and its focus owner
+    (`dom/focus.ts`, `focus-holds.ts`, `focus-paint.ts`). Kit overlays register direct
+    `window` `keydown` / `Escape` listeners and call raw `element.focus()`, bypassing
+    Leaf's focus policy and keyboard register (and pulling in `Positioning` duplicates
+    Leaf's patched `@floating-ui/dom` zoom handling).
+  - **Disclosures & tabs** (`Collapsible + Accordion` +3.5 KB, `Tabs` +4.8 KB gzip):
+    native `<details>`/`<summary>` already handles disclosures; `lf-tabs` owns
+    light-DOM `lf-tab` slot composition, keyboard-register scope integration and
+    scroll-position persistence (`rove` in `browser/runtime/lib/roving.ts`).
+  - **Kanban drag** (`SortableList` +3.0 KB gzip): uses HTML5 `draggable`, which
+    conflicts with Firefox text-selection drags inside cards, and targets single-list
+    reordering rather than `lf-board`'s cross-column move + keyboard grab mode.
+  - **Card deck swipe** (`Swipe` +1.6 KB gzip): a swipe-to-dismiss mount (`TrackSwipe`)
+    rather than `lf-deck`'s pointer+touch card stack with commit/spring/undo semantics.
+  - **Virtualization & future widgets** (`VirtualList` +8.1 KB, `Combobox` +22.1 KB,
+    `Select` +18.5 KB, `ToggleGroup + Toolbar` +3.2 KB, `FileDrop` +1.1 KB gzip; all 55
+    modules together +136.1 KB gzip): not needed by current surfaces (`lf-activity` and
+    `lf-log` are small lists; `lf-trace` filters inline). Worth revisiting if a new
+    package needs a large virtualized list, searchable combobox or custom multi-select
+    without re-introducing a second UI runtime — provided focus and Escape still route
+    through Leaf's `Html.Host` and keyboard register.

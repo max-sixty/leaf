@@ -165,6 +165,7 @@ import {
   onCurrentLocation,
   onPress,
   PresentCopy,
+  readAtom,
   says,
   wear,
 } from "/runtime/widget-api.js";
@@ -1103,7 +1104,7 @@ const Show = Mount.makeStream(
             }
             keepsText(output, next.instruction);
           } else {
-            const text = says(output, { format: "lines" }).trim();
+            const text = says(readAtom, output, { format: "lines" }).trim();
             if (text !== next.authoredInstruction)
               Queue.offerUnsafe(queue, Message.ReadInstruction({ text }));
           }
@@ -1170,7 +1171,7 @@ const Popover = Mount.make(
 /** The option or group heading for a detail popover, skipping `<select>` option lists
  *  and `[popover]` children. */
 function detailTitle(owner: HTMLElement): string {
-  if (!owner.querySelector("select")) return named(owner).trim();
+  if (!owner.querySelector("select")) return named(readAtom, owner).trim();
   const parts: string[] = [];
   for (const child of owner.childNodes) {
     if (
@@ -1178,7 +1179,8 @@ function detailTitle(owner: HTMLElement): string {
       (child.localName === "select" || child.hasAttribute("popover"))
     )
       continue;
-    const text = child instanceof Element ? named(child) : (child.textContent ?? "");
+    const text =
+      child instanceof Element ? named(readAtom, child) : (child.textContent ?? "");
     const trimmed = text.trim();
     if (trimmed) parts.push(trimmed);
   }
@@ -1874,7 +1876,7 @@ function requiredAttribute(element: Element, name: string) {
   return value;
 }
 
-function readForm(host: HTMLElement) {
+function readForm(get: typeof readAtom, host: HTMLElement) {
   const nodes = authoredChildren(host);
   const presetNodes = nodes.filter(isTag("lf-playground-preset"));
   const outputs = nodes.filter(isTag("lf-playground-output"));
@@ -1999,7 +2001,7 @@ function readForm(host: HTMLElement) {
       pageSubmit?.textContent.trim() ||
       host.getAttribute("submit-label") ||
       "Use these settings",
-    initialInstruction: says(output, { format: "lines" }).trim(),
+    initialInstruction: says(get, output, { format: "lines" }).trim(),
   };
 }
 
@@ -2068,5 +2070,5 @@ defineWidget("lf-playground", Playground, {
       },
     },
   },
-  inputs: (host) => readForm(host),
+  inputs: (host, { get }) => readForm(get, host),
 });

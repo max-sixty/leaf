@@ -166,14 +166,19 @@ export const coverBoxes = (
 // whole height. `item` names the node the room is read for, so a surface's own box
 // takes no room from what it holds (`coverBoxes`), as the floating panel's open view
 // covers none of the thread it shows. A chrome owner that changes the box it covers
-// says so (`announceRoom`), since no scroll or resize tells a reader.
+// says so (`announceRoom`), since no scroll or resize tells a reader. It says so once,
+// as the change starts. With `rest` the covers count where they come to rest, for a box
+// placed in the room on that news, as a thread card is; by default they count where
+// drawn, as a hit test at the reading line finds them (user-place.js, `readingAt`).
 export function shownWindow({
   within = null,
   gap = 0,
   viewport = "visual",
   across = null,
   item = null,
+  rest = false,
 }
+
 
 
 
@@ -189,7 +194,7 @@ export function shownWindow({
   const right = Math.min(offsetLeft + width, within?.right ?? Infinity) - gap;
   let top = Math.max(offsetTop, within?.top ?? -Infinity);
   let bottom = Math.min(offsetTop + height, within?.bottom ?? Infinity);
-  for (const box of coverBoxes(item)) {
+  for (const box of coverBoxes(item, { rest })) {
     if (!overlapsAcross(box, across ?? { left, right })) continue;
     ({ top, bottom } = coverCut(box, top, bottom, { offsetTop, height }));
   }
@@ -1336,27 +1341,33 @@ export function frameView(frame                   , within     ) {
 // scroll, a shadow stage's included (`watchScrolls`); a resize; the visual viewport,
 // which a soft keyboard or a pinch-pan moves without either; a native layer opening or
 // closing, which changes what a modal admits (`watchLayerChanges`); and chrome the room
-// is measured against changing the box it covers, which its owner announces
-// (`ROOM_MOVED`). Returns the call that stops watching.
+// is measured against changing the box it covers (`watchCovers`). Returns the call that
+// stops watching.
 const ROOM_MOVED = "lf-room-moved";
 export const announceRoom = (target              = document) =>
   target.dispatchEvent(new Event(ROOM_MOVED, { bubbles: true, composed: true }));
+// Chrome the room is measured against changing the box it covers, which its owner
+// announces (`announceRoom`): what a box placed in that room hears beside the scrolls
+// and resizes around itself, which it follows on its own (floating.js).
+export function watchCovers(callback            ) {
+  document.addEventListener(ROOM_MOVED, callback, true);
+  return () => document.removeEventListener(ROOM_MOVED, callback, true);
+}
 export function watchRoom(callback            ) {
   const viewport = visualViewport;
-  const listening                                    = [
+  const listening                          = [
     [window, "resize"],
     [viewport, "scroll"],
     [viewport, "resize"],
-    [document, ROOM_MOVED, true],
   ];
-  for (const [target, type, capture] of listening)
-    target.addEventListener(type, callback, capture);
+  for (const [target, type] of listening) target.addEventListener(type, callback);
   const stops = [
     watchScrolls(callback),
     watchLayerChanges(callback),
+    watchCovers(callback),
     () => {
-      for (const [target, type, capture] of listening)
-        target.removeEventListener(type, callback, capture);
+      for (const [target, type] of listening)
+        target.removeEventListener(type, callback);
     },
   ];
   return () => {

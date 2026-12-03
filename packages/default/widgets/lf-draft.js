@@ -838,8 +838,8 @@ defineWidget("lf-draft", Draft, {
     },
   },
   // The draft as the rest of the chrome names it, never by its id.
-  inputs: (element) => {
-    const label = nameOf(element);
+  inputs: (element, { get }) => {
+    const label = nameOf(get, element);
     return {
       host: element,
       exhibit: element.matches("[data-lf-exhibit] *"),

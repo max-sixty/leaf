@@ -6,12 +6,10 @@ field's meaning is its description there. The tests hold real readings to it
 (`interact_support.served_state_error`), and the browser build generates the type the
 runtime and the Worker read it by."""
 
-from datetime import timedelta
 from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.files import revision_labels
-from leaf.records.activity import WORKING_GRACE
 from leaf.records.read_state import seen_revision
 from leaf.serving.served_state.browser import BrowserReading, project_browser_state
 from leaf.serving.served_state.context import PageRead, read_page
@@ -58,7 +56,6 @@ def read_served_page(
     work = context.work
     state = {
         "now": context.now,
-        "working_grace_ms": WORKING_GRACE // timedelta(milliseconds=1),
         "taken": context.taken,
         "active": active,
         "versions": list(context.versions),
@@ -119,7 +116,7 @@ def served_layer_identity(context: PageRead, view_revision: int | None) -> dict:
     the layer serves, and a reader of the page's state such as `leaf page state` has
     no use for it."""
     active = context.active
-    if active is None:
+    if active is None or view_revision in (None, active["revision"]):
         return context.layer
-    shown = context.revision(view_revision or active["revision"]).registry
+    shown = context.revision(view_revision).registry
     return context.serve_layer(shown["$layer"])

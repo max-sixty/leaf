@@ -116,13 +116,14 @@
  * resolved thread. Once every one is answered it shows a check, with the answer's own
  * words where the panel holds one obligation. So a queue shows each obligation's state
  * and how far the user has worked through it, and an undo that reopens an obligation
- * puts On Me's symbol back. Which obligations a panel holds is `readObligations(panel)`:
- * `all` holds its live widget obligations (keeping its answer line and counts stable),
- * while `user` holds every actionable On Me queue row in the panel (live widgets plus
- * open anchored threads and resends), so a tally of the queue counts the same waiting
- * work. A row whose panel's markup asks the user something keeps the line's room either
- * way (`asks`), so an answer moves no row; a row with no asking widget still shows On
- * Me's symbol (`on-me`) while an anchored On Me row waits in its panel. While the
+ * puts On Me's symbol back. Which obligations a panel holds is
+ * `readObligations(get, panel)`: `all` holds its live widget obligations (keeping its
+ * answer line and counts stable), while `user` holds every actionable On Me queue row
+ * in the panel (live widgets plus open anchored threads and resends), so a tally of
+ * the queue counts the same waiting work. A row whose panel's markup asks the user
+ * something keeps the line's room either way (`asks`), so an answer moves no row; a row
+ * with no asking widget still shows On Me's symbol (`on-me`) while an anchored On Me
+ * row waits in its panel. While the
  * version diff is on, each tab counts the marked passages its panel holds, including
  * inactive panels. While page search is open (mutually exclusive with the version diff),
  * `TabSearch` derives per-panel match counts and the active match's panel from
@@ -156,6 +157,7 @@ import {
   nameOf,
   readObligations,
   scrollIntoView,
+  type readAtom,
 } from "/runtime/widget-api.js";
 import { Contribute, defineWidget, viewsOf } from "/runtime/effect-widget.js";
 import type { DrawnKeys } from "/runtime/effect-widget.js";
@@ -580,7 +582,7 @@ export function rowFacts(
             ? answer && !said
               ? `Answered: ${answer}`
               : ""
-            : `${total} widget questions answered`
+            : `${counted(total, "question")} answered`
           : only
             ? answer && !said
               ? `Answered: ${answer}`
@@ -1051,7 +1053,15 @@ export const TabSet = Html.component({
  *  stands in no section, and the page's `<title>` names it: `main` has no name of its
  *  own, so its label would be its words run together. */
 export const tabSetInputs =
-  (parts: boolean) => (host: HTMLElement, reread: () => void, signal: AbortSignal) => {
+  (parts: boolean) =>
+  (
+    host: HTMLElement,
+    {
+      get,
+      reread,
+      signal,
+    }: { get: typeof readAtom; reread: () => void; signal: AbortSignal },
+  ) => {
     const side = host.getAttribute("list") === "side";
     const [back, ahead] = rowArrows(host);
     const main = host.parentElement;
@@ -1081,7 +1091,7 @@ export const tabSetInputs =
     const panels = panelNodes.map((node) => {
       const template = node.firstElementChild;
       // A row whose panel's markup asks the user something keeps the answer line's room.
-      const held = down ? readObligations(node) : null;
+      const held = down ? readObligations(get, node) : null;
       const items = held?.asks ? held.all : null;
       return {
         node,
@@ -1090,10 +1100,10 @@ export const tabSetInputs =
         summary: node.getAttribute("summary"),
         group: node.getAttribute("group"),
         face: template instanceof HTMLTemplateElement ? template.innerHTML : null,
-        changes: comparisonChanges(node).length,
+        changes: comparisonChanges(get, node).length,
         asked: items && {
           ...tally(items),
-          words: items.length === 1 ? answerWords(items[0]!) : "",
+          words: items.length === 1 ? answerWords(get, items[0]!) : "",
         },
         onMe: Boolean(held?.user.length),
       };
@@ -1108,8 +1118,8 @@ export const tabSetInputs =
       flow: parts ? root : host.getAttribute("flow") === "page",
       back,
       ahead,
-      label: nameOf(host) || (root ? nameOf(document) : ""),
-      agent: agentName(),
+      label: nameOf(get, host) || (root ? nameOf(get, document) : ""),
+      agent: agentName(get),
       initialOpen: views.opening()?.id ?? null,
     };
   };

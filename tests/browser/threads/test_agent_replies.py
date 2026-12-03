@@ -609,7 +609,7 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
     word = page.locator(card_of(promised)).locator(
         f'.lf-msg[data-lf-event="{promise["id"]}"] .lf-msg-leaves'
     )
-    expect(word).to_have_accessible_name("Still to do, Open in On Codex")
+    expect(word).to_have_accessible_name("Still to do, Open On Codex")
     item = page.locator(f".lf-fp-view .lf-fp-on-item[data-lf-key='{promise['id']}']")
     word.focus()
     page.keyboard.press("Enter")
@@ -946,7 +946,8 @@ def test_an_older_answer_keeps_newer_work_visible_without_its_progress_history(
     workflows = page.evaluate(
         """async id => {
           const {readThreads} = await window.__lfThreadsApi();
-          return readThreads().threads.find(thread => thread.id === id).workflows;
+          const {readAtom} = await window.__lfWidgetApi();
+          return readThreads(readAtom).threads.find(thread => thread.id === id).workflows;
         }""",
         root,
     )

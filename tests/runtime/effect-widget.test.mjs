@@ -17,7 +17,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { signal } from "/vendor/signals-core.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
 import {
   Contribute,
   HoldPresentation,
@@ -45,6 +45,9 @@ import {
 let tags = 0;
 
 const Message = UiSchema.TaggedEnum({ ClickedShip: {} });
+
+// A fact a widget's inputs read through `get`, as they read the page's readings.
+const fact = (initial) => createStateAtom(initial);
 
 // A widget that shows its `state.decide.value` and a `note` its inputs read, and
 // records "ship" when its button is pressed.
@@ -170,9 +173,9 @@ test("a press inside a nested widget records one action from the widget that dre
   }
 });
 
-test("what its inputs read gives it new props when a signal they read moves", async () => {
-  const note = signal("first");
-  const el = widget({ inputs: () => ({ note: note.value }) });
+test("what its inputs read gives it new props when an atom they read moves", async () => {
+  const note = fact("first");
+  const el = widget({ inputs: (_element, { get }) => ({ note: get(note.atom) }) });
   document.body.append(el);
   const text = () => el.querySelector(".note")?.textContent;
   assert.equal(text(), "first");
@@ -181,7 +184,7 @@ test("what its inputs read gives it new props when a signal they read moves", as
   el.addEventListener("pending-task", (event) =>
     pending.push(/** @type {any} */ (event).complete),
   );
-  note.value = "second";
+  note.set("second");
   await Promise.all(pending);
   assert.equal(text(), "second");
   el.remove();
@@ -191,7 +194,7 @@ test("a listener its inputs add with their signal lasts as long as their reading
   let readings = 0;
   let heard = 0;
   const el = widget({
-    inputs: (element, reread, signal) => {
+    inputs: (element, { reread, signal }) => {
       readings++;
       element.addEventListener(
         "ping",
@@ -243,11 +246,11 @@ test("nodes in arrays and shared cyclic records from inputs compare by identity"
     });
     return node;
   });
-  const which = signal(0);
+  const which = fact(0);
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Rows, {
-    inputs: () => {
-      const row = { node: /** @type {Element} */ (nodes[which.value]) };
+    inputs: (_element, { get }) => {
+      const row = { node: /** @type {Element} */ (nodes[get(which.atom)]) };
       Object.assign(row, { parent: row });
       return { rows: [row, row] };
     },
@@ -264,7 +267,7 @@ test("nodes in arrays and shared cyclic records from inputs compare by identity"
     pending.push(/** @type {any} */ (event).complete),
   );
   document.body.append(el);
-  which.value = 1;
+  which.set(1);
   await Promise.all(pending);
   assert.deepEqual(errors, []);
   assert.equal(el.querySelector("output")?.textContent, "second,second");
@@ -291,12 +294,12 @@ test("a property its host sets reaches the component as a prop of that name", as
   el.remove();
 });
 
-test("inputs that throw when a signal moves fail the widget, not the code that moved it", () => {
-  const note = signal("first");
+test("inputs that throw when an atom they read moves fail the widget, not the code that moved it", () => {
+  const note = fact("first");
   const el = widget({
-    inputs: () => {
-      if (note.value === "bad") throw new Error("cannot read");
-      return { note: note.value };
+    inputs: (_element, { get }) => {
+      if (get(note.atom) === "bad") throw new Error("cannot read");
+      return { note: get(note.atom) };
     },
   });
   document.body.append(el);
@@ -305,7 +308,7 @@ test("inputs that throw when a signal moves fail the widget, not the code that m
   el.addEventListener("error", (event) =>
     errors.push(/** @type {ErrorEvent} */ (event).error),
   );
-  note.value = "bad";
+  note.set("bad");
   assert.equal(errors.length, 1);
   assert.match(String(errors[0]), /cannot read/);
   el.remove();
@@ -372,8 +375,8 @@ test("a member set before the element connects reaches its root, and draws befor
 });
 
 test("a set that changes no prop's value, or reaches a failed root, starts no draw and says none", async () => {
-  const note = signal({ text: "same" });
-  const el = widget({ inputs: () => ({ note: note.value.text }) });
+  const note = fact({ text: "same" });
+  const el = widget({ inputs: (_element, { get }) => ({ note: get(note.atom).text }) });
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Broken);
   const broken = /** @type {HTMLElement & {state: unknown}} */ (
@@ -393,7 +396,7 @@ test("a set that changes no prop's value, or reaches a failed root, starts no dr
     said.length = 0;
     // Inputs read again to the same props, the same reading set again, and a reading
     // for a root that failed as it mounted.
-    note.value = { text: "same" };
+    note.set({ text: "same" });
     el.state = reading;
     broken.state = { decide: { value: "ship" } };
     await settled();
@@ -731,11 +734,11 @@ for (const failedFirst of [false, true])
     // As a Mount that declares thread outlets registers the widget's surface, which moves
     // the opener its inputs read. Here it drops an input, which the view loses, and the
     // message a member set before the root stood reads the props as they stand.
-    const ready = signal(!failedFirst);
-    const gone = signal(false);
+    const ready = fact(!failedFirst);
+    const gone = fact(false);
     const Drop = Mount.make("Drop", {}, () =>
       Effect.sync(() => {
-        gone.value = true;
+        gone.set(true);
         return Component.noop;
       }),
     );
@@ -755,9 +758,9 @@ for (const failedFirst of [false, true])
     });
     const tag = `lf-effect-${++tags}`;
     defineWidget(tag, Shows, {
-      inputs: () => {
-        if (!ready.value) throw new Error("not ready");
-        return gone.value ? {} : { label: "old" };
+      inputs: (_element, { get }) => {
+        if (!get(ready.atom)) throw new Error("not ready");
+        return get(gone.atom) ? {} : { label: "old" };
       },
       members: { copy: { get: () => undefined, set: () => Copied.Copied() } },
     });
@@ -774,7 +777,7 @@ for (const failedFirst of [false, true])
     document.body.append(el);
     try {
       if (failedFirst) {
-        ready.value = true;
+        ready.set(true);
         assert.equal(pending.length, 1);
       }
       await Promise.all(pending.splice(0));
@@ -834,21 +837,21 @@ test("a shadow widget shows its authored children until its root draws, on each 
 });
 
 test("inputs that throw show the box beside the authored children until they read again, as the root holds them included", () => {
-  const note = signal("first");
+  const note = fact("first");
   const el = widget({
-    inputs: () => {
-      if (note.value === "bad") throw new Error("cannot read");
-      return { note: note.value };
+    inputs: (_element, { get }) => {
+      if (get(note.atom) === "bad") throw new Error("cannot read");
+      return { note: get(note.atom) };
     },
   });
   el.innerHTML = "<p>authored</p>";
   document.body.append(el);
   el.addEventListener("error", () => {});
   try {
-    note.value = "bad";
+    note.set("bad");
     assert.equal(el.querySelector("p")?.textContent, "authored");
     assert.ok(el.querySelector(".lf-error"));
-    note.value = "first";
+    note.set("first");
     assert.equal(el.querySelector(".lf-error"), null);
   } finally {
     el.remove();
@@ -856,11 +859,11 @@ test("inputs that throw show the box beside the authored children until they rea
 });
 
 test("inputs that throw as the element connects draw no root until a reading succeeds", async () => {
-  const note = signal("bad");
+  const note = fact("bad");
   const el = widget({
-    inputs: () => {
-      if (note.value === "bad") throw new Error("cannot read");
-      return { note: note.value };
+    inputs: (_element, { get }) => {
+      if (get(note.atom) === "bad") throw new Error("cannot read");
+      return { note: get(note.atom) };
     },
   });
   /** @type {unknown[]} */
@@ -874,7 +877,7 @@ test("inputs that throw as the element connects draw no root until a reading suc
       failures.map((failure) => String(failure)),
       ["Error: cannot read"],
     );
-    note.value = "good";
+    note.set("good");
     await new Promise((resolve) => setTimeout(resolve));
     assert.equal(el.querySelector(".lf-error"), null);
     assert.equal(shown(el), "none");
@@ -1946,13 +1949,13 @@ test("a row its update brings into view moves by Leaf's reveal, never the browse
   }
 });
 
-test("a Mount that moves an inputs signal during first draw updates the one standing root", async () => {
-  const note = signal("first");
+test("a Mount that moves an atom the inputs read during first draw updates the one standing root", async () => {
+  const note = fact("first");
   let mountedCount = 0;
   const Notify = Mount.make("NotifyInput", {}, () =>
     Effect.sync(() => {
       mountedCount += 1;
-      if (note.value === "first") note.value = "from-mount";
+      if (note.peek() === "first") note.set("from-mount");
       return Component.noop;
     }),
   );
@@ -1968,7 +1971,10 @@ test("a Mount that moves an inputs signal during first draw updates the one stan
       h.div.onMount(Notify()).children(h.span.class("note").children(h.props.note)),
   });
   const tag = `lf-effect-${++tags}`;
-  defineWidget(tag, Reentrant, { shadow: true, inputs: () => ({ note: note.value }) });
+  defineWidget(tag, Reentrant, {
+    shadow: true,
+    inputs: (_element, { get }) => ({ note: get(note.atom) }),
+  });
   const el = document.createElement(tag);
   /** @type {PromiseLike<unknown>[]} */
   const pending = [];
@@ -1982,7 +1988,7 @@ test("a Mount that moves an inputs signal during first draw updates the one stan
     assert.equal(mountedCount, 1);
     assert.equal(el.shadowRoot?.querySelectorAll(".note").length, 1);
     assert.equal(el.shadowRoot?.querySelector(".note")?.textContent, "from-mount");
-    note.value = "after";
+    note.set("after");
     await Promise.all(pending.splice(0));
     assert.equal(el.shadowRoot?.querySelector(".note")?.textContent, "after");
   } finally {
@@ -2206,7 +2212,7 @@ test("reattaching a widget from its inputs abort listener mounts cleanly from wa
     let reattached = false;
     let failed = initiallyBad;
     const el = widget({
-      inputs: (host, _reread, signal) => {
+      inputs: (host, { signal }) => {
         signal.addEventListener("abort", () => {
           if (reattached) return;
           reattached = true;
@@ -2306,7 +2312,7 @@ test("inputs that reread or move the host during their first read mount one root
   // Case 1: first `inputs` run calls `reread()` synchronously.
   let count = 0;
   const rereadEl = widget({
-    inputs: (_host, reread) => {
+    inputs: (_host, { reread }) => {
       count += 1;
       if (count === 1) reread();
       return { note: `n${count}` };
@@ -2363,10 +2369,10 @@ test("a root that closes gives what its last task left, and puts the user nowher
     update: {},
     view: (h) => h.div.children(h.button.attr("type", "button").children(h.props.note)),
   });
-  const note = signal("first");
+  const note = fact("first");
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, OutputWidget, {
-    inputs: () => ({ note: note.value }),
+    inputs: (_element, { get }) => ({ note: get(note.atom) }),
     members: {
       note: {
         get: (/** @type {unknown} */ _model, /** @type {{note: string}} */ props) =>
@@ -2392,7 +2398,7 @@ test("a root that closes gives what its last task left, and puts the user nowher
     // after it, then disconnect before any of it runs.
     const inner = /** @type {HTMLButtonElement | null} */ (el.querySelector("button"));
     inner?.focus();
-    note.value = "second";
+    note.set("second");
     el.remove();
     elsewhere.focus();
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -2451,9 +2457,11 @@ test("HoldPresentation dispatches pending-task when active and resolves when its
     subscriptions: ({ props }) => props.keys.map((key) => HoldPresentation(key)),
     view: (h) => h.output.children(h.props.keys.join(",")),
   });
-  const active = signal(["a", "b"]);
+  const active = fact(["a", "b"]);
   const tag = `lf-effect-${++tags}`;
-  defineWidget(tag, HoldWidget, { inputs: () => ({ keys: active.value }) });
+  defineWidget(tag, HoldWidget, {
+    inputs: (_element, { get }) => ({ keys: get(active.atom) }),
+  });
   const el = document.createElement(tag);
   /** @type {Array<{ settled: boolean, promise: Promise<void> }>} */
   const holds = [];
@@ -2476,7 +2484,7 @@ test("HoldPresentation dispatches pending-task when active and resolves when its
       [false, false],
     );
     // Dropping key "a" resolves only "a"'s hold; "b" stays pending.
-    active.value = ["b"];
+    active.set(["b"]);
     await settled();
     assert.equal(holds[0].settled, true);
     assert.equal(holds[1].settled, false);
@@ -2576,9 +2584,11 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout fo
     update: {},
     view: (h) => h.div.onMount(Install({ label: h.props.label })),
   });
-  const label = signal("first");
+  const label = fact("first");
   const tag = `lf-effect-${++tags}`;
-  defineWidget(tag, View, { inputs: () => ({ label: label.value }) });
+  defineWidget(tag, View, {
+    inputs: (_element, { get }) => ({ label: get(label.atom) }),
+  });
   const el =
     /** @type {HTMLElement & {lfPreview?: () => unknown, lfWord?: () => unknown}} */ (
       document.createElement(tag)
@@ -2594,7 +2604,7 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout fo
     assert.equal(el.lfWord?.(), "first");
 
     // Re-declare with a new label, then run the older cleanup: replacement stays intact.
-    label.value = "second";
+    label.set("second");
     await settled();
     assert.equal(cleanups.length, 2);
     assert.deepEqual(el.lfPreview?.(), { name: "second" });
@@ -2865,12 +2875,15 @@ test("a kept member that reads a prop is kept as the prop moves it, and a member
       return h.button.on("click", BumpMessage.Bumped()).children(h.props.note);
     },
   });
-  const note = signal("authored");
-  const again = signal(0);
+  const note = fact("authored");
+  const again = fact(0);
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Noted, {
     // A fresh, equal list at each reading, as an inputs reading of the page gives.
-    inputs: () => (void again.value, { note: note.value, list: [1, 2] }),
+    inputs: (_element, { get }) => (
+      void get(again.atom),
+      { note: get(note.atom), list: [1, 2] }
+    ),
     members: {
       note: {
         get: (/** @type {unknown} */ _model, /** @type {{note: string}} */ props) => {
@@ -2888,13 +2901,13 @@ test("a kept member that reads a prop is kept as the prop moves it, and a member
     await settled();
     // What the root started with is not written.
     assert.deepEqual(keptMembers(el, ["note"]), {});
-    note.value = "revised";
+    note.set("revised");
     await settled();
     assert.equal(el.note, "revised");
     assert.deepEqual(keptMembers(el, ["note"]), { note: "revised" });
     // The inputs read again to equal props, which Effect UI doesn't take: the root
     // holds the props it held, and those are the ones the member is given.
-    again.value = 1;
+    again.set(1);
     await settled();
     /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
     await settled();
@@ -3042,13 +3055,13 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' under the
   }).pipe(Effect.scoped, Effect.runSync);
 
   setMounted({ ...(previousApp ?? {}), deferredArrival });
-  const holdPresented = signal(true);
-  const holdArrived = signal(true);
+  const holdPresented = fact(true);
+  const holdArrived = fact(true);
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, DualHoldWidget, {
-    inputs: () => ({
-      holdPresented: holdPresented.value,
-      holdArrived: holdArrived.value,
+    inputs: (_element, { get }) => ({
+      holdPresented: get(holdPresented.atom),
+      holdArrived: get(holdArrived.atom),
     }),
   });
   const el = document.createElement(tag);
@@ -3070,18 +3083,18 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' under the
     assert.equal(arrivalsOutstanding(), before + 1);
 
     // Releasing `presented` leaves `arrived` outstanding.
-    holdPresented.value = false;
+    holdPresented.set(false);
     await settled();
     assert.equal(presentedHolds[0].settled, true);
     assert.equal(arrivalsOutstanding(), before + 1);
 
     // Releasing `arrived` settles the deferred arrival.
-    holdArrived.value = false;
+    holdArrived.set(false);
     await settled();
     assert.equal(arrivalsOutstanding(), before);
 
     // Re-enabling `arrived` and removing the element settles on root close.
-    holdArrived.value = true;
+    holdArrived.set(true);
     await settled();
     assert.equal(arrivalsOutstanding(), before + 1);
     el.remove();

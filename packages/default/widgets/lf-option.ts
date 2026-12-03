@@ -20,6 +20,7 @@ import {
 import {
   elementById,
   placePreview,
+  readAtom,
   readObligations,
   rowWalk,
 } from "/runtime/widget-api.js";
@@ -71,9 +72,11 @@ export const fieldOf = (host: Element): HTMLElement | null =>
 // obligation owns the ordinary add form below its options instead; an obligation
 // already inside a thread has no second form, so its surrounding thread owns the reply.
 // Read at a press, never as an input: an input reading it would draw every option on
-// the page again whenever any obligation moved, each searching all of them.
-const groupThread = (host: Element): string | null =>
-  (host.id && readObligations().byId.get(`widget:${host.id}`)?.thread) || null;
+// the page again whenever any obligation moved, each searching all of them. A press
+// reads it once (`readAtom`); the keyboard's `when` reads it with no `get`, which
+// follows the obligations as a key's reflection does until `when` takes a `get`.
+const groupThread = (host: Element, get?: typeof readAtom): string | null =>
+  (host.id && readObligations(get).byId.get(`widget:${host.id}`)?.thread) || null;
 
 const OptionMessage = UiSchema.TaggedEnum({
   PressedReply: {},
@@ -110,8 +113,13 @@ const markKeys = (option: Element): DrawnKeys<OptionMessage> => {
         plural: "options",
         rows: () => optionsOf(host).flatMap((o) => markOf(o) ?? []),
       }),
-      { id: "option.toggle", keys: [" "], title: "toggle", control: ".lf-pick" },
-      { id: "option.reach", keys: [], label: "⇥", title: "Reach an option's mark" },
+      {
+        id: "option.toggle",
+        keys: [" "],
+        title: "toggle selection",
+        control: ".lf-pick",
+      },
+      { id: "option.reach", keys: [], label: "⇥", title: "Move to an option" },
     ],
   };
 };
@@ -124,7 +132,7 @@ const ReadGroupThread = Command.make(
   ({ option }) =>
     Effect.sync(() => {
       const host = option.parentElement;
-      const thread = host && groupThread(host);
+      const thread = host && groupThread(host, readAtom);
       return thread ? OptionMessage.OpenedReply({ thread }) : Component.noop;
     }),
 );
@@ -202,7 +210,7 @@ const Reference = <Msg>(
     .attr("part", "ref")
     .attr("href", `#${target}`)
     .prop("lfPreview", () => {
-      const block = elementById(target, option);
+      const block = elementById(readAtom, target, option);
       return block ? placePreview(block) : null;
     })
     .children(text);

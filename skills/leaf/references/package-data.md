@@ -67,7 +67,11 @@ For non-button triggers (drags, drops, typed values), dispatch a cancelable `Com
 on the target (found via `elementById`) from an off-DOM `<button>` (don't call `.click()`):
 
 ```js
-const taken = elementById(element.getAttribute("for"), element)?.dispatchEvent(
+const taken = elementById(
+  readAtom,
+  element.getAttribute("for"),
+  element,
+)?.dispatchEvent(
   new CommandEvent("command", {
     command: "--set-amount",
     source: Object.assign(document.createElement("button"), {
@@ -154,7 +158,8 @@ Verb modifiers and constraints:
   `content: "markup"`, and may have presentation-only modules/shadow roots—never its own
   state, obligations, history, data, or visual parts.
 - **`writer: "agent"`**: requires an `attribute` or `value` record; workers write it via
-  `leaf page report` (optional `text: true` requires a short human-readable `detail.text`).
+  `leaf page report` (optional `text: true` requires a short human-readable `detail.text`),
+  and the widget draws the report in force from that verb's `state`, as any verb's.
   Each verb has one writer. Composition automatically injects `overruled` on widgets with
   agent verbs (letting a version keep authored state over reports) and `restated` on
   single-state user widgets—omit both from package declarations, except on elements targeted
@@ -182,7 +187,7 @@ Modules draw and record state via `RecordAction`
 ([module-state.md, "Reading and recording state"](module-state.md#reading-and-recording-state)),
 format answers with `static answerWords`
 ([module-state.md, "Declared widget state"](module-state.md#declared-widget-state)), and
-read obligations with `readObligations()`
+read obligations with `readObligations(get)`
 ([module-reading.md, "Reading and opening obligations"](module-reading.md#reading-and-opening-obligations)).
 
 ## Instance input contracts
@@ -203,44 +208,6 @@ earlier actions that satisfy the new schema while the log retains the original a
 Declare attributes that hold another element's `id` in `refers: {"attr": {}}` (inputs using
 `reference` don't need a `refers` entry; `$keys.inputs`). `page check` rejects dangling
 ids; semantic range/value checks belong in the widget and `page check --render`.
-
-## Work roles
-
-Map tags onto Leaf's four work roles in `$work.widgets`
-([module-reading.md, "Work hierarchies"](module-reading.md#work-hierarchies)):
-
-- `scope`: bounds a hierarchy (reading stops at nested scopes).
-- `goal`: unit of work with `state` (attribute of exactly one `value` verb), `done` and
-  `stopped` value lists, and optional `stoppedAt` attribute.
-- `worker`: agent with `state`, `running` and `retired` value lists, and optional `on`
-  (`refers` attribute pointing to a `goal`).
-- `evidence`: observed data element.
-
-```json
-{
-  "$work": {
-    "widgets": {
-      "lf-atlas-task": {
-        "role": "goal",
-        "state": "status",
-        "done": ["done"],
-        "stopped": ["blocked"]
-      },
-      "lf-atlas-worker": {
-        "role": "worker",
-        "state": "state",
-        "running": ["working"],
-        "retired": ["done"],
-        "on": "on"
-      }
-    }
-  }
-}
-```
-
-`page init`, `page check`, and `package check` validate `$work.widgets` against tag
-declarations, and `page check` refuses a worker whose `on` names anything but a goal
-(`examples/command-hub.page/` is the worked example).
 
 ## External or derived data
 

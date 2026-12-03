@@ -5,6 +5,7 @@
 import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { readOutline } from "../../packages/default/widgets/lf-toc.js";
 import {
   createSectionSearchMatcher,
@@ -23,6 +24,7 @@ function marked(markup, { threads = [], onMe = [], changes = [], toc = "" } = {}
   document.body.innerHTML = `<aside><lf-toc id="contents" ${toc}></lf-toc><p id="aside-note">Aside.</p></aside><main>${markup}</main>`;
   const host = /** @type {HTMLElement} */ (document.querySelector("lf-toc"));
   const { main, sections } = readOutline(
+    readAtom,
     host,
     (/** @type {Element} */ heading) => heading.textContent ?? "",
   );
@@ -211,6 +213,7 @@ test("On Me counts come from grouped queue rows while ordinary open threads coun
     '<h2>Resend</h2><lf-options id="stuck-w"></lf-options></main>';
   const host = /** @type {HTMLElement} */ (document.querySelector("lf-toc"));
   const { main, sections } = readOutline(
+    readAtom,
     host,
     (/** @type {Element} */ heading) => heading.textContent ?? "",
   );
@@ -324,6 +327,7 @@ test("search matches count in the section holding their start node, bare text an
     "</main>";
   const host = /** @type {HTMLElement} */ (document.querySelector("lf-toc"));
   const { main, sections } = readOutline(
+    readAtom,
     host,
     (/** @type {Element} */ heading) => heading.textContent ?? "",
   );

@@ -1,17 +1,20 @@
 /* Compiled from queue-title.ts by build/typescript.mjs; edit that file. */ /* An obligation's subject, shared by On Me and package lists.
    Membership remains with the publisher. A title reads the current conversation
    or the rendered obligation or widget it names, without interpreting events. */
-import { addressableLabel } from "../readings/addressable-names.js";
+
+import { addressableLabelWith } from "../readings/addressable-names.js";
 import { elementById } from "../readings/passages.js";
 import { obligationHolding } from "../records/current-target.js";
-import { obligationPlace, readObligations } from "../records/obligations/place.js";
-import { threadNamed } from "../records/thread/state.js";
+import { obligationPlace, obligationsAtom } from "../records/obligations/place.js";
+import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { threadName } from "../records/thread/messages.js";
+import { documentChangesAtom } from "../state/semantic-state.js";
 
 
-/** The title On Me and On <agent> give an obligation record, whichever list it is on. */
-export function queueTitle(record                  ) {
-  const thread = record.thread ? threadNamed(record.thread) : null;
+function titleOf(get          , record                  ) {
+  const thread = record.thread
+    ? threadNamed(record.thread, get(threadStateAtom))
+    : null;
   const topic = thread ? threadName(thread) : "";
   // An obligation's prompt, which a to-do's title is.
   const title = record.prompt.text;
@@ -31,13 +34,23 @@ export function queueTitle(record                  ) {
         : null;
   if (widget !== null) {
     const own = elementById(widget);
-    const held = own && obligationHolding(readObligations().all, own);
+    const all = get(obligationsAtom).all;
+    const held = own && obligationHolding(all, own);
     return (
-      (held && addressableLabel(obligationPlace(held).context)) ||
-      addressableLabel(own) ||
+      (held && addressableLabelWith(get, obligationPlace(held, all).context)) ||
+      addressableLabelWith(get, own) ||
       topic ||
       record.id
     );
   }
   return topic || record.id;
 }
+/** The title On Me and On <agent> give an obligation record, whichever list it is on, as
+ *  a view reads it through `get`: a widget's is read from the page, so the view follows
+ *  the page as it is presented (`presentDocument`) and the settlements that take its
+ *  words off the page (readings/addressable-names.js), as well as the threads and the
+ *  obligations. */
+export const queueTitleWith = (get          , record                  ) => {
+  get(documentChangesAtom);
+  return titleOf(get, record);
+};

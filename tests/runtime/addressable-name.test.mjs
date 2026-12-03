@@ -26,7 +26,9 @@ import {
   titledElement,
   titlingHeading,
 } from "/runtime/readings/addressable-names.js";
+import { tagWord } from "/runtime/lib/element-word.js";
 import { registry } from "/runtime/state/registry.js";
+import "../../browser/widgets/lf-suggestion.js";
 
 // The cases the server's `passages.element_name` answers too.
 const CASES = JSON.parse(
@@ -216,4 +218,76 @@ test("a heading put first in a section takes it from the one it displaces", () =
   assert.equal(titledElement(earlier).id, "part");
   earlier.remove();
   assert.equal(titledElement(first).id, "part");
+});
+
+// A name is read from the element's words, as what it says is, so a reader that takes
+// `get` follows a decision that takes words off the page: an element's name, and an
+// anchor's label on it, move with the suggestion inside it.
+test("a reader of a name and an anchor's label follows a suggestion's decision", async () => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+  const { applicationState } = await import("/runtime/state/semantic-state.js");
+  const { anchorLabel, nameOf } = await import("/runtime/widget-api.js");
+  declare({
+    "lf-suggestion": { inline: true },
+    $decisions: {
+      "lf-suggestion": {
+        verb: "decide",
+        retires: { accept: ["lf-old"], reject: ["lf-new"] },
+      },
+    },
+    $modules: { "lf-suggestion": "s.js" },
+    $layer: { generation: "names-follow-settlements" },
+  });
+  document.body.innerHTML =
+    '<main><p id="p">Para <lf-suggestion id="s"><lf-old>A</lf-old>' +
+    "<lf-new>B</lf-new></lf-suggestion></p></main>";
+  applicationState.identify(1);
+  /** @param {string} outcome */
+  const decide = (outcome) =>
+    applicationState.captureDocument({
+      ...applicationState.read().document,
+      registry: {},
+      descriptors: new Map(),
+      authored: new Map([
+        [
+          "s",
+          {
+            tag: "lf-suggestion",
+            specs: new Map(),
+            positions: {},
+            state: { decide: { action: "decide", value: null, detail: { outcome } } },
+          },
+        ],
+      ]),
+    });
+  decide("reject");
+  const p = /** @type {Element} */ (document.getElementById("p"));
+  const names = Atom.make((get) => [
+    nameOf(get, p),
+    anchorLabel(get, { section: "p" }),
+  ]);
+  /** @type {string[] | undefined} */
+  let latest;
+  const stop = documentRuntime.registry.subscribe(names, (value) => (latest = value), {
+    immediate: true,
+  });
+  try {
+    assert.deepEqual(latest, ["Para A", "§ paragraph · Para A"]);
+    decide("accept");
+    assert.deepEqual(latest, ["Para B", "§ paragraph · Para B"]);
+  } finally {
+    stop();
+    declare();
+    applicationState.captureDocument({
+      ...applicationState.read().document,
+      authored: new Map(),
+    });
+    document.body.replaceChildren();
+  }
+});
+
+test("tagWord does not throw on a widget class whose lfWord method requires an element", () => {
+  assert.equal(tagWord("lf-suggestion"), "suggestion");
+  assert.equal(tagWord("lf-text-document"), "text document");
 });

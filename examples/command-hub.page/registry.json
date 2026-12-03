@@ -79,33 +79,8 @@
       }
     }
   },
-  "$work": {
-    "description": "Atlas work roles read through the public work projection.",
-    "widgets": {
-      "lf-atlas-plan": {
-        "role": "scope"
-      },
-      "lf-atlas-task": {
-        "role": "goal",
-        "state": "status",
-        "done": ["done"],
-        "stopped": ["blocked", "review", "stalled"],
-        "stoppedAt": "stopped-at"
-      },
-      "lf-atlas-worker": {
-        "role": "worker",
-        "state": "state",
-        "running": ["working"],
-        "retired": ["reaped", "done"],
-        "on": "on"
-      },
-      "lf-atlas-tree": {
-        "role": "evidence"
-      }
-    }
-  },
   "lf-atlas-plan": {
-    "description": "A goal-first command surface combining a work tree, its workers, and shared progress readings.",
+    "description": "A goal-first command surface holding a work tree and its workers. `overview` names the region whose Show latest button (`.atlas-refresh`) releases the newer readings its workers and worktrees hold back.",
     "attributes": {
       "properties": {
         "label": {
@@ -149,10 +124,6 @@
         "needs": {
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9-]*( [a-z0-9][a-z0-9-]*)*$"
-        },
-        "stopped-at": {
-          "type": "string",
-          "format": "date-time"
         },
         "talk": {
           "type": "boolean",

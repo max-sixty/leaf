@@ -589,7 +589,7 @@ export const PageInspectionNoDeps = Html.component({
             ),
           )
           .children("Copy diagnostics"),
-        actionPress(h, "symbol", "", "Close about this page", { action: "close" })
+        actionPress(h, "symbol", "", "Close About this page", { action: "close" })
           .ref(CloseRef)
           .on("click", PageInspectionMessage.PressedClose()),
       ),

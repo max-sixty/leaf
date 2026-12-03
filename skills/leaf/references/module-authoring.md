@@ -47,7 +47,8 @@ a reply or dialog), test `.lf-chrome` with `closestAcross` from
 
 Every export of `widget-api.js` is indexed here under the section that describes it.
 Each function's full contract is in the header of the module `widget-api.js` re-exports
-it from; functions acting on the DOM take their element first.
+it from; functions acting on the DOM take their element first, after the `get` a
+reader takes (`module-reading.md`, "Reading the page").
 
 In this file:
 
@@ -65,14 +66,13 @@ In [module-state.md](module-state.md):
 
 In [module-reading.md](module-reading.md):
 
-- "Reading the page": `says`, `named`, `phrasing`, `elementById`.
+- "Reading the page": `readAtom`, `says`, `named`, `phrasing`, `elementById`.
 - "Naming": `nameOf`, `titledElement`, `anchorLabel`.
 - "Markdown": `pageLinks`.
 - "Code": `langForPath`, `dressCode`, `PresentCopy`.
 - "Media URLs": `scopedMediaUrl`.
 - "Reading and opening obligations": `readObligations`, `answerWords`.
-- "Work hierarchies": `readWork`.
-- "Page history and reports": `readHistory`, `readReports`.
+- "Page history": `readHistory`.
 - "Reading version changes": `comparisonChanges`.
 
 In [module-input.md](module-input.md):

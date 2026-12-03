@@ -70,7 +70,12 @@ import { afterScript } from "../../base/rendering.js";
 import { placePoints } from "../../readings/pointed-place.js";
 import { threadKey, threadNames } from "../../state/thread/model.js";
 import { messageHolding } from "./selectors.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import {
+  createStateAtom,
+  mirrored,
+  type AtomRead,
+  type StateAtom,
+} from "../../base/state-atom.js";
 import { version as keptVersion } from "../../state/kept.js";
 import { inChrome } from "../../base/ui-marks.js";
 
@@ -433,33 +438,40 @@ export function createAnchorPlacement() {
     if (pending) pendingVersion.set(pendingVersion.peek() + 1);
     for (const hear of hearers) hear(change);
   }
+  // Where a thread stands, a saved draft and the pending composer: placement settled
+  // first, then followed through `get` by the view reading it, which hears it move once
+  // its hearers are told (`tell`), and by a reading kept from it (`placements`).
+  function settledFor(get: AtomRead, moved: StateAtom<number>) {
+    settle(false);
+    get(moved.atom);
+    placements.read();
+  }
+  function placedAtWith(get: AtomRead, id: string | null | undefined) {
+    settledFor(get, version);
+    return id == null ? undefined : placed.get(names.get(id)?.id ?? id);
+  }
+  function savedAtWith(get: AtomRead, context: string) {
+    settledFor(get, version);
+    return placed.get(SAVED + context);
+  }
+  function pendingAtWith(get: AtomRead) {
+    settledFor(get, pendingVersion);
+    return pendingPlaced;
+  }
   return Object.freeze({
     read,
     settle,
-    versionAtom: version.atom,
     hearPlaced: (hear: (placed: Placed) => void) => {
       hearers.add(hear);
       return () => void hearers.delete(hear);
     },
-    placedAt: (id: string | null | undefined) => {
-      settle(false);
-      version.read();
-      placements.read();
-      return id == null ? undefined : placed.get(names.get(id)?.id ?? id);
-    },
+    placedAt: (id: string | null | undefined) => placedAtWith(mirrored, id),
+    placedAtWith,
     // Where the saved comment draft with this context stands, placed as a thread is.
-    savedAt: (context: string) => {
-      settle(false);
-      version.read();
-      placements.read();
-      return placed.get(SAVED + context);
-    },
-    pendingAt: () => {
-      settle(false);
-      pendingVersion.read();
-      placements.read();
-      return pendingPlaced;
-    },
+    savedAt: (context: string) => savedAtWith(mirrored, context),
+    savedAtWith,
+    pendingAt: () => pendingAtWith(mirrored),
+    pendingAtWith,
     tracks: (id: string) => byId.has(names.get(id)?.id ?? id),
   });
 }

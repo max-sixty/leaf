@@ -2264,7 +2264,6 @@ def test_each_view_offers_only_the_gestures_it_paints(page_dir):
         events,
         2,
         presence_model.presence(page_dir, events),
-        {},
         {1, 2},
         cleanup_model.now_iso(),
     )[0]["views"]
@@ -2856,8 +2855,9 @@ def _news(server):
 def test_freshness_names_the_state_reading_and_changes_with_the_page(server, page_dir):
     """A finite cheap token names the same view as state without carrying its log.
 
-    After a source save, the token a tab sees already names the revision the state
-    read it prompts will answer with, so the tab reads once."""
+    A source save moves the token before anything activates it. The state read that
+    prompts makes the revision, and the next look names that read's reading, so the
+    tab reads once."""
     publish(page_dir)
     first = _news(server)["reading"]
     assert first == json.loads(fetch(f"{server}/api/state")[1])["reading"]
@@ -2871,11 +2871,27 @@ def test_freshness_names_the_state_reading_and_changes_with_the_page(server, pag
         == json.loads(fetch(f"{server}/api/state")[1])["reading"]
     )
 
+    commented = _news(server)["reading"]
     (page_dir / "index.html").write_text(PAGE.replace("<p>", "<p>Revised. ", 1))
-    saved = _news(server)["reading"]
+    assert _news(server)["reading"] != commented
     revised = json.loads(fetch(f"{server}/api/state")[1])
     assert revised["active"]["revision"] == 2
-    assert revised["reading"] == saved
+    assert _news(server)["reading"] == revised["reading"]
+
+
+def test_a_look_answers_while_the_page_s_transaction_is_held(server, page_dir):
+    """A state read holds the page's transaction while it reads the whole log, for
+    seconds on a large page. A look that waited for it would tell the tab its server
+    had gone, and the tab would ask for state again while the server still worked on
+    the first read, until reads queued on the lock for minutes. So a look answers
+    while the transaction is held, and names a source saved meanwhile."""
+    publish(page_dir)
+    before = _news(server)["reading"]
+    with ThreadPoolExecutor(1) as pool, transaction_model.PageTransaction(page_dir):
+        (page_dir / "index.html").write_text(PAGE.replace("<p>", "<p>Revised. ", 1))
+        # A look that waits for the transaction times out here.
+        look = pool.submit(_news, server)
+        assert look.result(timeout=STATED_TIMEOUT)["reading"] != before
 
 
 def test_another_pages_change_moves_only_the_pages_reading(server, page_dir):
@@ -3911,11 +3927,13 @@ def test_a_page_snapshot_stays_on_one_page_reading(page_dir, monkeypatch):
         }
 
 
-def test_frozen_history_and_comparisons_do_not_reopen_the_page(page_dir):
-    """A captured preview keeps old gesture words, even without its source directory.
+def test_a_snapshot_tells_history_in_the_words_of_the_revision_it_names(page_dir):
+    """A captured preview describes a gesture in the words of the revision it was
+    made on, and goes on doing so once the page publishes another.
 
-    The shown document asks for history only after an older revision received a
-    gesture. Reading just the shown/active documents is therefore insufficient.
+    The gesture was made on revision 1, whose words revision 2 renamed, so the
+    history row quotes revision 1, which the snapshot reads when the state read asks
+    for it (`PageSnapshot`).
     """
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="picks">')
     (page_dir / "index.html").write_text(source)
@@ -3961,7 +3979,8 @@ def test_frozen_history_and_comparisons_do_not_reopen_the_page(page_dir):
         for entry in comparison["document"]["projection"]["entries"]
     ] == [picked["id"]]
 
-    shutil.rmtree(page_dir)
+    (page_dir / "index.html").write_text(source.replace("Flag first", "A third plan"))
+    publish(page_dir)
 
     assert service.page_state() == before
     assert service.page_comparison(2, picked["seq"]) == comparison
@@ -4038,10 +4057,11 @@ def test_a_page_reading_moves_for_a_second_write_in_one_clock_tick(
 
 
 def test_a_page_reading_waits_out_an_append_in_progress(page_dir):
-    """A look names the log before an append or after it, never mid-write. A stat
-    crossing an in-place append can pair its modification time with the size before
-    it, a state the log was never at, so the look waits for the log's lease, which
-    every append holds, and then names the finished append as a state answer would."""
+    """`page_reading` names the log before an append or after it, never mid-write. A
+    stat crossing an in-place append can pair its modification time with the size
+    before it, a state the log was never at, so the reading waits for the log's
+    lease, which every append holds, and then names the finished append as a state
+    answer would."""
     absence_window = 0.2  # This duration is the subject of the absence assertion.
     with ThreadPoolExecutor(max_workers=1) as executor:
         with cleanup_model.flocked(page_dir / "events.jsonl") as log:

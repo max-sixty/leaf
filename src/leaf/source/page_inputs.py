@@ -150,26 +150,18 @@ def page_reading(page_dir: Path) -> str:
     ever at: the kernel puts the new modification time on the inode before the write
     lands, so a stat crossing an append to the log can pair that time with the size
     before it. Every append holds the log's lease, so a reading taken under it never
-    names one. The lease costs one lock per look, and a look waits out a transaction
-    in progress, whose end is what it would report anyway. A caller already inside
-    the page's transaction takes `held_page_reading`, since the lease is not
-    reentrant.
+    names one, at the cost of waiting out any transaction in progress. A caller
+    already inside the page's transaction takes `unleased_page_reading`, since the
+    lease is not reentrant.
     """
     with flocked(page_dir / EVENTS_FILE):
-        return held_page_reading(page_dir)
+        return unleased_page_reading(page_dir)
 
 
-def page_readings(page_dir: Path) -> tuple[str, tuple[str, str]]:
-    """`page_reading` and the `source_readings` of the same stamps, from one pass over
-    them under the log's lease, for the news a tab asks for several times a second
-    (`LivePage._activated`)."""
-    with flocked(page_dir / EVENTS_FILE):
-        stamps = page_stamps(page_dir)
-        return _token([*stamps, *_outside_stamps(page_dir)]), _split(stamps)
-
-
-def held_page_reading(page_dir: Path) -> str:
-    """`page_reading` for a caller that holds the log's lease.
+def unleased_page_reading(page_dir: Path) -> str:
+    """`page_reading` without taking the log's lease: for a caller inside the page's
+    transaction, which holds it already, and for the news a tab asks for several
+    times a second, which must not wait for it (`LivePage.news`).
 
     Every page input (`page_input`, `outside_inputs`), rather than the files a state
     response is known to read. The known-list is unmaintainable in the way that does

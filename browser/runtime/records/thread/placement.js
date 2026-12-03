@@ -9,7 +9,7 @@
    a place has no name of its own. */
 import {
   addressableLabel,
-  ownNaming,
+  ownNamingWith,
   titlingHeading,
 } from "../../readings/addressable-names.js";
 import { addressableWord } from "../../lib/element-word.js";
@@ -17,6 +17,7 @@ import { resolveAnchor, sectionOf } from "../../readings/anchor-resolution.js";
 import {
   authoredScope,
   documentOutline,
+  followWords,
   generatedOver,
   headed,
   HEADING,
@@ -25,9 +26,16 @@ import {
   leafSurface,
   pageDocument,
   pageReadingVersion,
-  settledAway,
+  settledAwayWith,
 } from "../../readings/passages.js";
-import { agentName } from "../../state/semantic-state.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { agentName, documentChangesAtom } from "../../state/semantic-state.js";
+import {
+  mirrorAtom,
+  mirrored,
+  readAtom,
+
+} from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
 import { focusElement,                       } from "../../dom/focus-targets.js";
@@ -40,7 +48,11 @@ import {
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import { livePoint } from "../../readings/pointed-place.js";
 
-import { readThreads as readPageThreads } from "./state.js";
+import {
+  readThreads as readPageThreads,
+  threadCollectionAtom,
+  threadsBySection,
+} from "./state.js";
 import { threadAttention } from "./workflow.js";
 import { kept } from "../../state/kept.js";
 import { anchorPlacement,             } from "./anchor-placement.js";
@@ -84,21 +96,40 @@ import { anchorPlacement,             } from "./anchor-placement.js";
 // inside one widget keep their order among themselves. A place in no tree at all — an
 // element a version activation has replaced — is no place, which is the same answer an
 // anchor that resolves nowhere gets.
+// Each reader here that a view follows takes `get` (`threadPlaceWith`,
+// `resolveThreadPlaceWith`), and follows through it the page as it is presented
+// (`presentDocument`), placement, and what settled away. Its name without `With` makes
+// the same reading for a Preact reader through the mirrors (base/state-atom.js,
+// `mirrored`), which follows placement and what settled away but not the presentation.
 
-const pagePlace = (place                            )                 =>
-  place?.isConnected && !leafSurface(place) && !settledAway(place) ? place : null;
 
-export const threadPlace = (
-  t                                                                  ,
-  placedAt          ,
-) => pagePlace(placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null));
+// What settled away is read whether or not a place stands, since words a decision
+// retired stand nowhere (`resolveAnchor`) until the decision is undone.
+const pagePlace = (
+  get          ,
+  place                            ,
+)                 => {
+  const away = settledAwayWith(get, place);
+  return place?.isConnected && !leafSurface(place) && !away ? place : null;
+};
+
+const threadPlaceOf = (get          , t           , placedAt          ) =>
+  pagePlace(get, placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null));
+export const threadPlaceWith = (get          , t           , placedAt          ) => {
+  get(documentChangesAtom);
+  return threadPlaceOf(get, t, placedAt);
+};
+export const threadPlace = (t           , placedAt          ) =>
+  threadPlaceOf(mirrored, t, placedAt);
 
 /** Where anchor placement puts a thread, saved comment draft, or pending composer on the
  *  page (`records/thread/anchor-placement.js`). */
 export const placedThread = anchorPlacement.placedAt;
-export const placedVersionAtom = anchorPlacement.versionAtom;
+export const placedThreadWith = anchorPlacement.placedAtWith;
 export const savedDraftPlace = anchorPlacement.savedAt;
+export const savedDraftPlaceWith = anchorPlacement.savedAtWith;
 export const pendingPlacement = anchorPlacement.pendingAt;
+export const pendingPlacementWith = anchorPlacement.pendingAtWith;
 
 // Travel reads the first passage segment or semantic element from canonical placement,
 // independently of whether the selected presentation paints a mark. A thread pointed
@@ -149,19 +180,30 @@ export function threadLanding(
  *  resolved element once tracked (falling back to `sectionOf` for detached quotes without
  *  re-resolving), or `resolveAnchor` + `sectionOf` before `anchorPlacement.read()` has
  *  indexed the thread, excluding Leaf's own surfaces and settled-away suggestion slots. */
-export function resolveThreadPlace(
-  thread
-
-
-               ,
+function resolveThreadPlaceOf(
+  get          ,
+  thread                              ,
 )                 {
   if (!thread) return null;
-  const placed = anchorPlacement.placedAt(thread.id);
-  if (placed?.place) return pagePlace(placed.place);
+  const placed = anchorPlacement.placedAtWith(get, thread.id);
+  if (placed?.place) return pagePlace(get, placed.place);
   if (!thread.anchor) return null;
-  if (anchorPlacement.tracks(thread.id)) return pagePlace(sectionOf(thread.anchor));
-  return pagePlace(resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor));
+  if (anchorPlacement.tracks(thread.id))
+    return pagePlace(get, sectionOf(thread.anchor));
+  return pagePlace(
+    get,
+    resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor),
+  );
 }
+export const resolveThreadPlaceWith = (
+  get          ,
+  thread                              ,
+) => {
+  get(documentChangesAtom);
+  return resolveThreadPlaceOf(get, thread);
+};
+export const resolveThreadPlace = (thread                              ) =>
+  resolveThreadPlaceOf(mirrored, thread);
 
 // `items` filed under each node above where each stands (`at`), in their order: each
 // climbs once to the top of the page, shadow trees included.
@@ -176,53 +218,63 @@ export function filedAbove   (items              , at                          )
   return filed;
 }
 
+/** A filing of the page that every region's reading reads through `get`, made once for
+ * all of them by `file`: in an atom for a reader that takes `get`, which follows the
+ * page as it is presented (`presentDocument`) and what `file` reads through it, and in
+ * a kept reading (state/kept.js) for a Preact reader, which reads it through the atom's
+ * mirror (`mirrored`). The kept reading goes with the mirrors (base/state-atom.js). */
+export function pageFiling   (file                      )               {
+  const atom = Atom.make((get) => {
+    get(documentChangesAtom);
+    return file(get);
+  });
+  mirrorAtom(
+    atom,
+    kept(() => {
+      pageReadingVersion();
+      return file(mirrored);
+    }),
+  );
+  return atom;
+}
+
+
 
 
 
 const NO_THREADS                    = Object.freeze([]);
 
-// Every placed thread filed once under each ancestor of its resolved element with a
-// single page-wide `places` map (O(items) map entries), plus a `bySection` index by
-// `anchor.section` so scoped widgets check their own threads in O(widget threads) rather
-// than scanning the whole page (`kept`).
-const filedThreads = kept(() => {
-  pageReadingVersion();
+// Every placed thread filed once under each ancestor of its resolved element, with one
+// page-wide `places` map (O(items) map entries).
+const filedThreads = pageFiling((get) => {
   const places = new Map                 ();
   const placed           = [];
-  const bySection = new Map                  ();
-  for (const thread of readPageThreads().threads) {
-    const section = thread.anchor?.section;
-    if (section) {
-      const list = bySection.get(section);
-      if (list) list.push(thread);
-      else bySection.set(section, [thread]);
-    }
-    const place = resolveThreadPlace(thread);
+  for (const thread of get(threadCollectionAtom).threads) {
+    const place = resolveThreadPlaceWith(get, thread);
     if (!place) continue;
     places.set(thread.id, place);
     placed.push(thread);
   }
   const byRegion = filedAbove(placed, (thread) => places.get(thread.id) ?? null);
   for (const list of byRegion.values()) Object.freeze(list);
-  for (const list of bySection.values()) Object.freeze(list);
-  return { byRegion, bySection, places };
+  return { byRegion, places };
 });
 
 /** Threads whose anchor names `section` (even when currently unplaced, as in a collapsed
- *  diff gap or inside a message surface), indexed once per thread/layout revision. */
-export const threadsInSection = (section        )                    =>
-  section ? (filedThreads().bySection.get(section) ?? NO_THREADS) : NO_THREADS;
+ *  diff gap or inside a message surface), as `threadsBySection` files them, read through
+ *  `get`. */
+export const threadsInSection = (get          , section        )                    =>
+  section ? (get(threadsBySection.atom).get(section) ?? NO_THREADS) : NO_THREADS;
 
 
 
 /** The page's threads, or those whose resolved anchor stands inside `region`, with each
- *  thread's resolved element in `places`. */
-export function readThreads(
-  region       ,
-)                                                     {
-  const page = readPageThreads();
+ *  thread's resolved element in `places`, read through `get`. A region's follow the
+ *  threads' placement and the page as it is presented (`presentDocument`). */
+export function readThreads(get          , region       )                              {
+  const page = get(threadCollectionAtom);
   if (region === undefined) return page;
-  const { byRegion, places: pagePlaces } = filedThreads();
+  const { byRegion, places: pagePlaces } = get(filedThreads);
   const threads = byRegion.get(region) ?? NO_THREADS;
   let places                                      = null;
   return {
@@ -296,7 +348,12 @@ export function headingAfter(heading         ) {
 // The reading records what stood over each element as its walk reached it, so a call
 // costs the node's depth: On Me asks it of every item it lists. A node the reading never
 // reached, as one the page does not draw, stands as the nearest element it reached does.
-export function partOver(node         ) {
+//
+// The parts are read from the page's reading and the words that name them, which the
+// settlements change as well as the page's nodes, so a reader that takes `get` follows
+// both (readings/passages.js, `followWords`); `partOver` reads once.
+export function partOverWith(get          , node         ) {
+  followWords(get);
   const { over } = outlineOf(node);
   let state = over.get(node);
   for (let at = upFrom(node); state === undefined && at; at = upFrom(at)) {
@@ -308,7 +365,7 @@ export function partOver(node         ) {
     if (at.heading) return at.heading;
     const { container } = at;
     if (!namesWhatItHolds(container, scope)) continue;
-    const naming = ownNaming(container);
+    const naming = ownNamingWith(get, container);
     if (!naming) continue;
     // A heading that titles its container heads what the container holds, and any other
     // name makes the container the part.
@@ -318,6 +375,7 @@ export function partOver(node         ) {
   }
   return null;
 }
+export const partOver = (node         ) => partOverWith(readAtom, node);
 // Whether the contract's name for `container` names what it holds: short of the document
 // it stands in and the page's column, never a slot, and never what Leaf generated there.
 const namesWhatItHolds = (container         , scope         ) =>
@@ -330,13 +388,15 @@ const namesWhatItHolds = (container         , scope         ) =>
 // (`partOver`), then the heading of a higher rank over each heading (the outline's
 // `above`), else the part over its container, as a reader of the page passes through
 // them to reach the node. A heading's own trail leaves it out. Each step costs what
-// `partOver` does, so a trail costs its length times that.
-export function partTrail(node         )            {
+// `partOver` does, so a trail costs its length times that. It is read through `get`, as
+// `partOverWith` reads each part.
+export function partTrail(get          , node         )            {
+  followWords(get);
   const over = (at         )                 => {
     const { above } = outlineOf(at);
-    if (!above.has(at)) return partOver(at);
+    if (!above.has(at)) return partOverWith(get, at);
     const container = headed(at);
-    return above.get(at) ?? (container ? partOver(container) : null);
+    return above.get(at) ?? (container ? partOverWith(get, container) : null);
   };
   const trail            = [];
   for (let part = over(node); part; part = over(part)) trail.unshift(part);

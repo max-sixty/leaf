@@ -4,7 +4,12 @@
  * surface shows for it away from the page (`addressableLabel`), and the word and label
  * an anchor on it shows (`sectionLabel`). Each reads authored words through the passage
  * reader, so generated chrome never names anything. The word for an element's kind is
- * the library's (lib/element-word.js, `addressableWord`). */
+ * the library's (lib/element-word.js, `addressableWord`).
+ *
+ * Each reading has one implementation, which takes `get` and reads an element's words
+ * through it (passages.js, `elementReading`), so a reader that takes `get` follows the
+ * settlements that take words off the page as well as the page as it is presented. A
+ * form without `get` reads once (`readAtom`), for a caller such as a paint or a press. */
 import { isElementName } from "../state/registry-contract.js";
 import { registry } from "../state/registry.js";
 import { authoredScope, elementReading, HEADING, readsElement } from "./passages.js";
@@ -14,14 +19,16 @@ import { addressableWord } from "../lib/element-word.js";
 import { upFrom } from "../lib/shadow-tree.js";
 import { uiInside } from "../base/ui-marks.js";
 import { excerptWords } from "../lib/words.js";
+import { readAtom,               } from "../base/state-atom.js";
+import { documentChangesAtom } from "../state/semantic-state.js";
 
 // The label is rooted at the addressable and reads its authored words. Generated annotation
 // chrome is excluded by the same passage reader used for anchor resolution. Display
 // surfaces constrain these complete words to their available space.
-export function addressableSays(addressable                            ) {
-  if (!addressable) return "";
-  return addressable.lfSays?.() || elementReading(addressable);
-}
+const saysOf = (get          , addressable         ) =>
+  addressable.lfSays?.() || elementReading(get, addressable);
+export const addressableSays = (addressable                            ) =>
+  addressable ? saysOf(readAtom, addressable) : "";
 
 // What names an element, where the authoring contract gives it a name
 // (`skills/leaf/references/module-reading.md`, "Naming"): the name its author
@@ -100,6 +107,13 @@ export function titledElement(heading         )          {
     else break;
   return titled;
 }
+// The element as a reader that takes `get` reads it (widget-api.js, `titledElement`):
+// it is read from the page, so the reader follows the page as it is presented
+// (`presentDocument`).
+export const titledElementWith = (get          , heading         ) => {
+  get(documentChangesAtom);
+  return titledElement(heading);
+};
 /** The heading that titles `element` (`titledElement`), or null. */
 export function titlingHeading(element         )                 {
   const title = leadingTitle(element);
@@ -116,18 +130,22 @@ function declaredName(element         ) {
 // Where a name comes from: an attribute's words, or an element whose words, in the
 // `named` reading, are the name. A reader that reads names as something else draws
 // them, as a preview reads them as the page draws them, reads the same source.
-const namingWords = (naming               )         =>
-  !naming ? "" : "words" in naming ? naming.words : elementReading(naming.by, "named");
+const namingWords = (get          , naming               )         =>
+  !naming
+    ? ""
+    : "words" in naming
+      ? naming.words
+      : elementReading(get, naming.by, "named");
 // What `addressableName` reads, by the rule above: its declared attribute, else its
 // leading title.
-function addressableNaming(element         )                {
+function addressableNaming(get          , element         )                {
   const declared = declaredName(element);
   if (declared) return { words: declared };
   const title = leadingTitle(element);
-  return title && elementReading(title, "named") ? { by: title } : null;
+  return title && elementReading(get, title, "named") ? { by: title } : null;
 }
 export const addressableName = (element                            ) =>
-  element ? namingWords(addressableNaming(element)) : "";
+  element ? namingWords(readAtom, addressableNaming(readAtom, element)) : "";
 
 // What the chrome calls an element away from it: an On Me row, a Page Map heading,
 // a thread's anchor, a feed row. The element's name comes first: `addressableName`,
@@ -142,9 +160,9 @@ export const addressableName = (element                            ) =>
 // nothing: empty, and the caller says the element's word (`addressableWord`), which it
 // usually shows beside this anyway.
 export const LABEL_WORDS = 60;
-const captionNaming = (element         )                => {
+const captionNaming = (get          , element         )                => {
   const caption = captionOf(element);
-  return caption && elementReading(caption, "named") ? { by: caption } : null;
+  return caption && elementReading(get, caption, "named") ? { by: caption } : null;
 };
 // An element's own caption, kept as its words are (passages.js, `readsElement`).
 const captionOf = keptEach((element         ) => {
@@ -155,41 +173,55 @@ const captionOf = keptEach((element         ) => {
 });
 // A form control's caption is its <label>.
 function accessibleNaming(
+  get          ,
   element                                                             ,
 )                {
   const label = element.getAttribute("aria-label")?.trim();
   if (label) return { words: label };
   const labelled = element.labels?.[0];
-  if (labelled && elementReading(labelled, "named")) return { by: labelled };
+  if (labelled && elementReading(get, labelled, "named")) return { by: labelled };
   const alt = element.alt?.trim();
   return alt ? { words: alt } : null;
 }
 export const accessibleName = (element         ) =>
-  namingWords(accessibleNaming(element));
+  namingWords(readAtom, accessibleNaming(readAtom, element));
 // The name an element has itself, before any holder lends it one, and where it comes
 // from.
-export const ownNaming = (element         )                =>
-  addressableNaming(element) ?? captionNaming(element) ?? accessibleNaming(element);
-export const ownName = (element         ) => namingWords(ownNaming(element));
+export const ownNamingWith = (get          , element         )                =>
+  addressableNaming(get, element) ??
+  captionNaming(get, element) ??
+  accessibleNaming(get, element);
+export const ownNaming = (element         ) => ownNamingWith(readAtom, element);
+const ownNameWith = (get          , element         ) =>
+  namingWords(get, ownNamingWith(get, element));
+export const ownName = (element         ) => ownNameWith(readAtom, element);
 const saysItself = (element         ) =>
   element.matches(TEXT_BLOCK) ||
   element.lfSays?.() ||
   [...element.childNodes].some(
     (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
   );
-export function addressableLabel(element                            ) {
+// The label is read from the page, so a reader that takes `get` follows the page as it
+// is presented (`presentDocument`), and from its words, the settlements too.
+export function addressableLabelWith(
+  get          ,
+  element                            ,
+) {
+  get(documentChangesAtom);
   if (!element) return "";
-  const own = ownName(element);
+  const own = ownNameWith(get, element);
   if (own) return own;
-  if (saysItself(element)) return excerptWords(addressableSays(element), LABEL_WORDS);
-  const held = namingWords(holderNaming(element));
+  if (saysItself(element)) return excerptWords(saysOf(get, element), LABEL_WORDS);
+  const held = namingWords(get, holderNaming(get, element));
   if (held) return held;
   // A registered widget has a word of its own, which says more than its members' words
   // run together. Plain markup has none worth saying (a `div`), so its words are the
   // last resort.
   if (registered(element)) return "";
-  return excerptWords(addressableSays(element), LABEL_WORDS);
+  return excerptWords(saysOf(get, element), LABEL_WORDS);
 }
+export const addressableLabel = (element                            ) =>
+  addressableLabelWith(readAtom, element);
 
 // The name of the nearest element holding `element` that has one, short of the document
 // it stands in (the page's column, or a message's body), or "": a question's options are
@@ -198,18 +230,23 @@ export function addressableLabel(element                            ) {
 // holder too, is records/thread/placement.js's `partOver`. The page's column is `main`, beside the
 // body's other content; a name its author gives it, such as an `aria-label`, names the
 // page, not each unnamed element in it.
-function holderNaming(element         )                {
+function holderNaming(get          , element         )                {
   const scope = authoredScope(element);
   const column = (at         ) => at.localName === "main" && at.parentElement === scope;
   for (let at = upFrom(element); at && at !== scope && !column(at); at = upFrom(at)) {
-    const naming = ownNaming(at);
+    const naming = ownNamingWith(get, at);
     if (naming) return naming;
   }
   return null;
 }
 
 // A thread's § coordinate and the visual-action picker both show it.
-export const sectionLabel = (addressable                            ) =>
-  [addressableWord(addressable), addressableLabel(addressable)]
+export const sectionLabelWith = (
+  get          ,
+  addressable                            ,
+) =>
+  [addressableWord(addressable), addressableLabelWith(get, addressable)]
     .filter(Boolean)
     .join(" · ");
+export const sectionLabel = (addressable                            ) =>
+  sectionLabelWith(readAtom, addressable);

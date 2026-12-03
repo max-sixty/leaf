@@ -187,10 +187,10 @@
  * thread at the first one's height, cut off or with room under it, until their next
  * turn, and a key's Resolve, which aims at nothing, holds it too.
  *
- * Container transitions (dom/motion.js, `createHeightTransition`, and CSS `width`/`left`
- * transitions in floating-panel.css) animate panel fold/unfold, More room, view switches,
- * list refits, and sends smoothly on `--lf-motion-ease`, while leaving `height: auto` at
- * rest so typing grows and shrinks the field in one frame. Sent messages enter via
+ * Container transitions (dom/motion.js, `tweenMotion` and `createHeightTransition`, in
+ * panel/box-motion-controller.ts) animate panel fold/unfold, More room, view switches,
+ * list refits, and sends smoothly together on `--lf-motion-ease`, while leaving
+ * `height: auto` at rest so typing grows and shrinks the field in one frame. Sent messages enter via
  * `@starting-style` on the same clock. */
 import { Atom, type Html } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
@@ -265,7 +265,7 @@ import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { isNews, threadCounts } from "../state/thread/model.js";
 import { threadAttention } from "../records/thread/workflow.js";
 import { leafSays, wordsText } from "../base/voice.js";
-import { threadHeadingWords } from "../records/thread/messages.js";
+import { threadHeadingWordsWith } from "../records/thread/messages.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { dismissReply } from "../records/thread/replies.js";
 import { BESIDE_PASSAGES, wouldChoose } from "../records/thread/threads-in-panel.js";
@@ -282,7 +282,7 @@ import {
 } from "../annotations/composing/input.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
-import { placedThread, placedVersionAtom } from "../records/thread/placement.js";
+import { placedThread, placedThreadWith } from "../records/thread/placement.js";
 import type { createObligationView } from "../records/obligations/view.js";
 import { holdPagePlace } from "../records/current-target.js";
 import { gestureAtom, noticeWords } from "../transport/notifications.js";
@@ -369,7 +369,6 @@ export type FloatingPanelOptions = {
   withdraw: ReturnType<typeof createUndo>["withdraw"];
   read: Pick<ReturnType<typeof createReadTracking>, "firstUnread" | "observeFeedback">;
   obligations: Pick<ReturnType<typeof createObligationView>, "choicesOf">;
-  arrivesAt: QueueWalk["arrivesAt"];
   onMe: QueueWalk["onMe"];
   openThreadSubject: ReturnType<typeof createThreadDestinations>["openThreadSubject"];
   showsOnPage: ReturnType<typeof createThreadDestinations>["showsOnPage"];
@@ -384,7 +383,6 @@ export function createFloatingPanel({
   read: { firstUnread, observeFeedback },
   obligations: obligationView,
   queueActions,
-  arrivesAt,
   onMe,
   withdraw,
   openThreadSubject,
@@ -1738,7 +1736,6 @@ export function createFloatingPanel({
     obligationView,
     queueActions,
     withdraw,
-    arrivesAt,
     onMe,
     getQueueTab,
     selectQueueTab: (tab) => store.dispatch({ _tag: "SelectQueueTab", tab }).changed,
@@ -1784,7 +1781,7 @@ export function createFloatingPanel({
   // The view's head line, in two parts. First its name: the way back to the list it
   // opened over, a ‹ alone that names that list as its tooltip; the view's name
   // (`VIEWS`, `title`, and `quiet`), which for a thread says whether a title is on its
-  // way (`threadHeadingWords` / `viewHeadingNodes`); and the facts the view states after
+  // way (`threadHeadingWordsWith` / `viewHeadingNodes`); and the facts the view states after
   // it. Then the view's presses, ended by its Close where the view has no tabs
   // (`closeAtFoot`).
   function headProps(
@@ -1799,11 +1796,10 @@ export function createFloatingPanel({
     const thread = top.view === "thread" ? threadOf(top, get(threadStateAtom)) : null;
     let onPage = null;
     if (thread) {
-      get(placedVersionAtom);
-      const inMessage = Boolean(placedThread(thread.id)?.message);
+      const inMessage = Boolean(placedThreadWith(get, thread.id)?.message);
       const hasSeat =
         opening.onPageSeat ||
-        (Boolean(thread.anchor) && (inMessage || showsOnPage(thread.key)));
+        (Boolean(thread.anchor) && (inMessage || showsOnPage(get, thread.key)));
       if (hasSeat) onPage = { inMessage, disabled: !thread.anchor };
     }
     return {
@@ -1811,7 +1807,7 @@ export function createFloatingPanel({
       threadHead: state.threadHead,
       backLabel: parent ? `Back to ${titleOf(parent, get)}` : null,
       title: titleOf(top, get),
-      threadHeading: thread ? threadHeadingWords(thread) : null,
+      threadHeading: thread ? threadHeadingWordsWith(get, thread) : null,
       quiet: Boolean(view.quiet?.(top)),
       threadKey: thread?.key ?? null,
       onPage,
@@ -1994,7 +1990,8 @@ export function createFloatingPanel({
     const search = activeSearch();
     const folded = isFolded();
     const wasFolded = host.dataset.lfRest === "mark";
-    const wasOpen = host.hasAttribute("data-lf-open");
+    const priorView = host.getAttribute("data-lf-open");
+    const wasOpen = priorView !== null;
     if (host.dataset.lfRest !== undefined && folded !== wasFolded)
       captureHeight(folded ? "fold" : "resize");
     keeps(host, "data-lf-search", search || null);
@@ -2028,7 +2025,13 @@ export function createFloatingPanel({
     const wide = expandedNow(top, words);
     markRoom(top, words);
     if (wide !== host.hasAttribute("data-lf-expanded") && !folded)
-      captureHeight(!wasOpen && !top ? "expand" : "resize");
+      captureHeight(
+        !wasOpen && !top && !wasFolded
+          ? "expand"
+          : priorView && priorView === top?.view && !wasFolded
+            ? "open-expand"
+            : "resize",
+      );
     keeps(host, "data-lf-expanded", wide ? "" : null);
     buildingFrame = true;
     let frame: ReturnType<typeof panelProps>;

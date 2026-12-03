@@ -40,6 +40,7 @@ import {
   textNodesUnder,
 } from "../runtime/readings/passages.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
+import { readAtom } from "../runtime/base/state-atom.js";
 
 
 
@@ -53,7 +54,7 @@ import { alignText } from "/runtime/lib/text-alignment.js";
 const WORDS = { accept: "Accept", reject: "Reject" };
 // A slot's words as its author wrote them, which name the change whatever was decided:
 // the decision in force retires a slot from what the page says (`says`).
-const proposed = (slot         ) => elementReading(slot, "wrote");
+const proposed = (slot         ) => elementReading(readAtom, slot, "wrote");
 // The outcome of the decision in force, or null while the suggestion is undecided or
 // has no reading.
 const outcomeOf = (state                             ) =>

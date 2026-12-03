@@ -48,7 +48,7 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
     expect(dialog).to_contain_text("Source captured for r1")
     expect(page.locator("#evidence")).not_to_have_attribute("open", "")
     expect(
-        dialog.get_by_role("button", name="Close about this page", exact=True)
+        dialog.get_by_role("button", name="Close About this page", exact=True)
     ).to_be_focused()
     assert len([url for url in requests if "api/inspect" in url]) == 1
 
@@ -135,7 +135,7 @@ def test_page_diagnostics_retry_keeps_a_way_out_while_pending(browser, serve):
     dialog.get_by_role("button", name="Retry source inspection").click()
     holding(page, held, 2, "the inspection retry")
     expect(
-        dialog.get_by_role("button", name="Close about this page", exact=True)
+        dialog.get_by_role("button", name="Close About this page", exact=True)
     ).to_be_focused()
     expect(dialog).to_contain_text("Reading source…")
     page.keyboard.press("Escape")

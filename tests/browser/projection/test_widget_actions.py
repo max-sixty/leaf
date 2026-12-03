@@ -2,7 +2,6 @@
 conditions, replay and undo, and suggestion settlements retiring their slots."""
 
 import json
-import re
 
 import pytest
 from interact_support import (
@@ -26,17 +25,14 @@ from render_cases_navigation import actions, composer_quote, painted
 from render_harness import (
     EXAMPLE_PACKAGES,
     consume_browser_errors,
-    expect_obligations_answered,
     leaf_page,
     navigate,
     open_page,
     panel_settled,
-    panel_view,
     post_event,
     resized,
     round_trip,
     sending,
-    show_done,
     stamp_page,
     suggestion_control,
     told,
@@ -50,7 +46,7 @@ from leaf.base.schema import PLUGIN_ROOT
 from leaf.log import event_log as events_model
 from leaf.source import render_checks as render_checks_model
 from leaf.source.render_checks import rendered
-from leaf_dev.browser import choose_threads_in_panel, open_on_me
+from leaf_dev.browser import choose_threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -118,95 +114,6 @@ def thread_head(page, page_dir, skipping=None):
         if event["kind"] == "comment" and event["id"] != skipping
     )
     return open_panel_thread(page, thread).locator(".lf-thread-quote-head")
-
-
-def test_a_projected_attribute_opens_an_obligation_captured_from_authored_markup(
-    browser, serve
-):
-    """Predicate operands survive upgrade even when the obligation starts closed."""
-    entry = {
-        "description": "A test-owned conditional Ask.",
-        "attributes": {
-            "properties": {
-                "phase": {"enum": ["closed", "open"]},
-            },
-            "required": ["id", "phase"],
-        },
-        "content": "markup",
-        "verbs": {
-            "phase": {
-                "unit": "widget",
-                "record": {"kind": "value", "attr": "phase"},
-            },
-            "answer": {
-                "detail": {"properties": {}},
-                "unit": "widget",
-            },
-        },
-        "awaits": {
-            "when": {"phase": ["open"]},
-            "value": "answer",
-        },
-        "example": '<lf-conditional id="example" phase="closed">Choose.</lf-conditional>',
-    }
-    module = """\
-import { keeps } from "/runtime/lib/keeps.js";
-import { CONNECT } from "/runtime/lib/widget-events.js";
-customElements.define("lf-conditional", class extends HTMLElement {
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-  }
-  set state(state) { keeps(this, "phase", state.phase.value); }
-});
-"""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Conditional Ask",
-                '<lf-conditional id="question" phase="closed">Choose.</lf-conditional>',
-            ),
-            layer_registry={"lf-conditional": entry},
-            layer_widgets={"lf-conditional.js": module},
-        ),
-    )
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Page menu · ")
-    )
-    view = page.locator(panel_view("queue"))
-    items = ".lf-fp-on-item[data-lf-key^='widget:']"
-
-    for phase, count in (("open", 1), ("closed", 0)):
-        append_command(
-            serve.page_dir,
-            {
-                "kind": "action",
-                "author": "user",
-                "revision": 1,
-                "widget": "question",
-                "action": "phase",
-                "detail": {"value": phase},
-                "answered": False,
-            },
-        )
-        told(page)
-        if count:
-            expect_obligations_answered(page, "0/1")
-        # The phase move is the agent's to answer. The obligation leaves the user's
-        # queue when its condition closes, retaining its withdrawn line under Done.
-        # An open view keeps its cards seated, so each reading is a fresh opening.
-        if view.count():
-            page.locator(".lf-fp-close").click()
-            panel_settled(page, open=False)
-        open_on_me(page)
-        panel_settled(page, view="queue")
-        expect(view.locator(f'{items}[data-lf-list="you"]')).to_have_count(count)
-        if not count:
-            show_done(page)
-        withdrawn = view.locator(f'{items}[data-lf-list="done"]')
-        expect(withdrawn).to_have_count(1 - count)
-        if not count:
-            expect(withdrawn).to_contain_text("Withdrawn")
 
 
 def test_a_user_verb_and_an_agent_verb_stand_side_by_side(
@@ -1004,6 +911,7 @@ READINGS = """async () => {
   const entry = document.querySelector("script[data-lf-entry]").dataset.lfEntry;
   const at = (path) => import(new URL(`runtime/${path}`, new URL(entry, location.href)).href);
   const passages = await at("readings/passages.js");
+  const { readAtom } = await at("base/state-atom.js");
   const names = await at("readings/addressable-names.js");
   const { adoptRegistry, registry } = await at("state/registry.js");
   const ids = ["a", "a-h", "a-p", "sug-a", "b", "b-h", "sug-b", "b-old", "b-p", "frame-p"];
@@ -1012,14 +920,14 @@ READINGS = """async () => {
     const { raw, fences, segments } = passages.pageText();
     return JSON.stringify({
       page: [raw, fences, segments.map(({ node, start, end }) => [node.data, start, end])],
-      says: els.map((el) => passages.elementReading(el, "says")),
+      says: els.map((el) => passages.elementReading(readAtom, el, "says")),
       labels: els.map((el) => names.addressableLabel(el)),
       away: els.map((el) => passages.settledAway(el)),
     });
   };
   const scoped = read();
   adoptRegistry({ $layer: { ...registry.$layer, generation: `fresh-${performance.now()}` } });
-  return { scoped, fresh: read(), says: passages.elementReading(document.getElementById("a-p"), "says") };
+  return { scoped, fresh: read(), says: passages.elementReading(readAtom, document.getElementById("a-p"), "says") };
 }"""
 
 

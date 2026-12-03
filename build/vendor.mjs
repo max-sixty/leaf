@@ -29,7 +29,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyPatch, parsePatch } from "diff";
 import { build } from "./esbuild.mjs";
-import { patchTransitions } from "./webawesome/transition-patch.mjs";
 import { bundledPackages, checkModule, licenseNotices } from "./browser/shipped.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -837,46 +836,6 @@ const bundles = {
     ],
     banner: {
       js: `/*! @pierre/trees ${version("@pierre/trees")} — Apache-2.0 — licenses: pierre-trees.LICENSES.txt */`,
-    },
-  }),
-
-  // Split the comparison divider `lf-shot` loads lazily (`views`) and the optional
-  // catalogue a package's own module may import, sharing their dependency graph in
-  // `packages/default/vendor/`. Core boot loads neither. Web Awesome bundles its own
-  // internal Lit within the shared chunks.
-  webawesome: async () => ({
-    out: `${packageVendor("default")}/webawesome.esm.js`,
-    entryPoints: {
-      "webawesome.esm": input("entries/webawesome/entry.mjs"),
-      "webawesome-views": input("entries/webawesome/views.mjs"),
-    },
-    outdir: packageVendor("default"),
-    splitting: true,
-    chunkNames: "webawesome/[name]-[hash]",
-    // Web Awesome 3.14.0 prepends a comment naming its docs to an element's shadow root
-    // on every `connectedCallback`, so an element that connects again grows by a node
-    // each time it shows. Keep the one comment the first connection writes.
-    adapt: [
-      {
-        file: /webawesome\/dist\/chunks\/chunk\.AOKMSJXD\.js$/,
-        edit: (source) =>
-          seam(
-            source,
-            "this.shadowRoot?.prepend(",
-            "this.shadowRoot?.firstChild?.nodeType !== Node.COMMENT_NODE && this.shadowRoot?.prepend(",
-            "Web Awesome docs comment",
-            2,
-          ),
-      },
-      {
-        file: /webawesome\/dist\/chunks\/chunk\.M22PYPNQ\.js$/,
-        edit: patchTransitions,
-      },
-    ],
-    platform: "browser",
-    target: "chrome105",
-    banner: {
-      js: `/*! Web Awesome ${version("@awesome.me/webawesome")} — MIT — licenses: webawesome.LICENSES.txt */`,
     },
   }),
 };

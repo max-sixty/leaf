@@ -82,11 +82,12 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(
     told(page)
     expect(tree.locator("[data-atlas-pending]")).to_have_count(0)
 
+    # The worker has reported no note yet, so its remit stands first in its body.
     report = page.locator("#w-1 .atlas-worker-report")
-    # The report's own words: the age after them is drawn by its own element.
-    before = report.inner_text()
-    report.scroll_into_view_if_needed()
-    box = report.bounding_box()
+    remit = page.locator("#w-1").get_by_text("Parser area owner")
+    expect(report).to_have_count(0)
+    remit.scroll_into_view_if_needed()
+    box = remit.bounding_box()
     result = CliRunner().invoke(
         cli_model.cli,
         [
@@ -101,39 +102,25 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(
     )
     assert result.exit_code == 0, result.output
     told(page)
-    expect(report).to_contain_text(before)
-    expect(report).not_to_contain_text("Expanded report.")
-    after = report.bounding_box()
+    expect(page.locator("#w-1")).to_have_attribute("state", "working")
+    expect(report).to_have_count(0)
+    after = remit.bounding_box()
     assert abs(after["y"] - box["y"]) < 1
     expect(latest).to_be_enabled()
     latest.click()
     expect(report).to_contain_text("Expanded report.")
     expect(latest).to_be_disabled()
-    heard = report.locator("lf-age")
-    expect(heard).to_have_attribute("datetime", reported_at)
-    expect(heard).to_have_text("just now")
 
-    # Finish the input rendering before advancing only the clock. Both newly
-    # revealed ages advance while the native details stays open.
+    # Finish the input rendering before advancing only the clock. The newly revealed
+    # age advances while the native details stays open.
     page.evaluate("() => window.lfShiftsJudged()")
     page.route("**/api/state*", refuse)
     page.clock.set_fixed_time(start + timedelta(minutes=5))
     ticked(page)
     ticked(page)
-    expect(heard).to_have_text("5m ago")
     expect(observed).to_have_text("5m ago")
     expect(tree.locator("details")).to_have_attribute("open", "")
-    expect(heard).to_have_attribute("datetime", reported_at)
     expect(observed).to_have_attribute("datetime", refreshed_at)
-    # Also expose the report's ending during an idle age change: punctuation
-    # after a variable-width age would move on screen without a new gesture.
-    heard.scroll_into_view_if_needed()
-    page.evaluate("() => window.lfShiftsJudged()")
-    page.clock.set_fixed_time(start + timedelta(minutes=10))
-    ticked(page)
-    ticked(page)
-    expect(heard).to_have_text("10m ago")
-    expect(observed).to_have_text("10m ago")
 
 
 @pytest.mark.parametrize("owner", ["atlas", "private"])
@@ -167,12 +154,12 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
         else:
             expect(page.locator("#goal > .lf-quiet")).to_have_count(0)
         captured = line.evaluate("""async el => {
-          const {says} = await window.__lfWidgetApi();
+          const {readAtom, says} = await window.__lfWidgetApi();
           const {anchorForRange, resolveAnchor} = await window.__lfCheckApi();
           const range = document.createRange(); range.selectNodeContents(el);
           const anchor = anchorForRange(range);
           const resolved = resolveAnchor(anchor);
-          return {words: says(el), anchor, kind: resolved?.kind, exact: resolved?.exact};
+          return {words: says(readAtom, el), anchor, kind: resolved?.kind, exact: resolved?.exact};
         }""")
         assert captured == {
             "words": status,

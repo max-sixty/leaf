@@ -238,6 +238,7 @@ const pendingAnchor = createStateAtom<Anchor | null>(null, { equals: alike });
 const pendingAbout = createStateAtom<"design" | null>(null);
 const pendingDrawing = createStateAtom<DraftDrawing | null>(null, { equals: alike });
 export const composerOpen = boxOpen.read;
+export const composerOpenAtom = boxOpen.atom;
 export const composerAbout = pendingAbout.read;
 export const composerDraft = (): ThreadDraft => ({
   open: boxOpen.read(),
@@ -773,7 +774,7 @@ export function createSelectionComposer({
         suggestionMode
           ? "Replacement text"
           : pendingAbout.read()
-            ? "About the layer"
+            ? "Comment on the interface…"
             : COMMENT_HINT,
       sends: () => (suggestionMode ? "suggest" : "comment"),
       allowsMedia: () =>

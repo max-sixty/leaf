@@ -22,6 +22,7 @@ from render_harness import (
     RELEASE_FOCUS,
     margins_laid_out,
     open_page,
+    panel_settled,
     resized,
     sending,
     write,
@@ -178,11 +179,14 @@ def test_margin_target_pointer_ownership_ends_with_its_host(browser, serve):
         "node => document.querySelector('#s-crowded').before(node)",
         suggestion,
     )
+    # A new margin row is hidden until layout places it (annotation-theme.css), and
+    # plain checkVisibility() counts a hidden row as shown.
     page.wait_for_function(
         """({x, y}) => {
           const host = document.querySelector('[data-lf-margin-for="s-replace"]');
           const box = host?.getBoundingClientRect();
-          return host?.isConnected && host.checkVisibility() && box &&
+          return host?.isConnected &&
+            host.checkVisibility({visibilityProperty: true}) && box &&
             box.bottom > 0 && box.top < innerHeight &&
             !(box.left < x && x < box.right && box.top < y && y < box.bottom);
         }""",
@@ -250,6 +254,170 @@ def test_margin_target_hover_requires_pointer_movement(browser, serve):
 
     page.mouse.move(pointer["x"] + 1, pointer["y"])
     expect(target).to_have_attribute("data-lf-traced", "")
+
+
+# A thread card's box and its transcript's scroll, and the floating panel's box.
+CARD_BESIDE_PANEL = """() => {
+  const box = (node) => {
+    const {left, top, right, bottom} = node.getBoundingClientRect();
+    return {left, top, right, bottom};
+  };
+  const card = document.querySelector('.lf-margin-preview');
+  return {
+    card: box(card),
+    scroll: card.querySelector('.lf-thread-transcript').scrollTop,
+    panel: box(document.querySelector('.lf-fp-card')),
+  };
+}"""
+
+# The long page with its third paragraph set in from the column's start, so that in a
+# window with no room beside it, a card under or over it stands across both the panel's
+# row and the corner the row folds to.
+INSET_PAGE = LONG_PAGE.replace(
+    "<p id='p2'>", "<p id='p2' style='margin-inline-start: 26%'>"
+)
+
+
+def _long_thread_on_p2(serve, source):
+    """The page `source` served with an agent's thread on `p2`, whose reply is too long
+    for a card to show whole."""
+    url = serve(source)
+    question = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "revision": 1,
+            "author": "agent",
+            "text": "Should the second paragraph come first?",
+            "anchor": {"section": "p2"},
+        },
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "revision": 1,
+            "author": "agent",
+            "parent": question["id"],
+            "text": "The queue holds each edit until the server confirms it. " * 40,
+        },
+    )
+    return url
+
+
+def _overlap(one, other):
+    return one["left"] < other["right"] and other["left"] < one["right"]
+
+
+@pytest.mark.parametrize(
+    ("source", "window", "under"),
+    [
+        # A card in the margin, over the leaf but beside the row.
+        pytest.param(LONG_PAGE, (1728, 999), {"mark"}, id="leaf"),
+        # A card under its paragraph, over both.
+        pytest.param(INSET_PAGE, (900, 800), {"mark", "row"}, id="row-and-leaf"),
+    ],
+)
+def test_a_thread_card_makes_room_for_the_panel_as_it_folds_not_at_the_next_key(
+    browser, serve, source, window, under
+):
+    """The panel folds its row, under the page's column, into the leaf in the window's
+    corner, as tall as the row, so the fold moves the panel's left edge and never its
+    top. A card the leaf stands under, and the row doesn't, makes room for the leaf as
+    the fold starts and takes it back as the unfold starts; a card both stand under
+    doesn't move. Neither the panel's motion landing nor `c` to the card's reply
+    afterwards moves the card or its transcript."""
+    page = open_page(browser, _long_thread_on_p2(serve, source))
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, *window)
+    page.evaluate(RELEASE_FOCUS)
+    page.keyboard.press("t")
+    thread = page.locator(".lf-margin-preview .lf-page-thread")
+    expect(thread).to_be_focused()
+    rendered(page)
+    unfolded = page.evaluate(CARD_BESIDE_PANEL)
+    panel = page.locator(".lf-floating-panel")
+    # The panel's motion is slowed and then held where it stands, so the card is read
+    # while the panel is still on its way, and again once `panel_settled` has finished
+    # the motion.
+    panel.evaluate(
+        """panel => {
+          panel.style.setProperty('--lf-motion-panel-fold', '60s');
+          panel.style.setProperty('--lf-motion-box-resize', '60s');
+        }"""
+    )
+    for rest in ("mark", "row"):
+        page.keyboard.press(".")
+        expect(panel).to_have_attribute("data-lf-rest", rest)
+        panel.evaluate(
+            """panel => {
+              for (const motion of panel.getAnimations({subtree: true})) motion.pause();
+            }"""
+        )
+        rendered(page)
+        moving = page.evaluate(CARD_BESIDE_PANEL)
+        panel_settled(page, open=False)
+        rendered(page)
+        landed = page.evaluate(CARD_BESIDE_PANEL)
+        card, cover = landed["card"], landed["panel"]
+        assert moving["panel"] != cover, (moving, landed)
+        assert cover["top"] == unfolded["panel"]["top"], (unfolded, landed)
+        assert moving["card"] == card, (moving, landed)
+        assert _overlap(card, cover) == (rest in under), landed
+        if rest in under:
+            assert card["bottom"] <= cover["top"], landed
+        if rest == "row" or under == {"mark", "row"}:
+            assert (card, landed["scroll"]) == (
+                unfolded["card"],
+                unfolded["scroll"],
+            ), (unfolded, landed)
+        page.keyboard.press("c")
+        expect(
+            text_field(page.locator(".lf-margin-preview"), name="Reply", exact=True)
+        ).to_be_focused()
+        rendered(page)
+        assert page.evaluate(CARD_BESIDE_PANEL) == landed, rest
+        page.keyboard.press("Escape")
+        expect(thread).to_be_focused()
+
+
+def test_a_card_carried_aside_stays_where_it_was_put_as_a_panel_view_opens_beside_it(
+    browser, serve
+):
+    """A card the user carried aside by its grip stays where they put it while a panel
+    view opens and closes in the columns beside it, since the room under the card is
+    the same throughout."""
+    page = open_page(browser, _long_thread_on_p2(serve, LONG_PAGE))
+    resized(page, 1728, 999)
+    page.evaluate(RELEASE_FOCUS)
+    page.keyboard.press("t")
+    expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
+    rendered(page)
+    opened = page.evaluate(CARD_BESIDE_PANEL)
+    # The grip is the rim around the card; this takes it by its left edge.
+    grip = page.locator(".lf-margin-preview .lf-surface-grip").bounding_box()
+    x, y = grip["x"] + 2, grip["y"] + grip["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x - 80, y, steps=8)
+    page.mouse.up()
+    rendered(page)
+    carried = page.evaluate(CARD_BESIDE_PANEL)
+    assert carried["card"]["left"] < opened["card"]["left"] - 40, (opened, carried)
+    assert not _overlap(carried["card"], carried["panel"]), carried
+    page.evaluate(RELEASE_FOCUS)
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+T")
+    panel_settled(page, view="threads")
+    rendered(page)
+    viewing = page.evaluate(CARD_BESIDE_PANEL)
+    assert viewing["panel"]["top"] < carried["panel"]["top"], (carried, viewing)
+    assert not _overlap(viewing["card"], viewing["panel"]), viewing
+    assert viewing["card"] == carried["card"], (carried, viewing)
+    page.keyboard.press("Escape")
+    panel_settled(page, open=False)
+    rendered(page)
+    assert page.evaluate(CARD_BESIDE_PANEL)["card"] == carried["card"]
 
 
 def test_a_forced_inline_thread_keeps_its_control_reachable_on_a_crowded_cluster(

@@ -1841,7 +1841,7 @@ const ReviewGestures = Mount.makeStream(
           }),
           (stop) => Effect.sync(stop),
         );
-        yield* Effect.never;
+        return yield* Effect.never;
       }),
     ),
 );
@@ -2328,7 +2328,9 @@ function MomentList(
             hidden: shown.has(one) || !one.scope ? undefined : "",
             disabled: quoted ? "" : undefined,
             "aria-disabled": one.scope || quoted ? undefined : "true",
-            "aria-label": `Moment ${one.number} · ${one.label} · ${at}`,
+            "aria-label": [`Moment ${one.number}`, one.label, at]
+              .filter(Boolean)
+              .join(" · "),
             "aria-current": standing.has(one.index) ? "true" : undefined,
           })
           .children(
@@ -2368,7 +2370,9 @@ function momentKeys(one: Moment) {
         rows: [
           {
             id: `trace.moment-${one.index + 1}`,
-            title: `moment ${one.number}${one.label ? `, ${one.label}` : ""}`,
+            title: one.label
+              ? `${one.label} (moment ${one.number})`
+              : `moment ${one.number}`,
             travels: true,
             control: ".lf-trace-bookmark",
           },
@@ -2640,13 +2644,11 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
             optionClass: "lf-trace-source",
             value: ([value]) => value,
             checked: ([value]) => value === (model.scope ?? ""),
-            render: (button, [value, label]) =>
-              button
-                .key(value)
-                .disabled(!trace || quoted)
-                .on("click", Message.ChoseScope({ scope: value }))
-                .children(label),
-          }).attr("hidden", choices.length < 2 ? "" : undefined),
+            disabled: !trace || quoted,
+            onPick: ([value]) => Message.ChoseScope({ scope: value }),
+            root: (group) => group.attr("hidden", choices.length < 2 ? "" : undefined),
+            render: (button, [, label]) => button.children(label),
+          }),
         ),
       h.section.class("lf-trace-bookmarks").children(
         h.div.class("lf-trace-options").children(

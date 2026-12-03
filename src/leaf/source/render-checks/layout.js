@@ -5,6 +5,7 @@ import {
   pageDocument,
   pageScroller,
   inPage,
+  readAtom,
   readingRegions,
   regionScrollBehavior,
   servedElements,
@@ -890,7 +891,7 @@ export function squeezedTables() {
         cell.matches('th:not([scope="row"])') &&
         (column.heading === null || (head && !column.head))
       ) {
-        column.heading = says(cell);
+        column.heading = says(readAtom, cell);
         column.head = head;
       }
     }
@@ -960,7 +961,7 @@ export function brokenNames() {
       const cell = code.closest("td, th");
       if (!cell || cell.closest("table") !== table) continue;
       const name = code.textContent?.trim() ?? "";
-      if (!name || /\s/.test(name) || says(cell) !== name) continue;
+      if (!name || /\s/.test(name) || says(readAtom, cell) !== name) continue;
       if (!code.checkVisibility()) continue;
       range.selectNodeContents(code);
       const drawn = [...range.getClientRects()].filter((rect) => rect.width > 1);

@@ -1082,11 +1082,15 @@ export function createHintSession                            ({
         touch: false,
         keys: ["Tab", "Shift+Tab"],
         routes: [
-          { id: `${id}.next`, binding: "Tab", title: "Hear the next visible target" },
+          {
+            id: `${id}.next`,
+            binding: "Tab",
+            title: "Step to the next visible target",
+          },
           {
             id: `${id}.previous`,
             binding: "Shift+Tab",
-            title: "Hear the previous visible target",
+            title: "Step to the previous visible target",
           },
         ],
         title: "browse hints",

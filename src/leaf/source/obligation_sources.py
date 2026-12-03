@@ -5,8 +5,8 @@ A widget asks by declaring `awaits` (`local_obligation_entry`), unless it stands
 exhibit, where it is shown rather than asked (`structure.shown_in`). Its prompt is the
 name of the group the author declares round it, or else its own (`widget_groups`). Every
 reading of a document's obligations against the log starts from its asking widgets and
-their prompts (`ObligationSources`, `obligations.page_obligation_readings`), and a
-revision's history keeps a compact registration of each (`ObligationRegistration`).
+their prompts (`ObligationSources`, `obligations.page_obligation_readings`), and the
+log records which of them asked in a version once another replaces it (`asking_ids`).
 Nothing here reads the log."""
 
 from typing import NamedTuple
@@ -110,40 +110,13 @@ def obligation_sources(source, registry: dict) -> ObligationSources:
     )
 
 
-class ObligationRegistration(NamedTuple):
-    """Compact registration inputs: no parser records or holder chains survive here.
-    Whether a widget whose `triggers` were written asked in its revision is the log
-    fold's to read (`obligations.previously_requested`)."""
-
-    tag: str
-    asking: bool
-    restated: bool
-    triggers: frozenset[str]
-
-
-def obligation_registrations(
-    document, registry: dict
-) -> dict[str, ObligationRegistration]:
-    """Compact immutable registration inputs, separate from a revision's parse. A
-    widget an exhibit shows (`structure.shown_in`) registers as one that neither asks
-    nor is asked by a write, as the current version's fold reads it: it asked nothing
-    there, and a write to it there was a demonstration."""
-    registrations = {}
-    for unit, record in document.by_id.items():
-        declaration = registry.get(record["tag"], {}).get("awaits")
-        if declaration is None:
-            continue
-        eligible = not shown_in(record, registry)
-        registrations[unit] = ObligationRegistration(
-            record["tag"],
-            eligible and matches_when(record["attrs"], declaration.get("when")),
-            "restated" in record["attrs"],
-            frozenset(
-                verb
-                for verb, spec in registry[record["tag"]].get("verbs", {}).items()
-                if eligible
-                and (spec.get("record") or {}).get("kind") == "value"
-                and spec["record"]["attr"] in declaration.get("when", {})
-            ),
-        )
-    return registrations
+def asking_ids(sources: ObligationSources, registry: dict) -> frozenset[str]:
+    """The ids of the widgets in `sources` that ask the user: each outside an exhibit
+    whose authored attributes match its `awaits.when`."""
+    return frozenset(
+        record["attrs"]["id"]
+        for record, shown in sources.asking
+        if not shown
+        and "id" in record["attrs"]
+        and matches_when(record["attrs"], registry[record["tag"]]["awaits"].get("when"))
+    )

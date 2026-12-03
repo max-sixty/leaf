@@ -407,7 +407,7 @@
       });
 
       defineWidget("notification-candidate", NotificationCandidate, {
-        inputs: (host, reread, signal) => {
+        inputs: (host, { reread, signal }) => {
           const playground = host.closest("lf-playground");
           if (playground) {
             playground.addEventListener("change", reread, { signal });

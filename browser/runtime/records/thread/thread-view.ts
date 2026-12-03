@@ -211,8 +211,7 @@ function quoteView(
     .key("quote")
     .class("lf-thread-quote-head")
     .attr("hidden", quoteShown ? undefined : "")
-    .attr("data-lf-detached", quote?.detached ? "" : undefined)
-    .attr("title", (quote?.place && quote.trail) || undefined);
+    .attr("data-lf-detached", quote?.detached ? "" : undefined);
   if (!quote) return head;
   const expanded = quote.localReading && model.quoteOpen;
   const opens = model.quoteOpen || model.quoteCut;
@@ -233,7 +232,8 @@ function quoteView(
   const saidText = [quote.status && wordsText(quote.status), where]
     .filter(Boolean)
     .join(" · ");
-  const act = expanded ? "Fold the quote" : "Full quote";
+  const act = expanded ? "Collapse quote" : "Show full quote";
+  const detail = quote?.place && quote.trail ? [quote.trail] : undefined;
   const line =
     quote.words && quote.localReading && opens
       ? [
@@ -241,12 +241,12 @@ function quoteView(
             .key("open")
             .attrs(pressAttributes("inline", "lf-quote-expand lf-disclosure-marker"))
             .attr("data-lf-hint", "")
-            .attr("aria-label", saidText ? `${saidText}, Full quote` : "Full quote")
+            .attr("aria-label", saidText ? `${saidText}, ${act}` : act)
             .attr("aria-expanded", `${expanded}`)
             .attr("aria-controls", quoteId)
-            .prop("lfPreview", () => ({ name: act }))
+            .prop("lfPreview", () => ({ name: act, ...(detail && { detail }) }))
             .on("click", ThreadCardMessage.ClickedQuoteLabel())
-            .children(said ?? ["Full quote"]),
+            .children(said ?? [act]),
         ]
       : said;
   return head.children(
@@ -255,6 +255,11 @@ function quoteView(
           .key("label")
           .class("lf-quote-label")
           .attr("data-lf-opens", quote.localReading ? "" : undefined)
+          .prop("lfPreview", () =>
+            quote.place && quote.trail && !(quote.words && quote.localReading && opens)
+              ? { name: quote.trail }
+              : null,
+          )
           .children(line)
       : null,
     quote.words

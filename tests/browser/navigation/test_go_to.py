@@ -859,8 +859,9 @@ def test_a_control_a_page_key_presses_wears_that_key_while_go_to_stands(browser,
     teaches the key that needs no `g`: in a thread, its Resolve wears `r`, as the leaf
     wears `o`. No generated code uses either letter, and the map answers `r` as
     Resolve's code, so `g` and then `r` resolves the thread, while behind a filter that
-    hides Resolve `r` takes nothing. From the page, `r` presses no Resolve, so the same
-    Resolve wears a generated letter."""
+    hides Resolve `r` resolves nothing: it misses, and Go-to ends with the keys' notice.
+    From the page, `r` presses no Resolve, so the same Resolve wears a generated
+    letter."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Why forty?", {"section": "how-cap"})
     page = open_page(browser, url)
@@ -894,10 +895,16 @@ def test_a_control_a_page_key_presses_wears_that_key_while_go_to_stands(browser,
     expect(page.locator(CHIPS).first).to_be_visible()
     page.keyboard.press("h")
     page.keyboard.press("r")
-    expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")
-    page.keyboard.press("Escape")
-    page.keyboard.press("Escape")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(
+        page.locator(
+            ".lf-fp-field .lf-compose-placeholder-words .lf-binding-sequence kbd"
+        )
+    ).to_have_text(["g", "h", "r"])
+    assert not page.evaluate(
+        "(id) => window.__lfReadThreads().threads.find((t) => t.id === id)?.resolved",
+        root,
+    )
 
     view.focus()
     page.keyboard.press("g")

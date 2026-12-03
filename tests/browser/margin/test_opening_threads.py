@@ -318,8 +318,9 @@ def test_a_secondary_thread_keeps_card_ownership_through_membership_and_posture(
     assert page.evaluate(
         """async id => {
           const {readThreads} = await window.__lfThreadsApi();
+          const {readAtom} = await window.__lfWidgetApi();
           const {openThread} = (await window.__lfCheckApi()).mounted();
-          const thread = readThreads().threads.find(thread => thread.id === id);
+          const thread = readThreads(readAtom).threads.find(thread => thread.id === id);
           return Boolean(await openThread(thread.key, {part: 'thread'}));
         }""",
         second["id"],
@@ -360,8 +361,9 @@ def test_opening_a_thread_reveals_its_closed_tab(browser, serve, options):
     opened = page.evaluate(
         """async options => {
           const {readThreads} = await window.__lfThreadsApi();
+          const {readAtom} = await window.__lfWidgetApi();
           const {openThread} = (await window.__lfCheckApi()).mounted();
-          const [thread] = readThreads().threads;
+          const [thread] = readThreads(readAtom).threads;
           const opening = openThread(thread.key, options);
           const late = new Promise(resolve => setTimeout(() => resolve('late'), 5000));
           const shown = await Promise.race([opening, late]);
@@ -397,8 +399,9 @@ def open_where_the_user_stands(page, section, **options):
     return page.evaluate(
         """async ([section, options]) => {
           const {readThreads} = await window.__lfThreadsApi();
+          const {readAtom} = await window.__lfWidgetApi();
           const {openThread} = (await window.__lfCheckApi()).mounted();
-          const thread = readThreads().threads.find(t => t.anchor.section === section);
+          const thread = readThreads(readAtom).threads.find(t => t.anchor.section === section);
           const opening = openThread(
             thread.key, {focus: false, travel: false, ...options});
           const late = new Promise(resolve => setTimeout(() => resolve('late'), 5000));

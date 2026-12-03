@@ -13,7 +13,8 @@
  * Every thread the row is offered is about the row itself, so its threads stand in one
  * declarative `ThreadSeat` mount (`runtime/threads.js`), whose second send, Send & pause,
  * holds the task while its thread is open. The Comment control gives way to the box while
- * Leaf seats the comment box in this row (`readThreads(host).composing?.seated`). */
+ * Leaf seats the comment box in this row
+ * (`readThreads(get, host).composing?.seated`). */
 import {
   Component,
   Effect,
@@ -121,9 +122,9 @@ export const AtlasTask = Html.component({
 defineWidget("lf-atlas-task", AtlasTask, {
   shadow: true,
   styles,
-  inputs: (host) => {
+  inputs: (host, { get }) => {
     const talk = host.hasAttribute("talk");
-    const threads = talk ? readThreads(host) : null;
+    const threads = talk ? readThreads(get, host) : null;
     return {
       host,
       title: host.querySelector(":scope > strong"),

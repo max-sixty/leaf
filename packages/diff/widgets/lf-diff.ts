@@ -2305,7 +2305,10 @@ function outlet(h: H, key: string) {
     )
     .attr("data-lf-gen", "1")
     .attr("data-lf-thread-datum", key)
-    .attr("aria-label", `Thread on ${datumLabel(key) ?? (file ? "file" : "diff line")}`)
+    .attr(
+      "aria-label",
+      `Thread on ${datumLabel(key) ?? (file ? "the file" : "this diff line")}`,
+    )
     .onMount(ThreadSeat({ datum: key }));
 }
 
@@ -3335,16 +3338,16 @@ defineWidget("lf-diff", Diff, {
     folds: { get: foldsOf, kept: true },
     expanded: { get: ({ expanded }) => expanded, kept: true },
   },
-  inputs: (host) => {
+  inputs: (host, { get }) => {
     // A diff comparing two texts draws no patch, and `page check` can't tell its
     // `<pre>` from one that an input beside it leaves in place, so the diff refuses to
     // draw rather than show a patch it was never meant to.
     const authored = host.getAttribute("overflow");
     const overflow = authored === "wrap" || authored === "scroll" ? authored : null;
     const sectionThreads = host.id
-      ? threadsForSection(readThreads().threads, host.id)
+      ? threadsForSection(readThreads(get).threads, host.id)
       : [];
-    const scopedThreads = host.id ? readThreads(host) : null;
+    const scopedThreads = host.id ? readThreads(get, host) : null;
     const outdated = scopedThreads?.outdated ?? null;
     const composing = scopedThreads?.composing ?? null;
     const seatSet = new Set<string>();

@@ -10,7 +10,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { ComposeThread, ThreadSeat, readThreads } from "/runtime/threads.js";
-import { readWork } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
@@ -47,7 +46,6 @@ const TestTask = Html.component({
     host: ElementNode,
     title: Schema.NullOr(ElementNode),
     talk: Schema.Boolean,
-    progress: Schema.String,
     commentable: Schema.Boolean,
     writing: Schema.Boolean,
   }),
@@ -59,7 +57,7 @@ const TestTask = Html.component({
     PressedComment: ($) => $.run(ComposeThread.make({})),
   },
   view: (h) => {
-    const { host, title, talk, progress, commentable, writing } = h.props;
+    const { host, title, talk, commentable, writing } = h.props;
     const value = /** @type {any} */ (h.props.state)?.status?.value;
     const status = typeof value === "string" ? value : null;
     return h.div
@@ -72,11 +70,6 @@ const TestTask = Html.component({
           .attr("data-lf-gen", "1")
           .attr("data-lf-said", "")
           .children(status ?? ""),
-        h.output
-          .key("progress")
-          .class("work-progress")
-          .attr("data-lf-gen", "1")
-          .children(progress),
         talk
           ? h.div
               .key("threads")
@@ -96,11 +89,9 @@ const TestTask = Html.component({
 });
 
 defineWidget("lf-test-task", TestTask, {
-  inputs(host) {
+  inputs(host, { get }) {
     const talk = host.hasAttribute("talk");
-    const row = readWork(host).goals.find((item) => item.element === host);
-    const progress = row ? `${row.finished}/${row.leaves.length} done` : "";
-    const threads = talk ? readThreads(host) : null;
+    const threads = talk ? readThreads(get, host) : null;
     const title = /** @type {HTMLElement | null} */ (
       host.querySelector(":scope > strong")
     );
@@ -108,7 +99,6 @@ defineWidget("lf-test-task", TestTask, {
       host,
       title,
       talk,
-      progress,
       commentable: Boolean(threads?.commentable),
       writing: Boolean(threads?.composing?.seated),
     };

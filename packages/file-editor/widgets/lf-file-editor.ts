@@ -106,7 +106,12 @@ import {
   SaveFile,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { boundFile, focusDestination, onCurrentLocation } from "/runtime/widget-api.js";
+import {
+  boundFile,
+  focusDestination,
+  onCurrentLocation,
+  readAtom,
+} from "/runtime/widget-api.js";
 import {
   actionPress,
   offerAttributes,
@@ -332,9 +337,10 @@ export const SayPreview = Command.make("RefreshFileStatusPreview", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const status = Option.getOrNull(yield* refs.lookup(Status));
-    status?.dispatchEvent(
-      new CustomEvent("lf-preview", { bubbles: true, composed: true }),
-    );
+    if (typeof status?.dispatchEvent === "function")
+      status.dispatchEvent(
+        new CustomEvent("lf-preview", { bubbles: true, composed: true }),
+      );
     return Component.noop;
   }),
 );
@@ -574,7 +580,7 @@ const watchFile = (binding: string) =>
     Stream.callback<Msg>((queue) =>
       Effect.acquireRelease(
         Effect.sync(() =>
-          boundFile(binding).watch(() => {
+          boundFile(readAtom, binding).watch(() => {
             Queue.offerUnsafe(queue, Msg.FileChanged({ binding }));
           }),
         ),
@@ -1216,19 +1222,19 @@ defineWidget("lf-file-editor", FileEditor, {
     text: { get: textOf },
     drafts: { get: draftsOf, kept: true },
   },
-  inputs: (host) => {
+  inputs: (host, { get }) => {
     const [first, ...rest] = new Set(
       (host.getAttribute("binding") ?? "").split(/\s+/).filter(Boolean),
     );
     if (!first) throw new Error("file editor needs its binding");
     const bindings: Props["bindings"] = [first, ...rest];
-    const writable = boundFile(first).writable;
+    const writable = boundFile(get, first).writable;
     return {
       host,
       bindings,
       writable,
       labels: Object.fromEntries(
-        bindings.map((binding) => [binding, boundFile(binding).label]),
+        bindings.map((binding) => [binding, boundFile(get, binding).label]),
       ),
     };
   },

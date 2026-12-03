@@ -13,7 +13,9 @@ import { answeredInWords } from "./model.js";
 import { leafSays } from "../../base/voice.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
-import { currentWidgetState } from "../../state/widget-reading.js";
+import { widgetStateWith } from "../../state/widget-reading.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
+import { followWords } from "../../readings/passages.js";
 
 import type { AnswerableObligation } from "../../state/obligations/source.js";
 import type { ObligationRecord } from "../../state/semantic-application.js";
@@ -36,13 +38,15 @@ export function obligationWord(item: AnswerableObligation) {
 
 /** A widget class's static `name` and what Leaf hands it: the widget's element wherever
  * it stands, on the page or in the message that sent it, and its `state` as the
- * application's reading holds it at the call (`currentWidgetState`), so a caller that
- * words an answer as it reads it, as `inputs` beside `readObligations` does, words it
- * from one reading. A class reads only these, never what its module draws or the
- * `state` property of its element, which trails that reading until the element's own
- * update follows it. `answerWords` and the widget's word on its question
- * (`widgetAnswered`, host/widget-state.js) are read this way. */
+ * application's reading holds it at the call, read through `get` (`widgetStateWith`),
+ * so a caller that words an answer as it reads it, as `inputs` beside `readObligations`
+ * does, words it from one reading and follows that widget's state. A class reads only
+ * these, never what its module draws or the `state` property of its element, which
+ * trails that reading until the element's own update follows it. `answerWords` and the
+ * widget's word on its question (`widgetAnswered`, host/widget-state.js) are read this
+ * way. */
 export function widgetStatic<N extends "answerWords" | "answered">(
+  get: AtomRead,
   tag: string,
   id: string,
   name: N,
@@ -56,18 +60,24 @@ export function widgetStatic<N extends "answerWords" | "answered">(
     ? {
         call: call as NonNullable<CustomElementConstructor[N]>,
         element: addressableAt(id),
-        state: currentWidgetState(id),
+        state: widgetStateWith(get, id),
       }
     : null;
 }
 
-/** Answer text where the source supplies words or a widget formatter; other sources have none. */
-export function answerWords(item: ObligationRecord) {
+/** Answer text where the source supplies words or a widget formatter; other sources
+ * have none. It is read through `get` (widget-api.js, `answerWords`). A widget's class
+ * words the answer from the widget's element and state (`widgetStatic`), and reads the
+ * element's words without `get`, so the reader follows here what those words are read
+ * from besides the element's nodes: the page as it is presented and the settlements
+ * (readings/passages.js, `followWords`). */
+export function answerWordsWith(get: AtomRead, item: ObligationRecord) {
   if (item.answer === null) return "";
   if (answeredInWords(item))
     return item.answer.value.text ?? item.answer.value.emoji ?? "";
   if (!hasObligationSource(item, "widget")) return "";
-  const formatter = widgetStatic(item.source.tag, item.source.id, "answerWords");
+  followWords(get);
+  const formatter = widgetStatic(get, item.source.tag, item.source.id, "answerWords");
   return labelWords(
     formatter?.element
       ? formatter.call(item.answer.value, formatter.element, formatter.state)
@@ -78,9 +88,13 @@ export function answerWords(item: ObligationRecord) {
 /* How a finished obligation ended, in the words a Done row and the floating panel show:
    its answer, after a colon so the two never read as one phrase, or its withdrawal.
    Leaf says what became of what the page asked of the user (base/voice.js); the answer
-   itself is the user's value, in the interface's face. */
-export function obligationEnding(item: AnswerableObligation) {
+   itself is the user's value, in the interface's face. A view reads it through `get`,
+   which follows what the answer is worded from (`answerWordsWith`); a preview or a
+   press reads it once (`obligationEnding`). */
+export function obligationEndingWith(get: AtomRead, item: AnswerableObligation) {
   if (item.outcome === "dropped") return leafSays("Withdrawn");
-  const words = answerWords(item);
+  const words = answerWordsWith(get, item);
   return words ? [leafSays("Answered: "), words] : leafSays("Answered");
 }
+export const obligationEnding = (item: AnswerableObligation) =>
+  obligationEndingWith(readAtom, item);

@@ -1,9 +1,11 @@
-/* Compiled from box-motion-controller.ts by build/typescript.mjs; edit that file. */ /* Box height transitions, leaf gestures, cover registration, and view-height holds for
+/* Compiled from box-motion-controller.ts by build/typescript.mjs; edit that file. */ /* Box container transitions, leaf gestures, cover registration, and view-height holds for
    the floating panel (`floating-panel.js`):
 
-   - Container transitions (`createHeightTransition` + CSS `width`/`left` on the host):
-     smoothly animates panel fold/unfold, More room, view switches, list refits, and
-     sends while leaving `height: auto` at rest so typing lands in one frame.
+   - Container transitions (synchronized WAAPI `width`/`left` on the host,
+     `createHeightTransition` on the card, and temporary flex stretch while
+     expanding): smoothly animates panel fold/unfold, More room, view switches,
+     list refits, and sends while leaving `height: auto` at rest so typing lands
+     in one frame.
    - Leaf gestures (`gestureLeaf`): plays brief keyframe motions on the leaf mark when
      `transport/notifications.js` emits a moment.
    - Cover registration (`declareCover`, `announceReach`): tells `dom/geometry.js` what
@@ -12,19 +14,15 @@
      rewrite-focus holds): keeps controls under the pointer and holds standing lists'
      heights while news arrives. */
 import { afterScript, afterSettling } from "../base/rendering.js";
+import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { onCurrentLocation } from "../dom/focus.js";
-import {
-  announceRoom,
-  declareCover,
-  declareRestClip,
-  layoutWindow,
-} from "../dom/geometry.js";
+import { announceRoom, declareCover, declareRestClip } from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
-import { createHeightTransition, playMotion } from "../dom/motion.js";
+import { createHeightTransition, playMotion, tweenMotion } from "../dom/motion.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { atLayoutPrecision, layoutPx } from "../lib/keeps.js";
-import { motionTime } from "../lib/motion-timing.js";
+import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { holdPlaceOf } from "../readings/user-place.js";
 
@@ -195,26 +193,82 @@ export function createBoxMotionController({
   // The open thread's view's height as last drawn, which the caret entering a rewrite
   // holds.
   let stood                = null;
-  // Pending CSS height transition kind: set when a gesture initiates a panel size change
-  // (fold, More room, view switch, list refit, or send) and played once the DOM commits.
-  let pendingHeight                                               = null;
+
+  // Pending height/box transition kind: set when a gesture initiates a panel size change
+  // (fold, More room, view expand, view switch, list refit, or send) and played once the DOM commits.
+  let pendingHeight                    = null;
+  let capturedBox                                         = null;
+  let capturedRow                = null;
+  let boxMotion                   = null;
+  const innerMotions              = [];
   let sending = false;
   let sendGen = 0;
 
   let roomFrame = 0;
-  let reachStated                = null;
+  let coverStated                = null;
   let waitRoom = false;
   const heightMotion = createHeightTransition(card, {
     onTarget: (h) => {
       announceReach();
-      if (h === null && waitRoom) {
-        waitRoom = false;
-        holdRoom();
+      if (h === null) {
+        syncExpandMotion();
+        if (waitRoom) {
+          waitRoom = false;
+          holdRoom();
+        }
       }
     },
   });
 
-  // The fixed rest box follows the destination of the CSS width and left transitions.
+  const readBox = ()                                         => {
+    const frame = elementBorderFrame(host);
+    if (!frame || frame.width <= 0 || frame.matrix.a <= 0) return null;
+    const width = frame.width;
+    const left = frame.matrix.e / frame.matrix.a;
+    return Number.isFinite(width) && Number.isFinite(left) ? { width, left } : null;
+  };
+
+  let capturedRowPad                = null;
+  let capturedScroll                = null;
+  const readRowHeight = ()                => {
+    const row = host.querySelector(".lf-fp-row");
+    if (!(row instanceof HTMLElement)) return null;
+    const h = elementBorderFrame(row).height;
+    return h > 0 ? h : null;
+  };
+  const readRowPad = ()                => {
+    const row = host.querySelector(".lf-fp-row");
+    return row instanceof HTMLElement ? getComputedStyle(row).padding || null : null;
+  };
+  const readFieldScroll = ()                => {
+    const field = host.querySelector(".lf-fp-field leaf-text");
+    return field instanceof HTMLElement ? field.scrollTop : null;
+  };
+
+  const syncExpandMotion = () => {
+    if (!boxMotion && !heightMotion.active() && innerMotions.length === 0) {
+      delete host.dataset.lfExpandMotion;
+    }
+  };
+
+  const clearBoxMotion = () => {
+    delete host.dataset.lfExpandMotion;
+    boxMotion?.cancel();
+    boxMotion = null;
+    for (const anim of innerMotions.splice(0)) anim.cancel();
+  };
+
+  const cancelMotion = () => {
+    pendingHeight = null;
+    capturedBox = null;
+    capturedRow = null;
+    capturedRowPad = null;
+    capturedScroll = null;
+    clearBoxMotion();
+    heightMotion.cancel();
+  };
+
+  // The fixed rest box follows the destination of the CSS width and left rules.
   // The height transition supplies its destination in the card's own layout pixels.
   const restRect = ()          => {
     const { left, width } = restBox.getBoundingClientRect();
@@ -227,19 +281,102 @@ export function createBoxMotionController({
     return new DOMRect(left, rect.bottom - h, width, h);
   };
 
-  function playHeight(kind                                       ) {
-    const played = heightMotion.play(
-      kind === "fold"
-        ? {
-            durationToken: "--lf-motion-panel-fold",
-            easingToken: "--lf-motion-panel-fold-ease",
-          }
-        : kind === "expand"
-          ? { alignTop: true }
-          : undefined,
+  function playHeight(kind            ) {
+    const fromBox = capturedBox;
+    const fromRow = capturedRow;
+    const fromRowPad = capturedRowPad;
+    const fromScroll = capturedScroll;
+    capturedBox = null;
+    capturedRow = null;
+    capturedRowPad = null;
+    capturedScroll = null;
+    // Cancel active host/inner WAAPIs first so `card` and `row` measure their natural
+    // resting heights at the destination width.
+    clearBoxMotion();
+    const toBox = readBox();
+    const durationToken =
+      kind === "fold" ? "--lf-motion-panel-fold" : "--lf-motion-box-resize";
+    const easingToken =
+      kind === "fold" ? "--lf-motion-panel-fold-ease" : "--lf-motion-ease";
+    const playedHeight = heightMotion.play({ durationToken, easingToken });
+    const restCard =
+      !playedHeight && kind === "expand" ? elementBorderFrame(card).height : 0;
+    const toRow = readRowHeight();
+    const widthChanged = Boolean(
+      fromBox &&
+      toBox &&
+      (Math.abs(toBox.width - fromBox.width) >= 0.5 ||
+        Math.abs(toBox.left - fromBox.left) >= 0.5),
     );
+    const duration = motionTime(durationToken, host);
+    const easing = motionEasing(easingToken, host);
+    if (widthChanged && fromBox && toBox) {
+      const anim = tweenMotion(
+        host,
+        [
+          { width: `${fromBox.width}px`, left: `${fromBox.left}px` },
+          { width: `${toBox.width}px`, left: `${toBox.left}px` },
+        ],
+        { duration, easing },
+        (finished) => {
+          if (boxMotion === finished) {
+            boxMotion = null;
+            syncExpandMotion();
+          }
+        },
+      );
+      if (anim) boxMotion = anim;
+    }
+    const animateInner = playedHeight || boxMotion !== null;
+    if (animateInner) {
+      const hold = (el                , frames            ) => {
+        if (!el) return;
+        const anim = tweenMotion(el, frames, { duration, easing }, (finished) => {
+          const at = innerMotions.indexOf(finished);
+          if (at >= 0) innerMotions.splice(at, 1);
+          syncExpandMotion();
+        });
+        if (anim) innerMotions.push(anim);
+      };
+      if (kind === "expand") {
+        // Hold equal-height expand/collapse moves (e.g. wrapped draft matching `6lh`) at
+        // resting card height while `[data-lf-expand-motion="row"]` lifts field bounds.
+        if (!playedHeight && restCard > 0) {
+          hold(card, [
+            { height: `${restCard}px`, maxHeight: "none" },
+            { height: `${restCard}px`, maxHeight: "none" },
+          ]);
+        }
+        host.dataset.lfExpandMotion = "row";
+      } else if (kind === "open-expand") {
+        if (fromRow !== null && toRow !== null && Math.abs(toRow - fromRow) >= 1) {
+          hold(host.querySelector(".lf-fp-row"), [
+            { height: `${fromRow}px`, minHeight: "0px" },
+            { height: `${toRow}px`, minHeight: "0px" },
+          ]);
+          host.dataset.lfExpandMotion = "open-row";
+        } else {
+          host.dataset.lfExpandMotion = "open";
+        }
+      }
+      const toRowPad = readRowPad();
+      if (fromRowPad && toRowPad && fromRowPad !== toRowPad) {
+        hold(host.querySelector(".lf-fp-row"), [
+          { padding: fromRowPad },
+          { padding: toRowPad },
+        ]);
+      }
+      if (
+        (kind === "expand" || kind === "open-expand") &&
+        fromScroll &&
+        fromScroll > 0
+      ) {
+        const ft = host.querySelector(".lf-fp-field leaf-text");
+        if (ft instanceof HTMLElement) setScroll(ft, { top: fromScroll });
+      }
+    }
     announceReach();
-    return played;
+    return animateInner;
   }
 
   function playPendingHeight({ includeSend = false } = {}) {
@@ -261,27 +398,40 @@ export function createBoxMotionController({
     announceReach();
   });
 
-  // Typing in any text field cancels an in-flight height transition so edits always land
+  // Typing in any text field cancels an in-flight container transition so edits always land
   // in one frame with no lag.
-  host.addEventListener("input", () => {
-    pendingHeight = null;
-    heightMotion.cancel();
-  });
+  host.addEventListener("input", cancelMotion);
 
   // The box stands over the window's foot, the row and any view open above it: what it
   // covers reads as unseen (dom/geometry.js, `declareCover`), and a landing stands clear
   // of where it comes to rest (`footCover` there).
   declareCover(host, () => card.getBoundingClientRect(), restRect);
+  // Union live and resting rects so opening animations still unveil `seenRect` up to
+  // `restRect` while wide->narrow collapses never mark live edges clipped for `key-badges`.
   declareRestClip(card, () => {
-    if (!heightMotion.active()) return null;
+    if (!heightMotion.active() && !boxMotion) return null;
+    const rect = card.getBoundingClientRect();
     const { left, top, right, bottom } = restRect();
-    return { left, top, right, bottom };
+    return {
+      left: Math.min(rect.left, left),
+      top: Math.min(rect.top, top),
+      right: Math.max(rect.right, right),
+      bottom: Math.max(rect.bottom, bottom),
+    };
   });
+
+  function captureBoxState() {
+    heightMotion.capture();
+    if (capturedBox === null) capturedBox = readBox();
+    if (capturedRow === null) capturedRow = readRowHeight();
+    if (capturedRowPad === null) capturedRowPad = readRowPad();
+    if (capturedScroll === null) capturedScroll = readFieldScroll();
+  }
 
   // Capture pre-send height so the card smoothly resizes once the sent message draws and
   // the field clears, on the same clock as the sent message's `@starting-style` entry.
   function streamSend() {
-    heightMotion.capture();
+    captureBoxState();
     pendingHeight = "send";
     sending = true;
     const own = ++sendGen;
@@ -292,24 +442,28 @@ export function createBoxMotionController({
     });
   }
 
-  function captureHeight(kind                               = "resize") {
-    heightMotion.capture();
+  function captureHeight(
+    kind                                               = "resize",
+  ) {
+    captureBoxState();
     if (pendingHeight !== "send") pendingHeight = kind;
   }
 
-  // The box's cover changed height (`declareCover` above), which no scroll or resize
-  // tells the readings of what the user sees (dom/geometry.js, `watchRoom`).
+  // The box's cover changed (`declareCover` above), which no scroll or resize tells
+  // the readings of what the user sees (dom/geometry.js, `watchRoom`). Folding a row of
+  // one line moves only the box's left edge and width, since the leaf is as tall as
+  // that row (floating-panel.css, `--lf-fp-folded`).
   function announceReach() {
-    const box = restRect();
-    const reach = atLayoutPrecision(
-      box.height > 0 ? layoutWindow().bottom - box.top : 0,
-    );
-    if (reach === reachStated) return;
-    reachStated = reach;
+    const { left, top, right, bottom, height } = restRect();
+    const cover =
+      height > 0 ? [left, top, right, bottom].map(atLayoutPrecision).join() : "";
+    if (cover === coverStated) return;
+    coverStated = cover;
     // This runs in the box's size delivery, which may write only what no one observes
-    // (page-geometry.js). The margin hears the news of the room, and its pass places an
-    // open thread card in the same delivery, resizing a box shallower than any the
-    // delivery can still reach: a ResizeObserver loop. So the news waits for the frame.
+    // (page-geometry.js). A box placed in the room, such as an open thread card, places
+    // itself again on the news (dom/geometry.js, `watchCovers`), and could resize a box
+    // shallower than any the delivery can still reach: a ResizeObserver loop. So the
+    // news waits for the frame.
     roomFrame ||= nextRender(() => {
       roomFrame = 0;
       announceRoom();
@@ -511,8 +665,7 @@ export function createBoxMotionController({
     getOpening().room = null;
     onRefit();
     if (instant) {
-      pendingHeight = null;
-      heightMotion.cancel();
+      cancelMotion();
     } else {
       extendViewMotion();
     }

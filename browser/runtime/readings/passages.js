@@ -5,7 +5,7 @@
    reading position, element labels, and version-comparison readings all use them. Never
    introduce another text walk for one of those jobs: the page's words are `pageText()`
    (its `segments`, and its blocks `pageRuns()`), the part of them under one element is
-   `pageText(el)`, and one element's own words are `elementReading(el, "says" |
+   `pageText(el)`, and one element's own words are `elementReading(get, el, "says" |
    "wrote" | "named")`; each is kept until what it was read from changes. Each segment also
    carries the `block` its words read in, their typographic `textBlock`, and the
    generated element (`gen`) they stand in, which the walk knew on its way down. A datum
@@ -148,7 +148,7 @@ import {
   uiInside,
 } from "../base/ui-marks.js";
 import { keptEach, unkept, version } from "../state/kept.js";
-import { untrackedRead,               } from "../base/state-atom.js";
+import { mirrored, untrackedRead,               } from "../base/state-atom.js";
 import { liveStages } from "../dom/arrivals.js";
 import {
   declaredIn,
@@ -163,7 +163,11 @@ import {
   pageUpgraded,
 } from "../base/page-paint.js";
 import { reportPageError } from "../transport/layer-client.js";
-import { presentDocument, selectPart } from "../state/semantic-state.js";
+import {
+  documentChangesAtom,
+  presentDocument,
+  selectPart,
+} from "../state/semantic-state.js";
 import { CONTEXT, PHRASING, TEXT_BLOCK, marks } from "../state/kernel-facts.js";
 import { DATA_BODY } from "./syntax.js";
 import {
@@ -268,7 +272,7 @@ let settledSelection                                                    = null;
 let settledDecisions                                      ;
 let settled                     = null;
 let settledKey = "[]";
-function settlements(get           ) {
+function settlementsWith(get          ) {
   if (settledDecisions !== registry.$decisions || !settledSelection) {
     const decisions = (settledDecisions = registry.$decisions);
     settledSelection = selectPart((root) => {
@@ -289,12 +293,23 @@ function settlements(get           ) {
       return holders;
     });
   }
-  const next = get ? get(settledSelection.atom) : settledSelection.read();
+  const next = get(settledSelection.atom);
   if (next !== settled) {
     settled = next;
     settledKey = JSON.stringify([...settled]);
   }
   return settled;
+}
+const settlements = () => settlementsWith(mirrored);
+/** Follows through `get` what the page's words are read from besides its nodes, which
+ * the walk reads untracked: the page as it is presented (`presentDocument`) and the
+ * settlements, which take words off the page. Each reader of words that takes `get`
+ * reads it (`saysWith`, `named`, `elementReading`), and so does a reader that hands an
+ * element to code that reads its words without `get`, as an obligation's answer does
+ * (records/obligations/answer.js, `answerWordsWith`). */
+export function followWords(get          ) {
+  get(documentChangesAtom);
+  settlementsWith(get);
 }
 // A slot its holder's decision took off the page: a child of the holder, in its light
 // tree or its shadow root, whose tag the outcome in force retires. Only this
@@ -340,9 +355,13 @@ export function renderRetired(el         , outcome               ) {
 // surviving half would count as apparatus too: one accepted slot would empty it,
 // detaching the anchor a user put on it and taking the mark out from under a thread
 // still open, where the same suggestion on the page keeps both.
-export function settledAway(el         , get           ) {
+export const settledAway = (el         ) => settledAwayWith(mirrored, el);
+// Asked of no element, it reads the settlements and answers false, so a reader that
+// found nothing follows what would let it find something.
+export function settledAwayWith(get          , el                            ) {
   // A reader outside the walk follows the settlements it answers from.
-  const holders = settlements(get);
+  const holders = settlementsWith(get);
+  if (!el) return false;
   let at                 = el;
   for (; at; at = upFrom(at)) if (retiredSlot(at, holders)) return true;
   // Only an element a settlement names holds retired slots (`retiredSlot`), so asked of
@@ -1073,8 +1092,7 @@ export const layoutParts = () => {
   return main && !isLayoutBox(main) ? partsOf(main) : null;
 };
 
-// A package may name no node, as `readWork` given a query that missed: its scope is the
-// page.
+// A caller may name no node, as one given a query that missed: its scope is the page.
 export const authoredScope = (node             ) =>
   closestAcross(node, MESSAGE_BODY) ?? pageDocument(node?.ownerDocument ?? document);
 
@@ -1212,15 +1230,27 @@ export const readingFrom = (segments                    ) =>
 // `drawn` keeps only the words the page draws now, for a reader that shows them
 // somewhere else, as a link's preview does, and `until` stops at an element
 // (`textNodesUnder`).
-export const says = (
-  el      ,
-  options                                                                          = {},
-) => {
-  // A widget's reactive reading of words follows the settlements, as `settledAway` does;
-  // the walk below reads them untracked.
-  settlements();
+
+
+
+
+
+const saying = (el      , options             ) => {
   const segments = textNodesUnder(el, "says", null, options.format, options);
   return options.format === "lines" ? linesFrom(segments) : quoteFrom(segments);
+};
+export const says = (el      , options              = {}) => {
+  // A Preact reader of words follows the settlements, as `settledAway` does; the walk
+  // below reads them untracked.
+  settlements();
+  return saying(el, options);
+};
+/** What an element says, as a reader that takes `get` reads it (widget-api.js, `says`):
+ * it follows the page as it is presented (`presentDocument`) and the settlements, which
+ * take words off the page. */
+export const saysWith = (get          , el      , options              = {}) => {
+  followWords(get);
+  return saying(el, options);
 };
 /** The start of what an element says, as `says` reads it, for a reader that shows no
  * more than that: read no further than `upTo` characters other than whitespace and, in
@@ -1294,8 +1324,11 @@ export function drawsWithin(element         , visibility          = true) {
 // as a gloss's explanation. A widget asks it to name one of its own parts, where `says`
 // would hand back the widget's own declared labels along with the words — a picked
 // row's mark is the page speaking, so it is in the reading a user points at and out of
-// the row's name.
-export const named = (el      ) => quoteFrom(textNodesUnder(el, "named"));
+// the row's name. They are read through `get`, which follows what `saysWith` follows.
+export const named = (get          , el      ) => {
+  followWords(get);
+  return quoteFrom(textNodesUnder(el, "named"));
+};
 
 // The reading is a function of the document and the user's settlements, so those are
 // what say when it may change. Everything it is built out of is here: the page's words
@@ -1398,7 +1431,9 @@ const readsIn = (scope         )                                  => {
 // Whether a record moves what a walk reads where it lands, whatever chrome that is
 // (`hear`).
 const movesWalk = (record                ) =>
-  record.type !== "attributes" || namesSettlement(record) || markerMoves(record);
+  record.type !== "attributes" ||
+  namesSettlement(record) ||
+  markerMoves(record) !== null;
 // Whether a record changes only text that no reading reads, as a key badge's digit
 // written into a widget's chrome is (key-badges/command-hints.js): its words change and
 // no element comes or goes. Asked within the nearest frame over the text, which counts
@@ -1430,34 +1465,36 @@ const namesSettlement = (record                ) => {
     named.some((id) => id !== null && settled?.get(id)?.tag === target.localName),
   );
 };
-// Whether an attribute record moves a marker the walk reads at its target, wherever the
-// target stands: a marker moved on `target` itself, so its own markers are what is
-// changing and only its place and its labels answer, including a label it has just
-// stopped being.
-const markerMoves = (record                ) => {
+// How far an attribute record moves what the walk reads (`Reach`), wherever the target
+// stands, or null where it moves nothing: a marker moved on `target` itself, so its own
+// markers are what is changing and only its place and its labels answer, including a
+// label it has just stopped being. A marker the walk reads at the element (`enter`)
+// reaches at it. `lf-rendered` and the content mark are read only at the `pre` they
+// silence (`silences`), by the walk under the element, so they reach under it, and the
+// walk that reached the element, such as a tab list holding a document, still stands.
+const markerMoves = (record                )               => {
   const { target } = record;
-  if (!isElement(target) || renames(record)) return false;
+  if (!isElement(target) || renames(record)) return null;
+  const holdsSource = () => target.querySelector(":scope > pre") !== null;
   if (record.attributeName === "class") {
     const was = (record.oldValue ?? "").split(/[\t\n\f\r ]+/);
-    const chromeChanged = was.includes("lf-ui") !== target.classList.contains("lf-ui");
+    if (was.includes("lf-ui") !== target.classList.contains("lf-ui")) return "at";
     const renderedChanged =
       was.includes(RENDERED) !== target.classList.contains(RENDERED);
-    if (!chromeChanged && !(renderedChanged && target.querySelector(":scope > pre")))
-      return false;
+    return renderedChanged && holdsSource() ? "under" : null;
   }
-  if (
-    record.attributeName === marks.content.attribute &&
-    !(target.classList.contains(RENDERED) && target.querySelector(":scope > pre"))
-  )
-    return false;
+  if (record.attributeName === marks.content.attribute)
+    return target.classList.contains(RENDERED) && holdsSource() ? "under" : null;
   // A node's `slot` assigns it only among a declared host's children, and a `name` only
-  // on a slot of a declared tree.
-  if (record.attributeName === "slot") return declaresHost(target.parentElement);
+  // on a slot of a declared tree; either reaches under the host whose slots it moves
+  // (`touch`).
+  if (record.attributeName === "slot")
+    return declaresHost(target.parentElement) ? "under" : null;
   if (record.attributeName === "name")
-    return (
-      target.localName === "slot" && declaresHost(shadowHost(target.getRootNode()))
-    );
-  return true;
+    return target.localName === "slot" && declaresHost(shadowHost(target.getRootNode()))
+      ? "under"
+      : null;
+  return "at";
 };
 const declaresHost = (host                ) =>
   host !== null && declaredRoot(host) !== null;
@@ -1615,9 +1652,9 @@ function readingStretch(node             )                 {
 const stretchOver = (node      ) => readingStretch(readingParent(node));
 // How far a change at a node reaches: into the piece the node stands in alone (`in`), as
 // text edited or a child put in or taken out does; under the node too (`under`), as a
-// change to which slot shows which of a host's children, or to what a settlement
-// retires, does; or to the markers the walk reads at the node itself (`at`), which reach
-// under it as well.
+// change to which slot shows which of a host's children, to what a settlement retires,
+// or to a marker only the walk under the node reads (`markerMoves`) does; or to the
+// markers the walk reads at the node itself (`at`), which reach under it as well.
 
 // Forgets the piece `node` stands in. A change that reaches under `node` takes the parts
 // and stretches under it as well, since each one's context or words come down through it
@@ -1733,10 +1770,11 @@ function overOneOf(nodes                   , up                             ) {
   };
 }
 // The pieces a record of the page's changes touches where it lands: the one its target
-// stands in; for a marker on an element, everything under it; and for anything that
-// changes which slot shows which of a host's children, everything under that host: its
-// children, a slot put into or taken out of its tree, a node's `slot` and a slot's
-// `name`.
+// stands in; for a marker on an element, everything under it, and the walk that reads
+// the element too where the walk reads the marker there (`markerMoves`); and for
+// anything that changes which slot shows which of a host's children, everything under
+// that host: its children, a slot put into or taken out of its tree, a node's `slot` and
+// a slot's `name`. An id a settlement names reaches at its holder (`namesSettlement`).
 function touch(record                , beneath           ) {
   const { target } = record;
   if (record.type === "characterData") return void forgetPiece(target, "in", beneath);
@@ -1759,7 +1797,7 @@ function touch(record                , beneath           ) {
       : record.attributeName === "name"
         ? shadowHost(target.getRootNode())
         : null;
-  forgetPiece(assigns ?? target, assigns ? "under" : "at", beneath);
+  forgetPiece(assigns ?? target, markerMoves(record) ?? "at", beneath);
 }
 // The pieces the nodes a record puts in or takes out hold, which have moved, wherever
 // the record lands: in the frame, in a part, in a message, in a Leaf surface, or in what
@@ -2262,12 +2300,20 @@ const wordsRead = Object.fromEntries(
     }),
   ]),
 )                                                 ;
-// Leaf's own surfaces, which no document reads, are read afresh without a kept reading
-// to make and drop on every pass.
-export const elementReading = (element         , reading          = "says") =>
-  inChrome(element)
+/** One element's words in `reading`, read through `get`, which follows what they are read
+ * from besides the element's nodes (`followWords`); code that reads once passes
+ * `readAtom`. Leaf's own surfaces, which no document reads, are read afresh without a
+ * kept reading to make and drop on every pass. */
+export const elementReading = (
+  get          ,
+  element         ,
+  reading          = "says",
+) => {
+  followWords(get);
+  return inChrome(element)
     ? quoteFrom(textNodesUnder(element, reading))
     : wordsRead[reading](element);
+};
 // The walk itself, over the page's words under `root`, by the page's rules for any root
 // the page reading reaches (`walk`, `frame`): each word's segment, with its cell chain and
 // whether a break stood before it, and the outline the walk records. A root outside the

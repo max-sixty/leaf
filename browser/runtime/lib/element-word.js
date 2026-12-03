@@ -58,11 +58,12 @@ export const tagWord = (tag        ) => widgetWord(tag) || (HTML_WORDS[tag] ?? t
 // A widget's word for its kind: the `aria-roledescription` its element carries, which
 // its author writes in markup or the widget that owns it writes as it builds, as a
 // playground does on each preset; else what its module answers from `lfWord()` where
-// `element` is drawn and has the method; else its tag without the `lf-` prefix.
+// `element` is drawn and has the method; else its tag without the `lf-` prefix and
+// hyphens.
 export function widgetWord(tag        , element                 = null) {
   return (
     element?.getAttribute("aria-roledescription")?.trim() ||
     element?.lfWord?.() ||
-    (tag.startsWith("lf-") ? tag.slice(3) : "")
+    (tag.startsWith("lf-") ? tag.slice(3).replaceAll("-", " ") : "")
   );
 }

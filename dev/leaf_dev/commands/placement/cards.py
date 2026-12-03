@@ -522,9 +522,10 @@ READ = (
   const script = document.querySelector('script[data-lf-entry]');
   const entry = new URL(script.dataset.lfEntry, location.href);
   const runtime = (path) => import(new URL(`runtime/${path}`, entry));
-  const [api, anchors, placement] = await Promise.all([runtime('threads.js'),
-    runtime('readings/anchor-resolution.js'), runtime('annotations/annotation-overlay/comment-placement.js')]);
-  const [thread] = api.readThreads().threads;
+  const [api, {readAtom}, anchors, placement] = await Promise.all([runtime('threads.js'),
+    runtime('widget-api.js'), runtime('readings/anchor-resolution.js'),
+    runtime('annotations/annotation-overlay/comment-placement.js')]);
+  const [thread] = api.readThreads(readAtom).threads;
   const target = thread && anchors.resolveAnchor(thread.anchor);
   const aimed = target ? null : ("""
     + AIM

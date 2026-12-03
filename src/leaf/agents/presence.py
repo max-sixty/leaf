@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from leaf.base.files import file_stamp, latest_revision, list_revisions
+from leaf.base.files import file_stamp, latest_revision
 from leaf.base.harness import claim_harness
 from leaf.base.leases import lock_is_held, wait_is_live, waiter_lease_path
 from leaf.base.page_memory import memo
@@ -405,14 +405,12 @@ def read_work(page_dir: Path, events: list) -> "WorkState":
 
     revision = latest_revision(page_dir)
     source = read_revision(page_dir, revision) if revision is not None else None
-    revisions = frozenset(list_revisions(page_dir))
     return work_state(
         events,
         source,
         revision,
         presence(page_dir, events),
         now_iso(),
-        revisions=revisions,
         revision_reader=lambda number: read_revision(page_dir, number),
     )
 

@@ -103,6 +103,7 @@ import {
   dressCode,
   aimedAt,
   boundFile,
+  readAtom,
 } from "/runtime/widget-api.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { failSoft } from "/runtime/lib/failure.js";
@@ -1363,7 +1364,7 @@ class Readings {
       if (id && name && places.has(slugWords(name)))
         link.setAttribute("href", `#${id}:${PLACE}${name}`);
     }
-    const files = binding ? boundFile(binding) : null;
+    const files = binding ? boundFile(readAtom, binding) : null;
     if (files) {
       // A reference with no scheme or root of its own, as `docs/guide.md` or
       // `../logo.svg`, names a file by its path from the bound file's folder.
@@ -1826,7 +1827,7 @@ export const TextDocument = Html.component({
                         .attrs(shown)
                         .attr("sandbox", "allow-scripts")
                         // Named by the same label, the file's name included.
-                        .attr("title", `${named} preview`)
+                        .attr("title", named ? `${named} preview` : "Preview")
                         .attr("srcdoc", source)
                     : h.div
                         .ref(PreviewDivRef)
@@ -1857,7 +1858,9 @@ export const TextDocument = Html.component({
         }),
       )
       .children(
-        h.figcaption.children(shownValue === null ? `${named} · no data` : named),
+        h.figcaption.children(
+          shownValue === null ? (named ? `${named} · no data` : "No data") : named,
+        ),
         readings,
         more,
       );

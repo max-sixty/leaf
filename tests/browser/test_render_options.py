@@ -288,7 +288,7 @@ def test_a_live_card_pick_shows_the_check_and_remains_pressable(browser, serve):
     page.locator("h1").click()
     mark = page.locator("#opt-lax .lf-pick")
     assert mark.get_attribute("aria-checked") == "true"
-    assert mark.get_attribute("aria-label") == "selected: Lax cookie — option 1 of 3"
+    assert mark.get_attribute("aria-label") == "selected: Lax cookie, 1 of 3"
     assert mark.evaluate("el => getComputedStyle(el).fontSize") == "0px", (
         "a picked card draws no word beside its check"
     )
@@ -1559,7 +1559,7 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
     # no visible status caption is added to the row.
     assert (
         page.locator("#job-heater .lf-pick").get_attribute("aria-label")
-        == "selected: reversible Heat the bird bath — option 2 of 3"
+        == "selected: reversible Heat the bird bath, 2 of 3"
     )
 
 
@@ -1643,11 +1643,11 @@ def test_a_group_marks_its_arity_and_its_rows_keep_their_column_and_words(
         named = "el => el.getAttribute('aria-label')"
         assert (
             page.locator("#br-steel .lf-pick").evaluate(named)
-            == "choose one: Steel — option 1 of 2"
+            == "choose one: Steel, 1 of 2"
         )
         assert (
             page.locator("#tl-clamp .lf-pick").evaluate(named)
-            == "choose any: Bar clamp — option 1 of 2"
+            == "choose any: Bar clamp, 1 of 2"
         )
 
     with subtests.test("every row hangs its mark at the same column"):
@@ -1921,12 +1921,12 @@ def test_working_the_evidence_in_an_option_is_not_a_pick(browser, serve):
     picked = "el => el.hasAttribute('selected')"
 
     page.locator("#ro-shot").get_by_role("radio", name="Slider", exact=True).click()
-    comparison = page.locator("#ro-shot wa-comparison")
+    comparison = page.locator("#ro-shot .lf-shotcomparison")
     comparison.scroll_into_view_if_needed()
     bounds = comparison.bounding_box()
     assert bounds is not None
     page.mouse.click(bounds["x"] + bounds["width"] / 4, bounds["y"] + 80)
-    expect(comparison).to_have_attribute("position", "100")
+    expect(comparison).to_have_attribute("data-lf-position", "100")
     assert not option.evaluate(picked), "clicking the shot answered the question"
     page.locator("#ro-shot").get_by_role("radio", name="Pair", exact=True).click()
     expect(page.locator("#ro-shot .lf-shot-view[value=pair]")).to_have_attribute(

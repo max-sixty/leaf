@@ -346,8 +346,7 @@ def _read_page(
                 }
                 and row["source"] == "cli"
             ):
-                # These operations are Claude Code's conversation forks, and the
-                # repair agent its hooks module starts for the turn-end check.
+                # These operations are Claude Code's conversation forks.
                 note_session(row.get("session"), "claude-code")
                 if harness in (None, "claude-code"):
                     model_rows[rtype].append(row)

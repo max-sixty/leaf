@@ -26,11 +26,10 @@
  *   element that wears it, so structure that isn't injected UI is built without these
  *   writers. */
 import type { View } from "effect/ui";
-import type { Html } from "/vendor/effect-ui.js";
+import { RadioGroup, type Html } from "/vendor/effect-ui.js";
 import { keeps } from "./keeps.js";
 import { actionClass } from "./control-faces.js";
 import { actionIcon, actionName, iconSvg, showAction } from "./icon-paths.js";
-import { RoveRadioGroup } from "./roving.js";
 
 // Whether this document runs without Leaf's runtime, where a symbol's `title` is the only
 // reading of its name a pointer gets: on Leaf the preview reads its accessible name on
@@ -218,26 +217,36 @@ export function searchFieldView<Msg, R = never>(
       .on("click", onClear),
   );
 }
-// Leaf's pill radio group as an Effect UI view: a `[role="radiogroup"]` wired with
-// `RoveRadioGroup` holding word-role `<button role="radio">` options with roving
-// `tabindex` (falling back to the first option when none is checked).
+// Leaf's pill radio group as an Effect UI view: headless `RadioGroup` (`effect/ui/kit`)
+// wearing Leaf's `.lf-radio-group` and word-role `<button role="radio">` face, with
+// roving `tabindex`, RTL-aware arrow navigation and host focus.
 export function radioGroup<Msg, T, R = never>(
   h: Html.H<Msg>,
   {
+    key,
     className,
     label,
     items,
     optionClass,
     value,
     checked,
+    disabled,
+    onPick,
+    root,
     render,
   }: {
+    key?: string | undefined;
     className?: string | undefined;
     label: string;
     items: readonly T[];
     optionClass?: string | undefined;
     value: (item: T, index: number) => string;
     checked: (item: T, index: number) => boolean;
+    disabled?: boolean | undefined;
+    onPick: (item: T, index: number) => Msg | undefined;
+    root?: (
+      group: ReturnType<Html.H<Msg>["div"]["attrs"]>,
+    ) => ReturnType<Html.H<Msg>["div"]["attrs"]>;
     render: (
       button: ReturnType<Html.H<Msg>["button"]["attrs"]>,
       item: T,
@@ -245,29 +254,51 @@ export function radioGroup<Msg, T, R = never>(
     ) => View.Content<Msg, R>;
   },
 ) {
-  const anyChecked = items.some((item, index) => checked(item, index));
-  return h.div
-    .attrs(
-      offerAttributes(
-        "div",
-        className ? `lf-radio-group ${className}` : "lf-radio-group",
-      ),
-    )
-    .attrs({ role: "radiogroup", "aria-label": label })
-    .onMount(RoveRadioGroup({}))
-    .children(
-      items.map((item, index) => {
-        const selected = checked(item, index);
-        const tabStop = selected || (!anyChecked && index === 0);
-        const button = h.button.attrs(pressAttributes("word", optionClass)).attrs({
-          role: "radio",
-          value: value(item, index),
-          "aria-checked": selected ? "true" : "false",
-          tabindex: tabStop ? "0" : "-1",
-        });
-        return render(button, item, { index, checked: selected });
-      }),
-    );
+  const entries = items.map((item, index) => ({
+    item,
+    index,
+    value: value(item, index),
+  }));
+  const selected =
+    entries.find(({ item, index }) => checked(item, index))?.value ?? null;
+  const byValue = new Map(entries.map((entry) => [entry.value, entry]));
+  return RadioGroup(h, {
+    ...(key === undefined ? {} : { key }),
+    props: {
+      value: selected,
+      items: entries.map(({ value: itemValue }) => ({ value: itemValue })),
+      disabled,
+    },
+    onEmit: {
+      Picked: ({ value: picked }) => {
+        const entry = byValue.get(picked);
+        return entry ? onPick(entry.item, entry.index) : undefined;
+      },
+    },
+    view: (parts) => {
+      const group = parts.root(
+        h.div
+          .attrs(
+            offerAttributes(
+              "div",
+              className ? `lf-radio-group ${className}` : "lf-radio-group",
+            ),
+          )
+          .attr("aria-label", label),
+      );
+      return (root ? root(group) : group).children(
+        entries.map(({ item, index, value: itemValue }) => {
+          const button = parts.radio({
+            element: h.button
+              .attrs(pressAttributes("word", optionClass))
+              .attr("value", itemValue),
+            value: itemValue,
+          });
+          return render(button, item, { index, checked: itemValue === selected });
+        }),
+      );
+    },
+  });
 }
 // A symbol's or a mark's press as a view builds it: `actionPress(h, role, className,
 // label, {action})` is the view's button (`h` is its builder, `Html`'s in Effect UI)

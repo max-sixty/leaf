@@ -632,8 +632,11 @@ def test_obligations_sharing_context_keep_their_source_identity(browser, serve):
     # the agent then owes.
     def questions():
         return page.evaluate(
-            """async () => (await window.__lfWidgetApi())
-              .readObligations().all.filter((item) => item.source.kind === "widget")"""
+            """async () => {
+              const {readAtom, readObligations} = await window.__lfWidgetApi();
+              return readObligations(readAtom).all
+                .filter((item) => item.source.kind === "widget");
+            }"""
         )
 
     initial = questions()
@@ -707,8 +710,11 @@ def test_digits_leave_an_obligation_the_user_scrolled_away_from(browser, serve):
 
     def answer():
         return page.evaluate(
-            """async () => (await window.__lfWidgetApi()).readObligations().all
-              .find((item) => item.id === "widget:routes").answer?.value ?? null"""
+            """async () => {
+              const {readAtom, readObligations} = await window.__lfWidgetApi();
+              return readObligations(readAtom).all
+                .find((item) => item.id === "widget:routes").answer?.value ?? null;
+            }"""
         )
 
     def scroll(down):
@@ -1603,7 +1609,7 @@ def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, se
     composer = page.locator(".lf-composer")
 
     def comment_after_flipping(shot_id):
-        comparison = page.locator(f"#{shot_id} wa-comparison")
+        comparison = page.locator(f"#{shot_id} .lf-shotcomparison")
         comparison.scroll_into_view_if_needed()
         box = comparison.bounding_box()
         page.mouse.click(box["x"] + box["width"] * 0.3, box["y"] + box["height"] / 2)

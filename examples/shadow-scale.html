@@ -778,7 +778,7 @@
       // The playground's configuration holds the scale as one slice, which the
       // inspector edits; each change draws the stage and the inspector again.
       defineWidget("shadow-workshop", ShadowWorkshop, {
-        inputs: (host, reread, signal) => {
+        inputs: (host, { reread, signal }) => {
           const children = authoredChildren(host);
           const reset = children.find(
             (node) => node instanceof HTMLButtonElement && node.type === "reset",

@@ -40,7 +40,7 @@ import {
   spell,
   titleOf as rowTitle,
 } from "../dom/keyboard/bindings.js";
-import { commandKeysNow } from "../dom/keyboard/control-keys.js";
+import { commandKeysNowWith } from "../dom/keyboard/control-keys.js";
 import {
   escapeInvocation,
   innermostStance,
@@ -110,11 +110,12 @@ const REOPEN_THREAD: FieldPress = {
   command: "thread.resolution.reopen",
 };
 
-// The keys that would make the press's command (control-keys.js, `commandKeysNow`).
+// The keys that would make the press's command (control-keys.js, `commandKeysNowWith`),
+// read through `get` by the field's reading and once (`readAtom`) at each ask of a box.
 // The field's end shows the press with them, and shows no press without them, as on a
 // touchscreen or with the caret in a box.
-const pressKeys = (press: FieldPress) =>
-  press.command === null ? [] : commandKeysNow(press.command);
+const pressKeys = (get: AtomRead, press: FieldPress) =>
+  press.command === null ? [] : commandKeysNowWith(get, press.command);
 
 // A notice's press, or a page's own (`pagePress`), stands at the field's end as
 // `pressReading` reads it (annotations/composing/input.js, `BoxPress`): its action's
@@ -127,7 +128,7 @@ const pressKeys = (press: FieldPress) =>
 export const pressReading = (press: FieldPress): BoxPress => ({
   word: actionName(press.action),
   get keys() {
-    return pressKeys(press);
+    return pressKeys(readAtom, press);
   },
   run: press.run ?? (() => press.command !== null && pressCommand(press.command)),
 });
@@ -142,7 +143,7 @@ const NO_STANDING: ReadonlySet<string> = new Set();
 // say each fact `standing` does (`STANDING`), so a notice about one of them is left to
 // those words, unless the field's end shows its press, which those words don't say. The
 // end shows it only with a key that would make it now (control-keys.js,
-// `commandKeysNow`), so never on a touchscreen. A walk over its list says its place
+// `commandKeysNowWith`), so never on a touchscreen. A walk over its list says its place
 // alone; the folded leaf's peek and a thread's field say none.
 function passingFacts(says: ReadonlySet<string>, get: AtomRead) {
   const notice = get(noticeReadingAtom);
@@ -151,7 +152,7 @@ function passingFacts(says: ReadonlySet<string>, get: AtomRead) {
   if (notice.press !== null) {
     get(documentHoldsKeysAtom);
     if (notice.about !== null && says.has(notice.about)) get(focusRevisionAtom);
-    offers = pressKeys(notice.press).length > 0;
+    offers = pressKeys(get, notice.press).length > 0;
   }
   const said = notice.about !== null && !offers && says.has(notice.about);
   return {
@@ -414,7 +415,7 @@ export function createFieldController({
   const reopenPress = (): BoxPress => ({
     word: actionName(REOPEN_THREAD.action),
     get keys() {
-      return currentLocationIn(host) ? pressKeys(REOPEN_THREAD) : [];
+      return currentLocationIn(host) ? pressKeys(readAtom, REOPEN_THREAD) : [];
     },
     run: () => {
       if (currentLocationIn(host) && REOPEN_THREAD.command !== null)

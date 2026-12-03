@@ -122,6 +122,7 @@ const kinds = {
   change: { label: "Change", icon: "change", priority: 0 },
   restated: {
     label: "Rewritten",
+    plural: "Rewritten",
     icon: "change",
     priority: 0,
     indication: true,
@@ -131,9 +132,15 @@ const kinds = {
   // in a draft's grey (controls.css). It follows a thread on the same place, which
   // stays the entry's face.
   draft: { label: "Draft", icon: "comment", priority: 1.5 },
-  "on-me": { label: "On Me", icon: "question", priority: 2 },
+  "on-me": {
+    label: "On Me",
+    plural: "On Me",
+    icon: "question",
+    priority: 2,
+  },
   sent: {
     label: "Queued",
+    plural: "Queued updates",
     icon: "sent",
     priority: 3,
     indication: true,
@@ -141,6 +148,7 @@ const kinds = {
   },
   pickup: {
     label: "Delivered",
+    plural: "Delivered updates",
     icon: "pickup",
     priority: 3,
     indication: true,
@@ -168,7 +176,12 @@ const kinds = {
     priority: 4,
     indication: true,
   },
-  activity: { label: "Working", icon: "activity", priority: 4 },
+  activity: {
+    label: "Working",
+    plural: "Working",
+    icon: "activity",
+    priority: 4,
+  },
 }                                   ;
 for (const face of Object.values(kinds)) Object.freeze(face);
 
@@ -178,6 +191,16 @@ for (const face of Object.values(kinds)) Object.freeze(face);
 
 
 
+
+const COUNT_WORDS = new Map                  ([
+  [kinds["on-me"], "On Me"],
+  [kinds.user, "of my changes"],
+]);
+export const pluralKind = (face          ) => face.plural ?? `${face.label}s`;
+export function countedKind(face          , count        ) {
+  if (count <= 1) return face.label;
+  return `${count} ${COUNT_WORDS.get(face) ?? pluralKind(face).toLowerCase()}`;
+}
 export const KINDS                                                             =
   Object.freeze(kinds);
 const READING_OPTIONS = new Set([

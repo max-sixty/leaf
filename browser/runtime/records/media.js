@@ -58,7 +58,8 @@ import { Effect, Exit } from "/vendor/effect-ui.js";
 // browser reads a reference by its directory, as Python's own readings do, and leaves the
 // name to the server.
 const CANONICAL_MEDIA_ROOT = "/media/";
-const ATTACHED_IMAGE = String.raw`!\[Attached image\]\((${CANONICAL_MEDIA_ROOT}[^\s)]+)\)`;
+export const ATTACHED_IMAGE_ALT = "Attached image";
+const ATTACHED_IMAGE = String.raw`!\[${ATTACHED_IMAGE_ALT}\]\((${CANONICAL_MEDIA_ROOT}[^\s)]+)\)`;
 const ATTACHED_MEDIA = new RegExp(ATTACHED_IMAGE, "g");
 const MEDIA_SUFFIX = new RegExp(
   `(?:^|\\n\\n)${ATTACHED_IMAGE}(?:\\n\\n${ATTACHED_IMAGE})*(?![\\s\\S])`,
@@ -81,7 +82,7 @@ export function readAttachedMedia(value        ) {
 
 export function writeAttachedMedia(text        , paths                   ) {
   if (!paths.length) return text;
-  const images = paths.map((path) => `![Attached image](${path})`).join("\n\n");
+  const images = paths.map((path) => `![${ATTACHED_IMAGE_ALT}](${path})`).join("\n\n");
   if (!text) return images;
   return text + "\n\n" + images;
 }

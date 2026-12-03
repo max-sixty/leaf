@@ -1231,7 +1231,9 @@ def test_message_markdown_reads_a_link_scheme_as_the_attribute_resolves_it(
     expect(image).to_have_attribute("alt", "Q&A chart with details")
     expect(image).to_have_attribute("title", "Sales & revenue")
 
-    media_button = prose.get_by_role("button", name="View A media chart", exact=True)
+    media_button = prose.get_by_role(
+        "button", name="View image: A media chart", exact=True
+    )
     expect(media_button.locator("img")).to_have_attribute("alt", "A media chart")
     media_button.focus()
     page.keyboard.press("Enter")

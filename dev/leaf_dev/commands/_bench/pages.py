@@ -31,11 +31,13 @@ ONE_ASK = (
 )
 
 
-def ask(g: int, options: int = 4) -> str:
-    """Section `g`: a heading, a paragraph and a question section of `options` options."""
+def ask(g: int, options: int = 4, settled: bool = False) -> str:
+    """Section `g`: a heading, a paragraph and a question section of `options` options,
+    which asks the user unless `settled`."""
     return (
         f'<section id="s{g}"><h2>Section {g}</h2><p>Some words about section {g}.</p>'
-        f'<lf-group id="q{g}" label="Question {g}"><h3 id="q{g}-h">Question {g}</h3><lf-options id="o{g}" multiple>'
+        f'<lf-group id="q{g}" label="Question {g}"><h3 id="q{g}-h">Question {g}</h3>'
+        f'<lf-options id="o{g}" multiple{" settled" if settled else ""}>'
         + "".join(
             f'<lf-option id="o{g}-{i}" label="Option {i}"><strong>Option {i}</strong> a short description.'
             "</lf-option>"
@@ -100,6 +102,16 @@ def ask_sections(n: int) -> str:
     headings and margin pins all grow with `n`. A comment box opened on a line of the
     patch stands in the page's flow, so opening it moves every section and pin below."""
     return page("Questions", PATCH + "".join(ask(g) for g in range(1, n + 1)))
+
+
+def history_sections(_n: int) -> str:
+    """`PATCH`, 16 sections that ask, and a 17th whose question is settled and so
+    doesn't ask. A read lists a question that doesn't ask now only if it once asked,
+    which it learns from what the log records of each replaced version
+    (`replaced_versions`), so its cost grows with the log rather than with the
+    versions' documents."""
+    sections = "".join(ask(g) for g in range(1, 17)) + ask(17, settled=True)
+    return page("Questions", PATCH + sections)
 
 
 def decks(n: int) -> str:
@@ -674,12 +686,11 @@ def exchange(m: int) -> list[dict]:
 
 
 def atlas_sections(n: int) -> str:
-    # Independent scopes keep the amount of work one plan reads fixed.
+    # Independent plans keep the amount of work one plan's Show latest reaches fixed.
     scopes = (
         f'<section id="plan-{i}"><h2>Importer plan {i}</h2>'
-        f'<div id="overview-{i}"><output data-atlas-count="progress"></output>'
-        '<button type="button" class="atlas-refresh" disabled>Show latest</button>'
-        '<details class="atlas-stopped" open><summary>Stopped work</summary><ul></ul></details></div>'
+        f'<div id="overview-{i}">'
+        '<button type="button" class="atlas-refresh" disabled>Show latest</button></div>'
         f'<lf-atlas-plan id="scope-{i}" overview="overview-{i}">'
         f'<lf-atlas-task id="task-{i}" status="blocked"><strong>Parser review</strong>'
         f'<lf-atlas-worker id="worker-{i}" state="working" on="task-{i}">'
@@ -884,7 +895,7 @@ COLLECTIONS: dict[str, Collection] = {
         lambda n: [pick(k % 16 + 1, k % 4 + 1) for k in range(n)],
     ),
     "revisions": Collection(
-        lambda _: ask_sections(16),
+        history_sections,
         lambda n: [pick(1, 1, revision=n)],
         lambda n: n,
     ),

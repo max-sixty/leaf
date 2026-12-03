@@ -151,7 +151,7 @@ function reactionChip(
       when: reactionAvailable,
       keys: [],
       control: chip,
-      title: emoji,
+      title: `toggle ${emoji} reaction`,
       run: () => pressed(emoji),
     },
   ]);

@@ -9,7 +9,20 @@
  * gesture run again. A replacement supersedes a target the surface hasn't acted
  * on. A fresh surface waits for its drawing before it acts on an outstanding
  * target. The surface also owns the parts and preview that Leaf reads from its SVG.
- * A failed drawing shows its diagnostic over its source. */
+ * A failed drawing shows its diagnostic over its source.
+ *
+ * Keys and focus name the point they reached to Leaf's aim and comments. A pointer
+ * names the datum of a bar or cell it is inside, or else the point the preview reads
+ * while the pointer is on what Plot drew for it, a dot or an area, filled or not, or
+ * within its reach: a circle round its ring and a band along its line, as wide as
+ * `--lf-aim-floor` (chart.css). Anywhere else in the chart the pointer names the
+ * whole chart, and so does `c` after a click there. The preview reaches farther, by
+ * Plot's pointer rule, so the reader can read a value from anywhere in its column. A
+ * comment target with that reach would name a point almost everywhere in the plot,
+ * and, since the chart keeps its point while the pointer crosses empty space,
+ * everywhere once the pointer had crossed one, leaving no press inside the chart that
+ * comments on the whole chart.
+ */
 import {
   Effect,
   Html,
@@ -43,6 +56,7 @@ const Host = strictRef(isHTML);
 const Props = Schema.Struct({ host: Host, source: Schema.String });
 const PointIndex = Schema.Struct({ series: Schema.Number, n: Schema.Number });
 const PointKey = Schema.NullOr(PointIndex);
+const By = Schema.Literals(["pointer", "focus", "key"]);
 
 const samePoint = (a     , b     ) => a?.series === b?.series && a?.n === b?.n;
 const firstPoint = { series: 0, n: 0 };
@@ -161,7 +175,7 @@ function walkPlace(
 
 const ChartSurface = Mount.makeStream(
   "ChartSurface",
-  { args: { ...Props.fields, ...Points.fields, ...Targets.fields } },
+  { args: { ...Props.fields, ...Points.fields, ...Targets.fields, by: By } },
   (node                , initial, changes) =>
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
@@ -175,6 +189,8 @@ const ChartSurface = Mount.makeStream(
         let drawing                          ;
         let presented               = null;
         let walked               = null;
+        // Where the pointer is over the drawing.
+        let pointer                                  = null;
         let followed                                                             = {
           crossing: null,
           walk: null,
@@ -235,7 +251,10 @@ const ChartSurface = Mount.makeStream(
           }),
         );
 
-        const leave = () => send(Message.PointerLeft({ showing: declared !== null }));
+        const leave = () => {
+          pointer = null;
+          send(Message.PointerLeft({ showing: declared !== null }));
+        };
         const aim = (event              ) => {
           if (event.pointerType === "mouse" && event.buttons) return;
           if (
@@ -246,6 +265,7 @@ const ChartSurface = Mount.makeStream(
             leave();
             return;
           }
+          pointer = { x: event.clientX, y: event.clientY };
           send(
             Message.Pointed({
               point: pointKey(drawing.hit(event.clientX, event.clientY)),
@@ -309,14 +329,21 @@ const ChartSurface = Mount.makeStream(
             },
             at: (target) => {
               if (!drawing) return null;
-              const key =
-                target === host && host.matches(":focus")
-                  ? shown.at
-                  : drawing.nodes.svg.contains(target)
-                    ? (shown.at ?? shown.away)
-                    : null;
-              const point = drawing.point(key);
-              return point ? drawing.partAt(point) : null;
+              const plot = drawing;
+              const near = plot.point(shown.at ?? shown.away);
+              const under = (node                ) =>
+                node && pointer && plot.pointAt(node, pointer.x, pointer.y, near);
+              // Focus takes the point the keys reached, or what the pointer is on
+              // while the chart reads a point; the pointer takes what it is on.
+              const point =
+                target !== host || !host.matches(":focus")
+                  ? plot.nodes.svg.contains(target) && under(target)
+                  : shown.by !== "pointer"
+                    ? plot.point(shown.at)
+                    : shown.at &&
+                      pointer &&
+                      under(document.elementFromPoint(pointer.x, pointer.y));
+              return point ? plot.partAt(point) : null;
             },
             focus: (id) => {
               const point = drawing?.datum(id);
@@ -464,7 +491,7 @@ const ChartSurface = Mount.makeStream(
 const Model = Schema.Struct({
   ...Points.fields,
   info: Schema.NullOr(PlotInfo),
-  by: Schema.Literals(["pointer", "focus", "key"]),
+  by: By,
   over: Schema.Boolean,
   presses: Schema.Number,
   ...Targets.fields,
@@ -619,12 +646,12 @@ export const Chart = Html.component({
     },
   },
   subscriptions: ({ props }) => [chartFocus(props.host)],
-  view: (h, { at, place, away, info, aim, crossing, walk, dismiss }) => {
+  view: (h, { at, place, away, by, info, aim, crossing, walk, dismiss }) => {
     const drawing = h.div
       .class("lf-chart-drawing")
       .style(info ? { blockSize: layoutPx(info.height) } : {})
       .onMount(
-        ChartSurface({ ...h.props, at, place, away, aim, crossing, walk, dismiss }),
+        ChartSurface({ ...h.props, at, place, away, by, aim, crossing, walk, dismiss }),
       );
     const commands = rows(info);
     return commands.length

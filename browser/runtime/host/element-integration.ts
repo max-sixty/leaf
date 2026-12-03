@@ -7,9 +7,8 @@
 
    - `state`, where the element is a widget whose tag declares `verbs`: its reading
      (`widgetState`, state/widget-reading.js), once its class is defined and again each
-     time the reading moves, whoever moved it. Leaf also sets it again, though the
-     reading stands, where something the element draws beside its `state` has moved
-     (`stateAgain`): setting `state` is how Leaf tells any element to draw;
+     time the reading moves, whoever moved it: setting `state` is how Leaf tells any
+     element to draw;
    - with `state`, the property a verb's record names (`record.property`, the
      registry's `$verbs.record`), to that verb's value ("Recorded properties" below);
    - the property each bound input names, and a written data body as its `value`
@@ -105,12 +104,7 @@
    (dom/shadow-stage.js), whatever its tag declares. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import {
-  createStateAtom,
-  readAtom,
-  untrackedRead,
-  type AtomRead,
-} from "../base/state-atom.js";
+import { readAtom, untrackedRead, type AtomRead } from "../base/state-atom.js";
 import {
   attachApplicationPresentation,
   attachWidgetPresentation,
@@ -144,7 +138,7 @@ import {
   showFailure,
 } from "../lib/failure.js";
 import { adoptShadowStage } from "../dom/shadow-stage.js";
-import { byRenderedOrder } from "../lib/shadow-tree.js";
+import { owe } from "./owed.js";
 import type { WidgetReading } from "./widget-controller.js";
 import type { PresentationHandle, PresentationTicket } from "../base/presentation.js";
 import type { PendingTaskEvent } from "../lib/pending-task.js";
@@ -165,40 +159,15 @@ const valueOf = (reading: WidgetReading | null, verb: string) => {
 const hosted: WeakMap<Element, () => void> = new WeakMap();
 // The elements that said `lf-connect`.
 const asked = new WeakSet<Element>();
-// The request that has each widget's `state` set again (`stateAgain`), and the
-// reader that follows it (`followStateAgain`).
-const againBy: WeakMap<Element, { ask: () => void; follow: () => void }> =
-  new WeakMap();
 
-// The `state`s a publication owes, each by its element. Each element's draw claims its
-// region and adds its pass here, and moves `owed` inside the batch it draws in
-// (`draw`). Effect notifies a batch's subscribers in the order their atoms moved, so
-// `owed`'s subscriber runs after every draw the same publication started, which is
-// once every element has claimed, and runs the passes in rendered order, still before
-// the publication returns. Effect offers no hook for the end of a batch, so this one
-// subscriber, which keeps `owed`'s node, is how a pass waits for its turn. The passes
-// run in one batch, as a draw does, so what their setters move draws after them.
-const owing: Map<Element, () => void> = new Map();
-const owed = Atom.make(0);
-documentRuntime.registry.subscribe(owed, () => {
-  if (!owing.size) return;
-  const passes = byRenderedOrder([...owing], ([element]) => element);
-  owing.clear();
-  Atom.batch(() =>
-    untrackedRead(() => {
-      for (const [, pass] of passes) pass();
-    }),
-  );
-});
-
+// The `state`s a publication owes wait their turn among its other draws (host/owed.js).
 function host(element: Element) {
   if (hosted.has(element)) return;
   const descriptor = widgetDescriptor(element);
   const verbs = Object.keys(descriptor?.declaration.verbs ?? {});
   // Made here, ahead of this element's own watch below, so the controller hears each
   // return first: it presents the preparation the widget still has under way before
-  // the return's sets are drawn, and a draw that asks whether that preparation is in
-  // (reports.js) finds it.
+  // the return's sets are drawn.
   const controller = verbs.length ? controllerOf(element) : null;
   if (controller) hearRecords(element);
   // The verbs whose value the element keeps in a property ("Recorded properties").
@@ -228,8 +197,8 @@ function host(element: Element) {
     // Whether this arrival has not yet settled its first pass (which runs inline and
     // notifies document-wide renderers once drawn).
     firstPass: boolean;
-    // Whether this arrival owes `state` (starts true on connect, set by `stateAgain`
-    // or a throwing `setState`).
+    // Whether this arrival owes `state` (starts true on connect, set again by a
+    // throwing `setState`).
     needsState: boolean;
     readonly leave: () => void;
   };
@@ -292,25 +261,6 @@ function host(element: Element) {
       });
     attempt(failures, () => data.deliver(owns));
   };
-  // The counter wakes the element's draw (`stateAgain`) and report readers
-  // (`followStateAgain`). It is one for the element's lifetime, since a reader that
-  // follows it, such as an Effect UI root a move keeps, may have read it in an earlier
-  // connection. Its registry node lasts only while something reads it: the element's
-  // first leave releases the hold `createStateAtom` takes (`dispose`), and from then on
-  // the element's draw holds the node while the element stands. A request made while
-  // the element is away moves nothing, since a set made while away can ask again from
-  // inside the set without end. Each arrival moves the counter instead, so a reader that
-  // outlived the move reads again as the element returns, as its draw does.
-  const askedAgain = controller ? createStateAtom(0) : null;
-  if (askedAgain)
-    againBy.set(element, {
-      ask: () => {
-        if (!connection) return;
-        connection.needsState = true;
-        if (element.isConnected) askedAgain.set(askedAgain.peek() + 1);
-      },
-      follow: () => void askedAgain.read(),
-    });
   // Whether a pass owes `state`: a reading that moved, a fresh or requested connection,
   // or, on an element with no verbs that said `lf-connect`, the empty state that says
   // its inputs are set.
@@ -366,7 +316,7 @@ function host(element: Element) {
   for (const { verb, property, event } of properties)
     element.addEventListener(event, () => {
       if (setting) return;
-      const reading = controller?.read() ?? null;
+      const reading = controller?.readWith(readAtom) ?? null;
       const value = text(Reflect.get(element, property));
       if (value !== valueOf(reading, verb)) {
         const sent =
@@ -414,7 +364,6 @@ function host(element: Element) {
   // check that the element still stands under its captured id reads the DOM, which no
   // atom follows, so a draw that no moved atom started reads its frame afresh.
   const frameOf = (get: AtomRead): DrawFrame => {
-    if (askedAgain) get(askedAgain.atom);
     const reading = controller ? controller.readWith(get) : null;
     const awaiting =
       (reading !== null && !verbs.every((verb) => verb in reading.state)) ||
@@ -460,8 +409,7 @@ function host(element: Element) {
       // readings its publication moved.
       if (current.firstPass || reconnecting || !owesState(current, reading))
         return untrackedRead(finish);
-      owing.set(element, finish);
-      documentRuntime.registry.update(owed, (n) => n + 1);
+      owe(element, "host", finish);
     });
   hosted.set(element, () => {
     const before = connection;
@@ -478,7 +426,6 @@ function host(element: Element) {
           ? attachWidgetPresentation(descriptor.id, "render")
           : attachApplicationPresentation(name);
         const leaveData = data.connect(name);
-        askedAgain?.set(askedAgain.peek() + 1);
         const drawAtom = Atom.make(frameOf);
         let stop: (() => void) | null = null;
         const current: Connection = {
@@ -488,7 +435,6 @@ function host(element: Element) {
           needsState: true,
           leave: () => {
             stop?.();
-            askedAgain?.dispose();
             leaveData?.();
             region.disconnect();
           },
@@ -537,19 +483,6 @@ document.addEventListener(CONNECT, (event) => {
     if (!entry.verbs || widgetDescriptor(element)) event.preventDefault();
   });
 });
-
-/** The request that has `element`'s `state` set again though its reading stands, or
- * undefined where Leaf sets no `state` on the element. It is how Leaf tells an element
- * to draw again when something it draws beside its `state` has moved, as its reports
- * turning ready does (reports.js). Leaf makes the set before any microtask runs, in
- * its place among the sets a publication owes, and on an element that is away, as it
- * returns. */
-export const stateAgain = (element: Element) => againBy.get(element)?.ask;
-
-/** Read, in a reader that follows signals, what moves as `stateAgain`'s request is made
- * on `element` while it stands, so that reader reads again then too, as a draw told
- * to wait does (reports.js). */
-export const followStateAgain = (element: Element) => againBy.get(element)?.follow();
 
 /** Drive each element whose tag declares `verbs` or `inputs` from outside while it
  * stands. An element is driven only once its class is defined: a property set on an

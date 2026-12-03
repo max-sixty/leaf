@@ -225,20 +225,22 @@ These disclosures open the evidence for a retained repair and a rejected trial.
 
 ```html
 <h1 id="title">Patch review</h1>
-<p id="campaign-outcome">File switching improved with a navigation fix.
-  Changing the authoring instructions added no clear benefit.</p>
+<p id="campaign-outcome">
+  File switching improved with a navigation fix. Changing the authoring instructions
+  added no clear benefit.
+</p>
 <lf-tabs id="review-views">
   <lf-tab id="results" label="Results">
     <details id="file-selection">
       <summary>
-        Reviewers had to scroll back to identify the file they opened.
-        After the navigation fix, all 64 switches on four tested pages showed its name.
+        Reviewers had to scroll back to identify the file they opened. After the
+        navigation fix, all 64 switches on four tested pages showed its name.
       </summary>
       <p>
-        Select the tests file in the sidebar. Its heading used to land behind the
-        sticky header. Navigation now leaves room for the header. On the same four
-        pages, the filename and first character were visible on 4 of 64 switches
-        before the change and 64 of 64 after it.
+        Select the tests file in the sidebar. Its heading used to land behind the sticky
+        header. Navigation now leaves room for the header. On the same four pages, the
+        filename and first character were visible on 4 of 64 switches before the change
+        and 64 of 64 after it.
       </p>
       <lf-eval-cite
         file="/path/to/selection-before.png"
@@ -251,19 +253,27 @@ These disclosures open the evidence for a retained repair and a rejected trial.
       <details>
         <summary>Did the fix help pages that reserved space elsewhere?</summary>
         <p>
-          One older page reserved space on the section around the diff viewer.
-          Its header still hid the filename on both runtimes.
+          One older page reserved space on the section around the diff viewer. Its
+          header still hid the filename on both runtimes.
         </p>
-        <lf-eval-cite file="/path/to/file-switches.csv" label="All file switches" links></lf-eval-cite>
+        <lf-eval-cite
+          file="/path/to/file-switches.csv"
+          label="All file switches"
+          links
+        ></lf-eval-cite>
       </details>
     </details>
     <details id="tenant-check">
-      <summary>Reviewers lost sight of the code while checking tenant isolation.
-        Fresh authors kept it visible with either set of instructions.</summary>
-      <p>Opening the check left four lines of code visible on one original page
-        and none on the other. Two new authors asked to keep the code beside the
-        check each left 19 lines visible. Two authors using the original instructions
-        left 22 and 20. We dropped the extra instruction.</p>
+      <summary>
+        Reviewers lost sight of the code while checking tenant isolation. Fresh authors
+        kept it visible with either set of instructions.
+      </summary>
+      <p>
+        Opening the check left four lines of code visible on one original page and none
+        on the other. Two new authors asked to keep the code beside the check each left
+        19 lines visible. Two authors using the original instructions left 22 and 20. We
+        dropped the extra instruction.
+      </p>
     </details>
   </lf-tab>
 </lf-tabs>

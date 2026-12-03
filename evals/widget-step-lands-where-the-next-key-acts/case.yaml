@@ -43,7 +43,7 @@ assert:
         `lfCommands`, so they still act once focus is on a card's question;
       - in the pile, an arrow that brings in another card puts the user on that
         card's question, so a number answers it, an answered question included:
-        with `Navigate` to `{obligation: id}`, with `{nextOnMeIn: card}` plus a
+        with `Navigate` to `{obligation: id}`, with `{nextOnMeIn: <card id>}` plus a
         landing on the question where nothing on the card waits, or with
         `focusDestination` on the question's own element (its labelled group or
         choice element) or a button in it, called once the card shows, as after

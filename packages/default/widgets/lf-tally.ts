@@ -11,7 +11,7 @@
  * inventory it has not seen.
  *
  * With `next`, a Next On Me control steps to the next obligation waiting on the user inside
- * the region (`Navigate`, effect-widget.js), from where the user is, so a press keeps
+ * the region `for` names (`Navigate`, effect-widget.js), from where the user is, so a press keeps
  * them there rather than taking focus onto the control, as the On
  * panel's Next On Me does. It is a native button: Tab and Enter reach it, and a
  * finger taps it. Pressed by keyboard, focus is on the control outside the region, so
@@ -27,12 +27,11 @@ import { agentName, elementById, readObligations } from "/runtime/widget-api.js"
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { defineWidget, Navigate, widgetProps } from "/runtime/effect-widget.js";
 import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
-import { isElement } from "/runtime/lib/shadow-tree.js";
 
 const TallyProps = Schema.Struct({
   ...widgetProps,
-  region: Schema.optional(strictRef(isElement)),
+  // The address `for` gives the region, once it names an element.
+  region: Schema.NullOr(Schema.String),
   next: Schema.Boolean,
   ready: Schema.Boolean,
   done: Schema.Boolean,
@@ -83,7 +82,8 @@ export const Tally = Html.component({
 
 defineWidget("lf-tally", Tally, {
   inputs: (element, { get }) => {
-    const region = elementById(get, element.getAttribute("for"), element) ?? undefined;
+    const address = element.getAttribute("for");
+    const region = elementById(get, address, element);
     // The page's reading is read with no region yet too, so the reading that brings
     // the region draws the tally again.
     const ready = readObligations(get).phase === "ready" && Boolean(region);
@@ -103,7 +103,7 @@ defineWidget("lf-tally", Tally, {
       total: digits,
     };
     return {
-      region,
+      region: region ? address : null,
       next: element.hasAttribute("next"),
       ready,
       done: Boolean(held.length && !count.open && !count.onUser),

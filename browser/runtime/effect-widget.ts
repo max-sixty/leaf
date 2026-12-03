@@ -210,7 +210,8 @@
        at its message, and any other where the On Me walk would arrive. An obligation
        the page no longer holds opens nothing.
      - `{nextOnMeIn: region}`: the next obligation waiting on the user inside the
-       element `region`, as `m` steps through On Me.
+       element the address `region` names, read from the widget's element as
+       `elementById` reads it, as `m` steps through On Me.
      - `{datum, reference, success, missing, focus?}`: the datum `datum` names through
        the element's reference attribute `reference` (features/anchor-travel.js,
        `navigateToDatum`), announcing `success` or `missing`. Focus stays where the
@@ -939,7 +940,9 @@ export const Outlet = Mount.make(
  *  attributes it writes, `undefined` taking one away, and the properties it sets, as a
  *  host sets `state`. A name a child isn't given is the author's, and stays as written. */
 export type AuthoredStates = {
-  readonly attrs?: Readonly<Record<string, Readonly<Record<string, string | undefined>>>>;
+  readonly attrs?: Readonly<
+    Record<string, Readonly<Record<string, string | undefined>>>
+  >;
   readonly props?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 };
 
@@ -969,7 +972,9 @@ const HoldAuthored = Mount.make(
     const element = drawerOf(outlet.parentNode);
     if (!element) throw new Error("authored: the outlet stands in no widget's root");
     if (outlet.firstChild)
-      throw new Error("authored: the view drew inside the outlet, which holds the author's");
+      throw new Error(
+        "authored: the view drew inside the outlet, which holds the author's",
+      );
     let states = args as AuthoredStates;
     const state = (nodes: Iterable<Node>) => {
       for (const node of nodes) if (node instanceof Element) stateChild(node, states);
@@ -999,7 +1004,8 @@ const HoldAuthored = Mount.make(
           arrivals.disconnect();
           holdsAuthored(element, null);
           const failure = [...element.childNodes].find((node) => boxes.has(node));
-          for (const node of [...outlet.childNodes]) move(element, node, failure ?? null);
+          for (const node of [...outlet.childNodes])
+            move(element, node, failure ?? null);
         }),
       ),
       Effect.as(Component.noop),

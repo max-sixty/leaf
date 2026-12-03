@@ -185,7 +185,7 @@ let reading                  = null;
  * reflection that asks it subscribes to none of the page's rows, and
  * `paintCoreControls` reflects what moved. */
 export function reachingNow({ fresh = false } = {}) {
-  const place = untracked(focusRevision);
+  const place = untracked(focusRevision)?.deref() ?? null;
   if (reading && !fresh && reading.place === place) return reading;
   const made = { place, ...readReaching() };
   reading = made;

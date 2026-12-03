@@ -31,6 +31,9 @@ LAYER_OWNED_EVENTS = frozenset({"handling", "answering"})
 # layer (`registry.kernel`): Python and the browser (`runtime/state/kernel-facts.js`) both
 # read the running Leaf's own copy, so a layer's change would reach neither.
 KERNEL_FACTS = frozenset({"$passages", "$names", "$marks", "$authored"})
+# Package-local metadata (`$package`), which describes one package for
+# `leaf package list` rather than the composed layer, so merging skips it.
+PACKAGE_METADATA = "$package"
 
 
 def merge_layer_declarations(merged: dict, declarations: dict) -> None:
@@ -44,6 +47,8 @@ def merge_layer_declarations(merged: dict, declarations: dict) -> None:
     whole — a names list is one statement. `$events` is the exception: every member
     but `handling` and `answering` is Leaf's fixed kernel transport contract and its
     `protocol`, which no layer changes; so is each of `KERNEL_FACTS`, whole.
+    `PACKAGE_METADATA` (`$package`) describes one package rather than the composed
+    layer and is skipped.
 
     Inside a map member the merge is JSON merge-patch: a later layer's value
     replaces the key, a new key joins, and `null` removes one — which is the
@@ -51,6 +56,8 @@ def merge_layer_declarations(merged: dict, declarations: dict) -> None:
     restating the whole map.
     """
     for name, entry in declarations.items():
+        if name == PACKAGE_METADATA:
+            continue
         earlier = merged.get(name)
         if not (name.startswith("$") and earlier is not None):
             merged[name] = entry

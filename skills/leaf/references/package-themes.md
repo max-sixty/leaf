@@ -56,13 +56,13 @@ with the theme's and a project package can restate what the theme declares.
 Re-initializing a page with `--package` replaces every package it selects, its theme
 among them, so name the theme again with each package the page keeps.
 
-A theme's `instructions/author.md` opens by saying when to select it and whether it
-follows `reading` or replaces it, and `leaf package list` prints that paragraph beside
-every other package the machine can select. The author's selection follows the user's
-request first, then the task and those instructions. A theme the user wants on every
-page is one they install with `leaf package install <directory>`: have its `author.md`
-say so, and save the preference in your harness's memory, where later sessions read it
-(the main skill's "Follow the user's preferences").
+A theme's `"$package": {"description": "…"}` in `registry.json` says when to select it
+and whether it follows `reading` or replaces it, and `leaf package list` prints that
+description beside every other package the machine can select. The author's selection
+follows the user's request first, then the task and those descriptions. A theme the user
+wants on every page is one they install with `leaf package install <directory>`: have its
+`$package.description` say so, and save the preference in your harness's memory, where
+later sessions read it (the main skill's "Follow the user's preferences").
 
 To try a theme while writing it, select its directory, which needs no install: `leaf
 page init <page> --package reading --package ./my-theme`.

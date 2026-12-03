@@ -183,8 +183,9 @@ members one level further (`null` deletes if valid). `page init` records package
 ([package-themes.md, "A page's theme"](package-themes.md#a-pages-theme)).
 
 Place audience docs directly under `instructions/<audience>.md` (`[a-z][a-z0-9-]*\.md`),
-omitting a top heading (Leaf adds the package heading). `author.md`'s opening paragraph is
-the package description in `leaf package list`. Audience files concatenate in package
+omitting a top heading (Leaf adds the package heading). Give the package a one-sentence
+description for `leaf package list` under `"$package": {"description": "…"}` in
+`registry.json`. Audience files concatenate in package
 order; data contracts hold per-audience `instructions` maps; element entries hold a single
 `instructions` string for authors. Query composed instructions before writing markup with:
 

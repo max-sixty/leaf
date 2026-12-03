@@ -1,4 +1,7 @@
 {
+  "$package": {
+    "description": "Core widgets and data contracts included on every page: options, boards, charts, code, tabs, panes, groups, live samples, and text documents."
+  },
   "$data": {
     "contracts": {
       "choice": {

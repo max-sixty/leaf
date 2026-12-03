@@ -1,4 +1,7 @@
 {
+  "$package": {
+    "description": "Mermaid diagram widget (lf-diagram) for flowcharts, sequence diagrams, state machines, and entity relationships."
+  },
   "lf-diagram": {
     "description": "A Mermaid-syntax diagram rendered by Pele, each of whose named boxes takes a comment of its own.",
     "attributes": {

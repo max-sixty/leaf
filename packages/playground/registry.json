@@ -1,4 +1,7 @@
 {
+  "$package": {
+    "description": "Interactive comparison and tuning playground (lf-playground) with controls, presets, and live output."
+  },
   "lf-playground": {
     "description": "A form whose fields the user tunes against a live preview, comparing candidates, and sends as one configuration.",
     "attributes": {

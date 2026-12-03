@@ -85,6 +85,26 @@ def words(entry: dict) -> list[str]:
     ]
 
 
+def shared_instructions(page_dir: Path) -> dict[str, str]:
+    """Composed package-level instructions by audience for `page_dir`'s layer."""
+    record = layer_record(page_dir)
+    assert record is not None
+    vocabulary = selected_vocabulary(record, page_dir)
+    return {
+        Path(name).stem: text + "\n"
+        for name, data in sorted(vocabulary.instructions.items())
+        if (text := data.decode("utf-8").strip())
+    }
+
+
+def cmd_vocabulary(page_dir: Path) -> dict:
+    """The candidate vocabulary with the layer's shared package instructions
+    under `$instructions` (audience -> Markdown), so one `page vocabulary | jq`
+    call reads both."""
+    registry = require_candidate(page_dir).registry
+    return {**registry, "$instructions": shared_instructions(page_dir)}
+
+
 def page_instructions(
     page_dir: Path,
     *,
@@ -96,14 +116,10 @@ def page_instructions(
     selected_entries, selected_contracts = instruction_selection(
         registry, entries, contracts
     )
-    parts: dict[str, list[str]] = {}
-    record = layer_record(page_dir)
-    assert record is not None
-    vocabulary = selected_vocabulary(record, page_dir)
-    for name, data in sorted(vocabulary.instructions.items()):
-        text = data.decode("utf-8").strip()
-        if text:
-            parts.setdefault(Path(name).stem, []).append(text)
+    parts: dict[str, list[str]] = {
+        audience: [text.strip()]
+        for audience, text in shared_instructions(page_dir).items()
+    }
     for contract in selected_contracts:
         declaration = registry["$data"]["contracts"][contract]
         for audience, text in sorted(declaration.get("instructions", {}).items()):

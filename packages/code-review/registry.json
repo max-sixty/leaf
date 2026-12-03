@@ -1,0 +1,5 @@
+{
+  "$package": {
+    "description": "Authoring guide for code-review and pull-request pages (no widgets; pair with diff, file-tree, or diagram)."
+  }
+}

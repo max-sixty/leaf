@@ -4646,15 +4646,86 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
 
 
 def test_every_bundled_package_says_when_to_select_it():
-    """`package list` is where an author learns what each package is for, Leaf's
-    `reading` theme among them, so each bundled package's `author.md` opens with that
-    paragraph."""
+    """`package list` is where an author learns what each package is for, including
+    `default` (`always: true`) and Leaf's `reading` theme, via `$package.description`
+    in each bundled package's `registry.json`."""
     listed = CliRunner().invoke(cli_model.cli, ["package", "list"])
 
     assert listed.exit_code == 0, listed.output
-    packages = json.loads(listed.output)["packages"]
-    assert "reading" in [each["name"] for each in packages]
-    assert [each["name"] for each in packages if not each["description"]] == []
+    packages = {each["name"]: each for each in json.loads(listed.output)["packages"]}
+    assert "reading" in packages
+    assert packages["default"]["always"] is True
+    assert "lf-options" in packages["default"]["entries"]
+    assert "text-document" in packages["default"]["contracts"]
+    assert [
+        name for name, each in packages.items() if name != "default" and each["always"]
+    ] == []
+    assert [name for name, each in packages.items() if not each["description"]] == []
+
+
+def test_package_check_refuses_malformed_package_metadata(tmp_path, monkeypatch):
+    """`$package` metadata in a package's `registry.json` validates on `package check`
+    and is omitted from the composed layer vocabulary."""
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "pkg"
+    assert (
+        CliRunner().invoke(cli_model.cli, ["package", "init", str(source)]).exit_code
+        == 0
+    )
+
+    (source / "registry.json").write_text(
+        json.dumps({"$package": {"description": "   "}})
+    )
+    blank = CliRunner().invoke(cli_model.cli, ["package", "check", str(source)])
+    assert blank.exit_code == 1
+    assert json.loads(blank.stdout)["findings"][0]["code"] == "layer-facts"
+
+    (source / "registry.json").write_text(
+        json.dumps({"$package": {"description": "One crisp line.", "extra": True}})
+    )
+    extra = CliRunner().invoke(cli_model.cli, ["package", "check", str(source)])
+    assert extra.exit_code == 1
+    assert json.loads(extra.stdout)["findings"][0]["code"] == "layer-facts"
+
+    (source / "registry.json").write_text(
+        json.dumps({"$package": {"description": "One crisp line."}})
+    )
+    valid = CliRunner().invoke(cli_model.cli, ["package", "check", str(source)])
+    assert valid.exit_code == 0, valid.output
+    composed = layer_model.compose_vocabulary(layer_model.package_layer_inputs(source))
+    assert "$package" not in composed.registry
+
+
+def test_page_vocabulary_includes_shared_instructions(instruction_page, tmp_path):
+    """`leaf page vocabulary` exposes composed package instructions under
+    `$instructions` (by audience) alongside widget declarations without adding
+    `$instructions` or `$package` to the underlying served registry."""
+    result = CliRunner().invoke(
+        cli_model.cli, ["page", "vocabulary", str(instruction_page)]
+    )
+    assert result.exit_code == 0, result.output
+    vocab = json.loads(result.output)
+    assert vocab["$instructions"] == page_instructions(instruction_page)
+    assert "Shared composition instructions." in vocab["$instructions"]["author"]
+    assert "coordinator" in vocab["$instructions"]
+    assert "lf-instruction-owner" in vocab
+    assert "$package" not in vocab
+    # Underlying candidate registry stays free of CLI-only `$instructions`.
+    assert (
+        "$instructions"
+        not in vocabulary_model.require_candidate(instruction_page).registry
+    )
+
+    bare = tmp_path / "bare"
+    assert (
+        CliRunner()
+        .invoke(cli_model.cli, ["page", "init", "--package", "reading", str(bare)])
+        .exit_code
+        == 0
+    )
+    bare_vocab = CliRunner().invoke(cli_model.cli, ["page", "vocabulary", str(bare)])
+    assert bare_vocab.exit_code == 0, bare_vocab.output
+    assert json.loads(bare_vocab.output)["$instructions"] == {}
 
 
 def test_package_check_refuses_a_script_that_would_run_in_the_callers_project(

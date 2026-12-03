@@ -1,4 +1,7 @@
 {
+  "$package": {
+    "description": "Code, prose, call-tree, and worktree diff widgets with commentable lines and unified-diff/calldiff contracts."
+  },
   "$data": {
     "contracts": {
       "unified-diff": {

@@ -2076,7 +2076,7 @@ def test_keys_in_threads_act_on_threads(browser, serve):
     page.keyboard.press("Escape")
     expect(search).to_have_value("")
     expect(rows).to_have_count(15)
-    expect(rows.locator("[data-lf-selected='true']")).to_have_count(0)
+    expect(view.locator("[data-lf-selected='true']")).to_have_count(0)
     # Escape from a focused match row closes Threads' search before closing Threads.
     rows.first.focus()
     expect(rows.first).to_be_focused()
@@ -5185,6 +5185,14 @@ def test_the_leaf_s_menu_is_one_tab_stop_its_keys_walk(browser, serve, reduce_mo
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
+    # Opening the menu by keyboard (`o`) focuses its first option row without letting
+    # listbox typeahead swallow panel/page letter shortcuts (`o` closes it again).
+    page.locator("body").focus()
+    page.keyboard.press("o")
+    expect(rows.first).to_be_focused()
+    page.keyboard.press("o")
+    panel_settled(page, open=False)
+
     threads = page.locator(panel_view("threads"))
     leaf.focus()
     page.keyboard.press("g")
@@ -5236,7 +5244,7 @@ def test_news_under_the_open_menu_moves_nothing_in_it(browser, serve):
     expect(head.locator(".lf-fp-summary")).to_have_text("Away")
     settled(page)
     boxes = (
-        "() => [...document.querySelectorAll('.lf-fp-menu > *')]"
+        "() => [...document.querySelectorAll('.lf-fp-menu > .lf-fp-state, .lf-fp-menu .lf-fp-item, .lf-fp-menu .lf-fp-rule')]"
         ".map(n => { const r = n.getBoundingClientRect(); return [r.top, r.height]; })"
     )
     before = page.evaluate(boxes)

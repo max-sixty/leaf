@@ -52,8 +52,17 @@ const scene = (props, steps) =>
     const s = yield* HtmlScene.make(FloatingPanelView, props);
     const walkModel = panelWalkModel(props.stage);
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
+    const optionKeys =
+      props.searchMode === "menu" && props.stage?.body.kind === "menu"
+        ? walkModel.stops
+        : props.searchMode === "threads" && props.stage?.body.kind === "threads"
+          ? [
+              ...props.stage.body.props.drafts.map((d) => d.key),
+              ...props.stage.body.props.open.map((t) => t.key),
+            ]
+          : [];
     const activeKey =
-      listSearching && props.query.trim() !== "" ? (walkModel.stops[0] ?? null) : null;
+      listSearching && props.query.trim() !== "" ? (optionKeys[0] ?? null) : null;
     s.expectMount(DeclareKeys({ declared: PANEL_KEYS }));
     s.expectMount(
       PanelWalk({
@@ -68,7 +77,7 @@ const scene = (props, steps) =>
     s.expectMount(
       PanelSearchField({
         listSearching,
-        hasStops: walkModel.stops.length > 0,
+        hasStops: optionKeys.length > 0,
         activeKey,
         searchFocused: false,
         openingKey: props.stage?.openingKey ?? null,
@@ -1340,23 +1349,32 @@ test("mountChrome marks active combobox row with data-lf-selected and ariaActive
       baseProps({ searchMode: "threads", query: "eval", stage: threadsStage }),
     );
     const input = host.querySelector("input.lf-fp-search");
+    const listbox = host.querySelector('.lf-fp-stage [role="listbox"]');
     const rows = [...host.querySelectorAll(".lf-fp-thread")];
+    assert.ok(listbox);
     assert.equal(input?.getAttribute("role"), "combobox");
-    assert.equal(input?.getAttribute("aria-controls"), "lf-fp-stage");
-    assert.equal(rows[0].getAttribute("data-lf-selected"), null);
+    assert.equal(input?.getAttribute("aria-haspopup"), "listbox");
+    assert.equal(input?.getAttribute("aria-controls"), null);
+    assert.deepEqual(input.ariaControlsElements, [listbox]);
+    assert.equal(rows[0].getAttribute("role"), "option");
+    assert.equal(rows[0].getAttribute("aria-selected"), "false");
+    assert.equal(rows[0].getAttribute("data-lf-selected"), "false");
 
     input.focus();
     await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(rows[0].getAttribute("aria-selected"), "true");
     assert.equal(rows[0].getAttribute("data-lf-selected"), "true");
     assert.equal(input.ariaActiveDescendantElement, rows[0]);
 
     input.blur();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.equal(rows[0].getAttribute("data-lf-selected"), null);
+    assert.equal(rows[0].getAttribute("aria-selected"), "false");
+    assert.equal(rows[0].getAttribute("data-lf-selected"), "false");
     assert.equal(input.ariaActiveDescendantElement, null);
 
     await root.draw(baseProps({ searchMode: "page", query: "eval", stage: null }));
     assert.equal(input?.getAttribute("role"), null);
+    assert.equal(input.ariaControlsElements, null);
   } finally {
     root.close();
     host.remove();

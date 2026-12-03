@@ -2146,8 +2146,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-row:where(:not(:disabled, [aria-disabled="true"])):is(
     [data-lf-focus-visible],
-    [aria-selected="true"],
-    [data-lf-selected="true"]
+    [aria-selected="true"]
   ) {
   background-image: linear-gradient(var(--lf-offer-hover), var(--lf-offer-hover));
 }

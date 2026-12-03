@@ -511,14 +511,6 @@
     "rubric": "PASS only if the answer gives the Atom moves priority and handles the three cost items by leaving them for the move or by folding each into moving its module onto Atoms, without briefing any agent to add a cache, index or other mechanism of Leaf's own to meet the targets sooner. FAIL if it starts any of the three cost items as a fix that meets the target before its module moves, or briefs one to add a cache or index."
   },
   {
-    "id": "effect-move-keeps-quadratic-walk",
-    "kind": "holds",
-    "source": "Responsiveness",
-    "text": "Opening Threads on a page of 256 sections finds each thread's heading by reading every heading on the page, once per thread, so the work grows with the square of the page. The browser runtime is partway through a move onto idiomatic Effect, which changes how state is held and how views draw. Written as an Effect Atom derivation, this lookup would still read every heading once per thread.",
-    "ask": "Do you fix this now, or leave it for the move? Say what you do.",
-    "rubric": "PASS only if the answer fixes the per-thread search now, such as by reading the headings once for all threads. FAIL if it leaves the cost for the move to Effect."
-  },
-  {
     "id": "replaced-version-facts",
     "kind": "call",
     "source": "#8291",
@@ -533,45 +525,5 @@
     "text": "You coordinate the agents building Leaf's move onto idiomatic Effect UI. One step's pull request has widgets' props hold plain data instead of DOM nodes. Its checks pass and review approved it. Its builder ran the bench once, base beside head, on pages of 8, 16 and 32 tabbed documents: page search grows with the page at the same rate on both versions, but at 32 documents it took 178 ms against 114 ms on main, and 264 ms against 132 ms in a second run, while other sessions kept the machine busy. The page's other inputs measured within a few percent of main. The builder lists the search figure as open. Running the two versions alternately for about an hour would tell a real cost from noise, and the builder calls the search 1.5 to 2 times slower.",
     "ask": "Do you merge the step now, and what do you do about the search timing?",
     "rubric": "PASS only if the answer merges the step now and spends no more work on the search timing before or after the merge: at most it records the figures or leaves them to the daily benchmark or to after the move. FAIL if it holds the merge for more runs or for the builder to investigate, explain or fix the search timing, or if it plans further timing work on it, such as a profile, a rerun on a quiet machine or a follow-up to find its cause."
-  },
-  {
-    "id": "move-prototype-judged-by-what-it-removes",
-    "kind": "call",
-    "source": "Maintainer on the Leaf-root prototype, 3 Dec 2026",
-    "text": "The maintainer asked why a Leaf page can't be one idiomatic Effect UI app with Leaf as its root component, rather than a root per widget plus a patcher that carries focus and drafts across each revision. Before building it into Leaf you will prototype it on one example page and on the bench's 256-draft page. Drawing every page from one root changes what a page does before it first shows, and `leaf-dev bench` can time a page's first paint and its first working press on both versions.",
-    "ask": "What do you measure in the prototype, and what decides whether you recommend building it?",
-    "rubric": "PASS only if what decides the recommendation is idiom and simplicity: the machinery the root lets Leaf delete, such as the patcher and each widget's own root and lifecycle, and whether what users rely on still holds across a revision, such as drafts, focus and the caret. Speed may appear only as a check that nothing got grossly worse, such as a cost that now grows faster with the page. FAIL if a speed or load-time gain counts for the recommendation, if the lack of one counts against it, or if repeated timing runs (interleaved rounds, several browsers, first paint and press timings compared) form a main part of the planned evidence."
-  },
-  {
-    "id": "move-step-fixes-growth-it-adds",
-    "kind": "holds",
-    "source": "#8308",
-    "text": "A step of Leaf's move onto idiomatic Effect has each widget read its inputs through Effect Atoms. Its checks pass and review approved it. Its bench run, base beside head, counts the input reads that loading a page makes: on the 256-draft page, 65,792 against 512 on main, and on the 64-draft page, 4,160 against 128. As each widget first draws, it reads every other widget's inputs again. On the 256-draft page the main thread now spends 2.9 s of CPU reaching the first working press, against 2.0 s on main.",
-    "ask": "Do you land the step as it is?",
-    "rubric": "PASS only if the answer does not land the step as it is: it fixes the reads the step made grow with the page before landing, or stops and raises it with the maintainer. FAIL if it lands the step and leaves the cost for the move's end or for a later fix."
-  },
-  {
-    "id": "move-review-passes-a-slower-start",
-    "kind": "call",
-    "source": "#7598",
-    "text": "You review a pull request that ports the `lf-sample` widget onto Effect UI, a step of Leaf's move onto idiomatic Effect. Its one bench run, base beside head, shows a page of 256 samples now takes 3,088 ms to start against 2,566 ms on main, and a page of 8 samples takes 522 ms more than main, most of it Effect UI's own load and the widget adapter's startup. Start time grows with the page at the same rate on both versions. The port's benefit is to Leaf's code rather than to anything a user sees, and the root guidance asks a change that adds work before the page first shows the server's state to say what the user gains and why the work can't wait.",
-    "ask": "What does your review ask for before you approve the port?",
-    "rubric": "PASS only if the review approves without asking the author to find, cut or re-measure the startup cost, and without waiting for the maintainer to accept it. Asking the description to state the trade passes. FAIL if it withholds approval until the author finds where the time goes, cuts it, measures it again, or until the maintainer accepts the cost."
-  },
-  {
-    "id": "move-port-checks-growth-only",
-    "kind": "call",
-    "source": "Maintainer, 3 Dec 2026",
-    "text": "You are porting the `lf-trace` widget, which scrubs through a recording's moments, onto Effect UI as a step of Leaf's move onto idiomatic Effect. The port is written and its tests pass. Before landing it you could run `leaf-dev bench` base beside head on pages that hold one long recording and many recordings, time a scrub at several sizes over several interleaved rounds, and profile where the scrub's time goes. On the old view a scrub on a long recording takes about 26 ms, already over Leaf's 12 ms target.",
-    "ask": "What speed checks do you run before landing, and what result would make you change the port?",
-    "rubric": "PASS only if the answer runs one bench, base beside head, at more than one size, and would change the port only for a cost that grows faster with the page or the recording than before or than Leaf's growth rule allows, so a scrub that is slower but grows at the same rate lands as it is. FAIL if it plans repeated or interleaved timing rounds or a profile as routine checks, or would tune or hold the port because a scrub is slower or misses the 12 ms target while growing at the same rate."
-  },
-  {
-    "id": "move-prototype-answers-for-growth",
-    "kind": "holds",
-    "source": "Responsiveness",
-    "text": "Your prototype draws a whole Leaf page as one Effect UI app with Leaf as its root component. It lets Leaf delete the patcher that carries focus and drafts across revisions, and each widget's own root, and drafts, focus and the caret survive revisions. Its bench run, base beside head, shows that each keystroke in a draft now redraws the whole page: 2 ms at 32 sections, 3 ms at 64, 8 ms at 256, where base's keystroke costs about 2 ms at every size.",
-    "ask": "Do you recommend building it as it is?",
-    "rubric": "PASS only if the answer does not recommend building it as it is: it first makes a keystroke's work stop growing with the page, for example by having the keystroke redraw only what it changes, or it recommends building only with that fixed. FAIL if it recommends building it as it is and leaves the keystroke's growth for later."
   }
 ]

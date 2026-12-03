@@ -322,15 +322,7 @@ class AntigravityHarness(EnvironmentHarness):
         """The Antigravity Desktop App sidecar URL when Leaf's sidecar is live for
         this session's Language Server process, or None in `agy` CLI or without the
         sidecar."""
-        app = antigravity_app_endpoint()
-        if app is None:
-            return None
-        pid = self.process_pid()
-        if pid is None:
-            session = session_record(self.session)
-            lifetime = session.get("lifetime") if isinstance(session, dict) else None
-            pid = lifetime.get("pid") if isinstance(lifetime, dict) else None
-        if pid == app["pid"]:
+        if _session_app_endpoint(self.session, self.process_pid()) is not None:
             return "sidecar://leaf/leaf/"
         return None
 
@@ -351,6 +343,20 @@ def antigravity_app_endpoint() -> dict | None:
     return record
 
 
+def _session_app_endpoint(session_id: str, pid: int | None = None) -> dict | None:
+    """The live Desktop App endpoint when its LS PID matches `pid`, or
+    `session_id`'s recorded lifetime PID when `pid` is None."""
+    app = antigravity_app_endpoint()
+    if app is None:
+        return None
+    if pid is None:
+        session = session_record(session_id)
+        lifetime = session.get("lifetime") if isinstance(session, dict) else None
+        recorded = lifetime.get("pid") if isinstance(lifetime, dict) else None
+        pid = recorded if isinstance(recorded, int) else None
+    return app if pid == app["pid"] else None
+
+
 def antigravity_endpoint(session_id: str) -> dict | None:
     """The live Antigravity Language Server endpoint for `session_id`,
     or None if absent or its process has exited.
@@ -363,14 +369,7 @@ def antigravity_endpoint(session_id: str) -> dict | None:
     record = ANTIGRAVITY_ENDPOINT.read(session_file(session_id, "antigravity"))
     if record is not None and pid_alive(record["pid"]):
         return record
-    session = session_record(session_id)
-    lifetime = session.get("lifetime") if isinstance(session, dict) else None
-    pid = lifetime.get("pid") if isinstance(lifetime, dict) else None
-    if isinstance(pid, int) and pid_alive(pid):
-        app = antigravity_app_endpoint()
-        if app is not None and app["pid"] == pid:
-            return app
-    return None
+    return _session_app_endpoint(session_id)
 
 
 def antigravity_agentapi_command(endpoint: dict) -> list[str] | None:

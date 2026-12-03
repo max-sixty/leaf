@@ -449,14 +449,20 @@ def new_delivery_id() -> str:
     return secrets.token_hex(8)
 
 
-def delivery_pointer_prompt(delivery_id: str) -> str:
-    """The immutable input pointer shared by queued input and hook reminders."""
+def delivery_pointer_xml(delivery_id: str) -> str:
+    """The fenced `<leaf-delivery>` pointer block for `delivery_id`."""
     delivery = ElementTree.Element(
         "leaf-delivery", {"id": delivery_id, "operation": "delivery read"}
     )
     pointer = ElementTree.tostring(delivery, encoding="unicode")
+    return f"```xml\n{pointer}\n```"
+
+
+def delivery_pointer_prompt(delivery_id: str) -> str:
+    """The immutable input pointer for a single delivery, with its read and
+    acknowledgement instruction."""
     return (
-        f"```xml\n{pointer}\n```\n"
+        f"{delivery_pointer_xml(delivery_id)}\n"
         f"Run `leaf delivery read {delivery_id}`, follow any `next` command, "
         "and confirm receipt with its `acknowledge` command."
     )

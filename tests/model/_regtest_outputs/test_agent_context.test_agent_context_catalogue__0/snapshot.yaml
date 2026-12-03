@@ -34,8 +34,8 @@ budget_summary:
     edit_rewrite: 2153
   delivery_framing_chars:
     inline_opening: 79
-    pointer_opening_one: 121
-    pointer_opening_many: 122
+    pointer_opening_one: 200
+    pointer_opening_many: 201
     pointer_xml: 198
     pointer_acknowledgement: 204
     wait_ack_claude: 377
@@ -277,10 +277,12 @@ delivery_framing:
     Leaf has new input for your turn. Read this complete delivery before answering.
   pointer_opening_one: >-
     Leaf has 1 update from the user on <page> for your turn. Read them with `leaf
-    delivery read <delivery>` before answering.
+    delivery read <delivery>`, follow any `next` command, and confirm receipt with
+    its `acknowledge` command before answering.
   pointer_opening_many: >-
     Leaf has 2 updates from the user on <page> for your turn. Read them with `leaf
-    delivery read <delivery>` before answering.
+    delivery read <delivery>`, follow any `next` command, and confirm receipt with
+    its `acknowledge` command before answering.
   pointer_xml: |-
     ```xml
     <leaf-delivery id="1111111122222222" operation="delivery read" />

@@ -1430,7 +1430,7 @@ INPUTS: dict[str, Input] = {
         search_word,
         ready=empty_search,
         after=400,
-        needs="lf-text-document",
+        needs="lf-text-document, lf-toc",
         whole=True,
     ),
     "browse": Input(run_step, 16, open_tabs, each=False, after=300, needs=DOCUMENTS),

@@ -95,7 +95,7 @@ def test_prose_diff_renders_coalesced_markdown_preserves_tables_and_folds_unchan
     # the reflow-only paragraph stays visible as 1-block context with zero diff marks.
     folds = diff.locator("details.lf-prose-diff-fold")
     expect(folds).to_have_count(1)
-    expect(folds.first.locator("summary")).to_have_text("5 unchanged blocks")
+    expect(folds.first.locator("summary")).to_have_text("5 unchanged sections")
     expect(folds.first).not_to_have_attribute("open", "")
 
     # Expand all / Collapse all toggles the folded unchanged sections.
@@ -108,7 +108,7 @@ def test_prose_diff_renders_coalesced_markdown_preserves_tables_and_folds_unchan
     # Opening a fold directly persists across a live update to another block.
     folds.first.locator("summary").click()
     expect(folds.first).to_have_attribute("open", "")
-    expect(toggle).to_have_attribute("aria-label", "Collapse all 1 unchanged section")
+    expect(toggle).to_have_attribute("aria-label", "Collapse unchanged section")
     page_data_model.cmd_data_set(
         serve.page_dir,
         "after-doc",
@@ -123,7 +123,7 @@ def test_prose_diff_renders_coalesced_markdown_preserves_tables_and_folds_unchan
         )
     ).to_have_text(["have", "ideal moment"])
     expect(folds.first).to_have_attribute("open", "")
-    expect(toggle).to_have_attribute("aria-label", "Collapse all 1 unchanged section")
+    expect(toggle).to_have_attribute("aria-label", "Collapse unchanged section")
     # Restore original AFTER_MD and close fold for the remaining assertions.
     page_data_model.cmd_data_set(
         serve.page_dir, "after-doc", {"name": "README.md", "text": AFTER_MD}

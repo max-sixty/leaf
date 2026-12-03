@@ -107,8 +107,9 @@ def ask_sections(n: int) -> str:
 def history_sections(_n: int) -> str:
     """`PATCH`, 16 sections that ask, and a 17th whose question is settled and so
     doesn't ask. A read lists a question that doesn't ask now only if it once asked,
-    so each read walks back through the page's earlier versions as far as the first
-    (`obligations.inventory`)."""
+    which it learns from what the log records of each replaced version
+    (`replaced_versions`), so its cost grows with the log rather than with the
+    versions' documents."""
     sections = "".join(ask(g) for g in range(1, 17)) + ask(17, settled=True)
     return page("Questions", PATCH + sections)
 

@@ -138,11 +138,11 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     expect(group.locator(":scope > summary")).to_have_count(1)
     expect(group).to_have_attribute("open", "")
     expect(widget.locator(".lf-call-toggle")).to_have_attribute(
-        "aria-label", "Collapse all 1 call-tree root"
+        "aria-label", "Collapse call tree"
     )
     expect(lines.nth(0)).to_have_attribute("data-lf-meta", "")
     expect(lines.nth(0).locator(".lf-call-body")).to_have_text(
-        "calldiff diff main → feature"
+        "Call diff: main → feature"
     )
     resized(page, 900, 900)
     assert lines.nth(0).evaluate("line => line.scrollWidth <= line.clientWidth")
@@ -164,12 +164,12 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     widget.locator(".lf-call-toggle").click()
     expect(group).not_to_have_attribute("open", "")
     expect(widget.locator(".lf-call-toggle")).to_have_attribute(
-        "aria-label", "Expand all 1 call-tree root"
+        "aria-label", "Expand call tree"
     )
     widget.locator(".lf-call-toggle").click()
     expect(group).to_have_attribute("open", "")
     expect(widget.locator(".lf-call-toggle")).to_have_attribute(
-        "aria-label", "Collapse all 1 call-tree root"
+        "aria-label", "Collapse call tree"
     )
     file_header = page.locator("#patch .lf-diff-file summary").first
     expect(file_header).to_have_attribute(
@@ -185,7 +185,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     expect(lines.nth(2).locator(".lf-call-marker")).to_have_text("+")
     expect(lines.nth(2)).to_have_attribute(
         "data-lf-datum-label",
-        "added call-tree item └─ if request.token at gateway/limits.py:40",
+        "added call if request.token at gateway/limits.py:40",
     )
     expect(lines.nth(2).locator(".lf-call-location")).to_have_text(
         "gateway/limits.py:40"
@@ -245,7 +245,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     # A root the capture adds opens as it arrives, as the first did.
     expect(groups.nth(1)).to_have_attribute("open", "")
     expect(widget.locator(".lf-call-toggle")).to_have_attribute(
-        "aria-label", "Collapse all 2 call-tree roots"
+        "aria-label", "Collapse all 2 call trees"
     )
     expect(lines.nth(2).locator(".lf-call-location")).to_have_text(
         "gateway/limits.py:40"
@@ -331,7 +331,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     page.keyboard.press("ControlOrMeta+Enter")
     round_trip(page)
     expect(first_thread_head(page, serve.page_dir)).to_have_text(
-        "§ added call-tree item └─ if request.token at gateway/limits.py:40"
+        "§ added call if request.token at gateway/limits.py:40"
     )
 
     page_data_model.cmd_data_set(

@@ -281,7 +281,7 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
     }""")
     press_visible(
         page,
-        page.get_by_role("button", name="Remove attached image 1", exact=True),
+        page.get_by_role("button", name="Remove image", exact=True),
         touch=True,
     )
     # Removal is synchronous in the click, so the shelf is empty as the tap returns,

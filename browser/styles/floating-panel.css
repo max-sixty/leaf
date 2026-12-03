@@ -78,6 +78,8 @@
     --lf-motion-leaf-pose: 400ms;
   }
 
+  /* Container geometry (`width`, `left`, `height`) animates together in WAAPI from one
+     measurement after DOM commit (`panel/box-motion-controller.ts`). */
   .lf-floating-panel {
     z-index: var(--lf-z-panel);
     pointer-events: auto;
@@ -85,9 +87,6 @@
     --lf-fp-left: calc((100% - var(--lf-fp-width)) / 2);
     font: var(--lf-font-compact);
     color: var(--lf-ink);
-    transition:
-      width var(--lf-motion-box-resize) var(--lf-motion-ease),
-      left var(--lf-motion-box-resize) var(--lf-motion-ease);
   }
   /* Keyboard navigation reads the resting footprint while the visible panel travels.
      Both fixed boxes resolve against the same viewport, including under root zoom. */
@@ -605,6 +604,38 @@
     /* At rest no press stands in the field, so the status takes its whole width. */
     --lf-field-end-room: 0px;
   }
+  /* While widening or narrowing plays (`box-motion-controller.ts`), let `.lf-fp-inner`
+     and (in a bare row, or while resizing the reply row) the compose chain fill the
+     animated card cleanly so top controls follow `card.top` and foot controls ride `card.bottom`. */
+  .lf-floating-panel[data-lf-expand-motion] .lf-fp-inner {
+    flex: 1 1 0%;
+    min-height: 0;
+    max-height: none;
+  }
+  .lf-floating-panel[data-lf-expand-motion="row"] .lf-fp-row {
+    flex: 1 1 0%;
+    min-height: 0;
+  }
+  .lf-floating-panel:is(
+      [data-lf-expand-motion="row"],
+      [data-lf-expand-motion="open-row"]
+    )
+    :is(.lf-fp-field, .lf-fp-editors, .lf-fp-box, .lf-fp-field .lf-compose-field) {
+    align-self: stretch;
+    min-height: 0;
+  }
+  .lf-floating-panel:is(
+      [data-lf-expand-motion="row"],
+      [data-lf-expand-motion="open-row"]
+    )
+    .lf-fp-row
+    > .lf-fp-field
+    .lf-compose-field
+    > leaf-text {
+    align-self: stretch;
+    min-height: 0;
+    max-height: none;
+  }
   /* The message's face, so each line of a draft stands where the message's will; the
      field wears it, and its words with it, so Send reads their line (response.css). */
   .lf-fp-field .lf-compose-field {
@@ -835,9 +866,6 @@
     --lf-fp-left: calc(
       100% - var(--lf-fp-folded) - var(--lf-floating-gap) - var(--lf-safe-right)
     );
-    transition:
-      width var(--lf-motion-panel-fold) var(--lf-motion-panel-fold-ease),
-      left var(--lf-motion-panel-fold) var(--lf-motion-panel-fold-ease);
     .lf-fp-field,
     .lf-fp-expand,
     .lf-fp-exit,

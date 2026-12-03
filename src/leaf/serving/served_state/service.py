@@ -316,7 +316,6 @@ class PageStateService:
                 read.revision(revision),
                 read.events,
                 revision,
-                revisions=read.revisions,
                 revision_reader=read.revision,
             )
         return {"document": browser_document(page)}

@@ -288,7 +288,7 @@ def test_a_live_card_pick_shows_the_check_and_remains_pressable(browser, serve):
     page.locator("h1").click()
     mark = page.locator("#opt-lax .lf-pick")
     assert mark.get_attribute("aria-checked") == "true"
-    assert mark.get_attribute("aria-label") == "selected: Lax cookie — option 1 of 3"
+    assert mark.get_attribute("aria-label") == "selected: Lax cookie, 1 of 3"
     assert mark.evaluate("el => getComputedStyle(el).fontSize") == "0px", (
         "a picked card draws no word beside its check"
     )
@@ -1559,7 +1559,7 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
     # no visible status caption is added to the row.
     assert (
         page.locator("#job-heater .lf-pick").get_attribute("aria-label")
-        == "selected: reversible Heat the bird bath — option 2 of 3"
+        == "selected: reversible Heat the bird bath, 2 of 3"
     )
 
 
@@ -1643,11 +1643,11 @@ def test_a_group_marks_its_arity_and_its_rows_keep_their_column_and_words(
         named = "el => el.getAttribute('aria-label')"
         assert (
             page.locator("#br-steel .lf-pick").evaluate(named)
-            == "choose one: Steel — option 1 of 2"
+            == "choose one: Steel, 1 of 2"
         )
         assert (
             page.locator("#tl-clamp .lf-pick").evaluate(named)
-            == "choose any: Bar clamp — option 1 of 2"
+            == "choose any: Bar clamp, 1 of 2"
         )
 
     with subtests.test("every row hangs its mark at the same column"):

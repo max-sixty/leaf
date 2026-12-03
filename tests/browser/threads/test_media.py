@@ -57,7 +57,7 @@ def test_a_draft_s_image_closes_back_to_the_draft(browser, serve, editor):
         box = panel_field(page)
     write(box, "See the fault")
     paste_image(box, (example_media() / "051bee487bfb5d13.png").read_bytes())
-    thumbnail = page.get_by_role("button", name="View attached image 1", exact=True)
+    thumbnail = page.get_by_role("button", name="View image", exact=True)
     viewer = page.get_by_role("dialog", name="Image preview")
 
     for dismiss in (
@@ -297,7 +297,7 @@ def test_an_image_only_composer_names_and_lays_out_the_draft_it_keeps(browser, s
         })"""
     )
     assert layout == {"display": "flex", "overflowX": "auto", "scrolls": True}
-    shelf.get_by_role("button", name="Remove attached image 2").click()
+    shelf.get_by_role("button", name=f"Remove image, 2 of {pasted}").click()
     rendered(page)
     expect(shelf).to_be_visible()
     expect(shelf.locator(":scope > .lf-composer-media-item")).to_have_count(kept)
@@ -305,10 +305,10 @@ def test_an_image_only_composer_names_and_lays_out_the_draft_it_keeps(browser, s
     expect(shelf.locator("img")).to_have_count(kept)
     assert shelf.locator(".lf-composer-media-remove").evaluate_all(
         "buttons => buttons.map(button => button.getAttribute('aria-label'))"
-    ) == [f"Remove attached image {n}" for n in range(1, kept + 1)]
+    ) == [f"Remove image, {n} of {kept}" for n in range(1, kept + 1)]
     assert shelf.locator(".lf-composer-media-open").evaluate_all(
         "buttons => buttons.map(button => button.getAttribute('aria-label'))"
-    ) == [f"View attached image {n}" for n in range(1, kept + 1)]
+    ) == [f"View image, {n} of {kept}" for n in range(1, kept + 1)]
     page.keyboard.press("Escape")
     expect(page.locator(".lf-composer")).to_be_hidden()
     page.locator("#p1").click(click_count=3)
@@ -317,7 +317,7 @@ def test_an_image_only_composer_names_and_lays_out_the_draft_it_keeps(browser, s
     expect(shelf.locator("img")).to_have_count(kept)
     assert shelf.locator(".lf-composer-media-remove").evaluate_all(
         "buttons => buttons.map(button => button.getAttribute('aria-label'))"
-    ) == [f"Remove attached image {n}" for n in range(1, kept + 1)]
+    ) == [f"Remove image, {n} of {kept}" for n in range(1, kept + 1)]
     with sending(page, "the retained image draft"):
         page.keyboard.press("ControlOrMeta+Enter")
     comments = [
@@ -374,7 +374,7 @@ def test_a_tap_at_the_comment_field_s_edge_stays_the_field_s(
     field = page.locator(".lf-fab-input")
     field.click()
     paste_image(field, picture())
-    remove = page.get_by_role("button", name="Remove attached image 1", exact=True)
+    remove = page.get_by_role("button", name="Remove image", exact=True)
     expect(remove).to_be_visible()
     rendered(page)
     expect(page.locator(".lf-fab-bar")).to_have_attribute(

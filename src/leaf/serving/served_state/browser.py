@@ -91,7 +91,6 @@ def browser_state(
     revisions: RevisionReader | None = None,
     *,
     work: WorkState | None = None,
-    revision_ids: set[int] | frozenset[int] | None = None,
 ) -> tuple[dict, BrowserReading]:
     """The browser's derived reading of one transaction-consistent page snapshot.
 
@@ -110,7 +109,6 @@ def browser_state(
         active_revision,
         present,
         now,
-        revisions=revision_ids if revision_ids is not None else readings,
         revision_reader=revisions or readings.__getitem__,
     )
     durable = work.durable
@@ -135,7 +133,6 @@ def browser_state(
                 readings[revision],
                 events,
                 revision,
-                revisions=revision_ids if revision_ids is not None else readings,
                 revision_reader=revisions or readings.__getitem__,
             )
         )
@@ -226,5 +223,4 @@ def project_browser_state(
         context.now,
         context.revision,
         work=context.work,
-        revision_ids=context.revisions,
     )

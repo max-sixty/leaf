@@ -9,11 +9,13 @@
  * again. The renderer loads at the first preview, outside page presentation.
  *
  * The thumbnail is its canvas, which says how far it has got with the page behind the
- * ink on itself (`data-lf-drawing-context`) and to its maker (`settled`); what the
- * press holding it says of that is its maker's to draw (field-frame.js).
+ * ink on itself (`data-lf-drawing-context`) and passes its status and any warning or
+ * failure reason to its maker (`settled`); what the press holding it says of that is its
+ * maker's to draw (field-frame.js).
  */
 import { describeFailure } from "../../lib/exception.js";
 import { canvas2D } from "../../lib/canvas.js";
+import { capitalized } from "../../lib/words.js";
 import { LEAF_SURFACE } from "../../readings/passages.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { drawingGeometry } from "./drawing-geometry.js";
@@ -48,7 +50,7 @@ function readPicture(drawing         , target                ) {
 export function drawingThumbnail(
   drawing         ,
   target                ,
-  settled                                            ,
+  settled                                                             ,
 ) {
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
@@ -104,16 +106,14 @@ export function drawingThumbnail(
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
       paintInk();
-      if (warnings.length) canvas.title = warnings.join(" ");
       canvas.dataset.lfDrawingContext = "ready";
-      settled("ready");
+      settled("ready", warnings.length ? warnings.join(" ") : undefined);
     })
     .catch((error) => {
       // Remote page assets can refuse embedding. The ink remains visible, and the
-      // attachment says why the local picture could not be produced.
+      // preview holds why the local picture could not be produced.
       canvas.dataset.lfDrawingContext = "unavailable";
-      canvas.title = `Page preview unavailable: ${describeFailure(error)}`;
-      settled("unavailable");
+      settled("unavailable", capitalized(describeFailure(error)));
     });
   return canvas;
 }

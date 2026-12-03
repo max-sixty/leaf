@@ -24,6 +24,7 @@
  */
 import {
   KINDS,
+  pluralKind,
   spokenSubject,
   contributionItemKey,
   compareContributions,
@@ -282,7 +283,7 @@ export const optionsOffered = <O extends Offer>(
 export function readingLabel(choice: ReadingChoice | null | undefined) {
   const face = readingFace(choice);
   const items = choice?.items ?? [];
-  if (items.length > 1) return `${face.label}s`;
+  if (items.length > 1) return pluralKind(face);
   return items[0]?.label || face.label;
 }
 

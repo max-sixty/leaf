@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 from interact_support import (
+    PAGE,
+    PAGE_GROUP,
     ModelPage,
     _start,
     append_carried_log_record,
@@ -16,6 +18,7 @@ from interact_support import (
     declare_work,
     delivered,
     freeze_events,
+    fresh_process,
     last_deliverable_seq,
     obligations_on_user,
     owed,
@@ -31,8 +34,10 @@ from interact_support import (
 )
 
 from leaf.agents import delivery as delivery_model
+from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
 from leaf.base import leases as leases_model
+from leaf.base import page_memory as page_memory_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import standing as standing_model
@@ -48,9 +53,13 @@ from leaf.records import activity as activity_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
+from leaf.records import work_reading as work_reading_model
 from leaf.records import work_state as work_state_model
 from leaf.records.event_meaning import AdmissionReadings
 from leaf.records.workflows import attention_reading
+from leaf.serving.event_endpoint import accept_event
+from leaf.serving.served_state.service import PageStateService
+from leaf.source import revision_artifact as artifact_model
 from leaf.source import vocabulary as vocabulary_model
 
 
@@ -1504,3 +1513,88 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
         if t["id"] == t4["id"]
     )
     assert thread4["attention"] == f"update:{chip4['id']}"
+
+
+@pytest.mark.parametrize(
+    ("group", "attention"),
+    [('<lf-options id="choice">', True), ('<lf-options id="choice" settled>', False)],
+    ids=["asking", "settled"],
+)
+def test_a_pick_the_server_admits_folds_the_log_once(
+    page_dir, monkeypatch, group, attention
+):
+    """A pick's admission folds the log with the pick to decide whether it changes
+    what the agent owes, and the state read that answers it, the row the server
+    publishes and the next pick's admission each read the log it leaves. The server
+    keeps that fold (`work_reading.page_work`), so a pick that changes what is owed
+    folds the log once, and one that doesn't twice, since admission folded it as
+    one that does. Every read answers as a fresh fold does, and keeps answering
+    from the kept fold after the page's memory drops the revision's parse. Count
+    folds rather than time, so contention cannot change the result."""
+    (page_dir / "index.html").write_text(PAGE.replace(PAGE_GROUP, group, 1))
+    publish(page_dir)
+    folds = []
+    fold = work_reading_model.WorkReading.__init__
+    monkeypatch.setattr(
+        work_reading_model.WorkReading,
+        "__init__",
+        lambda reading, *args, **kwargs: (
+            folds.append(len(args[0])) or fold(reading, *args, **kwargs)
+        ),
+    )
+    with fresh_process():
+        server = PageStateService(page_dir)
+        server.page_state()
+        folds.clear()
+        for attempt, option in enumerate(("backfill-first", "flag-first")):
+            # The revision is read again, as a cold history walk can make it be.
+            page_memory_model.memo(page_dir, artifact_model._Readings).held.clear()
+            status, answer = accept_event(
+                page_dir,
+                {
+                    "kind": "action",
+                    "revision": 1,
+                    "widget": "choice",
+                    "action": "choose",
+                    "detail": {"value": [option]},
+                    "answered": True,
+                    "attempt": f"pick-attempt-{attempt:010d}",
+                },
+            )
+            assert status == 200, answer
+            assert answer["event"]["attention"] is attention
+            answered = server.page_state()
+            server.activity_row()
+        held = len(events_model.read_events(page_dir))
+        assert folds == [held - 1] * (1 if attention else 2) + [held] * (
+            1 if attention else 2
+        )
+    with fresh_process():
+        fresh = PageStateService(page_dir).page_state()
+    # Every part of the state but the moment each read was taken at.
+    for state in (answered, fresh):
+        del state["now"], state["taken"]
+    assert answered == fresh
+
+
+def test_a_refused_write_leaves_nothing_in_the_kept_fold(page_dir):
+    """A command that admits several events admits each against the log with the
+    ones before it, and appends none where any is refused. The fold kept of a trial
+    log it admitted against is the reading of that log alone, so a later read in the
+    process answers from the log the page holds."""
+    publish(page_dir)
+    todo = {
+        "kind": "todo",
+        "author": "agent",
+        "agent": "Claude",
+        "session": "task-test",
+        "subject": {"kind": "page"},
+        "title": "Add a glossary",
+    }
+    with transaction_model.PageTransaction(page_dir) as page:
+        with pytest.raises(Rejected):
+            event_contracts_model.append_all_admitted(
+                page, [todo, {"kind": "plan", "author": "agent", "steps": "none"}]
+            )
+        work = presence_model.read_work(page_dir, page.events)
+    assert work.durable.log.owed == []

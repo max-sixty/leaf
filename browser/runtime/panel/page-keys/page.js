@@ -159,6 +159,7 @@ export function declareCurrentLocation({ pageState }                            
   };
   pageScope("current-location", {
     title: "Current location",
+    reach: "when on a thread, question, or control",
     root: focused,
     escape: "inner",
     at: holding,

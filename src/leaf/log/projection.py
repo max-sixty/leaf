@@ -1,7 +1,7 @@
 """Declaration-driven state and retirement projections."""
 
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field, replace
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from functools import cached_property
 from typing import NamedTuple
 
@@ -153,9 +153,8 @@ class StateProjection:
 
     A reading that asks about each widget in turn, such as the obligation
     inventory, reads that widget's coordinates through an index built once per
-    projection (`actions_by_owner`, `desired_by_owner`, `desired_by_unit`,
-    `classified_by_unit`), so its cost grows with the page rather than with the page
-    times its widgets."""
+    projection (`actions_by_owner`, `desired_by_owner`, `desired_by_unit`), so its
+    cost grows with the page rather than with the page times its widgets."""
 
     actions: dict
     reports: dict
@@ -198,15 +197,6 @@ class StateProjection:
             index.setdefault(coordinate[1], []).append(entry)
         return index
 
-    @cached_property
-    def classified_by_unit(self) -> dict[str, list]:
-        """Unit id → the `classified` entries at its coordinates, whatever their
-        owner, each `(coordinate, (event, spec))`, in log order."""
-        index = {}
-        for coordinate, entry in self.classified.values():
-            index.setdefault(coordinate[1], []).append((coordinate, entry))
-        return index
-
 
 class PageReading(NamedTuple):
     """One page document and the durable state folded against that exact source."""
@@ -215,7 +205,6 @@ class PageReading(NamedTuple):
     revision: int
     events: list
     projection: StateProjection
-    prior: Callable[[], Iterable[tuple[int, SourceReading]]] | None = None
 
     @property
     def document(self) -> SourceDocument:
@@ -302,8 +291,7 @@ def state_projection(
     both. `actions` holds the last surviving user action per coordinate.
     `reports` keeps every live report there because stamping retires all of
     them. `desired` is the state that stands at each coordinate: its action, or
-    its newest live report. `obligations.previously_requested` reads `desired` on
-    prefixes of the log by the same rule, from `classified` and `in_force`.
+    its newest live report.
 
     Both writers share one classification pass over the window. They end by
     different facts: an undo or a note through `upto` restating what it rests on
@@ -435,24 +423,6 @@ def state_projection(
         classified,
         in_force.standing(),
         absorption,
-    )
-
-
-def with_action(
-    projection: StateProjection, event: dict, spec: dict
-) -> StateProjection:
-    """The projection with one newer action in force at its admitted coordinate.
-
-    An action made against the window this projection folds is the latest at its
-    coordinate and no floor of that window can have retracted it, so admission
-    reads a candidate this way instead of folding the whole log again."""
-    coordinate = event_coordinate(event)
-    entry = (event, spec)
-    return replace(
-        projection,
-        actions={**projection.actions, coordinate: entry},
-        desired={**projection.desired, coordinate: entry},
-        in_force={**projection.in_force, event["id"]: event},
     )
 
 
@@ -825,7 +795,6 @@ def page_reading(
     events: list,
     revision: int,
     *,
-    revisions: Iterable[int] = (),
     revision_reader: Callable[[int], SourceReading] | None = None,
 ) -> PageReading:
     """Read one page's markup and log window through one construction.
@@ -834,10 +803,9 @@ def page_reading(
     `page check` share declarations, floors, and the log window. The document's
     own reading (`SourceReading`) travels with the projection for callers that need
     its authored construction; a stored revision's is held across reads, so only
-    the fold over the log is taken here. Revision history is optional transaction
-    input: this owner selects predecessors newest first and reads each under its
-    captured vocabulary, lazily when obligation registration needs it, or when the
-    fold asks where a move's revision authored its container (`move_absorbed`)."""
+    the fold over the log is taken here. `revision_reader` reads an earlier revision
+    under its captured vocabulary, for the fold to ask where a move's revision
+    authored its container (`move_absorbed`)."""
     return PageReading(
         reading,
         revision,
@@ -854,15 +822,6 @@ def page_reading(
             if revision_reader is not None
             else None,
         ),
-        (
-            lambda: (
-                (previous, revision_reader(previous))
-                for previous in sorted(revisions, reverse=True)
-                if revision_reader is not None and previous < revision
-            )
-        )
-        if revision_reader is not None
-        else None,
     )
 
 

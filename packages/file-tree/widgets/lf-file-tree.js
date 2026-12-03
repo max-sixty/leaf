@@ -258,9 +258,17 @@ const DrawTrees = Mount.makeStream(
             ),
           );
           if (next.current) selectOnly(tree, next.current);
-          keeps(stage.querySelector('[role="tree"]'), "aria-label", next.label);
+          keeps(
+            stage.querySelector('[role="tree"]'),
+            "aria-label",
+            next.label || "Files",
+          );
           const search = stage.querySelector("input");
-          keeps(search, "aria-label", `Search ${next.label}`);
+          keeps(
+            search,
+            "aria-label",
+            next.label ? `Search ${next.label}` : "Search files",
+          );
           keeps(search, "name", "files");
         };
         yield* Effect.acquireRelease(
@@ -397,7 +405,7 @@ defineWidget("lf-file-tree", FileTree, {
   // The folders the reader closed, which the tab keeps.
   members: { closed: { get: ({ closed }) => closed, kept: true } },
   inputs: (element) => ({
-    label: element.getAttribute("aria-label") || "Files",
+    label: element.getAttribute("aria-label") ?? "",
     linked: element.hasAttribute("for"),
   }),
 });

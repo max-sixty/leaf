@@ -158,8 +158,8 @@ test("folds long runs of unchanged blocks outside 1-block context", () => {
   const folds = [...box.querySelectorAll("details.lf-prose-diff-fold")];
   // Blocks 0..3 (4 blocks) folded, 4-5-6 shown, blocks 7..9 (3 blocks) folded
   assert.equal(folds.length, 2);
-  assert.equal(folds[0]?.querySelector("summary")?.textContent, "4 unchanged blocks");
-  assert.equal(folds[1]?.querySelector("summary")?.textContent, "3 unchanged blocks");
+  assert.equal(folds[0]?.querySelector("summary")?.textContent, "4 unchanged sections");
+  assert.equal(folds[1]?.querySelector("summary")?.textContent, "3 unchanged sections");
   assert.equal(box.querySelectorAll(":scope > p").length, 3);
 
   // Restoring open folds by data-lf-fold-key preserves reader-expanded sections across edits elsewhere.

@@ -37,6 +37,7 @@ import { afterCommit, strictRef } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { textWidth as measure } from "/runtime/lib/text-width.js";
+import { counted } from "/runtime/lib/words.js";
 import {
   assignRows,
   axisMarks,
@@ -451,7 +452,6 @@ function labelWords<Msg>(
       .attr("data-lf-current", current(item.id) ? "" : undefined)
       .prop("lfPreview", said(item.tip))
       .children(item.label);
-  const kind = lane === "moments" ? "moments" : "inputs";
   if (!cluster.compact)
     return cluster.items.flatMap((item, index) =>
       index ? [" ", word(item)] : [word(item)],
@@ -478,11 +478,11 @@ function labelWords<Msg>(
         "data-lf-gap": cluster.spread && Number.isFinite(gap) ? String(gap) : undefined,
       })
       .prop("lfPreview", () => ({
-        name: `${rest.length} more ${kind}`,
+        name: counted(rest.length, `more ${lane === "moments" ? "moment" : "input"}`),
         detail: [
           cluster.spread
             ? "Zoom to separate them"
-            : `At this time; ${kind === "moments" ? "the Moments list" : "Shift with Left and Right"} reaches each`,
+            : `At this time; ${lane === "moments" ? "the Moments list" : "Shift with Left and Right"} reaches each`,
         ],
       }))
       .children(`+${rest.length}`),

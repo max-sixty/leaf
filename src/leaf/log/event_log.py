@@ -73,12 +73,14 @@ APPEND_STAMPED = {"id": "pending", "ts": "pending", "seq": 1}
 def _attempt_payload(event: dict) -> dict:
     # Kind is part of the gesture. Only fields the server assigns disappear from
     # the equality check: the append envelope, what admission derives, the author
-    # each writer stamps, and the publication a revision write names.
+    # each writer stamps, and the publication a revision write names with what it
+    # records of the version it replaces.
     assigned = {
         *APPEND_STAMPED,
         *kernel_event_ownership()["derived"],
         "author",
         "publication",
+        "replaced",
     }
     return {key: value for key, value in event.items() if key not in assigned}
 

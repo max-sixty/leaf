@@ -1161,7 +1161,7 @@ function pixels(h: Html.H<Msg>, shown: Evidence, alt: string) {
     .attrs({
       ...generated,
       role: "img",
-      "aria-label": `changed pixels: ${alt}`,
+      "aria-label": `Changed pixels: ${alt}`,
     })
     .children(
       h.div

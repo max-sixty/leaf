@@ -111,6 +111,7 @@ const FrameProps = Schema.Struct({
       strokes: Schema.Number,
       canvas: SameNode,
       context: Schema.Literals(["pending", "ready", "unavailable"]),
+      detail: Schema.optional(Schema.String),
     }),
   ),
   media: Schema.Array(Schema.String),
@@ -230,7 +231,7 @@ export const submitPreview = (send           ) => ({
 // the press says of the page behind the ink.
 const drawingItem = (
   h   ,
-  { strokes, canvas, context }                                    ,
+  { strokes, canvas, context, detail }                                    ,
 ) =>
   h.span
     .key("drawing")
@@ -246,10 +247,9 @@ const drawingItem = (
             context === "unavailable" ? "; page preview unavailable" : ""
           }`,
         )
-        .attr("title", "Inspect drawing")
         .attr(
           "data-lf-media-alt",
-          context === "ready" ? "Drawing over its frozen page context" : "Drawing",
+          context === "ready" ? "Drawing over page preview" : "Drawing",
         )
         .attr(
           "data-lf-media-caption",
@@ -258,6 +258,11 @@ const drawingItem = (
             : context === "pending"
               ? "Drawing only; page preview was not ready when opened."
               : "Drawing only; page preview unavailable.",
+        )
+        .prop("lfPreview", () =>
+          detail?.trim()
+            ? { name: "Inspect drawing", detail: [detail.trim()] }
+            : { name: "Inspect drawing" },
         )
         .onMount(Adopt({ nodes: [canvas] }))
         .children(
@@ -281,8 +286,15 @@ const drawingItem = (
 // An attached image, which a press opens in the media viewer, with its removal on its
 // corner. A sent message's picture is the one its message draws (records/page-markdown.js,
 // `pageLinks`), in a paragraph of its own as the message sets it.
-const mediaItem = (h   , url        , index        , sent         , key        ) => {
-  const label = `View attached image ${index + 1}`;
+const mediaItem = (
+  h   ,
+  url        ,
+  index        ,
+  total        ,
+  sent         ,
+  key        ,
+) => {
+  const numbered = total > 1;
   const open = h.button
     .attrs(
       pressAttributes(
@@ -294,16 +306,21 @@ const mediaItem = (h   , url        , index        , sent         , key        )
     )
     .attr("data-lf-frame", sent ? undefined : "")
     .attr("data-lf-media-url", url)
-    .attr("aria-label", label)
+    .attr(
+      "aria-label",
+      numbered ? `View image, ${index + 1} of ${total}` : "View image",
+    )
+    .prop("lfPreview", () => ({ name: "View image" }))
     .children(h.img.attr("src", url).attr("alt", ""));
   const remove = actionPress(
     h,
     "mark",
     "lf-composer-media-remove",
-    `Remove attached image ${index + 1}`,
+    numbered ? `Remove image, ${index + 1} of ${total}` : "Remove image",
     { action: "remove" },
   )
     .attr("data-lf-corner", "")
+    .prop("lfPreview", () => ({ name: "Remove image" }))
     .on("click", FrameMessage.PressedMediaRemove({ index }));
   return (sent ? h.p.ref(SentPicture.at(String(index))) : h.span)
     .key(key)
@@ -333,7 +350,9 @@ const shelf = (h   , { drawing, media, sentMedia }            ) => {
     .attr("hidden", drawing || media.length ? undefined : "")
     .children(
       drawing ? drawingItem(h, drawing) : null,
-      media.map((url, index) => mediaItem(h, url, index, sentMedia, keyOf(url))),
+      media.map((url, index) =>
+        mediaItem(h, url, index, media.length, sentMedia, keyOf(url)),
+      ),
     );
 };
 

@@ -1161,7 +1161,7 @@ function pixels(h             , shown          , alt        ) {
     .attrs({
       ...generated,
       role: "img",
-      "aria-label": `changed pixels: ${alt}`,
+      "aria-label": `Changed pixels: ${alt}`,
     })
     .children(
       h.div

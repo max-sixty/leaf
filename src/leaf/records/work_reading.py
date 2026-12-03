@@ -1,23 +1,35 @@
 """`WorkReading`: the to-dos, obligations, plan and workflows one document and its log hold.
 
 Its readings come from the event log and one revision's document and registry.
-Admission builds it against the newest revision, under the registry of the page that
-sent the event (`event_meaning.AdmissionReadings`), the page's work against
-the active revision (`work_state`), and a view pinned to an older revision
-calls `viewing` to read the same log under that revision's registry. It knows
-nothing about whether a session is live: `activity` adds that once, in
-`work_state`, and transports read the result without building the browser's
-state. A `WorkReading` lasts for one transaction and is never written to disk.
+`page_work` reads the log beside a revision: admission against the newest revision,
+under the registry of the page that sent the event (`event_meaning.AdmissionReadings`),
+and the page's work against the active revision (`work_state`). A view pinned to an
+older revision calls `viewing` to read the same log under that revision's registry.
+It knows nothing about whether a session is live: `activity` adds that once, in
+`work_state`, and transports read the result without building the browser's state.
+A `WorkReading` is never written to disk.
+
+A process keeps the newest reading of a page's log beside a stored revision
+(`page_work`), so one log costs one fold however many of its readers ask, admission
+included (`event_contracts.admitted_event`). Every reader of the page in the process
+shares a kept reading, so none may change one in place, as none may change an event
+(`event_log.read_events`).
 """
 
+from collections.abc import Callable
 from functools import cached_property
+from pathlib import Path
+from typing import NamedTuple
 
+from leaf.base.page_memory import memo
 from leaf.log.events import build_threads
 from leaf.log.obligations import collection, thread_obligation_readings
-from leaf.log.projection import thread_markup_reading
+from leaf.log.projection import PageReading, page_reading, thread_markup_reading
 from leaf.records.document_reading import read_document
 from leaf.records.plans import plan_reading
 from leaf.records.todos import TodoReading
+from leaf.source.reading import SourceReading
+from leaf.source.revision_artifact import RevisionReading
 
 
 class WorkReading:
@@ -25,22 +37,30 @@ class WorkReading:
         self,
         events: list,
         registry: dict,
-        page=None,
+        read_page: Callable[[], PageReading] | None = None,
         *,
         within=None,
-        thread=None,
         log=None,
     ):
         self.events = events
         self.registry = registry
-        self.page = page
-        # The published page's containment, which every fold of the threads takes,
-        # whichever revision's document this reading reads them beside.
-        self.within = (
-            within if within is not None else page.within if page is not None else {}
-        )
+        self._read_page = read_page
+        self._within = within
         self.log = log or TodoReading(events)
-        self._thread = thread
+
+    @cached_property
+    def page(self) -> PageReading | None:
+        """The revision's page reading beside the log, folded on first use, so a
+        reader of the to-dos or the thread markup alone folds no page."""
+        return self._read_page() if self._read_page is not None else None
+
+    @cached_property
+    def within(self) -> dict:
+        """The published page's containment, which every fold of the threads takes,
+        whichever revision's document this reading reads them beside."""
+        if self._within is not None:
+            return self._within
+        return self.page.within if self.page is not None else {}
 
     def viewing(self, page) -> "WorkReading":
         """This log read beside another revision's document, as a view pinned to that
@@ -54,7 +74,7 @@ class WorkReading:
         return WorkReading(
             self.events,
             page.registry,
-            page,
+            lambda: page,
             within=self.within,
             log=self.log,
         )
@@ -65,11 +85,7 @@ class WorkReading:
 
     @cached_property
     def thread(self):
-        return (
-            self._thread
-            if self._thread is not None
-            else thread_markup_reading(self.events, self.registry)
-        )
+        return thread_markup_reading(self.events, self.registry)
 
     @cached_property
     def thread_obligations(self) -> dict:
@@ -138,3 +154,93 @@ class WorkReading:
         return plan_reading(
             self.events, self.log.withdrawn, [*self.all_obligations["all"], *records]
         )
+
+
+def page_work(
+    events: list,
+    source: SourceReading,
+    revision: int,
+    *,
+    revision_reader: Callable[[int], SourceReading] | None,
+) -> WorkReading:
+    """The work `events` hold beside revision `revision`, whose document `source`
+    reads, under `source`'s registry. `revision_reader` reads the page's earlier
+    revisions (`projection.page_reading`).
+
+    Where `source` is a stored revision's own reading (`RevisionReading`), the page's
+    memory keeps the newest of these (`_Newest`). A reading of any other document,
+    such as a candidate, or of a revision under another vocabulary, is folded for its
+    caller alone. The reading takes its own copy of `events`, since a caller may go
+    on to append to its list, as a command admitting several events does."""
+    events = list(events)
+
+    def fold() -> WorkReading:
+        return WorkReading(
+            events,
+            source.registry,
+            lambda: page_reading(
+                source,
+                events,
+                revision,
+                revision_reader=revision_reader,
+            ),
+        )
+
+    if not isinstance(source, RevisionReading):
+        return fold()
+    return memo(source.page_dir, _Newest).reading(source, events, fold)
+
+
+class _Kept(NamedTuple):
+    marker: Path
+    stamp: tuple
+    registry: dict
+    length: int
+    prior: dict | None
+    newest: dict | None
+    reading: WorkReading
+
+
+class _Newest:
+    """The newest work reading a process made of one page's log beside a stored
+    revision, kept beside that revision, the vocabulary it is read in, and the place
+    in the log the reading read to.
+
+    The revision is named by its marker and stamp rather than by its reading, which
+    the page's memory may drop and read again (`revision_artifact._Readings`). A log
+    only grows, and every reader of it in the process shares its events
+    (`event_log.read_events`), so the event before the newest names the rest of the
+    log by identity. The newest event is compared by content: admission folds the
+    log with the record it expects to append (`event_contracts.admitted_event`), and
+    the readers after the append read the record appended back from the file. The
+    slot is replaced whole, so a thread never pairs one log with another's
+    reading."""
+
+    _held: _Kept | None = None
+
+    def reading(
+        self, source: RevisionReading, events: list, fold: Callable[[], WorkReading]
+    ) -> WorkReading:
+        prior = events[-2] if len(events) > 1 else None
+        newest = events[-1] if events else None
+        held = self._held
+        if (
+            held is not None
+            and (held.marker, held.stamp, held.length)
+            == (source.marker, source.stamp, len(events))
+            and held.registry is source.registry
+            and held.prior is prior
+            and held.newest == newest
+        ):
+            return held.reading
+        reading = fold()
+        self._held = _Kept(
+            source.marker,
+            source.stamp,
+            source.registry,
+            len(events),
+            prior,
+            newest,
+            reading,
+        )
+        return reading

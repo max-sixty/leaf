@@ -20,8 +20,8 @@ the duration. A page server keeps a page's readings between requests (`page_memo
 and so does this process, so each path is timed as a server takes it again, with the
 readings of what didn't change kept. A `leaf` command starts with none kept, so
 `agent`, `thread` and a hook's `delivery` cost a command more than these, by the
-imports and the parse of the page and of each earlier version its read walks back
-through.
+imports and the parse of the page, and `agent` and `thread` by the parse of each
+earlier version for the data bindings it declared (`revision_history`).
 """
 
 import cProfile

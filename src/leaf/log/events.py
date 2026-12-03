@@ -976,15 +976,6 @@ def report_settlements(events: list, upto=None) -> dict:
     return at
 
 
-def report_settled_at(events: list, upto=None) -> dict:
-    """Report event id → the seq of the first note that settled it: every prefix
-    of the log through that seq, and none shorter, reads it settled."""
-    at = {}
-    for identity, note in _report_notes(events, upto):
-        at[identity] = min(at.get(identity, note["seq"]), note["seq"])
-    return at
-
-
 def action_rests_on(event: dict, within: dict) -> list:
     """Declared direct identities under the document's current containment.
 

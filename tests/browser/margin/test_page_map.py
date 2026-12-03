@@ -1179,9 +1179,7 @@ def test_page_map_only_origins_do_not_count_as_margin_entries(browser, serve):
     )
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
-    origin = page.get_by_role(
-        "button", name=re.compile(r"^Open reported state: Reported state")
-    )
+    origin = page.get_by_role("button", name=re.compile(r"^Show Reported state · "))
     origin.focus()
     page.keyboard.press("Enter")
     expect(page.locator("#t-mounts")).to_be_focused()

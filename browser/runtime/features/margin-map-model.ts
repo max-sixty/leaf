@@ -61,6 +61,15 @@ const dialogControlId = (
 ) =>
   `lf-page-map-entry-${encodeURIComponent(dialogControlKey(entry, offered, record))}`;
 
+const mapActionLabel = (item: Item, visibleLabel: string, entryTitle: string) => {
+  if (item.kind === "comment") return `Open thread: ${spokenSubject(visibleLabel)}`;
+  if (item.kind === "draft") return `Open draft: ${spokenSubject(visibleLabel)}`;
+  if (item.kind === "change") return `Show change: ${spokenSubject(visibleLabel)}`;
+  if (item.kind === "on-me")
+    return `Waiting on me: ${spokenSubject(item.label || entryTitle)}`;
+  return `Show ${spokenSubject(visibleLabel)}`;
+};
+
 /** @param saidOf An item's words as the map opens, where the inventory's copy would
  *   be stale, as a draft's is. */
 export function marginMapGroups<O extends Offer>(
@@ -87,7 +96,7 @@ export function marginMapGroups<O extends Offer>(
             entry,
             item,
             icon: face.icon,
-            label: `Open ${face.label.toLowerCase()}: ${spokenSubject(visibleLabel)}`,
+            label: mapActionLabel(item, visibleLabel, entry.title),
             visibleLabel,
             // The name as the row draws it, where someone says part of it (base/voice.js).
             visibleWords: item.words ?? visibleLabel,

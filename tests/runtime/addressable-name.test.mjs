@@ -26,7 +26,9 @@ import {
   titledElement,
   titlingHeading,
 } from "/runtime/readings/addressable-names.js";
+import { tagWord } from "/runtime/lib/element-word.js";
 import { registry } from "/runtime/state/registry.js";
+import "../../browser/widgets/lf-suggestion.js";
 
 // The cases the server's `passages.element_name` answers too.
 const CASES = JSON.parse(
@@ -216,4 +218,9 @@ test("a heading put first in a section takes it from the one it displaces", () =
   assert.equal(titledElement(earlier).id, "part");
   earlier.remove();
   assert.equal(titledElement(first).id, "part");
+});
+
+test("tagWord does not throw on a widget class whose lfWord method requires an element", () => {
+  assert.equal(tagWord("lf-suggestion"), "suggestion");
+  assert.equal(tagWord("lf-text-document"), "text document");
 });

@@ -100,7 +100,7 @@ def test_a_rewrite_saves_the_pictures_it_keeps(browser, serve):
     message.locator(".lf-msg-edit").click()
     editor = message.locator(".lf-msg-editor leaf-text")
     expect(editor).to_be_focused()
-    remove = message.get_by_role("button", name="Remove attached image 2", exact=True)
+    remove = message.get_by_role("button", name="Remove image, 2 of 2", exact=True)
     picture = message.locator(".lf-msg-editor img").nth(1).bounding_box()
     mark = remove.bounding_box()
     assert mark["x"] + mark["width"] > picture["x"] + picture["width"], (mark, picture)

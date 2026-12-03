@@ -9,7 +9,7 @@ from functools import cached_property
 
 from leaf.log.events import event_document, thread_structure
 from leaf.log.obligations import gesture_answers
-from leaf.log.projection import page_reading
+from leaf.log.projection import AuthoredOrders, page_reading
 from leaf.source.passages import enclosing_of
 from leaf.source.registry.contract import (
     deciding_verb,
@@ -44,7 +44,6 @@ class AdmissionReadings:
             self.events,
             self.view.reading(revisions[-1], self.registry),
             revisions[-1],
-            revision_reader=self._earlier,
         )
 
     @property
@@ -64,13 +63,8 @@ class AdmissionReadings:
                 self.view.reading(revision, self.registry),
                 self.events,
                 revision,
-                revision_reader=self._earlier,
             )
         return self._pages[revision]
-
-    def _earlier(self, revision: int):
-        """An earlier revision read under the vocabulary it captured."""
-        return self.view.reading(revision, self.view.registry(revision))
 
 
 def direct_dependencies(event: dict, spec: dict) -> list[str]:
@@ -85,13 +79,19 @@ def direct_dependencies(event: dict, spec: dict) -> list[str]:
     return dependencies
 
 
-def state_meaning(event: dict, record: dict, registry: dict, scope: str) -> dict:
+def state_meaning(
+    event: dict, record: dict, registry: dict, scope: str, sender
+) -> dict:
     """Resolve one validated verb using its sending document's declaration.
 
     The event records the fold unit, direct dependencies, created child tag,
     and the semantic definition of the operation. The scope with its revision
     names the sending document. A later registry may change that operation;
-    the old event remains history instead of being read as the new operation."""
+    the old event remains history instead of being read as the new operation.
+
+    A page move records `among`, its container's units as `sender`, the page
+    document it was made on, authors them, so a later version is judged against it
+    without reading that document again (`projection.move_absorbed`)."""
     origin = record["tag"]
     entry = registry[origin]
     spec = entry["verbs"][event["action"]]
@@ -108,6 +108,15 @@ def state_meaning(event: dict, record: dict, registry: dict, scope: str) -> dict
     # tag lets registry-free readers keep the action resting on it regardless.
     if creates := spec.get("creates"):
         meaning["creates"] = creates["child"]
+    if (
+        event["kind"] == "action"
+        and scope == "page"
+        and (spec.get("record") or {}).get("kind") == "position"
+    ):
+        orders = AuthoredOrders(sender.by_id, registry).of(
+            event["widget"], spec["record"]
+        )
+        meaning["among"] = orders[event["detail"]["value"]]
     return meaning
 
 
@@ -177,7 +186,7 @@ def admit_widget_event(sender, event: dict, readings: AdmissionReadings) -> dict
         record = thread_structure(events).by_id[event["widget"]]
         scope = "thread"
     admitted = dict(event)
-    admitted["meaning"] = state_meaning(event, record, registry, scope)
+    admitted["meaning"] = state_meaning(event, record, registry, scope, sender)
     answers, closes = answer_meaning(record, admitted, readings)
     if answers:
         admitted["meaning"]["answer"] = closes

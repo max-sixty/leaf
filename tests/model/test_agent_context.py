@@ -227,12 +227,14 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
     a thread with superseded progress lines and a summary so digest pruning
     shows directly in the budget ledger."""
     publish(page)
-    comment = append_carried_log_record(
+    # Admitted, so the comment records the element its anchor names (`about`).
+    comment = append_command(
         page,
         {
             "id": "c0000001",
             "kind": "comment",
             "author": "user",
+            "revision": 1,
             "anchor": {"section": "plan"},
             "text": "Should we gate the rollout behind a flag first?",
         },

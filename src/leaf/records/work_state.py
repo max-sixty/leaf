@@ -110,20 +110,9 @@ def work_state(
     revision,
     present,
     now,
-    *,
-    revision_reader=None,
 ) -> WorkState:
     """Fold exact admitted inputs, then enrich once with claim evidence."""
-    durable = (
-        page_work(
-            events,
-            source,
-            revision,
-            revision_reader=revision_reader,
-        )
-        if source
-        else WorkReading(events, {})
-    )
+    durable = page_work(events, source, revision) if source else WorkReading(events, {})
     log = durable.log
     activity = canonical_activity(
         present,

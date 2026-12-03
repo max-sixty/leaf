@@ -1603,7 +1603,8 @@ def test_section_thread_carries_about_excerpt_and_viewing_names(page_dir):
 """
     )
     publish(page_dir)
-    section_comment = append_carried_log_record(
+    # Admitted, so the comment records the element its anchor names (`about`).
+    section_comment = append_command(
         page_dir,
         {
             "kind": "comment",
@@ -1695,7 +1696,8 @@ def test_resolve_only_batch_omits_settled_history_but_keeps_owed_turns(page_dir)
     summaries, and widget gestures while keeping any still-owed user turn (`owed_turns`),
     and mixed `reply` + `resolve` or `unresolve` still carry prior context."""
     publish(page_dir)
-    root = append_carried_log_record(
+    # Admitted, so the comment records the element its anchor names (`about`).
+    root = append_command(
         page_dir,
         {
             "kind": "comment",

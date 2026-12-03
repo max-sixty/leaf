@@ -1,10 +1,10 @@
 """A page's data bindings across its history, and the commands that write its
 sources: `leaf data set` (`cmd_data_set`) and `leaf data clear` (`cmd_data_clear`).
 
-A source's binding is read from every document the page has held, in order: each
-earlier revision's document, each message's markup as it now reads, the active
-revision's document and the current source. A later document's binding replaces an
-earlier one's (`working_data_bindings`).
+A source's binding is read from every document the page has held, in order: what
+the log records each replaced version bound (`replaced_versions.replaced_bindings`),
+each message's markup as it now reads, the live revision's document and the current
+source. A later document's binding replaces an earlier one's (`page_bindings`).
 
 Reading a message's markup as it now reads takes the log
 (`events.thread_structure`), and a write holds the page transaction while it
@@ -25,6 +25,7 @@ from leaf.base.json_block import json_value
 from leaf.base.schema import DATA_SOURCE_NAME
 from leaf.base.state import now_iso
 from leaf.log.events import thread_structure
+from leaf.log.replaced_versions import replaced_bindings
 from leaf.records.transaction import PageTransaction
 from leaf.source.data import (
     PUBLICATION,
@@ -43,44 +44,49 @@ from leaf.source.data_contracts import (
     payload_error,
 )
 from leaf.source.file_bindings import bound_paths
-from leaf.source.revision_artifact import read_revision, revision_history
+from leaf.source.revision_artifact import read_revision
 from leaf.source.vocabulary import read_page_registry
 
 
 def page_data_document_readings(
     page_dir: Path, events: list, registry: dict
 ) -> list[tuple[list, str, dict]]:
-    """Read each historical data consumer with its captured registry.
-
-    A message's markup, as it now reads (`thread_structure`), uses the registry of
-    the revision its wording was admitted with; a seeded message on a page without
-    revisions uses the newest. These readings permit historical producers and
-    inventories without restricting later documents' bindings.
+    """Read each data consumer the page holds now with its captured registry: each
+    message's markup, as it now reads (`thread_structure`), under the registry of
+    the revision its wording was admitted with, and then the live revision's
+    document. A seeded message on a page without revisions uses `registry`. These
+    readings permit historical producers and inventories without restricting later
+    documents' bindings.
     """
-    documents = [
-        [
-            (records, f"revision r{revision}{label}", declarations)
-            for records, label, declarations in readings
-        ]
-        for revision, readings in revision_history(page_dir).data_documents
-    ]
-    active_document = documents.pop() if documents else None
     newest = latest_revision(page_dir)
+    documents = []
     structure = thread_structure(events)
     for message, fragment in structure.fragments.items():
         revision = structure.wordings[message][-1].get("revision") or newest
         selected_registry = (
             registry if revision is None else read_revision(page_dir, revision).registry
         )
-        documents.append(
+        documents.extend(
             data_document_readings(
                 fragment, f"event {message!r} markup", selected_registry
             )
         )
-    # The active document owns current bindings ahead of older messages' markup.
-    if active_document is not None:
-        documents.append(active_document)
-    return [reading for group in documents for reading in group]
+    # The live document owns current bindings ahead of older messages' markup.
+    if newest is not None:
+        live = read_revision(page_dir, newest)
+        documents.extend(
+            data_document_readings(live.document, f"revision r{newest}", live.registry)
+        )
+    return documents
+
+
+def page_bindings(
+    events: list, documents: list[tuple[list, str, dict]]
+) -> tuple[dict, list[Finding]]:
+    """Source → contract: the bindings the log records of replaced versions, each
+    replaced by a binding of the same source in `documents`, read in order."""
+    bindings, errors = merge_data_document_readings(documents)
+    return {**replaced_bindings(events), **bindings}, errors
 
 
 def working_data_bindings(
@@ -89,11 +95,12 @@ def working_data_bindings(
     events: list,
 ) -> tuple[dict, list[Finding]]:
     """Latest source bindings, with the current authored document taking precedence."""
-    return merge_data_document_readings(
+    return page_bindings(
+        events,
         [
             *page_data_document_readings(page_dir, events, registry),
             *authored_readings(page_dir, registry),
-        ]
+        ],
     )
 
 
@@ -101,8 +108,8 @@ def bound_data(page_dir: Path, registry: dict, events: list) -> dict:
     """The page's data (`data.read_data`) less each source no revision or message of
     the page binds, such as a file the page grants an editor alone or one only an
     unpublished source binds (`data.data_of`)."""
-    bindings, _errors = merge_data_document_readings(
-        page_data_document_readings(page_dir, events, registry)
+    bindings, _errors = page_bindings(
+        events, page_data_document_readings(page_dir, events, registry)
     )
     return data_of(read_data(page_dir, registry), bindings)
 
@@ -112,14 +119,17 @@ def page_data_binding_inventory(
     registry: dict,
     events: list,
 ) -> dict:
-    """Current producer bindings and their matching document consumers.
+    """Current producer bindings and their consumers in the documents the page holds
+    now: its messages and its live version (`page_data_document_readings`).
 
     A later binding replaces an earlier contract for the same source. Consumers of
     that former contract keep their captured registry and may receive a missing or
-    invalid current value; they do not constrain the producer's next write.
+    invalid current value; they do not constrain the producer's next write. The log
+    records the contract a replaced version bound a source under, not the widgets it
+    bound it on, so a source only replaced versions bind lists no consumer.
     """
     documents = page_data_document_readings(page_dir, events, registry)
-    bindings, errors = merge_data_document_readings(documents)
+    bindings, errors = page_bindings(events, documents)
     if errors:
         raise DataError("conflicting data bindings: " + "; ".join(map(str, errors)))
     inventory = {

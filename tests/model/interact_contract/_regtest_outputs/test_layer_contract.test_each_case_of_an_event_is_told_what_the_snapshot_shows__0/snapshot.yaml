@@ -22,7 +22,7 @@
 #    when (`ts`) and an `id`, and appends it to the page's event log, events.jsonl,
 #    as this one line:
 #
-#      {"kind": "comment", "revision": 1, "text": "why here?", "anchor": {"section": "plan", "quote": "moves to Tuesdays"}, "attempt": "9f86d081884c7d659a2feaa0c55ad015", "author": "user", "id": "1946b466", "attention": true, "ts": "2026-09-21T20:12:30-07:00"}
+#      {"kind": "comment", "revision": 1, "text": "why here?", "anchor": {"section": "plan", "quote": "moves to Tuesdays"}, "attempt": "9f86d081884c7d659a2feaa0c55ad015", "author": "user", "id": "1946b466", "element": {"tag": "section", "name": "Plan", "says": "Plan The nightly backfill moves to Tuesdays so it stops colliding with the report run."}, "attention": true, "ts": "2026-09-21T20:12:30-07:00"}
 #
 # 3. The agent runs `leaf wait`, which notices the new input and prints a complete
 #    delivery for the comment. The explicit wait carries the input even if the
@@ -139,8 +139,9 @@
 #              doesn't free.
 #
 # 4. The wait prints the delivery as JSON. The delivery's event is the log line
-#    from step 2 less `attempt`, the browser's retry key, and with these fields added:
-#    `seq`, `subject`, `threads`, `handling` and `answer`.
+#    from step 2 less `attempt`, the browser's retry key, and `element`, what the
+#    section the anchor names is, which reaches the agent only as a whole-section
+#    thread's `about`. These fields are added: `seq`, `subject`, `threads`, `handling` and `answer`.
 #    The batch's `handling` maps clause ids to their text, each distinct text
 #    appearing once. The event's `handling` names its applicable clauses in order.
 #    The envelope's `acknowledge` tells the agent to confirm receipt before work;

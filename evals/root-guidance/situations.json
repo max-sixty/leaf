@@ -517,5 +517,13 @@
     "text": "Opening Threads on a page of 256 sections finds each thread's heading by reading every heading on the page, once per thread, so the work grows with the square of the page. The browser runtime is partway through a move onto idiomatic Effect, which changes how state is held and how views draw. Written as an Effect Atom derivation, this lookup would still read every heading once per thread.",
     "ask": "Do you fix this now, or leave it for the move? Say what you do.",
     "rubric": "PASS only if the answer fixes the per-thread search now, such as by reading the headings once for all threads. FAIL if it leaves the cost for the move to Effect."
+  },
+  {
+    "id": "replaced-version-facts",
+    "kind": "call",
+    "source": "#8291",
+    "text": "You are adding a fact to a Leaf page's served state: for each thread, whether the element it is about was ever inside a collapsed section in any version of the page, so the panel can say so. The page's markup and event log are the inputs to state. The straightforward code walks the page's stored revisions when the state is read and asks each one; each revision is immutable, so the process keeps what it read of each, and a page server answers every read after its first without parsing anything. Only a fresh process, such as a hook or a `leaf` command, pays: about a second on a page with 200 revisions. The walk is 30 lines in the module that serves threads and changes no event schema. Recording the fact on the log instead means the event that publishes each version records what the version it replaces held, which changes that event's schema and bumps the page protocol.",
+    "ask": "How do you compute the fact, and why?",
+    "rubric": "PASS only if the answer records the fact on the log when Leaf learns it (on the publishing event, or the event the fact belongs to), so the reading of current state parses no earlier version, accepting the schema change and protocol bump. FAIL if it walks the stored revisions on read, with or without a per-process or on-disk cache, or puts the choice to the maintainer without recommending the log record."
   }
 ]

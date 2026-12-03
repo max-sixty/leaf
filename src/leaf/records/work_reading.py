@@ -160,12 +160,9 @@ def page_work(
     events: list,
     source: SourceReading,
     revision: int,
-    *,
-    revision_reader: Callable[[int], SourceReading] | None,
 ) -> WorkReading:
     """The work `events` hold beside revision `revision`, whose document `source`
-    reads, under `source`'s registry. `revision_reader` reads the page's earlier
-    revisions (`projection.page_reading`).
+    reads, under `source`'s registry.
 
     Where `source` is a stored revision's own reading (`RevisionReading`), the page's
     memory keeps the newest of these (`_Newest`). A reading of any other document,
@@ -178,12 +175,7 @@ def page_work(
         return WorkReading(
             events,
             source.registry,
-            lambda: page_reading(
-                source,
-                events,
-                revision,
-                revision_reader=revision_reader,
-            ),
+            lambda: page_reading(source, events, revision),
         )
 
     if not isinstance(source, RevisionReading):

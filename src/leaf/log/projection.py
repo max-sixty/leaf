@@ -1,7 +1,6 @@
 """Declaration-driven state and retirement projections."""
 
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cached_property
 from typing import NamedTuple
 
@@ -138,12 +137,10 @@ class StateProjection:
     """The durable widget state declared by one page and log window.
 
     `absorbed` holds the moves whose container this document authors differently
-    from the revision the move was made on (`move_absorbed`). Every revision that
-    does passed `page check` against the fold that held the move, so its markup
-    wrote the unit where the move put it. An absorbed move still stands, as a
-    written-back pick does, but no longer places its unit: the markup does. It is
-    read on first use, since only a move made on an earlier revision asks for that
-    revision's document (`absorption`).
+    from the revision the move was made on, which the move records (`move_absorbed`).
+    Every revision that does passed `page check` against the fold that held the move,
+    so its markup wrote the unit where the move put it. An absorbed move still stands,
+    as a written-back pick does, but no longer places its unit: the markup does.
 
     `in_force` holds every action that survives, neither taken back nor taken out by
     a version, by id, each as it stands (`events.InForce`): where a version rewrote a
@@ -162,13 +159,7 @@ class StateProjection:
     report_settlements: dict
     classified: dict
     in_force: dict
-    absorption: Callable[[], frozenset] = field(
-        default=frozenset, compare=False, repr=False
-    )
-
-    @cached_property
-    def absorbed(self) -> frozenset:
-        return self.absorption()
+    absorbed: frozenset = frozenset()
 
     @cached_property
     def actions_by_owner(self) -> dict[str, dict]:
@@ -282,8 +273,6 @@ def state_projection(
     spk: dict,
     registry: dict,
     upto,
-    *,
-    revision_orders: Callable[[int], "AuthoredOrders"] | None = None,
 ) -> StateProjection:
     """Project user actions and agent reports onto owner-unit-verb coordinates.
 
@@ -302,10 +291,7 @@ def state_projection(
     the widget and their payload remains valid in its current domain. A domain
     may broaden without losing valid decisions. The log and captured document
     retain the original operation; changing a declaration never applies it to a
-    different record or constructor.
-
-    `revision_orders` reads a revision's `AuthoredOrders`, which `absorbed` compares
-    with this document's for each page move made on an earlier revision."""
+    different record or constructor."""
     settled = report_settlements(events, upto)
     reports = {}
     settlement_versions = {}
@@ -380,41 +366,20 @@ def state_projection(
     }
     desired = {coordinate: entries[-1] for coordinate, entries in reports.items()}
     desired.update(actions)
-    # A message's markup never changes once logged, so only a page move made on an
-    # earlier revision than this document can find its container authored otherwise.
+    # Only a page move records the container it was made among, since a message's
+    # markup never changes once logged, and only one made on an earlier revision than
+    # this document can find its container authored otherwise.
     moves = [
         (event, spec)
         for _coordinate, (event, spec) in classified.values()
-        if event["kind"] == "action"
-        and event["meaning"]["scope"] == "page"
-        and (spec.get("record") or {}).get("kind") == "position"
-        and (upto is None or event["revision"] < upto)
+        if "among" in event["meaning"] and (upto is None or event["revision"] < upto)
     ]
-
-    def absorption() -> frozenset:
-        if not moves:
-            return frozenset()
-        if revision_orders is None:
-            raise ValueError(
-                "absorbed asks the documents moves were made on; pass revision_orders"
-            )
-        current = AuthoredOrders(byid, registry)
-        made_on: dict[int, AuthoredOrders] = {}
-        # Moves made on one revision compare one container once.
-        compared: dict[tuple, bool] = {}
-        absorbed = set()
-        for event, spec in moves:
-            revision = event["revision"]
-            key = (revision, event["widget"], spec["record"]["within"])
-            key += (event["detail"]["value"],)
-            if key not in compared:
-                if revision not in made_on:
-                    made_on[revision] = revision_orders(revision)
-                compared[key] = move_absorbed(event, spec, current, made_on[revision])
-            if compared[key]:
-                absorbed.add(event["id"])
-        return frozenset(absorbed)
-
+    absorbed = frozenset()
+    if moves:
+        orders = AuthoredOrders(byid, registry)
+        absorbed = frozenset(
+            event["id"] for event, spec in moves if move_absorbed(event, spec, orders)
+        )
     return StateProjection(
         actions,
         reports,
@@ -422,7 +387,7 @@ def state_projection(
         settlement_versions,
         classified,
         in_force.standing(),
-        absorption,
+        absorbed,
     )
 
 
@@ -609,19 +574,17 @@ class AuthoredOrders:
         return self._orders.get((owner, record["within"]), {})
 
 
-def move_absorbed(
-    event: dict, spec: dict, orders: AuthoredOrders, made_on: AuthoredOrders
-) -> bool:
+def move_absorbed(event: dict, spec: dict, orders: AuthoredOrders) -> bool:
     """Whether this document, whose `AuthoredOrders` are `orders`, authors a move's
-    container differently from the revision the move was made on, whose are
-    `made_on`: other units, or the same in another order. The rank lies among the
-    container's authored units on that revision, so it lands in the gap the user
-    chose only while they stand as they did; a document that changes them has
-    written the unit itself (`page check`)."""
-    owner, record = event["widget"], spec["record"]
+    container differently from the revision the move was made on, as the move
+    records it (`meaning.among`): other units, or the same in another order. The
+    rank lies among the container's authored units on that revision, so it lands in
+    the gap the user chose only while they stand as they did; a document that
+    changes them has written the unit itself (`page check`)."""
     container = event["detail"]["value"]
-    return orders.of(owner, record).get(container) != made_on.of(owner, record).get(
-        container
+    return (
+        orders.of(event["widget"], spec["record"]).get(container)
+        != event["meaning"]["among"]
     )
 
 
@@ -794,8 +757,6 @@ def page_reading(
     reading: SourceReading,
     events: list,
     revision: int,
-    *,
-    revision_reader: Callable[[int], SourceReading] | None = None,
 ) -> PageReading:
     """Read one page's markup and log window through one construction.
 
@@ -803,9 +764,8 @@ def page_reading(
     `page check` share declarations, floors, and the log window. The document's
     own reading (`SourceReading`) travels with the projection for callers that need
     its authored construction; a stored revision's is held across reads, so only
-    the fold over the log is taken here. `revision_reader` reads an earlier revision
-    under its captured vocabulary, for the fold to ask where a move's revision
-    authored its container (`move_absorbed`)."""
+    the fold over the log is taken here. It reads no other revision: what the log's
+    events need of the versions they were made on, they carry."""
     return PageReading(
         reading,
         revision,
@@ -816,11 +776,6 @@ def page_reading(
             reading.spoken,
             reading.registry,
             revision,
-            revision_orders=(
-                lambda made_on: AuthoredOrders.read(revision_reader(made_on))
-            )
-            if revision_reader is not None
-            else None,
         ),
     )
 

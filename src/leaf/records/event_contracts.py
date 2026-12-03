@@ -28,6 +28,7 @@ from leaf.log.events import (
     undo_error,
     unshown,
 )
+from leaf.log.gesture_words import element_words
 from leaf.log.obligations import questions_in_words
 from leaf.log.projection import (
     AuthoredOrders,
@@ -861,6 +862,20 @@ def settled_attention(event: dict, contract: dict) -> bool | None:
     return None
 
 
+def placed_element(view, event: dict, registry: dict) -> dict:
+    """The message with what the element its anchor's section names is in the version
+    it was made on (`gesture_words.element_words`), read under `registry`, that
+    version's own. So a thread about the element, or moved onto it off words in it,
+    names it without reading that version again (`gesture_words.thread_element`). A
+    message on a datum or on no section records none."""
+    anchor = event.get("anchor") or {}
+    section = anchor.get("section")
+    if not section or "datum" in anchor:
+        return event
+    element = element_words(view.reading(event["revision"], registry), section)
+    return event if element is None else {**event, "element": element}
+
+
 def admitted_event(view, events: list, event: dict) -> dict:
     """The record one event becomes, or `EventRefused` on the finding that says why
     it does not.
@@ -885,6 +900,8 @@ def admitted_event(view, events: list, event: dict) -> dict:
         raise EventRefused(error, event)
     if kind in verb_writers():
         event = admit_widget_event(view.document(event["revision"]), event, readings)
+    if kind in ("comment", "reply"):
+        event = placed_element(view, event, registry)
     if opens_on_newest(event):
         # The revision the to-do was opened against, which the stamp that completes
         # it must come after (`publishing`).

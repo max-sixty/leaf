@@ -180,7 +180,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `_write` in passages.py), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 70,
+    "protocol": 71,
     "draft": {
       "description": "The selection composer's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's section, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, names the protocol at which this payload's shape last changed; the composer reads only its current format.",
       "since": 52,
@@ -232,7 +232,7 @@
       }
     },
     "ownership": {
-      "derived": ["meaning", "attention"],
+      "derived": ["meaning", "attention", "element"],
       "browser_discard": ["id", "author", "agent", "session", "ts", "seq", "attention"]
     },
     "description": "The kernel's event kinds. Each kind's `record` is the closed schema of the event as the log stores it, and a kind with a `browser` schema can also be posted to POST /api/event. Admission fills in the fields `ownership.derived` names; browser ingress drops those `ownership.browser_discard` names before validating. A layer extends widget behavior through `verbs`, but cannot add kinds or change who owns a field. Admission sets the boolean `attention`. Every report and error has it, and so does every message of the user's, a reaction included; the agent's other events and the user's bookkeeping never do. The user's other input has it when it changes what is owed: an answer, an obligation on the user, work the agent has started and its inputs, or widget input whose active verb declares `$verbs.attention`. Code that asks whether an event needs attention reads this field instead of switching on the kind. `protocol` is the page protocol, Leaf's only version number (`layer-registry.md`, \"Page protocol\"). A `bookkeeping` kind (`read`, `reanchor`) records a fact about the user's view, never asks the agent for anything, and travels outside the queue of the user's updates. A `skippable` kind feeds only readings that came with it, so a Leaf that does not know it reads the rest of the log rightly without it (`layer-registry.md`, \"Page protocol\"). A `message` kind (`comment`, `reply`) is said in a thread. An `undoable` kind is a gesture of the user's own that an `undo` may withdraw (`events.md`, \"Undo\"). A kind with a `verb_writer` carries a widget's verb (`verbs`), which only that side writes: an `action` the user's, a `report` the agent's. Python and the browser both read these classifications from here (`registry.kernel` and `runtime/state/kernel-facts.js`). A `pickup` records that inputs reached their reader, or, with phase `failed`, that the harness gave up on them; it never means work has begun. A `receipt` confirms that the complete delivery of the log through `through` reached its durable consumer; the acknowledgement cursor is the greatest `through` the log holds. A `comment` or `reply` with `emoji` instead of `text` is a reaction: a message whose content is one emoji (`events.md`, \"Reactions\"). `handling` and `answering` hold the instructions delivered with each event, and a later layer may restate them one kind at a time. Each maps a kind (of event, or of the answer it owes: `reply` or `markup`) to an ordered list of clauses: a `text`, and an optional `when` JSON Schema matched against the event's record, the `answer` it owes and its thread's entry in the batch's `threads`. A delivered event carries its kind's matching clauses, then its answer's, so it is told only its own case. Instructions that differ by route are not clauses: the delivery says once who confirms receipt.",
@@ -751,6 +751,17 @@
             "attempt": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$" },
             "holds": { "type": "string", "minLength": 1 },
             "obligation": { "const": true },
+            "element": {
+              "description": "What the element the anchor's section names is, as the version the message was made on reads it, its words cut to fit (`gesture_words.element_words`). Admission writes it on any anchor with a section and no datum, so a thread about the element, or moved onto it off words in it, names it without reading that version, after a later one removes it too.",
+              "type": "object",
+              "properties": {
+                "tag": { "type": "string", "minLength": 1 },
+                "name": { "type": "string" },
+                "says": { "type": "string" }
+              },
+              "required": ["tag", "name", "says"],
+              "additionalProperties": false
+            },
             "viewing": {
               "type": "array",
               "minItems": 1,
@@ -767,6 +778,7 @@
           ],
           "dependentSchemas": {
             "title": { "properties": { "author": { "const": "agent" } } },
+            "element": { "required": ["anchor"] },
             "emoji": {
               "not": {
                 "anyOf": [{ "required": ["suggestion"] }, { "required": ["holds"] }]
@@ -826,7 +838,7 @@
               "pattern": "^r[1-9][0-9]*-[a-f0-9]{16}$"
             },
             "replaced": {
-              "description": "What the version this revision replaces held that this one doesn't (`replaced_versions.py`): `asked`, the widgets that asked the user there and don't here, and `ids`, the ids it authored that this one doesn't.",
+              "description": "What the version this revision replaces held that this one doesn't (`replaced_versions.py`): `asked`, the widgets that asked the user there and don't here; `ids`, the ids it authored that this one doesn't; and `bindings`, each data source it bound and this one doesn't, with the contract it bound the source under.",
               "type": "object",
               "properties": {
                 "asked": {
@@ -838,9 +850,13 @@
                   "type": "array",
                   "items": { "type": "string", "minLength": 1 },
                   "uniqueItems": true
+                },
+                "bindings": {
+                  "type": "object",
+                  "additionalProperties": { "type": "string", "minLength": 1 }
                 }
               },
-              "required": ["asked", "ids"],
+              "required": ["asked", "ids", "bindings"],
               "additionalProperties": false
             },
             "text": { "type": "string", "minLength": 1 },
@@ -888,6 +904,17 @@
                 "detached": ["quote"],
                 "visual": ["section"]
               },
+              "additionalProperties": false
+            },
+            "element": {
+              "description": "What the element the anchor's section names is, as the version the reply was made on reads it (`kinds.comment.record.properties.element`).",
+              "type": "object",
+              "properties": {
+                "tag": { "type": "string", "minLength": 1 },
+                "name": { "type": "string" },
+                "says": { "type": "string" }
+              },
+              "required": ["tag", "name", "says"],
               "additionalProperties": false
             },
             "title": {
@@ -1026,6 +1053,7 @@
               "required": ["revision", "text"],
               "properties": { "author": { "const": "agent" } }
             },
+            "element": { "required": ["anchor"] },
             "obligation": {
               "required": ["text"],
               "properties": { "author": { "const": "agent" } },
@@ -1548,7 +1576,7 @@
               "pattern": "^r[1-9][0-9]*-[a-f0-9]{16}$"
             },
             "replaced": {
-              "description": "What the version this revision replaces held that this one doesn't (`replaced_versions.py`): `asked`, the widgets that asked the user there and don't here, and `ids`, the ids it authored that this one doesn't.",
+              "description": "What the version this revision replaces held that this one doesn't (`replaced_versions.py`): `asked`, the widgets that asked the user there and don't here; `ids`, the ids it authored that this one doesn't; and `bindings`, each data source it bound and this one doesn't, with the contract it bound the source under.",
               "type": "object",
               "properties": {
                 "asked": {
@@ -1560,9 +1588,13 @@
                   "type": "array",
                   "items": { "type": "string", "minLength": 1 },
                   "uniqueItems": true
+                },
+                "bindings": {
+                  "type": "object",
+                  "additionalProperties": { "type": "string", "minLength": 1 }
                 }
               },
-              "required": ["asked", "ids"],
+              "required": ["asked", "ids", "bindings"],
               "additionalProperties": false
             }
           },
@@ -1711,6 +1743,12 @@
                 "creates": {
                   "type": "string",
                   "minLength": 1
+                },
+                "among": {
+                  "description": "A page move's container's units, in the order the document it was made on authors them (`event_meaning.state_meaning`), which a later version is judged against (`projection.move_absorbed`).",
+                  "type": "array",
+                  "items": { "type": "string", "minLength": 1 },
+                  "uniqueItems": true
                 },
                 "state": {
                   "type": "object",
@@ -1935,7 +1973,7 @@
               "pattern": "^r[1-9][0-9]*-[a-f0-9]{16}$"
             },
             "replaced": {
-              "description": "What the version this revision replaces held that this one doesn't (`replaced_versions.py`): `asked`, the widgets that asked the user there and don't here, and `ids`, the ids it authored that this one doesn't.",
+              "description": "What the version this revision replaces held that this one doesn't (`replaced_versions.py`): `asked`, the widgets that asked the user there and don't here; `ids`, the ids it authored that this one doesn't; and `bindings`, each data source it bound and this one doesn't, with the contract it bound the source under.",
               "type": "object",
               "properties": {
                 "asked": {
@@ -1947,9 +1985,13 @@
                   "type": "array",
                   "items": { "type": "string", "minLength": 1 },
                   "uniqueItems": true
+                },
+                "bindings": {
+                  "type": "object",
+                  "additionalProperties": { "type": "string", "minLength": 1 }
                 }
               },
-              "required": ["asked", "ids"],
+              "required": ["asked", "ids", "bindings"],
               "additionalProperties": false
             },
             "text": { "type": "string", "minLength": 1 },

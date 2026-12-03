@@ -28,9 +28,11 @@ rule the browser's `addressableName` reads off the live page, read here off the
 document the gesture was made in.
 
 A comment on a whole element names it by id too, and a thread an agent moves names
-the element it moves to. Where a later version took that element away, the thread
-names it as the version of the message that placed the thread on it read it
-(`element`), as a quoted passage keeps its words.
+the element it moves to (`anchored_element`). Admission records with each message
+whose anchor names a section what that element is in the version the message was made
+on (`element_words`). So a thread about the element, or moved onto it off words a
+version rewrote (`reanchor`), names it from the log (`thread_element`), after a later
+version takes it away too, as a quoted passage keeps its words.
 
 A gesture setting a value record (`gesture`, form `set`) carries the value as
 logged. The page states no words for it: the record is one attribute of the widget,
@@ -202,12 +204,8 @@ class GestureWords:
         return self._documents[revision]
 
     def element(self, revision: int, identity: str) -> dict | None:
-        """What one element of a page version was: its tag, its `name` and what it
-        `says`, or None where that version holds no element with the id."""
-        element = self._version(revision).element(identity)
-        if element.tag is None or element.said is None:
-            return None
-        return {"tag": element.tag, "name": element.name, "says": element.said.words}
+        """What one element of a page version is (`_described`)."""
+        return _described(self._version(revision).element(identity))
 
     def _voice(self, event: dict) -> tuple[dict, list]:
         """The gesture whose document words `event`, and the ids it names there.
@@ -452,24 +450,52 @@ def _placing_message(thread: dict, section: str) -> dict | None:
     )
 
 
-def thread_element(thread: dict, words: GestureWords) -> dict | None:
-    """The element `thread` is about (`anchor`, or `detached_from` when detached), as
-    the version of the message that placed the thread on it read it
-    (`GestureWords.element`). None for a thread about words or a datum, a page-level
-    thread, or one whose placing version holds no such element."""
-    about = thread["detached_from"] or thread["anchor"]
-    if not about or "quote" in about or "datum" in about:
+def _described(element: _Element) -> dict | None:
+    """One element as a reader names it: its tag, its `name` and what it `says`, cut
+    to what a reader shows (`anchor_context`), or None where the document holds no
+    element under the id."""
+    if element.tag is None or element.said is None:
         return None
-    section = about.get("section")
-    if not section:
+    return {
+        "tag": element.tag,
+        "name": element.name,
+        "says": fitted(
+            element.said.words, len(element.name) + 1 + SECTION_EXCERPT_CHARS
+        ),
+    }
+
+
+def element_words(reading: SourceReading, identity: str) -> dict | None:
+    """What one element of the document `reading` reads is (`_described`)."""
+    return _described(_Document(reading, None).element(identity))
+
+
+def anchored_element(anchor: dict | None) -> str | None:
+    """The id of the whole element `anchor` names, or None for an anchor on words or
+    a datum, or none."""
+    if not anchor or "quote" in anchor or "datum" in anchor:
+        return None
+    return anchor.get("section") or None
+
+
+def about_element(thread: dict) -> str | None:
+    """The id of the element `thread` is about (`anchor`, or `detached_from` when
+    detached), or None (`anchored_element`)."""
+    return anchored_element(thread["detached_from"] or thread["anchor"])
+
+
+def thread_element(thread: dict) -> dict | None:
+    """The element `thread` is about (`about_element`), as the version of the latest
+    message whose anchor names it read it, which the message records (`element`).
+    None where the thread is about no element or no message records it."""
+    section = about_element(thread)
+    if section is None:
         return None
     placing = _placing_message(thread, section)
-    if placing is None or "revision" not in placing:
-        return None
-    return words.element(placing["revision"], section)
+    return placing.get("element") if placing is not None else None
 
 
-def anchor_context(thread: dict, words: GestureWords) -> dict[str, str] | None:
+def anchor_context(thread: dict) -> dict[str, str] | None:
     """The heading and bounded excerpt of the section a whole-section thread points
     at (`anchor`, or `detached_from` when detached), or None where the thread already
     carries words or targets a narrower anchor."""
@@ -482,7 +508,7 @@ def anchor_context(thread: dict, words: GestureWords) -> dict[str, str] | None:
     placing = _placing_message(thread, section)
     if placing is not None and (placing.get("drawing") or {}).get("says"):
         return None
-    element = thread_element(thread, words)
+    element = thread_element(thread)
     if element is None:
         return None
     result: dict[str, str] = {}

@@ -109,7 +109,6 @@ def browser_state(
         active_revision,
         present,
         now,
-        revision_reader=revisions or readings.__getitem__,
     )
     durable = work.durable
     active_page = durable.page
@@ -129,12 +128,7 @@ def browser_state(
         page = (
             active_page
             if revision == active_revision
-            else page_reading(
-                readings[revision],
-                events,
-                revision,
-                revision_reader=revisions or readings.__getitem__,
-            )
+            else page_reading(readings[revision], events, revision)
         )
         # The view's own reading of the log: its document, and the thread
         # widgets with the obligations and attention they give, under its registry.
@@ -143,7 +137,6 @@ def browser_state(
         thread, thread_reading = browser_thread(
             viewed,
             lambda event: turn_runs(event, work.presence, work.turn),
-            words,
         )
         # The view's obligations are its own document's beside its threads', and
         # the page's updates' and to-dos', served once: a list row names a

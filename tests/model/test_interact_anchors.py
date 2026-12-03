@@ -1215,10 +1215,10 @@ FLAG_FIRST = {
 @pytest.mark.parametrize("resolved", [False, True])
 def test_a_thread_on_a_removed_element_names_it_as_its_version_did(page_dir, resolved):
     """A comment on a whole element records only its id, so once a version takes the
-    element away the page can name what the thread is about only from the version
-    the comment was made on: the element's tag, name and words. A revision detaches
-    an open thread; one the user had resolved keeps its anchor, and the page names
-    its element all the same once the user reopens it."""
+    element away the page names what the thread is about from what the comment
+    recorded of the element (`gesture_words.thread_element`): its tag, name and
+    words. A revision detaches an open thread; one the user had resolved keeps its
+    anchor, and the page names its element all the same once the user reopens it."""
     (page_dir / "index.html").write_text(PAGE)
     publish(page_dir)
     root = append_command(
@@ -1252,13 +1252,60 @@ def test_a_thread_on_a_removed_element_names_it_as_its_version_did(page_dir, res
     assert thread["gone_element"] == FLAG_FIRST
 
 
+def test_a_thread_placed_from_an_earlier_version_names_its_removed_element(page_dir):
+    """A comment made on a view of an earlier version may name an element the live
+    version no longer holds. Its message records the element as that version read
+    it, so the page names it all the same."""
+    (page_dir / "index.html").write_text(PAGE)
+    publish(page_dir)
+    (page_dir / "index.html").write_text(_without_flag_first(PAGE))
+    assert activate_source(page_dir).created
+    root = append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "flag-first"},
+            "text": "Why lead with this?",
+        },
+    )
+
+    assert root["element"] == FLAG_FIRST
+    [thread] = served_thread(page_state(page_dir)["browser"])["threads"]
+    assert thread["gone_element"] == FLAG_FIRST
+
+
+def test_a_quote_thread_a_version_moves_onto_its_section_names_it(page_dir):
+    """A version that rewrites a thread's quoted words moves the thread onto their
+    section, and the agent's `about` names that section from what the comment
+    recorded of it."""
+    (page_dir / "index.html").write_text(PAGE)
+    publish(page_dir)
+    root = append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "flag-first", "quote": "Ship dark."},
+            "text": "Why dark?",
+        },
+    )
+    revised = PAGE.replace("Ship dark.", "Ship lit.")
+    (page_dir / "index.html").write_text(revised)
+    assert activate_source(page_dir).created
+    assert state_json(page_dir, root["id"])["thread"]["about"]["name"] == "Flag first"
+
+
 def test_a_warm_state_read_parses_no_earlier_revision(page_dir, monkeypatch):
     """A state read reads the versions a page's gestures were made on: a history row
-    names the options a pick and its Done chose, a board move is compared with the
-    order its version authored, and a thread names the element a later version
-    removed. Each version keeps those facts beyond its parse, so with room for only
-    the active revision's parse, a warm read parses no revision. Count parses
-    rather than time, so contention cannot change the result."""
+    names the options a pick and its Done chose. A board move carries the order its
+    version authored, and a comment records the element it names, so neither reads a
+    version. Each version keeps the facts a history row reads beyond
+    its parse, so with room for only the active revision's parse, a warm read parses
+    no revision. Count parses rather than time, so contention cannot change the
+    result."""
     board = (
         '<lf-board id="b1"><lf-column id="c-todo" label="Todo">'
         '<lf-card id="a" label="a">a</lf-card></lf-column>'

@@ -200,13 +200,19 @@ test or job passes or fails on a measurement (`tests/AGENTS.md`, "Results do not
 depend on execution speed").
 
 Leaf's browser runtime is partway through a move onto idiomatic Effect
-(`browser/AGENTS.md`, "Renderers"). These targets apply to the runtime as it will stand
-once the move is done, and the 12 ms is provisional until then. Meanwhile, an input may
-miss a target where the idiomatic Effect form of the code behind the cost would meet it.
-Leave such a cost for the move to remove, or move that code onto Effect now. Don't meet
-the target sooner with a cache, index or other mechanism of Leaf's own that the
-idiomatic form wouldn't have, since the move would have to take it out again. Fix now a
-cost that the idiomatic form would also pay.
+(`browser/AGENTS.md`, "Renderers"). The move is for simpler code, and Leaf's speed
+should follow from writing each part the way Effect writes it, rather than from tuning
+parts the move will rewrite. So these targets apply to the runtime as it will stand
+once the move is done. Until then, no change to the browser runtime meets a target
+with a cache, index or other mechanism of Leaf's own that the idiomatic form wouldn't
+have, since the move would have to take it out again. Each step of the move, and each
+prototype or review of a step, is judged by idiom, and a page may get slower for a
+while as its parts move. A step or a prototype does answer for growth. Its
+`leaf-dev bench` run, base beside head, marks `!` each reading whose cost grows faster
+with the page than the rule above allows. A reading marked on head but not on base is
+a cost the change added, and the change fixes it before it lands or is recommended.
+Beyond that run, and the fix for a reading it marks, no step, prototype or review
+compares designs by their timings, holds a merge on a timing, or investigates one.
 
 ## Pages across Leaf updates
 
@@ -792,13 +798,14 @@ When a change alters how a harness runs Leaf, such as its hooks or sandbox, run 
 agent journey on that harness (`/developing-leaf`, "Run the agent journey").
 
 For a change that can alter browser startup, compare base and head
-(`/developing-leaf`, "Compare checkout versions"). A change that adds work before
-the page first shows the server's state says what the user gains and why the work
-can't wait. A better look or a more immediate answer to the user is gain enough: the
-maintainer weighs how Leaf looks and responds far above the bytes it loads. Take it and report
-the bytes, rather than putting the trade to the maintainer or building machinery to
-save them. Saving bytes that don't load before that point, such as a lazy module's,
-a vendored file's or the install's, doesn't by itself justify a change.
+(`/developing-leaf`, "Compare checkout versions"). A change that adds work before the
+page first shows the server's state says what the user gains and why the work can't
+wait. A better look or a more immediate answer to the user is gain enough: the
+maintainer weighs how Leaf looks and responds far above the bytes it loads. So is a
+step of the move onto idiomatic Effect ("Responsiveness"). Take it and report the
+bytes, rather than putting the trade to the maintainer or building machinery to save
+them. Saving bytes that don't load before that point, such as a lazy module's, a
+vendored file's or the install's, doesn't by itself justify a change.
 
 Land through a GitHub pull request, which squash-merges to `main`; use `wt merge`
 only when the maintainer asks for it. For now, a failing check the change doesn't

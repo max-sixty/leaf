@@ -36,10 +36,6 @@
           "description": "The server clock used to calibrate browser timestamps and relative ages; a laptop an hour out would otherwise date new comments an hour out too. An edge host refreshes this and `taken` together at delivery; captured event timestamps and already-folded activity keep their original dates.",
           "type": "string"
         },
-        "working_grace_ms": {
-          "description": "How long working may go unheard before it reads as quiet, measured on the `now` clock. `activity` is already folded; a package dating a worker's own reports reads `readWork`'s `quiet`, which reads this rather than a copy.",
-          "type": "integer"
-        },
         "taken": {
           "description": "The moment this answer was taken, for a tab holding two. Answers cross (two sockets, one held by a proxy or a test while a later one lands, a POST's answer beside a read), and the log's sequence orders everything in a state but the reading and its data, which are hashes with no order of their own. Live answers are stamped inside their page transaction; an edge host dates a fresh read of its stored publication at delivery. The wall clock rather than a counter, which would start over with the server and make a tab open across that restart refuse every answer until the count caught up.",
           "type": "number"
@@ -277,7 +273,6 @@
       },
       "required": [
         "now",
-        "working_grace_ms",
         "taken",
         "active",
         "versions",
@@ -919,50 +914,6 @@
           "type": "array",
           "items": { "$ref": "#/$defs/Obligation" }
         },
-        "reports": {
-          "description": "The view's report feed, in log order (`projection.canonical_reports`).",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": { "type": "string" },
-              "target": {
-                "type": "object",
-                "properties": {
-                  "kind": { "const": "widget" },
-                  "id": { "type": "string" }
-                },
-                "required": ["kind", "id"],
-                "additionalProperties": false
-              },
-              "source": { "const": "report" },
-              "action": { "type": "string" },
-              "detail": { "type": "object" },
-              "text": { "type": ["string", "null"] },
-              "ts": { "type": "string" },
-              "revision": { "type": "integer" },
-              "seq": { "type": "integer" },
-              "agent": { "type": ["string", "null"] },
-              "session": { "type": ["string", "null"] },
-              "disposition": { "enum": ["effective", "outranked", "settled"] }
-            },
-            "required": [
-              "id",
-              "target",
-              "source",
-              "action",
-              "detail",
-              "text",
-              "ts",
-              "revision",
-              "seq",
-              "agent",
-              "session",
-              "disposition"
-            ],
-            "additionalProperties": false
-          }
-        },
         "undo": {
           "description": "The user's gestures this document can take back, newest first (`served_state.document.browser_undo_candidates`), or in an answer with `since` those new or changed since; `newest` marks the user's newest gesture, and `gesture` says what that one did when it is an action.",
           "type": "array",
@@ -978,7 +929,6 @@
             "additionalProperties": false
           }
         },
-        "published_at": { "type": ["string", "null"] },
         "queues": {
           "description": "On Me and On <agent> and what each has finished, newest first (`served_state.queues`).",
           "type": "object",
@@ -997,16 +947,7 @@
           "additionalProperties": false
         }
       },
-      "required": [
-        "basis",
-        "document",
-        "thread",
-        "obligations",
-        "reports",
-        "undo",
-        "published_at",
-        "queues"
-      ],
+      "required": ["basis", "document", "thread", "obligations", "undo", "queues"],
       "additionalProperties": false
     },
     "Projection": {

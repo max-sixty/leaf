@@ -108,9 +108,9 @@ export type Resume = <A extends unknown[], R>(
 // (`claim` in `createSemanticApplication`), and claims a paint where the reading
 // changed. A subscriber would claim too late: inside another Atom batch, as in an
 // atom's listener or an outer `Atom.batch`, it hears the publication only as that batch
-// drains, after the seal, so a synchronous reader of the coordinator, as a widget's
-// report is (host/reports.js), would see the page presented while the region still
-// owes its paint. Inside such a batch the reading's node still holds what it built
+// drains, after the seal, so a synchronous reader of the coordinator would see the
+// page presented while the region still owes its paint, and `whenDocumentPresented()`
+// would resolve before the paint. Inside such a batch the reading's node still holds what it built
 // before the root moved, so the read rebuilds it first (`refresh`), and the selections
 // it reads rebuild as it reads them. That reaches one level: a reading must `get`
 // selections of the root itself (`selectPart`), since a selection of another selection

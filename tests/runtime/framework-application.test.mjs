@@ -914,20 +914,7 @@ test("semantic epochs include visible revision facts but not transport metadata"
   const beforeRevisionFacts = app.read().semanticEpoch;
   const revisionFacts = structuredClone(asked);
   revisionFacts.taken = 3;
-  revisionFacts.browser.views[1].published_at = "2026-09-12T10:00:00-07:00";
-  revisionFacts.browser.views[1].reports = [
-    {
-      id: "report-1",
-      target: { kind: "widget", id: "choice" },
-      source: "report",
-      action: "state",
-      detail: { state: "working" },
-      text: "working",
-      ts: "2026-09-12T09:00:00-07:00",
-      disposition: "effective",
-      seq: 1,
-    },
-  ];
+  revisionFacts.browser.views[1].queues = obligationQueues([choice]);
   app.adopt(revisionFacts);
   assert.ok(app.read().semanticEpoch > beforeRevisionFacts);
   const { basis: _basis, ...published } = revisionFacts.browser.views[1];

@@ -29,22 +29,20 @@
             <h2>Current work</h2>
             <lf-tally id="hub-waiting" for="hub-plan" next></lf-tally>
             <p class="atlas-progress">
-              <output data-atlas-count="progress">Plan loading</output>
+              6 of 18 tasks complete; 3 of 5 workers running.
             </p>
-            <dl class="lf-facts">
-              <dt>Running</dt>
-              <dd><output data-atlas-count="running">0</output></dd>
-              <dt>Workers</dt>
-              <dd><output data-atlas-count="workers">0</output></dd>
-              <dt>Quiet</dt>
-              <dd><output data-atlas-count="quiet">0</output></dd>
-              <dt>Stopped</dt>
-              <dd><output data-atlas-count="stopped">0</output></dd>
-            </dl>
             <button type="button" class="atlas-refresh" disabled>Show latest</button>
             <details class="atlas-stopped" open>
               <summary>Stopped work</summary>
-              <ul></ul>
+              <ul>
+                <li><a href="#schema-choice">Choose the additive schema</a></li>
+                <li><a href="#parser-dedupe">Deduplicate the corpus snapshot</a></li>
+                <li><a href="#parser-zero">Choose the zero-row behavior</a></li>
+                <li>
+                  <a href="#ledger-fixture">Bring one replica-only ledger fixture</a>
+                </li>
+                <li><a href="#api-shape">Review the public result type</a></li>
+              </ul>
             </details>
           </section>
           <section id="hub-record">
@@ -115,7 +113,6 @@
               id="parser-dedupe"
               label="Deduplicate the corpus snapshot"
               status="blocked"
-              stopped-at="2026-08-21T08:12:00-07:00"
             >
               <strong>Deduplicate the corpus snapshot</strong> Three hours of worker
               activity produced no commit. Last worktree:
@@ -162,7 +159,6 @@
               id="parser-zero"
               label="Choose the zero-row behavior"
               status="active"
-              stopped-at="2026-08-21T08:46:00-07:00"
             >
               <strong>Choose the zero-row behavior</strong> This policy is consequential
               enough to wait for an explicit choice.
@@ -207,7 +203,6 @@
               id="schema-choice"
               label="Choose the additive schema"
               status="review"
-              stopped-at="2026-08-21T07:20:00-07:00"
             >
               <strong>Choose the additive schema</strong> Both columns are nullable; the
               migration and reverse path are green.
@@ -251,7 +246,6 @@
               label="Bring one replica-only ledger fixture"
               status="active"
               needs="schema-choice"
-              stopped-at="2026-08-21T09:04:00-07:00"
             >
               <strong>Bring one replica-only ledger fixture</strong> Run the command
               below, paste its CSV output into the draft, and remove
@@ -295,7 +289,6 @@ Paste the complete CSV row here. Remove customer_name and billing_email before s
               id="api-shape"
               label="Review the public result type"
               status="review"
-              stopped-at="2026-08-21T10:35:00-07:00"
             >
               <strong>Review the public result type</strong>
               <lf-atlas-worker id="w-3" state="waiting" on="api-shape">

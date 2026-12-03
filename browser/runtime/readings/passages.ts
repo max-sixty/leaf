@@ -1073,8 +1073,7 @@ export const layoutParts = () => {
   return main && !isLayoutBox(main) ? partsOf(main) : null;
 };
 
-// A package may name no node, as `readWork` given a query that missed: its scope is the
-// page.
+// A caller may name no node, as one given a query that missed: its scope is the page.
 export const authoredScope = (node: Node | null) =>
   closestAcross(node, MESSAGE_BODY) ?? pageDocument(node?.ownerDocument ?? document);
 

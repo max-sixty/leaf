@@ -98,7 +98,8 @@ export function createObligationView({
   focusForNavigation: typeof focusDestination;
   presentedControl: (control: Element) => Element;
 }) {
-  const obligationNode = (item: Obligation | null) => obligationPlace(item).node;
+  const obligationNode = (item: Obligation | null) =>
+    item ? obligationPlace(item).node : null;
   const hasObligation = (items: readonly Obligation[], candidate: Obligation | null) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
   const unansweredIds = () =>

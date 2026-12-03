@@ -98,7 +98,8 @@ export function createObligationView({
 
 
  ) {
-  const obligationNode = (item                   ) => obligationPlace(item).node;
+  const obligationNode = (item                   ) =>
+    item ? obligationPlace(item).node : null;
   const hasObligation = (items                       , candidate                   ) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
   const unansweredIds = () =>

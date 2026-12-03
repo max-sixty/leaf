@@ -1,18 +1,11 @@
-Select this package for a page that reviews a change, such as a pull request. It has no
-widgets, so select it together with the packages for the evidence the review needs.
+Guidance for reviewing a change, such as a pull request (no widgets of its own; combine
+with packages like `diff` or `diagram` as the review needs).
 
 Lead with the finding, the behavior that changes, and any unresolved risks. Name the
 revision you reviewed, and keep the change author's description apart from your own
-assessment. Put the evidence for each claim beside it, with the full patch and
-supporting detail a click away.
+assessment. Give the reviewer direct access to the full patch and supporting source
+alongside the claims they back, rather than burying the code behind collapsed sections.
 
-When control flow or ownership changes, consider a diagram of the behavior that shows
-the difference. Keep the shared steps recognizable and label what is added, removed or
-reconnected. One drawing with the changes marked, or a matched before and after pair,
-reads more easily than two unrelated diagrams.
-
-Use the `diagram` package for behavior or structure, and `diff` for the exact patch and
-its call-tree diff. Write the pull-request brief with native headings, tables and
-disclosures, naming the repository, reviewed revision, author, checks and source link.
-Bind evidence through a page-owned data adapter when it must refresh. Put each decision
-the user owes on On Me (`references/authoring-on-me.md`).
+When control flow or ownership changes, prefer one diagram with the changes marked (or a
+matched before-and-after pair) over two unrelated diagrams, keeping shared steps
+recognizable and labeling what was added, removed, or reconnected.

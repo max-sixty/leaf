@@ -84,7 +84,7 @@ def test_registered_shortcuts_are_exposed_to_assistive_technology(browser, serve
     page = open_page(browser, serve_obligations(serve))
 
     expect(page_comment(page)).to_have_attribute(
-        "aria-keyshortcuts", "Enter Meta+Enter Control+Enter"
+        "aria-keyshortcuts", "Enter Meta+Enter Control+Enter Meta+s Control+s"
     )
     page.keyboard.press("Escape")
     expect(page.locator("#live-question .lf-another leaf-text")).to_have_attribute(

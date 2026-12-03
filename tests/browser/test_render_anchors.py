@@ -8,7 +8,12 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
-from interact_support import append_carried_log_record, response_reference, wait_for
+from interact_support import (
+    append_carried_log_record,
+    append_command,
+    response_reference,
+    wait_for,
+)
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -3530,9 +3535,10 @@ def test_a_thread_on_a_removed_element_names_it_as_it_stood(browser, serve):
     url = serve(PICKED)
     d = serve.page_dir
     option, note, reopened = (
-        append_carried_log_record(
+        append_command(
             d,
             {
+                "revision": 1,
                 "kind": "comment",
                 "author": "user",
                 "text": "Why lead with this?",

@@ -34,22 +34,22 @@ budget_summary:
     edit_rewrite: 2153
   delivery_framing_chars:
     inline_opening: 79
-    pointer_opening_one: 121
-    pointer_opening_many: 122
-    pointer_xml: 76
+    pointer_opening_one: 200
+    pointer_opening_many: 201
+    pointer_xml: 198
     pointer_acknowledgement: 204
     wait_ack_claude: 377
     wait_ack_codex: 394
     wait_ack_bare: 384
   lifecycle_notices_chars:
     session_start_compact: 217
-    clerk_found_fixed: 239
+    clerk_found_fixed: 256
     clerk_found_unfixed_current: 356
     clerk_found_unfixed_earlier: 381
-    clerk_told_new_thread: 402
-    clerk_told_again_widget: 432
-    clerk_unasked: 279
-    clerk_owed: 273
+    clerk_told_new_thread: 406
+    clerk_told_again_widget: 436
+    clerk_unasked: 296
+    clerk_owed: 290
     summary_fork_told: 300
     summary_fork_handed: 170
     status_reminder_with_line: 203
@@ -277,14 +277,17 @@ delivery_framing:
     Leaf has new input for your turn. Read this complete delivery before answering.
   pointer_opening_one: >-
     Leaf has 1 update from the user on <page> for your turn. Read them with `leaf
-    delivery read <delivery>` before answering.
+    delivery read <delivery>`, follow any `next` command, and confirm receipt with
+    its `acknowledge` command before answering.
   pointer_opening_many: >-
     Leaf has 2 updates from the user on <page> for your turn. Read them with `leaf
-    delivery read <delivery>` before answering.
+    delivery read <delivery>`, follow any `next` command, and confirm receipt with
+    its `acknowledge` command before answering.
   pointer_xml: |-
     ```xml
     <leaf-delivery id="1111111122222222" operation="delivery read" />
     ```
+    Run `leaf delivery read 1111111122222222`, follow any `next` command, and confirm receipt with its `acknowledge` command.
   pointer_acknowledgement: >-
     After every part of this delivery is in context, confirm complete receipt with
     `leaf delivery ack 1111111122222222` before handling its input. If any output
@@ -314,10 +317,10 @@ lifecycle_notices:
     <skill> if its full text isn't in context, and reread any references or `leaf
     page vocabulary` your work needs (compaction drops those).
   clerk_found_fixed: >-
-    Leaf changed "dark." to "behind a flag." in <page>/index.html and published
-    it (The page says the rollout ships dark, but your turn shipped it behind a
-    flag). Revert or edit it if wrong, and carry it into any file you build this
-    page from.
+    Leaf's turn-end check changed "dark." to "behind a flag." in <page>/index.html
+    and published it (The page says the rollout ships dark, but your turn shipped
+    it behind a flag). Revert or edit it if wrong, and carry it into any file you
+    build this page from.
   clerk_found_unfixed_current: |-
     Leaf's turn-end check read your last turn and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.
     It rests on these words in this session's transcript (session s1):
@@ -329,23 +332,23 @@ lifecycle_notices:
     > Shipped the rollout behind the new flag.
     Leaf changed nothing for this; act on it if it still holds.
   clerk_told_new_thread: |-
-    From your last reply, Leaf asked the user "Rollout window" On Me, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
+    From your last reply, Leaf's turn-end check asked the user "Rollout window" On Me, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
     > Should we roll out Tuesday or Wednesday?
-    It is yours like any message you write: the user's reply reaches you as any reply does, and if it isn't theirs to decide, resolve its thread with `leaf thread resolve <page> m1`, and ask it another way if you'd rather.
+    It is yours like any message you write: the user's reply reaches you as any reply does; edit it, ask it another way, or resolve its thread with `leaf thread resolve <page> m1` if it isn't theirs to decide.
   clerk_told_again_widget: |-
-    From your last reply, Leaf asked the user "Rollout window" On Me again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
+    From your last reply, Leaf's turn-end check asked the user "Rollout window" On Me again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
     > Pick a window below.
-    It is yours like any message you write: the user's answer in its widget reaches you as any answer does, and if it isn't theirs to decide, resolve its thread with `leaf thread resolve <page> m2`, and ask it another way if you'd rather.
+    It is yours like any message you write: the user's answer in its widget reaches you as any answer does; edit it, ask it another way, or resolve its thread with `leaf thread resolve <page> m2` if it isn't theirs to decide.
   clerk_unasked: |-
-    From your last reply, Leaf would have asked the user "Rollout window" On Me in <page> with this message:
+    From your last reply, Leaf's turn-end check would have asked the user "Rollout window" On Me in <page> with this message:
     > <script>bad()</script>
     It refused the message, so nothing was asked: script tags are not allowed
     If it is still theirs to decide, ask it yourself (`references/threads.md`).
   clerk_owed: >-
-    From your last reply, Leaf would have asked the user "Rollout window" On Me
-    again, in the thread of message:m1 on <page>, but that thread waits on your
-    reply: thread t1 has an unanswered user message. The question is On Me again
-    once you reply there, so Leaf asked nothing.
+    From your last reply, Leaf's turn-end check would have asked the user "Rollout
+    window" On Me again, in the thread of message:m1 on <page>, but that thread
+    waits on your reply: thread t1 has an unanswered user message. The question
+    is On Me again once you reply there, so Leaf asked nothing.
   summary_fork_told: |-
     Leaf summarized the earlier discussion in thread t1 on <page> for you, as your summary sum1 of m1 through m4:
     > Agreed to ship behind a flag and defer the schema cleanup.

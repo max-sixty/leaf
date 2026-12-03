@@ -11,6 +11,9 @@ before reply:
     id: event-2
     attention: false
     seq: 2
+    on_user: 0
+    on_agent: 1
+    source_error: null
     findings:
       - code: page-open-owes
         severity: advice
@@ -32,3 +35,6 @@ after reply:
     id: event-4
     attention: false
     seq: 4
+    on_user: 0
+    on_agent: 0
+    source_error: null

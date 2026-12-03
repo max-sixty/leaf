@@ -2339,7 +2339,8 @@ _TEXT = {
     # A server just started (`hosting.started_server`).
     "loopback-only": lambda at, v: (
         "the URL reaches only this machine; re-serve with --host NAME for a user"
-        " elsewhere"
+        ' elsewhere, or set `host = "NAME"` in ~/.config/leaf/config.toml for every'
+        " new page"
     ),
     # A native file watch the system refused (`file_changes`), which polls instead.
     "watch-limit": lambda at, v: (

@@ -24,10 +24,12 @@ user cannot reach.
 
 In the Antigravity desktop app, Leaf's sidecar panel embeds the live page beside the
 conversation (with a tab strip when the conversation has more than one page, and a list
-of other live pages when it has none). When handing over a page in the desktop app,
-include `[Leaf](sidecar://leaf/leaf/)` alongside the page's keyed URL so the user gets
-a clickable pill in chat to open the panel. Omit the `sidecar://` link in `agy` CLI
-sessions, which have no sidecar panel.
+of other live pages when it has none), and `leaf server start` includes
+`"sidecar_url": "sidecar://leaf/leaf/"` in its JSON output. When handing over a page in
+the desktop app (or whenever `server start` returns `sidecar_url`), include
+`[Leaf](sidecar://leaf/leaf/)` alongside the page's keyed URL so the user gets a
+clickable pill in chat to open the panel. Omit the `sidecar://` link in `agy` CLI
+sessions (where `sidecar_url` is absent and there is no sidecar panel).
 
 ## Delivery
 

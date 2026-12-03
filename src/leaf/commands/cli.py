@@ -644,7 +644,12 @@ def _read(page_dir: Path) -> None:
     help="compare inspected source with captured revision N",
 )
 def inspect_page(page_dir: Path, revision: int | None, compare_to: int | None) -> dict:
-    """Report attributed source inventories and retained browser views as JSON.
+    """Report attributed source inventories, prose word counts and retained browser views as JSON.
+
+    `words` counts prose in blocks of a sentence or more apart from code: `shown`
+    is visible on arrival, `collapsed` sits inside a closed `<details>` or under
+    `hidden`, and `scanned` is words shown on arrival in shorter blocks such as
+    headings, labels and short cells.
 
     Metrics are observations, not a quality score or a pass/fail check. Opens no
     browser and changes no page state. Browser observations name their own revision,
@@ -1318,12 +1323,11 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     from leaf.pages.hosting import start_page, started_server
     from leaf.pages.vendoring import renew_for_serve
 
-    if unready := renew_for_serve(
-        page_dir, session_harness(), host=host, lifetime=lifetime
-    ):
+    harness = session_harness()
+    if unready := renew_for_serve(page_dir, harness, host=host, lifetime=lifetime):
         note(unready)
     started = start_page(page_dir, host, lifetime == "persistent")
-    return started_server(page_dir, started.url)
+    return started_server(page_dir, started.url, harness=harness)
 
 
 @server.command(short_help="Serve a page in the foreground until stopped.")

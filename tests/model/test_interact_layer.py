@@ -603,7 +603,12 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert "already stamped as v1" in again.output
 
     waiting = written(["page", "open", str(page_dir)])
-    assert waiting == logged(waiting)
+    assert waiting == {
+        **logged(waiting),
+        "on_user": 0,
+        "on_agent": 0,
+        "source_error": None,
+    }
     assert waiting["state"] == "waiting"
 
     # The comment's id is the thread's; --title names it in the same command.

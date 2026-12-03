@@ -142,7 +142,7 @@ from leaf.agents.clerk import heard, queued
 from leaf.agents.delivery import (
     batch_data,
     deliverable,
-    delivery_pointer_prompt,
+    delivery_pointer_xml,
     freeze_delivery,
     inline_context,
     reader_envelope,
@@ -554,7 +554,8 @@ def pointer_opening(delivery: dict) -> str:
     updates = "1 update" if count == 1 else f"{count} updates"
     return (
         f"Leaf has {updates} from the user on {pages} for your turn. Read them with "
-        f"`leaf delivery read {delivery['id']}` before answering."
+        f"`leaf delivery read {delivery['id']}`, follow any `next` command, and "
+        "confirm receipt with its `acknowledge` command before answering."
     )
 
 
@@ -621,7 +622,7 @@ def _delivery_message(
                 deadline=deadline,
             )
             offered_pointer = "\n\n".join(
-                [pointer_opening(delivery), delivery_pointer_prompt(delivery["id"])]
+                [pointer_opening(delivery), delivery_pointer_xml(delivery["id"])]
             )
         message = "\n".join([offered_pointer, *trailing])
     note_pages(
@@ -801,8 +802,10 @@ def carry_turn(
     if reminders:
         attention.extend(
             [
-                "Read these unanswered updates and their exact answer references:",
-                *(f"\n{delivery_pointer_prompt(identity)}" for identity in reminders),
+                "Read these unanswered updates and their exact answer references "
+                "(run `leaf delivery read <id>` for each, follow any `next` command, "
+                "and confirm receipt with its `acknowledge` command):",
+                *(f"\n{delivery_pointer_xml(identity)}" for identity in reminders),
             ]
         )
     attention = [*attention, *renewals, *told]

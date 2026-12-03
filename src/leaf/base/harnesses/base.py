@@ -289,6 +289,11 @@ class Harness:
         the user asks."""
         return None
 
+    def sidecar_url(self) -> str | None:
+        """The URL that opens this harness's embedded Leaf sidecar panel, or None
+        where the harness has no live sidecar for this session."""
+        return None
+
 
 class EnvironmentHarness(Harness):
     """A harness the environment implies, by the variable its session id arrives

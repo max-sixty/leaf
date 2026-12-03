@@ -4309,7 +4309,7 @@ def test_obligation_history_survives_parse_eviction_and_new_revisions(
                 page_dir, revision
             ),
         )
-        return WorkReading(events, reading.registry, page).document.items
+        return WorkReading(events, reading.registry, lambda: page).document.items
 
     with fresh_process():
         initial = read()

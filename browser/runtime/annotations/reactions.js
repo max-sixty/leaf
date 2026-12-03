@@ -43,7 +43,7 @@ import { registerContribution } from "../features/contributions.js";
 import { runtime } from "../state/context.js";
 import { reactionEmoji } from "../state/registry.js";
 import { composerOpenAtom, fabBar, fabOptions } from "./composing/selection.js";
-import { pageSelection, pageSelectionAtom } from "./composing/capture.js";
+import { pageSelection, selectsPageWords } from "./composing/capture.js";
 import { responseAction } from "../dom/widget-elements.js";
 import { el } from "../lib/elements.js";
 import { offerAction } from "../lib/controls.js";
@@ -339,7 +339,7 @@ export function createReactionController({
   }
   const hasReactionTarget = (get          ) => Boolean(reactionTarget(get));
   // Whether words stand selected on the page, read again as the selection moves.
-  const selectsWords = (get          ) => get(pageSelectionAtom);
+  const selectsWords = selectsPageWords;
 
   function raiseMarginSurface() {
     const anchor = fabAnchorAt(readAtom);

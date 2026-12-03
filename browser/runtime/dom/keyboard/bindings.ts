@@ -149,7 +149,12 @@
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
-import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
+import {
+  createStateAtom,
+  readAtom,
+  readsNow,
+  type AtomRead,
+} from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { Atom } from "/vendor/effect-ui.js";
 
@@ -291,20 +296,21 @@ export const word = <
   cell: Cell<T>,
 ): T => (typeof cell === "function" ? cell(get) : cell);
 // A predicate a declaration writes, a scope's `at`, `when` or `ready` or a row's or
-// route's `when` or `ready`, answers from what it reads through `get`, so its answer is
-// an atom of its own (`holds`): the dispatcher, a frame and a view each read it again
-// only once something it read moves, and a press that moves none of them reads none of
-// them. Only the predicate's answer is kept. Each reading of the register reads what it
-// finds in the document, as the scopes around where the user is, a native layer
-// standing or a control's `disabled`, where it is made: at a press and in each paint.
-// A predicate that reads the document is read again where that document's writer marks
-// it (scopes.js, `paintKeys`, `paintKeysWithin`, `lf-commands`), and a key press reads
-// again the predicates of each row its key reaches (`rereadRow`), since a row may decide
-// from what stands as the key goes down, as message editing's ↑ reads the caret. An
-// answer no reading holds is kept for `ANSWER_IDLE` after its last read, so the next
-// press or frame finds it, and then let go, so a declaration that leaves takes its
-// answers with it. Keyed by the predicate, so declarations that share one, as a
-// widget's scope and its contextual aliases do, share its answer.
+// route's `when` or `ready`, is asked in two ways (`holds`). A reading made now, as a
+// press, a frame's paint, the reference or Go-to make with `readAtom`, asks the predicate
+// itself, so it answers from what stands at that moment, the document and a package's
+// own state included, as message editing's ↑ reads the caret as the key goes down. A
+// reading through an atom's `get`, as an element's reflection (scopes.js), reads the
+// predicate's answer, an atom of its own: it moves only as something the predicate read
+// through `get` moves, so a caret or focus move that changes no answer reads no
+// reflection again. An answer can lag what the predicate reads outside `get`; a reading
+// made now puts what it found into the answer, so the reflections reading it follow at
+// that press or frame, and a writer's mark reads the answers of the scopes it names
+// again (scopes.js, `paintKeys`, `paintKeysWithin`, `lf-commands`). An answer no
+// reflection holds is kept for `ANSWER_IDLE` after its last read and then let go, so a
+// declaration that leaves takes its answers with it. Keyed by the predicate, so
+// declarations that share one, as a widget's scope and its contextual aliases do, share
+// its answer.
 type Predicate = (get: AtomRead) => boolean;
 const ANSWER_IDLE = 10_000;
 const answerAtomOf: WeakMap<Predicate, Atom.Atom<boolean>> = new WeakMap();
@@ -320,8 +326,16 @@ function answerOf(predicate: Predicate) {
   }
   return answer;
 }
-/** What `predicate` answers now, read through `get` from its atom. */
-export const holds = (get: AtomRead, predicate: Predicate) => get(answerOf(predicate));
+/** What `predicate` answers: asked now by a reading made now (`readAtom`), and read
+ * from its answer's atom through any other `get`. */
+export const holds = (get: AtomRead, predicate: Predicate) => {
+  if (!readsNow(get)) return get(answerOf(predicate));
+  const answer = answerAtomOf.get(predicate);
+  const { registry } = documentRuntime;
+  if (!answer || !registry.getNodes().has(answer)) return Boolean(predicate(readAtom));
+  registry.refresh(answer);
+  return registry.get(answer);
+};
 // Read again the answers of `predicates` that a reading holds; one nothing has read is
 // left unmade.
 function reread(predicates: Iterable<Predicate | undefined>) {
@@ -338,9 +352,6 @@ const rowPredicates = (row: Command) => [
   scopeReadiness.get(row),
   ...commandRoutes(readAtom, row).flatMap((route) => [route.when, route.ready]),
 ];
-/** Read again the answers of the predicates `row` and its routes declare, as a key
- * press does for each row its key reaches (dispatch.js). */
-export const rereadRow = (row: Command) => reread(rowPredicates(row));
 /** Read again the answers of the predicates `scopes` and their rows declare, as a mark
  * on the element they stand on asks (scopes.js, `mark`). */
 export function rereadPredicates(scopes: Iterable<Scope>) {

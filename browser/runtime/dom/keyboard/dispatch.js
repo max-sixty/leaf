@@ -94,7 +94,6 @@ import {
   declaredBindings,
   allBindings,
   holds,
-  rereadRow,
   titleOf,
   commandEntries,
   commandRoutes,
@@ -495,7 +494,6 @@ function invocationFor(
 }
 
 function invokeCommand(command                ) {
-  rereadRow(command.row);
   const found = invocationFor(readAtom, command.row, command.binding, command.entry);
   if (!found) return false;
   found.run();
@@ -518,16 +516,13 @@ function unclaimedScopes(get          , scopes                  , binding       
 // ---------- the dispatcher ----------
 // One resolver decides the invocation, a command still waiting for its input, or
 // an ordinary declined key. Every surface reading and real dispatch share the same
-// scope, claim, contribution, and native-control check. A key pressed (`pressing`)
-// reads again the predicates of each row it reaches before asking them, as the key's
-// own moment (bindings.js, `rereadRow`); a reading of what a press would do reads
-// their answers.
+// scope, claim, contribution, and native-control check. A press reads with `readAtom`,
+// so it asks each predicate it reaches as the key goes down (bindings.js, `holds`).
 const INPUT_PENDING = Symbol("command input pending");
 function resolveKey(
   get          ,
   ev               ,
   all         = stacks(get),
-  pressing = false,
 )                                           {
   const recovered = recoveredLabelFocus(ev);
   const nearer = shadow(get);
@@ -539,7 +534,6 @@ function resolveKey(
       // event log. A sibling route cannot make this contribution ready or live.
       const binding = bindings(get, row).find((b) => answers(b, ev));
       if (!binding || nearer.takes(binding, row, scope)) continue;
-      if (pressing) rereadRow(row);
       const entries = commandEntries(get, row, [binding], {
         includeUnavailable: true,
       });
@@ -568,7 +562,6 @@ const invocationNow = (
   get          ,
   binding        ,
   all         = stacks(get),
-  pressing = false,
 )                    => {
   const { key, mods } = parsed(binding);
   const matched = resolveKey(
@@ -580,7 +573,6 @@ const invocationNow = (
       altKey: mods.includes("Alt"),
     }),
     all,
-    pressing,
   );
   return matched && matched !== INPUT_PENDING ? matched : null;
 };
@@ -597,7 +589,7 @@ export const pressRuns = (get          , binding        , row         ) =>
   invocationNow(get, binding)?.row === row;
 export function answerCloseRequest() {
   settleKeys();
-  const matched = invocationNow(readAtom, "Escape", stacks(readAtom), true);
+  const matched = invocationNow(readAtom, "Escape");
   if (!matched) return;
   const keep = matched.row.keep;
   // The log names what ran: a row's `keep` is not its title's step.
@@ -614,7 +606,7 @@ export function answerCloseRequest() {
 export function dispatchKey(ev               , waiting          = false) {
   settleKeys();
   const all = stacks(readAtom);
-  const matched = resolveKey(readAtom, ev, all, true);
+  const matched = resolveKey(readAtom, ev, all);
   if (matched === INPUT_PENDING) return false;
   if (!matched) {
     if (waiting || !quickShortcuts()) return false;
@@ -766,7 +758,6 @@ export function invokePress({
 
  ) {
   settleKeys();
-  rereadRow(row);
   const found = invocationFor(readAtom, row, binding, { id });
   if (!found) return false;
   found.run();

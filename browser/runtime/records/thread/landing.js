@@ -50,7 +50,7 @@ import {
   threadIn,
   threadReplyInput,
 } from "./focus.js";
-import { readAtom } from "../../base/state-atom.js";
+import { readAtom, readsNow } from "../../base/state-atom.js";
 import { Atom } from "/vendor/effect-ui.js";
 
 
@@ -178,10 +178,12 @@ const movingControl = (thread                ) =>
 // the thread (selectors.js, `wholeThread`), apart from controls a view draws on its
 // own lines, as the panel's view draws Resolve on its head.
 const messageAt = (node                ) => closestAcross(node, ".lf-msg");
-// The message the caret is in, which moves only as the caret crosses into another.
+// The message the caret is in, which an atom's reading follows as the caret crosses into
+// another, and a reading made now asks of the caret.
+const caretAt = () => messageAt(userCaret()?.element ?? null);
 const caretMessage = Atom.make((get) => {
   get(selectionAtom);
-  return messageAt(userCaret()?.element ?? null);
+  return caretAt();
 });
 function messageIn(
   get          ,
@@ -190,7 +192,7 @@ function messageIn(
 ) {
   if (!thread) return null;
   const whole = wholeThread(thread);
-  const caret = get(caretMessage);
+  const caret = readsNow(get) ? caretAt() : get(caretMessage);
   return (
     messageAt(focused(get)) ?? (under(caret, whole) ? caret : null) ?? otherwise(whole)
   );

@@ -131,7 +131,7 @@ import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import {
   leftThePage,
   pageSelection,
-  pageSelectionAtom,
+  selectsPageWords,
   selectionAnchor,
   snapSelection,
 } from "./capture.js";
@@ -783,7 +783,7 @@ export function createResponseSurface({
   // quote. It reads none of the context a capture reads around them, so a repaint
   // asking where `c` goes, and each surface asking whether `c` is live, capture nothing.
   const hasPageSelectionTarget = (get: AtomRead = readAtom) => {
-    if (!get(pageSelectionAtom)) return false;
+    if (!selectsPageWords(get)) return false;
     const selection = pageSelection();
     return selection !== null && rangeHoldsWords(pageRange(selection));
   };
@@ -1751,7 +1751,7 @@ export function createResponseSurface({
     // (panel/field-readings.js, `still`), is no place for c to write; words selected on the
     // page still are, since a comment on them opens a box of its own.
     when: (get) =>
-      (anchoringIsReady(get) || !get(pageSelectionAtom)) &&
+      (anchoringIsReady(get) || !selectsPageWords(get)) &&
       (hasPageSelectionTarget(get) || !takesNoWords(get, commentDestination(get).box)),
     // The press goes where the badge and title it was read from said: one reading
     // decides all three.
@@ -1812,7 +1812,7 @@ export function createResponseSurface({
   // asked first: a read of the selection after an edit lays the page out, and a field's
   // keys ask this ladder as it repaints for each key typed in the comment box.
   pageRung("selection", (get) =>
-    (fabAnchorAt(get) && !placement?.withheld(get)) || get(pageSelectionAtom)
+    (fabAnchorAt(get) && !placement?.withheld(get)) || selectsPageWords(get)
       ? {
           title: "unselect",
           out: dismissFab,

@@ -60,7 +60,6 @@ import {
   holds,
   rereadEveryPredicate,
   rereadPredicates,
-  rereadRow,
   titleOf,
   descriptionOf,
   live,
@@ -325,14 +324,14 @@ function nameButtons(source              , now       ) {
 const scoped = (element         ) =>
   elementScopes.has(element) || projectedScopes.has(element);
 // Read `source` again and apply its reading, once. While it stands with a scope on it,
-// one subscription applies each reading that moves between reads, and this refreshes
-// the atom, which reads again what the mark moved. Whether it stands is read once its
-// reading is applied, since a first reading that refuses the element's own declaration
-// withdraws it. One out of the page, or with no scope left, is read and heard by no
-// listener, so it can be collected, and it keeps the record of what it names; one that
-// never stood is read with no atom at all. A reading that moves between reads asks for
-// the frame that reads the buttons it names; one read here is read by the pass that
-// asked.
+// one subscription hears each reading that moves between reads and asks for the frame,
+// which applies the last of them, so a reading that moves and moves back within a task
+// writes nothing; this refreshes the atom, which reads again what the mark moved.
+// Whether it stands is read once its reading is applied, since a first reading that
+// refuses the element's own declaration withdraws it. One out of the page, or with no
+// scope left, is read and heard by no listener, so it can be collected, and it keeps
+// the record of what it names; one that never stood is read with no atom at all. A
+// reading read here is applied by the pass that asked.
 let reflecting = false;
 // The source `reflect` is reading, whose subscription leaves the reading to it.
 let reflected                      = null;
@@ -355,8 +354,9 @@ function reflect(source              ) {
   if (stands(source)) {
     reflection.stop ??= registry.subscribe(reflection.atom, (reading) => {
       if (reflected === source) return;
-      apply(source, reading);
-      if (!reflecting) repaint();
+      if (reflecting) return apply(source, reading);
+      dirtySources.add(source);
+      repaint();
     });
   } else if (reflection.stop) {
     reflection.stop();
@@ -469,9 +469,10 @@ function reflectButton(control                   ) {
   // What a mark moved, as a button's own `disabled`, is read again.
   registry.refresh(claim.atom);
   if (control.isConnected && !claim.stop)
-    claim.stop = registry.subscribe(claim.atom, (availability) =>
-      paintAvailability(control, availability),
-    );
+    claim.stop = registry.subscribe(claim.atom, () => {
+      dirtyButtons.add(control);
+      repaint();
+    });
   paintAvailability(control, registry.get(claim.atom));
 }
 function claimButton(control                   ) {
@@ -552,7 +553,9 @@ const saidOf = (
 // already recorded the gesture or a capture guard stopped it. A key on a button whose
 // view declines the press while drawing it available still says its row ran. Each
 // command's words are read as it starts, since its run changes them. `title` names a
-// step the row takes in place of its `run`, as a close request's `keep`.
+// step the row takes in place of its `run`, as a close request's `keep`. A command that
+// ran may have moved what any key reads, the document and a package's own state
+// included, so it asks for the frame, which reads every key again (bindings.js, `holds`).
 
 let viewedClick                      = null;
 export function invoke(
@@ -582,12 +585,15 @@ export function invoke(
     if (outer) {
       outer.travels = mine.travels;
       outer.said = mine.said ?? outer.said;
-    } else if (mine.said)
-      document.dispatchEvent(
-        new window.CustomEvent("lf-command-invoked", {
-          detail: { ...mine.said, binding: mine.key, travels: mine.travels },
-        }),
-      );
+    } else {
+      repaint();
+      if (mine.said)
+        document.dispatchEvent(
+          new window.CustomEvent("lf-command-invoked", {
+            detail: { ...mine.said, binding: mine.key, travels: mine.travels },
+          }),
+        );
+    }
   }
 }
 // Whether Leaf runs a press of `control`: a row names it with a result, or a
@@ -697,8 +703,8 @@ function readPressNames() {
 }
 // A press of a button whose command Leaf runs is run and said here, as the click
 // reaches the button, so a listener of the button's own can refuse it first. The press
-// reads again the predicates of the rows that may run it, as a key press does
-// (dispatch.js, `resolveKey`).
+// reads with `readAtom`, so it asks the predicates of the rows that may run it as it
+// lands, as a key press does (bindings.js, `holds`).
 function wireButton(control                   ) {
   claimButton(control);
   if (wiredButtons.has(control)) return;
@@ -706,7 +712,6 @@ function wireButton(control                   ) {
   control.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.button !== 0 || !control.isConnected) return;
     readPressNames();
-    for (const { row } of commandsAt(readAtom, control)) rereadRow(row);
     const command = pressedCommand(readAtom, control);
     if (command === undefined) return;
     event.preventDefault();
@@ -1388,8 +1393,8 @@ export function reflectFirstScopes() {
 // An element's reading reads its rows' liveness, and that reads two kinds of input.
 // What a row's `when`, `ready` or `at`, or a cell, reads through the `get` it is given
 // is followed: the reading is an atom, which the element's subscription hears while it
-// stands, and an atom that moves something it read reads that element alone again, at
-// once. Where the user is counts as such an atom for a reading whose rows ask
+// stands, and an atom that moves something it read reads that element alone again, in
+// the next frame. Where the user is counts as such an atom for a reading whose rows ask
 // `focused(get)` (dom/focus.js), so a move reads again only those, not every element on
 // the page. So a module's own state that a row reads is an atom: a plain variable is
 // read once, and a change to it reaches the element only when something else marks it.

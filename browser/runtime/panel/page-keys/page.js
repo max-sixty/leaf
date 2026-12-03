@@ -16,7 +16,7 @@ import { letGo, release } from "../../dom/focus-layers.js";
 import { focused } from "../../dom/focus.js";
 import { pageQueryAll } from "../../readings/passages.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
-import { pageSelectionAtom } from "../../annotations/composing/capture.js";
+import { selectsPageWords } from "../../annotations/composing/capture.js";
 import { heldThread } from "../../records/thread/focus.js";
 import { readAtom,               } from "../../base/state-atom.js";
 import { heldObligation } from "../../records/current-target.js";
@@ -159,7 +159,7 @@ export function declareCurrentLocation({
     if (claimsEsc(get, focused(get))) return null;
     if (inChrome(focused(get, document))) return null;
     const thread = heldThread(get);
-    if (get(pageSelectionAtom) || pageState(get)) return null;
+    if (selectsPageWords(get) || pageState(get)) return null;
     return thread || heldObligation(get) || !inUi(focused(get)) ? document.body : null;
   };
   pageScope("current-location", {

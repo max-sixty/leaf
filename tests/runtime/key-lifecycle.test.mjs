@@ -3,10 +3,11 @@
    returning, and is handed back once nothing runs its press; a scope refused on its
    first reading leaves no reading behind, and one that replaces another the same
    moment stands validated; a projection outside a frame asks for the frame that paints
-   it, and a key pass asks for no frame of its own; the keys a control and a command say
+   it, and a key pass asks for no frame of its own; a reading that moves and moves back
+   within a task writes nothing; the keys a control and a command say
    follow the preference and a control's `disabled`, as a view reading them through
-   `get` does; and asking for keys, or pressing one that reaches no row, keeps nothing
-   and reads no scope's predicate again. */
+   `get` does; asking for keys keeps nothing; and a press and a frame ask a scope's
+   predicates as they stand, whatever they read, with no mark. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
@@ -24,6 +25,7 @@ import {
   commandKeysNowWith,
   controlKeys,
   paintCoreControls,
+  reachingNow,
 } from "/runtime/dom/keyboard/control-keys.js";
 import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
 import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
@@ -257,6 +259,41 @@ test("painting a control's keys asks for no second frame", async (t) => {
   assert.equal(frames, 1);
 });
 
+test("a reading that moves and moves back within a task writes nothing", async (t) => {
+  const flag = createStateAtom(true);
+  mountRepaint([reflectFirstScopes, paintCoreControls, reflectKeys]);
+  const { owner, button } = placed();
+  t.after(() => {
+    mountRepaint([]);
+    owner.remove();
+    flag.dispose();
+  });
+  keys(owner, "Gated", [
+    {
+      id: "probe.gated",
+      title: "Press",
+      keys: ["F8"],
+      control: button,
+      when: (get) => get(flag.atom),
+      run: () => {},
+    },
+  ]);
+  for (let turn = 0; turn < 3; turn++) await frame();
+  const writes = [];
+  const watch = new MutationObserver((records) =>
+    writes.push(
+      ...records.map((record) => `${record.target.localName} ${record.attributeName}`),
+    ),
+  );
+  watch.observe(owner, { attributes: true, subtree: true });
+  flag.set(false);
+  flag.set(true);
+  for (let turn = 0; turn < 3; turn++) await frame();
+  await settled();
+  watch.disconnect();
+  assert.deepEqual(writes, []);
+});
+
 test("the keys a control and a command say follow the preference and the control's disabled", () => {
   const { owner, button } = placed();
   keys(owner, "Quick", [
@@ -303,30 +340,43 @@ test("asking for a command's keys keeps nothing", async () => {
   assert.equal(readings(), before);
 });
 
-test("a press that reaches no row of a scope reads none of its predicates again", () => {
-  const counts = { when: 0 };
-  const owner = document.createElement("section");
-  const input = document.createElement("input");
-  owner.append(input);
-  document.body.append(owner);
-  keys(
-    owner,
-    "Counted",
-    [{ id: "probe.counted", title: "Act", keys: ["F8"], run: () => {} }],
-    { when: () => (counts.when++, true) },
-  );
+test("a press and a frame ask a page scope's predicates as they stand, with no mark", async () => {
+  const { pageScope } = await import("/runtime/dom/keyboard/register.js");
+  // A package's own state, which no atom holds and nothing marks as it changes.
+  let open = true;
+  let ran = 0;
+  const remove = pageScope("thread", {
+    at: () => open,
+    rows: [
+      {
+        id: "probe.placed",
+        title: "Act",
+        keys: ["F8"],
+        touch: false,
+        run: () => ran++,
+      },
+    ],
+  });
+  const press = () =>
+    dispatchKey(new window.KeyboardEvent("keydown", { key: "F8", cancelable: true }));
+  const reached = () => reachingNow().commands.has("probe.placed");
+  // A view following the command's keys holds the scope's answer.
+  const view = Atom.make((get) => commandKeysNowWith(get, "probe.placed"));
+  const stop = registry.mount(view);
   try {
     reflectFirstScopes();
     reflectKeys();
-    input.focus();
-    const press = () =>
-      dispatchKey(new window.KeyboardEvent("keydown", { key: "x", cancelable: true }));
     press();
-    const first = { ...counts };
+    assert.equal(reached(), true);
+    open = false;
     press();
+    assert.equal(reached(), false);
+    assert.deepEqual(registry.get(view), []);
+    open = true;
     press();
-    assert.deepEqual(counts, first);
+    assert.equal(ran, 2);
   } finally {
-    owner.remove();
+    stop();
+    remove();
   }
 });

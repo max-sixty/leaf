@@ -98,11 +98,11 @@ measures nothing. The `rubric` says what the maintainer did and which other answ
 fail, in terms a judge can apply to an answer that never mentions the root text.
 
 Every situation in `situations.json` runs on each later change to the root text, so
-the file keeps only a few: each for a call whose loss would cost the maintainer or
-Leaf's users a lot, and which a later edit to the root text could lose without anyone
-noticing. Most changes keep none of their situations. A situation whose call the
-maintainer has since reversed is rewritten or removed, with the rule the root text
-states for it.
+the file keeps only the few situations that `/developing-leaf`'s "Score an
+instruction change" lets Leaf's development guidance keep
+(`.claude/skills/developing-leaf/references/instruction-changes.md`). A situation
+whose call the maintainer has since reversed is rewritten or removed, with the rule
+the root text states for it.
 
 ## Limits
 

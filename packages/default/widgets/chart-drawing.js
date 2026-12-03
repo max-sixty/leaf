@@ -5,22 +5,24 @@
  *
  * Besides its points, a chart's parts are what Plot draws to say what the points
  * mean: each axis, each entry of a legend, and each other text, such as an axis's
- * title, a line's label or a note beside a rule. An axis is its tick labels, over one
- * box drawn beneath them in Plot's own group, across every facet, so a press on a
- * label or in a gap between two takes the axis, a mark Plot draws over the axis takes
- * the press as it takes the eye, and a press on the axis's ticks takes it too. An
- * axis Plot draws on both sides is one part, which the first side's box outlines. The
- * chart lists its axes and legend entries, which a reader picks by key or hears among
- * the chart's responses, and finds a text only when the pointer is on it or a comment
- * names it, since a chart may label every bar. An axis is named by its scale, and an
- * entry or a text by its words, so a comment on it stays while its place changes.
- * Words the chart draws twice name neither copy, as a passage quoted twice names
- * neither (root AGENTS.md, "Validate once and share readings"), so a press on one
- * takes the whole chart. A pointer on a point's mark takes the point before a text, so
- * a line's label within the line's reach takes the line's point; the reach below a
- * line along the x axis's box goes to the axis, since the box takes the pointer and
- * the reach doesn't. Rules and Plot's tick marks (`tickX`, `tickY`) say no words of
- * their own and stay the whole chart's. */
+ * title, a line's label or a note beside a rule. An axis is its tick labels, over a
+ * box drawn beneath them in Plot's own group, one in each place Plot draws them, so a
+ * press on a label or in a gap between two takes the axis, a mark Plot draws over the
+ * axis takes the press as it takes the eye, and a press on the axis's ticks takes it
+ * too. An axis Plot draws in several places, on both sides or under several facets,
+ * is one part, which its first box outlines; one box round them all would cover a
+ * facet's plot where the facet grid leaves a cell empty. The chart lists its axes and
+ * legend entries, which a reader picks by key or hears among the chart's responses,
+ * and finds a text only when the pointer is on it or a comment names it, since a chart
+ * may label every bar. An axis is named by its scale, and an entry or a text by its
+ * words, so a comment on it stays while its place changes. Words the chart draws twice
+ * name neither copy, as a passage quoted twice names neither (root AGENTS.md,
+ * "Validate once and share readings"), so a press on one takes the whole chart. A
+ * pointer on a point's mark takes the point before a text, so a line's label within
+ * the line's reach takes the line's point; the reach below a line along the x axis's
+ * box goes to the axis, since the box takes the pointer and the reach doesn't. Rules
+ * and Plot's tick marks (`tickX`, `tickY`) say no words of their own and stay the
+ * whole chart's. */
 
 import { keeps } from "/runtime/lib/keeps.js";
 import {
@@ -408,15 +410,18 @@ export class ChartDrawing {
     for (const group of svg.querySelectorAll("g[data-lf-plot]")) {
       const axis = axisGroup(group);
       if (axis?.group !== group || axis.kind !== "tick label") continue;
-      if (!axes.has(axis.scale)) {
+      // Plot draws a faceted chart's tick labels in a group for each facet.
+      const facets = group.querySelectorAll(":scope > g");
+      for (const around of facets.length ? facets : [group]) {
+        const box = document.createElementNS(SVG, "rect");
+        box.setAttribute("class", "lf-chart-axis");
+        around.prepend(box);
+        boxes.push({ box, around });
+        if (axes.has(axis.scale)) continue;
         const title = titles.find((text) => axisGroup(text)?.scale === axis.scale);
         const label = `${axis.scale} axis${title ? `, ${said(title)}` : ""}`;
-        axes.set(axis.scale, { id: AXIS + axis.scale, element: group, label });
+        axes.set(axis.scale, { id: AXIS + axis.scale, element: around, label });
       }
-      const box = document.createElementNS(SVG, "rect");
-      box.setAttribute("class", "lf-chart-axis");
-      group.prepend(box);
-      boxes.push({ box, around: group });
     }
     for (const text of svg.querySelectorAll("text")) {
       if (axisGroup(text)?.kind === "tick label") continue;
@@ -433,7 +438,7 @@ export class ChartDrawing {
     const edge = this.nodes.svg.getBoundingClientRect();
     for (const { box, around } of boxes) {
       const screen = box.getScreenCTM();
-      const labels = [...around.querySelectorAll("text")]
+      const labels = [...around.querySelectorAll(":scope > text")]
         .map((text) => text.getBoundingClientRect())
         .filter((rect) => rect.width || rect.height);
       if (!screen || !labels.length) continue;

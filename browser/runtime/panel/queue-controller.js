@@ -16,13 +16,13 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { capitalized, excerptWords } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { standsAt } from "../readings/user-place.js";
-import { obligationEnding } from "../records/obligations/answer.js";
+import { obligationEndingWith } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
 import { obligationsAtom, readObligations } from "../records/obligations/place.js";
 
 import {
   messageReading,
-  threadHeadingWords,
+  threadHeadingWordsWith,
   threadName,
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
@@ -55,7 +55,7 @@ import {
   threadByKey,
 } from "./panel-routes.js";
 
-import { queueTitle } from "./queue-title.js";
+import { queueTitleWith } from "./queue-title.js";
 
 
 
@@ -530,7 +530,7 @@ export function createQueueController({
         const record = readObligations().byId.get(event.key);
         const choice = record
           ? obligationView
-              .choicesOf(record)
+              .choicesOf(readAtom, record)
               ?.find((candidate) => candidate.key === event.choiceKey)
           : null;
         if (choice) {
@@ -607,7 +607,7 @@ export function createQueueController({
             : threadName(message.thread)))
         : asking && thread
           ? threadName(thread)
-          : queueTitle(item.obligation);
+          : queueTitleWith(get, item.obligation);
     const said = message
       ? ""
       : asking
@@ -626,7 +626,7 @@ export function createQueueController({
     const conversation = thread ?? carried[0]?.thread ?? null;
     const waiting = carried.find(({ record: other }) => other.next_actor === "user");
     const threadHeadingProp = (t                            )                   => {
-      const words = threadHeadingWords(t);
+      const words = threadHeadingWordsWith(get, t);
       return { kind: "thread", pending: words.pending, name: words.name };
     };
     const heading                   =
@@ -636,7 +636,7 @@ export function createQueueController({
     const answered = Boolean(record && record.state === "done");
     const choices =
       record && !answered && record.source.kind === "widget"
-        ? obligationView.choicesOf(record)
+        ? obligationView.choicesOf(get, record)
         : null;
     const gesture = answered && record ? answerGesture(record, get) : null;
     const canShow = onMe.arrivesAtWith(get, item);
@@ -657,7 +657,7 @@ export function createQueueController({
       discussHere = false;
       answers = {
         kind: "answered",
-        ending: runOf(obligationEnding(record)),
+        ending: runOf(obligationEndingWith(get, record)),
         canUndo: Boolean(gesture),
         waitingThreadKey: waiting ? waiting.thread.key : null,
       };
@@ -700,7 +700,11 @@ export function createQueueController({
       };
       if (ending.ended) previewAt = clockTime(ending.ended);
     } else if (!card && answered && record && !opened) {
-      end = { kind: "words", words: runOf(obligationEnding(record)), age: null };
+      end = {
+        kind: "words",
+        words: runOf(obligationEndingWith(get, record)),
+        age: null,
+      };
     } else if (!card && where) {
       end = { kind: "where", text: where };
     }
@@ -709,7 +713,7 @@ export function createQueueController({
         ? heading
         : thread
           ? threadHeadingProp(thread)
-          : { kind: "text", text: queueTitle(item.obligation) };
+          : { kind: "text", text: queueTitleWith(get, item.obligation) };
     return {
       key,
       list,
@@ -1043,7 +1047,7 @@ export function createQueueController({
       progress,
       lastDone: last
         ? {
-            title: excerptWords(queueTitle(last.obligation), 60),
+            title: excerptWords(queueTitleWith(get, last.obligation), 60),
             ended: lastEnded ? ageProps(lastEnded, { long: true }, get) : null,
           }
         : null,

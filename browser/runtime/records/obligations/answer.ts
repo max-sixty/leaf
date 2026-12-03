@@ -14,6 +14,8 @@ import { leafSays } from "../../base/voice.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { currentWidgetState } from "../../state/widget-reading.js";
+import type { AtomRead } from "../../base/state-atom.js";
+import { documentChangesAtom } from "../../state/semantic-state.js";
 
 import type { AnswerableObligation } from "../../state/obligations/source.js";
 import type { ObligationRecord } from "../../state/semantic-application.js";
@@ -84,3 +86,11 @@ export function obligationEnding(item: AnswerableObligation) {
   const words = answerWords(item);
   return words ? [leafSays("Answered: "), words] : leafSays("Answered");
 }
+// The ending as a view reads it through `get`: a widget's answer is said by the widget
+// standing on the page, so the view follows the page as it is presented
+// (`presentDocument`). The widget's state it is said with is read as it stands
+// (`currentWidgetState`), and followed only as the answer itself moves.
+export const obligationEndingWith = (get: AtomRead, item: AnswerableObligation) => {
+  get(documentChangesAtom);
+  return obligationEnding(item);
+};

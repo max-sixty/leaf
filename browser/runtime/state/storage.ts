@@ -52,9 +52,10 @@ export const userStore = window.lfStorage.userStore;
 // Which of a view's arrangements the user chose, such as On Me's grouping, kept for
 // every page as the chrome they arrange is: the stored value while it is one of
 // `values`, else null, as a store that refuses reads, so the caller's default stands.
-// Backed by a state atom that a write and another tab's `"storage"` event bring current,
-// so a reader follows it through `get` (`readWith`), and a Preact reader through the
-// mirrors (`read`).
+// Backed by a state atom that every write brings current: one in this document, which
+// the store announces (`lf-stored`), and one in another, which the browser announces
+// (`"storage"`). So a reader follows it through `get` (`readWith`), and a Preact reader
+// through the mirrors (`read`).
 export const userChoice = <T extends string>(key: string, values: readonly T[]) => {
   const current = (): T | null => {
     const value = userStore.get(key);
@@ -65,13 +66,11 @@ export const userChoice = <T extends string>(key: string, values: readonly T[]) 
     choice.set(current());
   };
   window.addEventListener("storage", catchUp);
+  document.addEventListener("lf-stored", catchUp);
   const readWith = (get: AtomRead) => get(choice.atom);
   return Object.freeze({
     read: () => readWith(mirrored),
     readWith,
-    write: (value: T | null) => {
-      userStore.set(key, value);
-      catchUp();
-    },
+    write: (value: T | null) => void userStore.set(key, value),
   });
 };

@@ -265,7 +265,7 @@ import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { isNews, threadCounts } from "../state/thread/model.js";
 import { threadAttention } from "../records/thread/workflow.js";
 import { leafSays, wordsText } from "../base/voice.js";
-import { threadHeadingWords } from "../records/thread/messages.js";
+import { threadHeadingWordsWith } from "../records/thread/messages.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { dismissReply } from "../records/thread/replies.js";
 import { BESIDE_PASSAGES, wouldChoose } from "../records/thread/threads-in-panel.js";
@@ -1781,7 +1781,7 @@ export function createFloatingPanel({
   // The view's head line, in two parts. First its name: the way back to the list it
   // opened over, a ‹ alone that names that list as its tooltip; the view's name
   // (`VIEWS`, `title`, and `quiet`), which for a thread says whether a title is on its
-  // way (`threadHeadingWords` / `viewHeadingNodes`); and the facts the view states after
+  // way (`threadHeadingWordsWith` / `viewHeadingNodes`); and the facts the view states after
   // it. Then the view's presses, ended by its Close where the view has no tabs
   // (`closeAtFoot`).
   function headProps(
@@ -1799,7 +1799,7 @@ export function createFloatingPanel({
       const inMessage = Boolean(placedThreadWith(get, thread.id)?.message);
       const hasSeat =
         opening.onPageSeat ||
-        (Boolean(thread.anchor) && (inMessage || showsOnPage(thread.key)));
+        (Boolean(thread.anchor) && (inMessage || showsOnPage(get, thread.key)));
       if (hasSeat) onPage = { inMessage, disabled: !thread.anchor };
     }
     return {
@@ -1807,7 +1807,7 @@ export function createFloatingPanel({
       threadHead: state.threadHead,
       backLabel: parent ? `Back to ${titleOf(parent, get)}` : null,
       title: titleOf(top, get),
-      threadHeading: thread ? threadHeadingWords(thread) : null,
+      threadHeading: thread ? threadHeadingWordsWith(get, thread) : null,
       quiet: Boolean(view.quiet?.(top)),
       threadKey: thread?.key ?? null,
       onPage,

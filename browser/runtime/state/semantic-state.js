@@ -73,9 +73,8 @@ export const agentAtom = agentPart.atom;
 export const agentName = agentPart.read;
 // Whether a session holds the page's claim, by the server's reading: false before one
 // has arrived.
-export const pageClaimed = readPart(
-  (root) => root.authoritative?.claim_session != null,
-);
+const pageClaimedPart = selectPart((root) => root.authoritative?.claim_session != null);
+export const pageClaimedAtom = pageClaimedPart.atom;
 export const projectDocument = applicationState.projectDocument;
 export const selectWidgets = applicationState.selectWidgets;
 export const attachApplicationPresentation = (region        ) =>

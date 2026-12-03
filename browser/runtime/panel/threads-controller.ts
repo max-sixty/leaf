@@ -25,7 +25,7 @@ import {
   draftWords,
   messageText,
   PREVIEWED_LINE,
-  threadHeadingWords,
+  threadHeadingWordsWith,
   threadName,
   threadPassage,
   threadPreview,
@@ -377,7 +377,7 @@ export function createThreadsController({
       const resolvedTs = thread.resolved?.ts ?? null;
       return {
         key: thread.key,
-        heading: threadHeadingWords(thread),
+        heading: threadHeadingWordsWith(get, thread),
         unread: isNews(thread),
         resolved: Boolean(thread.resolved),
         userTurn: attention?.turn === "user",

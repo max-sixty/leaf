@@ -514,3 +514,24 @@ test("userChoice notifies Effect subscribers via readWith on writes and storage 
   window.dispatchEvent(new Event("storage"));
   assert.deepEqual(seen, ["list", "summary", "list"]);
 });
+
+// A write in this document goes through the store, which hears no `"storage"` event of
+// its own, from whatever code makes it.
+test("userChoice follows a write to the store from elsewhere in the same document", (t) => {
+  const key = "lf-test-user-choice-here";
+  t.after(() => userStore.set(key, null));
+  const choice = userChoice(key, ["list", "summary"]);
+  const derived = Atom.make((get) => choice.readWith(get));
+  const seen = [];
+  const stop = documentRuntime.registry.subscribe(
+    derived,
+    (value) => seen.push(value),
+    {
+      immediate: true,
+    },
+  );
+  t.after(stop);
+  userStore.set(key, "summary");
+  assert.equal(choice.read(), "summary");
+  assert.deepEqual(seen, [null, "summary"]);
+});

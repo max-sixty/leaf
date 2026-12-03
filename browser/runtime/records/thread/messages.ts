@@ -1118,7 +1118,7 @@ export const threadPassage = (
 ) => thread.rewritten_from ?? thread.detached_from ?? thread.anchor;
 
 // The label of the element a thread is about, while the page holds no element by its
-// id, as the version that placed the thread on it read the element (`gone_element`):
+// id, as the message that placed the thread on it recorded it (`gone_element`):
 // its kind's word, and its name or else, for plain markup, its words cut short, which
 // is as much of `sectionLabel` as the element's markup settles. So the head names it
 // as it did while the element stood.

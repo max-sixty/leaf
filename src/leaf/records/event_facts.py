@@ -154,8 +154,7 @@ class EventFacts:
     def thread_about(self, thread: dict) -> dict[str, str] | None:
         """The heading and bounded excerpt of the section a bare section-anchored
         thread points at (`gesture_words.anchor_context`), or None."""
-        words = self._words
-        return None if words is None else anchor_context(thread, words)
+        return anchor_context(thread)
 
     def __call__(self, inputs: list[dict]) -> dict[str, dict[str, Any]]:
         words = self._words

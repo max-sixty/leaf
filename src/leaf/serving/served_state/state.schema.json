@@ -1395,7 +1395,7 @@
         "detached_from": { "$ref": "#/$defs/Anchor" },
         "rewritten_from": { "$ref": "#/$defs/Anchor" },
         "gone_element": {
-          "description": "The element the thread is about, where the latest version doesn't hold it, as the version of the message that placed the thread on it read it (`served_state.thread.gone_element`); else null.",
+          "description": "The element the thread is about, where the latest version doesn't hold it, as the message that placed the thread on it recorded it (`served_state.thread.gone_element`); else null.",
           "anyOf": [
             {
               "type": "object",

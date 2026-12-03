@@ -12,16 +12,17 @@ reads the CPU each path takes on each page, least of `SERVER_ROUNDS`:
 - `delivery`: what `leaf wait` hands the agent of everything no receipt has passed,
   captured, frozen and read (`delivery.batch_data`);
 - `agent`: `leaf page state` for the page;
+- `cold`: `leaf page state` for the page as a command takes it, with none of the
+  page's readings kept (`page_memory`);
 - `thread`: `leaf page state` for the log's first thread, where it has one;
 - `activate`: making a changed source the next revision (`activate_source`).
 
 It runs this checkout's `leaf`, with `XDG_STATE_HOME` in the scratch directory for
 the duration. A page server keeps a page's readings between requests (`page_memory`),
 and so does this process, so each path is timed as a server takes it again, with the
-readings of what didn't change kept. A `leaf` command starts with none kept, so
-`agent`, `thread` and a hook's `delivery` cost a command more than these, by the
-imports and the parse of the page, and `agent` and `thread` by the parse of each
-earlier version for the data bindings it declared (`revision_history`).
+readings of what didn't change kept. A `leaf` command starts with none kept, which
+`cold` times; a command also pays its imports and the readings a process keeps of
+no one page, such as each message's rendering (`events._fragment`).
 """
 
 import cProfile
@@ -66,7 +67,7 @@ SERVER_AXES = (
 # The page size a server path is held to its budget at: the size the browser's
 # inputs are held to theirs at, where a click shows the server's reading.
 REFERENCE = 512
-SERVER_PATHS = ("state", "append", "delivery", "agent", "thread", "activate")
+SERVER_PATHS = ("state", "append", "delivery", "agent", "cold", "thread", "activate")
 # A click's paths: admitting its event and computing the reading the server answers
 # with. Root `AGENTS.md`, "Responsiveness", puts that reading on screen within
 # `BUDGET_MS`, so the two together take no more at `REFERENCE` (`over_budget`); it
@@ -267,6 +268,7 @@ def server_paths(page: Path, events: list[dict]) -> dict[str, Callable[[], objec
         delivery_reading,
         freeze_delivery,
     )
+    from leaf.base import page_memory
     from leaf.commands.agent_state import cmd_page_state
     from leaf.records.event_contracts import append_admitted
     from leaf.records.revisioning import activate_source
@@ -284,6 +286,14 @@ def server_paths(page: Path, events: list[dict]) -> dict[str, Callable[[], objec
                     freeze_delivery([batch_data(page, transaction, batch)])
                 )
 
+    def cold():
+        kept = page_memory._memories
+        page_memory._memories = page_memory.PageMemories()
+        try:
+            cmd_page_state(page)
+        finally:
+            page_memory._memories = kept
+
     def activate():
         source.write_text(authored.replace("</h1>", f", saved {next(saves)}</h1>", 1))
         activation = activate_source(page)
@@ -293,6 +303,7 @@ def server_paths(page: Path, events: list[dict]) -> dict[str, Callable[[], objec
         "state": lambda: PageStateService(page).page_state(),
         "delivery": delivery,
         "agent": lambda: cmd_page_state(page),
+        "cold": cold,
         "activate": activate,
     }
     if events:
@@ -348,7 +359,10 @@ def measure_server(
         pages = server_pages(collection, sizes, directory)
         held = {n: len(read_events(pages[n])) for n in sizes}
         calls = {n: server_paths(pages[n], collection.log(n)) for n in sizes}
-        order = (("append", "state", "delivery", "agent", "thread"), ("activate",))
+        order = (
+            ("append", "state", "delivery", "agent", "cold", "thread"),
+            ("activate",),
+        )
 
         def timed(paths: tuple[str, ...], n: int) -> dict[str, float]:
             return {path: cpu_ms(calls[n][path]) for path in paths if path in calls[n]}

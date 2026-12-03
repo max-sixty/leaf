@@ -461,6 +461,13 @@ the events still in force. Don't add a database, a current-state file or a
 per-widget replay list as a source of truth for page state, and don't treat the DOM
 as one.
 
+That markup is the live version's. What current state needs to know of a version the
+page replaced, such as which widgets asked the user there, the log records as soon as
+Leaf knows it: on the event the fact belongs to, such as a comment on an element or a
+move, or else on the event that publishes the next version. So no reading of current
+state parses an earlier version. A reading of one gesture or one comparison may read
+the one version it names.
+
 Each decision the user made carries over to later versions of the page. To ask the
 user again because a rewrite changed what a decision rests on, mark the changed
 element `restated`, which takes it out of the decisions resting on it (`events.md`,

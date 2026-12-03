@@ -312,10 +312,5 @@ class PageStateService:
             if revision not in context.revisions:
                 raise ValueError(f"unknown view revision r{revision}")
             read = context.through(through_seq)
-            page = page_reading(
-                read.revision(revision),
-                read.events,
-                revision,
-                revision_reader=read.revision,
-            )
+            page = page_reading(read.revision(revision), read.events, revision)
         return {"document": browser_document(page)}

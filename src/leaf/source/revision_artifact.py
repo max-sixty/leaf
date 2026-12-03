@@ -52,7 +52,6 @@ from leaf.base.files import (
     file_stamp,
     latest_revision,
     list_revisions,
-    revision_names,
     revision_path,
 )
 from leaf.base.findings import Finding, note
@@ -66,7 +65,6 @@ from leaf.base.schema import (
 )
 from leaf.base.state import fsync_parents
 from leaf.source.capture_refusals import ArtifactError, artifact_error, capture_finding
-from leaf.source.data_contracts import data_document_readings
 from leaf.source.layer import (
     LayerVocabulary,
     layer_vocabulary,
@@ -975,8 +973,7 @@ class _Readings:
     history's budget, to be parsed again on the next read. A normal history fits
     whole: some 180 revisions of the largest shipped example page (44 KB), about 700
     of the median one. A longer one re-parses an evicted revision a reader asks for
-    again; a scan of the whole history reads each revision once
-    (`revision_history`).
+    again.
 
     Endpoints read from a thread pool, so every change is under the lock."""
 
@@ -1013,61 +1010,16 @@ class _Readings:
 class _Facts(Stamped):
     """Small values kept for each stored revision (`RevisionReading.kept`), such as
     its authored orders, the action holding each Done's pick, and the tag, name and
-    words of an element a gesture or thread names. They last as long as the page's
-    memory, outside `_Readings`' budget.
+    words of an element a gesture names. They last as long as the page's memory,
+    outside `_Readings`' budget.
 
-    A state read asks many earlier revisions for such values: history rows, undo
-    offers and threads describe each gesture in the words of the revision it was
-    made on. A revision's values take a small fraction of the memory
-    its parse does, so a long page's whole history of them fits where two of its
-    parses would not, and a value one read took costs a later read no parse. Under
-    a byte budget, a walk longer than the budget would miss on every step of every
-    read, since each step evicts the revision the next read asks for first."""
-
-
-@dataclass(frozen=True)
-class RevisionHistory:
-    """What a scan across every stored revision reads: each revision's data
-    consumers (`data_document_readings`), oldest first. Callers read these and
-    change none."""
-
-    data_documents: tuple[tuple[int, list], ...] = ()
-
-
-class _History:
-    """A page's `RevisionHistory` and the revision markers it has read.
-
-    Markers are named by their content and only ever added, so a newer listing
-    extends the one read, and only the revisions it adds are read. A scan that read
-    each revision on every call would re-parse each one `_Readings` had evicted."""
-
-    def __init__(self) -> None:
-        self.lock = threading.Lock()
-        self.markers: tuple = ()
-        self.history = RevisionHistory()
-
-
-def revision_history(page_dir: Path) -> RevisionHistory:
-    """The page's `RevisionHistory` through its newest revision."""
-    markers = tuple(revision_names(page_dir).items())
-    held = memo(page_dir, _History)
-    with held.lock:
-        if markers[: len(held.markers)] != held.markers:
-            held.markers, held.history = (), RevisionHistory()
-        if added := markers[len(held.markers) :]:
-            data_documents = list(held.history.data_documents)
-            # One revision at a time, so the scan holds no parse `_Readings` evicts.
-            for revision, _name in added:
-                reading = read_revision(page_dir, revision)
-                data_documents.append(
-                    (
-                        revision,
-                        data_document_readings(reading.document, "", reading.registry),
-                    )
-                )
-            held.history = RevisionHistory(tuple(data_documents))
-            held.markers = markers
-        return held.history
+    A state read asks many earlier revisions for such values: history rows and undo
+    offers describe each gesture in the words of the revision it was made on. A
+    revision's values take a small fraction of the memory its parse does, so a long
+    page's whole history of them fits where two of its parses would not, and a value
+    one read took costs a later read no parse. Under a byte budget, a walk longer
+    than the budget would miss on every step of every read, since each step evicts
+    the revision the next read asks for first."""
 
 
 def active_enclosing(page_dir: Path) -> dict:

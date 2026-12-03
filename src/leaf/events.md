@@ -66,6 +66,12 @@ and otherwise its section is only a description. A native editing value never be
 identical passages was meant carries `detached: true`, keeping its words without
 claiming a location.
 
+A comment or reply whose anchor names a section, with no datum, carries `element`,
+which admission writes: the section's element, its tag, name and words, cut to fit,
+as the version the message was made on reads them. A thread about that element, or
+moved onto it off words a version rewrote, names it from there
+(`gesture_words.thread_element`), after a later version removes the element too.
+
 When a revision drops an open thread's passage, as the file's reading of each version
 finds its quote, or its visual part, activation records a `reanchor` for it
 (`authored_checks.source_history.revision_reanchors`). An automatic
@@ -104,10 +110,11 @@ log. A page's first revision, when a read activates it, has no such event, since
 comparison reads its place. Only the checked source publisher supplies it;
 `revision_publication.py`'s header says how a publication and the anchor moves that
 depend on it land together. Where the revision replaces another, the event also
-carries `replaced`: the widgets that asked the user in the replaced version and don't
-in this one, and the ids it authored that this one doesn't. With the live version's
-markup, these records say what every earlier version held, such as whether a widget
-that no longer asks once did (`replaced_versions.py`).
+carries `replaced`, what the replaced version held that this one doesn't: the widgets
+that asked the user there, the ids it authored, and the data sources it bound with
+their contracts. With the live version's markup, these records say what every earlier
+version held, such as whether a widget that no longer asks once did
+(`replaced_versions.py`).
 
 ## Undo
 
@@ -247,7 +254,8 @@ name page widgets; user actions may also name widgets in thread markup.
 
 A position record places its unit by a rank key rather than an index, so undoing or
 superseding one unit's move never moves another. The key lies among the container's
-authored units on the move's revision, read from that revision's document.
+authored units on the move's revision, which admission records on a page move as
+`meaning.among`.
 
 A revision that authors the container differently absorbs the move
 (`projection.move_absorbed`), and `page check` holds that revision and every later one

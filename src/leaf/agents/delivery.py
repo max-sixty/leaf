@@ -615,6 +615,9 @@ def batch_data(
         # The browser's retry key: the log keeps it to recognise a resent post, and
         # the agent has no use for it.
         entry.pop("attempt", None)
+        # The element a whole-element anchor names reaches the agent as the thread's
+        # `about` (`event_facts.thread_about`).
+        entry.pop("element", None)
         # `meaning.state` holds the verb's recorded state contract (`origin`, `unit`,
         # `record`, `creates`, `decides`, `detail`) for log projection; delivery
         # handling clauses and agents never read it.

@@ -1004,7 +1004,7 @@ def test_the_position_fold_matches_the_browser_cases(case):
         in_force={},
         # A move is absorbed where the markup authors its container unlike the
         # revision it was made on.
-        absorption=lambda: frozenset(
+        absorbed=frozenset(
             f"move-{seq}"
             for seq, move in enumerate(case["moves"], start=1)
             if move.get("absorbed")
@@ -1020,12 +1020,15 @@ def test_the_position_fold_matches_the_browser_cases(case):
     assert order == case["order"]
 
 
-def test_a_moves_revision_is_read_under_its_own_vocabulary():
+def test_a_move_records_its_container_under_its_own_vocabulary():
     """Revision 1 nests column `c` in a wrapper that records no positions, so `c`
     belongs to the board. Revision 2 lifts `c` directly under the board and gives
     the wrapper's tag a position declaration of its own. The board authors `c` the
-    same way in both, so a move made on revision 1 stands; reading revision 1 under
-    revision 2's vocabulary would hand `c` to the wrapper and absorb the move."""
+    same way in both, so a move made on revision 1 stands on revision 2. Admission
+    records `c`'s units as revision 1 authors them under its own vocabulary
+    (`meaning.among`); read under revision 2's, `c` would be the wrapper's, and the
+    move absorbed."""
+    from leaf.records.event_meaning import state_meaning
     from leaf.source.registry.contract import state_definition
 
     record = {"kind": "position", "within": "lf-column"}
@@ -1065,21 +1068,17 @@ def test_a_moves_revision_is_read_under_its_own_vocabulary():
         "widget": "board",
         "action": "move",
         "detail": {"unit": "k2", "value": "c", "rank": "0i"},
-        "meaning": {
-            "unit": "k2",
-            "depends": ["board", "k2", "c"],
-            "scope": "page",
-            "state": state_definition("lf-board", now["lf-board"], spec),
-        },
         "seq": 1,
     }
+    sender = readings[1].document
+    meaning = state_meaning(move, sender.by_id["board"], then, "page", sender)
+    assert meaning["among"] == ["k1", "k2"]
+    move["meaning"] = {
+        **meaning,
+        "state": state_definition("lf-board", now["lf-board"], spec),
+    }
 
-    page = projection_model.page_reading(
-        readings[2],
-        [move],
-        2,
-        revision_reader=readings.__getitem__,
-    )
+    page = projection_model.page_reading(readings[2], [move], 2)
 
     assert page.projection.absorbed == frozenset()
     assert projection_model.folded_positions(
@@ -4310,51 +4309,28 @@ def test_a_cold_page_state_reads_only_the_element_index_of_history(
     assert set(authored) == {active.read_text()}
 
 
-def test_data_history_survives_parse_eviction_with_captured_scopes_and_contracts(
-    page_dir, monkeypatch
-):
-    """Repeated source checks reuse history without changing binding identity.
-
-    Nested samples retain their own id spaces, old layers retain their contracts,
-    and a newly captured layer owns the current producer's binding.
-    """
-    declare_data_input(
-        page_dir, "project-feed", {"type": "array"}, contract="rows", activate=False
-    )
-    source = (
-        (page_dir / "index.html")
-        .read_text()
-        .replace(
-            "</main>",
+def test_data_bindings_read_replaced_versions_from_the_log(page_dir, monkeypatch):
+    """A source only a replaced version bound keeps the contract that version bound
+    it under, which the log records of it (`replaced_versions.replaced_bindings`).
+    The live version owns the bindings it declares, nested samples in id spaces of
+    their own, and a reading of them parses the live version alone."""
+    declare_data_input(page_dir, "project-feed", {"type": "array"}, contract="rows")
+    source = page_dir / "index.html"
+    source.write_text(
+        source.read_text().replace(
+            '<lf-test-data id="test-data" source="project-feed"></lf-test-data>',
             '<lf-sample id="outer" window><template id="outer-page" data-sample>'
             '<lf-sample id="inner" window><template id="inner-page" data-sample>'
-            '<lf-test-data id="test-data" source="project-feed"></lf-test-data>'
-            "</template></lf-sample></template></lf-sample></main>",
+            '<lf-test-data id="test-data" source="fresh-feed"></lf-test-data>'
+            "</template></lf-sample></template></lf-sample>",
         )
     )
-    for revision in range(1, 4):
-        write_revision(page_dir, revision, source.encode())
-
-    def declare(registry):
-        contracts = registry["$data"]["contracts"]
-        contracts["current-rows"] = contracts["rows"]
-        registry["lf-test-data"]["inputs"]["data"]["contract"] = "current-rows"
-
-    declare_on_page(page_dir, declare)
-    registry = read_page_registry(page_dir).registry
-    write_revision(page_dir, 4, source.encode())
-    append_command(
-        page_dir,
-        {
-            "kind": "comment",
-            "id": "thread-data",
-            "revision": 1,
-            "author": "agent",
-            "text": 'The captured feed.\n\n<lf-test-data id="reply-data" source="project-feed"></lf-test-data>',
-        },
-    )
+    assert revisioning_model.activate_source(page_dir).error is None
     events = events_model.read_events(page_dir)
-    monkeypatch.setattr(artifact_model._Readings, "BUDGET", 1)
+    assert [
+        event["replaced"]["bindings"] for event in events if "replaced" in event
+    ] == [{"project-feed": "rows"}]
+    registry = read_page_registry(page_dir).registry
     parsed = []
     native = artifact_model.SourceDocument
 
@@ -4363,57 +4339,24 @@ def test_data_history_survives_parse_eviction_with_captured_scopes_and_contracts
         return native(data)
 
     monkeypatch.setattr(artifact_model, "SourceDocument", counted)
-
-    def read():
-        """The same immutable binding readings serve checks and producer inventory."""
-        documents = page_data_model.page_data_document_readings(
-            page_dir, events, registry
-        )
-        bindings, errors = data_contracts_model.merge_data_document_readings(documents)
-        return documents, bindings, errors
-
     with fresh_process():
-        documents, bindings, errors = read()
-        assert len(parsed) == 4
-        assert bindings == {"project-feed": "current-rows"} and errors == []
-        assert [
-            data_contracts_model.declared_data_bindings(records, captured)[0][
-                "project-feed"
-            ]
-            for records, label, captured in documents
-            if label in {"revision r1", "revision r4", "event 'thread-data' markup"}
-        ] == ["rows", "rows", "current-rows"]
-        expected = {
-            "project-feed": {
-                "contract": "current-rows",
-                "consumers": [
-                    {"widget": "test-data", "input": "data", "document": label}
-                    for label in (
-                        "revision r4 sample 'outer-page' sample 'inner-page'",
-                        "revision r4",
-                    )
-                ],
-            }
-        }
-        parsed.clear()
-        assert read() == (documents, bindings, errors)
-        assert (
-            page_data_model.page_data_binding_inventory(page_dir, registry, events)
-            == expected
+        inventory = page_data_model.page_data_binding_inventory(
+            page_dir, registry, events
         )
-        assert parsed == []
-        write_revision(page_dir, 5, source.encode())
-        parsed.clear()
-        assert read()[1:] == (bindings, errors)
-        expected["project-feed"]["consumers"].extend(
-            {**consumer, "document": consumer["document"].replace("r4", "r5")}
-            for consumer in expected["project-feed"]["consumers"][:]
-        )
-        assert (
-            page_data_model.page_data_binding_inventory(page_dir, registry, events)
-            == expected
-        )
-        assert len(parsed) <= 1
+    assert inventory == {
+        "fresh-feed": {
+            "contract": "rows",
+            "consumers": [
+                {
+                    "widget": "test-data",
+                    "input": "data",
+                    "document": "revision r2 sample 'outer-page' sample 'inner-page'",
+                }
+            ],
+        },
+        "project-feed": {"contract": "rows", "consumers": []},
+    }
+    assert len(parsed) == 1
 
 
 def test_a_process_keeps_the_pages_it_read_most_recently(page_dir):

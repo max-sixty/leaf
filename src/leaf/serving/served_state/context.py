@@ -62,7 +62,6 @@ class PageRead:
             active["revision"] if active else None,
             self.presence,
             self.now,
-            revision_reader=self.revision,
         )
 
     @cached_property

@@ -10,7 +10,7 @@ from leaf.log.events import (
     seat_root,
     spoken_turns,
 )
-from leaf.log.gesture_words import GestureWords, thread_element
+from leaf.log.gesture_words import about_element, thread_element
 from leaf.log.projection import ThreadMarkupReading
 from leaf.records.read_state import content_version, unread_content
 from leaf.serving.served_state.wire import browser_projection
@@ -66,20 +66,19 @@ def progress_ends(
     return ends
 
 
-def gone_element(thread: dict, words: GestureWords, held: dict) -> dict | None:
-    """The element a thread is about, where the latest version doesn't hold it, as
-    the version of the message that placed the thread on it read it
+def gone_element(thread: dict, held: dict) -> dict | None:
+    """The element a thread is about (`about_element`), where the latest version
+    doesn't hold it, as the message that placed the thread on it recorded it
     (`thread_element`). `held` is the latest version's ids (`WorkReading.within`),
     which every view keeps, so a view of an earlier version that lacks an element a
     later version added doesn't call it gone."""
-    about = thread["detached_from"] or thread["anchor"]
-    if not about or about.get("section") in held:
+    if about_element(thread) in held:
         return None
-    return thread_element(thread, words)
+    return thread_element(thread)
 
 
 def browser_thread(
-    work, runs: Callable[[dict], bool], words: GestureWords
+    work, runs: Callable[[dict], bool]
 ) -> tuple[dict, ThreadMarkupReading]:
     """Serialize the shared thread-markup work reading, adding presentation only.
     Messages and closing events carry their canonical display name; unread state
@@ -132,7 +131,7 @@ def browser_thread(
                     if message["id"] == thread["root"]["id"]
                 ),
                 "resolved": thread["resolved"] and _named(thread["resolved"]),
-                "gone_element": gone_element(thread, words, work.within),
+                "gone_element": gone_element(thread, work.within),
                 "seat": seat_root(thread),
                 "summaries": summaries_for[thread_id],
                 "unread": unread[thread_id],

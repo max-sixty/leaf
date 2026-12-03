@@ -411,7 +411,6 @@ def read_work(page_dir: Path, events: list) -> "WorkState":
         revision,
         presence(page_dir, events),
         now_iso(),
-        revision_reader=lambda number: read_revision(page_dir, number),
     )
 
 

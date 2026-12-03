@@ -207,6 +207,7 @@ as the last tab, with the original samples, grades and judge observations.
 
 Open on **Results**. Give the reader enough to choose a finding from the first
 screen. Say what they were trying to do, what went wrong and how it turned out.
+Where several findings bear on one task, say what the campaign changed for its reader.
 Lead with the most consequential finding, even when it affected the winning page.
 Opening a finding should take the reader straight to evidence they haven't seen.
 Show the original action and its consequence beside what the repair changed and
@@ -220,16 +221,17 @@ rejected. Say when no repair was tried or its effect is still unmeasured.
 Independently authored pages show what authors produced. Attributing a difference
 to the repair takes a comparison that isolates it.
 
-This disclosure opens the evidence for one finding in the overview.
+These disclosures open the evidence for a retained repair and a rejected trial.
 
 ```html
 <h1 id="title">Patch review</h1>
+<p>File switching improved with a navigation fix. Changing the authoring instructions added no clear benefit.</p>
 <lf-tabs id="review-views">
   <lf-tab id="results" label="Results">
     <details id="file-selection">
       <summary>
         Reviewers had to scroll back to identify the file they opened.
-        After the navigation fix, all 64 file switches showed its name.
+        After the navigation fix, all 64 switches on four tested pages showed its name.
       </summary>
       <p>
         Select the tests file in the sidebar. Its heading used to land behind the
@@ -253,6 +255,14 @@ This disclosure opens the evidence for one finding in the overview.
         </p>
         <lf-eval-cite file="/path/to/file-switches.csv" label="All file switches" links></lf-eval-cite>
       </details>
+    </details>
+    <details id="tenant-check">
+      <summary>Reviewers lost sight of the code while checking tenant isolation.
+        Fresh authors kept it visible with either set of instructions.</summary>
+      <p>Opening the check left four lines of code visible on one original page
+        and none on the other. Two new authors asked to keep the code beside the
+        check each left 19 lines visible. Two authors using the original instructions
+        left 22 and 20. We dropped the extra instruction.</p>
     </details>
   </lf-tab>
 </lf-tabs>

@@ -1,7 +1,4 @@
 {
-  "$package": {
-    "description": "Editable text-file widget (lf-file-editor) bound to UTF-8 files on the serving machine."
-  },
   "lf-file-editor": {
     "description": "An editor for the bound UTF-8 files on the machine serving the page, one open at a time, saving as the user types.",
     "attributes": {

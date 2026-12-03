@@ -567,7 +567,8 @@ def package_install(package_path: Path) -> dict:
 @package.command("list", short_help="List bundled and installed packages.")
 def package_list() -> dict:
     """Print each bundled or installed package, including `default` (`always: true`),
-    with its `$package.description`, declared entries, and `$data.contracts`."""
+    with the first paragraph of its author instructions, its declared entries, and
+    its `$data.contracts`."""
     from leaf.pages.packages import cmd_package_list
 
     return cmd_package_list()
@@ -693,12 +694,13 @@ def media(page_dir: Path, files) -> dict:
 def instructions(
     page_dir: Path, entries: tuple[str, ...], contracts: tuple[str, ...]
 ) -> dict[str, str]:
-    """Print a JSON object mapping each audience, such as `author`, to its instructions.
+    """Print a JSON object mapping each audience, such as `author` or `producer`,
+    to the instructions of the selected entries and data contracts.
 
-    Alone, it prints the packages' shared instructions. Before writing markup, name
-    each element or idiom you will use with --use, and each data contract with
-    --contract; the output then adds their instructions, and those of the entries
-    their examples use.
+    Name each element or idiom you will use with --use (which also includes entries
+    used in its example and contracts its inputs/outputs reference), and each data
+    contract with --contract. Shared package instructions live under `$instructions`
+    in `leaf page vocabulary`.
     """
     from leaf.pages.page import page_instructions
 

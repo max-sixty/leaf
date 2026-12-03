@@ -1,7 +1,4 @@
 {
-  "$package": {
-    "description": "Directory-hierarchy file navigator (lf-file-tree) for browsing multi-file patches or trees."
-  },
   "lf-file-tree": {
     "description": "An optional keyboard-accessible file navigator, drawn with Pierre Trees, from a file-list source or another widget's declared files output.",
     "attributes": {

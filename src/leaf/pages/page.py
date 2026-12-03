@@ -1,10 +1,12 @@
-"""Instructions for a page's selected vocabulary, before markup is authored.
+"""Vocabulary and instructions for a page's selected layer, before markup is authored.
 
-Shared package instructions are always present. Component instructions follow an
-explicit selection and its registry-declared dependencies, never the current HTML:
-that reading must be available before the author writes or copies any markup.
-Vocabulary entries have one reader, the author; data contracts and packages keep
-separate audiences for the different responsibilities they actually declare.
+Shared package instructions live under `$instructions` in `cmd_vocabulary` (`leaf page
+vocabulary`). `page_instructions` (`leaf page instructions`) returns only the
+instructions of an explicit `--use` / `--contract` selection and its registry-declared
+dependencies, never the current HTML: that reading must be available before the author
+writes or copies any markup. Vocabulary entries have one reader, the author; data
+contracts and packages keep separate audiences for the different responsibilities they
+actually declare.
 """
 
 from collections.abc import Collection
@@ -111,15 +113,14 @@ def page_instructions(
     entries: Collection[str] = (),
     contracts: Collection[str] = (),
 ) -> dict[str, str]:
-    """Compose shared and selected instructions by their declared audience."""
+    """Compose selected entry and contract instructions by their declared audience.
+
+    Shared package instructions live under `$instructions` in `cmd_vocabulary`."""
     registry = require_candidate(page_dir).registry
     selected_entries, selected_contracts = instruction_selection(
         registry, entries, contracts
     )
-    parts: dict[str, list[str]] = {
-        audience: [text.strip()]
-        for audience, text in shared_instructions(page_dir).items()
-    }
+    parts: dict[str, list[str]] = {}
     for contract in selected_contracts:
         declaration = registry["$data"]["contracts"][contract]
         for audience, text in sorted(declaration.get("instructions", {}).items()):

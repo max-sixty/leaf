@@ -10,23 +10,18 @@ from jmespath.exceptions import JMESPathError
 from jsonschema.exceptions import SchemaError
 
 from leaf.base.findings import Finding
-from leaf.base.schema import LAYER_FACTS, PACKAGE_METADATA_SCHEMA
+from leaf.base.schema import LAYER_FACTS
 from leaf.source.registry.contract import (
     RegistryError,
     element_declarations,
     gathering,
     is_element_name,
     leaf_idioms,
-    read_registry_declarations,
     registry_error,
     registry_finding,
 )
 from leaf.source.registry.kernel import answer_kinds
-from leaf.source.registry.layer import (
-    PACKAGE_METADATA,
-    merged_registry,
-    stamp_composition,
-)
+from leaf.source.registry.layer import merged_registry, stamp_composition
 from leaf.source.registry.schema import (
     check_schema,
     json_validator,
@@ -64,30 +59,9 @@ def validate_registry(registry: dict, source) -> dict:
     return registry
 
 
-def _validate_package_metadata(packages: list) -> None:
-    """Validate package-local `$package` metadata on each package's `registry.json`,
-    which `merge_layer_declarations` omits from the composed vocabulary."""
-    reader = json_validator({"properties": {PACKAGE_METADATA: PACKAGE_METADATA_SCHEMA}})
-    findings = []
-    for package in packages:
-        path = package / "registry.json"
-        if not path.is_file():
-            continue
-        declarations = read_registry_declarations(path) or {}
-        if PACKAGE_METADATA not in declarations:
-            continue
-        if error := min(reader.iter_errors(declarations), key=str, default=None):
-            findings.append(
-                registry_finding("layer-facts", path, **schema_reading(error))
-            )
-    if findings:
-        raise RegistryError(findings)
-
-
 def incoming_registry(packages: list) -> dict:
     """The merged registry (`registry.layer.merged_registry`) every reader composes
     from `packages`, validated and stamped."""
-    _validate_package_metadata(packages)
     merged, source = merged_registry(packages)
     return stamp_composition(validate_registry(merged, source))
 

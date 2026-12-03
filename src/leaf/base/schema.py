@@ -523,15 +523,6 @@ LAYER_FACTS = {
         "required": ["emoji"],
     },
 }
-# Package-local metadata (`$package` in a package's `registry.json`), read by
-# `leaf package list` and skipped when composing a layer's merged vocabulary.
-PACKAGE_METADATA_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "description": {"type": "string", "pattern": r"\S"},
-    },
-    "additionalProperties": False,
-}
 # The kernel compiled from ASSETS's modules (`runtime_selection.read_runtime`).
 KERNEL = PLUGIN_ROOT / "dist" / "kernel"
 BUNDLED_PACKAGES = PLUGIN_ROOT / "packages"

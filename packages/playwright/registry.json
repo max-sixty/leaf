@@ -1,7 +1,4 @@
 {
-  "$package": {
-    "description": "Playwright trace viewer and comparison widgets (lf-trace, lf-trace-compare) with checkpoint bookmarks."
-  },
   "$data": {
     "contracts": {
       "playwright-trace": {

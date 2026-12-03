@@ -1,7 +1,4 @@
 {
-  "$package": {
-    "description": "Synchronized multi-preview playback and scrubbing (lf-motion) for videos and animations."
-  },
   "lf-motion": {
     "description": "Shared sticky playback controls for authored animations or video comparisons, with play, pause, replay, speed and a timeline. Its body holds all compared previews.",
     "attributes": {

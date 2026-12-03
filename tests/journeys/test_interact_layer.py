@@ -843,17 +843,18 @@ def test_a_layer_that_reads_a_pages_copy_lasts_as_long_as_the_pages_memory(
 
 def test_package_list_describes_each_selectable_package_in_its_own_words(tmp_path):
     """`package list` names bundled and installed packages — including `default`
-    (`always: true`) with its entries and contracts — using each package's
-    `$package.description` in `registry.json`, with an installed package overriding
-    the bundled one whose name it takes."""
+    (`always: true`) with its entries and contracts — described by the first
+    paragraph of each package's author instructions, with an installed package
+    overriding the bundled one whose name it takes."""
     team = tmp_path / "src" / "team-charts"
     packages_model.cmd_package_init(team, ("lf-trend",))
-    registry_path = team / "registry.json"
-    registry = json.loads(registry_path.read_text())
-    registry["$package"] = {
-        "description": "Analytics team charts in their house style."
-    }
-    registry_path.write_text(json.dumps(registry, indent=2) + "\n")
+    (team / "instructions").mkdir(exist_ok=True)
+    (team / "instructions" / "author.md").write_text(
+        "## When to select it\n\n"
+        "Select this package for the analytics team's pages.\n"
+        "It charts in their house style.\n\n"
+        "Give every chart a label.\n"
+    )
     diagram = tmp_path / "src" / "diagram"
     packages_model.cmd_package_init(diagram)
     for source in (team, diagram):
@@ -870,7 +871,8 @@ def test_package_list_describes_each_selectable_package_in_its_own_words(tmp_pat
         "name": "team-charts",
         "installed": True,
         "always": False,
-        "description": "Analytics team charts in their house style.",
+        "description": "Select this package for the analytics team's pages. "
+        "It charts in their house style.",
         "entries": {
             "lf-trend": packages_model.starter_element_declaration("lf-trend")[
                 "description"

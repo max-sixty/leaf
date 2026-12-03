@@ -251,36 +251,31 @@ for inspecting how much CSS a page adds and where it comes from.
 
 ## Read the registry
 
-Use the registry's elements and class idioms for what they record or do. First read
-the shared author instructions of the page's packages, which can steer
-which entries you pick:
+Use the registry's elements and class idioms for what they record or do.
+`leaf page vocabulary <page>` prints the vocabulary the page is written in: ordinary
+keys are element names or CSS selectors, `$` keys are facts shared across the layer,
+and `$instructions` holds the packages' shared instructions by audience (`author`,
+`coordinator`, etc.), which can steer which entries you pick:
 
 ```bash
-leaf page instructions <page> | jq -r '.author // empty'
-```
-
-`leaf page vocabulary <page>` prints the vocabulary the page is written in. Ordinary
-keys are element names or CSS selectors; `$` keys are facts shared across the layer.
-List the vocabulary by purpose, then read the entries you pick, and any `$` fact you
-rely on, in full:
-
-```bash
+leaf page vocabulary <page> | jq -r '.["$instructions"].author // empty'
 leaf page vocabulary <page> | jq 'with_entries(select(.key | startswith("$") | not))
     | map_values(.description)'
 leaf page vocabulary <page> | jq '.["lf-options"], .[".lf-lede"], .["$series"]'
 ```
 
 Before writing markup, read the author instructions for the entries you will use,
-including any example you copy:
+including any example you copy (`leaf page instructions` closes `--use` over entries in
+each example and contracts in its inputs/outputs):
 
 ```bash
 leaf page instructions <page> --use lf-options --use .lf-lede | jq -r '.author // empty'
 ```
 
-The output is a JSON map from audience to text. When you or an agent you assign takes
-another role a package names, such as a contract's `producer` or a `coordinator`, read
-that audience's text for the same selection; `--contract` selects a data contract
-directly (`packages.md`, "Package contract").
+Both `$instructions` and `leaf page instructions` return a JSON map from audience to
+text. When you or an agent you assign takes another role a package names, such as a
+contract's `producer` or a `coordinator`, read that audience's text; `--contract`
+selects a data contract directly (`packages.md`, "Package contract").
 
 ## Document scaffold
 

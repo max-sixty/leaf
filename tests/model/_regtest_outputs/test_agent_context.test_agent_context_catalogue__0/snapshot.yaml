@@ -42,7 +42,7 @@ budget_summary:
     wait_ack_codex: 394
     wait_ack_bare: 384
   lifecycle_notices_chars:
-    session_start_compact: 219
+    session_start_compact: 217
     clerk_found_fixed: 239
     clerk_found_unfixed_current: 356
     clerk_found_unfixed_earlier: 381
@@ -312,7 +312,7 @@ lifecycle_notices:
   session_start_compact: >-
     This session holds the Leaf page <page>. Before your next `leaf` command, reread
     <skill> if its full text isn't in context, and reread any references or `leaf
-    page instructions` your work needs (compaction drops those).
+    page vocabulary` your work needs (compaction drops those).
   clerk_found_fixed: >-
     Leaf changed "dark." to "behind a flag." in <page>/index.html and published
     it (The page says the rollout ships dark, but your turn shipped it behind a

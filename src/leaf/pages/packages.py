@@ -26,6 +26,7 @@ from leaf.base.schema import (
     BUNDLED_PACKAGES,
     DEFAULT_PACKAGE,
     HTML_NAME,
+    INSTRUCTIONS_DIR,
     PACKAGE_DIRS,
     PACKAGE_FILES,
     PAGE_OWNED_DIRS,
@@ -583,25 +584,36 @@ def cmd_package_list() -> dict:
     """List every bundled and installed package (`selectable_packages`), including
     `default` (`always: true`), which every page composes automatically.
 
-    A package's `description` comes from `$package.description` in its `registry.json`;
-    `entries` maps each of its declared vocabulary keys to that entry's description;
-    `contracts` maps each of its `$data.contracts` ids to that contract's description;
-    `installed` says whether the name resolves to the user's package store rather than
-    to one Leaf ships."""
+    A package is described in its own words, so one installed under a name of its own
+    reaches an author as a bundled one does: its `description` is the first paragraph
+    of its author instructions, which says when to select it, `entries` maps each of
+    its registry keys to that entry's description, and `contracts` maps each of its
+    `$data.contracts` ids to that contract's description. `installed` says whether
+    the name resolves to the user's package store rather than to one Leaf ships."""
+    # Reading Markdown pulls in the page parser, which no other package command needs.
+    from leaf.source.passages import markdown_dialect
+
     packages = []
     for name, root in selectable_packages().items():
-        entries = read_registry_declarations(root / "registry.json") or {}
-        metadata = entries.get("$package")
-        description = (
-            metadata.get("description", "") if isinstance(metadata, dict) else ""
+        author = root / INSTRUCTIONS_DIR / "author.md"
+        text = author.read_text(encoding="utf-8") if author.is_file() else ""
+        tokens = markdown_dialect(message=False, html=True).parse(text)
+        opening = next(
+            (
+                tokens[index + 1].content
+                for index, token in enumerate(tokens)
+                if token.type == "paragraph_open" and token.level == 0
+            ),
+            "",
         )
+        entries = read_registry_declarations(root / "registry.json") or {}
         contracts = entries.get("$data", {}).get("contracts", {})
         packages.append(
             {
                 "name": name,
                 "installed": not paths_same(root, BUNDLED_PACKAGES / name),
                 "always": name == DEFAULT_PACKAGE.name,
-                "description": description,
+                "description": " ".join(opening.split()),
                 "entries": {
                     key: entry["description"]
                     for key, entry in entries.items()

@@ -1,7 +1,4 @@
 {
-  "$package": {
-    "description": "Reading-depth dial (lf-dial) letting readers switch between Skim, Read, and Everything views."
-  },
   "lf-dial": {
     "description": "A control that sets how much of the page shows: Skim shows the lede, the gists and the headings above them, Read the page as written, and Everything also opens every closed detail.",
     "attributes": { "required": ["id"] },

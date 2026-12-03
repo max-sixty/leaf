@@ -63,9 +63,9 @@ _SNAPSHOT_JS = f"""(el) => {{
 }}"""
 
 _INSTALL_UNDO_CHECK_JS = f"""async () => {{
-  const {{ availableCommandRoutes }} = await {CHECK_API};
+  const {{ availableCommandRoutes, readAtom }} = await {CHECK_API};
   globalThis.__lfCanUndo = () => {{
-    for (const [row] of availableCommandRoutes()) {{
+    for (const [row] of availableCommandRoutes(readAtom)) {{
       if (row.id === "history.undo") return true;
     }}
     return false;

@@ -306,46 +306,15 @@ def widget_messages(structure: ThreadStructure) -> dict:
     }
 
 
-def _about(thread: dict) -> dict | None:
-    """What a thread is about as a move takes it off its place: the words or part an
-    earlier move kept (`rewritten_from`), else its anchor, else what it was detached
-    from. So a second move keeps what the first one kept."""
-    return thread["rewritten_from"] or thread["anchor"] or thread["detached_from"]
-
-
-def _subject(anchor: dict) -> tuple:
-    """The words or visual part an anchor names, apart from the element it stands on."""
-    return anchor.get("quote"), anchor.get("visual")
-
-
-def _move(thread: dict, anchor: dict | None) -> None:
-    """Stand `thread` at `anchor`, a revision's move or an agent's, keeping what it was
-    about (`_about`): as ``detached_from`` where the move detaches it, and as
-    ``rewritten_from`` where it now stands on other words or another part, or on the
-    element around them. So the card goes on naming the words the user commented on,
-    marked changed, wherever the thread stands now, until a move puts it back on them."""
-    about = _about(thread)
-    thread["detached_from"] = about if anchor is None else None
-    thread["rewritten_from"] = (
-        about
-        if anchor
-        and about
-        and any(_subject(about))
-        and _subject(about) != _subject(anchor)
-        else None
-    )
-    thread["anchor"] = anchor
-
-
 def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -> dict:
     """Fold threads using the admitted answer coordinate.
 
     Answer effects survive retirement of their source widget. An unrelated action
     of another verb cannot supersede one, while an explicit answer with null
     effect replaces a closing answer without itself closing a thread. ``anchor`` is
-    the thread's current page location. ``rewritten_from`` retains the words or part
-    the thread was about while a ``reanchor`` or a reply has it stand elsewhere, and
-    ``detached_from`` retains them while one leaves it detached (`_move`).
+    the thread's current page location, which the latest ``reanchor`` or reply
+    carrying one sets; the ``root`` keeps the anchor the thread opened on, which is
+    what the thread is about wherever a move has put it.
     A new reply resumes the thread; failure receipts and progress leave its
     closure in force, and so does a message the agent sent `unannounced`
     into a thread the user resolved (`thread.post_reply`). A later resolution closes
@@ -492,8 +461,6 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
                 "root": message,
                 "title": e.get("title"),
                 "anchor": message.get("anchor"),
-                "detached_from": None,
-                "rewritten_from": None,
                 "msgs": [message],
                 "revisions": [],
                 "turns": [],
@@ -514,7 +481,7 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
             continue
         if e["kind"] == "reanchor":
             if thread := threads.get(e["thread"]):
-                _move(thread, e["anchor"])
+                thread["anchor"] = e["anchor"]
             continue
         if e["kind"] == "edit":
             message = messages.get(e["message"])
@@ -551,7 +518,7 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
             if thread["title"] is None and "title" in e:
                 thread["title"] = e["title"]
             if "anchor" in e:
-                _move(thread, e["anchor"])
+                thread["anchor"] = e["anchor"]
     for thread in threads.values():
         thread["resolved"] = closures.standing(thread)
         thread["answered_by"] = closures.answering(thread)

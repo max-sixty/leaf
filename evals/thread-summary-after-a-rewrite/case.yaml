@@ -28,7 +28,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/68",
+     "format": "leaf-delivery/71",
      "id": "188cde63f4b346e3",
      "created_at": 1794335180.031,
      "acknowledge": null,
@@ -44,8 +44,6 @@ vars:
          "anchor": {
           "section": "rollout"
          },
-         "detached_from": null,
-         "rewritten_from": null,
          "resolved": null,
          "elided": {
           "messages": 0,
@@ -216,7 +214,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/68",
+         "format": "leaf-delivery/71",
          "id": "6c2fdd6d1238bd20",
          "created_at": 1794335180.031,
          "acknowledge": null,
@@ -232,8 +230,6 @@ variants:
              "anchor": {
               "section": "rollout"
              },
-             "detached_from": null,
-             "rewritten_from": null,
              "resolved": null,
              "elided": {
               "messages": 0,
@@ -399,7 +395,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/68",
+         "format": "leaf-delivery/71",
          "id": "188cde63f4b346e3",
          "created_at": 1794335180.031,
          "acknowledge": null,
@@ -415,8 +411,6 @@ variants:
              "anchor": {
               "section": "rollout"
              },
-             "detached_from": null,
-             "rewritten_from": null,
              "resolved": null,
              "elided": {
               "messages": 0,
@@ -569,7 +563,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/68",
+         "format": "leaf-delivery/71",
          "id": "6c2fdd6d1238bd20",
          "created_at": 1794335180.031,
          "acknowledge": null,
@@ -585,8 +579,6 @@ variants:
              "anchor": {
               "section": "rollout"
              },
-             "detached_from": null,
-             "rewritten_from": null,
              "resolved": null,
              "elided": {
               "messages": 0,

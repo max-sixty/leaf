@@ -6,8 +6,14 @@ import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
 const { threadAttention } = await import("/runtime/records/thread/workflow.js");
-const { authoredSettled, threadName, prepareAuthoredMessage, messageReading } =
-  await import("/runtime/records/thread/messages.js");
+const {
+  authoredSettled,
+  threadName,
+  prepareAuthoredMessage,
+  messageReading,
+  threadPassage,
+  movedOff,
+} = await import("/runtime/records/thread/messages.js");
 const { loadMarkdown } = await import("/runtime/lib/markdown.js");
 const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
@@ -47,6 +53,31 @@ const agent = (id, extra = {}) => ({
   ts: "2026-03-01T12:00:00Z",
   ...extra,
 });
+test("a thread is about the words its opening comment named, wherever a move puts it", () => {
+  const words = { section: "wording", quote: "Alpha", prefix: "and " };
+  const standing = (anchor, opened = words) => ({ root: { anchor: opened }, anchor });
+  // Unmoved, a revision's move to the section, a reply's move to other words, and a
+  // detached thread all quote the comment's words; only a move off them changed it.
+  for (const [anchor, moved] of [
+    [{ ...words }, false],
+    [{ section: "wording" }, true],
+    [{ section: "wording", quote: "Delta" }, true],
+    [{ section: "renamed", quote: "Alpha" }, false],
+    [null, false],
+  ]) {
+    assert.equal(threadPassage(standing(anchor)), words);
+    assert.equal(movedOff(standing(anchor)), moved);
+  }
+  // A comment on a whole element is about where the thread stands now, and the
+  // element it opened on while it is detached.
+  const element = { section: "wording" };
+  const elsewhere = { section: "plan" };
+  assert.equal(threadPassage(standing(elsewhere, element)), elsewhere);
+  assert.equal(movedOff(standing(elsewhere, element)), false);
+  assert.equal(threadPassage(standing(null, element)), element);
+  assert.equal(threadPassage({ root: {}, anchor: elsewhere }), elsewhere);
+});
+
 test("a thread's unread is the server reading less what this tab is acknowledging", () => {
   const root = agent("root", { kind: "comment" });
   const reply = agent("reply", { seq: 2, edited: { id: "edit", seq: 4, ts: "x" } });

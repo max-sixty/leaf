@@ -12,7 +12,6 @@ from interact_support import (
     PAGE_GROUP,
     PICKS_PAGE,
     ROOT,
-    SKILL_ROOT,
     _board,
     _start,
     append_carried_log_record,

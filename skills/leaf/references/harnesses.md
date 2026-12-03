@@ -25,8 +25,10 @@ through session messaging naming the page.
 
 At turn end, an experimental check (`turn-end-check.md`) scans the conversation for unlisted
 On Me asks (posting them as your messages or reopening an earlier question under its id),
-swaps small stale passages in place (reporting old/new words), and flags other drift. Keep
-registering asks yourself, and resolve any thread it opens that is not the user's.
+swaps small stale passages in place and reports the old and new words (change them back or
+rewrite them if they're wrong, and carry the change into any file you build the page from),
+and flags other drift. Keep registering asks yourself, and resolve any thread it opens that
+is not the user's.
 
 **Session list (`claude agents`)** files a session by the last line of its final chat
 message (`needs input:` under Needs input, `result:` under Completed; prose like "the page
@@ -42,7 +44,8 @@ belong to this session. Keep `leaf wait` with the parent (a subagent's wait is r
 Leaf watches, or steals input from every page you hold). Separate Claude Code sessions have
 their own ids.
 
-Route each thread message yourself. Give a message whose work can run beside yours — touching
+Route each thread message yourself, so that the user hears back soon while your own work
+goes on. Give a message whose work can run beside yours — touching
 nothing you are editing (files, branch, page source, PRs), settling no question you are
 weighing, and waiting on nothing under way, such as reading, a lookup, or research writing
 only scratch files — to a background `fork` subagent (`Agent` tool, `subagent_type: "fork"`).

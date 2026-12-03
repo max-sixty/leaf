@@ -123,7 +123,7 @@
         },
         {
           "id": "scroll-held-in",
-          "says": "While its text shows whole, the room's edges hold it whole inside them. Beside a tall element or passage whose top has left the window, it waits at the window's top until the element's foot, or the passage's last line, passes, then leaves with it.",
+          "says": "While its text shows whole, the room's edges hold it whole inside them. Beside a tall element whose top has left the window, it waits at the window's top until the element's foot passes, then leaves with it.",
           "swept": ["in-window", "uncut-while-shown"]
         },
         {

@@ -34,6 +34,9 @@ export type PassageTarget = Resolution & {
   place: Element | null;
   segments: Segment[];
   ranges?: readonly Range[];
+  // The passage is all the words of its place, a block its widget marks
+  // (anchor-resolution.js, `wholePassage`), so it stands as that block does.
+  whole?: boolean;
 };
 type MessageTarget = Resolution & {
   kind: "message";
@@ -66,9 +69,11 @@ export const resolvedElement = ({
 export const resolvedPassage = ({
   place,
   segments,
+  whole = false,
 }: {
   place: Element | null;
   segments: Segment[];
+  whole?: boolean;
 }): PassageTarget => ({
   exact: true,
   status: "exact",
@@ -76,6 +81,7 @@ export const resolvedPassage = ({
   kind: "passage",
   place,
   segments,
+  whole,
 });
 
 export const resolvedInMessage = ({ message }: { message: string }): MessageTarget => ({
@@ -170,21 +176,18 @@ export const rangeContext = (range: Range) =>
     ? range.startContainer
     : (range.startContainer.childNodes[range.startOffset] ?? range.startContainer);
 
-// The first and last lines words are drawn in that have an area.
-const lineEnds = (lines: DOMRectReadOnly[]) => {
-  const drawn = lines.filter((rect) => rect.width > 0 && rect.height > 0);
-  return { attachment: drawn[0] ?? null, last: drawn.at(-1) ?? null };
-};
-
 // A selection's geometry. It attaches to the first line its words are drawn in, as a
 // passage does (`passageGeometry`), never to the box of an element it starts across,
-// whose padding stands above and before that line, and `last` is the last such line.
+// whose padding stands above and before that line.
 export function rangeGeometry(range: Range) {
   return {
     range,
     contextNode: rangeContext(range),
     box: range.getBoundingClientRect(),
-    ...lineEnds(segmentLines(segmentsIn(range))),
+    attachment:
+      segmentLines(segmentsIn(range)).find(
+        (rect) => rect.width > 0 && rect.height > 0,
+      ) ?? null,
   };
 }
 
@@ -204,13 +207,19 @@ export function passageGeometry(resolved: ResolvedTarget | null | undefined) {
   const segments = targetSegments(resolved);
   const [first] = segments;
   if (!range || !first) return null;
+  const lines = segmentLines(segments);
   return {
     range,
     contextNode: first.node,
     box: segmentsBox(segments),
-    ...lineEnds(segmentLines(segments)),
+    attachment: lines.find((rect) => rect.width > 0 && rect.height > 0) ?? null,
   };
 }
+
+// The block a passage is all the words of, which a comment on it stands by as by an
+// element: clear of the whole block, held in while any of it shows, pictures included.
+export const passageBlock = (resolved: ResolvedTarget | null | undefined) =>
+  resolved?.kind === "passage" && resolved.whole ? resolved.place : null;
 
 export const targetSurface = (resolved: ResolvedTarget | null | undefined) =>
   resolved?.kind === "element" ? resolved.surface : null;

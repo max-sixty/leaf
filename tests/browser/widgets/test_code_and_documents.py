@@ -125,9 +125,10 @@ def test_a_comment_on_a_markdown_table_taller_than_the_window_stands_in_sight(
     browser, serve
 ):
     """A table is a target of its own however tall it is. A comment pointed at a row
-    far down it stands level with that row, as one pointed into any target does, and
-    one Select mode names while the table's top has scrolled away waits at the window's
-    top, as one on a tall element does. Both still name the whole table by its words."""
+    far down it stands level with that row, as one pointed into any target does, and so
+    do the card and margin row it leaves; it still names the whole table by its words.
+    One Select mode names while the table's top has scrolled away waits at the window's
+    top, as one on a tall element does."""
     rows = "".join(f"| r{n} | value {n} |\n" for n in range(1, 81))
     text = f"Before.\n\n| Name | Value |\n| --- | --- |\n{rows}\nAfter.\n"
     url = serve(
@@ -152,8 +153,28 @@ def test_a_comment_on_a_markdown_table_taller_than_the_window_stands_in_sight(
     at, box = row.bounding_box(), field.bounding_box()
     assert table.bounding_box()["y"] < -900, table.bounding_box()
     assert abs(box["y"] - at["y"]) <= 2 * at["height"], (box, at)
+    write(field, "Is this whole table right?")
+    with sending(page, "the comment on the table"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    [anchor] = [
+        event["anchor"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    assert anchor.get("datum") == "preview", anchor
+    assert anchor["quote"].startswith("Name Value r1 value 1"), anchor
+    assert anchor["quote"].endswith("r80 value 80"), anchor
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_visible()
+    rendered(page)
+    at = row.bounding_box()
+    assert abs(card.bounding_box()["y"] - at["y"]) <= 2 * at["height"], at
+    clusters = page.locator(".lf-margin-cluster").evaluate_all(
+        "rows => rows.map(row => row.getBoundingClientRect().top)"
+    )
+    assert any(abs(top - at["y"]) <= at["height"] for top in clusters), (clusters, at)
     page.keyboard.press("Escape")
-    expect(field).to_be_hidden()
+    expect(card).to_be_hidden()
 
     page.keyboard.press("s")
     expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
@@ -171,19 +192,9 @@ def test_a_comment_on_a_markdown_table_taller_than_the_window_stands_in_sight(
     page.keyboard.type(code)
     expect(field).to_be_focused()
     rendered(page)
+    assert table.bounding_box()["y"] < 0, table.bounding_box()
     box = field.bounding_box()
     assert 0 <= box["y"] and box["y"] + box["height"] <= 900, box
-    write(field, "Is this whole table right?")
-    with sending(page, "the comment on the table"):
-        page.keyboard.press("ControlOrMeta+Enter")
-    [anchor] = [
-        event["anchor"]
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
-    ]
-    assert anchor.get("datum") == "preview", anchor
-    assert anchor["quote"].startswith("Name Value r1 value 1"), anchor
-    assert anchor["quote"].endswith("r80 value 80"), anchor
 
 
 def test_a_written_markdown_passage_reads_rendered_over_its_exact_source(

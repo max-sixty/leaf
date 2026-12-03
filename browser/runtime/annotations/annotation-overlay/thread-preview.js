@@ -226,7 +226,7 @@ import {
   standsTall,
 } from "./comment-placement.js";
 import { markRoom } from "../../readings/mark-room.js";
-import { passageGeometry } from "../../readings/resolved-target.js";
+import { passageBlock, passageGeometry } from "../../readings/resolved-target.js";
 import { floatingPlacement, floatingUi, floatingGeometry } from "./floating.js";
 import { surfaceGrip } from "./surface-grip.js";
 import {
@@ -869,7 +869,7 @@ export function createThreadPreview({
   };
   // What the card stands by, read as the comment box reads it (comment-placement.js):
   // its target's shown box, or the row a pointing gesture named in it, and the line it
-  // stands level with, a quoted passage's first. A thread with no target stands by its
+  // stands level with, a quoted passage's first unless the passage is a whole block. A thread with no target stands by its
   // cluster.
   function threadCardPlace(session         , control         ) {
     const target = targetFor(session.entry);
@@ -893,8 +893,11 @@ export function createThreadPreview({
       };
     }
     const thread = threadCardThread(session);
+    const placed = placedAt(thread.id);
     const words =
-      !point && thread.anchor?.quote ? passageGeometry(placedAt(thread.id)) : null;
+      !point && thread.anchor?.quote && !passageBlock(placed)
+        ? passageGeometry(placed)
+        : null;
     const place = commentAttachment({ target, point, passage: words });
     // Floating UI follows the scrollers around what the card stands by, so a card on a
     // row deep in a target follows the box that scrolls that row, not only the target's.

@@ -534,8 +534,10 @@ function passageAimTarget(passage         , datum         )                   {
 
 // The element its widget marks around a passage in a datum whose words are all of the
 // element's, as a pointed block's are: the passage stands at that element, as a comment
-// on an element does, so its comment box keeps clear of the whole table it names
-// rather than of its first cell, and a drawing on a picture in it finds its frame there.
+// on an element does (resolved-target.js, `passageBlock`), so its comment box keeps
+// clear of the whole table it names rather than of its first cell, stays in the window
+// while any of a table taller than it shows, and a drawing on a picture in it finds its
+// frame there.
 // The passage's first and last words are the element's, and so are all its words.
 function wholePassage(segments           , datum         ) {
   const [first] = segments;
@@ -1122,12 +1124,13 @@ export function resolveAnchor(anchor        )                                   
         : findQuote(runReading(start, datum), anchor.quote, anchor);
     const [first] = segments;
     if (!first && (anchor.prefix || anchor.suffix)) return null;
+    const block = first && wholePassage(segments, datum);
     return first
       ? {
           ...resolvedPassage({
-            place:
-              wholePassage(segments, datum) ?? annotationAt(first.node, () => datum),
+            place: block ?? annotationAt(first.node, () => datum),
             segments,
+            whole: Boolean(block),
           }),
           datumElement: datum,
           exact: true,

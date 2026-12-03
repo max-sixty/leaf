@@ -44,8 +44,9 @@ import { pageRange } from "../../../dom/native-selection.js";
 import { cancelRender, nextRender, sizeObserver } from "../../../lib/frame-pass.js";
 import { sameAnchor } from "../../../base/anchor-coordinate.js";
 import { declareOffFlowSurface } from "../../../readings/off-flow.js";
-import { shownBox } from "../../../dom/geometry.js";
+import { shownBox, shownParts } from "../../../dom/geometry.js";
 import {
+  passageBlock,
   passageGeometry,
   rangeGeometry,
   targetElement,
@@ -451,9 +452,11 @@ export function createFloatingResponsePlacement({
     }
     const found = response.resolved;
     if (!anchor || !found) return null;
-    const words = anchor.quote ? passageGeometry(found) : null;
-    // A pointed row stands where the hand named it, in a quoted block as in an element;
-    // a selection's words are a row of their own and name none.
+    // A passage that is all of a block's words stands as that block does; other quoted
+    // words stand by their own lines, unless a pointing gesture named a row in them, as
+    // it does in an element. A selection's words are a row of their own and name none.
+    const block = passageBlock(found);
+    const words = anchor.quote && !block ? passageGeometry(found) : null;
     const point = response.pointIn(targetElement(found) ?? targetPlace(found));
     if (words && !point) return words;
     // The full authored box supplies the attachment even when an ancestor clips it.
@@ -461,7 +464,7 @@ export function createFloatingResponsePlacement({
     const box =
       words?.box ??
       union(
-        targetParts(found)
+        (block ? shownParts(block) : targetParts(found))
           .map((part: Element) => shownBox(part))
           .filter(Boolean),
       );

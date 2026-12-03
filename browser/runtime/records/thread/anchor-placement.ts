@@ -328,7 +328,7 @@ export function createAnchorPlacement() {
       placed.set(thread.id, placement);
       note(thread.id, placement, true);
       readings.push({ thread, placement });
-      if (!thread.resolved && !thread.anchor.quote && !thread.anchor.visual && target)
+      if (!thread.resolved && !thread.anchor.visual && target)
         pointable.push({ id: thread.id, key: threadKey(thread), target, placement });
     }
     const pointed = placePoints(pointable, new Set(all.map(threadKey)));

@@ -19,16 +19,19 @@
  *
  * A spawn fork runs as the agent would, with the session's tools and permissions, and
  * the module reports it once its own `turn.complete` arrives (`spawnFork`). In an
- * interactive session in the default permission mode, the repair fork's first request
- * read from the cache all the main thread's last request had sent, and its grep, Read
+ * interactive session, the repair fork's first request read from the cache all the
+ * main thread's last request had sent. In the default permission mode its grep, Read
  * and Edit of a page outside the project each asked the user, in a dialog that took
- * the place of the prompt until answered; its row showed under the prompt, named by
- * its prompt's first words (measured at 2.1.335). Claude Code neither tells the main
- * thread of an agent a plugin spawned nor wakes it as the agent ends, in an
- * interactive session as under `claude -p` (measured at 2.1.334, and for a spawn fork
- * at 2.1.335), so Leaf tells the agent what its fork did (`carrier.py`). A reload of
- * the module while a spawn fork runs forgets it: the fork runs on, and its answer
- * reaches no one, as a light fork's in flight doesn't.
+ * the place of the prompt until answered. In auto mode its grep ran and the
+ * classifier allowed its Edit, but its Read asked whether to allow reads outside the
+ * working directories, a question that stops once the user keeps allowing them. Its
+ * row shows under the prompt, named by `SPAWN_FORK_DESCRIPTION` (measured at
+ * 2.1.335). Claude Code neither tells the main thread of an agent a plugin spawned
+ * nor wakes it as the agent ends, in an interactive session as under `claude -p`
+ * (measured at 2.1.334, and for a spawn fork at 2.1.335), so Leaf tells the agent
+ * what its fork did (`carrier.py`). A reload of the module while a spawn fork runs
+ * forgets it: the fork runs on, and its answer reaches no one, as a light fork's in
+ * flight doesn't.
  * Claude Code loads the module from the copy of Leaf the session's process loaded,
  * whose `bin/leaf` its hooks run (`$.plugin.root`, measured at 2.1.305). A
  * `/reload-plugins` that loads another copy retires this instance, which ends its
@@ -758,6 +761,10 @@ async function complete(
   return { ...ran, elapsed_ms: (await $.clock.now()) - started };
 }
 
+// What the row of a spawn fork under the prompt names it, which would otherwise be
+// its prompt's first words. Leaf's one spawn fork repairs a page.
+const SPAWN_FORK_DESCRIPTION = "Leaf: repair stale page text";
+
 // What waits for the end of each spawn fork this instance started and that still
 // runs, by its agent id.
 const spawned = new Map<string, (ran: Record<string, unknown>) => void>();
@@ -776,7 +783,11 @@ async function spawnFork(
   try {
     let ended: (ran: Record<string, unknown>) => void = () => undefined;
     const ending = new Promise<Record<string, unknown>>((resolve) => (ended = resolve));
-    const reply = await $.agent.spawn({ ...request, subagentType: "fork" });
+    const reply = await $.agent.spawn({
+      ...request,
+      subagentType: "fork",
+      description: SPAWN_FORK_DESCRIPTION,
+    });
     if (reply.agentId === undefined) {
       ran = { failed: reply.deny ?? "Claude Code started no fork" };
     } else {

@@ -49,8 +49,8 @@ Four principles, the user's, bound what the fork may do:
   agent's session with nothing marking the fork, and it adds no mark, message, status
   or control of its own: the user rejected marking its to-dos "added by Leaf" as a
   second entity on the page. The repair fork is the exception: its row shows under
-  the prompt as any agent's does, and in a permission mode that asks, it asks the
-  user about each file outside the project it reads or edits, as the agent would
+  the prompt as any agent's does, and where the session's permission mode asks, it
+  asks the user about the files it reads or edits, as the agent would
   (`hooks/claude-code.ts`).
 - The agent stays sovereign. The agent hears each record and each repair at its next
   step, with its id or words, as its own, and keeps, withdraws or replaces it as it

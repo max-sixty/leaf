@@ -750,7 +750,7 @@ def test_a_stale_passage_starts_a_spawn_fork_that_repairs_the_page(
     ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
     driven.emit("turn.complete", {**ended, "reason": "answer"})
     started = driven.spawns.get(timeout=STATED_TIMEOUT)
-    assert started.keys() == {"prompt", "subagentType"}
+    assert started.keys() == {"prompt", "subagentType", "description"}
     assert started["subagentType"] == "fork"
     assert summary in started["prompt"]
     call = {"tool": "Edit", "input": {}, "isReadOnly": False, "agentId": "agent-1"}

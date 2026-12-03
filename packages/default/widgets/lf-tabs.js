@@ -139,7 +139,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   Mount,
   Option,
@@ -895,7 +894,7 @@ function stablePanels(host             , panels                    )            
     held.panels.every((node, i) => node === panels[i])
   )
     return held;
-  const next            = Equal.byReferenceUnsafe({ host, panels });
+  const next            = { host, panels };
   tabPanelsCache.set(host, next);
   return next;
 }

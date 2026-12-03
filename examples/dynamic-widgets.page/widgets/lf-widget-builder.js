@@ -1,7 +1,8 @@
 /* Both arms ask the same host model for the same request under different output
  * contracts. The component owns each arm's progress and settles the comparison
  * after both previews have started or failed. The form and result sections are
- * authored, so one Mount follows the component’s display at those nodes. Each
+ * authored, so one Mount finds them from the builder it draws in and follows the
+ * component’s display at those nodes. Each
  * preview Mount reveals its own frame before reporting readiness. The words in the
  * request field are the `draft` member, kept in the tab (`members`), so a reload
  * starts the field with them. */
@@ -98,13 +99,9 @@ const Lane = Schema.Struct({
   generatedAt: Schema.Number,
   finishedAt: Schema.Number,
 });
-// What `inputs` reads off the authored page.
-const Authored = Schema.Struct({
-  form: Form,
-  regions: Regions,
-  exhibit: Schema.Boolean,
-});
-const Props = Schema.Struct({ ...Authored.fields, kept: widgetProps.kept });
+// The authored nodes the Mounts work on, which `inputs` checks are all there.
+const Authored = Schema.Struct({ form: Form, regions: Regions });
+const Props = Schema.Struct({ exhibit: Schema.Boolean, kept: widgetProps.kept });
 const Lanes = Schema.Struct({ leaf: Lane, html: Lane });
 const Model = Schema.Struct({
   request: Schema.NullOr(Schema.String),
@@ -248,15 +245,16 @@ const PresentBuilder = Mount.makeStream(
   "PresentWidgetBuilder",
   {
     args: {
-      form: Form,
-      regions: Regions,
       initialRequest: Schema.NullOr(Schema.String),
       display: Display,
     },
   },
-  (_marker, { form, regions, initialRequest }, changes) =>
+  (marker, { initialRequest }, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
+        const { form, regions } = authoredOf(
+          /** @type {HTMLElement} */ (marker.closest("lf-widget-builder")),
+        );
         const controller = new AbortController();
         const { signal } = controller;
         yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
@@ -316,10 +314,13 @@ const PresentBuilder = Mount.makeStream(
 const Preview = Mount.makeStream(
   "WidgetBuilderPreview",
   {
-    args: { name: Name, container: SameNode, output: Output, start: Schema.Number },
+    args: { name: Name, output: Output, start: Schema.Number },
   },
-  (_marker, { name, container, output, start }) =>
+  (marker, { name, output, start }) =>
     Stream.callback((queue) => {
+      const { preview: container } = authoredOf(
+        /** @type {HTMLElement} */ (marker.closest("lf-widget-builder")),
+      ).regions[name];
       /** @param {unknown} error */
       const failed = (error) => {
         Queue.offerUnsafe(
@@ -487,12 +488,9 @@ export const WidgetBuilder = Html.component({
   view: (h, model) => {
     const marker = h.div.attr("hidden", "");
     if (h.props.exhibit) return marker;
-    const { form, regions } = h.props;
     return marker
       .onMount(
         PresentBuilder({
-          form,
-          regions,
           initialRequest: keptDraft(h.props),
           display: displayOf(model),
         }),
@@ -504,7 +502,6 @@ export const WidgetBuilder = Html.component({
             ? h.span.key(`${name}:${model.start}`).onMount(
                 Preview({
                   name,
-                  container: h.props.regions[name].preview,
                   output,
                   start: model.start,
                 }),
@@ -539,19 +536,25 @@ function readRegion(host, name) {
 
 const readAuthored = Schema.decodeUnknownSync(Authored);
 
+/** The builder's authored form and result sections, or a thrown error naming the part
+ * the page lacks. @param {HTMLElement} host */
+const authoredOf = (host) =>
+  readAuthored({
+    form: {
+      form: host.querySelector("#widget-form"),
+      field: host.querySelector("#widget-request"),
+      button: host.querySelector("#widget-generate"),
+      status: host.querySelector("#widget-status"),
+    },
+    regions: { leaf: readRegion(host, "leaf"), html: readRegion(host, "html") },
+  });
+
 defineWidget("lf-widget-builder", WidgetBuilder, {
   // The words in the request field, which the tab keeps. Where the tab kept none, it
   // gives none until the reader types.
   members: { draft: { get: ({ draft }) => draft ?? undefined, kept: true } },
-  inputs: (host) =>
-    readAuthored({
-      form: {
-        form: host.querySelector("#widget-form"),
-        field: host.querySelector("#widget-request"),
-        button: host.querySelector("#widget-generate"),
-        status: host.querySelector("#widget-status"),
-      },
-      regions: { leaf: readRegion(host, "leaf"), html: readRegion(host, "html") },
-      exhibit: host.matches("[data-lf-exhibit] *"),
-    }),
+  inputs: (host) => {
+    authoredOf(host);
+    return { exhibit: host.matches("[data-lf-exhibit] *") };
+  },
 });

@@ -87,7 +87,6 @@
  * and that preview describes the link to a screen reader where focus lands on it. */
 import {
   Effect,
-  Equal,
   Html,
   Mount,
   Option,
@@ -1247,10 +1246,10 @@ function stableOutline(
     )
   )
     return prev;
-  const next: TocOutline = Equal.byReferenceUnsafe({
+  const next: TocOutline = {
     main,
     sections: sections.map(({ heading, destination }) => ({ heading, destination })),
-  });
+  };
   keptOutlines.set(host, next);
   return next;
 }

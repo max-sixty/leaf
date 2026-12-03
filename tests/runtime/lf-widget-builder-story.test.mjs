@@ -5,35 +5,9 @@ import { Effect } from "/vendor/effect-ui.js";
 import { Generate } from "/runtime/effect-widget.js";
 import { WidgetBuilder } from "../../examples/dynamic-widgets.page/widgets/lf-widget-builder.js";
 
-const node = () => document.createElement("div");
-const region = () => ({
-  section: node(),
-  status: node(),
-  clock: node(),
-  metrics: node(),
-  error: node(),
-  preview: node(),
-  empty: node(),
-  request: node(),
-  instructions: node(),
-  code: node(),
-  compiled: null,
-  css: null,
-  js: null,
-});
-
 test("One request starts two independent arms and a failed arm leaves the other working", () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(WidgetBuilder, {
-      form: {
-        form: document.createElement("form"),
-        field: document.createElement("textarea"),
-        button: document.createElement("button"),
-        status: node(),
-      },
-      regions: { leaf: region(), html: region() },
-      exhibit: false,
-    });
+    const story = yield* Story.make(WidgetBuilder, { exhibit: false });
     // The tab keeps the words in the request field as the Model holds them
     // (lf-widget-builder.js, `members`), and a submit leaves them.
     assert.equal(story.model.draft, null);

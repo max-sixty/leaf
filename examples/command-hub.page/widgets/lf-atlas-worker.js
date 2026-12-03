@@ -10,8 +10,8 @@ import {
   ShowHeld,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { SameNode } from "/runtime/lib/effect-helpers.js";
 import { keeps } from "/runtime/lib/keeps.js";
+import { closestAcross } from "/runtime/lib/shadow-tree.js";
 
 const Message = UiSchema.TaggedEnum({
   ShowLatest: {},
@@ -32,12 +32,12 @@ const SyncWorker = Mount.makeStream(
   "SyncAtlasWorker",
   {
     args: {
-      host: SameNode,
       stateWord: Schema.NullOr(Schema.String),
       pending: Schema.Boolean,
     },
   },
-  (_frame, { host }, changes) => {
+  (frame, _args, changes) => {
+    const host = /** @type {HTMLElement} */ (closestAcross(frame, "lf-atlas-worker"));
     const sync = changes.pipe(
       Stream.tap(({ stateWord, pending }) =>
         Effect.sync(() => {
@@ -69,7 +69,7 @@ const reading = (state) => {
 
 export const AtlasWorker = Html.component({
   name: "AtlasWorker",
-  props: Schema.Struct({ ...widgetProps, host: SameNode }),
+  props: Schema.Struct({ ...widgetProps, id: Schema.String }),
   model: Schema.Struct({ note: Schema.String, pending: Schema.Boolean }),
   message: Message,
 }).make({
@@ -82,7 +82,7 @@ export const AtlasWorker = Html.component({
     ShowLatest: ($) => $.run(ShowHeld.make()),
   },
   view: (h, { note, pending }) => {
-    const { host } = h.props;
+    const { id } = h.props;
     const { stateWord, note: current } = reading(h.props.state);
     const disclosure = h.details
       .onMount(
@@ -94,7 +94,7 @@ export const AtlasWorker = Html.component({
       )
       .children(
         h.summary.attr("part", "summary").children(
-          h.slot.attr("name", "name").children(host.id),
+          h.slot.attr("name", "name").children(id),
           h.span
             .class("atlas-worker-state")
             .attr("part", "state")
@@ -120,12 +120,12 @@ export const AtlasWorker = Html.component({
       );
     return h.div
       .attr("part", "frame")
-      .onMount(SyncWorker({ host, stateWord, pending }))
+      .onMount(SyncWorker({ stateWord, pending }))
       .children(disclosure);
   },
 });
 
 defineWidget("lf-atlas-worker", AtlasWorker, {
   shadow: true,
-  inputs: (host) => ({ host }),
+  inputs: (host) => ({ id: host.id }),
 });

@@ -140,7 +140,8 @@ with:
   or data contract waits for the maintainer; other growth waits unless an
   independent review (Tend on a pull request, or an independent reviewer when
   landing without one) confirms nothing smaller works (`packages/AGENTS.md`, "A
-  widget's need of Leaf"), named in the commit as a call the maintainer may reverse.
+  widget's need of Leaf"). The commit names the addition and why nothing smaller
+  works, as a call the maintainer may reverse.
 - **Complicating the core.** Adding to the browser runtime or the server a
   mechanism that later changes there must reason about, such as a mode or state
   several modules read, a special case spread across owners, or a queue with

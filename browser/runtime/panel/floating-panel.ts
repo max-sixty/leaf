@@ -187,10 +187,10 @@
  * thread at the first one's height, cut off or with room under it, until their next
  * turn, and a key's Resolve, which aims at nothing, holds it too.
  *
- * Container transitions (dom/motion.js, `createHeightTransition`, and CSS `width`/`left`
- * transitions in floating-panel.css) animate panel fold/unfold, More room, view switches,
- * list refits, and sends smoothly on `--lf-motion-ease`, while leaving `height: auto` at
- * rest so typing grows and shrinks the field in one frame. Sent messages enter via
+ * Container transitions (dom/motion.js, `tweenMotion` and `createHeightTransition`, in
+ * panel/box-motion-controller.ts) animate panel fold/unfold, More room, view switches,
+ * list refits, and sends smoothly together on `--lf-motion-ease`, while leaving
+ * `height: auto` at rest so typing grows and shrinks the field in one frame. Sent messages enter via
  * `@starting-style` on the same clock. */
 import { Atom, type Html } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
@@ -1990,7 +1990,8 @@ export function createFloatingPanel({
     const search = activeSearch();
     const folded = isFolded();
     const wasFolded = host.dataset.lfRest === "mark";
-    const wasOpen = host.hasAttribute("data-lf-open");
+    const priorView = host.getAttribute("data-lf-open");
+    const wasOpen = priorView !== null;
     if (host.dataset.lfRest !== undefined && folded !== wasFolded)
       captureHeight(folded ? "fold" : "resize");
     keeps(host, "data-lf-search", search || null);
@@ -2024,7 +2025,13 @@ export function createFloatingPanel({
     const wide = expandedNow(top, words);
     markRoom(top, words);
     if (wide !== host.hasAttribute("data-lf-expanded") && !folded)
-      captureHeight(!wasOpen && !top ? "expand" : "resize");
+      captureHeight(
+        !wasOpen && !top && !wasFolded
+          ? "expand"
+          : priorView && priorView === top?.view && !wasFolded
+            ? "open-expand"
+            : "resize",
+      );
     keeps(host, "data-lf-expanded", wide ? "" : null);
     buildingFrame = true;
     let frame: ReturnType<typeof panelProps>;

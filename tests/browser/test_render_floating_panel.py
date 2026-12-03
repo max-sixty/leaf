@@ -7036,6 +7036,74 @@ def test_a_thread_view_expands_from_its_head_without_growing_the_reply_box(
     expect(head_expand).to_be_hidden()
 
 
+def test_a_tall_thread_view_expands_from_its_head_and_collapses_from_its_height(
+    browser, serve
+):
+    """Widening a headroom-capped thread keeps its head button inside the card from
+    frame 0 instead of slicing it off the top, and collapsing starts from the wide
+    height instead of clamping to narrow headroom on frame 0."""
+    url = serve(LONG_PAGE)
+    thread_id = panel_comment(
+        serve.page_dir, "Opening turn in a tall thread.", anchor={"section": "p0"}
+    )
+    for i in range(18):
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "reply",
+                "parent": thread_id,
+                "author": "agent",
+                "agent": "Claude",
+                "revision": 1,
+                "text": f"Turn {i}.",
+            },
+        )
+    page = open_page(
+        browser,
+        url,
+        context=browser.new_context(viewport={"width": 1280, "height": 800}),
+    )
+    page.emulate_media(reduced_motion="no-preference")
+    choose_threads_in_panel(page)
+    open_threads(page)
+    page.locator(".lf-fp-thread").first.click()
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    settled(page)
+
+    head_expand = page.locator(".lf-fp-head-expand")
+    card = page.locator(".lf-fp-card")
+    narrow = card.bounding_box()
+
+    hold_panel_height(page)
+    head_expand.click()
+    pause_panel_transitions(page)
+    frame0_expand = page.evaluate(
+        """() => {
+          const c = document.querySelector('.lf-fp-card').getBoundingClientRect();
+          const e = document.querySelector('.lf-fp-head-expand').getBoundingClientRect();
+          return { cardTop: c.top, cardHeight: c.height, headTop: e.top };
+        }"""
+    )
+    assert frame0_expand["headTop"] >= frame0_expand["cardTop"] - 1, frame0_expand
+    finish_panel_transitions(page)
+    wide = card.bounding_box()
+    assert wide["height"] > narrow["height"] + 40, (narrow, wide)
+
+    hold_panel_height(page)
+    head_expand.click()
+    pause_panel_transitions(page)
+    frame0_collapse = page.evaluate(
+        """() => {
+          const c = document.querySelector('.lf-fp-card').getBoundingClientRect();
+          const e = document.querySelector('.lf-fp-head-expand').getBoundingClientRect();
+          return { cardTop: c.top, cardHeight: c.height, headTop: e.top };
+        }"""
+    )
+    assert frame0_collapse["cardHeight"] > narrow["height"] + 40, frame0_collapse
+    assert frame0_collapse["headTop"] >= frame0_collapse["cardTop"] - 1, frame0_collapse
+    finish_panel_transitions(page)
+
+
 import pytest
 from render_harness import (
     LONG_PAGE,

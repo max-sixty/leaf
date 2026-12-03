@@ -64,6 +64,7 @@ import { claimsEsc, keys } from "../dom/keyboard/scopes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { drawn } from "../dom/focus-targets.js";
 import { repaint } from "../dom/repaint.js";
 
@@ -412,12 +413,12 @@ export function createReactionController({
       return;
     }
     if (on === reactArmed && (surface === reactSurface || !surface)) return;
-    if (on && claimsEsc(focused())) return;
+    if (on && claimsEsc(focused(readAtom))) return;
     // Closing hides the palette synchronously. Capture its focused control first: a
     // reply's list hands focus back to its opener as it closes, and the margin's goes
     // with its contribution, after which the browser reports where focus went rather
     // than the choice the user was on, the fact the return below reads.
-    const closingActive = on ? null : focused();
+    const closingActive = on ? null : focused(readAtom);
     if (!on) {
       closeReact(closingActive);
       repaint();
@@ -537,7 +538,7 @@ export function createReactionController({
       binding,
     );
     // The bar stands whole around the ring, so the step says no position.
-    focusDestination(cycledRow(choices, focused(), backward ? -1 : 1), "move");
+    focusDestination(cycledRow(choices, focused(readAtom), backward ? -1 : 1), "move");
   }
 
   const REACT = {
@@ -578,7 +579,7 @@ export function createReactionController({
             const emoji = reactionEmoji()[ordinal];
             if (emoji)
               marginOffer?.activate(marginReactionKey(emoji, ordinal), {
-                origin: focused(),
+                origin: focused(readAtom),
               });
             return;
           }
@@ -603,8 +604,8 @@ export function createReactionController({
         keys: PRESS,
         title: "choose",
         when: () =>
-          responseChoices(reactSurface).some((choice) => choice === focused()),
-        run: () => nativePress(focused())?.(),
+          responseChoices(reactSurface).some((choice) => choice === focused(readAtom)),
+        run: () => nativePress(focused(readAtom))?.(),
       },
       {
         id: "reaction.cancel",

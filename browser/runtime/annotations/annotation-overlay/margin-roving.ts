@@ -10,7 +10,7 @@
    entered a retained context; explicit navigation reveals a hidden pin until focus
    moves off its host and target. */
 
-import { createStateAtom } from "../../base/state-atom.js";
+import { createStateAtom, readAtom } from "../../base/state-atom.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { paintedBox, standsWithheld } from "./margin-layout.js";
 import { standsFolded } from "./pin-seating.js";
@@ -152,7 +152,7 @@ export function createMarginRoving({
     seenRows([...markerRows()].filter((row) => nearRows.has(row)));
 
   function stepClusterMarginEntries(binding: string) {
-    const active = focused();
+    const active = focused(readAtom);
     const host = closestAcross(active, "[data-lf-margin-for]");
     const buttons = clusterMarginEntries(host);
     const current = buttons.find((button) => button === active);
@@ -197,7 +197,7 @@ export function createMarginRoving({
 
   // The row focus stands on, which the stop stays on while it does (`syncRoving`).
   const focusedRow = () => {
-    const at = focused();
+    const at = focused(readAtom);
     return at instanceof HTMLElement && at.matches(".lf-margin-marker") ? at : null;
   };
   let rovedRow: HTMLElement | null = null;
@@ -387,7 +387,7 @@ export function createMarginRoving({
       repeat: true,
       when: () => {
         drawnMargin.read();
-        const active = focused();
+        const active = focused(readAtom);
         return (
           active !== null &&
           active.matches(".lf-margin-entry") &&
@@ -411,7 +411,8 @@ export function createMarginRoving({
       when: () => {
         drawnMargin.read();
         return (
-          Boolean(focused()?.matches(".lf-margin-marker")) && visibleRows().length > 0
+          Boolean(focused(readAtom)?.matches(".lf-margin-marker")) &&
+          visibleRows().length > 0
         );
       },
     })),

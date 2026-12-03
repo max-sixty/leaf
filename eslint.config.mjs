@@ -784,15 +784,15 @@ const nativeLayersRule = {
   },
 };
 
-// Where the user stands is read through `focused()` in dom/focus.js, or `focused(tree)` for
-// the node representing it in one tree, as `tree.activeElement` retargets focus. A raw
+// Where the user stands is read through `focused(get)` in dom/focus.js, or
+// `focused(get, tree)` for the node representing it in one tree, as `tree.activeElement` retargets focus. A raw
 // `activeElement`, of the document or of a shadow root, misses a label press that holds
 // the user on the element they stood on, and the document's stops at the host of the
 // shadow tree they stand in, so a copy of that reading answers differently from every
 // other at exactly those edges. A frame's `contentDocument.activeElement` is the frame
 // page's own question. The option names the files that may still read it.
 const CURRENT_LOCATION_READ_MESSAGE =
-  "Read the user’s current location with focused() (runtime/dom/focus.js), or focused(tree) for the node representing it in one document or shadow root: a raw activeElement misses a label press holding them and focus inside shadow trees.";
+  "Read the user’s current location with focused(get) (runtime/dom/focus.js), or focused(get, tree) for the node representing it in one document or shadow root: a raw activeElement misses a label press holding them and focus inside shadow trees.";
 export const currentLocationReadsRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
@@ -812,8 +812,9 @@ export const currentLocationReadsRule = {
         )
           context.report({ node, message: CURRENT_LOCATION_READ_MESSAGE });
       },
-      // `scope.contains(focused())`, in either reading, stops at a shadow root and misses a
-      // node slotted into the scope, where `currentLocationIn(scope)` climbs as rendered.
+      // `scope.contains(focused(get))`, in either reading, stops at a shadow root and misses
+      // a node slotted into the scope, where `currentLocationIn(get, scope)` climbs as
+      // rendered.
       CallExpression(node) {
         const { callee, arguments: args } = node;
         const first = unwrap(args[0]);
@@ -829,7 +830,7 @@ export const currentLocationReadsRule = {
           context.report({
             node,
             message:
-              "Ask whether the user’s current location is in a scope with currentLocationIn(scope) (runtime/dom/focus.js): contains() stops at a shadow root.",
+              "Ask whether the user’s current location is in a scope with currentLocationIn(get, scope) (runtime/dom/focus.js): contains() stops at a shadow root.",
           });
       },
     };

@@ -142,6 +142,7 @@ import { threadIdNamed, threadNamed, threadState } from "./state.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { runtime } from "../../state/context.js";
 import { onCurrentLocation, focused } from "../../dom/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import {
   onReadingInterrupted,
   readingIsContinuous,
@@ -573,7 +574,7 @@ export function newsNotice() {
 function pressNews(node             , open                      ) {
   node.addEventListener("mousedown", (event) => event.preventDefault());
   const show = () => {
-    const currentLocation = focused() === node;
+    const currentLocation = focused(readAtom) === node;
     const landing = open();
     if (currentLocation && landing) focusThread(landing, "move");
   };

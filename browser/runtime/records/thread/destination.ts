@@ -133,7 +133,7 @@ import { openMessageEditIn } from "./message-edit.js";
 import { authoredHolder } from "./messages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThreadWith } from "./placement.js";
-import { mirrored, type AtomRead } from "../../base/state-atom.js";
+import { mirrored, type AtomRead, readAtom } from "../../base/state-atom.js";
 import { documentChangesAtom } from "../../state/semantic-state.js";
 import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
@@ -256,7 +256,7 @@ export function createThreadDestinations({
   // is at none. Returning to the page can leave a margin card open with focus on the
   // body, and its visible conversation remains the current one in that state. A walk
   // asks the same of the node its origin was read from (records/current-target.js).
-  const threadHere = (active = focused()) => {
+  const threadHere = (active = focused(readAtom)) => {
     const held = threadIn(active);
     if (held) return held;
     const shown = preview?.accompanied() ?? null;
@@ -277,7 +277,7 @@ export function createThreadDestinations({
   onCurrentLocation((node) => {
     lastIn = drawnThreadId(threadIn(node)) ?? lastIn;
   });
-  const threadAtCurrentLocation = (active = focused()) => {
+  const threadAtCurrentLocation = (active = focused(readAtom)) => {
     const here = drawnThreadId(threadHere(active));
     if (here) return here;
     const ids = active ? threadIdsAt(active) : [];
@@ -738,7 +738,7 @@ export function createThreadDestinations({
           await openPageThread(thread.id, {
             part: "thread",
             focus:
-              replyThreadKey(focused()) !== key &&
+              replyThreadKey(focused(readAtom)) !== key &&
               drawnThreadId(heldThread()) === thread.id,
             travel: false,
             scroll: false,

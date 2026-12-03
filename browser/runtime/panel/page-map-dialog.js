@@ -74,6 +74,7 @@ import { nextRender } from "../lib/frame-pass.js";
 import { blockAt, says } from "../readings/passages.js";
 import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import {
   DeclareKeys,
@@ -222,7 +223,7 @@ const stopsOf = (groups                  , query        ) =>
   );
 // The row a walk steps from: the one focus stands on, by its key.
 const focusedStop = () => {
-  const at = focused();
+  const at = focused(readAtom);
   return isHTML(at) ? (at.dataset.lfMapKey ?? null) : null;
 };
 
@@ -818,7 +819,7 @@ export function createPageMapDialog({
       focusSpill = false,
     }                                                     = {},
   ) {
-    const openedFrom = invoker ?? focused();
+    const openedFrom = invoker ?? focused(readAtom);
     target = entry ? targetFor(entry) : null;
     const fresh = !dialog.open;
     if (fresh) {

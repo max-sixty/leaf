@@ -293,7 +293,7 @@ export function createThreadsController({
       ...drafts.map(({ key }) => key),
       ...joined.map(({ thread }) => thread.key),
     ]);
-    const carried = Boolean(focused()?.closest(".lf-fp-joined")) || inList();
+    const carried = Boolean(focused(readAtom)?.closest(".lf-fp-joined")) || inList();
     // Where only resolved threads joined, the row it lands on stands under Resolved,
     // which unfolds to show it (`settledHeading`).
     if (

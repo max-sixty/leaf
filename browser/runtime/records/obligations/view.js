@@ -35,7 +35,7 @@ import { landingRoom } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
-import {                createStateAtom } from "../../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { decisionControls, nativePress } from "../../dom/keyboard/bindings.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
@@ -230,7 +230,8 @@ export function createObligationView({
   // from its own local meaning to the whole obligation again.
   let reviewedThrough                 = null;
   function hasReviewedFocus() {
-    if (reviewedThrough?.isConnected && focused() === reviewedThrough) return true;
+    if (reviewedThrough?.isConnected && focused(readAtom) === reviewedThrough)
+      return true;
     reviewedThrough = null;
     return false;
   }
@@ -249,7 +250,7 @@ export function createObligationView({
   // answered obligation leaves both worklists but stays in the active inventory: the
   // On Me's Done rows can return the user to it, and being there restores
   // the same numeric action route so they can revise the recorded answer.
-  function currentLocationObligation(held = focused()) {
+  function currentLocationObligation(held = focused(readAtom)) {
     if (!held || held === document.body) return null;
     const record = obligationIn(held);
     if (!record) return null;
@@ -403,7 +404,7 @@ export function createObligationView({
   // margin entry for the same obligation are keyed by that id already, so a patch hands each of
   // them back as the same element, still holding the focus the user put on it.
   function captureCurrentLocation() {
-    const held = focused(document);
+    const held = focused(readAtom, document);
     if (!held || held === document.body || inChrome(held)) return null;
     return currentLocationObligation()?.id ?? null;
   }

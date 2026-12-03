@@ -23,6 +23,7 @@ import {
   descriptionOf,
 } from "./bindings.js";
 import { focused } from "../focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { paintKeys, watchCommandScopes } from "./scopes.js";
 
 // Native activation reads declarations without assembling or validating the keyboard
@@ -212,7 +213,7 @@ function rung() {
       if (step) steps.push({ ...step, name });
     }
   }
-  const here = focused();
+  const here = focused(readAtom);
   let surface = null;
   for (const { root } of steps) {
     if (!root || root === document || !renderedUnder(here, root)) continue;

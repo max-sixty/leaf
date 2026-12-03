@@ -688,7 +688,7 @@ export function createUndo({
     giveBackWords(held.ctx, held.text, held.payload);
     notice(`Undone: ${taken}`, { holds: true });
     await resumeDraft(held.ctx, { intent });
-    const box = focused();
+    const box = focused(readAtom);
     if (intent() && box) backgroundFlash(box);
   }
   function undoLast() {

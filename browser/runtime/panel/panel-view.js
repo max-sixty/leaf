@@ -34,6 +34,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { keepFieldKeys } from "../base/field-keys.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { cycledRow } from "../dom/keyboard/bindings.js";
 import {
   DeclareKeys,
@@ -376,7 +377,7 @@ export function panelWalkModel(stage                        ) {
 // list view itself when it holds at least one stop. Shared by `PANEL_KEYS` and
 // `floating-panel.ts` (`threads-controller.ts`).
 export function isInPanelList(host         )          {
-  const at = focused();
+  const at = focused(readAtom);
   if (!isHTML(at) || !host.contains(at)) return false;
   if (at.dataset.lfWalkKey !== undefined) return true;
   return (
@@ -397,7 +398,7 @@ export const ReturnToLeaf = Command.make("FloatingPanel.returnToLeaf", {}, () =>
 );
 
 const focusedWalkKey = (within         )                => {
-  const at = focused();
+  const at = focused(readAtom);
   return isHTML(at) && within.contains(at) ? (at.dataset.lfWalkKey ?? null) : null;
 };
 
@@ -427,12 +428,12 @@ export const PANEL_KEYS                                     = (shell, send) => {
   const host = shell.parentElement ?? shell;
   const viewElement = () => host.querySelector             (".lf-fp-view");
   const atView = () => {
-    const at = focused();
+    const at = focused(readAtom);
     return isHTML(at) && host.contains(at) && at.classList.contains("lf-fp-view");
   };
   const inList = () => isInPanelList(host);
   const tabAt = ()                                        => {
-    const el = focused()?.closest             ("[data-lf-tab]") ?? null;
+    const el = focused(readAtom)?.closest             ("[data-lf-tab]") ?? null;
     const id = el && host.contains(el) ? (el.dataset.lfTab         ) : null;
     return id !== null ? { el: el , id } : null;
   };
@@ -477,7 +478,7 @@ export const PANEL_KEYS                                     = (shell, send) => {
         touch: false,
         travels: true,
         when: () => {
-          const at = focused();
+          const at = focused(readAtom);
           return (
             isHTML(at) && host.contains(at) && at.hasAttribute("data-lf-comparable")
           );
@@ -505,7 +506,7 @@ export const MENU_STAGE_KEYS                                     = (stage, send)
   at: stage,
   title: "In the menu",
   when: () => {
-    const at = focused();
+    const at = focused(readAtom);
     return (
       isHTML(at) &&
       at.dataset.lfWalkKey !== undefined &&
@@ -618,7 +619,7 @@ export const PanelWalk = Mount.make(
                 return key !== undefined && landingKeys.includes(key);
               })
             : undefined) ??
-          listed.find((el) => el === focused()) ??
+          listed.find((el) => el === focused(readAtom)) ??
           (stopKey !== undefined
             ? listed.find((el) => el.dataset.lfWalkKey === stopKey)
             : undefined) ??

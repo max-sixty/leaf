@@ -1,6 +1,7 @@
 /* Compiled from focus.ts by build/typescript.mjs; edit that file. */ /* Focus readings shared by thread paint and commands. */
 import { drawn } from "../../dom/focus-targets.js";
 import { focusDestination, focused, pressLed } from "../../dom/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { holdCurrentLocation } from "../../dom/focus-holds.js";
 import { onPress } from "../../dom/press.js";
 import { coarsePointer } from "../../base/pointer.js";
@@ -80,7 +81,7 @@ export function threadFocusDestination(
 
 // The thread whose root holds focus. A control inside it keeps its own command scope.
 export function focusedThreadTarget() {
-  const active = focused();
+  const active = focused(readAtom);
   return active?.matches(THREAD) ? active : null;
 }
 
@@ -90,7 +91,7 @@ export function focusedThreadTarget() {
 // the node its origin was read from (`threadIn`).
 export const threadIn = (node                         ) =>
   closestAcross(node ?? null, THREAD);
-export const heldThread = () => threadIn(focused());
+export const heldThread = () => threadIn(focused(readAtom));
 
 // Its logged id.
 const heldThreadId = () => drawnThreadId(heldThread());
@@ -183,13 +184,14 @@ export async function replyDestination(
   if (!mayReply()) return null;
   const shown = await open(id, { part: "reply", scroll, intent: mayReply });
   const thread = shown instanceof Element ? closestAcross(shown, THREAD) : null;
-  if (!thread || focused() !== shown || !mayReply()) return null;
+  if (!thread || focused(readAtom) !== shown || !mayReply()) return null;
   // The destination may put the user's own row in place of the one `open` landed on
   // (replies.js, `carry`), and they go on in it.
   const control = destination(thread);
   if (!control) return null;
-  if (control !== focused()) mayReply.handoff(() => focusDestination(control, "move"));
-  return focused() === control && mayReply() ? control : null;
+  if (control !== focused(readAtom))
+    mayReply.handoff(() => focusDestination(control, "move"));
+  return focused(readAtom) === control && mayReply() ? control : null;
 }
 
 // The thread itself, for a user whose node has no like where it now stands. Another
@@ -203,10 +205,12 @@ async function threadDestination(
   may            ,
   travellingTo                         ,
 ) {
-  const at = focused();
+  const at = focused(readAtom);
   if (travellingTo(id) || (at && at !== document.body && drawn(at))) return null;
   const shown = await open(id, { part: "thread", intent: may });
-  return shown instanceof Element && focused() === shown && may() ? shown : null;
+  return shown instanceof Element && focused(readAtom) === shown && may()
+    ? shown
+    : null;
 }
 
 const carried = new WeakSet         ();

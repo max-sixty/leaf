@@ -171,6 +171,7 @@ import {
   carryingThreadPlace,
   currentLocationThreadId,
 } from "../../records/thread/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 
 import { claimed } from "../../records/thread/surfaces.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
@@ -704,7 +705,7 @@ export function createMarginProjection({
   let awaitingRow                 = null;
   watchAnnotations((hidden) => {
     if (hidden) {
-      const holding = closestAcross(focused(), ".lf-margin-cluster");
+      const holding = closestAcross(focused(readAtom), ".lf-margin-cluster");
       if (
         holding?.getAttribute("data-lf-place") === "pin" &&
         holding.lfTarget?.isConnected
@@ -903,9 +904,10 @@ export function createMarginProjection({
     // none does (dom/focus.js, `onCurrentLocation`).
     const primary = host.present(projection);
     const options = host.options;
-    const lostOptionFocus = focus.focusedOption && !currentLocationIn(options);
-    const lostPrimaryFocus = focus.focusedPrimary && !currentLocationIn(host);
-    if (!projection.hasOptions && (focused() === more || lostOptionFocus)) {
+    const lostOptionFocus =
+      focus.focusedOption && !currentLocationIn(readAtom, options);
+    const lostPrimaryFocus = focus.focusedPrimary && !currentLocationIn(readAtom, host);
+    if (!projection.hasOptions && (focused(readAtom) === more || lostOptionFocus)) {
       const destination = primary ?? (primaryReading(entry) ? marker : null);
       if (destination === marker && marker.hidden) marker.lfTakeFocus = true;
       else if (destination) focusDestination(destination, "return");
@@ -951,7 +953,8 @@ export function createMarginProjection({
       ? (hosts.get(selected.entry.key)?.lfTarget ?? null)
       : null;
     const forcedKey = selected?.forced ? selected.entry.key : null;
-    const threadOwnerHeld = transferThreadFocus || focused() === selected?.control;
+    const threadOwnerHeld =
+      transferThreadFocus || focused(readAtom) === selected?.control;
     transferThreadFocus = false;
     if (!nav.isConnected) move(chromeRoot, nav, chromeForeground);
     pageInventory = inventory;
@@ -1086,9 +1089,13 @@ export function createMarginProjection({
       drawnHosts.push(host);
       roving.noteRowsChanged();
       const focus = {
-        focusedPrimary: Boolean(host.primary && currentLocationIn(host.primary)),
-        focusedOption: Boolean(host.options && currentLocationIn(host.options)),
-        focusedToggle: focused() === more,
+        focusedPrimary: Boolean(
+          host.primary && currentLocationIn(readAtom, host.primary),
+        ),
+        focusedOption: Boolean(
+          host.options && currentLocationIn(readAtom, host.options),
+        ),
+        focusedToggle: focused(readAtom) === more,
         // The entry the user is on, by its contribution's key, across the projection
         // that may replace its control (dom/focus-holds.js, keyed `holdFocus`).
         restore: holdFocus(host, { key: "data-lf-margin-entry-identity" }),
@@ -1187,7 +1194,7 @@ export function createMarginProjection({
   }
 
   function refreshHighlight() {
-    const active = focused();
+    const active = focused(readAtom);
     const focusedHost = closestAcross(active, "[data-lf-margin-for]");
     const pointerHost = hoveredHost?.isConnected ? hoveredHost : null;
     // A user on the card's target itself already has its ring there; the
@@ -1365,7 +1372,7 @@ export function createMarginProjection({
     const thread = id ? threadNamed(id) : undefined;
     if (
       id &&
-      !carryingThreadPlace(focused()) &&
+      !carryingThreadPlace(focused(readAtom)) &&
       threadEntry(id) &&
       openInlineThread(id, { unfold: false, card: true })
     )
@@ -1393,8 +1400,8 @@ export function createMarginProjection({
   }
   function closePreview(land                                        = () => letGo()) {
     const button = card.selection()?.control;
-    const at = focused();
-    const heldInside = currentLocationIn(preview) && !carryingThreadPlace(at);
+    const at = focused(readAtom);
+    const heldInside = currentLocationIn(readAtom, preview) && !carryingThreadPlace(at);
     closeLayer(() => card.close(), heldInside && (() => land(button)));
   }
   // A card a window narrowed to phone width gives its thread to where every
@@ -1404,7 +1411,7 @@ export function createMarginProjection({
   // (records/thread/destination.js, `returnToPage`).
   function yieldPreview() {
     const id = drawnThreadId(card.thread());
-    const inCard = currentLocationIn(preview);
+    const inCard = currentLocationIn(readAtom, preview);
     const replying = card.replying();
     const intent = retainUserIntent();
     releaseReplies(preview);
@@ -1472,12 +1479,14 @@ export function createMarginProjection({
   // The target a close from inside the card lands beside, where it is still drawn.
   const besideTarget = () => {
     const target = targetFor(card.selection()?.entry);
-    return currentLocationIn(preview) && target?.isConnected && target.checkVisibility()
+    return currentLocationIn(readAtom, preview) &&
+      target?.isConnected &&
+      target.checkVisibility()
       ? target
       : undefined;
   };
   function keyboardRung({ atFocus = true } = {}) {
-    const active = focused();
+    const active = focused(readAtom);
     const host = closestAcross(active, "[data-lf-margin-for]");
     const selectedControl = card.selection()?.control;
     // A press on the target leaves the card up and the user holding nothing, which
@@ -1819,7 +1828,7 @@ export function createMarginProjection({
     awaitingRow = null;
     if (
       !node ||
-      focused() !== node ||
+      focused(readAtom) !== node ||
       previewOpen() ||
       annotationsHidden() ||
       designModeActive()
@@ -1831,7 +1840,7 @@ export function createMarginProjection({
   function followCurrentLocation() {
     awaitingRow = null;
     refreshHighlight();
-    const active = focused();
+    const active = focused(readAtom);
     unfoldCurrentLocation(active);
     if (
       !active ||
@@ -1901,7 +1910,7 @@ export function createMarginProjection({
   // A reply being written in the card carries its thread back itself (features/version.js,
   // `restoreEditingContinuity`), so the card is left to it.
   function captureCurrentLocation() {
-    const active = focused();
+    const active = focused(readAtom);
     const host = closestAcross(active, "[data-lf-margin-for]");
     const control = active?.closest(".lf-margin-entry");
     const selected = card.selection();
@@ -2010,7 +2019,7 @@ export function createMarginProjection({
         (contributionEntryRecord(candidate).owner ?? null) === focus.owner,
     );
     if (!control) return false;
-    if (focused() === control) return true;
+    if (focused(readAtom) === control) return true;
     // Roving tabindex is painted in the margin's next layout frame. The semantic
     // destination is already known here, so lend it a stop if that frame has not run.
     intent.handoff(() => focusDestination(control, "return"));
@@ -2060,7 +2069,8 @@ export function createMarginProjection({
     move(chromeRoot, nav, chromeForeground);
   }
   return {
-    pageMapActive: () => roving.availableRows().some((row) => row === focused()),
+    pageMapActive: () =>
+      roving.availableRows().some((row) => row === focused(readAtom)),
     releaseForMap: (entry       ) => {
       if (expandedOptionsKey && expandedOptionsKey !== entry.key)
         setOptionsOpen(entry, false);

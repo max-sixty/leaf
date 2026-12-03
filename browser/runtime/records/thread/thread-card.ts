@@ -1330,7 +1330,7 @@ export class ThreadView {
     if (!node || !press) return;
     // Focusing New reply can scroll this box to reveal the press. That scroll must not
     // remove the focused press before its Enter can activate it.
-    if (press === focused()) return;
+    if (press === focused(readAtom)) return;
     if (node.getBoundingClientRect().top >= press.getBoundingClientRect().top) return;
     this.#stopWaiting();
     this.repaint();
@@ -1542,11 +1542,15 @@ export class ThreadView {
       this.#outlets[drawThreadHead] && threadPart(wholeThread(this.node), "controls");
     const press =
       head &&
-      focused()?.closest(".lf-thread-news, .lf-next-unread, .lf-resolve, .lf-reopen");
+      focused(readAtom)?.closest(
+        ".lf-thread-news, .lf-next-unread, .lf-resolve, .lf-reopen",
+      );
     const apart =
       press && head?.contains(press) ? [this.replyOutlet, press] : [this.replyOutlet];
     const mayLand = retainUserIntent({
-      source: [this.node, ...apart].find((at) => currentLocationIn(at)) ?? this.node,
+      source:
+        [this.node, ...apart].find((at) => currentLocationIn(readAtom, at)) ??
+        this.node,
       available: () => this.node.isConnected,
     });
     return async () => {
@@ -1556,11 +1560,12 @@ export class ThreadView {
       await this.#retirement?.catch(() => {});
       const place = this.#fold?.querySelector(":scope > summary") ?? this.node;
       const places = [place, ...apart];
-      if (!mayLand() || !places.some((at) => currentLocationIn(at))) return false;
+      if (!mayLand() || !places.some((at) => currentLocationIn(readAtom, at)))
+        return false;
       if (reopening) landInThread(this.#reply?.input ?? this.node);
       // A floating card stands itself (`CardOutlets`, `endNewsMoves`), so landing in
       // it scrolls nothing into view.
-      const control = focused();
+      const control = focused(readAtom);
       if (!this.#outlets.endNewsMoves && control) scrollThreadIntoView(place, control);
       return true;
     };

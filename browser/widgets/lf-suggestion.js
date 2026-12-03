@@ -485,7 +485,8 @@ customElements.define(
       const held =
         this.#pressing ||
         Boolean(
-          this.#margin?.hasCurrentLocation() || (going && currentLocationIn(going)),
+          this.#margin?.hasCurrentLocation() ||
+          (going && currentLocationIn(readAtom, going)),
         );
       if (changing) {
         if (outcome) this.#settle(outcome);

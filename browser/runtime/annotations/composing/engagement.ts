@@ -2,6 +2,7 @@
 import { TEXT_BOX } from "../../dom/control-selectors.js";
 import { dragHeld } from "../../dom/widget-elements.js";
 import { focused } from "../../dom/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import {
   replyCompositionHasDraft,
   replyDraftsHold,
@@ -31,7 +32,7 @@ export function createEngagement({
   function midComposition(
     retains: (node: Element | null | undefined) => boolean = () => false,
   ) {
-    const active = focused();
+    const active = focused(readAtom);
     const replyDraft = replyCompositionHasDraft(active);
     const selection = pageSelection();
     const anchors = [fabAnchorAt(), selection && selectionAnchor(selection)].filter(

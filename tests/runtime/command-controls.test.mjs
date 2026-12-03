@@ -41,6 +41,7 @@ import { nextRender } from "../../browser/runtime/lib/frame-pass.js";
 import { signal } from "/vendor/signals-core.js";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
+import { readAtom } from "../../browser/runtime/base/state-atom.js";
 
 // Ordinary control tests begin with saved input available; startup tests withhold it.
 beforeEach(() => applicationState.setPhase("ready"));
@@ -3415,7 +3416,7 @@ test("a focus move reads again only the keys and buttons that ask where the user
       id: "probe.asking",
       title: "Act",
       keys: ["Alt+6"],
-      when: () => focused() === asking,
+      when: () => focused(readAtom) === asking,
       run: () => {},
     },
   ]);

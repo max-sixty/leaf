@@ -67,7 +67,7 @@ import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { THREAD, SAY_ROW, threadPart } from "./selectors.js";
 import { el } from "../../lib/elements.js";
 import { offer } from "../../lib/controls.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import { createStateAtom, readAtom } from "../../base/state-atom.js";
 import { move } from "../../dom/dom-move.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
@@ -691,7 +691,7 @@ export function createReplyView(
       return redraw;
     },
     take: (owner) => {
-      if (currentLocationIn(composition.row)) blurFocused();
+      if (currentLocationIn(readAtom, composition.row)) blurFocused();
       detach();
       composition.retired = true;
       composition = owner;

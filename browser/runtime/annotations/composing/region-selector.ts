@@ -37,6 +37,7 @@ import { el } from "../../lib/elements.js";
 import { chromeForeground } from "../../base/chrome.js";
 import { paintKeys } from "../../dom/keyboard/scopes.js";
 import { focusDestination, focused } from "../../dom/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { handBack, closeLayer } from "../../dom/focus-layers.js";
 import { keeps, keepsHidden, keepsText } from "../../lib/keeps.js";
 import { runtime } from "../../state/context.js";
@@ -68,7 +69,7 @@ export function createRegionSelector({
 }: RegionSelectorOptions) {
   const { promise: done, resolve: settled }: PromiseWithResolvers<void> =
     Promise.withResolvers();
-  const currentLocation = focused();
+  const currentLocation = focused(readAtom);
   const origin = currentLocation === document.body ? returnTo : currentLocation;
   const overlay = el("div", "lf-ui lf-region-capture");
   overlay.setAttribute("role", "region");

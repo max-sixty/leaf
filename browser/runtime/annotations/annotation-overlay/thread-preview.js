@@ -176,7 +176,7 @@ import {
   scrollToEnd,
   scrollLimit,
 } from "../../dom/scrolling.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import { createStateAtom, readAtom } from "../../base/state-atom.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { createHeightTransition } from "../../dom/motion.js";
 import { spokenSubject } from "../../base/contribution-model.js";
@@ -504,7 +504,7 @@ export function createThreadPreview({
   const onOpener = () => {
     cardRevision.read();
     const target = opener();
-    return Boolean(target) && focused() === target;
+    return Boolean(target) && focused(readAtom) === target;
   };
   // The stops in `root` before (-1) or after (1) `at`, in the browser's order.
   const stopsBeside = (root         , at         , side        ) =>
@@ -515,7 +515,7 @@ export function createThreadPreview({
         Math.sign(renderedOrder(stop, at)) === side,
     );
   const atCardEdge = (side        ) => {
-    const at = focused();
+    const at = focused(readAtom);
     return (
       at !== null && Boolean(opener()) && stopsBeside(preview, at, side).length === 0
     );
@@ -1182,7 +1182,7 @@ export function createThreadPreview({
   // with it: the same place, the thread's own entry, under a new control.
   function transferThreadCard(
     button                ,
-    carry = focused() === previewSession?.control,
+    carry = focused(readAtom) === previewSession?.control,
   ) {
     if (previewSession?.control === button) return;
     const session = previewSession;
@@ -1274,7 +1274,7 @@ export function createThreadPreview({
   ) {
     const restoreFocus = holdFocus(preview);
     const focusedItem = restoreFocus
-      ? (focused(document)
+      ? (focused(readAtom, document)
           ?.closest("[data-lf-margin-entry]")
           ?.getAttribute("data-lf-margin-entry") ?? null)
       : null;
@@ -1418,7 +1418,10 @@ export function createThreadPreview({
       // Reopen lands as the thread's own does.
       landing: (resolved) => {
         if (resolved) return null;
-        const mayLand = retainUserIntent({ source: focused(), available: previewOpen });
+        const mayLand = retainUserIntent({
+          source: focused(readAtom),
+          available: previewOpen,
+        });
         return () => {
           const next = previewOpen()
             ? previewList.querySelector(".lf-page-thread")
@@ -1524,7 +1527,7 @@ export function createThreadPreview({
     entry       ,
     choice        ,
     control                ,
-    carry = focused() === previewSession?.control,
+    carry = focused(readAtom) === previewSession?.control,
   ) {
     if (!previewSession || previewSession.preparing) return;
     transferThreadCard(control, carry);
@@ -1637,7 +1640,8 @@ export function createThreadPreview({
         : null,
     // Whether the user is in the card's reply box.
     replying: () =>
-      under(focused(), preview) && Boolean(closestAcross(focused(), REPLY_BOX)),
+      under(focused(readAtom), preview) &&
+      Boolean(closestAcross(focused(readAtom), REPLY_BOX)),
     // Whether the open card has a placement (`threadCardPlace`).
     hasPlacement: () => {
       const session = previewSession;

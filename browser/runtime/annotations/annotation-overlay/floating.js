@@ -79,6 +79,7 @@ import { afterPresentation } from "../../readings/presentation.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { keeps, layoutPx as px, atLayoutPrecision } from "../../lib/keeps.js";
 import { focused, onCurrentLocation } from "../../dom/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { watchCovers } from "../../dom/geometry.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import {
@@ -222,7 +223,7 @@ export const floatingSelections = () => [...stood.values()];
 
 // Whether the user is in an editor a floating box holds, said on the root (header).
 function readFloatingEditor() {
-  const editing = focused()?.closest("[data-lf-plane] leaf-text");
+  const editing = focused(readAtom)?.closest("[data-lf-plane] leaf-text");
   keeps(
     document.documentElement,
     RUNTIME_PAINT_ATTRIBUTE.floatingEditor,

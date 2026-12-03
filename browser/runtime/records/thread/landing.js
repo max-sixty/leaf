@@ -21,7 +21,7 @@
    navigation gesture. */
 import { fitsWhole, scrollIntoView } from "../../readings/landing-scroll.js";
 import { seenRect } from "../../dom/geometry.js";
-import { focusDestination, focused, focusRevisionAtom } from "../../dom/focus.js";
+import { focusDestination, focused } from "../../dom/focus.js";
 
 import { takesLetters, blurFocused } from "../../dom/focus-targets.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
@@ -46,6 +46,7 @@ import {
   threadIn,
   threadReplyInput,
 } from "./focus.js";
+import { readAtom } from "../../base/state-atom.js";
 
 
 
@@ -66,7 +67,7 @@ function backFrom(box                )                     {
   const held = threadIn(box);
   return held ? { target: wholeThread(held), line: "back to thread" } : null;
 }
-const backFromBox = () => backFrom(focused());
+const backFromBox = () => backFrom(focused(readAtom));
 // Put the user where a box hands them back: its thread, or the element a reader
 // declares as its whole (selectors.js, `wholeThread`).
 function goBack({ target }             ) {
@@ -81,7 +82,8 @@ function goBack({ target }             ) {
 // thread it belongs to.
 const boxHandsBack = () => Boolean(backFromBox());
 // The box, or the reply's composition row around it, which takes its Send control too.
-const inBox = () => takesLetters(focused()) || replyDraftContext(focused()) !== null;
+const inBox = () =>
+  takesLetters(focused(readAtom)) || replyDraftContext(focused(readAtom)) !== null;
 // Whether Escape here leaves a box for the place it hands back to. The page's let-go
 // defers to it from the box and from every control in its row; a box with nowhere to
 // hand back to is a control the user is on, theirs to let go of.
@@ -99,9 +101,9 @@ export const leavesBox = () => inBox() && boxHandsBack();
 // every other press — c, the walks, the versions, the reference — to the scopes behind it.
 pageScope("text entry", {
   title: "In a text box",
-  root: focused,
+  root: () => focused(readAtom),
   at: inBox,
-  claims: (binding) => takesLetters(focused()) && TEXT_ENTRY(binding),
+  claims: (binding) => takesLetters(focused(readAtom)) && TEXT_ENTRY(binding),
   rows: [
     {
       id: "text.leave",
@@ -115,7 +117,7 @@ pageScope("text entry", {
       when: leavesBox,
       run: () => {
         const back = backFromBox();
-        dismissReplyAt(focused());
+        dismissReplyAt(focused(readAtom));
         blurFocused();
         if (back) goBack(back);
       },
@@ -179,7 +181,7 @@ function messageIn(
   const whole = wholeThread(thread);
   const caret = userCaret()?.element ?? null;
   return (
-    messageAt(focused()) ??
+    messageAt(focused(readAtom)) ??
     (under(caret, whole) ? messageAt(caret) : null) ??
     otherwise(whole)
   );
@@ -247,7 +249,7 @@ export function declareThreadKeys(threadHere                      ) {
   // fails or reopens; its notice offers Reopen (`R`) while the thread stays resolved.
   pageScope("thread", {
     title: "In a thread",
-    root: focused,
+    root: () => focused(readAtom),
     when: () => Boolean(reopenControl(threadHere())),
     at: () => Boolean(reopenControl(threadHere())),
     rows: [
@@ -264,7 +266,7 @@ export function declareThreadKeys(threadHere                      ) {
           if (!reopen) return;
           const stands = (get          ) => {
             get(threadStateAtom);
-            get(focusRevisionAtom);
+            focused(get);
             return Boolean(
               reopen.isConnected && reopenControl(threadHere()) === reopen,
             );
@@ -283,7 +285,7 @@ export function declareThreadKeys(threadHere                      ) {
   });
   pageScope("thread", {
     title: "In a thread",
-    root: focused,
+    root: () => focused(readAtom),
     when: () => threadList().length > 0,
     at: () => Boolean(threadHere()),
     rows: [

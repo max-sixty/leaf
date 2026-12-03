@@ -33,7 +33,7 @@
    is them working there: a hold that inputs voided would drop the user from the box
    they are typing in whenever a render replaced it. Rejected: merging the placement
    count and `inputCount` into one, which would void a hold on every keystroke. */
-import { createStateAtom } from "../base/state-atom.js";
+import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { MODIFIER_KEYS, TAB_STOP } from "./control-selectors.js";
 import { eventSource } from "../base/pointer.js";
 import {
@@ -300,12 +300,11 @@ function landLabelPress() {
 // nodes of that tree. Every reading of focus elsewhere in the runtime asks here, so none
 // misses a label press or a shadow tree (eslint's `architecture/current-location-reads`);
 // a package asks the browser.
-// Mechanical focus queries made while rendering stay untracked, so restoring focus
-// cannot subscribe a render to itself. Keyboard reflection follows where the user is
-// through this revision, either explicitly or by reading inside `followingFocus`, where
-// asking `focused` subscribes the reading: a move then reads again only what asked.
+// A reading follows where the user is through `get`, which reads the atom each move
+// writes, so a move reads again only what asked; a one-shot query passes `readAtom`.
 const currentLocation = createStateAtom(0);
-export const focusRevisionAtom = currentLocation.atom;
+// The keyboard's Preact readings follow where the user is through the mirror, read
+// while `followingFocus` runs.
 export const focusRevision = currentLocation.read;
 let following = 0;
 export function followingFocus   (read         )    {
@@ -316,15 +315,16 @@ export function followingFocus   (read         )    {
     following -= 1;
   }
 }
-export const focused = (tree              = null) => {
+export const focused = (get          , tree              = null) => {
   if (following) focusRevision();
+  get(currentLocation.atom);
   const at = heldByLabel() ?? standingFor(deepFocus());
   return tree ? hostIn(at, tree) : at;
 };
 
 // Whether the user is in `scope`, across every shadow tree between them.
-export const currentLocationIn = (scope             ) => {
-  const at = focused();
+export const currentLocationIn = (get          , scope             ) => {
+  const at = focused(get);
   return Boolean(at) && at !== document.body && renderedUnder(at, scope);
 };
 
@@ -546,7 +546,7 @@ function watchCurrentLocationAround(node                ) {
 }
 
 const painter = createFocusPainter({
-  focused: () => focused(),
+  focused: () => focused(readAtom),
   heldByLabel,
   pressLed,
   watchAround: watchCurrentLocationAround,
@@ -786,7 +786,9 @@ addEventListener(
   "click",
   (event) => {
     if (event.isTrusted && event.button === 0)
-      placeInput = focused()?.contains(eventSource(event)) ? "focus" : "pointer";
+      placeInput = focused(readAtom)?.contains(eventSource(event))
+        ? "focus"
+        : "pointer";
   },
   { capture: true, passive: true },
 );
@@ -930,7 +932,7 @@ document.addEventListener(
 onCurrentLocation(() => {
   if (typingEndReaders.size && !isTyping()) setTimeout(notifyTypingEnded);
 });
-export const isTyping = () => isComposing() || typesText(focused());
+export const isTyping = () => isComposing() || typesText(focused(readAtom));
 /** Run `callback` immediately when the user is not typing, or once focus leaves text
  * entry and any IME composition ends. Returns a cancel function. */
 export const whenNotTyping = (callback               ) => {

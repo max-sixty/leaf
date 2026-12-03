@@ -1212,7 +1212,7 @@ export function createFloatingPanel({
     store.dispatch({ _tag: "ClearRow" });
     transition(before, { focus: false });
   }
-  function focusPageField(source: unknown = focused()) {
+  function focusPageField(source: unknown = focused(readAtom)) {
     pendingLeaveReply = false;
     const intent = retainUserIntent({ source });
     void whenCommitted().then(() => {
@@ -1314,7 +1314,7 @@ export function createFloatingPanel({
   // it back to the page, as Escape does (the `floating panel` rung), rather than
   // leaving focus on nothing as the view goes. One standing anywhere else stays there.
   function putAway() {
-    const inside = currentLocationIn(opened);
+    const inside = currentLocationIn(readAtom, opened);
     if (inside) letGo();
     close();
   }
@@ -1337,7 +1337,7 @@ export function createFloatingPanel({
   // ran the command with the view still drawn, and Align from the menu then left the
   // page where it was.
   function putAwayThen(run: () => unknown) {
-    const inside = currentLocationIn(host);
+    const inside = currentLocationIn(readAtom, host);
     store.dispatch({ _tag: "PressRow", pressing: true });
     try {
       close();
@@ -1390,7 +1390,7 @@ export function createFloatingPanel({
     const after = getTrail().at(-1);
     // The thread the user is in as the change begins, on the page or in the panel,
     // read before the paint that may take its view away.
-    const stoodIn = drawnThreadId(closestAcross(focused(), THREAD));
+    const stoodIn = drawnThreadId(closestAcross(focused(readAtom), THREAD));
     const reading = [before, after].some((route) => route?.thread);
     onQueueTransition(before, after, getTrail());
     const changed =
@@ -1694,7 +1694,7 @@ export function createFloatingPanel({
   const placeOf = (): ListPlace | null => {
     const view = shownView();
     if (!view) return null;
-    const at = focused();
+    const at = focused(readAtom);
     const row = at
       ? at instanceof HTMLElement && at.matches(".lf-fp-compare") && view.contains(at)
         ? at
@@ -1888,7 +1888,7 @@ export function createFloatingPanel({
     const before = getTrail().at(-1);
     // Folding takes away whatever the user was on in the panel but the leaf, so it
     // keeps them on the leaf it folds to; from the page they stay where they are.
-    const inside = currentLocationIn(host);
+    const inside = currentLocationIn(readAtom, host);
     prefs().setRest(rest);
     store.dispatch({ _tag: "SetRest", rest });
     transition(before, { focus: false });
@@ -2006,7 +2006,7 @@ export function createFloatingPanel({
     }
     const replying = Boolean(top?.thread);
     const leavesReply = !replying && editorSeat.contains(replyOutlet);
-    const hadEditorFocus = currentLocationIn(editorSeat);
+    const hadEditorFocus = currentLocationIn(readAtom, editorSeat);
     if (leavesReply && hadEditorFocus && !search) pendingLeaveReply = true;
     const heading = threadOf(top)?.id ?? null;
     keeps(replyOutlet, "data-lf-thread", heading);
@@ -2218,7 +2218,7 @@ export function createFloatingPanel({
   // acts on that place gets back (records/history.js, `readPlace`).
   let heldCurrentLocation: ReturnType<typeof readPlace> | null = null;
   // It is still where they are on the page while they stand in the panel.
-  holdPagePlace(() => (currentLocationIn(host) ? heldCurrentLocation : null));
+  holdPagePlace(() => (currentLocationIn(readAtom, host) ? heldCurrentLocation : null));
   // A press reads it before the press moves focus, which may put away what held it, and
   // the focus that press moves, a finger's included, which lands only after its release,
   // keeps it (dom/press.js, `pressing`).
@@ -2226,7 +2226,7 @@ export function createFloatingPanel({
   host.addEventListener(
     "pointerdown",
     (event) => {
-      if (currentLocationIn(host)) return;
+      if (currentLocationIn(readAtom, host)) return;
       heldCurrentLocation = readPlace();
       fromThePage.keep(event, true);
     },

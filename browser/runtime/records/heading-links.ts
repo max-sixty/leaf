@@ -54,6 +54,7 @@ import {
 import { copyControl } from "../transport/copy-control.js";
 import { anchorReading, nameAnchor } from "../dom/css-anchors.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { inlineStyle, keeps, keepsHidden, layoutPx } from "../lib/keeps.js";
 import { pageScope } from "../dom/keyboard/register.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
@@ -296,7 +297,7 @@ export function watchHeadingLinks() {
   // Tab starts (dom/focus-layers.js, `letGo`), so the link is read once the script has ended.
   onCurrentLocation((node) =>
     queueMicrotask(() => {
-      const at = focused();
+      const at = focused(readAtom);
       if (node !== (at === document.body ? null : at)) return;
       stand(
         node?.nodeType === Node.ELEMENT_NODE
@@ -307,8 +308,8 @@ export function watchHeadingLinks() {
   );
   pageScope("heading", {
     title: "On a section heading",
-    root: focused,
-    at: () => Boolean(headingOn(focused())),
+    root: () => focused(readAtom),
+    at: () => Boolean(headingOn(focused(readAtom))),
     when: () => pageQueryAll(HEADING).some((heading) => headingOn(heading)),
     rows: [
       {
@@ -318,7 +319,7 @@ export function watchHeadingLinks() {
         // The link's own control beside the heading takes a finger.
         touch: false,
         run: async () => {
-          const link = stand(headingOn(focused()));
+          const link = stand(headingOn(focused(readAtom)));
           if (link) link.control.click();
         },
       },

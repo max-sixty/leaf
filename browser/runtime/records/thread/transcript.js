@@ -101,6 +101,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { counted } from "../../lib/words.js";
 import { focusDestination, focused } from "../../dom/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { Adopt, adoptNodes, mountChrome } from "../../readings/effect-root.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
@@ -1245,7 +1246,7 @@ export class Transcript {
     // thread.
     const added = model.summaries.filter(({ id }) => !priorSummaries.has(id));
     if (prior && added.length) {
-      const currentLocation = focused();
+      const currentLocation = focused(readAtom);
       const clips = new Map();
       // By the key each message keeps as the log acknowledges it, so a message the user
       // sent is the one drawn as it went.

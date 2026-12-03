@@ -51,6 +51,7 @@ import { leafSurface } from "../readings/passages.js";
 import { skipped, upFrom } from "../lib/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { move } from "../dom/dom-move.js";
 import { claimReachStop, releaseReachStop } from "../dom/reach.js";
 import { commandScope, projectCommandScope } from "../dom/keyboard/scopes.js";
@@ -304,7 +305,7 @@ export function watchCodeBlocks() {
           "blur",
           () =>
             queueMicrotask(() => {
-              if (focused() !== pre)
+              if (focused(readAtom) !== pre)
                 copy.classList.toggle("lf-code-copy-focused", false);
             }),
           options,

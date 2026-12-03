@@ -39,6 +39,7 @@ import { markViews } from "./views.js";
 import { holdsFor, registry, tagsDeclaring } from "../state/registry.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { dressCode } from "../readings/code-dressing.js";
 import { keeps } from "../lib/keeps.js";
 import { nextFrame, nextRender } from "../lib/frame-pass.js";
@@ -178,7 +179,7 @@ function restore(tree                    , open         ) {
 // Whether closing `tree` would hide focus: it is rendered inside the disclosure, outside
 // its summary, and not on the disclosure itself, which stays shown as it closes.
 const hidesFocus = (tree                    ) => {
-  const at = focused();
+  const at = focused(readAtom);
   return (
     at !== tree &&
     renderedUnder(at, tree) &&

@@ -75,6 +75,7 @@ import {
   standingFor,
   withRestoring,
 } from "./focus.js";
+import { readAtom } from "../base/state-atom.js";
 
 
 
@@ -278,7 +279,7 @@ const heldIn = (scope         ) => {
 // the node: where the user is, or the node a change dropped them from. `null` where
 // they have no current location, or on nothing a change took away.
 export function holdCurrentLocation() {
-  const at = focused();
+  const at = focused(readAtom);
   const node = at && at !== document.body ? at : dropped();
   return node ? { node, restore: holdOn(node) } : null;
 }

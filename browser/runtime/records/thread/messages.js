@@ -1110,28 +1110,27 @@ function coordinatePlace(
   return `§ ${addressable ? sectionLabelWith(get, addressable) : absent}`;
 }
 
+
+
+
+
+
 // The words or part a thread is about, as its head quotes them: those its opening
-// comment named, wherever a revision or a reply has moved the thread since
+// comment named, placed as the thread's anchor places them while it stands on them,
+// and as the opening anchor did once a revision or a reply has moved it off them
 // (`build_threads`). A comment on a whole element is about where the thread stands
 // now, or, while it is detached, the element it opened on.
-
-
-
-
 export const threadPassage = (thread          ) => {
   const opened = thread.root.anchor ?? null;
-  return opened?.quote || opened?.visual ? opened : (thread.anchor ?? opened);
+  const now = thread.anchor;
+  if (!(opened?.quote || opened?.visual)) return now ?? opened;
+  return now?.quote === opened.quote && now?.visual === opened.visual ? now : opened;
 };
 
-// Whether a move left the thread standing off the words or part it is about
-// (`threadPassage`): on other words, or on the element around them.
-export function movedOff(thread          ) {
-  const about = threadPassage(thread);
-  const now = thread.anchor;
-  return Boolean(
-    now && about && (about.quote !== now.quote || about.visual !== now.visual),
-  );
-}
+// Whether a move left the thread standing off what it is about (`threadPassage`): on
+// other words, or on the element around them.
+export const movedOff = (thread          ) =>
+  Boolean(thread.anchor) && threadPassage(thread) !== thread.anchor;
 
 // The label of the element a thread is about, while the page holds no element by its
 // id, as the message that placed the thread on it recorded it (`gone_element`):

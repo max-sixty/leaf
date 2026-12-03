@@ -55,7 +55,10 @@ vars:
            "seq": 2,
            "ts": "2026-11-10T09:12:41.118-08:00",
            "author": "user",
-           "text": "Which channel should 4.2 go out on first, beta or stable?"
+           "text": "Which channel should 4.2 go out on first, beta or stable?",
+           "anchor": {
+            "section": "rollout"
+           }
           },
           {
            "id": "43cf6f25",
@@ -241,7 +244,10 @@ variants:
                "seq": 2,
                "ts": "2026-11-10T09:12:41.118-08:00",
                "author": "user",
-               "text": "Which channel should 4.2 go out on first, beta or stable?"
+               "text": "Which channel should 4.2 go out on first, beta or stable?",
+               "anchor": {
+                "section": "rollout"
+               }
               },
               {
                "id": "43cf6f25",
@@ -422,7 +428,10 @@ variants:
                "seq": 2,
                "ts": "2026-11-10T09:12:41.118-08:00",
                "author": "user",
-               "text": "Which channel should 4.2 go out on first, beta or stable?"
+               "text": "Which channel should 4.2 go out on first, beta or stable?",
+               "anchor": {
+                "section": "rollout"
+               }
               },
               {
                "id": "43cf6f25",
@@ -590,7 +599,10 @@ variants:
                "seq": 2,
                "ts": "2026-11-10T09:12:41.118-08:00",
                "author": "user",
-               "text": "Which channel should 4.2 go out on first, beta or stable?"
+               "text": "Which channel should 4.2 go out on first, beta or stable?",
+               "anchor": {
+                "section": "rollout"
+               }
               },
               {
                "id": "43cf6f25",

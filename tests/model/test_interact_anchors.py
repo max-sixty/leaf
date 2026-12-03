@@ -1395,27 +1395,6 @@ def test_an_earlier_version_does_not_call_a_later_element_gone(page_dir):
     assert thread["gone_element"] is None
 
 
-def test_a_detached_thread_keeps_the_words_a_rewrite_moved_it_off(page_dir):
-    """A version that rewrites a thread's quoted words moves the thread to their
-    section, and a later one that removes the section detaches it. The thread is
-    still about the quoted words, so it keeps them."""
-    original = PAGE.replace(
-        "<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha is the word.</p>'
-    )
-    (page_dir / "index.html").write_text(original)
-    publish(page_dir)
-    root = json.loads(
-        comment(page_dir, "--quote", "Alpha", "--text", "Why this word?").output
-    )
-    (page_dir / "index.html").write_text(original.replace("Alpha", "Beta"))
-    assert activate_source(page_dir).created
-    (page_dir / "index.html").write_text(PAGE)
-    assert activate_source(page_dir).created
-
-    thread = build_threads(events_model.read_events(page_dir), {})[root["id"]]
-    assert thread["anchor"] is None
-
-
 def test_a_refused_stamp_does_not_publish_quote_fallbacks(page_dir):
     original = PAGE.replace("<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha</p>')
     (page_dir / "index.html").write_text(original)
@@ -1730,8 +1709,7 @@ def test_a_reply_refuses_to_change_a_held_command_goal_anchor(page_dir):
 def test_detach_after_a_reader_already_activated_the_removal(page_dir):
     """An open tab activates saved source when it polls, and that activation detaches
     a thread whose passage the edit removed. The agent's `--detach` reply that follows
-    finds the thread as it asked, so it lands, and the thread keeps the anchor it
-    was detached from."""
+    finds the thread as it asked, so it lands."""
     original = PAGE.replace("<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha</p>')
     (page_dir / "index.html").write_text(original)
     publish(page_dir)

@@ -56,16 +56,19 @@ const agent = (id, extra = {}) => ({
 test("a thread is about the words its opening comment named, wherever a move puts it", () => {
   const words = { section: "wording", quote: "Alpha", prefix: "and " };
   const standing = (anchor, opened = words) => ({ root: { anchor: opened }, anchor });
-  // Unmoved, a revision's move to the section, a reply's move to other words, and a
-  // detached thread all quote the comment's words; only a move off them changed it.
-  for (const [anchor, moved] of [
-    [{ ...words }, false],
-    [{ section: "wording" }, true],
-    [{ section: "wording", quote: "Delta" }, true],
-    [{ section: "renamed", quote: "Alpha" }, false],
-    [null, false],
+  // A move to the section or to other words, and a detach, leave the head on the
+  // comment's words; only a move off them changed it. Standing on those words, even
+  // in another section, the thread is about them where it stands.
+  const unmoved = { ...words };
+  const renamed = { section: "renamed", quote: "Alpha" };
+  for (const [anchor, about, moved] of [
+    [unmoved, unmoved, false],
+    [{ section: "wording" }, words, true],
+    [{ section: "wording", quote: "Delta" }, words, true],
+    [null, words, false],
+    [renamed, renamed, false],
   ]) {
-    assert.equal(threadPassage(standing(anchor)), words);
+    assert.equal(threadPassage(standing(anchor)), about);
     assert.equal(movedOff(standing(anchor)), moved);
   }
   // A comment on a whole element is about where the thread stands now, and the

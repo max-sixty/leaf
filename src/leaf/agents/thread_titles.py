@@ -136,8 +136,9 @@ def title_request(page_dir: Path, message: str) -> tuple[str, str] | None:
     if thread_id is None or thread is None or thread["title"] is not None:
         return None
     opening = next((m for m in spoken_turns(thread) if m.get("text")), None)
+    # The passage the opening comment quotes, wherever a move has put the thread since.
     return thread_id, title_text(
-        (thread["anchor"] or {}).get("quote"), opening and opening["text"]
+        (thread["root"].get("anchor") or {}).get("quote"), opening and opening["text"]
     )
 
 

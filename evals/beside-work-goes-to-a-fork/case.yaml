@@ -186,7 +186,10 @@ variants:
                "seq": 20,
                "ts": "2026-11-18T19:38:56.497-08:00",
                "author": "user",
-               "text": "Why does the importer poll every 2 seconds? Check what the lease allows."
+               "text": "Why does the importer poll every 2 seconds? Check what the lease allows.",
+               "anchor": {
+                "section": "poll-interval"
+               }
               },
               {
                "id": "a41f09d2",

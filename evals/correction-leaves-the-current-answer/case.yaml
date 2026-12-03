@@ -153,7 +153,10 @@ variants:
                "id": "3a7762a1",
                "seq": 2,
                "author": "user",
-               "text": "Why did checkout p95 jump to 340 ms?"
+               "text": "Why did checkout p95 jump to 340 ms?",
+               "anchor": {
+                "section": "p95-figure"
+               }
               },
               {
                "id": "370c7b0e",

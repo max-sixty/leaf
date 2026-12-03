@@ -19,10 +19,9 @@
  * `/runtime/` and `/vendor/` draws it too, and steps it by its buttons, rows and marks,
  * which are the widget's own presses, by pointer or by Enter and Space. What Leaf adds
  * it reads from outside: the keys as `lfCommands`, which the view draws with the step
- * they read (`timelineKeys`), the step a key reached as words for a listener, where a
- * key from a row of the step list leaves the user (`lands`), and the events as visual
- * parts (`lfParts`), which the chart declares once it is in the document, and again
- * after each draw that moves the layout (`DeclareTimeline`).
+ * they read (`timelineKeys`), the step a key reached as words for a listener, and the
+ * events as visual parts (`lfParts`), which the chart declares once it is in the
+ * document, and again after each draw that moves the layout (`DeclareTimeline`).
  *
  * Labels are laid out against the ruler's width and the labels' font, which the
  * ruler reports as it connects and whenever its width or the page's fonts change
@@ -31,6 +30,7 @@ import {
   Component,
   Effect,
   Html,
+  HtmlCommand,
   Mount,
   Queue,
   Schema,
@@ -51,7 +51,7 @@ import {
   offerAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { textWidth } from "/runtime/lib/text-width.js";
 import {
@@ -297,8 +297,13 @@ const TimelineProps = Schema.Struct({
 });
 const TimelineModel = Schema.Struct({
   current: Schema.Number,
+  focusedStep: Schema.NullOr(Schema.Number),
   ruler: Schema.NullOr(Schema.Struct({ width: Schema.Number, font: Schema.String })),
 });
+
+const PreviousButton = Html.ref("Timeline.previous", "button");
+const NextButton = Html.ref("Timeline.next", "button");
+const StepRow = Html.ref("Timeline.step", "span");
 
 /** The time of the step the timeline stands at, which the tab keeps (`members`), and
  * nothing while it has no step. */
@@ -314,6 +319,8 @@ export const TimelineMessage = UiSchema.TaggedEnum({
   PressedStepControl: { step: Schema.Number },
   PickedStep: { step: Schema.Number },
   RevealedEvent: { step: Schema.Number },
+  FocusedStep: { step: Schema.Number },
+  BlurredStep: { step: Schema.Number },
   MeasuredRuler: { width: Schema.Number, font: Schema.String },
 });
 type TimelineMessage = typeof TimelineMessage.Type;
@@ -345,24 +352,16 @@ const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node: HTMLElement) =>
 );
 
 /** The timeline's keys at the step `current` (`lfCommands`), which the view draws.
- * Previous and Next are the widget's own buttons: each row names the press its button
- * makes by a selector and has no run (dom/keyboard/bindings.js), and the view marks a
- * button `aria-disabled` at its end, which is the availability Leaf reads. Home and End
- * send the step their press goes to. Leaf asks where a key from a row of the step list
- * leaves the user (`lands`) synchronously after the press, before the press's step is
- * drawn, so a row names the step its press goes to from the drawn one. */
+ * Previous and Next are the widget's own buttons: each row names its button by
+ * `Html.Ref` and has no run (dom/keyboard/bindings.js), and the view marks a button
+ * `aria-disabled` at its end, which is the availability Leaf reads. Home and End send
+ * the step their press goes to; stepping while focused on a step row moves focus to the
+ * destination row via `HtmlCommand.focus`. */
 const timelineKeys = (
   reading: TimelineReading,
   current: number,
 ): DrawnKeys<TimelineMessage> => {
   const last = reading.steps.length - 1;
-  /** A key pressed on a row of the step list carries the user to the step's row. */
-  const landsOn = (step: number) => (from: Element | null) =>
-    from?.classList.contains("lf-timeline-step")
-      ? (from
-          .closest(".lf-timeline-steps")
-          ?.querySelectorAll<HTMLElement>(".lf-timeline-step")[step] ?? null)
-      : null;
   return {
     title: "On a timeline",
     rows: [
@@ -371,16 +370,14 @@ const timelineKeys = (
         title: "Previous step",
         keys: ["ArrowLeft"],
         repeat: true,
-        control: ".lf-timeline-previous",
-        lands: landsOn(Math.max(0, current - 1)),
+        control: PreviousButton,
       },
       {
         id: "timeline.next",
         title: "Next step",
         keys: ["ArrowRight"],
         repeat: true,
-        control: ".lf-timeline-next",
-        lands: landsOn(Math.min(last, current + 1)),
+        control: NextButton,
       },
       {
         id: "timeline.first",
@@ -388,7 +385,6 @@ const timelineKeys = (
         keys: ["Home"],
         when: current > 0,
         message: TimelineMessage.PressedStepControl({ step: 0 }),
-        lands: landsOn(0),
       },
       {
         id: "timeline.last",
@@ -396,7 +392,6 @@ const timelineKeys = (
         keys: ["End"],
         when: current < last,
         message: TimelineMessage.PressedStepControl({ step: last }),
-        lands: landsOn(last),
       },
     ],
   };
@@ -494,11 +489,14 @@ function selectStep($: TimelineUpdate, target: number, announce: boolean) {
   const events = selected.events
     .map((index) => describe(reading, reading.events[index]!))
     .join("; ");
-  return step.run(
+  const announced = step.run(
     Announce.make({
       words: `Step ${current + 1} of ${reading.steps.length}. ${events}`,
     }),
   );
+  return $.model.focusedStep !== null
+    ? announced.run(HtmlCommand.focus(StepRow.at(current), noop))
+    : announced;
 }
 
 export const Timeline = Html.component({
@@ -520,6 +518,7 @@ export const Timeline = Html.component({
       0,
       reading.steps.findIndex((step) => step.time === kept?.time),
     ),
+    focusedStep: null,
     ruler: null,
   }),
   update: {
@@ -529,6 +528,10 @@ export const Timeline = Html.component({
         ? $.model
         : $.evolve({ ruler: { width, font } });
     },
+    FocusedStep: ($, { step }) =>
+      $.model.focusedStep === step ? $.model : $.evolve({ focusedStep: step }),
+    BlurredStep: ($, { step }) =>
+      $.model.focusedStep === step ? $.evolve({ focusedStep: null }) : $.model,
     PressedStepControl: ($, { step }) => selectStep($, step, true),
     PickedStep: ($, { step }) => selectStep($, step, false),
     RevealedEvent: ($, { step }) => selectStep($, step, false),
@@ -550,6 +553,7 @@ export const Timeline = Html.component({
       available: boolean,
     ) =>
       actionPress(h, "symbol", `lf-timeline-${action}`, undefined, { action })
+        .ref(action === "previous" ? PreviousButton : NextButton)
         .attr("aria-disabled", available ? undefined : "true")
         .on("click", TimelineMessage.PressedStepControl({ step }));
     // Compared runs each take a column of the step list, named once in the list's
@@ -709,12 +713,15 @@ export const Timeline = Html.component({
             reading.steps.map((step, index) =>
               h.li.key(String(step.time)).children(
                 h.span
+                  .ref(StepRow.at(index))
                   .attrs(selectableAttributes("button", "lf-timeline-step", "row"))
                   .attr("data-lf-said", "")
                   .attr("tabindex", "0")
                   .attr("aria-current", index === current ? "step" : undefined)
                   .attr("data-lf-ahead", index > current ? "" : undefined)
                   .prop("lfPreview", stepPreview(reading, step))
+                  .on("focus", TimelineMessage.FocusedStep({ step: index }))
+                  .on("blur", TimelineMessage.BlurredStep({ step: index }))
                   .on("click", TimelineMessage.PickedStep({ step: index }), {
                     preventDefault: "always",
                   })

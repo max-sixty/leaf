@@ -13,6 +13,9 @@
 // A field that may follow the page: a value, or a function of the page read through the
 // `get` it is given, so whatever reads the field reads it again as what it read moves.
 
+/** Fields a widget command row may declare (`effect-widget.ts`, `DrawnRow`). Chrome-only
+ *  fields stay on `CommandFields` below rather than leaking into the widget contract. */
+
 
 
 

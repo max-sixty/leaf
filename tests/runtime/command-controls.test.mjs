@@ -11,7 +11,11 @@ import {
   reflectFirstScopes,
   reflectKeys,
 } from "../../browser/runtime/dom/keyboard/scopes.js";
-import { saying } from "../../browser/runtime/dom/keyboard/control-keys.js";
+import {
+  controlKeys,
+  paintCoreControls,
+  saying,
+} from "../../browser/runtime/dom/keyboard/control-keys.js";
 import { liveEl } from "../../browser/runtime/transport/notifications.js";
 import {
   activeRows,
@@ -26,6 +30,7 @@ import {
 } from "../../browser/runtime/dom/keyboard/bindings.js";
 import {
   activeCommandBinding,
+  availableCommandRoutes,
   dispatchKey,
   executeCommand,
 } from "../../browser/runtime/dom/keyboard/dispatch.js";
@@ -3510,5 +3515,63 @@ test("a focus move reads again the scopes it leaves and enters, whatever their r
     scope.remove();
     outside.remove();
     still.remove();
+  }
+});
+
+// Physical Escape runs only the winning invocation in escape order, so control chips and
+// aria-keyshortcuts advertise Escape only on the winning button while command-reference
+// enumeration (`commands: true`) still exposes every live Escape command by id.
+test("nested Escape scopes advertise Escape only on the winning button", () => {
+  const outer = document.createElement("section");
+  const outerBtn = document.createElement("button");
+  const inner = document.createElement("div");
+  const innerBtn = document.createElement("button");
+  inner.append(innerBtn);
+  outer.append(outerBtn, inner);
+  document.body.append(outer);
+  let innerLive = true;
+  keys(outer, "Outer", [
+    {
+      id: "probe.outer-esc",
+      title: "Close outer",
+      keys: ["Escape"],
+      control: outerBtn,
+      run: () => {},
+    },
+  ]);
+  keys(inner, "Inner", [
+    {
+      id: "probe.inner-esc",
+      title: "Close inner",
+      keys: ["Escape"],
+      control: innerBtn,
+      when: () => innerLive,
+      run: () => {},
+    },
+  ]);
+  reflectFirstScopes();
+  reflectKeys();
+  try {
+    innerBtn.focus();
+    paintCoreControls();
+    assert.deepEqual(controlKeys(innerBtn), [["esc"]]);
+    assert.deepEqual(controlKeys(outerBtn), []);
+    assert.equal(innerBtn.getAttribute("aria-keyshortcuts"), "Escape");
+    assert.equal(outerBtn.getAttribute("aria-keyshortcuts"), null);
+    const refIds = [...availableCommandRoutes(readAtom, { commands: true }).keys()].map(
+      (row) => row.id,
+    );
+    assert.equal(refIds.includes("probe.inner-esc"), true);
+    assert.equal(refIds.includes("probe.outer-esc"), true);
+    // Once the inner Escape is unavailable, the outer button wins Escape.
+    innerLive = false;
+    paintKeys();
+    paintCoreControls();
+    assert.deepEqual(controlKeys(innerBtn), []);
+    assert.deepEqual(controlKeys(outerBtn), [["esc"]]);
+    assert.equal(innerBtn.getAttribute("aria-keyshortcuts"), null);
+    assert.equal(outerBtn.getAttribute("aria-keyshortcuts"), "Escape");
+  } finally {
+    outer.remove();
   }
 });

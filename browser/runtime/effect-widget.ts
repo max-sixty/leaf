@@ -473,6 +473,7 @@ import {
   Mount,
   Option,
   Queue,
+  Renderer,
   Schema,
   Scope,
   Stream,
@@ -488,7 +489,16 @@ import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { keeps } from "./lib/keeps.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { CONNECT, layoutChanged } from "./lib/widget-events.js";
-import { hearCommands } from "./dom/keyboard/scopes.js";
+import {
+  bindDrawnScope,
+  drawnControls,
+  hearCommands,
+  isElementRef,
+  sameDrawn,
+  type DrawnBadgeTarget,
+  type DrawnControlTarget,
+  type DrawnWhen,
+} from "./dom/keyboard/scopes.js";
 import { leafServices, type LeafServices } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
 import { owe } from "./base/batched.js";
@@ -501,12 +511,14 @@ import {
 import { sameFields, share } from "./base/snapshot.js";
 import { keepMember, keptMembers } from "./state/tab-store.js";
 import { documentRuntime } from "./base/effect-runtime.js";
-import { createStateAtom, type AtomRead } from "./base/state-atom.js";
+import type { AtomRead } from "./base/state-atom.js";
 import { authoredHolder, drawsInto, holdsAuthored } from "./base/widget-roots.js";
-import type { Renderer } from "effect/ui";
 import type { WidgetState } from "../types/domain.js";
-import type { ScopeOptions } from "./base/command-declaration.js";
-import type { Command } from "./dom/keyboard/bindings.js";
+import type {
+  Cell,
+  ScopeOptions,
+  WidgetCommandFields,
+} from "./base/command-declaration.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
 
 export {
@@ -612,112 +624,103 @@ const drawerOf = (at: Node | null) => {
   return at ? elementOf.get(at) : undefined;
 };
 
-/** A row of the keys a view draws with `Contribute`: a command row as the keyboard
- *  reads one (dom/keyboard/bindings.js), whose press the view names as data, since it
- *  holds no node to close over. `message` is a message of the component's own, which
- *  a press sends to the instance whose view drew the row, as a click's message
- *  reaches it; `control` and `bindingBadge` may each be a selector, read as the first
- *  element at or under the node `Contribute` stands on (`drawnControls`); and `when` may be
- *  the boolean the Model gives, or a predicate that reads what it depends on through
- *  `get`. A row names one of `message`, `run` and `runKey` at most. */
-export type DrawnRow<Msg> = Omit<
-  Command,
-  "control" | "bindingBadge" | "when" | "run" | "runKey"
+/** One route of a multi-key widget row (`DrawnRow.routes`). */
+export type DrawnRoute = Omit<
+  WidgetCommandFields,
+  "control" | "bindingBadge" | "when"
 > & {
-  control?: Command["control"] | string;
-  bindingBadge?: Command["bindingBadge"] | string;
-  when?: boolean | ((get: AtomRead) => boolean);
+  binding?: string;
+  control?: DrawnControlTarget;
+  bindingBadge?: DrawnBadgeTarget;
+  when?: DrawnWhen;
+} & (
+    | { run?: (() => unknown) | undefined; runKey?: never }
+    | { run?: never; runKey: (binding: string) => unknown }
+  );
+
+/** A row of the keys a view draws with `Contribute`: the widget command fields (never
+ *  chrome-only fields), whose press the view names as data (`message`). `control` and
+ *  `bindingBadge` accept an Effect UI `Html.Ref`, a CSS selector string matched at or
+ *  under the node `Contribute` stands on, an `Element`, `null`, or a `Cell`; `when`
+ *  accepts a boolean or a predicate reading atoms through `get`. A row names at most one
+ *  of `message`, `run`, and `runKey`. */
+export type DrawnRow<Msg> = Omit<
+  WidgetCommandFields,
+  "control" | "bindingBadge" | "when"
+> & {
+  control?: DrawnControlTarget;
+  bindingBadge?: DrawnBadgeTarget;
+  when?: DrawnWhen;
+  routes?: Cell<readonly DrawnRoute[]>;
 } & (
     | { message: Msg; run?: never; runKey?: never }
     | { message?: never; run: () => unknown; runKey?: never }
     | { message?: never; run?: never; runKey: (binding: string) => unknown }
     | { message?: never; run?: never; runKey?: never }
   );
-export type DrawnKeys<Msg> = ScopeOptions & {
+export type DrawnKeys<Msg> = Omit<ScopeOptions, "when"> & {
   title: string | null;
+  when?: DrawnWhen;
   rows: readonly DrawnRow<Msg>[];
 };
 
-// The controls and badges a `Contribute`'s rows name by selector: for each, the first
-// element at or under `node` that it matches, read through `get`. Any draw may replace
-// one, whatever starts the draw, the component's own messages included, so the browser's
-// report of the changes beneath `node` (a MutationObserver) checks each selector again,
-// and `drawn` moves when one names another node: a reading of the rows follows the
-// controls they name and reads again only then. Leaf reads every row's control on each
-// reading of the scope, so a query per read would cost a scope of n rows n searches of
-// its n controls. The element found answers again while it still stands under `node` and
-// still matches; one that left or changed is searched for afresh.
-const drawnControls = (node: Element) => {
-  const named = new Map<string, Element | null>();
-  const drawn = createStateAtom(0);
-  const find = (selector: string) => {
-    const found = named.get(selector);
-    if (found?.isConnected && found.matches(selector) && node.contains(found))
-      return found;
-    return node.matches(selector) ? node : node.querySelector(selector);
-  };
-  const changed = new MutationObserver(() => {
-    let moved = false;
-    for (const [selector, was] of named) {
-      const now = find(selector);
-      if (now === was) continue;
-      named.set(selector, now);
-      moved = true;
-    }
-    if (moved) drawn.set(drawn.peek() + 1);
-  });
-  changed.observe(node, { childList: true, subtree: true, attributes: true });
-  return {
-    at: (selector: string) => (get: AtomRead) => {
-      get(drawn.atom);
-      const found = find(selector);
-      named.set(selector, found);
-      return found;
-    },
-    stop: () => changed.disconnect(),
-  };
+const FnSchema = Schema.declare(
+  (value): value is (...args: any[]) => unknown => typeof value === "function",
+);
+const cellSchema = <S extends Schema.Top>(value: S) => Schema.Union([value, FnSchema]);
+const ElementTargetSchema = Schema.Union([
+  Schema.String,
+  Schema.Null,
+  Schema.declare((value): value is Element => value instanceof Element),
+  Schema.declare(isElementRef),
+  FnSchema,
+]);
+const WhenSchema = Schema.Union([Schema.Boolean, FnSchema]);
+const widgetRowFields = {
+  id: Schema.String,
+  title: cellSchema(Schema.String),
+  keys: Schema.optional(cellSchema(Schema.Array(Schema.String))),
+  contextKeys: Schema.optional(cellSchema(Schema.Array(Schema.String))),
+  description: Schema.optional(cellSchema(Schema.NullOr(Schema.String))),
+  reach: Schema.optional(cellSchema(Schema.String)),
+  label: Schema.optional(cellSchema(Schema.NullOr(Schema.String))),
+  control: Schema.optional(ElementTargetSchema),
+  bindingBadge: Schema.optional(ElementTargetSchema),
+  ready: Schema.optional(FnSchema),
+  when: Schema.optional(WhenSchema),
+  keep: Schema.optional(FnSchema),
+  decision: Schema.optional(Schema.Boolean),
+  commits: Schema.optional(Schema.Boolean),
+  recommended: Schema.optional(Schema.Boolean),
+  travels: Schema.optional(Schema.Boolean),
+  native: Schema.optional(Schema.Boolean),
+  repeat: Schema.optional(Schema.Boolean),
+  runFromCommandReference: Schema.optional(Schema.Boolean),
 };
-
-// The rows Leaf reads, each bound to the node `Contribute` stands on, through `controls`,
-// and to the instance that sends its messages.
-const bound = (
-  keys: DrawnKeys<unknown>,
-  node: Element,
-  controls: () => ReturnType<typeof drawnControls>,
-  send: (message: unknown) => void,
-) => ({
-  ...keys,
-  rows: keys.rows.map((written) => {
-    const { message, control, bindingBadge, when, ...row } = written;
-    if ([message !== undefined, row.run, row.runKey].filter(Boolean).length > 1)
-      throw new TypeError(
-        `leaf: ${row.id} names more than one of message, run and runKey`,
-      );
-    // A malformed selector is refused here, with the scope, not at a press.
-    for (const selector of [control, bindingBadge])
-      if (typeof selector === "string") node.matches(selector);
-    return {
-      ...row,
-      ...(message !== undefined && { run: () => send(message) }),
-      ...(when !== undefined && {
-        when: typeof when === "boolean" ? () => when : when,
-      }),
-      ...(control !== undefined && {
-        control: typeof control === "string" ? controls().at(control) : control,
-      }),
-      ...(bindingBadge !== undefined && {
-        bindingBadge:
-          typeof bindingBadge === "string" ? controls().at(bindingBadge) : bindingBadge,
-      }),
-    };
-  }),
+const DrawnRouteSchema = Schema.Struct({
+  ...widgetRowFields,
+  binding: Schema.optional(Schema.String),
+  run: Schema.optional(FnSchema),
+  runKey: Schema.optional(FnSchema),
 });
-
-// Whether a draw wrote the same keys or entries, as Leaf's snapshots compare
-// (`share`): data by value, so a view that draws them as data again states nothing,
-// and a function or a node by itself, since comparing a node by its properties would
-// walk the document.
-const sameDrawn = (a: unknown, b: unknown) => share(a, b) === a;
+const DrawnRowSchema = Schema.Struct({
+  ...widgetRowFields,
+  routes: Schema.optional(Schema.Union([Schema.Array(DrawnRouteSchema), FnSchema])),
+  message: Schema.optional(Schema.Any),
+  run: Schema.optional(FnSchema),
+  runKey: Schema.optional(FnSchema),
+});
+const DrawnKeysSchema = Schema.Struct({
+  title: Schema.NullOr(Schema.String),
+  rows: Schema.Array(DrawnRowSchema),
+  when: Schema.optional(WhenSchema),
+  ready: Schema.optional(FnSchema),
+  escape: Schema.optional(Schema.Literal("inner")),
+  claims: Schema.optional(FnSchema),
+});
+const validateDrawnKeys = Schema.decodeUnknownSync(DrawnKeysSchema, {
+  onExcessProperty: "error",
+});
 
 /** A margin contribution a view draws with `Contribute`: what module-annotations.md,
  *  "Margin contributions", says a contribution reads, whose presses the view names as
@@ -752,17 +755,18 @@ const ContributeMount = Mount.makeStream(
     node: Element,
     args: Contributed,
     changes: Stream.Stream<Contributed>,
-  ): Stream.Stream<any, never, Scope.Scope> =>
+  ): Stream.Stream<any, never, Scope.Scope | Renderer.Refs> =>
     Stream.callback((queue: any) =>
       Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
         const send = (message: unknown) => Queue.offerUnsafe(queue, message);
         // The view's own node stands for the whole widget, its element included, so
         // the keys it draws there answer wherever the user is in the widget.
         const at = elementOf.get(node.parentNode as Node) ?? node;
         let installed: Element["lfCommands"] = null;
-        // Watched once a row names a control by selector, until the Mount closes.
+        // Watched once a row names a control by selector or Html.Ref, until the Mount closes.
         let watched: ReturnType<typeof drawnControls> | null = null;
-        const controls = () => (watched ??= drawnControls(node));
+        const controls = () => (watched ??= drawnControls(node, refs));
         const say = () => hearCommands(at);
         // Withdraws the scope this Mount stated, and none another stated since.
         const withdrawKeys = () => {
@@ -773,7 +777,8 @@ const ContributeMount = Mount.makeStream(
         const stateKeys = (scope: DrawnKeys<unknown> | undefined) => {
           if (!scope) return withdrawKeys();
           try {
-            installed = bound(
+            validateDrawnKeys(scope);
+            installed = bindDrawnScope(
               scope,
               node,
               controls,
@@ -866,6 +871,7 @@ const ContributeMount = Mount.makeStream(
         let stated: Contributed = {};
         const state = (next: Contributed) => {
           if (!sameDrawn(stated.keys, next.keys)) stateKeys(next.keys);
+          else watched?.refreshRefs();
           if (!sameDrawn(stated.margin, next.margin)) stateMargin(next.margin);
           stated = next;
         };

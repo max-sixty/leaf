@@ -13,7 +13,9 @@ import type { AtomRead } from "./state-atom.js";
 // A field that may follow the page: a value, or a function of the page read through the
 // `get` it is given, so whatever reads the field reads it again as what it read moves.
 export type Cell<T> = T | ((get: AtomRead) => T);
-type CommandFields = {
+/** Fields a widget command row may declare (`effect-widget.ts`, `DrawnRow`). Chrome-only
+ *  fields stay on `CommandFields` below rather than leaking into the widget contract. */
+export type WidgetCommandFields = {
   id: string;
   title: Cell<string>;
   keys?: Cell<readonly string[]>;
@@ -25,24 +27,25 @@ type CommandFields = {
   bindingBadge?: Cell<Element | null | undefined> | undefined;
   ready?: ((get: AtomRead) => boolean) | undefined;
   when?: ((get: AtomRead) => boolean) | undefined;
-  at?: (get: AtomRead) => boolean;
   keep?: () => unknown;
-  lands?: (from: Element | null) => HTMLElement | SVGElement | null | undefined;
-  touch?: Cell<string> | false;
-  touchValue?: Cell<string>;
   decision?: boolean;
   commits?: boolean;
   recommended?: boolean;
   travels?: boolean;
   native?: boolean;
-  waits?: Cell<boolean>;
   repeat?: boolean;
+  runFromCommandReference?: boolean;
+};
+type CommandFields = WidgetCommandFields & {
+  at?: (get: AtomRead) => boolean;
+  touch?: Cell<string> | false;
+  touchValue?: Cell<string>;
+  waits?: Cell<boolean>;
   exit?: boolean;
   retainCurrentLocation?: boolean;
   sequenceSteps?: Cell<readonly string[]>;
   completeSequenceSteps?: Cell<readonly string[]>;
   intrinsicBindings?: readonly string[];
-  runFromCommandReference?: boolean;
   sequenceControl?: boolean;
   commandReferenceWhen?: () => boolean;
   menu?: PageControlGroup;

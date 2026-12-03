@@ -3355,3 +3355,163 @@ test("a change made in the task that removes the element is kept, before it leav
     restore();
   }
 });
+
+test("Contribute translates scope when, route controls/badges/when, Html.Ref targets, earlier-sibling insertions, and rejects chrome-only fields", async () => {
+  const { readAtom } = await import("/runtime/base/state-atom.js");
+  const { sameDrawn, reflectFirstScopes, paintKeys } =
+    await import("/runtime/dom/keyboard/scopes.js");
+  const { dispatchKey } = await import("/runtime/dom/keyboard/dispatch.js");
+  const { controlKeys, paintCoreControls } =
+    await import("/runtime/dom/keyboard/control-keys.js");
+
+  const ActionBtn = Html.ref("Probe.action", "button");
+  const BadgeSeat = Html.ref("Probe.badge", "span");
+  const RowRef = Html.ref("Probe.row", "button");
+  // Derived Row.at(id) refs with matching keys compare equal in sameDrawn.
+  assert.equal(
+    sameDrawn({ control: RowRef.at("a") }, { control: RowRef.at("a") }),
+    true,
+  );
+  assert.equal(
+    sameDrawn({ control: RowRef.at("a") }, { control: RowRef.at("b") }),
+    false,
+  );
+
+  const ProbeMsg = UiSchema.TaggedEnum({ FiredRef: {} });
+  const scopeLive = fact(false);
+  const prepended = fact(false);
+  const badField = fact(false);
+  const fired = [];
+  const Probe = Html.component({
+    name: "ContributeContractProbe",
+    props: Schema.Struct({
+      ...widgetProps,
+      scopeLive: Schema.Boolean,
+      prepended: Schema.Boolean,
+      badField: Schema.Boolean,
+    }),
+    model: Schema.Struct({}),
+    message: ProbeMsg,
+  }).make({
+    init: () => ({}),
+    update: {
+      FiredRef: ($) => {
+        fired.push("ref");
+        return $.model;
+      },
+    },
+    view: (h) =>
+      h.div
+        .onMount(
+          Contribute({
+            keys: {
+              title: "Probe",
+              when: h.props.scopeLive,
+              rows: [
+                {
+                  id: "probe.ref-action",
+                  title: "Ref action",
+                  keys: ["x"],
+                  control: ActionBtn,
+                  bindingBadge: BadgeSeat,
+                  ...(h.props.badField ? { /** @type {any} */ touch: false } : {}),
+                },
+                {
+                  id: "probe.routed",
+                  title: "Routed",
+                  keys: ["r"],
+                  routes: [
+                    {
+                      id: "probe.routed.one",
+                      title: "Route one",
+                      binding: "r",
+                      when: true,
+                      control: ".target-btn",
+                      bindingBadge: ".target-badge",
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+        )
+        .children(
+          h.button
+            .ref(ActionBtn)
+            .on("click", ProbeMsg.FiredRef())
+            .children("Act", h.span.ref(BadgeSeat)),
+          h.props.prepended
+            ? h.button.key("first").class("target-btn").children("First")
+            : null,
+          h.button.key("second").class("target-btn").children("Second"),
+          h.span.class("target-badge"),
+        ),
+  });
+
+  const tag = `lf-contribute-probe-${++tags}`;
+  defineWidget(tag, Probe, {
+    inputs: (_, { get }) => ({
+      scopeLive: get(scopeLive.atom),
+      prepended: get(prepended.atom),
+      badField: get(badField.atom),
+    }),
+  });
+  const el = /** @type {any} */ (document.createElement(tag));
+  document.body.append(el);
+  const errors = [];
+  const onFail = (/** @type {Event} */ e) => {
+    e.stopPropagation();
+    errors.push(/** @type {ErrorEvent} */ (e).message);
+  };
+  el.addEventListener("error", onFail);
+  try {
+    await settled();
+    reflectFirstScopes();
+    paintKeys();
+    paintCoreControls();
+
+    const refBtn = /** @type {HTMLButtonElement} */ (el.querySelector("button"));
+    refBtn.focus();
+    // Scope starts with `when: false` — neither key runs or advertises.
+    assert.equal(el.lfCommands.when(readAtom), false);
+    assert.deepEqual(controlKeys(refBtn), []);
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), false);
+
+    // Flip scope `when: true` — translates boolean without throwing and activates ref + route.
+    scopeLive.set(true);
+    await settled();
+    reflectFirstScopes();
+    paintKeys();
+    paintCoreControls();
+    assert.equal(el.lfCommands.when(readAtom), true);
+    assert.deepEqual(controlKeys(refBtn), [["x"]]);
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), true);
+    assert.deepEqual(fired, ["ref"]);
+
+    // Route `control` and `bindingBadge` selector strings resolve to elements, not raw strings.
+    const route = el.lfCommands.rows[1].routes[0];
+    assert.equal(typeof route.when, "function");
+    assert.equal(route.when(readAtom), true);
+    const secondBtn = el.querySelectorAll(".target-btn")[0];
+    assert.equal(route.control(readAtom), secondBtn);
+    assert.equal(route.bindingBadge(readAtom), el.querySelector(".target-badge"));
+
+    // Prepending an earlier matching sibling updates drawnControls instead of staying pinned.
+    prepended.set(true);
+    await settled();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const firstBtn = el.querySelectorAll(".target-btn")[0];
+    assert.notEqual(firstBtn, secondBtn);
+    assert.equal(el.lfCommands.rows[1].routes[0].control(readAtom), firstBtn);
+
+    // Schema rejects chrome-only excess fields (e.g. `touch: false`) and keeps prior scope.
+    const priorScope = el.lfCommands;
+    badField.set(true);
+    await settled();
+    assert.equal(el.lfCommands, priorScope);
+    assert.equal(errors.length > 0, true);
+  } finally {
+    el.removeEventListener("error", onFail);
+    el.remove();
+  }
+});

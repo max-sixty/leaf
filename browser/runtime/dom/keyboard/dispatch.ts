@@ -425,7 +425,7 @@ const shadow = (get: AtomRead, quick: boolean = quickShortcuts(get)) => {
 const invocation = (fields: Omit<Invocation, "run">, run: () => unknown) => {
   const made: Invocation = {
     ...fields,
-    run: (key) => invoke(made, run, focused(readAtom), { key }),
+    run: (key) => invoke(made, run, { key }),
   };
   return made;
 };
@@ -592,7 +592,7 @@ export function answerCloseRequest() {
   if (!matched) return;
   const keep = matched.row.keep;
   // The log names what ran: a row's `keep` is not its title's step.
-  if (keep) invoke(matched, keep, focused(readAtom), { title: "keep" });
+  if (keep) invoke(matched, keep, { title: "keep" });
   else matched.run();
 }
 
@@ -723,12 +723,46 @@ export function availableCommandRoutes(
   const all = stacks(get);
   const unclaimedEscape = unclaimedScopes(get, all.escape(), "Escape");
   const nearer = shadow(get, quick);
+  // Physical Escape runs only the winning row in escape order (matching the declared
+  // row itself, including contextual alias rows whose `Invocation.row` points to their
+  // original command), never an outer scope's live Escape behind it. Command-reference
+  // enumeration (`commands: true`) keeps every live Escape command executable by id.
+  let escapeWinner: Command | null | undefined;
+  const winsEscape = (row: Command) => {
+    if (escapeWinner === undefined) {
+      escapeWinner = null;
+      const escNearer = shadow(get, quick);
+      for (const scope of all.escape()) {
+        let pending = false;
+        for (const candidate of scope.rows) {
+          if (
+            !bindings(get, candidate).includes("Escape") ||
+            escNearer.takes("Escape", candidate, scope)
+          )
+            continue;
+          const entries = commandEntries(get, candidate, ["Escape"], {
+            includeUnavailable: true,
+          });
+          pending ||= entries.some(({ route }) => !commandReady(get, candidate, route));
+          const entry = commandEntries(get, candidate, ["Escape"])[0];
+          if (entry && invocationFor(get, candidate, "Escape", entry)) {
+            escapeWinner = candidate;
+            break;
+          }
+        }
+        if (escapeWinner || pending) break;
+        escNearer.past(scope);
+      }
+    }
+    return escapeWinner === row;
+  };
   for (const scope of all.press) {
     for (const row of scope.rows) {
       const reachable = allBindings(get, row).length
         ? reachableBindings(get, row, scope, nearer, unclaimedEscape, commands, quick)
         : [undefined];
-      for (const binding of reachable)
+      for (const binding of reachable) {
+        if (!commands && binding === "Escape" && !winsEscape(row)) continue;
         for (const entry of commandEntries(
           get,
           row,
@@ -739,6 +773,7 @@ export function availableCommandRoutes(
           reached.add(binding);
           routes.set(row, reached);
         }
+      }
     }
     nearer.past(scope);
   }

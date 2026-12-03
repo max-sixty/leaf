@@ -21,7 +21,7 @@ import {
   focusContributionControl,
   forgetContributionControls,
 } from "./contribution-controls.js";
-import { focusDestination, focused } from "../dom/focus.js";
+import { focusDestination } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
@@ -280,11 +280,7 @@ export function registerContribution({
       const run = command && commandRun(command.row, command.binding);
       if (command && run) {
         const { row, route } = command;
-        invoke(
-          { id: route?.id ?? row.id, row, entry: { route } },
-          run,
-          context.origin ?? focused(readAtom),
-        );
+        invoke({ id: route?.id ?? row.id, row, entry: { route } }, run);
       } else if (!command) {
         const action = offered.unscoped.find(({ entry }) => entry === current);
         if (!action) return false;

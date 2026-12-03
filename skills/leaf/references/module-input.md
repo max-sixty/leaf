@@ -103,11 +103,13 @@ classifier.dispatchEvent(
 - **Action**: declare at most one of `run()` (key-independent), `runKey(binding)` (receives
   the invoked binding), or `message` (for `Contribute` keys—sends a component message to
   `update`). A row with none describes a browser/outer action, or clicks its `control`.
-- **Control and availability**: `control` is the activating element (in `Contribute`, a CSS
-  selector matched at or under its node, which Leaf follows through each draw). A list-wide shortcut stays on the list's
+- **Control and availability**: `control` is the activating element (in `Contribute`, an
+  `Html.ref` from the same component or a CSS selector matched at or under its node, which
+  Leaf follows through each draw). A list-wide shortcut stays on the list's
   scope; a command local to one row goes in a `Contribute` on that row so every row shares the
   same selector (Chromium caches only a few hundred parsed selectors, so cycling through
-  more triggers re-parsing). `when` (boolean or predicate) gates availability, `reach`
+  more triggers re-parsing). `when` (boolean or predicate) gates availability on a scope,
+  row, or route, `reach`
   explains why it is unavailable in the command reference (e.g. `in an open draft editor`),
   `runFromCommandReference: false` hides execution from the reference, and `ready` holds
   startup queueing (`module-authoring.md`, "Startup and presentation"). Leaf reads a predicate
@@ -124,12 +126,10 @@ classifier.dispatchEvent(
   `control.click()`, and put all guards in `when` (Leaf sets `aria-disabled` and blocks
   clicks while keeping focus). Other controls and native inputs keep their own pointer and
   editing handlers.
-- **Landing and back-keep**: `lands(from)` runs right after `run`, and for a `message` row
-  before `update` handles the message. It receives the focused element or clicked button
-  and moves focus to its returned element (`null` leaves focus).
-  Margin entries keep their own focus handling. Android's back gesture invokes Escape; on a
+- **Back-keep**: Android's back gesture invokes Escape; on a
   row whose Escape discards unsent text, also declare `keep` so back closes the editor
-  while saving or preserving the draft instead of discarding it.
+  while saving or preserving the draft instead of discarding it. Move focus after a
+  `message` command from `update` via `HtmlCommand.focus` ("Focus and layers").
 
 ### How scopes compose
 
@@ -177,9 +177,9 @@ when available, so register each command once.
 ### Inline shortcut hints
 
 Set `bindingBadge` on a row or route to display its shortcut: pass an empty element
-positioned over/beside its control (in `Contribute`, as for `control`, a CSS selector
-matched at or under its node), or `null` for an automatic corner badge (falls back to a
-chip if occupied). A selector that matches nothing reads as `null`, so the row gets the
+positioned over/beside its control (in `Contribute`, as for `control`, an `Html.ref` or a
+CSS selector matched at or under its node), or `null` for an automatic corner badge (falls
+back to a chip if occupied). A selector that matches nothing reads as `null`, so the row gets the
 automatic badge. Leaf positions the element absolutely, lets the pointer through it,
 gives it `lf-key-badge` (`module-controls.md`, "Faces for a widget's parts") and fills
 the key while active. `leaf package check --render` flags `contextKeys`
@@ -193,10 +193,6 @@ Home/End jump to ends, and Leaf's panel shows position (e.g. `Entry 3 of 7`) whe
 extends past the viewport. `rows()` supplies current rows; `scroll: false` suppresses
 scrolling; `position: () => null` suppresses panel output (e.g. menus announcing their own
 positions); `steps` overrides `["previous", "next", "first", "last"]`.
-
-A row whose press carries the user along a list of its own declares `lands(from)`
-("Command rows") to move focus rather than moving focus in its `run`; `lands(from)` moves
-focus and reports no panel position.
 
 A widget that steps through something itself (such as a diff's hunks) reports where each
 step landed for the panel readout—without moving focus—by dispatching `lf-walk` from the

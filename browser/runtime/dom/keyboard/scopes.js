@@ -39,10 +39,20 @@
    name another button while out of the page, with no write reported, and is put back
    and pressed in one task, is found by the frame after its arrival, not by that press:
    the gap a getter that queries the document has wherever its writer reports nothing. */
-import { focusDestination, onCurrentLocation } from "../focus.js";
-import { Atom, Effect, Mount, Queue, Stream } from "/vendor/effect-ui.js";
+import { onCurrentLocation } from "../focus.js";
+import {
+  Atom,
+  Effect,
+  Exit,
+  Mount,
+  Option,
+  Queue,
+  Renderer,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { readAtom,               } from "../../base/state-atom.js";
+import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import {
   ariaShortcuts,
   availabilityOwners,
@@ -532,8 +542,7 @@ const saidOf = (
 };
 // Run a command for the user, by its key, from the command reference or a menu, or by
 // a press of a button whose command Leaf runs, given the element the press came from,
-// put them where the command says they land (`lands`, bindings.js), and say once its
-// run has ended which command the gesture ran (`lf-command-invoked`), as the
+// and say once its run has ended which command the gesture ran (`lf-command-invoked`), as the
 // interaction log records it, and whether it takes the user somewhere (`travels`), as
 // the suite's shift watch reads it. A command run while another runs, as the button a
 // key presses or the command the reference lists, is that gesture's: the gesture says
@@ -557,7 +566,6 @@ let viewedClick                      = null;
 export function invoke(
   invocation                                                                     ,
   run               ,
-  from                ,
   { key, title = null }                                                      = {},
 ) {
   if (viewedClick) viewedClick.invoked = true;
@@ -574,8 +582,6 @@ export function invoke(
   });
   try {
     run();
-    const to = row.lands?.(from);
-    if (to) focusDestination(to, "move");
   } finally {
     gesture = outer;
     if (outer) {
@@ -715,7 +721,7 @@ function wireButton(control                   ) {
     if (!command) return;
     const { row, entry, run } = command;
     const route = entry === row ? null : entry;
-    invoke({ id: entry.id, row, entry: { route } }, run, control);
+    invoke({ id: entry.id, row, entry: { route } }, run);
   });
 }
 // A button is pressed as soon as it can be reached, which can be before the frame that
@@ -1063,6 +1069,268 @@ export function keys(
   return attachScope(where, declaredScope(title, rows, options)).rows;
 }
 
+/** Any Effect UI element `Renderer.Ref` (`Renderer.Ref` is invariant in its node type). */
+
+
+/** Whether `value` is an Effect UI element `Renderer.Ref`. */
+export const isElementRef = (value         )                      =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value                      ).name === "string" &&
+  typeof (value                     ).key === "string" &&
+  typeof (value                    ).at === "function";
+
+const isPlainObject = (value        ) => {
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+
+/** Whether two drawn key or contribution values are equal: data by value, `Renderer.Ref`
+ *  by `.key` (so `Row.at(id)` stays equal across renders), and functions or DOM nodes by
+ *  identity. */
+export function sameDrawn(a         , b         )          {
+  if (Object.is(a, b)) return true;
+  if (isElementRef(a) && isElementRef(b)) return a.key === b.key;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object")
+    return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameDrawn(item, b[index]))
+    );
+  }
+  if (!isPlainObject(a) || !isPlainObject(b)) return false;
+  const x = a                           ;
+  const y = b                           ;
+  const keys = Object.keys(x);
+  return (
+    keys.length === Object.keys(y).length &&
+    keys.every((key) => Object.hasOwn(y, key) && sameDrawn(x[key], y[key]))
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// The controls and badges a drawn scope's rows name by selector or Effect UI `Html.Ref`,
+// read through `get`. Any draw may replace or insert an earlier matching sibling, so a
+// MutationObserver beneath `node` re-queries tracked selectors and re-resolves tracked
+// refs and moves `drawn` only when a binding's target element actually changes.
+export const drawnControls = (node         , refs                ) => {
+  const named = new Map                        ();
+  const refNodes = new Map
+
+
+   ();
+  const drawn = createStateAtom(0);
+  const queryFirst = (selector        ) =>
+    node.matches(selector) ? node : node.querySelector(selector);
+  const lookupRef = (target                       )                 => {
+    if (!refs) return null;
+    let resolved                            ;
+    let synchronous = true;
+    Effect.runCallback(refs.lookup(target), {
+      onExit: (exit) => {
+        const found = Exit.isSuccess(exit) ? Option.getOrNull(exit.value) : null;
+        const el = found instanceof Element ? found : null;
+        if (synchronous) {
+          resolved = el;
+          return;
+        }
+        const entry = refNodes.get(target.key);
+        if (entry && entry.el !== el) {
+          entry.el = el;
+          drawn.set(drawn.peek() + 1);
+        }
+      },
+    });
+    synchronous = false;
+    if (resolved !== undefined) {
+      refNodes.set(target.key, { ref: target, el: resolved });
+      return resolved;
+    }
+    const prior = refNodes.get(target.key)?.el ?? null;
+    refNodes.set(target.key, { ref: target, el: prior });
+    return prior;
+  };
+  const refreshRefs = () => {
+    let moved = false;
+    for (const [, entry] of refNodes) {
+      const was = entry.el;
+      const now = lookupRef(entry.ref);
+      if (now !== was) moved = true;
+    }
+    if (moved) drawn.set(drawn.peek() + 1);
+  };
+  const refresh = () => {
+    let moved = false;
+    for (const [selector, was] of named) {
+      const now = queryFirst(selector);
+      if (now === was) continue;
+      named.set(selector, now);
+      moved = true;
+    }
+    for (const [, entry] of refNodes) {
+      const was = entry.el;
+      const now = lookupRef(entry.ref);
+      if (now !== was) moved = true;
+    }
+    if (moved) drawn.set(drawn.peek() + 1);
+  };
+  const changed = new MutationObserver(refresh);
+  changed.observe(node, { childList: true, subtree: true, attributes: true });
+  return {
+    at: (selector        ) => (get          ) => {
+      get(drawn.atom);
+      const found = named.get(selector);
+      if (found?.isConnected && found.matches(selector) && node.contains(found))
+        return found;
+      const next = queryFirst(selector);
+      named.set(selector, next);
+      return next;
+    },
+    ref: (target                       ) => (get          ) => {
+      get(drawn.atom);
+      const entry = refNodes.get(target.key);
+      if (entry?.el?.isConnected) return entry.el;
+      return lookupRef(target);
+    },
+    refreshRefs,
+    stop: () => {
+      changed.disconnect();
+      drawn.dispose();
+    },
+  };
+};
+
+const bindWhen = (when           )                                           =>
+  typeof when === "boolean" ? () => when : when;
+
+const bindControlTarget = (
+  target                    ,
+  node         ,
+  controls                                        ,
+)                     => {
+  if (typeof target === "string") {
+    node.matches(target);
+    return controls().at(target);
+  }
+  if (isElementRef(target)) return controls().ref(target);
+  return target;
+};
+
+const bindBadgeTarget = (
+  target                  ,
+  node         ,
+  controls                                        ,
+)                          => {
+  if (typeof target === "string") {
+    node.matches(target);
+    return controls().at(target);
+  }
+  if (isElementRef(target)) return controls().ref(target);
+  return target;
+};
+
+/** Bind a data-first drawn scope (`Contribute` or `DeclareKeys`) to `node`, translating
+ *  boolean `when`, `message`, CSS selector strings, and `Html.Ref` targets on the scope,
+ *  rows, and static `routes`. */
+export function bindDrawnScope     (
+  scope                 ,
+  node         ,
+  controls                                        ,
+  send                        ,
+)                                                                                  {
+  const { when: scopeWhen, rows, ...rest } = scope;
+  const boundScopeWhen = bindWhen(scopeWhen);
+  return {
+    ...rest,
+    ...(boundScopeWhen !== undefined && { when: boundScopeWhen }),
+    rows: rows.map((written) => {
+      const { message, control, bindingBadge, when, routes, ...row } = written;
+      if ([message !== undefined, row.run, row.runKey].filter(Boolean).length > 1)
+        throw new TypeError(
+          `leaf: ${row.id} names more than one of message, run and runKey`,
+        );
+      const boundRowWhen = bindWhen(when);
+      const boundRoutes = Array.isArray(routes)
+        ? routes.map((route) => {
+            const {
+              control: routeControl,
+              bindingBadge: routeBadge,
+              when: routeWhen,
+              ...routeRest
+            } = route;
+            const boundRouteWhen = bindWhen(routeWhen);
+            return {
+              ...routeRest,
+              ...(boundRouteWhen !== undefined && { when: boundRouteWhen }),
+              ...(routeControl !== undefined && {
+                control: bindControlTarget(routeControl, node, controls),
+              }),
+              ...(routeBadge !== undefined && {
+                bindingBadge: bindBadgeTarget(routeBadge, node, controls),
+              }),
+            };
+          })
+        : routes;
+      return {
+        ...row,
+        ...(message !== undefined && { run: () => send(message) }),
+        ...(boundRowWhen !== undefined && { when: boundRowWhen }),
+        ...(control !== undefined && {
+          control: bindControlTarget(control, node, controls),
+        }),
+        ...(bindingBadge !== undefined && {
+          bindingBadge: bindBadgeTarget(bindingBadge, node, controls),
+        }),
+        ...(boundRoutes !== undefined && { routes: boundRoutes }),
+      }           ;
+    }),
+  };
+}
+
 /** The keys an Effect UI view declares on a node it draws, given that node and a way to
  *  send the view its own messages: where the scope stands, its title and rows, and the
  *  options `keys` takes. A row whose press is the view's to decide sends it a message
@@ -1081,6 +1349,9 @@ export function keys(
 export const DeclaredKeysSchema = strictRef(
   (value)                             => typeof value === "function",
 );
+const DrawnScopeSchema = Schema.optional(
+  Schema.Any.annotate({ toEquivalence: () => sameDrawn }),
+);
 
 /** Stand the scope `declared` gives for `node`, and return what withdraws it. A Mount
  *  that does other work on its node stands its keys this way, since a node takes one
@@ -1097,29 +1368,66 @@ export function standKeys     (
   };
 }
 
-// A scope an Effect UI view declares: the Mount stands the declaration its args give
-// while the view draws the node it stands on, and withdraws it as the view takes that
-// node away. The scope stands where the declaration says (`at`), which may be an element
-// that holds the node, such as one that holds another Mount. What a row sends reaches
-// the view that drew the node.
+
+
+
+
+
+// A scope an Effect UI view declares: accepts either data-first `keys` (supporting
+// `message`, boolean `when`, CSS selectors, and `Html.Ref`) or a `declared` closure for
+// chrome surfaces that anchor the scope onto a separate element. Withdraws when removed.
 const DeclareKeysMount = Mount.makeStream(
   "DeclareKeys",
-  { args: { declared: DeclaredKeysSchema } },
-  (node             , _args, changes)                         =>
-    Stream.callback         ((queue) => {
-      let withdraw = () => {};
-      const send = (message         ) => void Queue.offerUnsafe(queue, message);
-      return Stream.runForEach(changes, ({ declared }) =>
-        Effect.sync(() => {
-          withdraw();
-          withdraw = standKeys(node, declared, send);
-        }),
-      ).pipe(Effect.ensuring(Effect.sync(() => withdraw())));
-    }),
+  { args: { declared: Schema.optional(DeclaredKeysSchema), keys: DrawnScopeSchema } },
+  (
+    node             ,
+    _args                 ,
+    changes                                ,
+  )                                               =>
+    Stream.callback                               ((queue) =>
+      Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const send = (message         ) => void Queue.offerUnsafe(queue, message);
+        let watched                                          = null;
+        const controls = () => (watched ??= drawnControls(node, refs));
+        let withdraw = () => {};
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            withdraw();
+            watched?.stop();
+            watched = null;
+          }),
+        );
+        yield* Stream.runForEach(changes, ({ declared, keys }) =>
+          Effect.sync(() => {
+            withdraw();
+            if (keys) {
+              const {
+                at = node,
+                title,
+                rows,
+                ...options
+              } = bindDrawnScope(keys, node, controls, send);
+              const scope = attachScope(at, declaredScope(title, rows, options));
+              withdraw = () => {
+                if (detachScope(at, scope)) repaint();
+              };
+              watched?.refreshRefs();
+            } else if (declared) {
+              withdraw = standKeys(node, declared, send);
+            } else {
+              withdraw = () => {};
+            }
+          }),
+        );
+      }),
+    ),
 );
 export const DeclareKeys = DeclareKeysMount
 
-                                           ;
+
+
+                                          ;
 
 // A package widget's keys are data on the element they apply in, `lfCommands`: the
 // scope's title, rows and options as `keys` takes them, in one object (`statedScope`).

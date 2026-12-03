@@ -177,6 +177,7 @@ type Request = typeof Request.Type;
 type ReturnFrom = typeof ReturnFrom.Type;
 const Props = Schema.Struct({
   host: strictRef(isHTML),
+  id: Schema.String,
   bindings: Schema.NonEmptyArray(Schema.String),
   labels: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   writable: Schema.Boolean,
@@ -356,9 +357,7 @@ export const WaitForFile = Command.make(
 
 // Read focus in the file Command's reply, before its message can hide the control.
 const focusOnStatus = (host: HTMLElement, from: ReturnFrom) =>
-  from !== null &&
-  (host.shadowRoot?.activeElement?.classList.contains(`lf-file-editor-${from}`) ??
-    false);
+  from !== null && host.querySelector(`.lf-file-editor-${from}:focus`) !== null;
 
 const failed = (binding: string, returnFocus: () => boolean) => (error: Error) =>
   Msg.RequestFailed({
@@ -1059,7 +1058,10 @@ const MENU_CHOICES = [
 
 function draw(h: Html.H<Msg>, model: Model, props: Props) {
   const { open, menuOpen, choice } = model;
-  const { host, labels, writable } = props;
+  const { host, id, labels, writable } = props;
+  // The ids its controls name the menu and the comparison by, one pair per editor.
+  const choicesId = `${id}--choices`;
+  const comparedId = `${id}--compared`;
   const { latest, failure, base, comparing } = open;
   const busy = open.request !== null && writable;
   const name = label(props, open);
@@ -1098,7 +1100,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
               .attr("data-lf-tone", "warn")
               .attr("hidden", latest ? undefined : "")
               .attr("aria-description", failure?.message)
-              .attr("popovertarget", "lf-file-editor-choices")
+              .attr("popovertarget", choicesId)
               .attr("aria-haspopup", "menu")
               // Leaf's native layer stack updates this attribute with the popover.
               .attr("aria-expanded", "false")
@@ -1112,7 +1114,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
       h.div
         .attrs(offerAttributes("div", "lf-file-editor-choices lf-popover"))
         .ref(MenuRef)
-        .attr("id", "lf-file-editor-choices")
+        .attr("id", choicesId)
         .attr("popover", "auto")
         .attr("role", "menu")
         .attr("aria-label", "The file changed on disk")
@@ -1164,10 +1166,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
                 "aria-checked",
                 index === 0 ? (comparing ? "true" : "false") : undefined,
               )
-              .attr(
-                "aria-controls",
-                index === 0 ? "lf-file-editor-compared" : undefined,
-              )
+              .attr("aria-controls", index === 0 ? comparedId : undefined)
               .attr("aria-disabled", index && busy ? "true" : undefined)
               .on("focus", Msg.ChoiceFocused({ index }))
               .on("click", message)
@@ -1193,7 +1192,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
       ),
       h.div
         .class("lf-file-editor-compared")
-        .attr("id", "lf-file-editor-compared")
+        .attr("id", comparedId)
         .attr("hidden", comparing ? undefined : "")
         .children(
           h.p
@@ -1216,7 +1215,6 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
 }
 
 defineWidget("lf-file-editor", FileEditor, {
-  shadow: true,
   members: {
     files: { get: filesOf },
     text: { get: textOf },
@@ -1231,6 +1229,7 @@ defineWidget("lf-file-editor", FileEditor, {
     const writable = boundFile(get, first).writable;
     return {
       host,
+      id: host.id,
       bindings,
       writable,
       labels: Object.fromEntries(

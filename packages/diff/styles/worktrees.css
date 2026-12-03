@@ -203,8 +203,12 @@ lf-worktree-diffs > lf-worktree + lf-worktree {
 /* The author's evidence, which the view holds in the disclosure's body (`authored`),
    and which stands among the worktree's own children before it draws. */
 @scope (lf-worktree) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-  :is(:scope, :scope :where([data-lf-authored]))
-    > :last-child:where(:not([data-lf-gen])) {
+  /* Each parent names a tag or an attribute. Chromium matches a `:last-child` rule
+     against every element, and where the parent names neither, as `:is(:scope, …)`
+     does not, a child added anywhere restyles all of its new siblings, such as every
+     code control (test_code_copy_reads_sources_before_positioning_many_controls). */
+  lf-worktree:scope > :last-child:where(:not([data-lf-gen])),
+  :scope [data-lf-authored] > :last-child:where(:not([data-lf-gen])) {
     margin-block-end: 0;
   }
 

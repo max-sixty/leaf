@@ -40,6 +40,15 @@ const { retainUserIntent } = await import("/runtime/dom/user-intent.js");
 const heard = [];
 onCurrentLocation((node, cause) => heard.push([node, cause]));
 
+// A reading through `get`, kept mounted as a key's predicate is: it answers what a
+// one-shot read answers at every step, or it has missed a move.
+const { Atom } = await import("/vendor/effect-ui.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const following = Atom.make((get) => focused(get));
+documentRuntime.registry.subscribe(following, () => {});
+const follows = () =>
+  assert.equal(documentRuntime.registry.get(following), focused(readAtom));
+
 function scene() {
   document.body.replaceChildren();
   const box = document.createElement("section");
@@ -493,6 +502,7 @@ test("a press on what a tab panel holds lands where it would without the panel's
   assert.deepEqual(heard, []);
   assert.equal(document.activeElement, panel);
   assert.equal(focused(readAtom), document.body);
+  follows();
   pointer("pointerup", words);
   click(words);
   await settled();
@@ -506,6 +516,7 @@ test("a press on what a tab panel holds lands where it would without the panel's
   pointer("pointerdown", words);
   panel.focus();
   assert.equal(focused(readAtom), thread);
+  follows();
   pointer("pointerup", words);
   click(words);
   await settled();
@@ -532,6 +543,7 @@ test("a press on what a tab panel holds lands where it would without the panel's
   click(words);
   assert.equal(document.activeElement, panel);
   assert.equal(focused(readAtom), thread);
+  follows();
   await settled();
   assert.deepEqual(heard, [[thread, "press"]]);
 
@@ -781,6 +793,52 @@ test("a landing built away from its close runs only as a layer closes", () => {
     () => land(first),
   );
   assert.equal(focused(readAtom), first);
+});
+
+test("a change removing the node the user is on drops them, though no focusout fires", async () => {
+  const { box, first } = scene();
+  focusDestination(first, "move");
+  heard.length = 0;
+  // Firefox and WebKit fire no focusout here, as happy-dom doesn't; Chromium does.
+  box.remove();
+  await settled();
+  assert.equal(focused(readAtom), document.body);
+  follows();
+  assert.deepEqual(heard, [[null, "drop"]]);
+});
+
+test("a label press landing while the node it held is hidden leaves readings on the body", async () => {
+  const { box, first } = scene();
+  const label = document.createElement("label");
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  label.append("Agree", check);
+  box.append(label);
+  focusDestination(first, "move");
+  pointer("pointerdown", label);
+  first.hidden = true;
+  first.blur();
+  await settled();
+  assert.equal(focused(readAtom), first);
+  follows();
+  pointer("pointerup", label);
+  click(label);
+  assert.equal(focused(readAtom), document.body);
+  follows();
+});
+
+test("a reading through get that moves the user names its own cause", () => {
+  const { first, second, other } = scene();
+  const moving = Atom.make((get) => focused(get) === second);
+  const stop = documentRuntime.registry.subscribe(moving, (onSecond) => {
+    if (onSecond) focusDestination(other, "move");
+  });
+  focusDestination(first, "move");
+  heard.length = 0;
+  focusDestination(second, "return");
+  stop();
+  assert.deepEqual(heard, [[other, "move"]]);
+  follows();
 });
 
 test("a failed focus arrival publishes the departure to the document", async () => {

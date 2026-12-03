@@ -179,15 +179,15 @@ export function readReaching() {
     return { available, controls, commands };
   });
 }
-type Reaching = ReturnType<typeof readReaching> & { revision: number };
+type Reaching = ReturnType<typeof readReaching> & { place: Element | null };
 let reading: Reaching | null = null;
 /** That reading, made once per task and place unless `fresh`. Read untracked: a
  * reflection that asks it subscribes to none of the page's rows, and
  * `paintCoreControls` reflects what moved. */
 export function reachingNow({ fresh = false } = {}) {
-  const revision = untracked(focusRevision);
-  if (reading && !fresh && reading.revision === revision) return reading;
-  const made = { revision, ...readReaching() };
+  const place = untracked(focusRevision);
+  if (reading && !fresh && reading.place === place) return reading;
+  const made = { place, ...readReaching() };
   reading = made;
   queueMicrotask(() => {
     if (reading === made) reading = null;

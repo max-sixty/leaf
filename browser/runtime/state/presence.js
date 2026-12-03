@@ -11,10 +11,9 @@ let clockSkew = 0;
 let calibrated = false;
 // A reactive dependency for the shared clock's temporal readings.
 const pulse = createStateAtom(0);
-// Bumped when server time first arrives or skew changes, so early `Clock` readers see
-// server-calibrated time without adding extra ticks to legacy `pulse` readers.
+// Bumped when server time first arrives or skew changes, so atom readers of the clock
+// see server-calibrated time without adding extra ticks to legacy `pulse` readers.
 const calibration = createStateAtom(0);
-export const clockPulseAtom = pulse.atom;
 // The moment a reading answers for while one made at a moment already past is read
 // again (`atClock`), else none.
 let pinned                = null;
@@ -32,6 +31,9 @@ const clockAtom                    = Atom.make((get) => {
   get(calibration.atom);
   return wallNow();
 });
+// What an atom reading of the clock depends on: each tick, and each calibration, since
+// a reading made before the server's time arrived answers against the wrong clock.
+export const clockPulseAtom = clockAtom;
 
 /** The document's calibrated clock as a read-only Effect UI shared Atom (epoch
  *  milliseconds). Widgets should derive displayed values through a `UiAtom.family` or

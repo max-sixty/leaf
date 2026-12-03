@@ -7,6 +7,7 @@ through the append door (`event_contracts`).
 What each record means, and what admission accepts of it, is `todos`' and `plans`'.
 """
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from leaf.agents.thread import agent_title
@@ -18,7 +19,7 @@ from leaf.log.event_log import new_event_id
 from leaf.records.event_contracts import append_admitted, append_all_admitted
 from leaf.records.plans import skipped_levels
 from leaf.records.revisioning import activate_source
-from leaf.records.todos import PAGE_SUBJECT
+from leaf.records.todos import PAGE_SUBJECT, normalize_gates
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_element, page_subject
 from leaf.source.passages import fitted
@@ -33,16 +34,19 @@ def cmd_create(
     waiting_on: str | None = None,
     *,
     lane: str | None = None,
+    gates: Sequence[str] | None = None,
 ) -> dict:
     """Create a to-do titled `title` on what `subject` names: a page widget, thread,
     any other element of the page by its id, or `page` for the page as a whole, in
     commitment lane `lane` (default `active`, or `on_hold` when `waiting_on` is
-    given); the record. A thread attachment supplies discussion context without
-    making a reply complete the task. A long title or wait is fitted
-    (`thread.agent_title`, `passages.fitted`)."""
+    given); the record. `gates`, when non-empty, names widget obligations (bare widget
+    id or `widget:<id>`) gated off On Me until this to-do ends. A thread attachment
+    supplies discussion context without making a reply complete the task. A long title
+    or wait is fitted (`thread.agent_title`, `passages.fitted`)."""
     effective_lane = (
         lane if lane is not None else ("on_hold" if waiting_on is not None else None)
     )
+    gated_ids = normalize_gates(gates)
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
         named = (
@@ -73,6 +77,7 @@ def cmd_create(
                     if waiting_on is not None
                     else {}
                 ),
+                **({"gates": gated_ids} if gated_ids else {}),
             },
         )
         return record
@@ -108,18 +113,30 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
 
 
 @contract_writer
-def cmd_status(page_dir: Path, item: str, status: str, text: str | None = None) -> dict:
+def cmd_status(
+    page_dir: Path,
+    item: str,
+    status: str,
+    text: str | None = None,
+    *,
+    gates: Sequence[str] | None = None,
+) -> dict:
     """Update `item` to `status`:
 
     - `running`: take an owed update or open to-do in hand with `text` as its line
       (`take_in_hand`, promoting `later`/`on_hold` to-dos to `active`).
     - `active` / `later`: move an open to-do to that commitment lane (`todo_status`),
-      clearing any active start or hold.
+      clearing any active start or on-hold wait; `gates`, when given, replaces the
+      widget obligations gated off On Me while the to-do is open.
     - `on-hold`: park an open to-do in `on_hold` with `text` as `waiting_on`,
-      clearing any active start.
+      clearing any active start; `gates`, when given, replaces the widget obligations
+      gated off On Me.
     - `done` / `failed` / `dropped`: end an open to-do (`todo_end`), with optional
       `text` as `detail`.
     """
+    gated_ids = normalize_gates(gates)
+    if gated_ids is not None and status not in {"active", "later", "on-hold"}:
+        raise ValueError(f"status {status!r} does not take gates")
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
         if status == "running":
@@ -138,6 +155,7 @@ def cmd_status(page_dir: Path, item: str, status: str, text: str | None = None) 
                     "author": "agent",
                     "todo": item,
                     "lane": status,
+                    **({"gates": gated_ids} if gated_ids is not None else {}),
                 },
             )
             return record
@@ -152,6 +170,7 @@ def cmd_status(page_dir: Path, item: str, status: str, text: str | None = None) 
                     "todo": item,
                     "lane": "on_hold",
                     "waiting_on": fitted(text, wait_limit()),
+                    **({"gates": gated_ids} if gated_ids is not None else {}),
                 },
             )
             return record

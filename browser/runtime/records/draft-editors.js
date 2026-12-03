@@ -79,6 +79,8 @@ import {
 
 
 
+
+
 // Existing draft subscriptions own current editor identity and lifetime. The store
 // supplies active words and an optional submission payload, or null and no payload
 // for settlement. Editor membership is mechanical: connected root editors recover
@@ -336,6 +338,7 @@ export function watchDraft(
     input = null,
     mirrored = false,
     resume = null,
+    own = null,
     closed = () => false,
     box = () => null,
   }
@@ -344,10 +347,11 @@ export function watchDraft(
 
 
 
+
     = {},
 ) {
   // An editor is a box the draft is written in, or a place Resume writing can open one.
-  const editor = (input || resume) && { ctx, input, mirrored, resume, closed, box };
+  const editor = (input || resume) && { ctx, input, mirrored, resume, own, closed, box };
   if (editor) addEditor(editor);
   const stop = listenToDraft(ctx, callback);
   return () => {
@@ -397,6 +401,7 @@ export function mirrorDraft(
       input: ta,
       mirrored,
       resume,
+      own: sync.own ?? null,
       closed: sync.closed,
       box: () => sync.composition().frame,
     },

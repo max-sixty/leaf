@@ -19,15 +19,22 @@ import {
   atEnd,
   currentWritingPlace,
   findWritingPlace,
+  isSavedPageDraft,
   keepWritingPlace,
+  latestSavedPageDraft,
   loadDraft,
   moveDraft,
+  noticeDraftKept,
+  pageDraftContext,
+  saveDraft,
+  swapMovedDraft,
   tellDraft,
 } from "./drafts.js";
 import {
   editorsForContext,
   findDraftHost,
   firstEditorForContext,
+  forgetWritingPlace,
   hasEditorsForContext,
 } from "./draft-editors.js";
 import type { Caret } from "../base/held-place.js";
@@ -60,6 +67,61 @@ function moveToPage(ctx: string) {
   return true;
 }
 
+// Park the floating panel's live page draft under a saved `page:<id>` context so the
+// panel field empties while its words stay selectable in Threads → Drafts.
+export function parkPageDraft(
+  raw: string,
+  selection: Caret | null = readCaret(firstEditorForContext(PAGE_DRAFT)?.input ?? null),
+): string | null {
+  if (!raw.trim()) return null;
+  const target = pageDraftContext(randomId());
+  if (moveDraft(PAGE_DRAFT, target, raw) === null) saveDraft(target, raw);
+  tellDraft(PAGE_DRAFT, null);
+  forgetWritingPlace(PAGE_DRAFT);
+  keepWritingPlace({ context: target, selection, generation: randomId() });
+  return target;
+}
+
+// Pop the latest saved `page:<id>` draft back into `PAGE_DRAFT` without parking
+// anything (used when the panel box is empty).
+export function popPageDraft(): WritingPlace | null {
+  const ctx = latestSavedPageDraft();
+  if (!ctx) return null;
+  return promoteSavedPageDraft(ctx, findWritingPlace(ctx)?.selection ?? null);
+}
+
+function promoteSavedPageDraft(
+  ctx: string,
+  selection: Caret | null,
+): WritingPlace | null {
+  const editor = firstEditorForContext(PAGE_DRAFT);
+  const currentSelection =
+    readCaret(editor?.input ?? null) ?? atEnd(PAGE_DRAFT);
+  const parkedContext = pageDraftContext(randomId());
+  const swapped = swapMovedDraft(ctx, PAGE_DRAFT, parkedContext);
+  if (!swapped) {
+    forgetWritingPlace(ctx);
+    return null;
+  }
+  if (swapped.parked) {
+    keepWritingPlace({
+      context: parkedContext,
+      selection: currentSelection,
+      generation: randomId(),
+    });
+  }
+  for (const view of editorsForContext(PAGE_DRAFT)) view.own?.();
+  const place: WritingPlace = {
+    context: PAGE_DRAFT,
+    selection: selection ?? [swapped.text.length, swapped.text.length],
+    generation: randomId(),
+  };
+  keepWritingPlace(place);
+  forgetWritingPlace(ctx);
+  if (swapped.parked) noticeDraftKept();
+  return place;
+}
+
 // The command resumes the writing place; `resumeDraft` resumes the draft a press names,
 // as a row of Threads' Drafts does, at the caret the place last kept for it, else at its
 // words' end, or on a control inside its box the route names (`control`), as history
@@ -85,6 +147,7 @@ export function createWritingResume({
   showDraft: (ctx: string, route?: DraftRoute) => Promise<boolean>;
 } {
   const holdsBox = (ctx: string) => {
+    if (isSavedPageDraft(ctx)) return hasEditorsForContext(PAGE_DRAFT);
     const host = findDraftHost(ctx);
     if (host) return host.holds ? host.holds(ctx) : true;
     return hasEditorsForContext(ctx);
@@ -107,6 +170,19 @@ export function createWritingResume({
     place: WritingPlace,
     route: DraftRoute = {},
   ): Promise<void> => {
+    if (isSavedPageDraft(place.context)) {
+      const promoted = promoteSavedPageDraft(
+        place.context,
+        route.caret ?? place.selection,
+      );
+      if (!promoted) {
+        raiseError(
+          `That writing place is unavailable${runtime.showsActive ? "" : " on this version"}`,
+        );
+        return;
+      }
+      place = promoted;
+    }
     // A route a restoration starts runs under its intent (history.js).
     const intent = route.intent ?? retainUserIntent();
     const host = findDraftHost(place.context);

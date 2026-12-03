@@ -68,13 +68,19 @@ import { servedState } from "../served.mjs";
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const {
   PAGE_DRAFT,
+  clearDraft,
   currentWritingPlace,
+  draftAnchor,
+  draftSends,
   draftsWaiting,
+  holdReply,
+  isSavedPageDraft,
   loadDraft,
   composerCtx,
   composerPayload,
   draftsReading,
   saveDraft,
+  swapMovedDraft,
   tellDraft,
 } = await import("/runtime/records/drafts.js");
 const {
@@ -85,7 +91,7 @@ const {
   watchDraft,
 } = await import("/runtime/records/draft-editors.js");
 const { giveBackWords, sendDraft } = await import("/runtime/records/draft-delivery.js");
-const { createWritingResume } = await import("/runtime/records/draft-resume.js");
+const { createWritingResume, parkPageDraft, popPageDraft } = await import("/runtime/records/draft-resume.js");
 
 /** Another tab's or device's generation of the draft at `ctx`, written to the server
  * behind this document. @param {string} ctx @param {string} text @param {object} [payload] */
@@ -532,4 +538,186 @@ test("a comment draft's words leave the drafts list as it stood, and its drawing
     { section: "ink-list-moved" },
   );
   assert.notEqual(draftsReading(), drawn);
+});
+
+test("saving and resuming a panel draft parks and swaps through PAGE_DRAFT cleanly", async () => {
+  await writesSettled();
+  const field = document.body.appendChild(document.createElement("textarea"));
+  let current = "First general thought";
+  field.value = current;
+  const off = watchDraft(
+    PAGE_DRAFT,
+    (value) => {
+      current = value ?? "";
+      field.value = current;
+    },
+    {
+      input: field,
+      resume: () => ({ where: field, input: () => field }),
+    },
+  );
+  const resume = createWritingResume({
+    arriveEditor: async (resolve) => resolve()?.input() ?? null,
+  });
+  try {
+    saveDraft(PAGE_DRAFT, current);
+    await writesSettled();
+
+    // Parking clears PAGE_DRAFT locally immediately before server settlement completes.
+    held = [];
+    const firstCtx = parkPageDraft(current, [current.length, current.length]);
+    assert.ok(firstCtx && isSavedPageDraft(firstCtx));
+    assert.equal(loadDraft(PAGE_DRAFT), null);
+    assert.equal(field.value, "");
+    const listed = draftsReading().find((d) => d.context === firstCtx);
+    assert.ok(listed);
+    assert.equal(listed.part, "page");
+    assert.equal(draftAnchor(listed), null);
+    assert.equal(draftSends(listed), "Comment");
+
+    const release = held;
+    held = null;
+    for (const answer of release) answer();
+    await writesSettled();
+    assert.equal(server.get(firstCtx)?.text, "First general thought");
+    assert.equal(server.get(PAGE_DRAFT), undefined);
+
+    // Resuming firstCtx while PAGE_DRAFT holds unsent words parks PAGE_DRAFT instead of overwriting it.
+    saveDraft(PAGE_DRAFT, "Unsent in box");
+    await writesSettled();
+    await resume.resumeDraft(firstCtx);
+    assert.equal(loadDraft(PAGE_DRAFT)?.text, "First general thought");
+    assert.equal(field.value, "First general thought");
+    assert.equal(loadDraft(firstCtx), null);
+    assert.equal(
+      draftsReading().some(
+        (d) => isSavedPageDraft(d.context) && loadDraft(d.context)?.text === "Unsent in box",
+      ),
+      true,
+    );
+    await writesSettled();
+    assert.equal(server.get(firstCtx), undefined);
+  } finally {
+    clearDraft(PAGE_DRAFT);
+    for (const draft of draftsReading())
+      if (isSavedPageDraft(draft.context)) clearDraft(draft.context);
+    off();
+    field.remove();
+    await writesSettled();
+  }
+});
+
+test("swapMovedDraft preserves held refused replies on the parked copy without leaking onto the resumed draft", async () => {
+  await writesSettled();
+  const savedCtx = "page:saved-held-reply";
+  const parkCtx = "page:parked-held-reply";
+  saveDraft(savedCtx, "Saved general thought");
+  saveDraft(PAGE_DRAFT, "Unsent failed comment");
+  assert.equal(holdReply(PAGE_DRAFT, "Refused reply on panel"), true);
+  await writesSettled();
+
+  const swapped = swapMovedDraft(savedCtx, PAGE_DRAFT, parkCtx);
+  assert.deepEqual(swapped, { text: "Saved general thought", parked: true });
+  assert.equal(loadDraft(PAGE_DRAFT)?.text, "Saved general thought");
+  assert.equal(loadDraft(PAGE_DRAFT)?.held, undefined);
+  assert.equal(loadDraft(parkCtx)?.text, "Unsent failed comment");
+  assert.equal(loadDraft(parkCtx)?.held, "Refused reply on panel");
+  assert.equal(loadDraft(savedCtx), null);
+
+  await writesSettled();
+  assert.equal(server.get(savedCtx), undefined);
+  assert.equal(server.get(PAGE_DRAFT)?.held, undefined);
+  assert.equal(server.get(parkCtx)?.held, "Refused reply on panel");
+
+  clearDraft(PAGE_DRAFT);
+  clearDraft(parkCtx);
+  await writesSettled();
+});
+
+test("concurrent moves targeting PAGE_DRAFT both settle once their writes catch up", async () => {
+  await writesSettled();
+  const firstCtx = "page:concurrent-1";
+  const secondCtx = "page:concurrent-2";
+  const parkCtx = "page:concurrent-park";
+  saveDraft(firstCtx, "First saved");
+  saveDraft(secondCtx, "Second saved");
+  await writesSettled();
+
+  held = [];
+  swapMovedDraft(firstCtx, PAGE_DRAFT);
+  swapMovedDraft(secondCtx, PAGE_DRAFT, parkCtx);
+  assert.equal(loadDraft(firstCtx), null);
+  assert.equal(loadDraft(secondCtx), null);
+  assert.equal(loadDraft(PAGE_DRAFT)?.text, "Second saved");
+  assert.equal(loadDraft(parkCtx)?.text, "First saved");
+  assert.ok(server.has(firstCtx));
+  assert.ok(server.has(secondCtx));
+
+  const release = held;
+  held = null;
+  for (const answer of release) answer();
+  await writesSettled();
+  assert.equal(server.get(firstCtx), undefined);
+  assert.equal(server.get(secondCtx), undefined);
+  assert.equal(server.get(parkCtx)?.text, "First saved");
+  assert.equal(server.get(PAGE_DRAFT)?.text, "Second saved");
+
+  clearDraft(PAGE_DRAFT);
+  clearDraft(parkCtx);
+  await writesSettled();
+});
+
+test("a page going away mid-move keeps the moved source masked and records moves on the destination", async () => {
+  await writesSettled();
+  const savedCtx = "page:mid-move";
+  saveDraft(savedCtx, "Words moving back");
+  await writesSettled();
+
+  held = [];
+  swapMovedDraft(savedCtx, PAGE_DRAFT);
+  assert.equal(loadDraft(savedCtx), null);
+  window.dispatchEvent(new Event("pagehide"));
+
+  // Resets or checks reading lf-drafts-waiting still receive [key, entry][] tuples.
+  const left = new Map(JSON.parse(tabMemory.get("lf-drafts-waiting") ?? "[]"));
+  assert.equal(left.get(savedCtx)?.copy, null);
+  assert.deepEqual(
+    left.get(PAGE_DRAFT)?.moves?.map((move) => move.from),
+    [savedCtx],
+  );
+  // Leaving mid-move never sends a settle for the source before destination writes land.
+  assert.ok(server.has(savedCtx));
+
+  const release = held;
+  held = null;
+  for (const answer of release) answer();
+  await writesSettled();
+  assert.equal(server.get(savedCtx), undefined);
+  clearDraft(PAGE_DRAFT);
+  await writesSettled();
+});
+
+test("popPageDraft pops saved panel drafts in most-recent-first order", async () => {
+  await writesSettled();
+  const firstCtx = parkPageDraft("First panel draft", [5, 5]);
+  const secondCtx = parkPageDraft("Second panel draft", [6, 6]);
+  assert.ok(firstCtx && secondCtx);
+  await writesSettled();
+
+  const poppedSecond = popPageDraft();
+  assert.equal(poppedSecond?.context, PAGE_DRAFT);
+  assert.deepEqual(poppedSecond?.selection, [6, 6]);
+  assert.equal(loadDraft(PAGE_DRAFT)?.text, "Second panel draft");
+  assert.equal(loadDraft(secondCtx), null);
+
+  clearDraft(PAGE_DRAFT);
+  const poppedFirst = popPageDraft();
+  assert.equal(poppedFirst?.context, PAGE_DRAFT);
+  assert.deepEqual(poppedFirst?.selection, [5, 5]);
+  assert.equal(loadDraft(PAGE_DRAFT)?.text, "First panel draft");
+  assert.equal(loadDraft(firstCtx), null);
+
+  clearDraft(PAGE_DRAFT);
+  assert.equal(popPageDraft(), null);
+  await writesSettled();
 });

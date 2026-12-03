@@ -39,6 +39,7 @@ import type { DraftPayload } from "./drafts.js";
 export type DraftField = HTMLElement & { value: string };
 type InputSync = {
   load: (value: string) => void;
+  own?: () => void;
   closed: () => boolean;
   composition: () => { frame: Element };
 };
@@ -75,6 +76,7 @@ export type DraftEditor = {
   input: DraftField | null;
   mirrored: boolean;
   resume: (() => EditorDestination | null) | null;
+  own?: (() => void) | null;
   closed: () => boolean;
   box: () => Element | null;
 };
@@ -336,18 +338,20 @@ export function watchDraft(
     input = null,
     mirrored = false,
     resume = null,
+    own = null,
     closed = () => false,
     box = () => null,
   }: {
     input?: DraftField | null;
     mirrored?: boolean;
     resume?: (() => EditorDestination | null) | null;
+    own?: (() => void) | null;
     closed?: () => boolean;
     box?: () => Element | null;
   } = {},
 ) {
   // An editor is a box the draft is written in, or a place Resume writing can open one.
-  const editor = (input || resume) && { ctx, input, mirrored, resume, closed, box };
+  const editor = (input || resume) && { ctx, input, mirrored, resume, own, closed, box };
   if (editor) addEditor(editor);
   const stop = listenToDraft(ctx, callback);
   return () => {
@@ -397,6 +401,7 @@ export function mirrorDraft(
       input: ta,
       mirrored,
       resume,
+      own: sync.own ?? null,
       closed: sync.closed,
       box: () => sync.composition().frame,
     },

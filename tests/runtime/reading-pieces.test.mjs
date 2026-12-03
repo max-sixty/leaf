@@ -13,6 +13,7 @@ import test from "node:test";
 import { registry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { ownName } from "/runtime/readings/addressable-names.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import {
   catchUpWords,
   documentOutline,
@@ -162,7 +163,7 @@ const elements = (root = document.body) =>
 const assertWords = (what) => {
   for (const element of elements())
     assert.equal(
-      elementReading(element),
+      elementReading(readAtom, element),
       says(element),
       `${what}: the words of ${element.id ? `#${element.id}` : element.localName}`,
     );
@@ -194,7 +195,7 @@ const assertOutline = (what, drawn = false) => {
 const readEverything = () => {
   for (const root of readingParts()) pageText(root);
   for (const element of elements()) {
-    elementReading(element);
+    elementReading(readAtom, element);
     ownName(element);
   }
   outlineOf();
@@ -1191,16 +1192,20 @@ test("words a slot forwards from an undeclared stage follow a change there", () 
     ...fresh('<p id="first" slot="a">first</p><p slot="b">second</p>').childNodes,
   );
   const heading = /** @type {Element} */ (inner.shadowRoot?.querySelector("h2"));
-  assert.equal(elementReading(heading), "first");
+  assert.equal(elementReading(readAtom, heading), "first");
   by("first").slot = "b";
   assert.equal(
-    elementReading(heading),
+    elementReading(readAtom, heading),
     says(heading),
     "a light child given another slot",
   );
   const relay = /** @type {HTMLSlotElement} */ (inner.querySelector("slot"));
   relay.name = "b";
-  assert.equal(elementReading(heading), says(heading), "the forwarding slot renamed");
+  assert.equal(
+    elementReading(readAtom, heading),
+    says(heading),
+    "the forwarding slot renamed",
+  );
 });
 
 // A declared stage read on the page, then carried into an undeclared stage whose slot
@@ -1214,9 +1219,9 @@ test("a stage carried into an undeclared stage reads what that stage's slot forw
   by("inner").append(...fresh('<slot name="a" slot="show">fallback</slot>').childNodes);
   by("shell").append(...fresh('<span slot="a">assigned</span>').childNodes);
   const heading = /** @type {Element} */ (by("inner").shadowRoot?.querySelector("h2"));
-  assert.equal(elementReading(heading), "fallback");
+  assert.equal(elementReading(readAtom, heading), "fallback");
   outer.append(by("carry"));
-  assert.equal(elementReading(heading), says(heading));
+  assert.equal(elementReading(readAtom, heading), says(heading));
 });
 
 // A stage refused for bare text stops being a tree the walk enters, so what was kept of
@@ -1242,7 +1247,7 @@ test("a stage refused for bare text keeps nothing read in it", (t) => {
   );
   const heading = /** @type {Element} */ (inner.shadowRoot?.querySelector("h2"));
   const bold = () => readingElements(["b"]).map(({ id }) => id);
-  assert.equal(elementReading(heading), "first");
+  assert.equal(elementReading(readAtom, heading), "first");
   assert.deepEqual(bold(), ["staged"]);
   top.append("bare");
   // Read before any walk meets the text, then by one that does.
@@ -1250,7 +1255,7 @@ test("a stage refused for bare text keeps nothing read in it", (t) => {
   says(by("outer"));
   by("first").slot = "b";
   assert.equal(
-    elementReading(heading),
+    elementReading(readAtom, heading),
     says(heading),
     "words read in the refused stage",
   );

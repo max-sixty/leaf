@@ -15,8 +15,9 @@
      each fallback is words the user reads, so a fallback here would change them.
 
    The name is read through `get`: an element's and the page's are read from the page,
-   so the reader follows the page as it is presented (`presentDocument`); an
-   obligation's also follows the threads and obligations its title reads
+   so the reader follows the page as it is presented (`presentDocument`), and an
+   element's from its words, so it follows the settlements that take words off the page
+   too; an obligation's also follows the threads and obligations its title reads
    (`queueTitleWith`). A thread's is read off the record the caller hands it. */
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { queueTitleWith } from "./queue-title.js";

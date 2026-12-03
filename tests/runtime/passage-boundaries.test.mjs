@@ -298,7 +298,7 @@ test("drawing a data widget silences its source in quotes and keeps what the aut
     findQuote(rendered, "return 42", {}, widget).map(({ node }) => node),
     [drawn],
   );
-  assert.equal(elementReading(widget, "wrote"), "return 42");
+  assert.equal(elementReading(readAtom, widget, "wrote"), "return 42");
 
   widget.removeAttribute("data-lf-content");
   assert.ok(pageText().positions.has(source));
@@ -436,7 +436,7 @@ test("a forgotten reading is held by no key or kept answer that outlives it", as
   document.body.innerHTML = '<main><p id="kept">Alpha</p><p id="other">Beta</p></main>';
   const forgotten = new WeakRef(pageText());
   const version = pageReadingVersion();
-  assert.equal(elementReading(document.getElementById("kept")), "Alpha");
+  assert.equal(elementReading(readAtom, document.getElementById("kept")), "Alpha");
   /** @type {HTMLElement} */ (document.getElementById("other")).textContent = "Gamma";
   assert.notEqual(pageReadingVersion(), version);
   await new Promise((done) => setTimeout(done));
@@ -1104,22 +1104,25 @@ test("a message's body reads as its own document: the markup and the text alike"
     <section id="markup"><h2>Sent heading</h2><p>Sent words.</p></section>
     </div></div></main>`;
   const markup = document.getElementById("markup");
-  assert.equal(elementReading(markup, "wrote"), "Sent heading Sent words.");
-  assert.equal(elementReading(markup), "Sent heading Sent words.");
+  assert.equal(elementReading(readAtom, markup, "wrote"), "Sent heading Sent words.");
+  assert.equal(elementReading(readAtom, markup), "Sent heading Sent words.");
   assert.equal(
-    elementReading(document.getElementById("text"), "wrote"),
+    elementReading(readAtom, document.getElementById("text"), "wrote"),
     "Rendered words.",
   );
-  assert.equal(elementReading(document.getElementById("text")), "Rendered words.");
+  assert.equal(
+    elementReading(readAtom, document.getElementById("text")),
+    "Rendered words.",
+  );
 });
 
 test("one element's two readings are kept apart", () => {
   document.body.innerHTML =
     '<main><p id="line">Words <span data-lf-gen="">generated</span></p></main>';
   const line = document.querySelector("#line");
-  assert.equal(elementReading(line, "says"), "Words generated");
-  assert.equal(elementReading(line, "wrote"), "Words");
-  assert.equal(elementReading(line), "Words generated");
+  assert.equal(elementReading(readAtom, line, "says"), "Words generated");
+  assert.equal(elementReading(readAtom, line, "wrote"), "Words");
+  assert.equal(elementReading(readAtom, line), "Words generated");
 });
 
 // A part of the page's reading, read alone, holds what the whole holds under its element:

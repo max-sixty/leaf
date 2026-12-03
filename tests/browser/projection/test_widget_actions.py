@@ -1004,6 +1004,7 @@ READINGS = """async () => {
   const entry = document.querySelector("script[data-lf-entry]").dataset.lfEntry;
   const at = (path) => import(new URL(`runtime/${path}`, new URL(entry, location.href)).href);
   const passages = await at("readings/passages.js");
+  const { readAtom } = await at("base/state-atom.js");
   const names = await at("readings/addressable-names.js");
   const { adoptRegistry, registry } = await at("state/registry.js");
   const ids = ["a", "a-h", "a-p", "sug-a", "b", "b-h", "sug-b", "b-old", "b-p", "frame-p"];
@@ -1012,14 +1013,14 @@ READINGS = """async () => {
     const { raw, fences, segments } = passages.pageText();
     return JSON.stringify({
       page: [raw, fences, segments.map(({ node, start, end }) => [node.data, start, end])],
-      says: els.map((el) => passages.elementReading(el, "says")),
+      says: els.map((el) => passages.elementReading(readAtom, el, "says")),
       labels: els.map((el) => names.addressableLabel(el)),
       away: els.map((el) => passages.settledAway(el)),
     });
   };
   const scoped = read();
   adoptRegistry({ $layer: { ...registry.$layer, generation: `fresh-${performance.now()}` } });
-  return { scoped, fresh: read(), says: passages.elementReading(document.getElementById("a-p"), "says") };
+  return { scoped, fresh: read(), says: passages.elementReading(readAtom, document.getElementById("a-p"), "says") };
 }"""
 
 

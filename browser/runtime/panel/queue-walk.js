@@ -117,7 +117,7 @@ import {
 import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { threadIn } from "../records/thread/focus.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
-import { partOver, resolveThreadPlaceWith } from "../records/thread/placement.js";
+import { partOverWith, resolveThreadPlaceWith } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { userChoice } from "../state/storage.js";
@@ -249,11 +249,11 @@ export function createQueueWalk({
   };
 
   // An item's seat: its stop, the element the stop stands at (`pagePlace`) and the
-  // heading over that element (`partOver`).
+  // heading over that element (`partOverWith`).
   const seatFor = (get          , item           )       => {
     const stop = queueStop(item);
     const place = pagePlace(get, stop);
-    return { stop, place, heading: place ? partOver(place) : null };
+    return { stop, place, heading: place ? partOverWith(get, place) : null };
   };
   // The walk's reading of the page: each item's seat, made when the item is first asked
   // about (`seats`), and the walk's stops in On Me's order and in page order (`stops`,

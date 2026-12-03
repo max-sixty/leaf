@@ -68,6 +68,7 @@ import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
 import { mirrored,               } from "../../base/state-atom.js";
 import { under } from "../../lib/shadow-tree.js";
 import { keptEach } from "../../state/kept.js";
+import { descriptorsAtom } from "../../state/widget-reading.js";
 import { filedAbove, pageFiling, resolveThreadPlaceWith } from "../thread/placement.js";
 import { threadNamed, threadStateAtom } from "../thread/state.js";
 
@@ -302,10 +303,8 @@ function heldBy(region      , page                 ) {
   return all.filter((item) => held.has(item));
 }
 
-// The ids of the captured widgets declaring `awaits`, of the page's markup and of
-// messages' (records/widget-descriptors.js), which change with each revision and each message
-// whose markup is captured.
-const captured = selectPart((root) => root.document.descriptors).atom;
+// The ids of the captured widgets (state/widget-reading.js, `descriptorsAtom`) that
+// declare `awaits`, of the page's markup and of messages'.
 const asking = keptEach((widgets                                       ) => {
   const declaring = [...widgets.values()].filter(
     ({ declaration }) => declaration.awaits !== undefined,
@@ -320,10 +319,10 @@ const asking = keptEach((widgets                                       ) => {
   };
 });
 const askingOnPage = pageFiling((get) =>
-  filedAbove(asking(get(captured)).onPage, elementById),
+  filedAbove(asking(get(descriptorsAtom)).onPage, elementById),
 );
 
 // Whether `region`'s markup holds a widget that asks the user something.
 const asks = (get          , region      ) =>
   get(askingOnPage).has(region) ||
-  asking(get(captured)).inMessages.some((id) => under(elementById(id), region));
+  asking(get(descriptorsAtom)).inMessages.some((id) => under(elementById(id), region));

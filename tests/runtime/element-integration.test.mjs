@@ -857,6 +857,8 @@ test("a publication that moves a widget's inputs and its state draws it once", a
     (root) => root.document.authored.get(element.id)?.state?.pick?.value ?? null,
   );
   let views = 0;
+  /** @type {string[]} */
+  const given = [];
   const Both = Html.component({
     name: "Both",
     props: Schema.Struct({ ...widgetProps, authored: Schema.NullOr(Schema.Unknown) }),
@@ -871,6 +873,13 @@ test("a publication that moves a widget's inputs and its state draws it once", a
         `${String(h.props.authored)}/${String(h.props.state?.pick?.value ?? "none")}`,
       );
     },
+    // Read with each set of props the root is given, so each records the props it saw.
+    subscriptions: ({ props }) => {
+      given.push(
+        `${String(props.authored)}/${String(props.state?.pick?.value ?? "none")}`,
+      );
+      return [];
+    },
   });
   defineWidget(tag, Both, {
     inputs: (_host, { get }) => ({ authored: get(authoredPick.atom) }),
@@ -879,6 +888,9 @@ test("a publication that moves a widget's inputs and its state draws it once", a
     await settled();
     assert.equal(element.querySelector("output")?.textContent, "a/a");
     const before = views;
+    given.length = 0;
+    let pending = 0;
+    element.addEventListener("pending-task", () => pending++);
     element.setAttribute("pick", "b");
     applicationState.captureDocument({
       ...readApplication().document,
@@ -887,6 +899,9 @@ test("a publication that moves a widget's inputs and its state draws it once", a
     await settled();
     assert.equal(element.querySelector("output")?.textContent, "b/b");
     assert.equal(views - before, 1);
+    // One set of props, holding both, and one task its draw announces.
+    assert.deepEqual(given, ["b/b"]);
+    assert.equal(pending, 1);
   } finally {
     element.remove();
   }

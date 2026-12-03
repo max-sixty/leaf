@@ -138,7 +138,7 @@ import {
   showFailure,
 } from "../lib/failure.js";
 import { adoptShadowStage } from "../dom/shadow-stage.js";
-import { byRenderedOrder } from "../lib/shadow-tree.js";
+import { owe } from "./owed.js";
 import type { WidgetReading } from "./widget-controller.js";
 import type { PresentationHandle, PresentationTicket } from "../base/presentation.js";
 import type { PendingTaskEvent } from "../lib/pending-task.js";
@@ -160,27 +160,7 @@ const hosted: WeakMap<Element, () => void> = new WeakMap();
 // The elements that said `lf-connect`.
 const asked = new WeakSet<Element>();
 
-// The `state`s a publication owes, each by its element. Each element's draw claims its
-// region and adds its pass here, and moves `owed` inside the batch it draws in
-// (`draw`). Effect notifies a batch's subscribers in the order their atoms moved, so
-// `owed`'s subscriber runs after every draw the same publication started, which is
-// once every element has claimed, and runs the passes in rendered order, still before
-// the publication returns. Effect offers no hook for the end of a batch, so this one
-// subscriber, which keeps `owed`'s node, is how a pass waits for its turn. The passes
-// run in one batch, as a draw does, so what their setters move draws after them.
-const owing: Map<Element, () => void> = new Map();
-const owed = Atom.make(0);
-documentRuntime.registry.subscribe(owed, () => {
-  if (!owing.size) return;
-  const passes = byRenderedOrder([...owing], ([element]) => element);
-  owing.clear();
-  Atom.batch(() =>
-    untrackedRead(() => {
-      for (const [, pass] of passes) pass();
-    }),
-  );
-});
-
+// The `state`s a publication owes wait their turn among its other draws (host/owed.js).
 function host(element: Element) {
   if (hosted.has(element)) return;
   const descriptor = widgetDescriptor(element);
@@ -429,8 +409,7 @@ function host(element: Element) {
       // readings its publication moved.
       if (current.firstPass || reconnecting || !owesState(current, reading))
         return untrackedRead(finish);
-      owing.set(element, finish);
-      documentRuntime.registry.update(owed, (n) => n + 1);
+      owe(element, "host", finish);
     });
   hosted.set(element, () => {
     const before = connection;

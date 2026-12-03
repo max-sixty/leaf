@@ -2,7 +2,8 @@
    user's acts in force (`holdsState`), lf-options' own `static answered`, and the word
    the runtime reads for a gesture (`widgetAnswered`). Each counts only what the user's
    gestures hold, never a value the markup holds, so the browser and the server read
-   one word. */
+   one word. The words an answer is said in follow the widget's state they are worded
+   from (`answerWordsWith`). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -43,6 +44,7 @@ adoptRegistry({
   "lf-test-says": asking,
   "lf-test-plain": asking,
   "lf-test-quiet": quiet,
+  "lf-test-words": asking,
 });
 customElements.define(
   "lf-test-says",
@@ -50,6 +52,17 @@ customElements.define(
     /** @param {unknown} _state @param {Element} element */
     static answered(_state, element) {
       return element.hasAttribute("ready");
+    }
+  },
+);
+// A class that words its answer from its state, as lf-options words an option the user
+// added.
+customElements.define(
+  "lf-test-words",
+  class extends HTMLElement {
+    /** @param {unknown} _value @param {Element} _element @param {any} state */
+    static answerWords(_value, _element, state) {
+      return `Picked ${state.pick?.value ?? "nothing"}`;
     }
   },
 );
@@ -212,6 +225,49 @@ test("an answered that throws is the widget's failure, and leaves its question o
     Says.answered = own;
     document.removeEventListener("error", heard);
     window.removeEventListener("error", heard);
+    document.body.replaceChildren();
+  }
+});
+
+// A reader of an answer's words that takes `get` follows the widget's state the class
+// words them from, as it moves, and the widget's state alone.
+test("an answer's words follow the state of the widget that words them", async () => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+  const { answerWordsWith } = await import("/runtime/records/obligations/answer.js");
+  const item = /** @type {any} */ ({
+    id: "widget:w",
+    source: { kind: "widget", id: "w", tag: "lf-test-words" },
+    answer: { value: { picked: true } },
+  });
+  /** @param {string} pick */
+  const pickIn = (pick) => {
+    document.getElementById("w")?.setAttribute("pick", pick);
+    applicationState.captureDocument({
+      ...readApplication().document,
+      authored: stageAuthoredStates(document.body),
+    });
+  };
+  try {
+    capturePage('<lf-test-words id="w" pick="x"></lf-test-words>');
+    const words = Atom.make((get) => answerWordsWith(get, item));
+    /** @type {string | undefined} */
+    let latest;
+    const stop = documentRuntime.registry.subscribe(
+      words,
+      (value) => (latest = value),
+      {
+        immediate: true,
+      },
+    );
+    try {
+      assert.equal(latest, "Picked x");
+      pickIn("y");
+      assert.equal(latest, "Picked y");
+    } finally {
+      stop();
+    }
+  } finally {
     document.body.replaceChildren();
   }
 });

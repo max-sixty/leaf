@@ -480,6 +480,7 @@ import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices,                   } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
+import { owe } from "./host/owed.js";
 import {
   claimViewExit,
   ensurePrepaintReveal,
@@ -1391,11 +1392,8 @@ export function defineWidget                                  (
     // The bare slot a shadow root shows while a connection waits for its root.
     #waitingSlot                              = undefined;
     #phase        = { tag: "idle", freshState: false };
-    // The atom the latest mount reads its inputs through, which `reread` builds again.
-    #inputsAtom                                = null;
-    #reread = () => {
-      if (this.#inputsAtom) documentRuntime.registry.refresh(this.#inputsAtom);
-    };
+    // Reads the inputs of the latest mount again, and nothing once that mount ends.
+    #reread = () => {};
 
     constructor() {
       super();
@@ -1528,9 +1526,9 @@ export function defineWidget                                  (
     // failure, so an obsolete read cannot fault its replacement, and a failure stays on
     // this widget rather than failing the atom it is read through, or the publication
     // that moved an atom it reads.
-    #readInputs(get          , signal             )              {
+    #readInputs(get          , reread            , signal             )              {
       try {
-        const next = inputs?.(this, { get, reread: this.#reread, signal }) ?? {};
+        const next = inputs?.(this, { get, reread, signal }) ?? {};
         markInputNodes(next);
         return { ok: true, value: next };
       } catch (error) {
@@ -1582,7 +1580,12 @@ export function defineWidget                                  (
           // props it gives draw nothing new.
           if (phase.unread && !phase.failed) this.#mended();
           phase.unread = false;
-          this.#update(phase);
+          // The new inputs reach the root once the publication that moved them has
+          // moved everything else it moves, so one that also moves the element's
+          // `state` gives the root both in one set of props (host/owed.js).
+          owe(this, "props", () => {
+            if (this.#phase === phase) this.#update(phase);
+          });
           return;
       }
     }
@@ -1636,18 +1639,25 @@ export function defineWidget                                  (
       const inputsAtom = Atom.make((get)              => {
         const built = (reading = new AbortController());
         get.addFinalizer(() => built.abort());
-        return this.#readInputs(get, built.signal);
+        return this.#readInputs(get, reread, built.signal);
       });
-      this.#inputsAtom = inputsAtom;
-      let seeding = true;
+      // `reread` reads this mount's inputs again, and does nothing once the mount has
+      // ended, as a listener its inputs left behind may still call it.
+      let ended = false;
+      const reread = () => {
+        if (!ended) registry.refresh(inputsAtom);
+      };
+      this.#reread = reread;
+      // A subscription builds the atom before it listens, so its listener hears only
+      // the readings after the first.
       const unsubscribe = registry.subscribe(inputsAtom, (result) => {
-        if (!seeding && this.#ownsWatch(unwatch)) this.#inputsChanged(unwatch, result);
+        if (this.#ownsWatch(unwatch)) this.#inputsChanged(unwatch, result);
       });
       const unwatch = () => {
+        ended = true;
         unsubscribe();
         reading?.abort();
       };
-      seeding = false;
       const first = registry.get(inputsAtom);
       if (this.#phase !== entry || !this.isConnected) {
         unwatch();

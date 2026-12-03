@@ -9,7 +9,7 @@
    a place has no name of its own. */
 import {
   addressableLabel,
-  ownNaming,
+  ownNamingWith,
   titlingHeading,
 } from "../../readings/addressable-names.js";
 import { addressableWord } from "../../lib/element-word.js";
@@ -17,6 +17,7 @@ import { resolveAnchor, sectionOf } from "../../readings/anchor-resolution.js";
 import {
   authoredScope,
   documentOutline,
+  followWords,
   generatedOver,
   headed,
   HEADING,
@@ -29,7 +30,12 @@ import {
 } from "../../readings/passages.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { agentName, documentChangesAtom } from "../../state/semantic-state.js";
-import { mirrorAtom, mirrored, type AtomRead } from "../../base/state-atom.js";
+import {
+  mirrorAtom,
+  mirrored,
+  readAtom,
+  type AtomRead,
+} from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
 import { focusElement, type FocusDestination } from "../../dom/focus-targets.js";
@@ -342,7 +348,12 @@ export function headingAfter(heading: Element) {
 // The reading records what stood over each element as its walk reached it, so a call
 // costs the node's depth: On Me asks it of every item it lists. A node the reading never
 // reached, as one the page does not draw, stands as the nearest element it reached does.
-export function partOver(node: Element) {
+//
+// The parts are read from the page's reading and the words that name them, which the
+// settlements change as well as the page's nodes, so a reader that takes `get` follows
+// both (readings/passages.js, `followWords`); `partOver` reads once.
+export function partOverWith(get: AtomRead, node: Element) {
+  followWords(get);
   const { over } = outlineOf(node);
   let state = over.get(node);
   for (let at = upFrom(node); state === undefined && at; at = upFrom(at)) {
@@ -354,7 +365,7 @@ export function partOver(node: Element) {
     if (at.heading) return at.heading;
     const { container } = at;
     if (!namesWhatItHolds(container, scope)) continue;
-    const naming = ownNaming(container);
+    const naming = ownNamingWith(get, container);
     if (!naming) continue;
     // A heading that titles its container heads what the container holds, and any other
     // name makes the container the part.
@@ -364,6 +375,7 @@ export function partOver(node: Element) {
   }
   return null;
 }
+export const partOver = (node: Element) => partOverWith(readAtom, node);
 // Whether the contract's name for `container` names what it holds: short of the document
 // it stands in and the page's column, never a slot, and never what Leaf generated there.
 const namesWhatItHolds = (container: Element, scope: Element) =>
@@ -376,13 +388,15 @@ const namesWhatItHolds = (container: Element, scope: Element) =>
 // (`partOver`), then the heading of a higher rank over each heading (the outline's
 // `above`), else the part over its container, as a reader of the page passes through
 // them to reach the node. A heading's own trail leaves it out. Each step costs what
-// `partOver` does, so a trail costs its length times that.
-export function partTrail(node: Element): Element[] {
+// `partOver` does, so a trail costs its length times that. It is read through `get`, as
+// `partOverWith` reads each part.
+export function partTrail(get: AtomRead, node: Element): Element[] {
+  followWords(get);
   const over = (at: Element): Element | null => {
     const { above } = outlineOf(at);
-    if (!above.has(at)) return partOver(at);
+    if (!above.has(at)) return partOverWith(get, at);
     const container = headed(at);
-    return above.get(at) ?? (container ? partOver(container) : null);
+    return above.get(at) ?? (container ? partOverWith(get, container) : null);
   };
   const trail: Element[] = [];
   for (let part = over(node); part; part = over(part)) trail.unshift(part);

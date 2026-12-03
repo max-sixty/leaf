@@ -59,7 +59,7 @@ import { activeCommandBinding, availableCommandRoutes, pressRuns } from "./dispa
 import { ELEMENTS, pageScopes } from "./register.js";
 import { projectControlShortcuts, reflectElementShortcuts } from "./scopes.js";
 import { nativeActivationAt } from "./text-entry.js";
-import { focused, focusRevision } from "../focus.js";
+import { focused } from "../focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { untracked } from "/vendor/signals-core.js";
 import type { AtomRead } from "../../base/state-atom.js";
@@ -185,7 +185,7 @@ let reading: Reaching | null = null;
  * reflection that asks it subscribes to none of the page's rows, and
  * `paintCoreControls` reflects what moved. */
 export function reachingNow({ fresh = false } = {}) {
-  const place = untracked(focusRevision)?.deref() ?? null;
+  const place = untracked(() => focused(readAtom));
   if (reading && !fresh && reading.place === place) return reading;
   const made = { place, ...readReaching() };
   reading = made;

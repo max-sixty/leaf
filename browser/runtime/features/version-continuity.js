@@ -1028,9 +1028,13 @@ export function createVersionContinuity({
     // a revision no newer than this one. One from a document whose runtime never
     // started, which no handoff had come to, names no revision: it carries only the
     // controls the user changed there.
+
+
+
+
     const handoff = offline
       ? null
-      : acceptHandoff(window.lfStorage.handoff       , currentRevision);
+      : acceptHandoff(window.lfStorage.handoff                  , currentRevision);
     // Unreadable saved JSON means no saved view; it must not prevent page startup.
     const savedView = offline
       ? null
@@ -1162,7 +1166,7 @@ export function createVersionContinuity({
         if (currentIntent()) {
           if (placed) {
             restoreView(placed.view, currentIntent);
-            restoreCarryScroll();
+            restoreCarryScroll?.();
             // A reply being written keeps its session open across the record's return, so
             // the record's claim opens its thread where the session stands, a resolved
             // thread's card included; the words being written go back after that return,

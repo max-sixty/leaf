@@ -910,7 +910,8 @@ export function createTargetPicker({
   };
 
   const targetingClaims = (binding        ) =>
-    allButCommandReference(binding) && !bindings(PAGE_SEARCH).includes(binding);
+    allButCommandReference(binding) &&
+    !bindings(readAtom, PAGE_SEARCH).includes(binding);
 
   const TARGET_HINT_TYPE          = {
     id: "target.picker.hint.type",
@@ -1064,7 +1065,7 @@ export function createTargetPicker({
     id: "target.picker.open",
     keys: ["s"],
     description: () =>
-      bindings(TARGET_HINT_TYPE).length
+      bindings(readAtom, TARGET_HINT_TYPE).length
         ? "Choose an element by pressing it or typing its hint, then comment"
         : "Choose an element by pressing it or browsing targets with Tab and Enter, then comment",
     title: "select mode",

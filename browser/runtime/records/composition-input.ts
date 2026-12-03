@@ -81,6 +81,8 @@ export type InputSync = {
   addMedia: (images: readonly Blob[]) => Promise<boolean>;
   writing: () => boolean;
   writingAtom: Atom.Atom<boolean>;
+  // Whether the box holds no words, read through `get`.
+  emptyAtom: Atom.Atom<boolean>;
   covered: () => { frame: HTMLElement; key: HTMLElement } | null;
 };
 export type WireInput = (field: InputField, options: InputOptions) => InputSync;

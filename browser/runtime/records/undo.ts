@@ -515,10 +515,10 @@ export function createUndo({
   // the page can honestly offer, whether or not its own POST has answered, and only
   // an action's withdrawal can name its target before the log does, so a message
   // the log has not taken waits for its answer.
-  function withdrawable(event: UndoEvent) {
+  function withdrawable(get: AtomRead, event: UndoEvent) {
     if (event.kind !== "action" && String(event.id).startsWith(PENDING)) return false;
     return !applicationState
-      .unpresented()
+      .unpresented(get)
       .some(
         (entry) =>
           entry.event.kind === "action" &&
@@ -530,7 +530,7 @@ export function createUndo({
   // The one withdrawal door. Returns null when the page refuses the withdrawal now,
   // otherwise the delivery, which yields the admitted undo or null.
   function withdraw(event: UndoEvent) {
-    if (!withdrawable(event)) {
+    if (!withdrawable(readAtom, event)) {
       raiseError(WAIT);
       return null;
     }
@@ -787,7 +787,7 @@ export function createUndo({
     when: (get) => {
       const held = local(get);
       return held
-        ? held.kind === "discard" || withdrawable(held)
+        ? held.kind === "discard" || withdrawable(get, held)
         : !unaccountedGesture(get) && Boolean(undoable(get));
     },
     run: (...args: Parameters<typeof undoLast>) => undoLast(...args),

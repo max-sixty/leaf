@@ -42,6 +42,7 @@ import {
   composerCtx,
   composerPayload,
   draftContexts,
+  draftsAtom,
   isComposerDraft,
   loadDraft,
   noticeDraftKept,
@@ -57,7 +58,7 @@ import { sendMessage } from "../../records/draft-delivery.js";
 import { pageSelection } from "./capture.js";
 import { anchorForRange } from "../../readings/anchor-resolution.js";
 import { THREAD } from "../../records/thread/selectors.js";
-import { keys, paintKeys } from "../../dom/keyboard/scopes.js";
+import { keys, paintKeys, paintKeysWithin } from "../../dom/keyboard/scopes.js";
 import { showNativeLayer, closeNativeLayer } from "../../dom/keyboard/layer-stack.js";
 import { pageScope } from "../../dom/keyboard/register.js";
 import {
@@ -326,6 +327,7 @@ export function createSelectionComposer({
   // and has neither sent nor taken back, so the page shows all of it. `open` says the
   // composer stands on it now.
   function heldDrawings(get          ) {
+    get(draftsAtom);
     const at = composerCtx(get(pendingAnchor.atom));
     const held = [];
     for (const ctx of draftContexts()) {
@@ -493,6 +495,8 @@ export function createSelectionComposer({
     );
     keepsHidden(fabOptionsTrigger, !responseOptionsAvailable());
     if (responseOptionsOpen && !responseOptionsAvailable()) setResponseOptions(false);
+    // The box's own keys read which responses stand (`comment.options`).
+    paintKeysWithin(fabInput);
   }
 
   function resetResponseOptions() {

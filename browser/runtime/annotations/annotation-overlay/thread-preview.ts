@@ -520,6 +520,7 @@ export function createThreadPreview({
         Math.sign(renderedOrder(stop, at)) === side,
     );
   const atCardEdge = (get: AtomRead, side: number) => {
+    get(cardRevision.atom);
     const at = focused(get);
     return (
       at !== null && Boolean(opener()) && stopsBeside(preview, at, side).length === 0

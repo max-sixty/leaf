@@ -907,21 +907,21 @@ test("documentHoldsKeys and advertisesKeys follow window focus and child frames"
   try {
     focusDestination(first, "move");
     assert.equal(documentHoldsKeys(), true);
-    assert.equal(advertisesKeys(), true);
+    assert.equal(advertisesKeys(readAtom), true);
     changes.length = 0;
 
     // Blurring the window withdraws keyboard focus and live key adverts.
     windowFocused = false;
     window.dispatchEvent(new window.Event("blur"));
     assert.equal(documentHoldsKeys(), false);
-    assert.equal(advertisesKeys(), false);
+    assert.equal(advertisesKeys(readAtom), false);
     assert.deepEqual(changes, [false]);
 
     // Returning focus restores both.
     windowFocused = true;
     window.dispatchEvent(new window.Event("focus"));
     assert.equal(documentHoldsKeys(), true);
-    assert.equal(advertisesKeys(), true);
+    assert.equal(advertisesKeys(readAtom), true);
     assert.deepEqual(changes, [false, true]);
 
     // Delayed `hasFocus()` drop after window blur still settles on the next task.
@@ -940,12 +940,12 @@ test("documentHoldsKeys and advertisesKeys follow window focus and child frames"
     // `document.hasFocus()` stays true for the ancestor document.
     frame.focus();
     assert.equal(documentHoldsKeys(), false);
-    assert.equal(advertisesKeys(), false);
+    assert.equal(advertisesKeys(readAtom), false);
     assert.deepEqual(changes, [false]);
 
     focusDestination(first, "move");
     assert.equal(documentHoldsKeys(), true);
-    assert.equal(advertisesKeys(), true);
+    assert.equal(advertisesKeys(readAtom), true);
     assert.deepEqual(changes, [false, true]);
   } finally {
     stop();

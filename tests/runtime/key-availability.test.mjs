@@ -232,6 +232,79 @@ test("a withdrawn scope, an emptied projection and a button that leaves its scop
   assert.equal(registry.getNodes().size, baseline);
 });
 
+test("a row's keys and control cells follow what they read through get", () => {
+  const mode = createStateAtom("a");
+  const owner = document.createElement("section");
+  const [first, second] = [0, 1].map(() => document.createElement("button"));
+  owner.append(first, second);
+  document.body.append(owner);
+  let ran = 0;
+  keys(owner, "Cells", [
+    {
+      id: "probe.cells",
+      title: "Act",
+      keys: (get) => [get(mode.atom)],
+      control: (get) => (get(mode.atom) === "a" ? first : second),
+      run: () => ran++,
+    },
+  ]);
+  reflectFirstScopes();
+  reflectKeys();
+  try {
+    assert.equal(owner.getAttribute("aria-keyshortcuts"), "a");
+    mode.set("b");
+    reflectKeys();
+    assert.equal(owner.getAttribute("aria-keyshortcuts"), "b");
+    second.click();
+    assert.equal(ran, 1);
+  } finally {
+    owner.remove();
+    mode.dispose();
+  }
+});
+
+test("a key reading the place a node stands for follows the obligation that comes to hold it", async () => {
+  const { placeOf } = await import("/runtime/records/current-target.js");
+  applicationState.identify(1);
+  applicationState.adopt(servedState());
+  // A node in the chrome stands for no place on the page until an obligation holds it.
+  const chrome = document.createElement("div");
+  chrome.className = "lf-chrome";
+  const widget = document.createElement("div");
+  widget.id = "held-widget";
+  chrome.append(widget);
+  document.body.append(chrome);
+  const { owner, offered } = scoped((get) => placeOf(get, widget) !== null);
+  try {
+    assert.deepEqual(offered(), { disabled: "true", key: null });
+    applicationState.adopt(
+      answer(
+        {},
+        {
+          obligations: [
+            {
+              ...obligation,
+              id: "widget:held-widget",
+              source: {
+                kind: "widget",
+                id: "held-widget",
+                subject: { kind: "element", id: "held-widget" },
+              },
+              prompt: { text: "Pick", target: "held-widget" },
+            },
+          ],
+        },
+      ),
+    );
+    reflectKeys();
+    assert.deepEqual(offered(), { disabled: null, key: "p" });
+  } finally {
+    owner.remove();
+    chrome.remove();
+    applicationState.adopt(servedState());
+  }
+});
+
 test("a contribution updated after it leaves hears nothing", async () => {
   const { registry } = documentRuntime;
   const { registerContribution } = await import("/runtime/features/contributions.js");
@@ -256,7 +329,13 @@ test("a contribution updated after it leaves hears nothing", async () => {
       target,
       read: () => ({
         entries: [
-          { key: "run", icon: "check", label: "Run", activation: "probe.contributed", scope },
+          {
+            key: "run",
+            icon: "check",
+            label: "Run",
+            activation: "probe.contributed",
+            scope,
+          },
         ],
       }),
     });

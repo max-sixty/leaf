@@ -51,7 +51,7 @@ import {
   hasRows,
   spell,
 } from "../../dom/keyboard/bindings.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import { createStateAtom, type AtomRead } from "../../base/state-atom.js";
 import { keyWords, leafSays, wordsText, type WordPart } from "../../base/voice.js";
 import {
   keySequenceElement,
@@ -1061,7 +1061,7 @@ export function createHintSession<C extends { code: string }>({
     choose,
   }: {
     id: string;
-    when?: () => boolean;
+    when?: (get: AtomRead) => boolean;
     choose: { description?: string; title: string };
   }): Command[] {
     choosing = [

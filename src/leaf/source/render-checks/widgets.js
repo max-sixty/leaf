@@ -5,6 +5,7 @@ import {
   commandDeclarationsWithin,
   commandRoutes,
   commandsUnread,
+  readAtom,
   drawsAbsentParts,
   pageDocument,
   inPage,
@@ -521,7 +522,7 @@ export function unshownContextKeys(tags) {
     while (owner && !owner.localName.startsWith("lf-")) owner = upFrom(owner);
     if (!owner || !own.has(owner.localName)) continue;
     for (const row of scope.rows)
-      for (const command of [row, ...commandRoutes(row)]) {
+      for (const command of [row, ...commandRoutes(readAtom, row)]) {
         if (command.contextKeys === undefined) continue;
         const badge =
           command.bindingBadge !== undefined ? command.bindingBadge : row.bindingBadge;

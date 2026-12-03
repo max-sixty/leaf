@@ -569,7 +569,7 @@ export function createFloatingPanel({
     // A stance's ✕ in the row has the stance's name beside it, as a search's has its
     // scope, read from the dispatcher as the ✕ is (`fieldExit`).
     const stanceName =
-      exit && !search ? stanceWords(innermostStance(get)?.scope) : null;
+      exit && !search ? stanceWords(get, innermostStance(get)?.scope) : null;
     const mode: PanelModeProps | null = search
       ? { kind: "search", scope: search }
       : stanceName

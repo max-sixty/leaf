@@ -93,6 +93,7 @@ import {
   quickShortcuts,
   declaredBindings,
   allBindings,
+  keysMovedAtom,
   titleOf,
   commandEntries,
   commandRoutes,
@@ -114,7 +115,8 @@ import { EVERYTHING, nativeActivationAt, nativeClaimAt } from "./text-entry.js";
 import { takesLetters } from "../focus-targets.js";
 import { focused, recoveredLabelFocus } from "../focus.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import { invoke, scopesAt, scopesFor, scopeIdentity } from "./scopes.js";
+import { invoke, scopesAt, scopesFor, scopeIdentity, settleKeys } from "./scopes.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { nativeModes } from "./layer-stack.js";
 import {
   composedParentNode,
@@ -161,7 +163,7 @@ export const userIn = (
   // Native modality excludes everything below its layer floor. An explicitly inert
   // subtree can also stand inside that floor,
   // and none of its latent scopes may answer a key or advertise a live command.
-  if (excludedByInert(scopeRoot(scope))) return false;
+  if (excludedByInert(scopeRoot(get, scope))) return false;
   return !scope.at || scope.at(get);
 };
 // Where the user is first, and what the page has second: both are pure and the and is
@@ -188,10 +190,8 @@ const nativeBoundary = (claims: (binding: string) => boolean): Scope => ({
 });
 const MODAL_BOUNDARY = nativeBoundary(EVERYTHING);
 const POPOVER_BOUNDARY = nativeBoundary((binding: string) => binding === "Escape");
-const scopeRoot = (scope: { root?: Scope["root"]; el?: Element }) => {
-  const declared = scope.root ?? scope.el ?? document;
-  return typeof declared === "function" ? declared() : declared;
-};
+const scopeRoot = (get: AtomRead, scope: { root?: Scope["root"]; el?: Element }) =>
+  word(get, scope.root ?? scope.el ?? document);
 const innerEscape = (scope: Scope, active: Element | null) =>
   scope.escape === "inner" || scope.el === active;
 // Every scope the user is in, innermost first. The whole list: what a nearer
@@ -220,7 +220,7 @@ const above = (node: Node | null | undefined, active: Element | null) => {
 // — and the steps rooted outside that surface keep the register's order behind them.
 //
 // One reading of each root, because a root may be a thunk over the whole ladder.
-const escapeOrder = (scopes: Scope[], active: Element | null) => {
+const escapeOrder = (get: AtomRead, scopes: Scope[], active: Element | null) => {
   const boundaryAt = scopes.findIndex((scope) => scope.escapeBoundary);
   const end = boundaryAt < 0 ? scopes.length : boundaryAt;
   const layer = scopes.slice(0, end);
@@ -228,7 +228,7 @@ const escapeOrder = (scopes: Scope[], active: Element | null) => {
   const outer = layer
     .filter((scope) => !inner.includes(scope))
     .map((scope) => {
-      const root = scopeRoot(scope);
+      const root = scopeRoot(get, scope);
       return { scope, root, depth: above(root, active) };
     });
   // Keep each root with the scope whose thunk produced it.
@@ -250,9 +250,30 @@ const escapeOrder = (scopes: Scope[], active: Element | null) => {
   ];
 };
 
-export function stack(binding: string | null = null): Scope[] {
-  const active = focused(readAtom);
-  const elementStack = scopesFor(active);
+// The scopes the user is in, read through `get`: one reading for a press of Escape,
+// which orders them for its unwind, and one for every other press. Each is kept for the
+// page and reads again when where the user is, a scope's `at` or `when` or the layers
+// standing move, or when a key pass takes a mechanical change (`keysMovedAtom`), since the
+// walk reads the document around where the user is. So a keystroke that changes none of
+// these reads the stack it read before.
+const sameScopes = (a: readonly Scope[], b: readonly Scope[]) =>
+  a.length === b.length && a.every((scope, index) => scope === b[index]);
+const stacks = {
+  escape: Atom.make((get) => scopeStack(get, "Escape")).pipe(
+    Atom.withEquality(sameScopes),
+    Atom.keepAlive,
+  ),
+  press: Atom.make((get) => scopeStack(get, null)).pipe(
+    Atom.withEquality(sameScopes),
+    Atom.keepAlive,
+  ),
+};
+export const stack = (get: AtomRead, binding: string | null = null): Scope[] =>
+  get(binding === "Escape" ? stacks.escape : stacks.press);
+function scopeStack(get: AtomRead, binding: string | null): Scope[] {
+  get(keysMovedAtom);
+  const active = focused(get);
+  const elementStack = scopesFor(get, active);
   const typing = takesLetters(active);
   const TYPING = textEntryScopes();
   const nativeClaims = nativeClaimAt(active);
@@ -285,23 +306,24 @@ export function stack(binding: string | null = null): Scope[] {
     return scope;
   });
   const ordered = (scopes: Scope[]) => {
-    const activeScopes = scopes.filter((scope) => currentLocation(readAtom, scope));
-    return binding === "Escape" ? escapeOrder(activeScopes, active) : activeScopes;
+    const activeScopes = scopes.filter((scope) => currentLocation(get, scope));
+    return binding === "Escape" ? escapeOrder(get, activeScopes, active) : activeScopes;
   };
   // One tier per layer the browser holds, newest first. Everything below the newest modal
   // is inert, so those layers are the only ones a scope can still be active in.
-  const layers = nativeModes(readAtom);
+  const layers = nativeModes(get);
   const modal = layers.findLast((layer) => layer.kind === "modal");
   const visible = modal ? layers.slice(layers.indexOf(modal)) : layers;
   // The newest native modal is the one boundary the browser makes inert behind it.
   const floor = modal?.root ?? null;
-  const aboveFloor = (scope: Scope) => !floor || renderedUnder(scopeRoot(scope), floor);
+  const aboveFloor = (scope: Scope) =>
+    !floor || renderedUnder(scopeRoot(get, scope), floor);
   const top = visible.at(-1) ?? null;
   // The topmost layer also holds the focused control and explicitly inner modes: they
   // stand above the browser's light-dismiss boundary whatever their own root is.
   const foreground = (scope: Scope) =>
     elementStack.includes(scope) ||
-    scopeRoot(scope) === active ||
+    scopeRoot(get, scope) === active ||
     innerEscape(scope, active);
   const parts: Scope[] = [];
   let pool = expanded;
@@ -313,7 +335,7 @@ export function stack(binding: string | null = null): Scope[] {
   for (const layer of visible.toReversed()) {
     take(
       (scope) =>
-        renderedUnder(scopeRoot(scope), layer.root) ||
+        renderedUnder(scopeRoot(get, scope), layer.root) ||
         (layer === top && foreground(scope) && aboveFloor(scope)),
     );
     parts.push(layer.kind === "modal" ? MODAL_BOUNDARY : POPOVER_BOUNDARY);
@@ -345,21 +367,24 @@ export function stack(binding: string | null = null): Scope[] {
 // asks about the row and its scope where it has them, and an ancestor's implemented
 // binding that activation took owns nothing further out: a link's Follow still names the
 // press under a container's Enter.
-const ownsLeafInvocation = (row: Command) =>
+const ownsLeafInvocation = (get: AtomRead, row: Command) =>
   Boolean(row.run || row.runKey) ||
-  [row, ...commandRoutes(row)].some((part) => part.control != null) ||
-  commandRoutes(row).some((route) => routedCommand(route));
+  [row, ...commandRoutes(get, row)].some((part) => part.control != null) ||
+  commandRoutes(get, row).some((route) => routedCommand(route));
 const runsElsewhere = (
+  get: AtomRead,
   row: Command,
   scope: Scope,
   control: Element | Document | null,
 ) => {
-  if (!scope.contextual && scopeRoot(scope) === control) return false;
-  const controls = [row, ...commandRoutes(row)].map((part) => word(part.control));
+  if (!scope.contextual && scopeRoot(get, scope) === control) return false;
+  const controls = [row, ...commandRoutes(get, row)].map((part) =>
+    word(get, part.control),
+  );
   if (controls.some((each) => each === control)) return false;
-  return ownsLeafInvocation(row) || controls.some((each) => each != null);
+  return ownsLeafInvocation(get, row) || controls.some((each) => each != null);
 };
-const shadow = (quick: boolean = quickShortcuts()) => {
+const shadow = (get: AtomRead, quick: boolean = quickShortcuts()) => {
   const claims: ((binding: string) => boolean)[] = [];
   let activation: {
     claims: (binding: string) => boolean;
@@ -375,18 +400,18 @@ const shadow = (quick: boolean = quickShortcuts()) => {
         (request.length === 3 &&
           activation !== null &&
           activation.claims(binding) &&
-          runsElsewhere(request[1], request[2], activation.control))
+          runsElsewhere(get, request[1], request[2], activation.control))
       );
     },
     past: (scope: Scope) => {
       if (scope.claims) claims.push(scope.claims);
       if (scope.activation)
-        activation = { claims: scope.activation, control: scopeRoot(scope) };
+        activation = { claims: scope.activation, control: scopeRoot(get, scope) };
       const owned = scope.el
         ? scope.rows
-            .filter(ownsLeafInvocation)
+            .filter((row) => ownsLeafInvocation(get, row))
             .flatMap((row) =>
-              declaredBindings(row).filter((binding) =>
+              declaredBindings(get, row).filter((binding) =>
                 bindingEnabledFor(binding, quick),
               ),
             )
@@ -413,13 +438,14 @@ const invocation = (fields: Omit<Invocation, "run">, run: () => unknown) => {
 };
 
 function referencedInvocation(
+  get: AtomRead,
   reference: CommandReference | null,
   binding: string | undefined,
 ): Invocation | null {
   if (!reference) return null;
-  const current = referencedCommandEntry(readAtom, reference);
+  const current = referencedCommandEntry(get, reference);
   if (!current || !scopesAt(reference.source).includes(reference.scope)) return null;
-  const control = word(current.route?.control ?? reference.row.control);
+  const control = word(get, current.route?.control ?? reference.row.control);
   const run = commandRun(reference.row, reference.binding, control);
   return run
     ? invocation(
@@ -436,21 +462,20 @@ function referencedInvocation(
 }
 
 function invocationFor(
+  get: AtomRead,
   row: Command,
   binding: string | undefined,
   command: Pick<CommandEntry, "id"> | null | undefined,
   recovered: Element | null = null,
 ): Invocation | null {
-  if (!command || !live(readAtom, row)) return null;
-  const current = commandEntries(
-    readAtom,
-    row,
-    binding === undefined ? [] : [binding],
-  ).find(({ id }) => id === command.id);
+  if (!command || !live(get, row)) return null;
+  const current = commandEntries(get, row, binding === undefined ? [] : [binding]).find(
+    ({ id }) => id === command.id,
+  );
   if (!current) return null;
   const reference = routedCommand(current.route);
-  if (reference) return referencedInvocation(reference, binding);
-  const nativeControl = recovered ?? word(current.route?.control ?? row.control);
+  if (reference) return referencedInvocation(get, reference, binding);
+  const nativeControl = recovered ?? word(get, current.route?.control ?? row.control);
   const run = commandRun(row, current.route?.binding ?? binding, nativeControl);
   return run
     ? invocation(
@@ -467,7 +492,7 @@ function invocationFor(
 }
 
 function invokeCommand(command: MatchedCommand) {
-  const found = invocationFor(command.row, command.binding, command.entry);
+  const found = invocationFor(readAtom, command.row, command.binding, command.entry);
   if (!found) return false;
   found.run();
   return true;
@@ -476,10 +501,10 @@ function invokeCommand(command: MatchedCommand) {
 // Reference invocation names a command directly, so another row on the same key does not
 // hide it; a nearer claim still does. Resolve Escape claims once through its semantic
 // scope order, then let every row in the outer walk read the same result.
-function unclaimedScopes(binding: string) {
+function unclaimedScopes(get: AtomRead, binding: string) {
   const unclaimed = new Set<object>();
-  const nearer = shadow();
-  for (const scope of stack(binding)) {
+  const nearer = shadow(get);
+  for (const scope of stack(get, binding)) {
     if (!nearer.takes(binding)) unclaimed.add(scopeIdentity(scope));
     nearer.past(scope);
   }
@@ -491,28 +516,31 @@ function unclaimedScopes(binding: string) {
 // an ordinary declined key. Every surface reading and real dispatch share the same
 // scope, claim, contribution, and native-control check.
 const INPUT_PENDING = Symbol("command input pending");
-function resolveKey(ev: KeyboardEvent): Invocation | typeof INPUT_PENDING | null {
+function resolveKey(
+  get: AtomRead,
+  ev: KeyboardEvent,
+): Invocation | typeof INPUT_PENDING | null {
   const recovered = recoveredLabelFocus(ev);
-  const nearer = shadow();
-  for (const scope of stack(answers("Escape", ev) ? "Escape" : null)) {
+  const nearer = shadow(get);
+  for (const scope of stack(get, answers("Escape", ev) ? "Escape" : null)) {
     let matched = null;
     let pending = false;
     for (const row of scope.rows) {
       // Match the key before reading availability: its predicate may fold the whole
       // event log. A sibling route cannot make this contribution ready or live.
-      const binding = bindings(row).find((b) => answers(b, ev));
+      const binding = bindings(get, row).find((b) => answers(b, ev));
       if (!binding || nearer.takes(binding, row, scope)) continue;
-      const entries = commandEntries(readAtom, row, [binding], {
+      const entries = commandEntries(get, row, [binding], {
         includeUnavailable: true,
       });
-      pending ||= entries.some(({ route }) => !commandReady(readAtom, row, route));
-      const entry = commandEntries(readAtom, row, [binding])[0];
-      const invocation = invocationFor(row, binding, entry, recovered);
+      pending ||= entries.some(({ route }) => !commandReady(get, row, route));
+      const entry = commandEntries(get, row, [binding])[0];
+      const invocation = invocationFor(get, row, binding, entry, recovered);
       if (!invocation) continue;
       if (matched)
         throw new Error(
           `leaf: ${scope.title ?? "a scope"} has two live meanings for ${binding}: ` +
-            `${titleOf(matched.row)}; ${titleOf(row)}`,
+            `${titleOf(get, matched.row)}; ${titleOf(get, row)}`,
         );
       matched = invocation;
     }
@@ -526,9 +554,10 @@ function resolveKey(ev: KeyboardEvent): Invocation | typeof INPUT_PENDING | null
 // key behind it, or null: the one reading of whether a key works where the user is.
 // Escape's is what the platform's close request asks for (close-requests.js), and
 // taking it goes through the row's `keep` where it declares one (bindings.js).
-const invocationNow = (binding: string): Invocation | null => {
+const invocationNow = (get: AtomRead, binding: string): Invocation | null => {
   const { key, mods } = parsed(binding);
   const matched = resolveKey(
+    get,
     new window.KeyboardEvent("keydown", {
       key,
       shiftKey: mods.includes("Shift"),
@@ -541,14 +570,20 @@ const invocationNow = (binding: string): Invocation | null => {
 /** The step Escape would take now, or null: what a surface that names Escape's step
  * reads, as the floating panel's Close says `esc` only while Escape takes the stance
  * off. */
-export const escapeInvocation = () => invocationNow("Escape");
-export const escapeTakesAStep = () => Boolean(escapeInvocation());
+export const escapeInvocation = (get: AtomRead) => invocationNow(get, "Escape");
+// Whether Escape takes a step, kept for the page as the stack is, which the platform's
+// close request asks on every frame (close-requests.js).
+const escapeStep = Atom.make((get) => Boolean(escapeInvocation(get))).pipe(
+  Atom.keepAlive,
+);
+export const escapeTakesAStep = (get: AtomRead) => get(escapeStep);
 /** Whether pressing `binding` now would run `row`: what an announcement asks of each key
  * it names (control-keys.js, `saying`). */
-export const pressRuns = (binding: string, row: Command) =>
-  invocationNow(binding)?.row === row;
+export const pressRuns = (get: AtomRead, binding: string, row: Command) =>
+  invocationNow(get, binding)?.row === row;
 export function answerCloseRequest() {
-  const matched = escapeInvocation();
+  settleKeys();
+  const matched = escapeInvocation(readAtom);
   if (!matched) return;
   const keep = matched.row.keep;
   // The log names what ran: a row's `keep` is not its title's step.
@@ -563,14 +598,15 @@ export function answerCloseRequest() {
 // The stack answers with the same row both times, so the read that is not the row's own
 // runs nothing, and no row further out takes its place.
 export function dispatchKey(ev: KeyboardEvent, waiting: boolean = false) {
-  const matched = resolveKey(ev);
+  settleKeys();
+  const matched = resolveKey(readAtom, ev);
   if (matched === INPUT_PENDING) return false;
   if (!matched) {
     if (waiting || !quickShortcuts()) return false;
     const binding = characterBindingOf(ev);
     if (!binding) return false;
-    const nearer = shadow();
-    for (const scope of stack()) {
+    const nearer = shadow(readAtom);
+    for (const scope of stack(readAtom)) {
       if (
         !nearer.takes(binding) &&
         scope.onMiss &&
@@ -589,7 +625,7 @@ export function dispatchKey(ev: KeyboardEvent, waiting: boolean = false) {
     }
     return false;
   }
-  if (Boolean(word(matched.row.waits)) !== waiting) return false;
+  if (Boolean(word(readAtom, matched.row.waits)) !== waiting) return false;
   // Repeats are consumed even for a command that runs once. A native row performs
   // its own half before leaving the browser's half of the same press intact.
   if (!matched.native) ev.preventDefault();
@@ -604,6 +640,7 @@ export function dispatchKey(ev: KeyboardEvent, waiting: boolean = false) {
 // A deliberately disabled shortcut leaves its command unbound and executable;
 // nearer key claims still constrain every shortcut that remains enabled.
 const reachableBindings = (
+  get: AtomRead,
   row: Command,
   scope: Scope,
   nearer: Nearer,
@@ -611,7 +648,7 @@ const reachableBindings = (
   commands: boolean,
   quick: boolean = quickShortcuts(),
 ) =>
-  (commands ? declaredBindings(row) : bindings(row)).filter((binding) =>
+  (commands ? declaredBindings(get, row) : bindings(get, row)).filter((binding) =>
     commands && !bindingEnabledFor(binding, quick)
       ? true
       : binding === "Escape"
@@ -619,17 +656,25 @@ const reachableBindings = (
         : !nearer.takes(binding, row, scope),
   );
 // The command the reference runs for `id` (`executeCommand`).
-function commandFor(id: string): MatchedCommand | null {
-  const unclaimedEscape = unclaimedScopes("Escape");
-  const nearer = shadow();
-  for (const scope of stack()) {
+function commandFor(get: AtomRead, id: string): MatchedCommand | null {
+  const unclaimedEscape = unclaimedScopes(get, "Escape");
+  const nearer = shadow(get);
+  for (const scope of stack(get)) {
     for (const row of scope.rows) {
-      if (!live(readAtom, row)) continue;
-      const reachable = reachableBindings(row, scope, nearer, unclaimedEscape, true);
-      const entry = commandEntries(readAtom, row, reachable).find(
-        (command) => command.id === id && invocationFor(row, command.binding, command),
+      if (!live(get, row)) continue;
+      const reachable = reachableBindings(
+        get,
+        row,
+        scope,
+        nearer,
+        unclaimedEscape,
+        true,
       );
-      if (entry && (entry.binding != null || allBindings(row).length === 0))
+      const entry = commandEntries(get, row, reachable).find(
+        (command) =>
+          command.id === id && invocationFor(get, row, command.binding, command),
+      );
+      if (entry && (entry.binding != null || allBindings(get, row).length === 0))
         return { row, binding: entry.binding, entry };
     }
     nearer.past(scope);
@@ -640,16 +685,16 @@ function commandFor(id: string): MatchedCommand | null {
 // a binding of a row in the user's scopes that declares one of `ids`, pressed as
 // `pressRuns` presses it. Asked by command id rather than by row, so the asking surface
 // holds no reference into another scope's declaration.
-export function activeCommandBinding(ids: Iterable<string>) {
+export function activeCommandBinding(get: AtomRead, ids: Iterable<string>) {
   const wanted = new Set(ids);
-  for (const scope of stack())
+  for (const scope of stack(get))
     for (const row of scope.rows)
-      for (const binding of bindings(row))
+      for (const binding of bindings(get, row))
         if (
-          commandEntries(readAtom, row, [binding], { includeUnavailable: true }).some(
+          commandEntries(get, row, [binding], { includeUnavailable: true }).some(
             ({ id }) => wanted.has(id),
           ) &&
-          pressRuns(binding, row)
+          pressRuns(get, binding, row)
         )
           return binding;
   return null;
@@ -658,17 +703,21 @@ export function activeCommandBinding(ids: Iterable<string>) {
 // intrinsic key and an obligation alias can share a command id while only one is shadowed.
 // The reference is a modal scope and shadows the page once it opens, so callers take
 // this snapshot before opening it.
-export function availableCommandRoutes({
-  commands = false,
-  quick = quickShortcuts(),
-}: { commands?: boolean; quick?: boolean } = {}) {
+export function availableCommandRoutes(
+  get: AtomRead,
+  {
+    commands = false,
+    quick = quickShortcuts(),
+  }: { commands?: boolean; quick?: boolean } = {},
+) {
   const routes = new Map<Command, Set<string | undefined>>();
-  const unclaimedEscape = unclaimedScopes("Escape");
-  const nearer = shadow(quick);
-  for (const scope of stack()) {
+  const unclaimedEscape = unclaimedScopes(get, "Escape");
+  const nearer = shadow(get, quick);
+  for (const scope of stack(get)) {
     for (const row of scope.rows) {
-      if (!live(readAtom, row)) continue;
+      if (!live(get, row)) continue;
       const reachable = reachableBindings(
+        get,
         row,
         scope,
         nearer,
@@ -676,13 +725,13 @@ export function availableCommandRoutes({
         commands,
         quick,
       );
-      for (const binding of allBindings(row).length ? reachable : [undefined]) {
+      for (const binding of allBindings(get, row).length ? reachable : [undefined]) {
         for (const command of commandEntries(
-          readAtom,
+          get,
           row,
           binding === undefined ? [] : [binding],
         )) {
-          if (!invocationFor(row, binding, command)) continue;
+          if (!invocationFor(get, row, binding, command)) continue;
           const reachable = routes.get(row) ?? new Set<string | undefined>();
           reachable.add(binding);
           routes.set(row, reachable);
@@ -705,7 +754,8 @@ export function invokePress({
   row: Command;
   binding?: string | undefined;
 }) {
-  const found = invocationFor(row, binding, { id });
+  settleKeys();
+  const found = invocationFor(readAtom, row, binding, { id });
   if (!found) return false;
   found.run();
   return true;
@@ -718,14 +768,19 @@ export function pressCommand(id: string) {
   for (const scope of pageScopes())
     if (typeof scope !== "symbol")
       for (const row of scope.rows) {
-        const route = commandRoutes(row).find((route) => route.id === id);
+        const route = commandRoutes(readAtom, row).find((route) => route.id === id);
         if (route || row.id === id)
-          return invokePress({ id, row, binding: route?.binding ?? bindings(row)[0] });
+          return invokePress({
+            id,
+            row,
+            binding: route?.binding ?? bindings(readAtom, row)[0],
+          });
       }
   return false;
 }
 export function executeCommand(id: string) {
-  const command = commandFor(id);
+  settleKeys();
+  const command = commandFor(readAtom, id);
   if (!command) return false;
   return invokeCommand(command);
 }

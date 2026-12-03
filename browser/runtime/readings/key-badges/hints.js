@@ -51,7 +51,7 @@ import {
   hasRows,
   spell,
 } from "../../dom/keyboard/bindings.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import { createStateAtom,               } from "../../base/state-atom.js";
 import { keyWords, leafSays, wordsText,               } from "../../base/voice.js";
 import {
   keySequenceElement,

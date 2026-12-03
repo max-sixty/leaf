@@ -57,6 +57,7 @@ import {
   contextBindings,
   commandRoutes,
   declaredBindings,
+  keysMovedNow,
   titleOf,
   descriptionOf,
   live,
@@ -108,10 +109,6 @@ const unpainted = new Map                        ();
 // replaced command or invoke a control its owner no longer declares. The weak set
 // prevents duplicate listeners when one capability is attached in several places.
 const wiredButtons = new WeakSet();
-const buttonBaselines
-
-
-  = new WeakMap();
 const BUTTON_AVAILABILITY = Symbol("native command availability");
 const commandAvailabilityReaders                  = new Set();
 export function watchCommandAvailability(read            ) {
@@ -127,27 +124,27 @@ export function watchCommandScopes(read                       ) {
   commandScopeReaders.add(read);
   return () => commandScopeReaders.delete(read);
 }
-// Which buttons a source's commands name is one atom per source (`readingOf`). A
-// mechanical change marks its source (`mark`): a declaration attached, withdrawn,
-// projected or said changed, a paint in or around it, its arrival or departure, and
-// `paintKeys()` for every source. Marks gather as a set, which the frame or a press
-// takes (`takeChanges`): each marked source's reading is retired once, after what read
-// it has stopped listening, so a take notifies nothing and asks for no frame, and the
-// next ask makes it again. The element's reflection keeps membership both ways
-// (`nameButtons`), and each button reads only its slice (`commandsAt`). Membership is a
-// record of what each source last named, whether or not it stood, held weakly; a
+// Each source's reading: the buttons its commands name and, for an element, the keys it
+// says and any refusal of its rows, all read through `get`, in one atom per source
+// (`reflectionOf`). While an element stands with a scope on it, one subscription applies
+// its reading (`reflect`, `apply`), so a change to what a predicate or a cell reads
+// through `get` reads that element again, once, and nothing else. A mechanical change
+// marks its source instead (`mark`): a declaration attached, withdrawn, projected or
+// said changed, a paint in or around it, its arrival or departure, and `paintKeys()` for
+// every source. The frame, or a press, reads each marked source again, which refreshes
+// its atom, and its subscription applies what moved. The reading keeps membership both
+// ways (`nameButtons`), and each button reads only its slice (`commandsAt`). Membership
+// is a record of what each source last named, whether or not it stood, held weakly; a
 // source counts only while it stands, which is read when it is asked, so a press reads
-// established state and runs no lifecycle callback. An element that declares or
-// carries a projection is tied to its lifetime (`watchOwner`) when it does: its
-// departure ends what subscribed through it, and its placement, the first or a return,
-// marks it. The page's own scopes stand under
-// `PAGE_SOURCE`, which every paint marks, since their getters may read anywhere.
+// established state and runs no lifecycle callback. An element that declares or carries
+// a projection is tied to its lifetime (`watchOwner`) when it does: its departure ends
+// its subscription, and its placement, the first or a return, marks it. The page's own
+// scopes stand under `PAGE_SOURCE`, which every paint marks, since their getters may
+// read anywhere.
 const PAGE_SOURCE = Object.freeze({ page: true });
 
-const named
 
-
-  = new WeakMap();
+const named                               = new WeakMap();
 const namers = new WeakMap                                               ();
 const sourceRefs = new WeakMap                                     ();
 const refOf = (source              ) => {
@@ -156,7 +153,6 @@ const refOf = (source              ) => {
   return ref;
 };
 const lifetimes = new WeakSet         ();
-const marked = new Set              ();
 // Contribution controls have a native activation adapter that retains the projected
 // surface and gesture intent. Its registration is also the row's semantic callback, so a
 // scope projected onto its own control adds no second activation.
@@ -165,7 +161,7 @@ const projectedOnto = (control         , scope       ) =>
     (projected) => scopeIdentity(projected) === scopeIdentity(scope),
   );
 // Each row with a handler, under each button it or its routes name.
-function buttonNames(source              ) {
+function buttonNames(get          , source              ) {
   const [element, scopes] =
     source instanceof Element
       ? [
@@ -179,14 +175,14 @@ function buttonNames(source              ) {
           document.documentElement,
           [...commandScopeReaders].flatMap((read) => [...read()]),
         ];
-  const names = new Map                                    ();
+  const names        = new Map();
   for (const scope of scopes) {
     if (scope.contextual || scope.sequence) continue;
     for (const row of scope.rows) {
       if (!row.run && !row.runKey) continue;
-      const routes = commandRoutes(row);
+      const routes = commandRoutes(get, row);
       for (const entry of routes.length ? routes : [row]) {
-        const control = word(entry.control ?? row.control);
+        const control = word(get, entry.control ?? row.control);
         if (!(control instanceof HTMLButtonElement)) continue;
         names.set(control, [
           ...(names.get(control) ?? []),
@@ -197,10 +193,7 @@ function buttonNames(source              ) {
   }
   return names;
 }
-const sameNames = (
-  before                                         ,
-  after                                         ,
-) =>
+const sameNames = (before       , after       ) =>
   before.size === after.size &&
   [...after].every(([control, now]) => {
     const was = before.get(control) ?? [];
@@ -214,29 +207,52 @@ const sameNames = (
       )
     );
   });
-// One atom for each key, kept as long as the key is: Effect's `Atom.family` compares
-// its keys by value, and a value comparison of an element walks the document.
-const atomFor =                      (make                          ) => {
-  const atoms = new WeakMap                 ();
-  return (key   ) => {
-    let atom = atoms.get(key);
-    if (!atom) atoms.set(key, (atom = make(key)));
-    return atom;
-  };
+// What a source's reading holds: the buttons it names, the keys an element says, the
+// first scope on it whose live rows give one key two meanings, with that refusal, and
+// whether the element's own scope was read and stood.
+
+
+
+
+
+
+// The same reading as before keeps the atom's value, so the buttons that read its
+// names, and its subscription, hear only what moved.
+const sameReading = (a         , b         ) =>
+  sameNames(a.names, b.names) &&
+  a.shortcuts === b.shortcuts &&
+  a.refused?.scope === b.refused?.scope &&
+  a.ownValid === b.ownValid;
+const readingOf = (get          , source              )          => {
+  const names = buttonNames(get, source);
+  return source instanceof Element
+    ? { names, ...elementShortcuts(get, source) }
+    : { names, shortcuts: "", refused: null, ownValid: false };
 };
-// The same names as before stay the same reading, so its readers read again only when
-// one moved.
-const readingAtom = atomFor((source              ) =>
-  Atom.make(() => buttonNames(source)).pipe(Atom.withEquality(sameNames)),
-);
-const readingOf = (get          , source              ) => get(readingAtom(source));
+// The engine's one record of a source: its reading's atom and, while it stands with a
+// scope on it, the subscription that applies the reading.
+
+const reflections = new WeakMap                          ();
+function reflectionOf(source              ) {
+  let reflection = reflections.get(source);
+  if (!reflection) {
+    reflection = {
+      atom: Atom.make((get) => readingOf(get, source)).pipe(
+        Atom.withEquality(sameReading),
+      ),
+      stop: null,
+    };
+    reflections.set(source, reflection);
+  }
+  return reflection;
+}
 const registry = documentRuntime.registry;
 // A mechanical change to `source`: it and the buttons it names are read again. A mark
 // asks for no frame, since a painter's is read at the tail of the frame it paints in;
 // a change outside the frame asks for one where it is reported.
 function mark(source              ) {
-  marked.add(source);
-  if (source instanceof Element) dirtyElements.add(source);
+  marksPending = true;
+  dirtySources.add(source);
   for (const control of named.get(source)?.keys() ?? []) dirtyButtons.add(control);
 }
 // Leaving the page or arriving in it marks the source. Registering reads the arrivals
@@ -257,8 +273,9 @@ function reread(source              ) {
   mark(source);
   repaint();
 }
-// Take the marks made since the last take, a full paint's and a paint's included, and
-// retire each marked source's reading.
+// Take the marks a full paint and the painted roots owe, and say that the document
+// moved to every reading of the register that reads it (bindings.js, `keysMoved`).
+let marksPending = false;
 function takeChanges() {
   claimPaintedRoots();
   if (keysDirty) {
@@ -272,26 +289,17 @@ function takeChanges() {
       dirtyButtons.add(scoped);
     }
   }
-  for (const source of marked) retire(source);
-  marked.clear();
+  if (!marksPending) return;
+  marksPending = false;
+  keysMovedNow();
 }
-// What read the source's reading stops first, its element's reflection and its buttons'
-// availability, which its mark owes a reading again, so dropping it notifies nothing.
-function retire(source              ) {
-  if (source instanceof Element) {
-    tracked.get(source)?.();
-    tracked.delete(source);
-  }
-  for (const control of named.get(source)?.keys() ?? []) {
-    buttonAvailability.get(control)?.();
-    buttonAvailability.delete(control);
-  }
-  registry.refresh(readingAtom(source));
-}
+/** Take what was marked since the last pass, as a press or a reading of the register
+ * about to act on it does, so it reads the document as it stands. */
+export const settleKeys = takeChanges;
 // Keep membership to the source's reading, and mark the buttons it names or stops naming.
-function nameButtons(source              , now = readingOf(readAtom, source)) {
+function nameButtons(source              , now       ) {
   const before = named.get(source);
-  if (now === before) return;
+  if (before && sameNames(before, now)) return;
   named.set(source, now);
   const ref = refOf(source);
   for (const control of before?.keys() ?? [])
@@ -304,6 +312,57 @@ function nameButtons(source              , now = readingOf(readAtom, source)) {
     dirtyButtons.add(control);
   }
 }
+// Whether a scope stands on `element`, its own or one projected onto it.
+const scoped = (element         ) =>
+  elementScopes.has(element) || projectedScopes.has(element);
+// Read `source` again. While it stands with a scope on it, one subscription applies its
+// reading, and this refreshes the atom, which reads again what the mark moved. One out of
+// the page, or with no scope left, is read once and heard by no listener, so it can be
+// collected, and it keeps the record of what it names. A reading that moves between
+// reads asks for the frame that reads the buttons it names; one read here is read by the
+// pass that asked.
+let reflecting = false;
+function reflect(source              ) {
+  dirtySources.delete(source);
+  const reflection = reflectionOf(source);
+  const stands = !(source instanceof Element) || (source.isConnected && scoped(source));
+  if (!stands && reflection.stop) {
+    reflection.stop();
+    reflection.stop = null;
+  }
+  const was = reflecting;
+  reflecting = true;
+  try {
+    registry.refresh(reflection.atom);
+    if (reflection.stop) return;
+    if (stands)
+      reflection.stop = registry.subscribe(reflection.atom, (reading) => {
+        apply(source, reading);
+        if (!reflecting) repaint();
+      });
+    apply(source, registry.get(reflection.atom));
+  } finally {
+    reflecting = was;
+  }
+}
+// Write a source's reading out: the buttons it names, and an element's keys. A refusal
+// is reported, and a first reading that refuses the element's own declaration, which is
+// published before that reading, retracts it alone: a projected capability on the same
+// element remains independently valid and enumerable.
+function apply(source              , { names, shortcuts, refused, ownValid }         ) {
+  if (!(source instanceof Element)) return nameButtons(source, names);
+  const own = elementScopes.get(source);
+  if (refused) {
+    reportError(refused.error);
+    if (own && refused.scope === own && !own.validated) {
+      detachScope(source, own);
+      return;
+    }
+  }
+  if (own && ownValid) own.validated = true;
+  nameButtons(source, names);
+  keeps(source, "aria-keyshortcuts", shortcuts || null);
+}
 // The commands `control` can run now: its slice of the reading of each naming source
 // that stands, in the order the sources came to name it.
 function commandsAt(get          , control                   )                    {
@@ -313,7 +372,7 @@ function commandsAt(get          , control                   )                  
     const source = ref.deref();
     if (!source) refs?.delete(ref);
     if (!source || (source instanceof Element && !source.isConnected)) continue;
-    for (const candidate of readingOf(get, source).get(control) ?? []) {
+    for (const candidate of get(reflectionOf(source).atom).names.get(control) ?? []) {
       const { scope, row, entry } = candidate;
       if (
         projectedOnto(control, scope) ||
@@ -322,7 +381,7 @@ function commandsAt(get          , control                   )                  
         continue;
       const run = commandRun(
         row,
-        commandBinding(row, entry === row ? null : entry),
+        commandBinding(get, row, entry === row ? null : entry),
         null,
       );
       if (run) found.push({ ...candidate, run });
@@ -350,55 +409,81 @@ function chosenCommand                         (
     );
   return first ?? candidates[0];
 }
+// The engine's one record of a button whose command Leaf runs: its own fields as they
+// were before Leaf claimed them; its availability, an atom over its slice of its
+// sources' readings and its command's predicates, read through `get`; and, while it
+// stands, the subscription that paints what moves. Its departure from the page stops
+// that subscription, and its return reads it again.
+
+
+
+
+
+
+
+const claimed                          = new WeakMap();
 // A button no declaration names any more gets its own attributes back.
 function releaseButton(control         ) {
-  const baseline = buttonBaselines.get(control);
-  if (!(control instanceof HTMLButtonElement) || !baseline) return;
-  buttonAvailability.get(control)?.();
-  buttonAvailability.delete(control);
-  const { disabled, ariaDisabled } = baseline;
+  const claim = claimed.get(control);
+  if (!(control instanceof HTMLButtonElement) || !claim) return;
+  claim.stop?.();
+  claim.unwatch();
+  claimed.delete(control);
+  const { disabled, ariaDisabled } = claim.baseline;
   if (control.disabled !== disabled) control.disabled = disabled;
   keeps(control, "aria-disabled", ariaDisabled);
-  buttonBaselines.delete(control);
   controlAvailabilityOutput(control, BUTTON_AVAILABILITY);
   reflectElementShortcuts(control);
   forgetScopedElement(control);
 }
-// One button's availability, an atom over its slice of its sources' readings and its
-// command's predicates, read through `get`: whatever they read moving marks this
-// button alone for the next frame. The button is heard while it is claimed, from the
-// pass that reads it to the next, and let go of as it is released.
-const buttonAvailability                               = new WeakMap();
-const availabilityAtom = atomFor((control                   ) =>
-  Atom.make((get) => {
-    const command = pressedCommand(get, control);
-    return command === undefined ? "unnamed" : command ? "available" : "unavailable";
-  }),
-);
+// A button nothing can run is let go by the pass this marks.
+function paintAvailability(control                   , availability              ) {
+  if (availability === "unnamed") return reread(control);
+  keeps(control, "aria-disabled", availability === "available" ? null : "true");
+}
 function reflectButton(control                   ) {
-  buttonAvailability.get(control)?.();
-  buttonAvailability.delete(control);
+  const claim = claimed.get(control);
+  if (!claim) return;
+  if (!control.isConnected && claim.stop) {
+    claim.stop();
+    claim.stop = null;
+  }
   // What a mark moved, as a button's own `disabled`, is read again.
-  const atom = availabilityAtom(control);
-  registry.refresh(atom);
-  buttonAvailability.set(
-    control,
-    registry.subscribe(atom, () => {
-      dirtyButtons.add(control);
-      repaint();
-    }),
-  );
-  // A button nothing can run is let go by the pass this marks.
-  const availability = registry.get(atom);
-  if (availability !== "unnamed")
-    keeps(control, "aria-disabled", availability === "available" ? null : "true");
+  registry.refresh(claim.atom);
+  if (control.isConnected && !claim.stop)
+    claim.stop = registry.subscribe(claim.atom, (availability) =>
+      paintAvailability(control, availability),
+    );
+  paintAvailability(control, registry.get(claim.atom));
 }
 function claimButton(control                   ) {
-  if (!buttonBaselines.has(control))
-    buttonBaselines.set(control, {
-      disabled: control.disabled,
-      ariaDisabled: control.getAttribute("aria-disabled"),
+  if (!claimed.has(control)) {
+    let registered = false;
+    const atom = Atom.make((get)               => {
+      const command = pressedCommand(get, control);
+      return command === undefined ? "unnamed" : command ? "available" : "unavailable";
     });
+    const unwatch = watchOwner(control, {
+      connect() {
+        if (registered) reread(control);
+      },
+      disconnect() {
+        const claim = claimed.get(control);
+        claim?.stop?.();
+        if (claim) claim.stop = null;
+      },
+    });
+    claimed.set(control, {
+      baseline: {
+        disabled: control.disabled,
+        ariaDisabled: control.getAttribute("aria-disabled"),
+      },
+      atom,
+      stop: null,
+      unwatch,
+    });
+    registered = true;
+  }
   controlAvailabilityOutput(control, BUTTON_AVAILABILITY, {
     disabled: true,
     ariaDisabled: true,
@@ -419,8 +504,11 @@ const saidOf = (
   const route = entry.route;
   return {
     id: invocation.id,
-    title: title ?? titleOf(route?.title === undefined ? row : route),
-    description: descriptionOf(route?.description === undefined ? row : route),
+    title: title ?? titleOf(readAtom, route?.title === undefined ? row : route),
+    description: descriptionOf(
+      readAtom,
+      route?.description === undefined ? row : route,
+    ),
   };
 };
 // Run a command for the user, by its key, from the command reference or a menu, or by
@@ -519,9 +607,9 @@ function viewedCommand(
     if (scope.when && !scope.when(readAtom)) continue;
     for (const row of scope.rows) {
       if (row.run || row.runKey) continue;
-      const routes = commandRoutes(row);
+      const routes = commandRoutes(readAtom, row);
       for (const entry of routes.length ? routes : [row]) {
-        if (word(entry.control ?? row.control) !== control) continue;
+        if (word(readAtom, entry.control ?? row.control) !== control) continue;
         const route = entry === row ? null : entry;
         if (commandAvailable(readAtom, row, route))
           return { id: entry.id, row, entry: { route } };
@@ -583,7 +671,7 @@ function pressedCommand(get          , control                   ) {
 // marks, and every source owed a reading, in the page or not.
 function readPressNames() {
   takeChanges();
-  for (const source of [...dirtyElements, PAGE_SOURCE]) nameButtons(source);
+  for (const source of [...dirtySources, PAGE_SOURCE]) reflect(source);
 }
 // A press of a button whose command Leaf runs is run and said here, as the click
 // reaches the button, so a listener of the button's own can refuse it first.
@@ -616,7 +704,7 @@ function declaredButtons(scope       ) {
   for (const row of scope.rows) {
     if ((!row.run && !row.runKey) || typeof row.routes === "function") continue;
     for (const entry of row.routes?.length ? row.routes : [row]) {
-      const control = word(entry.control ?? row.control);
+      const control = word(readAtom, entry.control ?? row.control);
       if (control instanceof HTMLButtonElement && !projectedOnto(control, scope))
         found.push(control);
     }
@@ -690,61 +778,62 @@ function contextRows(declarations                        )            {
     let rowsBySource = scopes.get(scope);
     if (!rowsBySource) scopes.set(scope, (rowsBySource = new WeakMap()));
     return rows.flatMap((row) => {
-      const contributions = ()                          =>
-        commandRoutes(row).length ? commandRoutes(row) : [row];
-      if (!contributions().some((contribution) => contextBindings(contribution).length))
+      const contributions = (get          )                          =>
+        commandRoutes(get, row).length ? commandRoutes(get, row) : [row];
+      // Which rows have an alias is read as the rows are written.
+      if (
+        !contributions(readAtom).some(
+          (contribution) => contextBindings(readAtom, contribution).length,
+        )
+      )
         return [];
+      const routes = (get          ) =>
+        contributions(get).flatMap((contribution) => {
+          const aliases = contextBindings(get, contribution);
+          const reference = Object.freeze({
+            id: contribution.id,
+            source,
+            scope,
+            row,
+            binding:
+              commandBinding(get, row, contribution === row ? null : contribution) ??
+              null,
+          });
+          return aliases.map((binding) =>
+            contextualRoute(
+              {
+                id: contribution.id,
+                binding,
+                title: (get) => titleOf(get, contribution),
+                description: (get) => descriptionOf(get, contribution),
+                control: contribution.control ?? row.control,
+                target: contribution.target ?? row.target,
+                bindingBadge:
+                  contribution.bindingBadge !== undefined
+                    ? contribution.bindingBadge
+                    : row.bindingBadge,
+                intrinsicBindings:
+                  contribution === row
+                    ? declaredBindings(get, row)
+                    : contribution.binding
+                      ? [contribution.binding]
+                      : [],
+              },
+              reference,
+            ),
+          );
+        });
       let contextual = rowsBySource.get(row);
       if (!contextual) {
         contextual = {
           id: row.id,
-          title: () => titleOf(row),
-          description: () => descriptionOf(row),
-          get keys() {
-            return commandRoutes(this).flatMap(({ binding }) =>
+          title: (get) => titleOf(get, row),
+          description: (get) => descriptionOf(get, row),
+          keys: (get) =>
+            routes(get).flatMap(({ binding }) =>
               binding === undefined ? [] : [binding],
-            );
-          },
-          get routes() {
-            return contributions().flatMap((contribution) => {
-              const aliases = contextBindings(contribution);
-              const reference = Object.freeze({
-                id: contribution.id,
-                source,
-                scope,
-                row,
-                binding:
-                  commandBinding(row, contribution === row ? null : contribution) ??
-                  null,
-                get control() {
-                  return word(contribution.control ?? row.control);
-                },
-              });
-              return aliases.map((binding) =>
-                contextualRoute(
-                  {
-                    id: contribution.id,
-                    binding,
-                    title: () => titleOf(contribution),
-                    description: () => descriptionOf(contribution),
-                    control: contribution.control ?? row.control,
-                    target: contribution.target ?? row.target,
-                    bindingBadge:
-                      contribution.bindingBadge !== undefined
-                        ? contribution.bindingBadge
-                        : row.bindingBadge,
-                    intrinsicBindings:
-                      contribution === row
-                        ? declaredBindings(row)
-                        : contribution.binding
-                          ? [contribution.binding]
-                          : [],
-                  },
-                  reference,
-                ),
-              );
-            });
-          },
+            ),
+          routes,
           when: (get) =>
             source.isConnected &&
             scopesAt(source).includes(scope) &&
@@ -762,27 +851,28 @@ function contextRows(declarations                        )            {
 // A contextual owner relates the current focus to an original command region.
 // Resolve that relation as part of the scope reading, never as a paint effect:
 // restoring focus and invoking a command in the same turn sees the same routes.
-const contextScopeReaders                                                = new Set();
+const contextScopeReaders
+
+  = new Set();
 export function contextScopes(
   title        ,
   resolve
 
+
                                                                            ,
 ) {
   const identity = Object.freeze({});
-  const read = (origin                ) => {
-    const projection = resolve(origin);
+  // The reading stands for one walk of the scopes, which reads its rows many times, so
+  // they are read with it, through the same `get`.
+  const read = (get          , origin                ) => {
+    const projection = resolve(get, origin);
     if (!projection) return null;
-    // The reading stands for one walk of the scopes, which reads its rows many times.
-    let rows                       ;
     return {
       identity,
       title,
       contextual: true,
       el: projection.root,
-      get rows() {
-        return (rows ??= contextRows(word(projection.declarations)));
-      },
+      rows: contextRows(word(get, projection.declarations)),
     };
   };
   contextScopeReaders.add(read);
@@ -812,8 +902,7 @@ function rememberScopedElement(el         ) {
 // The reference stops enumerating an element once nothing stands on it: no local
 // declaration, no projected one, and no native button ownership still owed a handback.
 function forgetScopedElement(el         ) {
-  if (elementScopes.has(el) || projectedScopes.has(el) || buttonBaselines.has(el))
-    return;
+  if (scoped(el) || claimed.has(el)) return;
   const ref = scopeRefFor.get(el);
   if (ref) scopeRefs.delete(ref);
   scopeRefFor.delete(el);
@@ -839,9 +928,9 @@ function forgetScopedElement(el         ) {
  * One `when` answering both left Enter live over the whole page, where the press no-opped.
  *
  * A control whose keys change with its state declares every state's rows at once, each
- * gated by its own row `when`, and holds that state in a signal, or calls
- * `paintKeysWithin` where the state is the document's — a grab is Enter on an
- * already-focused grip, so no focus event would repaint its keys.
+ * gated by its own row `when`, and holds that state in an atom its rows read through
+ * `get`, or calls `paintKeysWithin` where the state is the document's — a grab is Enter
+ * on an already-focused grip, so no focus event would repaint its keys.
  *
  * Registering at upgrade rather than at module load is what keeps the reference honest:
  * a module stays loaded after the last element it upgraded leaves — a version activation
@@ -888,16 +977,16 @@ function attachScope(where         , declaration       , stated         ) {
 }
 
 // Withdraw an element's own declaration if `scope` is still the one standing there,
-// and re-read the element's shortcuts from what remains: projected scopes on it stand,
-// and an element the reference forgets is never read again. Returns whether anything
-// was withdrawn.
+// and read the element again from what remains: projected scopes on it stand, and one
+// with none left is heard no longer, and is never read again once the reference forgets
+// it. Returns whether anything was withdrawn.
 function detachScope(element         , scope                          ) {
   if (elementScopes.get(element) !== scope) return false;
   unpainted.delete(element);
   elementScopes.delete(element);
   forgetScopedElement(element);
   mark(element);
-  reflectElementShortcuts(element);
+  reflect(element);
   return true;
 }
 
@@ -1141,8 +1230,7 @@ export function projectCommandScope(
   }
   // Read at once, so a projector outside the frame needs none.
   mark(control);
-  takeChanges();
-  reflectTracked(control);
+  reflect(control);
 }
 
 // Commands whose scope stands in one widget, in declaration order. Preserve the
@@ -1194,31 +1282,43 @@ let reaching                               = () => "";
 export function projectControlShortcuts(read                              ) {
   reaching = read;
 }
-export const reflectElementShortcuts = (element         ) =>
-  keeps(element, "aria-keyshortcuts", elementShortcuts(readAtom, element) || null);
-// The keys `element` declares and that reach it, read through `get`.
+// An element heard while it stands reads its keys again through its subscription; any
+// other is read once.
+export function reflectElementShortcuts(element         ) {
+  const reflection = reflections.get(element);
+  if (reflection?.stop) registry.refresh(reflection.atom);
+  else
+    keeps(
+      element,
+      "aria-keyshortcuts",
+      elementShortcuts(readAtom, element).shortcuts || null,
+    );
+}
+// The keys `element` declares and that reach it, read through `get`, leaving out each
+// available scope whose live rows give one key two meanings, the first of which it names.
 function elementShortcuts(get          , element         ) {
-  const available = scopesAt(element).filter((scope) => !scope.when || scope.when(get));
-  for (const scope of available) {
+  let refused                     = null;
+  let ownValid = false;
+  const own = elementScopes.get(element);
+  const available = scopesAt(element).filter((scope) => {
+    if (scope.when && !scope.when(get)) return false;
     try {
       validateRows(get, scope.rows, scope.title ?? "a scope");
     } catch (error) {
-      // A local declaration is published before its first read. If that first reading
-      // fails, retract only that declaration; a projected capability on the same element
-      // remains independently valid and enumerable.
-      if (scope.el === element && !scope.validated) detachScope(element, scope);
-      throw error;
+      refused ??= { scope, error };
+      return false;
     }
-    if (scope.el === element) scope.validated = true;
-  }
+    if (scope === own) ownValid = true;
+    return true;
+  });
   const nativeClaims = nativeClaimAt(element);
   const activation = nativeActivationAt(element);
   const ownsControl = available.some((scope) =>
     scope.rows.some(
       (row) =>
-        word(row.control) === element ||
-        commandRoutes(row).some(
-          (route) => word(route.control ?? row.control) === element,
+        word(get, row.control) === element ||
+        commandRoutes(get, row).some(
+          (route) => word(get, route.control ?? row.control) === element,
         ),
     ),
   );
@@ -1232,7 +1332,7 @@ function elementShortcuts(get          , element         ) {
           (binding, entry, row) => {
             if (scope.contextual && (nativeClaims?.(binding) || activation?.(binding)))
               return false;
-            const control = word(entry.route?.control ?? row.control);
+            const control = word(get, entry.route?.control ?? row.control);
             return !ownsControl || control == null || control === element;
           },
         )
@@ -1242,7 +1342,7 @@ function elementShortcuts(get          , element         ) {
       ...reaching(element).split(" ").filter(Boolean),
     ]),
   ].join(" ");
-  return shortcuts;
+  return { shortcuts, refused, ownValid };
 }
 // Ahead of the page's content, so an ambiguous declaration is refused under its own title
 // rather than under whichever surface reads its rows first.
@@ -1251,7 +1351,7 @@ export function reflectFirstScopes() {
     takeChanges();
     for (const [element, scope] of unpainted) {
       unpainted.delete(element);
-      reflectTracked(scope.el);
+      reflectReported(scope.el);
     }
   } finally {
     reflectButtonsTracked();
@@ -1262,27 +1362,27 @@ export function reflectFirstScopes() {
 // shortcut attribute should represent only the final current location in that frame.
 // A scope refused here is reported, and the elements after it still paint.
 //
-// An element's reflection reads its rows' liveness, and that reads two kinds of input.
-// What a row's `when`, `ready` or `at` reads through the `get` it is given is followed:
-// each reflection is an atom, which an element's listener hears while it stands, and a
-// publication or atom that moves something it read marks that element alone for the
-// next frame. Where the user is counts as such an atom for a reflection whose rows ask
+// An element's reading reads its rows' liveness, and that reads two kinds of input.
+// What a row's `when`, `ready` or `at`, or a cell, reads through the `get` it is given
+// is followed: the reading is an atom, which the element's subscription hears while it
+// stands, and an atom that moves something it read reads that element alone again, at
+// once. Where the user is counts as such an atom for a reading whose rows ask
 // `focused(get)` (dom/focus.js), so a move reads again only those, not every element on
 // the page. So a module's own state that a row reads is an atom: a plain variable is
 // read once, and a change to it reaches the element only when something else marks it.
 // What it reads from the document is a mechanical change, and its writer says so:
 // `paintKeys()` marks every element, and `paintKeysWithin(root)` the ones a renderer's
-// paint touched. A publication that moves nothing an element read, and no renderer whose
-// output it reads, leaves its reflection as it is.
+// paint touched. A change that moves nothing an element read, and no renderer whose
+// output it reads, leaves its reading as it is.
 //
 // A package's rows ask the browser where focus is, as a tree's `activeElement`, which
-// no signal tracks. So each change in where the user is also marks the scoped elements
+// no atom tracks. So each change in where the user is also marks the scoped elements
 // around the node they left and around the one they reached (`markAroundMove`): the
 // scopes on those paths, never the page's. The scopes around a node are also kept from
 // when the user arrived on it, since a change that takes the node out of the page, as a
 // drop does, takes the climb to them with it.
 let keysDirty = true;
-const dirtyElements = new Set         ();
+const dirtySources = new Set              ();
 function scopesAround(node             ) {
   const found            = [];
   for (let at = node; at; at = renderedParent(at))
@@ -1302,14 +1402,13 @@ function markAroundMove(node                , _cause         , left             
   if (marks.length) repaint();
 }
 onCurrentLocation(markAroundMove);
-const tracked                               = new WeakMap();
 // Native buttons read the same predicates for their availability. A command may name a
 // control outside the element declaring it, so which buttons it names comes from the
-// element's reading (`readingOf`), not from the buttons. Each button's availability is
-// its own atom (`reflectButton`), read again when its slice of a reading or an atom its
-// predicates read moves, or a key paint reaches it. Every button is read again on
-// `paintKeys()`, as is each contribution's availability (features/contributions.js),
-// whose readers run on every pass that paints keys.
+// element's reading, not from the buttons. Each button's availability is its own atom
+// (`reflectButton`), which its subscription follows when its slice of a reading or an
+// atom its predicates read moves, and which a key paint reaching it reads again. Every
+// button is read again on `paintKeys()`, as is each contribution's availability
+// (features/contributions.js), whose readers run on every pass that paints keys.
 const dirtyButtons = new Set         ();
 let availabilityDirty = true;
 function reflectAvailabilityReaders() {
@@ -1323,7 +1422,7 @@ function reflectButtonsTracked() {
   // availability readers project commands; otherwise their initial disabled paint is
   // mistaken for an input until the next frame. Readers may materialize more controls,
   // which the page's naming below then claims and presents.
-  nameButtons(PAGE_SOURCE);
+  reflect(PAGE_SOURCE);
   for (const control of dirtyButtons)
     if (control instanceof HTMLButtonElement && commandsAt(readAtom, control).length)
       claimButton(control);
@@ -1357,66 +1456,29 @@ function reflectButtonsTracked() {
   }
   for (const failure of failures) reportError(failure);
 }
-// What an element's reflection reads, through `get`: the buttons it names and the keys
-// it says.
-
-
-
-
-const reflectionAtom = atomFor((element         ) =>
-  Atom.make((get)             => ({
-    names: readingOf(get, element),
-    shortcuts: elementShortcuts(get, element),
-  })).pipe(
-    Atom.withEquality(
-      (a            , b            ) =>
-        a.names === b.names && a.shortcuts === b.shortcuts,
-    ),
-  ),
-);
-function reflectTracked(element         ) {
-  // This reading answers whatever owed the element one.
-  dirtyElements.delete(element);
-  tracked.get(element)?.();
-  tracked.delete(element);
-  // What a mark moved is read again.
-  const atom = reflectionAtom(element);
-  registry.refresh(atom);
-  if (!element.isConnected) {
-    // One out of the page keeps the record of what it names, and no listener hears it,
-    // so it can be collected.
-    nameButtons(element);
-    reflectElementShortcuts(element);
-    registry.refresh(readingAtom(element));
-    return;
+// A source whose reading fails is reported, and every other one is still read.
+function reflectReported(source              ) {
+  try {
+    reflect(source);
+  } catch (error) {
+    reportError(error);
   }
-  tracked.set(
-    element,
-    registry.subscribe(atom, () => {
-      dirtyElements.add(element);
-      repaint();
-    }),
-  );
-  const { names, shortcuts } = registry.get(atom);
-  nameButtons(element, names);
-  keeps(element, "aria-keyshortcuts", shortcuts || null);
 }
 export function reflectKeys() {
   takeChanges();
-  if (!dirtyElements.size) return;
-  const elements = [...dirtyElements];
-  dirtyElements.clear();
-  for (const scoped of elements) {
-    try {
-      reflectTracked(scoped);
-    } catch (error) {
-      reportError(error);
-    }
-  }
+  for (const source of [...dirtySources]) reflectReported(source);
   reflectButtonsTracked();
 }
 export const paintKeys = () => {
   keysDirty = true;
+  availabilityDirty = true;
+  repaint();
+};
+/** Read the page's own scopes again, as a change to the page's register asks: the buttons
+ * they name and every availability reader. No element's own scope reads them, so no
+ * element is read again. */
+export const paintPageKeys = () => {
+  mark(PAGE_SOURCE);
   availabilityDirty = true;
   repaint();
 };
@@ -1498,9 +1560,9 @@ function claimPaintedRoots() {
 // boundary the way `closest` climbs inside one, so a widget staging its controls in a
 // shadow tree declares them the same way. Generated margin controls own their visible
 // position directly; they no longer borrow scopes from hidden source controls.
-export function scopesFor(node                ) {
+export function scopesFor(get          , node                ) {
   const contexts = [...contextScopeReaders]
-    .map((read) => read(node))
+    .map((read) => read(get, node))
     .filter((scope) => scope !== null);
   const found          = [];
   const seen = new Set();
@@ -1525,6 +1587,6 @@ export function scopesFor(node                ) {
 // question asked of the whole stack would answer yes almost everywhere and the sequence would
 // never arm at all.
 export const claimsEsc = (get          , node                ) =>
-  scopesFor(node).some((scope) =>
-    scope.rows.some((row) => bindings(row).includes("Escape") && live(get, row)),
+  scopesFor(get, node).some((scope) =>
+    scope.rows.some((row) => bindings(get, row).includes("Escape") && live(get, row)),
   );

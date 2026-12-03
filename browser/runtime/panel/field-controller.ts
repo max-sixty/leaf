@@ -266,7 +266,7 @@ export function createFieldController({
   // repaint frame reads it, so a command in the task that ends a stance, as a Go-to
   // destination's after `g i`, finds the field open before that frame paints it.
   const stanceHolds = (get: AtomRead) =>
-    stanceWords(innermostStance(get)?.scope) !== null;
+    stanceWords(get, innermostStance(get)?.scope) !== null;
 
   // The newest error the field can say, which it says where nothing newer claims it
   // (field-readings.js, "error").
@@ -349,16 +349,16 @@ export function createFieldController({
     const exit = held
       ? readPageControls(get, { exitOnly: true }).find((entry) => entry.exit)
       : null;
-    get(documentHoldsKeysAtom);
-    if (!held || !exit || !advertisesKeys()) return null;
+    if (!held || !exit || !advertisesKeys(get)) return null;
     return {
       word: actionName("close"),
       // Read at each ask, as a notice's press's key is (`pressReading`).
       get keys() {
-        const escape = escapeInvocation();
+        const escape = escapeInvocation(readAtom);
         const ends =
           escape !== null &&
-          (escape.row === held.exit || rowTitle(escape.row) === rowTitle(held.exit));
+          (escape.row === held.exit ||
+            rowTitle(readAtom, escape.row) === rowTitle(readAtom, held.exit));
         return ends ? [spell("Escape")] : [];
       },
       run: () => exit.press?.(null),
@@ -444,10 +444,9 @@ export function createFieldController({
     const page = !key;
     const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
     const error = fieldError(get);
-    get(documentHoldsKeysAtom);
     return readField({
       thread: !page,
-      keys: advertisesKeys(),
+      keys: advertisesKeys(get),
       writing: writesInWith(get, input),
       error: error && {
         message: error.message,

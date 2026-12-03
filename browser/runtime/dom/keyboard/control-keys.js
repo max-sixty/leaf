@@ -26,11 +26,12 @@
    pressed, and `aria-keyshortcuts` has no syntax for one; the whole sequence stays in the
    command reference and the page's controls (`commandSteps`).
 
-   The reading is made once per task and place (`reachingNow`); the frame's command hints
-   read it afresh, after the painters before them moved what is live (readings/key-badges/command-hints.js),
-   and `paintCoreControls` reflects each control whose keys moved since the last frame.
-   A reflection between frames reads the frame's keys, never the dispatcher, which may be
-   reading the register as it reflects. The pass runs in the fixed chrome's frame, so
+   The reading is an atom kept for the page (`reachingNow`), read through `get`, so it
+   reads again only when where the user is, a predicate or cell it read, or the document
+   a key pass marked moves (bindings.js, `keysMoved`); the frame's command hints read it
+   (readings/key-badges/command-hints.js), and `paintCoreControls` reflects each control
+   whose keys moved since the last frame. A reflection between frames reads the frame's
+   keys, never the dispatcher, which may be reading the register as it reflects. The pass runs in the fixed chrome's frame, so
    every attribute it writes goes through `keeps` and says nothing where the control
    already says it. Restated shortcut metadata is news to whatever is reading the page —
    the mutation stream a screen reader rebuilds its buffer from.
@@ -57,7 +58,13 @@ import {
 } from "./bindings.js";
 import { activeCommandBinding, availableCommandRoutes, pressRuns } from "./dispatch.js";
 import { ELEMENTS, pageScopes } from "./register.js";
-import { projectControlShortcuts, reflectElementShortcuts } from "./scopes.js";
+import {
+  projectControlShortcuts,
+  reflectElementShortcuts,
+  settleKeys,
+} from "./scopes.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { nativeActivationAt } from "./text-entry.js";
 import { focused } from "../focus.js";
 import { readAtom,               } from "../../base/state-atom.js";
@@ -84,11 +91,11 @@ export function doorSteps(scope       )                  {
   return entry ? commandSteps(entry.door.id) : null;
 }
 const stepsBefore = (scope                          )                    =>
-  (scope && doorSteps(scope)) ?? word(scope?.sequence) ?? [];
+  (scope && doorSteps(scope)) ?? word(readAtom, scope?.sequence) ?? [];
 // The presses that reach a row, each spelled as a key chip spells it: a step is one
 // press, so a label's own words never split into steps.
 const stepsIn = (scope       , row         )           =>
-  [...stepsBefore(scope), labelOf(row)].filter(Boolean);
+  [...stepsBefore(scope), labelOf(readAtom, row)].filter(Boolean);
 
 /** The complete shortcut one command advertises, each press a step as a key chip
  * spells it, for a presentation that draws a command as words with its keys
@@ -99,7 +106,7 @@ const stepsIn = (scope       , row         )           =>
 export function commandSteps(id        )           {
   for (const scope of pageScopes().filter((scope) => scope !== ELEMENTS))
     for (const row of scope.rows)
-      if (row.id === id && bindings(row).length) return stepsIn(scope, row);
+      if (row.id === id && bindings(readAtom, row).length) return stepsIn(scope, row);
   return [];
 }
 
@@ -112,36 +119,45 @@ export function commandSteps(id        )           {
  * a door is available by what it declares, since its control is drawn only once the
  * door opens. Null where no key would make it, as with the caret in a box, where each
  * is a letter typed. */
-function pressNow(id        )                  {
-  const own = activeCommandBinding([id]);
+function pressNow(get          , id        )                  {
+  const own = activeCommandBinding(get, [id]);
   if (own !== null) return [own];
   for (const { door, opened } of doors()) {
-    if (opened.at?.(readAtom)) continue;
+    if (opened.at?.(get)) continue;
     const row = opened.rows.find(
-      (row) => row.id === id && declaredCommandAvailable(readAtom, row),
+      (row) => row.id === id && declaredCommandAvailable(get, row),
     );
-    const [binding] = row ? bindings(row) : [];
+    const [binding] = row ? bindings(get, row) : [];
     if (binding === undefined) continue;
-    const opening = pressNow(door.id);
+    const opening = pressNow(get, door.id);
     if (opening) return [...opening, binding];
   }
   return null;
 }
+// Those bindings for each command, for a surface that hands them on to be spelled, or
+// none, as on a page that shows no keys, a touchscreen's: one atom per command, kept for
+// the page, which reads again as the stack does. The `when` each command's owner wrote
+// may read the page, so it also follows the page as it is presented
+// (`presentDocument`).
+const sameList = (a                   , b                   ) =>
+  a.length === b.length && a.every((each, index) => each === b[index]);
+const bindingsNow = Atom.family((id        ) =>
+  Atom.make((get)                    => {
+    get(documentChangesAtom);
+    return (advertisesKeys(get) && pressNow(get, id)) || [];
+  }).pipe(Atom.withEquality(sameList), Atom.keepAlive),
+);
 /** The bindings that would make a command's press now (`pressNow`), for a surface that
- * hands them on to be spelled, as a preview's `keys` (annotations/preview.js), or none, as on a
- * page that shows no keys, a touchscreen's. */
+ * hands them on to be spelled, as a preview's `keys` (annotations/preview.js). */
 export function commandBindingsNow(id        ) {
-  return (advertisesKeys() && pressNow(id)) || [];
+  settleKeys();
+  return readAtom(bindingsNow(id));
 }
 /** Those bindings, each spelled as a key chip spells it. */
 export const commandKeysNow = (id        ) => commandBindingsNow(id).map(spell);
-/** Those keys as a view reads them through `get`: the `when` each command's owner wrote
- * may read the page, so the view follows the page as it is presented
- * (`presentDocument`). */
-export const commandKeysNowWith = (get          , id        ) => {
-  get(documentChangesAtom);
-  return commandKeysNow(id);
-};
+/** Those keys as a view reads them through `get`. */
+export const commandKeysNowWith = (get          , id        ) =>
+  get(bindingsNow(id)).map(spell);
 
 /** The dispatcher's reachable bindings from where the user is now, each control they
  * press and the bindings that run each command, by its id, read afresh and kept by no
@@ -149,11 +165,11 @@ export const commandKeysNowWith = (get          , id        ) => {
  * reads the routes before it opens (dispatch.js, `availableCommandRoutes`), and as
  * Go-to reads the keys that put it away and keep their meaning
  * (panel/page-keys/go-to-sequence.js, `pageKeys`). */
-export function readReaching() {
-  const available = availableCommandRoutes();
+function readReaching(get          ) {
+  const available = availableCommandRoutes(get);
   // On a control, its own Enter and Space are the platform's press, which every
   // control of its kind takes, and no shortcut of its own.
-  const on = focused(readAtom);
+  const on = focused(get);
   const activation = on && nativeActivationAt(on);
   const controls = new Map                   ();
   const commands = new Map                  ();
@@ -165,9 +181,9 @@ export function readReaching() {
   for (const [row, reached] of available)
     for (const binding of reached) {
       if (binding === undefined) continue;
-      for (const { id, route } of commandEntries(readAtom, row, [binding])) {
+      for (const { id, route } of commandEntries(get, row, [binding])) {
         add(commands, id, binding);
-        const control = commandElement(row, route);
+        const control = commandElement(get, row, route);
         if (!(control instanceof Element) || !control.isConnected) continue;
         if (control === on && activation?.(binding)) continue;
         add(controls, control, binding);
@@ -175,20 +191,15 @@ export function readReaching() {
     }
   return { available, controls, commands };
 }
-
-let reading                  = null;
-/** That reading, made once per task and place unless `fresh`. It is read once: a
- * reflection that asks it follows none of the page's rows, and `paintCoreControls`
- * reflects what moved. */
+const reaching = Atom.make(readReaching).pipe(Atom.keepAlive);
+/** That reading, as the document now stands. It is read once: a reflection that asks
+ * it follows none of the page's rows, and `paintCoreControls` reflects what moved. A
+ * surface about to take the keyboard reads it `fresh`, cells and predicates read again
+ * whatever was marked, as Go-to does as it arms. */
 export function reachingNow({ fresh = false } = {}) {
-  const place = focused(readAtom);
-  if (reading && !fresh && reading.place === place) return reading;
-  const made = { place, ...readReaching() };
-  reading = made;
-  queueMicrotask(() => {
-    if (reading === made) reading = null;
-  });
-  return made;
+  settleKeys();
+  if (fresh) documentRuntime.registry.refresh(reaching);
+  return readAtom(reaching);
 }
 
 export const controlKeys = (control         )             =>
@@ -221,13 +232,16 @@ export function paintCoreControls() {
  * mode"). A touchscreen hears no keys, as it is shown none (`advertisesKeys`); a finger
  * uses the controls on screen. */
 export const saying = (rows                    ) => {
-  if (!advertisesKeys()) return "";
+  if (!advertisesKeys(readAtom)) return "";
+  settleKeys();
   const said = new Map                  ();
   for (const row of rows) {
     if (!live(readAtom, row)) continue;
-    const reached = bindings(row).filter((binding) => pressRuns(binding, row));
+    const reached = bindings(readAtom, row).filter((binding) =>
+      pressRuns(readAtom, binding, row),
+    );
     if (!reached.length) continue;
-    const title = titleOf(row);
+    const title = titleOf(readAtom, row);
     said.set(title, [...(said.get(title) ?? []), spoken(row, reached)]);
   }
   return [...said].map(([title, keys]) => `${keys.join(" or ")} ${title}`).join(", ");
@@ -241,5 +255,5 @@ export const saying = (rows                    ) => {
 const spoken = (row         , reached          ) => {
   if (reached.some((binding) => parsed(binding).mods.length))
     return reached.map(spokenBinding).join(" or ");
-  return word(row.label) ?? reached.map(spokenBinding).join(" or ");
+  return word(readAtom, row.label) ?? reached.map(spokenBinding).join(" or ");
 };

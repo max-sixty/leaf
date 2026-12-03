@@ -497,9 +497,10 @@ export function createMarginBars(
     { immediate: true },
   );
   // The card is a step Escape takes back (dom/keyboard/AGENTS.md, "Escape").
-  pageRung("change card", () =>
-    card ? { title: "close change details", out: closeChangeCard } : null,
-  );
+  pageRung("change card", (get) => {
+    get(openedChangeAtom);
+    return card ? { title: "close change details", out: closeChangeCard } : null;
+  });
   document.addEventListener(LAYOUT, schedule);
   addEventListener("resize", schedule, { passive: true });
 }

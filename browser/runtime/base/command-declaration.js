@@ -10,6 +10,8 @@
 
 
 
+// A field that may follow the page: a value, or a function of the page read through the
+// `get` it is given, so whatever reads the field reads it again as what it read moves.
 
 
 

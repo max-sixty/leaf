@@ -64,10 +64,10 @@ export function createCurrentTarget({
     const held = focused(get);
     if (!held || held === document.body) return null;
     if (inChrome(held) && heldThread(get)) return null;
-    const place = placeOf(held);
+    const place = placeOf(get, held);
     if (!place || inChrome(place)) return null;
     if (place !== held) return aimTargetAt(place);
-    const working = held.matches(OBLIGATION_CONTROL) ? currentLocationIn() : null;
+    const working = held.matches(OBLIGATION_CONTROL) ? currentLocationIn(get) : null;
     if (working) return aimTargetAt(working);
     const aim = focusTargetAt(held);
     if (!aim || aim.anchor.datum || aim.anchor.visual || aim.element === held)

@@ -29,7 +29,7 @@ import {
 } from "../../dom/keyboard/bindings.js";
 import { innermostStance, invokePress } from "../../dom/keyboard/dispatch.js";
 import { touchPresses } from "../../dom/keyboard/register.js";
-import { readAtom, untrackedRead } from "../../base/state-atom.js";
+import { readAtom } from "../../base/state-atom.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { clockPulseAtom } from "../../state/presence.js";
 
@@ -72,7 +72,7 @@ function place(press            ) {
         get(runtimeAtoms.view);
         get(runtimeAtoms.unresolved);
       }
-      const value = untrackedRead(() => word(record.press.row.touchValue) ?? "");
+      const value = word(get, record.press.row.touchValue) ?? "";
       if (value && record.press.row.touchValue) get(clockPulseAtom);
       return value;
     },
@@ -126,7 +126,7 @@ export function paintTouchControls() {
   let changed = false;
   const held = innermostStance(readAtom);
   if (held) placeStanceExit();
-  const title = held ? titleOf(held.exit) : "";
+  const title = held ? titleOf(readAtom, held.exit) : "";
   const nextStance                    = held
     ? {
         label: capitalized(title),
@@ -138,10 +138,10 @@ export function paintTouchControls() {
   stance = nextStance;
   for (const [id, record] of presses) {
     const { press } = record;
-    const [binding] = bindings(press.row);
+    const [binding] = bindings(readAtom, press.row);
     const next = shown.has(id)
       ? {
-          label: word(press.words),
+          label: word(readAtom, press.words),
           shortcut: binding ? [spell(binding)] : [],
           disabled: !live(readAtom, press.row),
         }

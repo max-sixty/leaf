@@ -450,7 +450,7 @@ function wireReply(
   let composition: Composition | undefined;
   const box = () => composition?.binding?.box ?? options;
   const read = (cell: Cell<string> | null) =>
-    typeof cell === "function" ? cell() : cell;
+    typeof cell === "function" ? cell(readAtom) : cell;
   const sync = commands.wireInput(input, {
     hint: () => read(box().hint) ?? "",
     hintParts: () => box().hintParts?.() ?? null,
@@ -490,7 +490,8 @@ function wireReply(
         keys: ["ArrowUp"],
         title: "edit last message",
         when: (get) =>
-          !sync.value() && Boolean(composition?.binding?.editLast?.available(get)),
+          get(sync.emptyAtom) &&
+          Boolean(composition?.binding?.editLast?.available(get)),
         run: () => composition?.binding?.editLast?.open(),
       },
     ],

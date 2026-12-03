@@ -143,11 +143,12 @@ function entryCommand(
   if (!scope) return null;
   for (const row of scope.scope.rows) {
     if (!row.run && !row.runKey) continue;
-    const routes = commandRoutes(row);
+    const routes = commandRoutes(readAtom, row);
     if (!routes.length && row.id === id)
-      return { scope, row, route: null, binding: commandBinding(row) };
+      return { scope, row, route: null, binding: commandBinding(readAtom, row) };
     const route = routes.find((route) => route.id === id);
-    if (route) return { scope, row, route, binding: commandBinding(row, route) };
+    if (route)
+      return { scope, row, route, binding: commandBinding(readAtom, row, route) };
   }
   return null;
 }

@@ -513,24 +513,24 @@ def test_a_page_at_rest_repaints_the_panel_only_when_the_state_moves(browser, se
 # reference lists it as available there, is neither dead nor absent.
 KEYBOARD_REGISTER = """async () => {
     const {availableCommandRoutes, stack, allBindings, commandEntries,
-      commandPresentations, live, pageScopes, commandDeclarationsWithin} =
+      commandPresentations, live, pageScopes, commandDeclarationsWithin, readAtom} =
         await window.__lfCheckApi();
     const scopeIdentity = scope => scope.identity ?? scope;
     const running = (options) => {
         const ids = new Set();
-        for (const [row, keys] of availableCommandRoutes(options))
+        for (const [row, keys] of availableCommandRoutes(readAtom, options))
             for (const key of keys)
-                for (const {id} of commandEntries(row, [key])) ids.add(id);
+                for (const {id} of commandEntries(readAtom, row, [key])) ids.add(id);
         return ids;
     };
-    const declared = (rows) => rows.flatMap((row) => commandPresentations(
-        row, allBindings(row), {includeUnavailable: true}).map(({id}) => id));
-    const has = (scope) => !scope.when || scope.when();
+    const declared = (rows) => rows.flatMap((row) => commandPresentations(readAtom,
+        row, allBindings(readAtom, row), {includeUnavailable: true}).map(({id}) => id));
+    const has = (scope) => !scope.when || scope.when(readAtom);
     const scopes = [
         ...pageScopes().flat().filter((scope) => typeof scope === 'object'),
         ...commandDeclarationsWithin(document.body).map(({scope}) => scope),
     ];
-    const open = stack();
+    const open = stack(readAtom);
     const filtered = new Set([...open, ...scopes.filter(
         (scope) => has(scope) && scope.liveInCommandReference)].map(scopeIdentity));
     const runs = running(), runsAny = running({commands: true});
@@ -541,7 +541,7 @@ KEYBOARD_REGISTER = """async () => {
     const dead = declared([...open, ...scopes].filter(
         (scope) => filtered.has(scopeIdentity(scope))
     ).flatMap((scope) => scope.rows).filter((row) =>
-        !(row.commandReferenceWhen ? row.commandReferenceWhen() : live(row))));
+        !(row.commandReferenceWhen ? row.commandReferenceWhen() : live(readAtom, row))));
     const missing = declared(scopes.filter((scope) => !has(scope))
         .flatMap((scope) => scope.rows));
     return {

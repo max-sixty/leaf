@@ -7,6 +7,7 @@ import { bindings, spell, word } from "./bindings.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
 import type { Html } from "/vendor/effect-ui.js";
 import type { Command, CommandRoute } from "./bindings.js";
+import { readAtom } from "../../base/state-atom.js";
 
 // A sequence row may name several presses, while an ordinary row still carries one compact
 // label. Keep that distinction structured until the DOM is built: spaces in a label are
@@ -15,11 +16,11 @@ import type { Command, CommandRoute } from "./bindings.js";
 // undo a stroke; its text joins them as `labelOf` does (bindings.js).
 const rowKeySteps = (row: Command, route: CommandRoute | null = null) => {
   if (route?.binding !== undefined) return [[spell(route.binding)]];
-  const steps = word(row.sequenceSteps);
+  const steps = word(readAtom, row.sequenceSteps);
   if (steps) return steps.map((step) => [step]);
-  const label = word(row.label);
+  const label = word(readAtom, row.label);
   if (label !== undefined && label !== null) return label ? [[label]] : [];
-  const keys = bindings(row).map(spell);
+  const keys = bindings(readAtom, row).map(spell);
   return keys.length ? [keys] : [];
 };
 
@@ -27,7 +28,7 @@ export const completeRowKeySteps = (
   row: Command,
   route: CommandRoute | null = null,
 ) => {
-  const steps = route ? null : word(row.completeSequenceSteps);
+  const steps = route ? null : word(readAtom, row.completeSequenceSteps);
   return steps ? steps.map((step) => [step]) : rowKeySteps(row, route);
 };
 

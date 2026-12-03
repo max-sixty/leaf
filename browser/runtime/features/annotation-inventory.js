@@ -69,7 +69,7 @@ import {
   readObligations as readPageObligations,
 } from "../records/obligations/place.js";
 import { hasObligationSource } from "../state/obligations/source.js";
-import { mirrored, readAtom } from "../base/state-atom.js";
+import { mirrored, readAtom,               } from "../base/state-atom.js";
 import { scrollBehavior } from "../dom/motion.js";
 import {
   changeAccount,
@@ -540,8 +540,8 @@ export function createAnnotationInventory({
   // as a chart's keys stand on a point (`focusedVisualPart`), and at no other place in
   // the picture. There it outranks a thread on the whole picture, as a pointed row
   // does, since it is about where the user stands.
-  function threadIdsAt(node             ) {
-    const place = placeOf(node);
+  function threadIdsAt(get          , node             ) {
+    const place = placeOf(get, node);
     let standsOn                           ;
     // How a thread on part `element` of picture `target` stands at the place: 3 where
     // it is about where the user stands, null where it is about another part, and

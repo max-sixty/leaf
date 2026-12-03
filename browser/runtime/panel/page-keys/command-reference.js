@@ -128,6 +128,7 @@ import {
   scopeRefs,
   scopesAt,
   scopesFor,
+  settleKeys,
 } from "../../dom/keyboard/scopes.js";
 import { repaint } from "../../dom/repaint.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
@@ -236,7 +237,7 @@ function declaredStack(origin                ) {
   // Capture this before the dialog takes focus. Repeated widgets share command ids, but
   // their words can name the particular thing in front of the user; active contributors
   // therefore get the last word in their section.
-  const activeScopes = scopesFor(origin);
+  const activeScopes = scopesFor(readAtom, origin);
   const named = (get          , section                  ) =>
     activeScopes.some(
       (scope) => scope.title === section.title && (!scope.when || scope.when(get)),
@@ -298,7 +299,7 @@ function declaredStack(origin                ) {
       merge(sections, { ...section, at: (get) => named(get, section) });
   }
   // A way out reads after the interaction it exits.
-  const exit = (row         ) => (bindings(row).includes("Escape") ? 1 : 0);
+  const exit = (row         ) => (bindings(readAtom, row).includes("Escape") ? 1 : 0);
   return [...sections.values()].map((section) => ({
     ...section,
     rows: [...section.rows.values()].sort(
@@ -340,7 +341,7 @@ const availableWhere = (
   scopeTitle        ,
   scopeReach                ,
 ) => {
-  const place = word(row.reach) ?? word(scopeReach) ?? scopeTitle;
+  const place = word(readAtom, row.reach) ?? word(readAtom, scopeReach) ?? scopeTitle;
   return `Available ${place.charAt(0).toLocaleLowerCase()}${place.slice(1)}`;
 };
 
@@ -382,13 +383,13 @@ function captureCommandReferenceCatalog()                   {
               : live(readAtom, row)),
         )
         .map(({ row, sequence: prefix }) => {
-          const sequence = [...(word(prefix) ?? [])];
-          const declared = [...allBindings(row)];
+          const sequence = [...(word(readAtom, prefix) ?? [])];
+          const declared = [...allBindings(readAtom, row)];
           const shownBindings = declared.filter(bindingEnabled);
           const referenceRow = { ...row, keys: shownBindings };
-          const rowBindings = [...declaredBindings(row)];
-          const baseTitle = titleOf(row);
-          const baseDescription = descriptionOf(row);
+          const rowBindings = [...declaredBindings(readAtom, row)];
+          const baseTitle = titleOf(readAtom, row);
+          const baseDescription = descriptionOf(readAtom, row);
           return {
             row,
             sequence,
@@ -403,7 +404,7 @@ function captureCommandReferenceCatalog()                   {
             presentations: commandPresentations(readAtom, row, declared, {
               includeUnavailable: true,
             }).map(({ id, route }) => {
-              const [binding] = route ? contextBindings(route) : [];
+              const [binding] = route ? contextBindings(readAtom, route) : [];
               return {
                 id,
                 route:
@@ -435,7 +436,7 @@ function captureCommandReferenceCatalog()                   {
   const actionable = (row         , route                     ) =>
     Boolean(
       (row.run ||
-        (commandBinding(row, route) != null && row.runKey) ||
+        (commandBinding(readAtom, row, route) != null && row.runKey) ||
         routedCommand(route) ||
         (route?.control ?? row.control) !== undefined) &&
       (routedCommand(route)?.row ?? row).runFromCommandReference !== false,
@@ -500,10 +501,10 @@ function captureCommandReferenceCatalog()                   {
         )
           continue;
         presented.add(id);
-        const title = listedTitle(route ? titleOf(route) : rowInfo.baseTitle);
+        const title = listedTitle(route ? titleOf(readAtom, route) : rowInfo.baseTitle);
         const description =
           route?.description !== undefined
-            ? descriptionOf(route)
+            ? descriptionOf(readAtom, route)
             : rowInfo.baseDescription;
         const alternatives = (
           route?.binding === undefined ? rowInfo.declared : [route.binding]
@@ -523,7 +524,8 @@ function captureCommandReferenceCatalog()                   {
           sectionTitle,
           order: sectionEntries.length,
           sequenceControl: Boolean(rowInfo.row.sequenceControl),
-          keyLabel: rowInfo.declared.length === 0 && word(rowInfo.row.label) == null,
+          keyLabel:
+            rowInfo.declared.length === 0 && word(readAtom, rowInfo.row.label) == null,
           steps: Object.freeze(steps),
           keySequence: steps.length ? keySequenceModel(spokenSteps) : null,
           title,
@@ -1224,9 +1226,10 @@ function showCommandReference(
     // so that user reads as standing on `body` here too.
     openLayer(commandReferenceDialog);
     commandReferenceReturn = returnTo ?? openerOf(commandReferenceDialog);
+    settleKeys();
     commandRoutesAtOpen = {
-      on: availableCommandRoutes({ commands: true, quick: true }),
-      off: availableCommandRoutes({ commands: true, quick: false }),
+      on: availableCommandRoutes(readAtom, { commands: true, quick: true }),
+      off: availableCommandRoutes(readAtom, { commands: true, quick: false }),
     };
     catalog = captureCommandReferenceCatalog();
     void present();

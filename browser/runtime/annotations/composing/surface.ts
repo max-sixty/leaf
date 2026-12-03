@@ -1646,7 +1646,7 @@ export function createResponseSurface({
     if (
       fabAnchor.read() ||
       !placement ||
-      !advertisesKeys() ||
+      !advertisesKeys(readAtom) ||
       pageSelection() ||
       openedChange(readAtom)
     )

@@ -67,7 +67,7 @@ import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { scrollChoices, scrollsFor } from "../dom/scrolling.js";
 import { userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
-import { mirrored, readAtom,               } from "../base/state-atom.js";
+import { readAtom,               } from "../base/state-atom.js";
 import { onLetGo } from "../dom/focus-layers.js";
 import { onUserInput } from "../dom/focus-targets.js";
 import { announce } from "../transport/notifications.js";
@@ -85,7 +85,7 @@ import {
 
 import { seenAhead } from "../readings/scroll-containers.js";
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
-import { threadNamed } from "./thread/state.js";
+import { threadNamed, threadStateAtom } from "./thread/state.js";
 import { keptEach } from "../state/kept.js";
 import {
   obligationPlace,
@@ -186,24 +186,24 @@ const namedPlaces =                             (
   items              ,
 )                             => placeNames(items)                              ;
 
-export const placeOf = (node                         ) =>
-  placeFrom(node, new Set(), true);
+export const placeOf = (get          , node                         ) =>
+  placeFrom(readObligations(get).all, node, new Set(), true);
 // Where the user has arrived on the page: where they are, unless a side beside the
 // page shows the node, which arrives nowhere.
-export const arrivalOf = (node                         ) =>
-  placeFrom(node, new Set(), false);
+export const arrivalOf = (get          , node                         ) =>
+  placeFrom(readObligations(get).all, node, new Set(), false);
 // The obligation, answered or not, holding the place `node` stands for, read from the
 // inventory the state publishes, which keeps its identity between readings, so the
 // lookup costs the node's depth (`obligationHolding`). DOM containment says where the
 // node is; it never decides whether the obligation belongs to that inventory.
 export const obligationAt = (get          , node                         ) =>
-  obligationHolding(readObligations(get).all, placeOf(node));
+  obligationHolding(readObligations(get).all, placeOf(get, node));
 
 // The obligation, answered or not, the user at `node` is in: the question a thread's view
 // asks them (`questionAsked`), else the one holding the place the node stands for
 // (`obligationAt`). The location ring and the digits read it.
-export const obligationIn = (node                         ) =>
-  questionAsked(node) ?? obligationAt(mirrored, node);
+export const obligationIn = (get          , node                         ) =>
+  questionAsked(get, node) ?? obligationAt(get, node);
 
 // The question a thread asks the user at `node`, where `node` is in a view of the thread
 // outside any obligation drawn there: the first still open of those drawn in the agent's
@@ -217,14 +217,14 @@ export const obligationIn = (node                         ) =>
 // a digit there never revises an answer given in the thread; Tab and a click reach the
 // question for that. The thread asks what its newest agent message asks: a question an
 // older message left open stays in On Me, where `m` reaches it.
-export function questionAsked(node                         ) {
+export function questionAsked(get          , node                         ) {
   const view = closestAcross(node ?? null, THREAD);
   if (!view) return null;
   const whole = wholeThread(view);
-  const all = readObligations(mirrored).all;
+  const all = readObligations(get).all;
   const held = obligationHolding(all, node ?? null);
   if (held && under(obligationPlace(held, all).source, whole)) return null;
-  const thread = threadNamed(drawnThreadId(view) ?? "");
+  const thread = threadNamed(drawnThreadId(view) ?? "", get(threadStateAtom));
   const latest = thread?.msgs.findLast((message) => message.author === "agent");
   const asked =
     (latest && thread?.obligations.filter((item) => item.message === latest.id)) || [];
@@ -236,6 +236,7 @@ export function questionAsked(node                         ) {
 }
 
 function placeFrom(
+  all                             ,
   node                         ,
   visited              ,
   countBeside         ,
@@ -245,13 +246,13 @@ function placeFrom(
   visited.add(at);
   // An obligation is the user's current action wherever it is rendered. A source-linked
   // presentation may otherwise stand in authored flow as well as fixed chrome.
-  if (obligationHolding(readObligations(mirrored).all, at)) return at;
+  if (obligationHolding(all, at)) return at;
   for (const [side, beside] of sides) {
     const place = side(at);
     if (place && beside && !countBeside) return null;
     if (place)
-      return inChrome(place) && !obligationHolding(readObligations(mirrored).all, place)
-        ? placeFrom(place, visited, countBeside)
+      return inChrome(place) && !obligationHolding(all, place)
+        ? placeFrom(all, place, visited, countBeside)
         : place;
   }
   return inChrome(at) ? null : at;
@@ -321,7 +322,7 @@ function* locations()                                       {
     at === document.body ? null : at,
     caret && !excludedByInert(caret) ? caret : null,
   ])
-    if (node) yield [node, placeOf(node)];
+    if (node) yield [node, placeOf(readAtom, node)];
   const held = heldPlace();
   const node = held?.focus?.deref();
   if (held && node) yield [node, held.place?.deref() ?? null];
@@ -330,7 +331,7 @@ function* locations()                                       {
 // DOM adapter for the pure walk-cursor state machine (records/walk-cursor.js): translates
 // let-go, focus changes and user inputs into cursor transitions.
 onLetGo((node) => {
-  const place = placeOf(node);
+  const place = placeOf(readAtom, node);
   const thread = drawnThreadId(closestAcross(node, THREAD));
   if (place) {
     cursor = onLetGoEvent(
@@ -357,7 +358,9 @@ onLetGo((node) => {
   }
 });
 onCurrentLocation((node) => {
-  const hasTarget = Boolean(node && (placeOf(node) || closestAcross(node, PLACELESS)));
+  const hasTarget = Boolean(
+    node && (placeOf(readAtom, node) || closestAcross(node, PLACELESS)),
+  );
   cursor = onLocationEvent(cursor, hasTarget);
 });
 const LEAVING = new Set(["pointerdown", "wheel", "touchstart"]);
@@ -602,5 +605,5 @@ export function stepFrom   (
 // the extent of what `c` counts as the element they are at.
 export function heldObligation(get          , node = focused(get)) {
   const all = readObligations(get).all;
-  return obligationPlace(obligationHolding(all, placeOf(node)), all).node;
+  return obligationPlace(obligationHolding(all, placeOf(get, node)), all).node;
 }

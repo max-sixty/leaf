@@ -107,7 +107,7 @@ import {
   subjectPlace,
 } from "../records/obligations/place.js";
 import { Atom } from "/vendor/effect-ui.js";
-import { mirrored,               } from "../base/state-atom.js";
+import { mirrored,                readAtom } from "../base/state-atom.js";
 import {
   planAtom,
   queuesAtom,
@@ -503,8 +503,12 @@ export function createQueueWalk({
   function placeStop(list                       , { node, place: here }        ) {
     const { listed, records } = obligationStops(list);
     const item =
-      questionAsked(node) ??
-      obligationHolding(records, placeOf(here), readObligations(mirrored).all);
+      questionAsked(readAtom, node) ??
+      obligationHolding(
+        records,
+        placeOf(readAtom, here),
+        readObligations(readAtom).all,
+      );
     if (item) return listed.find((stop) => stop.id === item.id) ?? null;
     return (
       list.findLast((stop) => {
@@ -725,7 +729,7 @@ export function createQueueWalk({
   let wentTo                                                       = null;
   onCurrentLocation((node, cause) => {
     if (cause === "step" || !node) return;
-    const place = placeOf(node);
+    const place = placeOf(readAtom, node);
     const stop = currentLocationStop(pageStops(), {
       node,
       place,

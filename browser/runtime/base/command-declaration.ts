@@ -10,7 +10,9 @@ import type { PageControlGroup } from "./page-controls.js";
 import type { ACTIONS } from "../lib/icon-paths.js";
 import type { AtomRead } from "./state-atom.js";
 
-export type Cell<T> = T | (() => T);
+// A field that may follow the page: a value, or a function of the page read through the
+// `get` it is given, so whatever reads the field reads it again as what it read moves.
+export type Cell<T> = T | ((get: AtomRead) => T);
 type CommandFields = {
   id: string;
   title: Cell<string>;

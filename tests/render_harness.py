@@ -1306,12 +1306,12 @@ def undo(page):
 # the page as `window.__lfAvailableCommands`, synchronous, for `wait_for_function`, which
 # takes an async predicate's promise as a truthy answer and returns at once.
 AVAILABLE_COMMANDS = """async () => {
-  const {availableCommandRoutes} = await window.__lfCheckApi();
+  const {availableCommandRoutes, readAtom} = await window.__lfCheckApi();
   // A command can stand in more than one scope, such as a widget's own and the Ask's
   // digit for it, so the keys of every row with its id are the keys that reach it.
   window.__lfAvailableCommands = () => {
     const reached = {};
-    for (const [row, keys] of availableCommandRoutes())
+    for (const [row, keys] of availableCommandRoutes(readAtom))
       reached[row.id] = [...new Set([...(reached[row.id] ?? []),
         ...[...keys].filter((key) => typeof key === 'string')])].sort();
     return reached;

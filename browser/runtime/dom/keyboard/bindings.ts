@@ -126,8 +126,7 @@
 
    A label names this press, not the broad feature. Prefer "Resume writing" or "Hide
    comments" to "Comment" or "Toggle". Compute the word through `word` when visible state
-   chooses the sentence. Request a repaint when any fact used by a word or
-   liveness predicate changes.
+   chooses the sentence, reading that state through the `get` the cell is given.
 
    A run-less row may still project a native press when that meaning is worth naming in
    help. An explicit control delegates the keyboard route to that platform activation;
@@ -141,12 +140,13 @@
    and Control because the dispatcher accepts both. The attribute cannot express a
    sequential sequence: spaces separate alternatives. A sequence's destination is reached
    only once its first key is pressed, so the complete route stays in the keyboard command
-   reference. Call `paintKeys` when a state change moves row liveness so this projection
-   and the visible surfaces change together. */
+   reference. A predicate or cell reads its state through `get`, so this projection and
+   the visible surfaces follow it together; one that reads the document has the
+   document's writer call `paintKeys` or `paintKeysWithin` (scopes.js). */
 import { coarsePointer } from "../../base/pointer.js";
-import { documentHoldsKeys } from "../focus-targets.js";
+import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
-import type { AtomRead } from "../../base/state-atom.js";
+import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 
 import type {
   Cell,
@@ -251,7 +251,16 @@ export const submitBindings = () =>
 // badge, a menu's shortcut, a preview's chip — asks this rather than the pointer. A map
 // the user armed from a keyboard (Go-to, the target picker) is an answer, not an advert,
 // and draws whenever this document holds keyboard focus.
-export const advertisesKeys = () => !coarsePointer.matches && documentHoldsKeys();
+export const advertisesKeys = (get: AtomRead) =>
+  !coarsePointer.matches && get(documentHoldsKeysAtom);
+// A mechanical change a key pass or a press took (dom/keyboard/scopes.js, `settleKeys`):
+// what a reading of the register reads from the document rather than through `get`, as
+// the scopes around where the user is or a control's `disabled`, may have moved. Each
+// reading the register keeps (dispatch.js, control-keys.js) reads it, so it reads again
+// then and otherwise only when what it read through `get` moves.
+const keysMoved = createStateAtom(0);
+export const keysMovedAtom = keysMoved.atom;
+export const keysMovedNow = () => void keysMoved.set(keysMoved.peek() + 1);
 // Speech keeps every declared modifier explicit. A compact keycap may show Shift+t as T,
 // which is the keyboard's face, while a listener needs the physical press because many
 // speech configurations do not distinguish letter case. The maintainer chose to keep that
@@ -267,40 +276,60 @@ export const spokenBinding = (binding: string) => {
   return [...mods.map(spokenModifier), spokenKey].join("+");
 };
 // A cell is read where it is painted, never where it is written, so it may be a function
-// of the page. That is what lets a key whose meaning moves say the meaning it has: the
-// surfaces render this press rather than the set of presses the key could be.
+// of the page, read through the `get` its reader is given. That is what lets a key whose
+// meaning moves say the meaning it has: the surfaces render this press rather than the
+// set of presses the key could be, and a reading that follows its rows follows the cell.
 export const word = <
-  T extends string | number | boolean | null | undefined | Element | readonly unknown[],
+  T extends
+    | string
+    | number
+    | boolean
+    | null
+    | undefined
+    | Element
+    | Document
+    | readonly unknown[],
 >(
+  get: AtomRead,
   cell: Cell<T>,
-): T => (typeof cell === "function" ? cell() : cell);
-export const declaredBindings = (row: Command) => word(row.keys) ?? [];
-export const contextBindings = (row: Command) => word(row.contextKeys) ?? [];
-export const titleOf = (row: { title: Cell<string>; id?: string }) => {
-  const title = word(row.title);
+): T => (typeof cell === "function" ? cell(get) : cell);
+export const declaredBindings = (get: AtomRead, row: Command) =>
+  word(get, row.keys) ?? [];
+export const contextBindings = (get: AtomRead, row: Command) =>
+  word(get, row.contextKeys) ?? [];
+export const titleOf = (get: AtomRead, row: { title: Cell<string>; id?: string }) => {
+  const title = word(get, row.title);
   if (typeof title !== "string" || !title.trim())
     throw new TypeError(
       `leaf: ${row.id} has no command title; expected non-empty text`,
     );
   return title;
 };
-export const descriptionOf = (row: Pick<Command, "description">) =>
-  word(row.description) ?? "";
-export const allBindings = (row: Command) => [
+export const descriptionOf = (get: AtomRead, row: Pick<Command, "description">) =>
+  word(get, row.description) ?? "";
+export const allBindings = (get: AtomRead, row: Command) => [
   ...new Set([
-    ...declaredBindings(row),
-    ...contextBindings(row),
-    ...commandRoutes(row).flatMap(contextBindings),
+    ...declaredBindings(get, row),
+    ...contextBindings(get, row),
+    ...commandRoutes(get, row).flatMap((route) => contextBindings(get, route)),
   ]),
 ];
-export const commandRoutes = (row: Command) => word(row.routes) ?? [];
+export const commandRoutes = (get: AtomRead, row: Command) =>
+  word(get, row.routes) ?? [];
 /** The visible element a command row or route names: its gating `control` or non-gating `target`. */
-export const commandElement = (row: Command, route: CommandRoute | null = null) =>
-  word(route?.control ?? route?.target ?? row.control ?? row.target);
-export const commandBinding = (row: Command, route: CommandRoute | null = null) =>
+export const commandElement = (
+  get: AtomRead,
+  row: Command,
+  route: CommandRoute | null = null,
+) => word(get, route?.control ?? route?.target ?? row.control ?? row.target);
+export const commandBinding = (
+  get: AtomRead,
+  row: Command,
+  route: CommandRoute | null = null,
+) =>
   route
-    ? (route.binding ?? contextBindings(route)[0])
-    : (declaredBindings(row)[0] ?? contextBindings(row)[0]);
+    ? (route.binding ?? contextBindings(get, route)[0])
+    : (declaredBindings(get, row)[0] ?? contextBindings(get, row)[0]);
 // A contextual route may invoke a command declared in another scope. Brand that private
 // edge with a Symbol so an unrelated package route field cannot accidentally become an
 // executable cross-scope reference. The dispatcher still validates the reference at use.
@@ -333,17 +362,18 @@ export function characterBindingOf(ev: KeyboardEvent): string | null {
 }
 export const bindingEnabled = (binding: string) =>
   bindingEnabledFor(binding, quickShortcuts());
-export const bindings = (row: Command) => declaredBindings(row).filter(bindingEnabled);
+export const bindings = (get: AtomRead, row: Command) =>
+  declaredBindings(get, row).filter(bindingEnabled);
 // The command identities under one row. Equivalent bindings keep the row's identity
 // and share its implementation; distinct results are routes and expose only those exact
 // identities. Dispatch and every command-facing projection consume this split.
 export const commandEntries = (
   get: AtomRead,
   row: Command,
-  active: readonly string[] = bindings(row),
+  active: readonly string[] = bindings(get, row),
   { includeUnavailable = false }: { includeUnavailable?: boolean } = {},
 ): CommandEntry[] => {
-  const routes = commandRoutes(row);
+  const routes = commandRoutes(get, row);
   if (!routes.length)
     return includeUnavailable || commandAvailable(get, row)
       ? [{ id: row.id, binding: active[0], route: null }]
@@ -353,13 +383,13 @@ export const commandEntries = (
       (route) =>
         (includeUnavailable || commandAvailable(get, row, route)) &&
         ((route.binding !== undefined && active.includes(route.binding)) ||
-          contextBindings(route).some((binding) => active.includes(binding))),
+          contextBindings(get, route).some((binding) => active.includes(binding))),
     )
     .map((route) => ({
       id: route.id,
       binding:
         route.binding ??
-        active.find((binding) => contextBindings(route).includes(binding)),
+        active.find((binding) => contextBindings(get, route).includes(binding)),
       route,
     }));
 };
@@ -371,7 +401,7 @@ export const commandEntries = (
 export const commandPresentations = (
   get: AtomRead,
   row: Command,
-  active: readonly string[] = bindings(row),
+  active: readonly string[] = bindings(get, row),
   options: { includeUnavailable?: boolean } = {},
 ) => {
   if (row.runFromCommandReference === false) return [{ id: row.id, route: null }];
@@ -381,10 +411,10 @@ export const commandPresentations = (
 // answer. Three rows existed only to carry a partner key — `u`, `k` and `]`, each
 // invisible on both surfaces and reachable only through a sibling's hand-typed spelling —
 // and folded into the rows that name them when this replaced those labels.
-export const labelOf = (row: Command) => {
-  const label = word(row.label);
+export const labelOf = (get: AtomRead, row: Command) => {
+  const label = word(get, row.label);
   if (label !== undefined && label !== null) return label;
-  return bindings(row).map(spell).join(" / ");
+  return bindings(get, row).map(spell).join(" / ");
 };
 // Whether a row is live right now, asked through one predicate by the dispatcher and
 // every surface that names a press, so none can promise a press the dispatcher refuses.
@@ -488,7 +518,7 @@ export const commandAvailable = (
   const reference = routedCommand(route);
   return (
     declaredCommandAvailable(get, row, route) &&
-    (control === undefined || controlAvailable(word(control))) &&
+    (control === undefined || controlAvailable(word(get, control))) &&
     (!reference || referencedCommandEntry(get, reference) !== null)
   );
 };
@@ -504,14 +534,14 @@ export function referencedCommandEntry(
   )
     return null;
   return (
-    commandEntries(get, reference.row, allBindings(reference.row), options).find(
+    commandEntries(get, reference.row, allBindings(get, reference.row), options).find(
       ({ id, binding }) =>
         id === reference.id && (binding ?? null) === reference.binding,
     ) ?? null
   );
 }
 export const live = (get: AtomRead, row: Command) => {
-  const routes = commandRoutes(row);
+  const routes = commandRoutes(get, row);
   return routes.length
     ? routes.some((route) => commandAvailable(get, row, route))
     : commandAvailable(get, row);
@@ -554,6 +584,7 @@ export const canonicalBinding = (binding: string) => {
 };
 
 function validateActive(
+  get: AtomRead,
   active: Command[],
   where: string,
   bindingOf: (row: Command) => readonly string[],
@@ -566,7 +597,7 @@ function validateActive(
       if (prior)
         throw new Error(
           `leaf: ${where} has two live meanings for ${binding}: ` +
-            `${titleOf(prior)}; ${titleOf(row)}`,
+            `${titleOf(get, prior)}; ${titleOf(get, row)}`,
         );
       owners.set(identity, row);
     }
@@ -582,13 +613,13 @@ export const validateRows = (
   where: string = "a scope",
 ) => {
   const active = rows.filter((row) => live(get, row));
-  validateActive(active, where, (row) =>
-    availableBindings(get, row, declaredBindings(row)),
+  validateActive(get, active, where, (row) =>
+    availableBindings(get, row, declaredBindings(get, row)),
   );
-  return validateActive(active, where, (row) =>
+  return validateActive(get, active, where, (row) =>
     availableBindings(get, row, [
-      ...contextBindings(row),
-      ...commandRoutes(row).flatMap(contextBindings),
+      ...contextBindings(get, row),
+      ...commandRoutes(get, row).flatMap((route) => contextBindings(get, route)),
     ]),
   );
 };
@@ -601,9 +632,9 @@ export function activeRows(
   rows: readonly Command[],
   where: string = "a scope",
 ) {
-  const active = rows.filter((row) => live(get, row) && bindings(row).length > 0);
-  return validateActive(active, where, (row) =>
-    availableBindings(get, row, bindings(row)),
+  const active = rows.filter((row) => live(get, row) && bindings(get, row).length > 0);
+  return validateActive(get, active, where, (row) =>
+    availableBindings(get, row, bindings(get, row)),
   );
 }
 
@@ -616,30 +647,35 @@ export function activeRows(
 // owns a family of parameterized bindings. Each result retains its scoped identity so
 // two declarations cannot present different meanings through the same control.
 export function decisionControls(
+  get: AtomRead,
   commands: Iterable<{ source: Element; scope: Scope; row: Command }>,
   where: string = "an obligation",
 ) {
   const controls = new Map();
   for (const { source, scope, row } of commands) {
-    const routes = commandRoutes(row);
+    const routes = commandRoutes(get, row);
     const candidates = [
       ...(row.decision ? [{ row, route: null }] : []),
       ...routes.filter((route) => route.decision).map((route) => ({ row, route })),
     ];
     for (const { route } of candidates) {
       const contribution = route ?? row;
-      const control = word(contribution.control ?? row.control);
-      const label = titleOf(contribution);
-      const description = descriptionOf(route?.description !== undefined ? route : row);
+      const control = word(get, contribution.control ?? row.control);
+      const label = titleOf(get, contribution);
+      const description = descriptionOf(
+        get,
+        route?.description !== undefined ? route : row,
+      );
       const bindingBadge =
         word(
+          get,
           contribution.bindingBadge !== undefined
             ? contribution.bindingBadge
             : row.bindingBadge,
         ) ?? null;
       const active = route
-        ? [route.binding, ...contextBindings(route)].filter(Boolean)
-        : allBindings(row);
+        ? [route.binding, ...contextBindings(get, route)].filter(Boolean)
+        : allBindings(get, row);
       // A semantic command may temporarily have no presented control: a compact
       // margin cluster can give its seat to another contribution, or the owning
       // widget can replace one state with the next. The obligation projects only controls
@@ -719,7 +755,7 @@ export const ariaShortcuts = (
   [
     ...new Set(
       (current ? activeRows(current, rows, where) : rows).flatMap((row) =>
-        bindings(row)
+        bindings(current ?? readAtom, row)
           .filter(
             (binding) =>
               !current ||
@@ -828,12 +864,12 @@ export function checked<T extends readonly Command[]>(
       throw new Error(
         `leaf: ${row.id} stands in for its keys under a finger, so it needs a run and makes one press, with no routes`,
       );
-    const routes = commandRoutes(row);
-    if (routes.length && contextBindings(row).length)
+    const routes = commandRoutes(readAtom, row);
+    if (routes.length && contextBindings(readAtom, row).length)
       throw new Error(
         `leaf: ${row.id} owns distinct routes; declare contextKeys on each route`,
       );
-    const declared = declaredBindings(row);
+    const declared = declaredBindings(readAtom, row);
     const routed = new Map<string, CommandRoute>();
     const contextual = new Map<string, CommandRoute>();
     for (const route of routes) {
@@ -861,7 +897,7 @@ export function checked<T extends readonly Command[]>(
         );
       if (
         (route.binding === undefined || !declared.includes(route.binding)) &&
-        !contextBindings(route).length
+        !contextBindings(readAtom, route).length
       )
         throw new Error(
           `leaf: route ${route.id} uses ${String(route.binding)}, which ${row.id} does not bind`,
@@ -871,7 +907,7 @@ export function checked<T extends readonly Command[]>(
         Map<string, CommandRoute>,
       ])[] = [
         [route.binding === undefined ? [] : [route.binding], routed],
-        [contextBindings(route), contextual],
+        [contextBindings(readAtom, route), contextual],
       ];
       for (const [bindings, owners] of routeBindings) {
         for (const binding of bindings) {
@@ -887,7 +923,7 @@ export function checked<T extends readonly Command[]>(
       if (missing.length)
         throw new Error(`leaf: ${row.id} has no route for ${missing.join(", ")}`);
     }
-    for (const binding of allBindings(row)) {
+    for (const binding of allBindings(readAtom, row)) {
       for (const mod of parsed(binding).mods)
         if (!MODIFIERS.includes(mod))
           throw new Error(
@@ -971,7 +1007,7 @@ export function nativePress(control: Element | null | undefined) {
 export function commandRun(
   row: Command,
   binding: string | null | undefined,
-  control: Element | null | undefined = word(row.control),
+  control: Element | null | undefined = word(readAtom, row.control),
 ) {
   const keyed = row.runKey;
   const action = row.run;

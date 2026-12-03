@@ -660,7 +660,7 @@ function createApplication({
   });
   threadDestinations = createThreadDestinations({
     primaryPresentation: () => threadPresenter.primaryPresentation(),
-    threadIdsAt: annotations.threadIdsAt,
+    threadIdsAt: (node) => annotations.threadIdsAt(readAtom, node),
     scrollToThread: anchorTravel.scrollToThread,
     revealThread: anchorTravel.revealThread,
     arrive: anchorTravel.arrive,
@@ -1051,7 +1051,7 @@ function createApplication({
     () => anchorPaint.paintCurrentLocation(),
     () =>
       overlay?.paintSelectedMarginEntries([
-        { kind: "on-me", target: items.currentLocationIn() },
+        { kind: "on-me", target: items.currentLocationIn(readAtom) },
         {
           kind: "comment",
           target: placedThread(currentLocationThreadId())?.place ?? null,

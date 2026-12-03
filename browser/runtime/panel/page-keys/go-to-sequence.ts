@@ -129,7 +129,7 @@ import {
 import { focusedThreadTarget } from "../../records/thread/focus.js";
 import { focusBox } from "../../dom/focus-paint.js";
 import { focusDestination, focused } from "../../dom/focus.js";
-import { readAtom } from "../../base/state-atom.js";
+import { createStateAtom, readAtom } from "../../base/state-atom.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { typesText } from "../../dom/focus-targets.js";
 import { addressableSays } from "../../readings/addressable-names.js";
@@ -138,7 +138,7 @@ import { GENERATED, inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 
 import { claimsEsc, invoke } from "../../dom/keyboard/scopes.js";
-import { readReaching, saying } from "../../dom/keyboard/control-keys.js";
+import { reachingNow, saying } from "../../dom/keyboard/control-keys.js";
 import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { counted, labelWords } from "../../lib/words.js";
@@ -383,7 +383,7 @@ export function createGoToSequence({
     const id = field.getAttribute("data-lf-command");
     const destination = id && destinations.find((row) => row.id === id);
     if (destination && live(readAtom, destination)) {
-      commandRun(destination, bindings(destination)[0])?.();
+      commandRun(destination, bindings(readAtom, destination)[0])?.();
       return;
     }
     syncInput(field);
@@ -438,7 +438,8 @@ export function createGoToSequence({
     // no key, and without the confirmation that answers the key (`confirmKey`).
     jump.addEventListener("click", () => {
       const row = GO_TO_SCOPE.rows.find(({ id }) => id === "navigation.page.edge");
-      const route = row && commandRoutes(row).find(({ id }) => id === edge.id);
+      const route =
+        row && commandRoutes(readAtom, row).find(({ id }) => id === edge.id);
       if (row && route)
         invoke({ id: edge.id, row, entry: { route } }, () => goToEdge(edge), jump);
     });
@@ -457,7 +458,10 @@ export function createGoToSequence({
   function standPageJumps() {
     const view = layoutWindow();
     edgeSteps = new Map(
-      PAGE_EDGES.map((edge) => [edge, goToActive ? readingStepAt(edge.amount) : null]),
+      PAGE_EDGES.map((edge) => [
+        edge,
+        armed.peek() ? readingStepAt(edge.amount) : null,
+      ]),
     );
     for (const { edge, jump } of pageJumps) {
       const step = edgeSteps.get(edge);
@@ -579,7 +583,7 @@ export function createGoToSequence({
       ...PAGE_RETURN_KEYS,
       ...PAGE_EDGE_KEYS,
       ...FILTER_KEYS,
-      ...directDestinations().flatMap((row) => bindings(row)),
+      ...directDestinations().flatMap((row) => bindings(readAtom, row)),
     ].filter((key) => /^[a-z]$/.test(key)),
   );
   const GO_TO_HINT_KEYS = HINT_KEYS.filter((key) => !STRUCTURAL_KEYS.has(key));
@@ -591,14 +595,15 @@ export function createGoToSequence({
   let pageCodes: string[] = [];
   // The keys that reach the page's controls and commands from where the user stood as
   // they pressed `g`, read before the sequence takes the keyboard; null while it rests.
-  let pageKeys: ReturnType<typeof readReaching> | null = null;
+  let pageKeys: ReturnType<typeof reachingNow> | null = null;
   // Whether a target may wear `binding`, a page key that reaches it: a key a chip
   // spells as one keycap, which the map answers as it answers a code's letter, and
   // which no row of the sequence's own declares, the map's apart.
   const wearable = (binding: string) =>
     [...spell(binding)].length === 1 &&
     !(goRows ??= build()).some(
-      (row) => row.id !== "navigation.target" && bindings(row).includes(binding),
+      (row) =>
+        row.id !== "navigation.target" && bindings(readAtom, row).includes(binding),
     );
 
   const visibleWords = (member: Element) =>
@@ -771,7 +776,7 @@ export function createGoToSequence({
     if (edge) return { code: spell(edge.binding) };
     const destination = id && destinations.find((row) => row.id === id);
     if (destination) {
-      const [own] = live(readAtom, destination) ? bindings(destination) : [];
+      const [own] = live(readAtom, destination) ? bindings(readAtom, destination) : [];
       return own === undefined ? null : { code: spell(own) };
     }
     if (!pressed) return null;
@@ -796,7 +801,7 @@ export function createGoToSequence({
 
   // Every complete route starts with the same stable prefix. A partial generated hint is
   // added to the live sequence so the chips can paint how far it has advanced.
-  const sequencePrefix = () => [labelOf(OPEN_GO_TO)].filter(Boolean);
+  const sequencePrefix = () => [labelOf(readAtom, OPEN_GO_TO)].filter(Boolean);
   const sequenceKeys = () => [
     ...sequencePrefix(),
     ...(targetFilter ? [targetFilter.key] : []),
@@ -832,7 +837,9 @@ export function createGoToSequence({
   // The armed window owns every key wherever focus sits. The shared hint session holds
   // the map, the typed prefix, the audible walk, and the scroll freeze; this owner holds
   // only which kind filter the user has asked for.
-  let goToActive = false;
+  // Whether the sequence is armed, which its scope's `at` and its rows' `when` read
+  // through `get`, so the keys follow it as it arms and rests.
+  const armed = createStateAtom(false);
   let targetFilter: TargetFilter | null = null;
 
   // A generated label over an inline link must not become a span the passage walk then
@@ -877,8 +884,8 @@ export function createGoToSequence({
     // map typed after them would read the page (dom/scrolling.js, `landGlides`); stopped
     // where they stood, `g` pressed as `t` set off left the page short of the thread.
     if (on) landGlides();
-    if (on && !goToActive) pageKeys = readReaching();
-    goToActive = on;
+    if (on && !armed.peek()) pageKeys = reachingNow({ fresh: true });
+    armed.set(on);
     document.body.toggleAttribute(PAGE_PAINT_ATTRIBUTE.goto, on);
     targetFilter = null;
     // The page's jumps stand as the sequence arms and go as it rests, so the map read
@@ -934,7 +941,7 @@ export function createGoToSequence({
   // the shortcut repaint out of the expensive visibility and hit-test pass; until the
   // map is read the answer is that it may (`offered`), so the field says nothing yet.
   function goToStatus() {
-    if (!goToActive || hints.offered()) return null;
+    if (!armed.peek() || hints.offered()) return null;
     return `No visible ${targetFilter ? targetFilter.words[1] : "targets"}`;
   }
 
@@ -951,7 +958,7 @@ export function createGoToSequence({
     reach: "with g armed",
     sequence: sequenceKeys,
     liveInCommandReference: true,
-    at: () => goToActive,
+    at: (get) => get(armed.atom),
     claims: allButCommandReference,
     onMiss: onGoToMiss,
     // Built on first use, after composition supplied the other owners' destination rows.
@@ -1041,7 +1048,7 @@ export function createGoToSequence({
         // Once armed, keep the alphabet claimed even when a filter has no members. A key
         // then reports the miss inside this sequence rather than falling through to a page
         // command whose letter happened to match it.
-        when: () => (goToActive ? true : targetCapability()),
+        when: (get) => (get(armed.atom) ? true : targetCapability()),
         runKey: (binding: string) => hints.type(spell(binding)),
       },
       {
@@ -1061,7 +1068,7 @@ export function createGoToSequence({
       },
       ...hints.walkRows({
         id: "navigation.target",
-        when: () => (goToActive ? hints.offered() : targetCapability()),
+        when: (get) => (get(armed.atom) ? hints.offered() : targetCapability()),
         choose: {
           title: "go to target",
         },
@@ -1156,7 +1163,7 @@ export function createGoToSequence({
     opens: () => GO_TO_SCOPE,
   };
 
-  const goToSequenceActive = () => goToActive;
+  const goToSequenceActive = () => armed.peek();
 
   // Whether `binding` could become a `pageCode` once the map is read, so `onGoToMiss`
   // pays for a synchronous viewport scan only on fast page-keyed presses (`g /`, `g .`,

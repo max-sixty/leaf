@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { createAnnotationInventory } from "/runtime/features/annotation-inventory.js";
 import { contributionEntry } from "/runtime/features/contribution-controls.js";
 import { registerContribution } from "/runtime/features/contributions.js";
@@ -216,11 +217,11 @@ test("a part's thread is at its picture where focus there stands on the part", (
     goToObligation() {},
   });
   try {
-    assert.deepEqual(inventory.threadIdsAt(plot), ["whole"]);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, plot), ["whole"]);
     standsOn = "point:p";
-    assert.deepEqual(inventory.threadIdsAt(plot), ["on-p"]);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, plot), ["on-p"]);
     reads = 0;
-    assert.deepEqual(inventory.threadIdsAt(part("inside-q")), ["on-q"]);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, part("inside-q")), ["on-q"]);
     assert.equal(reads, 0, "no reading of the picture's parts");
   } finally {
     document.body.replaceChildren();

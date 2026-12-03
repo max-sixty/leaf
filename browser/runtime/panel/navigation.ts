@@ -458,7 +458,7 @@ export function createNavigation({
     const region = readingRegionFor(at) ?? userReadingRegion();
     const inReading = (node: Node | null | undefined) =>
       !region || under(node ?? null, region.body);
-    const place = placeOf(at);
+    const place = placeOf(readAtom, at);
     const focusedItem = blockAt(place) ?? place;
     if (
       focusedItem &&
@@ -472,7 +472,9 @@ export function createNavigation({
     if (start && inReading(start)) return blockAt(start);
     // Else the block the caret stands in, while it is in the reading region.
     const caret = userCaret()?.element;
-    return (inReading(caret) && blockAt(placeOf(caret))) || readingBlock(region);
+    return (
+      (inReading(caret) && blockAt(placeOf(readAtom, caret))) || readingBlock(region)
+    );
   };
   // Like page scrolling, alignment stays offered at the edge of its useful range.
   // Resolve the current reading only when invoked, not on every controls repaint.

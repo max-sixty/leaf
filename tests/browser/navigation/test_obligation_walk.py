@@ -1699,7 +1699,7 @@ def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
     contributed.focus()
     assert (
         contributed.evaluate(
-            "async (control) => (await window.__lfCheckApi()).placeOf(control)?.id"
+            "async (control) => { const api = await window.__lfCheckApi(); return api.placeOf(api.readAtom, control)?.id; }"
         )
         == "cache-ask"
     ), "a control on a widget in a reply does not stand where its thread is about"

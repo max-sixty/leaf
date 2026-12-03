@@ -37,7 +37,7 @@
  */
 
 import { exactTarget } from "../../readings/resolved-target.js";
-import { composerCtx } from "../../records/drafts.js";
+import { composerCtx, draftsAtom } from "../../records/drafts.js";
 import { captureDrawingFrame, resolveDrawingFrame } from "./drawing-geometry.js";
 import { elementFrame } from "../../dom/element-frame.js";
 import { clippedContents } from "../../dom/geometry.js";
@@ -79,7 +79,12 @@ import {
   MAX_DRAWING_SAYS_LENGTH,
 } from "./drawing-record.js";
 import { raiseError } from "../../transport/errors.js";
-import {                mirrored, readAtom } from "../../base/state-atom.js";
+import {
+
+  createStateAtom,
+  mirrored,
+  readAtom,
+} from "../../base/state-atom.js";
 import { announce } from "../../transport/notifications.js";
 
 
@@ -218,7 +223,8 @@ export function createDrawingController({
   let session                            = null;
   // The draft the latest stroke went to, which an undo takes it back from. Unlike the
   // session, it outlasts Draw mode: leaving the mode does not change what was drawn last.
-  let lastDrawn                            = null;
+  // The draft the latest stroke went to, which the undo row's `when` reads through `get`.
+  const lastDrawn = createStateAtom                           (null);
   let mounted = false;
   // The press Draw mode claimed. The claim is the press's (dom/press.js, `pressRecords`), so
   // it stands from the pointerdown through the compatibility events its release owes,
@@ -525,7 +531,7 @@ export function createDrawingController({
       completed.frameReference,
     );
     session = { anchor: completed.anchor };
-    lastDrawn = { anchor: completed.anchor };
+    lastDrawn.set({ anchor: completed.anchor });
     openAnchoredDrawing(completed.anchor, drawing);
     announce(
       held
@@ -538,8 +544,10 @@ export function createDrawingController({
   // while its ink stands on the page, or else the drawing an open composer carries. A
   // composer's own undo takes from its own draft.
   function undoTarget(get          ) {
-    const held = lastDrawn && heldDrawing(lastDrawn.anchor);
-    if (lastDrawn && held && inkFrame(lastDrawn.anchor, held)) return lastDrawn;
+    const last = get(lastDrawn.atom);
+    get(draftsAtom);
+    const held = last && heldDrawing(last.anchor);
+    if (last && held && inkFrame(last.anchor, held)) return last;
     const open = heldDrawings(get).find((held) => held.open);
     return open ? { anchor: open.anchor } : null;
   }
@@ -694,7 +702,7 @@ export function createDrawingController({
     drawModeOn = false;
     stroke = null;
     session = null;
-    lastDrawn = null;
+    lastDrawn.set(null);
     document.documentElement.removeAttribute("data-lf-draw-mode");
   }
 

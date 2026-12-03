@@ -76,7 +76,7 @@ import { capitalized, counted } from "../../lib/words.js";
 import { describeFailure } from "../../lib/exception.js";
 import { rememberWriting } from "../../records/draft-editors.js";
 import { alike } from "../../records/drafts.js";
-import { keys, paintKeysWithin } from "../../dom/keyboard/scopes.js";
+import { keys } from "../../dom/keyboard/scopes.js";
 import type { DeclaredKeys } from "../../dom/keyboard/scopes.js";
 import { offerAction, selectableAttributes } from "../../lib/controls.js";
 import { showAction } from "../../lib/icon-paths.js";
@@ -215,6 +215,8 @@ const hintLabel = createStateAtom("");
 // Module-level revision bumped only when a box's dictation state flips, so external
 // `writesIn` readers react without mounting a per-box state atom in the registry.
 const dictatingRevision = createStateAtom(0);
+// Bumped when a box's emptiness or microphone flips as it paints, which its rows read.
+const boxKeysRevision = createStateAtom(0);
 // A box's press stands only while a key of its would make it
 // (dom/keyboard/control-keys.js, `commandKeysNow`), which the dispatcher decides from
 // focus and the keys' liveness rather than from anything a box reads, so this frame
@@ -339,7 +341,7 @@ export function wireInput(
   // Firefox lacks speech recognition; WebKit has it only under its prefix.
   const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
   const actionWord = () =>
-    typeof submitAction === "function" ? submitAction() : submitAction;
+    typeof submitAction === "function" ? submitAction(readAtom) : submitAction;
   const offersDictation = Boolean(Recognition && actionWord() === "send" && !submitIn);
   let dictation: ReturnType<typeof createDictation> | null = null;
   let loadingDictation = false;
@@ -459,14 +461,14 @@ export function wireInput(
   // sends a box that holds lines, the key for a new line after it; an unfocused box
   // may show the contextual key that enters it; a finger is shown none
   // (`advertisesKeys`). Labels can change while a box stands.
-  const label = () => (typeof hint === "function" ? hint() : hint);
+  const label = () => (typeof hint === "function" ? hint(readAtom) : hint);
   const name = () =>
-    typeof accessibleName === "function" ? accessibleName() : accessibleName;
+    typeof accessibleName === "function" ? accessibleName(readAtom) : accessibleName;
   // The field can become visible before its first scheduled paint. Give a static
   // name to the native control in the task that constructs it.
   const initialName = name();
   if (initialName) keeps(ta, "aria-label", initialName);
-  const sendWord = () => (typeof sends === "function" ? sends() : sends);
+  const sendWord = () => (typeof sends === "function" ? sends(readAtom) : sends);
   const sendLabel = () => capitalized(sendWord());
   let sending = false;
   let uploading = false;
@@ -615,20 +617,27 @@ export function wireInput(
       dictateRow && invokePress({ id: dictateRow.id, row: dictateRow });
     else mediaActions?.removeDrawing();
   }
-  // Once the draws a paint started have committed, the keys their controls carry are
-  // painted again. A control of the box the user was on that a draw hid or took away
-  // hands them back to the words (readings/effect-root.js, `mountChrome`).
-  const afterPaint = (draws: readonly Promise<void>[]) =>
-    void Promise.all(draws).then(() => {
-      paintKeysWithin(seat);
-      if (submitIn) paintKeysWithin(submitIn);
-    });
+  // What the box's rows read of a paint, kept as it paints, so their keys follow the box
+  // through `get` rather than a paint of its keys: whether it holds no words, and whether
+  // its microphone takes a press. A paint that flips either says so (`boxKeysRevision`).
+  // A control of the box the user was on that a draw hid or took away hands them back
+  // to the words (readings/effect-root.js, `mountChrome`).
+  let empty = draftValue() === "";
+  let micTakes = false;
+  const emptyAtom = Atom.make((get) => {
+    get(boxKeysRevision.atom);
+    return empty;
+  });
+  const micAtom = Atom.make((get) => {
+    get(boxKeysRevision.atom);
+    return micTakes;
+  });
   const paint = () => {
     const inputs = documentRuntime.registry.get(boxInputsAtom);
     const phase = dictationPhase();
     const writingNow = inputs.focusedHere || inputs.focusInBox || phase !== "idle";
     const hasWords = hasContent(draftValue());
-    const advertising = advertisesKeys();
+    const advertising = advertisesKeys(readAtom);
     const sendKeys = advertising ? sendKey() : "";
     const status = dictationStatus();
     const offered = writingNow || hasWords || status ? "" : enters();
@@ -652,7 +661,7 @@ export function wireInput(
     // What a press says at rest: its word and the keys that would make it now, or
     // nothing where none would (`enters`).
     const said = (reading: BoxPress) =>
-      advertisesKeys() && reading.keys.length
+      advertisesKeys(readAtom) && reading.keys.length
         ? [reading.word, ...reading.keys].join(" ")
         : "";
     const pressText = press ? said(press) : "";
@@ -692,9 +701,7 @@ export function wireInput(
       line: lineHint,
     };
     // Each mounts once it has something to draw, and stays while the box does.
-    const draws: Promise<void>[] = [];
-    if (hintRoot || hintProps.rich)
-      draws.push((hintRoot ??= mountHint()).draw(hintProps));
+    if (hintRoot || hintProps.rich) void (hintRoot ??= mountHint()).draw(hintProps);
     shownPress = shown && !status ? shown : null;
     paintRestPress(shownPress && { word: shownPress.word, keys: pressKeys });
     let error = inputs.inputError;
@@ -723,7 +730,7 @@ export function wireInput(
       composing,
     };
     const drawn = drawing?.read() ?? null;
-    const altWord = typeof altLabel === "function" ? altLabel() : altLabel;
+    const altWord = typeof altLabel === "function" ? altLabel(readAtom) : altLabel;
     const props: FrameProps = {
       nodes: fieldHolds,
       send: submitIn ? null : sendProps,
@@ -747,14 +754,18 @@ export function wireInput(
     };
     // A drawing taken off lets its thumbnail go.
     if (!props.drawing) thumbnail = null;
-    draws.push((frame ??= mountFrame()).draw(props));
+    void (frame ??= mountFrame()).draw(props);
     // A picture attached since the last paint comes into view, once these props draw
     // it, unless the user has moved on since they attached it.
-    if (revealing?.mayReveal())
-      draws.push(frame.send(attachedPicture(revealing.index)));
+    if (revealing?.mayReveal()) void frame.send(attachedPicture(revealing.index));
     revealing = null;
     if (submitIn) paintSeatedSend(submitIn, sendProps);
-    afterPaint(draws);
+    const nowEmpty = draftValue() === "";
+    const nowMic = offersDictation && micShown && !dictationHeld(readAtom);
+    if (nowEmpty !== empty || nowMic !== micTakes) {
+      [empty, micTakes] = [nowEmpty, nowMic];
+      boxKeysRevision.set(boxKeysRevision.peek() + 1);
+    }
   };
   // The box paints once in each microtask that asks for it, so the changes a script
   // makes paint once, as they end. The paint writes the editor's own placeholder, and
@@ -818,6 +829,7 @@ export function wireInput(
   sync.closed = closed;
   sync.writing = writing;
   sync.writingAtom = writingAtom;
+  sync.emptyAtom = emptyAtom;
   sync.hasMedia = () => attachedMedia.length > 0;
   // The box takes up the draft it now stands on as it is, with a history of its own:
   // another draft, or this one as another tab left it. The caller's next paint shows
@@ -955,7 +967,7 @@ export function wireInput(
       id: "text.dictate",
       keys: PRESS,
       title: () => (dictationPhase() === "idle" ? "dictate" : "stop dictation"),
-      when: (get) => !mic.hidden && !dictationHeld(get),
+      when: (get) => get(micAtom),
       run: () => void activateDictation(),
     };
     return { at: mic, title: "Dictation", rows: [dictateRow] };

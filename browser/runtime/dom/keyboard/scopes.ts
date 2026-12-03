@@ -57,6 +57,7 @@ import {
   contextBindings,
   commandRoutes,
   declaredBindings,
+  keysMovedNow,
   titleOf,
   descriptionOf,
   live,
@@ -179,9 +180,9 @@ function buttonNames(get: AtomRead, source: ButtonSource) {
     if (scope.contextual || scope.sequence) continue;
     for (const row of scope.rows) {
       if (!row.run && !row.runKey) continue;
-      const routes = commandRoutes(row);
+      const routes = commandRoutes(get, row);
       for (const entry of routes.length ? routes : [row]) {
-        const control = word(entry.control ?? row.control);
+        const control = word(get, entry.control ?? row.control);
         if (!(control instanceof HTMLButtonElement)) continue;
         names.set(control, [
           ...(names.get(control) ?? []),
@@ -250,6 +251,7 @@ const registry = documentRuntime.registry;
 // asks for no frame, since a painter's is read at the tail of the frame it paints in;
 // a change outside the frame asks for one where it is reported.
 function mark(source: ButtonSource) {
+  marksPending = true;
   dirtySources.add(source);
   for (const control of named.get(source)?.keys() ?? []) dirtyButtons.add(control);
 }
@@ -271,20 +273,29 @@ function reread(source: ButtonSource) {
   mark(source);
   repaint();
 }
-// Take the marks a full paint and the painted roots owe.
+// Take the marks a full paint and the painted roots owe, and say that the document
+// moved to every reading of the register that reads it (bindings.js, `keysMoved`).
+let marksPending = false;
 function takeChanges() {
   claimPaintedRoots();
-  if (!keysDirty) return;
-  keysDirty = false;
-  pruneScopedElements();
-  mark(PAGE_SOURCE);
-  for (const ref of scopeRefs) {
-    const scoped = ref.deref();
-    if (!scoped) continue;
-    mark(scoped);
-    dirtyButtons.add(scoped);
+  if (keysDirty) {
+    keysDirty = false;
+    pruneScopedElements();
+    mark(PAGE_SOURCE);
+    for (const ref of scopeRefs) {
+      const scoped = ref.deref();
+      if (!scoped) continue;
+      mark(scoped);
+      dirtyButtons.add(scoped);
+    }
   }
+  if (!marksPending) return;
+  marksPending = false;
+  keysMovedNow();
 }
+/** Take what was marked since the last pass, as a press or a reading of the register
+ * about to act on it does, so it reads the document as it stands. */
+export const settleKeys = takeChanges;
 // Keep membership to the source's reading, and mark the buttons it names or stops naming.
 function nameButtons(source: ButtonSource, now: Names) {
   const before = named.get(source);
@@ -314,8 +325,7 @@ let reflecting = false;
 function reflect(source: ButtonSource) {
   dirtySources.delete(source);
   const reflection = reflectionOf(source);
-  const stands =
-    !(source instanceof Element) || (source.isConnected && scoped(source));
+  const stands = !(source instanceof Element) || (source.isConnected && scoped(source));
   if (!stands && reflection.stop) {
     reflection.stop();
     reflection.stop = null;
@@ -371,7 +381,7 @@ function commandsAt(get: AtomRead, control: HTMLButtonElement): RunnableCommand[
         continue;
       const run = commandRun(
         row,
-        commandBinding(row, entry === row ? null : entry),
+        commandBinding(get, row, entry === row ? null : entry),
         null,
       );
       if (run) found.push({ ...candidate, run });
@@ -494,8 +504,11 @@ const saidOf = (
   const route = entry.route;
   return {
     id: invocation.id,
-    title: title ?? titleOf(route?.title === undefined ? row : route),
-    description: descriptionOf(route?.description === undefined ? row : route),
+    title: title ?? titleOf(readAtom, route?.title === undefined ? row : route),
+    description: descriptionOf(
+      readAtom,
+      route?.description === undefined ? row : route,
+    ),
   };
 };
 // Run a command for the user, by its key, from the command reference or a menu, or by
@@ -594,9 +607,9 @@ function viewedCommand(
     if (scope.when && !scope.when(readAtom)) continue;
     for (const row of scope.rows) {
       if (row.run || row.runKey) continue;
-      const routes = commandRoutes(row);
+      const routes = commandRoutes(readAtom, row);
       for (const entry of routes.length ? routes : [row]) {
-        if (word(entry.control ?? row.control) !== control) continue;
+        if (word(readAtom, entry.control ?? row.control) !== control) continue;
         const route = entry === row ? null : entry;
         if (commandAvailable(readAtom, row, route))
           return { id: entry.id, row, entry: { route } };
@@ -691,7 +704,7 @@ function declaredButtons(scope: Scope) {
   for (const row of scope.rows) {
     if ((!row.run && !row.runKey) || typeof row.routes === "function") continue;
     for (const entry of row.routes?.length ? row.routes : [row]) {
-      const control = word(entry.control ?? row.control);
+      const control = word(readAtom, entry.control ?? row.control);
       if (control instanceof HTMLButtonElement && !projectedOnto(control, scope))
         found.push(control);
     }
@@ -765,61 +778,62 @@ function contextRows(declarations: readonly Declaration[]): Command[] {
     let rowsBySource = scopes.get(scope);
     if (!rowsBySource) scopes.set(scope, (rowsBySource = new WeakMap()));
     return rows.flatMap((row) => {
-      const contributions = (): readonly CommandRoute[] =>
-        commandRoutes(row).length ? commandRoutes(row) : [row];
-      if (!contributions().some((contribution) => contextBindings(contribution).length))
+      const contributions = (get: AtomRead): readonly CommandRoute[] =>
+        commandRoutes(get, row).length ? commandRoutes(get, row) : [row];
+      // Which rows have an alias is read as the rows are written.
+      if (
+        !contributions(readAtom).some(
+          (contribution) => contextBindings(readAtom, contribution).length,
+        )
+      )
         return [];
+      const routes = (get: AtomRead) =>
+        contributions(get).flatMap((contribution) => {
+          const aliases = contextBindings(get, contribution);
+          const reference = Object.freeze({
+            id: contribution.id,
+            source,
+            scope,
+            row,
+            binding:
+              commandBinding(get, row, contribution === row ? null : contribution) ??
+              null,
+          });
+          return aliases.map((binding) =>
+            contextualRoute(
+              {
+                id: contribution.id,
+                binding,
+                title: (get) => titleOf(get, contribution),
+                description: (get) => descriptionOf(get, contribution),
+                control: contribution.control ?? row.control,
+                target: contribution.target ?? row.target,
+                bindingBadge:
+                  contribution.bindingBadge !== undefined
+                    ? contribution.bindingBadge
+                    : row.bindingBadge,
+                intrinsicBindings:
+                  contribution === row
+                    ? declaredBindings(get, row)
+                    : contribution.binding
+                      ? [contribution.binding]
+                      : [],
+              },
+              reference,
+            ),
+          );
+        });
       let contextual = rowsBySource.get(row);
       if (!contextual) {
         contextual = {
           id: row.id,
-          title: () => titleOf(row),
-          description: () => descriptionOf(row),
-          get keys() {
-            return commandRoutes(this).flatMap(({ binding }) =>
+          title: (get) => titleOf(get, row),
+          description: (get) => descriptionOf(get, row),
+          keys: (get) =>
+            routes(get).flatMap(({ binding }) =>
               binding === undefined ? [] : [binding],
-            );
-          },
-          get routes() {
-            return contributions().flatMap((contribution) => {
-              const aliases = contextBindings(contribution);
-              const reference = Object.freeze({
-                id: contribution.id,
-                source,
-                scope,
-                row,
-                binding:
-                  commandBinding(row, contribution === row ? null : contribution) ??
-                  null,
-                get control() {
-                  return word(contribution.control ?? row.control);
-                },
-              });
-              return aliases.map((binding) =>
-                contextualRoute(
-                  {
-                    id: contribution.id,
-                    binding,
-                    title: () => titleOf(contribution),
-                    description: () => descriptionOf(contribution),
-                    control: contribution.control ?? row.control,
-                    target: contribution.target ?? row.target,
-                    bindingBadge:
-                      contribution.bindingBadge !== undefined
-                        ? contribution.bindingBadge
-                        : row.bindingBadge,
-                    intrinsicBindings:
-                      contribution === row
-                        ? declaredBindings(row)
-                        : contribution.binding
-                          ? [contribution.binding]
-                          : [],
-                  },
-                  reference,
-                ),
-              );
-            });
-          },
+            ),
+          routes,
           when: (get) =>
             source.isConnected &&
             scopesAt(source).includes(scope) &&
@@ -837,27 +851,28 @@ function contextRows(declarations: readonly Declaration[]): Command[] {
 // A contextual owner relates the current focus to an original command region.
 // Resolve that relation as part of the scope reading, never as a paint effect:
 // restoring focus and invoking a command in the same turn sees the same routes.
-const contextScopeReaders: Set<(origin: Element | null) => Scope | null> = new Set();
+const contextScopeReaders: Set<
+  (get: AtomRead, origin: Element | null) => Scope | null
+> = new Set();
 export function contextScopes(
   title: string,
   resolve: (
+    get: AtomRead,
     origin: Element | null,
   ) => { root: Element; declarations: Cell<readonly Declaration[]> } | null,
 ) {
   const identity = Object.freeze({});
-  const read = (origin: Element | null) => {
-    const projection = resolve(origin);
+  // The reading stands for one walk of the scopes, which reads its rows many times, so
+  // they are read with it, through the same `get`.
+  const read = (get: AtomRead, origin: Element | null) => {
+    const projection = resolve(get, origin);
     if (!projection) return null;
-    // The reading stands for one walk of the scopes, which reads its rows many times.
-    let rows: Command[] | undefined;
     return {
       identity,
       title,
       contextual: true,
       el: projection.root,
-      get rows() {
-        return (rows ??= contextRows(word(projection.declarations)));
-      },
+      rows: contextRows(word(get, projection.declarations)),
     };
   };
   contextScopeReaders.add(read);
@@ -887,8 +902,7 @@ function rememberScopedElement(el: Element) {
 // The reference stops enumerating an element once nothing stands on it: no local
 // declaration, no projected one, and no native button ownership still owed a handback.
 function forgetScopedElement(el: Element) {
-  if (scoped(el) || claimed.has(el))
-    return;
+  if (scoped(el) || claimed.has(el)) return;
   const ref = scopeRefFor.get(el);
   if (ref) scopeRefs.delete(ref);
   scopeRefFor.delete(el);
@@ -914,9 +928,9 @@ function forgetScopedElement(el: Element) {
  * One `when` answering both left Enter live over the whole page, where the press no-opped.
  *
  * A control whose keys change with its state declares every state's rows at once, each
- * gated by its own row `when`, and holds that state in a signal, or calls
- * `paintKeysWithin` where the state is the document's — a grab is Enter on an
- * already-focused grip, so no focus event would repaint its keys.
+ * gated by its own row `when`, and holds that state in an atom its rows read through
+ * `get`, or calls `paintKeysWithin` where the state is the document's — a grab is Enter
+ * on an already-focused grip, so no focus event would repaint its keys.
  *
  * Registering at upgrade rather than at module load is what keeps the reference honest:
  * a module stays loaded after the last element it upgraded leaves — a version activation
@@ -1274,7 +1288,11 @@ export function reflectElementShortcuts(element: Element) {
   const reflection = reflections.get(element);
   if (reflection?.stop) registry.refresh(reflection.atom);
   else
-    keeps(element, "aria-keyshortcuts", elementShortcuts(readAtom, element).shortcuts || null);
+    keeps(
+      element,
+      "aria-keyshortcuts",
+      elementShortcuts(readAtom, element).shortcuts || null,
+    );
 }
 // The keys `element` declares and that reach it, read through `get`, leaving out each
 // available scope whose live rows give one key two meanings, the first of which it names.
@@ -1298,9 +1316,9 @@ function elementShortcuts(get: AtomRead, element: Element) {
   const ownsControl = available.some((scope) =>
     scope.rows.some(
       (row) =>
-        word(row.control) === element ||
-        commandRoutes(row).some(
-          (route) => word(route.control ?? row.control) === element,
+        word(get, row.control) === element ||
+        commandRoutes(get, row).some(
+          (route) => word(get, route.control ?? row.control) === element,
         ),
     ),
   );
@@ -1314,7 +1332,7 @@ function elementShortcuts(get: AtomRead, element: Element) {
           (binding, entry, row) => {
             if (scope.contextual && (nativeClaims?.(binding) || activation?.(binding)))
               return false;
-            const control = word(entry.route?.control ?? row.control);
+            const control = word(get, entry.route?.control ?? row.control);
             return !ownsControl || control == null || control === element;
           },
         )
@@ -1542,9 +1560,9 @@ function claimPaintedRoots() {
 // boundary the way `closest` climbs inside one, so a widget staging its controls in a
 // shadow tree declares them the same way. Generated margin controls own their visible
 // position directly; they no longer borrow scopes from hidden source controls.
-export function scopesFor(node: Element | null) {
+export function scopesFor(get: AtomRead, node: Element | null) {
   const contexts = [...contextScopeReaders]
-    .map((read) => read(node))
+    .map((read) => read(get, node))
     .filter((scope) => scope !== null);
   const found: Scope[] = [];
   const seen = new Set();
@@ -1569,6 +1587,6 @@ export function scopesFor(node: Element | null) {
 // question asked of the whole stack would answer yes almost everywhere and the sequence would
 // never arm at all.
 export const claimsEsc = (get: AtomRead, node: Element | null) =>
-  scopesFor(node).some((scope) =>
-    scope.rows.some((row) => bindings(row).includes("Escape") && live(get, row)),
+  scopesFor(get, node).some((scope) =>
+    scope.rows.some((row) => bindings(get, row).includes("Escape") && live(get, row)),
   );

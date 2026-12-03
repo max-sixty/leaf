@@ -24,7 +24,7 @@ import {
 } from "./bindings.js";
 import { focused } from "../focus.js";
 import { readAtom,               } from "../../base/state-atom.js";
-import { paintKeys, watchCommandScopes } from "./scopes.js";
+import { paintPageKeys, watchCommandScopes } from "./scopes.js";
 
 // Native activation reads declarations without assembling or validating the keyboard
 // during feature construction. Both element and page commands share one control owner.
@@ -165,14 +165,14 @@ export function pageScope(name        , declaration       ) {
   scopes.set(name, declarations);
   resolved = null;
   validated = false;
-  paintKeys();
+  paintPageKeys();
   return () => {
     const remaining = scopes.get(name)?.filter((item) => item !== declaration) ?? [];
     if (remaining.length) scopes.set(name, remaining);
     else scopes.delete(name);
     resolved = null;
     validated = false;
-    paintKeys();
+    paintPageKeys();
   };
 }
 
@@ -184,7 +184,7 @@ export function pageCommand                   (row   )    {
   commands.set(row.id, row);
   resolved = null;
   validated = false;
-  paintKeys();
+  paintPageKeys();
   return row;
 }
 
@@ -234,11 +234,11 @@ export const BACK_OUT = {
   keys: ["Escape"],
   title: () => {
     const step = rung(readAtom);
-    return step ? titleOf(step) : "Back";
+    return step ? titleOf(readAtom, step) : "Back";
   },
   description: () => {
     const step = rung(readAtom);
-    return step ? descriptionOf(step) : undefined;
+    return step ? descriptionOf(readAtom, step) : undefined;
   },
   when: (get          ) => Boolean(rung(get)),
   // A step may wait for the page's listeners, as letting go of a control does (panel/page-keys/page.js).
@@ -323,12 +323,12 @@ export const universalCommandReference = () =>
 export const allButCommandReference = (binding        ) =>
   !PAGE_COMMANDS.flatMap((id) => {
     const row = commands.get(id);
-    return id === COMMAND_REFERENCE && row ? bindings(row) : [];
+    return id === COMMAND_REFERENCE && row ? bindings(readAtom, row) : [];
   }).includes(binding);
 // What a surface resting the page's keys still lets through: the reference, and Go-to,
 // whose doors open a surface or put it away from inside it.
 export const pageDoor = (binding        ) =>
   [COMMAND_REFERENCE, GO_TO].some((id) => {
     const row = commands.get(id);
-    return row ? bindings(row).includes(binding) : false;
+    return row ? bindings(readAtom, row).includes(binding) : false;
   });

@@ -120,43 +120,40 @@ function publishReading(offered                    ) {
 }
 
 // Whether each entry that owns a command is disabled, read through `get`, one atom per
-// entry. A registration hears its entries' while they stand in its reading, and
-// publishes again when one moves; every pass that paints keys reads them again, since
-// a command's predicate may read a widget's nodes.
+// entry of a registration's current reading. A registration hears its entries' while it
+// stands, and publishes again when one moves; every pass that paints keys reads them
+// again, since a command's predicate may read a widget's nodes.
 const registry = documentRuntime.registry;
-const disabledAtoms = new WeakMap                                ();
-const disabledAtom = (entry            ) => {
-  let atom = disabledAtoms.get(entry);
-  if (!atom)
-    disabledAtoms.set(
-      entry,
-      (atom = Atom.make((get) => contributionCommandDisabled(get, entry))),
-    );
-  return atom;
-};
-const heard                                                 = new Map();
-const hearing                                      = new Map();
+const hearing = new Map
+
+
+ ();
 function hearAvailability(offered                    ) {
-  hearing.get(offered)?.();
+  hearing.get(offered)?.stop();
+  hearing.delete(offered);
+  if (!contributions.has(offered)) return;
   const owning = offered.reading.entries.filter(contributionOwnsCommand);
+  const atoms = owning.map((entry) =>
+    Atom.make((get) => contributionCommandDisabled(get, entry)),
+  );
   // Hearing reads each entry's command, whose control lookup is part of publishing the
   // reading, so it settles no older update.
   publishing++;
   let stops                ;
   try {
-    stops = owning.map((entry) =>
-      registry.subscribe(disabledAtom(entry), (disabled) => {
+    stops = owning.map((entry, index) =>
+      registry.subscribe(atoms[index] , (disabled) => {
         if (entry.disabled !== disabled) offered.registration.update();
       }),
     );
   } finally {
     publishing--;
   }
-  heard.set(offered, owning);
-  hearing.set(offered, () => {
-    for (const stop of stops) stop();
-    heard.delete(offered);
-    hearing.delete(offered);
+  hearing.set(offered, {
+    atoms,
+    stop: () => {
+      for (const stop of stops) stop();
+    },
   });
 }
 
@@ -177,9 +174,11 @@ function settle() {
 }
 
 export const contributionEntries = () => contributions.values();
+// A refresh that moves an entry publishes its registration again, which hears its new
+// reading, so the pass reads the registrations heard as it began.
 watchCommandAvailability(() => {
-  for (const entries of heard.values())
-    for (const entry of entries) registry.refresh(disabledAtom(entry));
+  for (const { atoms } of [...hearing.values()])
+    for (const atom of atoms) registry.refresh(atom);
 });
 // A render that reads every contribution presents whatever change was owed.
 export function presentingContributions() {
@@ -310,7 +309,7 @@ export function registerContribution({
     },
     unregister() {
       if (!contributions.delete(offered)) return;
-      hearing.get(offered)?.();
+      hearAvailability(offered);
       forgetContributionControls(offered);
       changed();
     },

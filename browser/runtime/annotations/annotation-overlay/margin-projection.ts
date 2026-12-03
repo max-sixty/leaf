@@ -1761,7 +1761,7 @@ export function createMarginProjection({
   // row is what keeps returning to the target from switching which passage it shows.
   // Subject identity comes from the inventory even where a widget owns its seat.
   const threadEntryAt = (node: Element | null) => {
-    const ids = threadIdsAt(node);
+    const ids = threadIdsAt(readAtom, node);
     const here = (entry: Entry) => {
       const choice = threadReading(entry);
       return (
@@ -1796,7 +1796,7 @@ export function createMarginProjection({
       expandedKey: expandedOptionsKey,
       expandedOwner: expandedOptionsOwner,
     };
-    const place = active && !host && byKeyboard() && arrivalOf(active);
+    const place = active && !host && byKeyboard() && arrivalOf(readAtom, active);
     const entry = place
       ? pageInventory.find(
           (candidate) =>
@@ -1835,7 +1835,7 @@ export function createMarginProjection({
       designModeActive()
     )
       return;
-    const entry = arrivalOf(node) && threadEntryAt(node);
+    const entry = arrivalOf(readAtom, node) && threadEntryAt(node);
     if (entry) accompany(node, entry);
   }
   function followCurrentLocation() {
@@ -1856,7 +1856,7 @@ export function createMarginProjection({
         closePreview();
       return;
     }
-    const entry = arrivalOf(active) && threadEntryAt(active);
+    const entry = arrivalOf(readAtom, active) && threadEntryAt(active);
     if (!entry) {
       if (previewOpen() && !inChrome(active)) closePreview();
       return;

@@ -41,7 +41,7 @@ import { nextRender } from "../../browser/runtime/lib/frame-pass.js";
 import { signal } from "/vendor/signals-core.js";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { readAtom } from "../../browser/runtime/base/state-atom.js";
+import { createStateAtom, readAtom } from "../../browser/runtime/base/state-atom.js";
 
 // Ordinary control tests begin with saved input available; startup tests withhold it.
 beforeEach(() => applicationState.setPhase("ready"));
@@ -559,31 +559,29 @@ test("a button runs the route and control its command names now", () => {
   const [first, second] = [0, 1].map(() => document.createElement("button"));
   owner.append(first, second);
   document.body.append(owner);
-  const key = signal("x");
-  const control = signal(first);
+  const key = createStateAtom("x");
+  const control = createStateAtom(first);
   const pressed = [];
   keys(owner, "Moving", [
     {
       id: "probe.moving",
       title: "Act",
-      keys: () => [key.value],
-      routes: () => [{ id: "probe.moving-route", title: "Act", binding: key.value }],
-      control: () => control.value,
+      keys: (get) => [get(key.atom)],
+      routes: (get) => [
+        { id: "probe.moving-route", title: "Act", binding: get(key.atom) },
+      ],
+      control: (get) => get(control.atom),
       runKey: (binding) => pressed.push(binding),
     },
   ]);
   reflectFirstScopes();
   try {
     first.click();
-    // A row's cells are read again where a mark asks, so whoever moves what they read
-    // says so.
-    key.value = "y";
-    paintKeys();
+    key.set("y");
     reflectKeys();
     first.click();
     assert.deepEqual(pressed, ["x", "y"]);
-    control.value = second;
-    paintKeys();
+    control.set(second);
     reflectKeys();
     second.click();
     first.click();
@@ -1217,24 +1215,22 @@ test("a press runs a command whose control moved onto it in the same task", () =
       run: () => {},
     },
   ]);
-  const target = signal(first);
+  const target = createStateAtom(first);
   let count = 0;
   keys(owner, "Moving", [
     {
       id: "probe.moving",
       title: "Act",
       keys: ["x"],
-      control: () => target.value,
+      control: (get) => get(target.atom),
       run: () => count++,
     },
   ]);
   reflectFirstScopes();
   reflectKeys();
   try {
-    // A row's cells are read again where a mark asks, so whoever moves what they read
-    // says so, and a press in the same task reads the move.
-    target.value = second;
-    paintKeys();
+    // A press in the same task reads the move.
+    target.set(second);
     second.click();
     assert.equal(count, 1);
   } finally {
@@ -2185,7 +2181,7 @@ test("context aliases project the selected source route's availability", async (
   ]);
   reflectFirstScopes();
   const contextual = scopesAt(owner).find((scope) => scope.contextual).rows[0];
-  assert.deepEqual(bindings(contextual), ["1", "2"]);
+  assert.deepEqual(bindings(readAtom, contextual), ["1", "2"]);
   assert.equal(live(readAtom, contextual), true);
   assert.deepEqual(
     commandEntries(readAtom, contextual).map(({ id }) => id),
@@ -2193,7 +2189,7 @@ test("context aliases project the selected source route's availability", async (
   );
   assert.deepEqual(commandEntries(readAtom, contextual, ["1"]), []);
   assert.deepEqual(
-    commandPresentations(readAtom, contextual, bindings(contextual), {
+    commandPresentations(readAtom, contextual, bindings(readAtom, contextual), {
       includeUnavailable: true,
     }).map(({ id }) => id),
     ["probe.alias-one", "probe.alias-two"],
@@ -2234,6 +2230,7 @@ test("page command scopes share native activation and hand removed controls back
         id: "probe.page",
         title: "Apply page action",
         keys: ["x"],
+        touch: false,
         control,
         when: () => available,
         run: () => runs++,
@@ -2471,7 +2468,7 @@ test("a face shows over its control or the box that holds it, and is withheld ov
 test("a row with target stays live when absent, maps its mounted target, and skips an undefined bindingBadge", async () => {
   const { createCommandHints } =
     await import("../../browser/runtime/readings/key-badges/command-hints.js");
-  const { readReaching } =
+  const { reachingNow: readReaching } =
     await import("../../browser/runtime/dom/keyboard/control-keys.js");
   const owner = document.createElement("section");
   const holder = document.createElement("div");
@@ -2492,14 +2489,15 @@ test("a row with target stays live when absent, maps its mounted target, and ski
     el.checkVisibility = () => true;
   }
   document.elementFromPoint = () => target;
-  let current = /** @type {Element | null} */ (null);
+  // The target the row names, which its cell reads through `get`.
+  const current = createStateAtom(/** @type {Element | null} */ (null));
   let showBadge = false;
   keys(owner, "Target row", [
     {
       id: "probe.target-entry",
       title: "Enter box",
       keys: ["c"],
-      target: () => current,
+      target: (get) => get(current.atom),
       bindingBadge: () => (showBadge ? badge : undefined),
       run: () => {},
     },
@@ -2517,7 +2515,7 @@ test("a row with target stays live when absent, maps its mounted target, and ski
     assert.equal(absent.controls.has(target), false);
 
     // Mounted target maps `c` to the target, and undefined bindingBadge paints no face or chip.
-    current = target;
+    current.set(target);
     const mounted = readReaching();
     assert.deepEqual(mounted.controls.get(target), ["c"]);
     hints.paint();
@@ -2626,7 +2624,7 @@ test("decision rows and routes reject computed titles with their command identit
   ]) {
     const id = row.routes?.[0].id ?? row.id;
     assert.throws(
-      () => decisionControls([{ source, row }], "the test obligation"),
+      () => decisionControls(readAtom, [{ source, row }], "the test obligation"),
       (error) => error.message.includes(id) && error.message.includes("title"),
     );
   }
@@ -2774,7 +2772,7 @@ test("a key is named beside a row only while its press would run the row", (t) =
   keys(owner, commandScope("Fixture", rows));
   owner.focus();
   assert.equal(saying(rows), "Escape cancel, g top, w or q leave");
-  assert.equal(activeCommandBinding(["fixture.top"]), "g");
+  assert.equal(activeCommandBinding(readAtom, ["fixture.top"]), "g");
   // A nearer scope takes `g`, so from inside it the outer row's `g` goes unsaid, in an
   // announcement and beside the command alike.
   keys(
@@ -2783,7 +2781,7 @@ test("a key is named beside a row only while its press would run the row", (t) =
   );
   inner.focus();
   assert.equal(saying(rows), "Escape cancel, w or q leave");
-  assert.equal(activeCommandBinding(["fixture.top"]), null);
+  assert.equal(activeCommandBinding(readAtom, ["fixture.top"]), null);
   // A widget's announcement that gives the rows is heard with the same keys after its
   // words, read as the words are said.
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -3424,7 +3422,7 @@ test("a focus move reads again only the keys and buttons that ask where the user
       id: "probe.asking",
       title: "Act",
       keys: ["Alt+6"],
-      when: () => focused(readAtom) === asking,
+      when: (get) => focused(get) === asking,
       run: () => {},
     },
   ]);

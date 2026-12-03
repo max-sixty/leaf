@@ -286,7 +286,8 @@ function quoteReading(get          , thread              ) {
     // resolved passage of those words can supply the quote's complete reading, which
     // a passage a move put the thread on (`rewritten_from`) doesn't hold.
     localReading:
-      Boolean(words) && (placement?.kind !== "passage" || Boolean(thread.rewritten_from)),
+      Boolean(words) &&
+      (placement?.kind !== "passage" || Boolean(thread.rewritten_from)),
     trail:
       !detached && placement?.place
         ? partTrail(get, placement.place)

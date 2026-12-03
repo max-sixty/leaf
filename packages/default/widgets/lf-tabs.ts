@@ -943,27 +943,30 @@ export const TabSet = Html.component({
       opening(props, open, -1, "arrival"),
     );
   },
-  update: ($, message) => {
-    const open = (id: string, how: typeof Opening.Type, pointer = false) => {
-      const next = opened($.props, $.model, id, how, pointer);
+  update: {
+    PressedTab: ($, { id, pointer }) => {
+      const next = opened($.props, $.model, id, "press", pointer);
       return next ? $.set(next.model).run(next.command) : $.model;
-    };
-    return TabsMessage.match(message, {
-      PressedTab: ({ id, pointer }) => open(id, "press", pointer),
-      SteppedToTab: ({ id }) => open(id, "step"),
-      RevealedPanel: ({ id }) => open(id, "reveal"),
-      FocusedTab: ({ id }) =>
-        $.model.focused === id ? $.model : $.evolve({ focused: id }),
-      PressedStripEdge: ({ to }) => $.run(PageStrip.make({ to })),
-      ScrolledStrip: () => ($.model.travel ? $.evolve({ travel: false }) : $.model),
-      // Scrolling or resizing the strip ends the underline's travel at its open tab,
-      // and the open tab stays in the strip as its width changes.
-      ResizedStrip: ({ vertical, holds, over }) => {
-        const measured = $.evolve({ travel: false, vertical, holds, over });
-        const { open: id } = $.model;
-        return id === null ? measured : measured.run(ShowTab.make({ id }));
-      },
-    });
+    },
+    SteppedToTab: ($, { id }) => {
+      const next = opened($.props, $.model, id, "step", false);
+      return next ? $.set(next.model).run(next.command) : $.model;
+    },
+    RevealedPanel: ($, { id }) => {
+      const next = opened($.props, $.model, id, "reveal", false);
+      return next ? $.set(next.model).run(next.command) : $.model;
+    },
+    FocusedTab: ($, { id }) =>
+      $.model.focused === id ? $.model : $.evolve({ focused: id }),
+    PressedStripEdge: ($, { to }) => $.run(PageStrip.make({ to })),
+    ScrolledStrip: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
+    // Scrolling or resizing the strip ends the underline's travel at its open tab,
+    // and the open tab stays in the strip as its width changes.
+    ResizedStrip: ($, { vertical, holds, over }) => {
+      const measured = $.evolve({ travel: false, vertical, holds, over });
+      const { open: id } = $.model;
+      return id === null ? measured : measured.run(ShowTab.make({ id }));
+    },
   },
   view: (h, model) => {
     const props = h.props;

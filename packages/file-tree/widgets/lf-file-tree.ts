@@ -345,26 +345,25 @@ export const FileTree = Html.component({
   message: FileTreeMessage,
 }).make({
   init: ({ props }) => ({ rows: -1, closed: keptClosed(props) }),
-  update: ($, message) =>
-    FileTreeMessage.match(message, {
-      CountedRows: ({ rows }) => $.evolve({ rows }),
-      ClosedFolders: ({ closed }) => $.evolve({ closed }),
-      OpenedFile: ({ path }) => {
-        const key = $.props.value?.files.find((file) => file.path === path)?.key;
-        return $.props.linked && key
-          ? $.run(
-              Navigate.make({
-                to: {
-                  reference: "for",
-                  datum: key,
-                  success: `Opened ${path}.`,
-                  missing: `${path} is no longer available.`,
-                },
-              }),
-            )
-          : $.model;
-      },
-    }),
+  update: {
+    CountedRows: ($, { rows }) => $.evolve({ rows }),
+    ClosedFolders: ($, { closed }) => $.evolve({ closed }),
+    OpenedFile: ($, { path }) => {
+      const key = $.props.value?.files.find((file) => file.path === path)?.key;
+      return $.props.linked && key
+        ? $.run(
+            Navigate.make({
+              to: {
+                reference: "for",
+                datum: key,
+                success: `Opened ${path}.`,
+                missing: `${path} is no longer available.`,
+              },
+            }),
+          )
+        : $.model;
+    },
+  },
   view: (h, model) => {
     const { value, label } = h.props;
     const files = value?.files ?? [];

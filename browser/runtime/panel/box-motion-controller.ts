@@ -454,9 +454,9 @@ export function createBoxMotionController({
   }
 
   // The box's cover changed (`declareCover` above), which no scroll or resize tells
-  // the readings of what the user sees (dom/geometry.js, `watchRoom`). A fold changes
-  // its width alone, since the leaf is as tall as the row (floating-panel.css,
-  // `--lf-fp-folded`).
+  // the readings of what the user sees (dom/geometry.js, `watchRoom`). Folding a row of
+  // one line moves only the box's left edge and width, since the leaf is as tall as
+  // that row (floating-panel.css, `--lf-fp-folded`).
   function announceReach() {
     const { left, top, right, bottom, height } = restRect();
     const cover =

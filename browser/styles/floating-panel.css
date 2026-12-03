@@ -29,8 +29,8 @@
        (controls.css, `data-lf-corner`; response.css, `.lf-composer-media`). */
     --lf-ground: var(--lf-fp-surface);
     --lf-ring: var(--lf-fp-ring);
-    /* The leaf's tile: square, and as tall as the row, so folding and unfolding move
-       the box's left edge and never its top. */
+    /* The leaf's tile: square, and as tall as a row of one line, so folding and
+       unfolding that row move the box's left edge and width and never its top. */
     --lf-fp-folded: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
     /* The narrowest the leaf or the row's ✕ stands, larger under a finger. */
     --lf-fp-aim: 32px;

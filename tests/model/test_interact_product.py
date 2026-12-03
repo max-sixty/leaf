@@ -1192,8 +1192,6 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
             "id",
             "title",
             "anchor",
-            "detached_from",
-            "rewritten_from",
             "resolved",
             "unread",
             "attention",

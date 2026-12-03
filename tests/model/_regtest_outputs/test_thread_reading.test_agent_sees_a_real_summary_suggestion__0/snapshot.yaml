@@ -1,7 +1,7 @@
 # The summary hint from real thread events and the delivery an explicit wait prints.
 
 delivery:
-  format: leaf-delivery/68
+  format: leaf-delivery/71
   id: <delivery>
   created_at: <time>
   acknowledge: >-
@@ -18,8 +18,6 @@ delivery:
         - id: event-2
           title: null
           anchor: null
-          detached_from: null
-          rewritten_from: null
           resolved: null
           elided:
             messages: 0

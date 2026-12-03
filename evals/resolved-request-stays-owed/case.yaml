@@ -28,7 +28,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/68",
+     "format": "leaf-delivery/71",
      "id": "c41d07e2",
      "created_at": 1795313595.4,
      "acknowledge": null,
@@ -44,8 +44,6 @@ vars:
          "anchor": {
           "section": "review"
          },
-         "detached_from": null,
-         "rewritten_from": null,
          "resolved": "user",
          "elided": {
           "messages": 0,
@@ -130,7 +128,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/68",
+         "format": "leaf-delivery/71",
          "id": "c41d07e2",
          "created_at": 1795313595.4,
          "acknowledge": null,
@@ -146,8 +144,6 @@ variants:
              "anchor": {
               "section": "review"
              },
-             "detached_from": null,
-             "rewritten_from": null,
              "resolved": "user",
              "elided": {
               "messages": 0,
@@ -224,7 +220,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/68",
+         "format": "leaf-delivery/71",
          "id": "c41d07e2",
          "created_at": 1795313595.4,
          "acknowledge": null,
@@ -240,8 +236,6 @@ variants:
              "anchor": {
               "section": "review"
              },
-             "detached_from": null,
-             "rewritten_from": null,
              "resolved": "user",
              "elided": {
               "messages": 0,
@@ -315,7 +309,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/68",
+         "format": "leaf-delivery/71",
          "id": "c41d07e2",
          "created_at": 1795313595.4,
          "acknowledge": null,
@@ -331,8 +325,6 @@ variants:
              "anchor": {
               "section": "review"
              },
-             "detached_from": null,
-             "rewritten_from": null,
              "resolved": null,
              "elided": {
               "messages": 0,
@@ -419,7 +411,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/68",
+         "format": "leaf-delivery/71",
          "id": "c41d07e2",
          "created_at": 1795313595.4,
          "acknowledge": null,
@@ -435,8 +427,6 @@ variants:
              "anchor": {
               "section": "review"
              },
-             "detached_from": null,
-             "rewritten_from": null,
              "resolved": null,
              "elided": {
               "messages": 0,

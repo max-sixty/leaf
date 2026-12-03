@@ -35,7 +35,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/68",
+     "format": "leaf-delivery/71",
      "id": "c31f7a52",
      "created_at": 1795050000.0,
      "acknowledge": null,
@@ -51,8 +51,6 @@ vars:
          "anchor": {
           "section": "poll-interval"
          },
-         "detached_from": null,
-         "rewritten_from": null,
          "resolved": null,
          "elided": {
           "messages": 0,
@@ -161,7 +159,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/68",
+         "format": "leaf-delivery/71",
          "id": "5d08e6b1",
          "created_at": 1795050000.0,
          "acknowledge": null,
@@ -177,8 +175,6 @@ variants:
              "anchor": {
               "section": "poll-interval"
              },
-             "detached_from": null,
-             "rewritten_from": null,
              "resolved": null,
              "elided": {
               "messages": 0,
@@ -190,7 +186,10 @@ variants:
                "seq": 20,
                "ts": "2026-11-18T19:38:56.497-08:00",
                "author": "user",
-               "text": "Why does the importer poll every 2 seconds? Check what the lease allows."
+               "text": "Why does the importer poll every 2 seconds? Check what the lease allows.",
+               "anchor": {
+                "section": "poll-interval"
+               }
               },
               {
                "id": "a41f09d2",
@@ -292,7 +291,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/68",
+         "format": "leaf-delivery/71",
          "id": "e7a20c94",
          "created_at": 1795050600.0,
          "acknowledge": null,
@@ -308,8 +307,6 @@ variants:
              "anchor": {
               "section": "retry-loop"
              },
-             "detached_from": null,
-             "rewritten_from": null,
              "resolved": null,
              "elided": {
               "messages": 0,

@@ -87,7 +87,6 @@ def test_a_visual_admits_the_parts_its_prefixes_begin(page_dir):
     assert stamp(page_dir, "Changed the diagram's parts").exit_code == 0
     thread = build_threads(events_model.read_events(page_dir), {})[root["id"]]
     assert thread["anchor"] == {"section": "flow"}
-    assert thread["rewritten_from"] == root["anchor"]
 
 
 def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
@@ -161,8 +160,6 @@ def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
             "id": root["id"],
             "anchor": current,
             "title": "Agent thread",
-            "detached_from": None,
-            "rewritten_from": root["anchor"],
             "resolved": None,
             "unread": [root["id"], reply["id"]],
             "attention": None,
@@ -278,13 +275,9 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
         for identity in selected
     )
 
-    # The fold keeps the words each automatic move left, which the panel goes on
-    # naming, and a reply that places the thread on that same section keeps them too.
     folded = build_threads(events, {})
-    assert folded[roots["Alpha"]["id"]]["rewritten_from"] == roots["Alpha"]["anchor"]
-    assert folded[roots["Unchanged"]["id"]]["rewritten_from"] is None
+    assert folded[roots["Unchanged"]["id"]]["anchor"] == roots["Unchanged"]["anchor"]
     assert folded[reaction["id"]]["anchor"] == {"section": "labels"}
-    assert folded[reaction["id"]]["rewritten_from"] == reaction["anchor"]
     placed = CliRunner().invoke(
         cli_model.cli,
         [
@@ -301,7 +294,6 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
     assert placed.exit_code == 0, placed.output
     replaced = build_threads(events_model.read_events(page_dir), {})
     assert replaced[roots["Alpha"]["id"]]["anchor"] == {"section": "labels"}
-    assert replaced[roots["Alpha"]["id"]]["rewritten_from"] == roots["Alpha"]["anchor"]
 
 
 def test_a_quote_without_a_section_detaches_when_its_words_disappear(page_dir):
@@ -320,7 +312,6 @@ def test_a_quote_without_a_section_detaches_when_its_words_disappear(page_dir):
     assert stamp(page_dir, "Revised the unsectioned passage").exit_code == 0
     thread = build_threads(events_model.read_events(page_dir), {})[root["id"]]
     assert thread["anchor"] is None
-    assert thread["detached_from"] == root["anchor"]
     moved = CliRunner().invoke(
         cli_model.cli,
         [
@@ -408,8 +399,6 @@ def test_an_agent_reply_can_remove_a_subject_and_detach_its_open_thread(page_dir
             "id": root["id"],
             "anchor": None,
             "title": "Agent thread",
-            "detached_from": root["anchor"],
-            "rewritten_from": None,
             "resolved": None,
             "unread": [root["id"], reply["id"]],
             "attention": None,
@@ -436,7 +425,6 @@ def test_an_agent_reply_can_remove_a_subject_and_detach_its_open_thread(page_dir
     assert reattached.exit_code == 0, reattached.output
     [thread] = state_json(page_dir)["threads"]
     assert thread["anchor"] == {"section": "flow"}
-    assert thread["detached_from"] is None
 
 
 def test_a_moving_reply_validates_markup_against_the_prospective_revision(page_dir):

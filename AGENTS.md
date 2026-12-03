@@ -210,7 +210,8 @@ prototype or review of a step, is judged by idiom, and a page may get slower for
 while as its parts move. A step or a prototype does answer for growth. Its
 `leaf-dev bench` run, base beside head, marks `!` each reading whose cost grows faster
 with the page than the rule above allows. A reading marked on head but not on base is
-a cost the change added, and the change fixes it before it lands or is recommended.
+a cost the change added, and so is one marked on both whose order the change raises,
+as from n² to n³. The change fixes such a cost before it lands or is recommended.
 Beyond that run, and the fix for a reading it marks, no step, prototype or review
 compares designs by their timings, holds a merge on a timing, or investigates one.
 

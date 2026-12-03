@@ -773,7 +773,7 @@ export function createSelectionComposer({
         suggestionMode
           ? "Replacement text"
           : pendingAbout.read()
-            ? "About the layer"
+            ? "Comment on the interface…"
             : COMMENT_HINT,
       sends: () => (suggestionMode ? "suggest" : "comment"),
       allowsMedia: () =>

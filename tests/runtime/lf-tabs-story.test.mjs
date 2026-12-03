@@ -247,7 +247,7 @@ test("a queue's row says whose turn its question is, on its line or in its name"
   assert.deepEqual(pick(facts({ asked: asked({ total: 2 }), onMe: true })), {
     answer: "",
     waiting: true,
-    description: "To answer. 2 widget questions answered",
+    description: "To answer. 2 questions answered",
   });
   assert.deepEqual(pick(facts({ asked: asked({ onUser: 1, open: 1 }), onMe: true })), {
     answer: "",

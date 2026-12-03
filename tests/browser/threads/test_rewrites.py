@@ -688,7 +688,7 @@ def test_a_rewrite_keeps_the_message_as_it_stood(browser, serve, surface):
         assert editing[side] == shown[side], (shown, editing)
     assert editing["lines"] == shown["lines"], (shown["lines"], editing["lines"])
     expect(
-        message.get_by_role("button", name="Remove attached image 1", exact=True)
+        message.get_by_role("button", name="Remove image", exact=True)
     ).to_be_attached()
 
 

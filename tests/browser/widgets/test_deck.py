@@ -84,7 +84,7 @@ def test_a_pass_moves_on_by_answers_keeps_later_and_reviews_every_card(browser, 
         page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
     ).to_have_count(0)
 
-    again(page, "Go through the 1 left")
+    again(page, "Review 1 remaining card")
     open_card(page, "beta-ask")
     page.locator("lf-deck .lf-deck-back").click()
     open_card(page, "store-ask")
@@ -156,7 +156,7 @@ def test_the_end_of_the_pass_lists_each_answer_and_a_row_opens_its_card(browser,
     page.keyboard.press("2")
     round_trip(page)
     end = page.locator("lf-deck .lf-deck-end")
-    expect(end.get_by_role("button", name="Go through the 1 left")).to_be_focused()
+    expect(end.get_by_role("button", name="Review 1 remaining card")).to_be_focused()
 
     recap = end.locator(".lf-deck-recap > li")
     expect(recap.locator("a")).to_have_text(
@@ -468,7 +468,7 @@ def test_a_card_brought_back_below_the_opening_stands_whole_above_the_panel(
         page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
     ).to_have_count(0)
 
-    again(page, "Go through the 1 left")
+    again(page, "Review 1 remaining card")
     open_card(page, "tall-ask")
     panel_top = page.locator(".lf-fp-row").bounding_box()["y"]
     page.wait_for_function(WHOLE_ABOVE, arg=panel_top)
@@ -491,7 +491,7 @@ def test_by_keyboard_an_answer_lands_on_the_next_question_once(browser, serve):
     round_trip(page)
     end = page.locator("lf-deck .lf-deck-end")
     expect(end).to_contain_text("One still waits on you.")
-    again = end.get_by_role("button", name="Go through the 1 left")
+    again = end.get_by_role("button", name="Review 1 remaining card")
     expect(again).to_be_focused()
     page.keyboard.press("Enter")
     open_card(page, "beta-ask")
@@ -590,7 +590,7 @@ def test_by_keyboard_the_forward_control_hands_over_to_the_step_back_in(browser,
     expect(forward_control).to_be_focused()
     page.keyboard.press("Enter")
     end = page.locator("lf-deck .lf-deck-end")
-    expect(end.get_by_role("button", name="Go through the 1 left")).to_be_focused()
+    expect(end.get_by_role("button", name="Review 1 remaining card")).to_be_focused()
 
 
 def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(

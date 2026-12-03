@@ -3,7 +3,7 @@
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
-from render_harness import holding, leaf_page, open_page, rendered
+from render_harness import holding, leaf_page, open_page, rendered, tab_onto
 
 from browser.test_render_drawing import draw_over, trace
 
@@ -266,6 +266,12 @@ def test_drawing_preview_failure_keeps_ink_and_reports_missing_context(browser, 
         "button", name="Inspect drawing, 1 stroke; page preview unavailable"
     )
     expect(inspect).to_be_visible()
+    tab_onto(inspect)
+    preview_card = page.locator("#lf-preview")
+    expect(preview_card).to_be_visible()
+    expect(preview_card).to_contain_text("Inspect drawing")
+    expect(preview_card).to_contain_text("Capture refused")
+    assert "Page preview unavailable" not in preview_card.inner_text()
     inspect.click()
     viewer = page.get_by_role("dialog", name="Image preview")
     expect(viewer.locator("img.pswp__img")).to_be_visible()

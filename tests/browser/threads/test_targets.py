@@ -13,7 +13,9 @@ from render_harness import (
     EXAMPLE_PACKAGES,
     RELEASE_FOCUS,
     any_owner_entry,
+    clocked,
     cursor_at,
+    dwelt,
     expect_design_mode,
     leaf_page,
     open_page,
@@ -847,7 +849,7 @@ def test_a_thread_s_head_names_the_headings_over_its_words(browser, serve):
         serve.page_dir, "Is this needed?", {"section": "lede", "quote": "Read this"}
     )
     on_heading = panel_comment(serve.page_dir, "Rename this?", {"section": "rollout"})
-    page = open_page(browser, url)
+    page = open_page(clocked(browser), url)
     # The head is the panel view's: a card beside words no revision changed draws none.
     choose_threads_in_panel(page)
     for thread, label in (
@@ -859,7 +861,10 @@ def test_a_thread_s_head_names_the_headings_over_its_words(browser, serve):
         expect(head).not_to_have_attribute("title", re.compile(".*"))
     head = open_from_threads(page, on_heading).locator(".lf-thread-quote-head")
     expect(head.locator(".lf-quote-label")).to_have_text("§ heading · Rollout")
-    expect(head).to_have_attribute("title", "Release plan")
+    expect(head).not_to_have_attribute("title", re.compile(".*"))
+    head.locator(".lf-quote-label").hover()
+    dwelt(page)
+    expect(page.locator("#lf-preview .lf-preview-word")).to_have_text("Release plan")
 
 
 @pytest.mark.parametrize("quoted", [True, False], ids=["short-quote", "whole-section"])

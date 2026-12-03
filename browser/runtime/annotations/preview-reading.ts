@@ -471,9 +471,23 @@ function readingOf(
     title && !` ${wordsOf(name)} `.includes(` ${wordsOf(title)} `) ? title : null;
   if (!declared && !unsaid && !keys.length && !titled) return null;
   const reading = lines(declared ?? null, { name, keys, title: titled }, exclude);
-  // Made of the control's own name and keys alone, it says what a screen reader already
-  // hears from them.
-  if (reading) reading.restates = !declared && !titled;
+  // Made of the control's own name and keys alone — including a shorter declared name
+  // that only repeats words the accessible name already gives — it says what a screen
+  // reader already hears from them.
+  const restatesName =
+    reading?.name == null ||
+    reading.name === name ||
+    (typeof reading.name === "string" &&
+      Boolean(wordsOf(reading.name)) &&
+      ` ${wordsOf(name)} `.includes(` ${wordsOf(reading.name)} `));
+  if (reading)
+    reading.restates =
+      !titled &&
+      restatesName &&
+      !(declared && "keys" in declared && declared.keys?.length) &&
+      !reading.detail.length &&
+      !reading.list &&
+      !reading.surface;
   const read = beyondFace(reading, () => face);
   // Key chips the face doesn't draw press the control, so its whole name heads them.
   return quiet && read?.keys.length && read.name === quiet

@@ -5,7 +5,9 @@ import test from "node:test";
 import {
   KINDS,
   contributionEntry,
+  countedKind,
   normalizeContributionReading,
+  pluralKind,
 } from "../../browser/runtime/base/contribution-model.js";
 import {
   canFold,
@@ -607,8 +609,27 @@ test("Page Map orders waiting On Me items ahead of ordinary threads on the same 
     ["fyi", "ask", "on-me:q"],
   );
   // Page Map lists every item and puts actionable On Me items ahead of ordinary threads.
+  const [group0] = map([entry]);
   assert.deepEqual(
-    map([entry])[0].actions.map((action) => action.item.id),
+    group0.actions.map((action) => action.item.id),
     ["ask", "on-me:q", "fyi"],
   );
+  assert.deepEqual(
+    group0.actions.map((action) => action.label),
+    ["Open thread: Question", "Waiting on me: Decision", "Open thread: FYI note"],
+  );
+});
+
+test("contribution kinds pluralize and count without appending raw s suffixes", () => {
+  assert.equal(pluralKind(KINDS["on-me"]), "On Me");
+  assert.equal(pluralKind(KINDS.sent), "Queued updates");
+  assert.equal(countedKind(KINDS.comment, 2), "2 threads");
+  assert.equal(countedKind(KINDS.restated, 2), "2 rewritten");
+  assert.equal(countedKind(KINDS["on-me"], 2), "2 On Me");
+  assert.equal(countedKind(KINDS.user, 2), "2 of my changes");
+  assert.equal(countedKind(KINDS.activity, 3), "3 working");
+  const reported = inventory({
+    items: [marker("r1", "reported", { text: "API latency" })],
+  });
+  assert.equal(map([reported])[0].actions[0].label, "Show API latency");
 });

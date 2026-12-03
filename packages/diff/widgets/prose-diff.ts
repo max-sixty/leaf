@@ -12,6 +12,7 @@
  * `.lf-prose-diff-attr`. */
 
 import { diffArrays } from "/vendor/jsdiff.esm.js";
+import { counted } from "/runtime/lib/words.js";
 import {
   MAX_EDIT_LENGTH,
   alignInlineText,
@@ -904,7 +905,7 @@ export function buildFoldedProseTree(
       if (openFoldKeys?.has(foldKey)) details.open = true;
       const summary = doc.createElement("summary");
       summary.className = "lf-prose-diff-fold-summary lf-disclosure-marker";
-      summary.textContent = `${count} unchanged blocks`;
+      summary.textContent = counted(count, "unchanged section");
       details.append(summary);
       const body = doc.createElement("div");
       body.className = "lf-prose-diff-fold-body";

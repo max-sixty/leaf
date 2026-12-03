@@ -625,9 +625,7 @@ const settlementProps = (
   return {
     reopen,
     label:
-      reopen && model.resolvedBy
-        ? `✓ ${model.resolvedBy} · ${state.label}`
-        : state.label,
+      reopen && model.resolvedBy ? `${model.resolvedBy} · ${state.label}` : state.label,
     keys: reopen ? settle.reopen : settle.resolve,
   };
 };

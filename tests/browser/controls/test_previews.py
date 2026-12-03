@@ -1110,6 +1110,28 @@ def test_a_preview_shown_on_focus_describes_what_focus_is_on(engine, request, se
     assert entry.get_attribute("aria-describedby") is None
 
 
+def test_a_short_declared_name_replaces_restating_aria_describedby(browser, serve):
+    """When a preview's name only shortens words already in the control's accessible name,
+    hovering or focusing shows it cleanly on screen without repeating it to screen readers."""
+    url = serve(
+        leaf_page(
+            "Attached control",
+            '<p><button id="thumb" type="button" aria-label="View image, 1 of 2"></button></p>',
+        )
+    )
+    page = open_page(browser, url)
+    thumb = page.locator("#thumb")
+    thumb.evaluate("el => { el.lfPreview = () => ({ name: 'View image' }); }")
+    tab_onto(thumb)
+    expect(page.locator(PREVIEW)).to_be_visible()
+    expect(page.locator(f"{PREVIEW} .lf-preview-word")).to_have_text("View image")
+    assert thumb.get_attribute("aria-describedby") is None
+    described = thumb.evaluate(
+        "(el) => (el.ariaDescribedByElements ?? []).map((n) => n.id)"
+    )
+    assert "lf-preview" not in described
+
+
 LINKS_PAGE = leaf_page(
     "Links into the page",
     """

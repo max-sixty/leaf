@@ -246,7 +246,7 @@ def test_picture_paste_belongs_to_the_composer_not_the_shared_text_field(
         write(editor, "A later document edit")
         page.keyboard.press("Escape")
         compose(page, "#passage")
-        page.get_by_role("button", name="Remove attached image 1", exact=True).click()
+        page.get_by_role("button", name="Remove image", exact=True).click()
         expect(page.locator(".lf-composer-media img")).to_have_count(0)
         page.locator("h1").click()
         page.keyboard.press("g")

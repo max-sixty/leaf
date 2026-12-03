@@ -110,8 +110,13 @@ const markKeys = (option: Element): DrawnKeys<OptionMessage> => {
         plural: "options",
         rows: () => optionsOf(host).flatMap((o) => markOf(o) ?? []),
       }),
-      { id: "option.toggle", keys: [" "], title: "toggle", control: ".lf-pick" },
-      { id: "option.reach", keys: [], label: "⇥", title: "Reach an option's mark" },
+      {
+        id: "option.toggle",
+        keys: [" "],
+        title: "toggle selection",
+        control: ".lf-pick",
+      },
+      { id: "option.reach", keys: [], label: "⇥", title: "Move to an option" },
     ],
   };
 };

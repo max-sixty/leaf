@@ -73,6 +73,7 @@ import { isHTML, under } from "/runtime/lib/shadow-tree.js";
 import { atLayoutPrecision, keeps } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
+import { counted } from "/runtime/lib/words.js";
 
 const SWIPE = 80;
 const FLICK = 0.11;
@@ -996,7 +997,9 @@ export const Deck = Html.component({
     const current = open === null ? null : (cards[open] ?? null);
     const returned = returning ? cards[returning.card] : undefined;
     const left = reading?.cards.filter((card) => card.waiting).length ?? 0;
-    const review = left ? `Go through the ${left} left` : "Review from the start";
+    const review = left
+      ? `Review ${counted(left, "remaining card")}`
+      : "Review from the start";
     const word =
       open === null ? review : reading?.cards[open]?.waiting ? "Later" : "Next";
     const behind =

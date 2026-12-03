@@ -16,6 +16,7 @@ admission records an event's meaning (`event_contracts.append_admitted`), so a
 later Leaf whose vocabulary reads old markup differently reads the same history.
 """
 
+from leaf.log.events import retractions
 from leaf.source.reading import SourceReading
 
 
@@ -37,19 +38,11 @@ def once_asked(events: list, revision: int | None = None) -> set[str]:
     asked in that version and later counts. The record on the event publishing
     revision k describes the version k replaced, so it counts for a widget unless a
     stamp at revision k or later restated it."""
-    restated: dict[str, int] = {}
-    replacements = []
-    for event in events:
-        if revision is not None and event.get("revision", 0) > revision:
-            continue
-        if event["kind"] == "note":
-            for identity in event.get("restated", ()):
-                restated[identity] = max(restated.get(identity, 0), event["revision"])
-        if "replaced" in event:
-            replacements.append(event)
+    restated = retractions(events, revision)
     return {
         widget
-        for event in replacements
+        for event in events
+        if "replaced" in event and (revision is None or event["revision"] <= revision)
         for widget in event["replaced"]["asked"]
         if event["revision"] > restated.get(widget, 0)
     }

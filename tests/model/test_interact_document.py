@@ -4243,6 +4243,26 @@ def withdrawn_after_three_versions(page_dir) -> Path:
     return files_model.revision_path(page_dir, revision)
 
 
+def test_a_stamp_that_publishes_a_version_records_what_it_replaced(page_dir):
+    """A stamp that publishes the saved source names the new revision on its note,
+    which records what the version it replaces held (`replaced_versions`), as an
+    activation does. Here the question the first version asked, which the stamped
+    version settles without restating, so the obligation stands withdrawn."""
+    source = PAGE.replace(PAGE_GROUP, ASKING)
+    (page_dir / "index.html").write_text(source)
+    assert revisioning_model.activate_source(page_dir).error is None
+    (page_dir / "index.html").write_text(source.replace(ASKING, SETTLED))
+    publish(page_dir)
+    [note] = [
+        event for event in events_model.read_events(page_dir) if event["kind"] == "note"
+    ]
+    assert (note["revision"], note["replaced"]["asked"]) == (2, ["choice"])
+    state = agent_state_model.cmd_page_state(page_dir, include_settled=True)
+    assert [(item["state"], item["outcome"]) for item in state["obligations"]] == [
+        ("done", "dropped")
+    ]
+
+
 def test_a_cold_work_reading_parses_the_live_version_alone(page_dir, monkeypatch):
     """What earlier versions asked comes from the log (`replaced_versions`), so a new
     process reads the page's obligations from the live version alone, however many

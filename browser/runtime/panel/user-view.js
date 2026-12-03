@@ -246,11 +246,13 @@ export function observeUserView() {
     Effect.gen(function* () {
       while (true) {
         yield* Effect.sleep(REPORT_MS);
-        try {
-          if (document.visibilityState !== "hidden") report({ inspect: true });
-        } catch (error) {
-          reportCarried(error, "user view heartbeat");
-        }
+        yield* Effect.sync(() => {
+          try {
+            if (document.visibilityState !== "hidden") report({ inspect: true });
+          } catch (error) {
+            reportCarried(error, "user view heartbeat");
+          }
+        });
       }
     }),
     "user view heartbeat",

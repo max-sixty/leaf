@@ -502,7 +502,7 @@ export function nearest({ frames }         , x        , y        ) {
  * redraw's own data is the same data. */
 
 /** A value as its datum's token writes it. */
-function written(value         ) {
+export function written(value         ) {
   const said =
     value instanceof Date
       ? Number.isNaN(value.getTime())
@@ -649,7 +649,7 @@ export const datumWords = (datum        ) =>
 
 // A value as its token wrote it, back in its own characters. A token an agent wrote
 // by hand may hold a `%` that writes nothing, and reads as it stands.
-function unwritten(value        ) {
+export function unwritten(value        ) {
   try {
     return decodeURIComponent(value);
   } catch {

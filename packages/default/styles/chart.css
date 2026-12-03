@@ -62,6 +62,14 @@ lf-chart .lf-chart-marks {
   stroke: none;
   pointer-events: none;
 }
+/* An axis's box lies beneath its tick labels (chart-drawing.js) and draws nothing of
+   its own until Leaf strokes it, as it strokes a ring. It takes the pointer over the
+   labels and the gaps between them, so a press there takes the axis. */
+lf-chart .lf-chart-axis {
+  fill: none;
+  stroke: none;
+  pointer-events: all;
+}
 /* The reach of the reader's point, round its ring and along its line
    (chart-drawing.js), as wide as the smallest box a user aims at: a press within it
    comments on the point, and a press elsewhere on the drawing on the whole chart

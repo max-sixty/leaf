@@ -107,7 +107,7 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
                                  - parseFloat(s.borderBottomWidth); }"""
     assert abs(form.evaluate(inner_height) - option.evaluate(inner_height)) < 0.5
 
-    card_words = page.locator("#br-steel > strong")
+    card_words = page.locator("#br-steel strong")
     card_field = page.locator("#bracket .lf-another leaf-text")
     assert same_face(card_field.evaluate(typography), card_words.evaluate(typography))
     assert abs(card_field.bounding_box()["x"] - card_words.bounding_box()["x"]) < 0.5
@@ -234,7 +234,7 @@ def test_an_option_mark_keeps_addition_and_clarification_as_separate_routes(
     page.keyboard.press("Enter")
     expect(mark).to_be_focused()
     expect(page.locator("#storage-options .lf-another leaf-text")).not_to_be_focused()
-    expect(page.locator("#storage-options > lf-option[selected]")).to_have_count(0)
+    expect(page.locator("#storage-options lf-option[selected]")).to_have_count(0)
 
     # Located on the obligation shows its discussion beside it, so c enters the reply
     # instead of adding an answer or opening another comment box.
@@ -246,7 +246,7 @@ def test_an_option_mark_keeps_addition_and_clarification_as_separate_routes(
     expect(page.locator("#storage-options .lf-another leaf-text")).not_to_be_focused()
     page.keyboard.press("Escape")
     expect(reply).not_to_be_focused()
-    expect(page.locator("#storage-options > lf-option[selected]")).to_have_count(0)
+    expect(page.locator("#storage-options lf-option[selected]")).to_have_count(0)
 
 
 def test_the_add_field_hands_its_words_to_the_option_it_drew(held_events, serve):
@@ -522,7 +522,7 @@ def test_on_a_phone_options_draw_no_keys_and_return_adds_a_written_one(browser, 
     field.tap()
     page.keyboard.type("Ask the neighbours first")
     page.keyboard.press("Enter")
-    added = page.locator("#bracket > lf-option[data-lf-added]")
+    added = page.locator("#bracket lf-option[data-lf-added]")
     expect(added).to_have_attribute("selected", "")
     expect(added).to_contain_text("Ask the neighbours first")
     expect(field).to_have_js_property("value", "")
@@ -614,7 +614,9 @@ def test_firefox_s_copy_of_a_group_builds_no_add_field(firefox_browser, serve):
     # From inside an option's words to over the field, where Firefox has moved the
     # selection into the field's shadow root by the time the drag ends.
     start = page.locator("#br-steel").evaluate("""option => {
-      const text = [...option.childNodes].find((node) => node.data?.includes("drop-in"));
+      const walk = document.createTreeWalker(option, NodeFilter.SHOW_TEXT);
+      let text = walk.nextNode();
+      while (!text.data.includes("drop-in")) text = walk.nextNode();
       const range = document.createRange();
       range.setStart(text, text.data.indexOf("drop-in"));
       range.setEnd(text, text.data.indexOf("drop-in") + 1);

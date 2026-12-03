@@ -222,7 +222,7 @@ def test_options_holding_pictures_stand_apart(browser, serve):
     # Apart or joined changes only the frame: a pick fills and rings a card as it does
     # a cell, so it reads among pictures as plainly as among words.
     for id in ("pictured", "worded"):
-        page.locator(f"#{id}-yes > strong").click()
+        page.locator(f"#{id}-yes strong").click()
         expect(page.locator(f"#{id}-yes")).to_have_attribute("selected", "")
     page.mouse.move(0, 0)
     face = """el => { const s = getComputedStyle(el);

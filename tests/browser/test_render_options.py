@@ -172,8 +172,8 @@ def test_substantial_options_stack_and_align_their_facts(browser, serve):
         assert rail["x"] > card["x"] + card["width"] / 2, "the facts rail docks right"
     assert abs(rails[0]["x"] - rails[1]["x"]) < 1, "rails align down the group"
 
-    title = page.locator("#st-sd > strong").bounding_box()
-    chips = page.locator("#st-sd > small.lf-tag")
+    title = page.locator("#st-sd strong").bounding_box()
+    chips = page.locator("#st-sd small.lf-tag")
     expect(chips).to_have_text(["effort: low", "risk: high"])
     # `tone` is the author's judgement about one answer, so it lands on the chip that
     # declares it and nowhere else — the arrangement this replaced tinted whichever chip
@@ -215,7 +215,7 @@ def test_substantial_options_stack_and_align_their_facts(browser, serve):
     # held before the pick and excludes every line rather than hanging off whichever
     # chip comes last, so wrapping metadata cannot enter the chip's corner.
     page.set_viewport_size({"width": 390, "height": 900})
-    page.locator("#st-sd > strong").evaluate(
+    page.locator("#st-sd strong").evaluate(
         """title => {
             for (const text of ['review', 'owner: platform', 'phase: design']) {
                 const chip = document.createElement('small');
@@ -247,7 +247,7 @@ def test_substantial_options_stack_and_align_their_facts(browser, serve):
     # is still reachable. Last, because the width moves every box read above.
     page.set_viewport_size({"width": 400, "height": 900})
     gps = page.locator("#t-gps").bounding_box()
-    long_chips = page.locator("#t-gps > small.lf-tag")
+    long_chips = page.locator("#t-gps small.lf-tag")
     expect(long_chips).to_have_count(3)
     wrapped = [long_chips.nth(i).bounding_box() for i in range(3)]
     assert wrapped[-1]["y"] > wrapped[0]["y"], (
@@ -270,8 +270,8 @@ def test_a_row_too_narrow_to_dock_a_rail_stacks_it_instead(browser, serve):
         viewport={"width": 460, "height": 900}, color_scheme="light"
     )
     page.goto(serve(STACKED_OPTIONS_PAGE), wait_until="load")
-    rail = page.locator("#st-sd > dl.lf-facts").bounding_box()
-    prose = page.locator("#st-sd > p").bounding_box()
+    rail = page.locator("#st-sd dl.lf-facts").bounding_box()
+    prose = page.locator("#st-sd p").bounding_box()
     card = page.locator("#st-sd").bounding_box()
     assert rail["width"] > card["width"] * 0.8, (
         "the rail still docks in a row this narrow"
@@ -626,7 +626,7 @@ def test_a_card_group_taking_a_pick_reads_as_one_control(browser, serve):
     mark = option.locator(".lf-pick")
     ring = mark.evaluate(
         """el => { const s = getComputedStyle(el, '::before');
-                  const box = el.getBoundingClientRect(), card = el.getRootNode().host.getBoundingClientRect();
+                  const box = el.getBoundingClientRect(), card = el.closest('lf-option').getBoundingClientRect();
                   return {visibility: s.visibility, width: parseFloat(s.width),
                           atOpeningEdge: box.right <= card.right && box.top - card.top < 24}; }"""
     )
@@ -646,7 +646,7 @@ def test_a_card_group_taking_a_pick_reads_as_one_control(browser, serve):
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
     expect(page.locator("#approach-decision[data-lf-obligation]")).to_have_count(1)
-    ring_on = """el => { const on = el.getRootNode().host;
+    ring_on = """el => { const on = el.closest('lf-option');
                       const drawn = (e) => { const s = getComputedStyle(e);
                           return s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth); };
                           return [on.id, el.matches(':focus-visible'),
@@ -2313,7 +2313,7 @@ def test_one_chip_holds_every_short_fact(browser, serve):
         where: (page.locator(sel).evaluate(face), page.locator(sel).bounding_box())
         for where, sel in [
             ("in prose", "#intro > .lf-tag"),
-            ("on a decision", "#p-keep > small.lf-tag"),
+            ("on a decision", "#p-keep small.lf-tag"),
             ("in a facts list", "#owner-fact > .lf-tag"),
         ]
     }
@@ -2348,7 +2348,7 @@ def test_long_chip_labels_stay_inside_a_narrow_column(browser, serve):
     page = open_page(browser, serve(source))
     for chip_selector in (
         "#intro > .lf-tag",
-        "#p-keep > small.lf-tag",
+        "#p-keep small.lf-tag",
         "#owner-fact > .lf-tag",
     ):
         expect(page.locator(chip_selector)).to_have_text(label)
@@ -2866,7 +2866,7 @@ def test_a_sample_in_a_reply_is_quoted_there_too(browser, serve):
     ]
     message = page.locator(".lf-msg:has(#rp-live)")
     status = message.locator(":scope > .lf-msg-head .lf-msg-sending")
-    expect(page.locator("#rp-live > .lf-msg-sending")).to_have_count(0)
+    expect(page.locator("#rp-live .lf-msg-sending")).to_have_count(0)
     expect(status).to_have_text(re.compile(r"^Queued for "))
     record_claim(d)
     with transaction_model.PageTransaction(d) as transaction:

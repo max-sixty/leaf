@@ -152,7 +152,7 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     # disclosure, without spending empty space while the decision is collapsed.
     source = SETTLED_PAGE.replace(
         "</head>",
-        "<style>#transport > lf-option {padding: 11px; min-height: 80px}</style></head>",
+        "<style>#transport lf-option {padding: 11px; min-height: 80px}</style></head>",
     )
     page = open_page(
         browser, serve(source, anchored=[("opt-strict", "arrives logged out")])
@@ -230,7 +230,7 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     page.locator("#lede").click()
     row.click()
     expect(page.locator("#opt-lax")).to_be_visible()
-    lede = page.locator("#opt-lax > strong")
+    lede = page.locator("#opt-lax strong")
     box = lede.bounding_box()
     y = box["y"] + box["height"] / 2
     select(page, (box["x"] + 2, y), (box["x"] + box["width"] - 2, y))

@@ -42,6 +42,9 @@ import { rangeOf, segmentLines, segmentsBox } from "./passage-geometry.js";
 
 
 
+
+
+
 export const resolvedElement = ({
   element,
   place = element,
@@ -66,7 +69,9 @@ export const resolvedElement = ({
 export const resolvedPassage = ({
   place,
   segments,
+  whole = false,
 }
+
 
 
  )                => ({
@@ -76,6 +81,7 @@ export const resolvedPassage = ({
   kind: "passage",
   place,
   segments,
+  whole,
 });
 
 export const resolvedInMessage = ({ message }                     )                => ({
@@ -209,6 +215,11 @@ export function passageGeometry(resolved                                   ) {
     attachment: lines.find((rect) => rect.width > 0 && rect.height > 0) ?? null,
   };
 }
+
+// The block a passage is all the words of, which a comment on it keeps clear of and
+// is held in beside while any of it shows, pictures included, as beside an element.
+export const passageBlock = (resolved                                   ) =>
+  resolved?.kind === "passage" && resolved.whole ? resolved.place : null;
 
 export const targetSurface = (resolved                                   ) =>
   resolved?.kind === "element" ? resolved.surface : null;

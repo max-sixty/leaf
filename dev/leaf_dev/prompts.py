@@ -108,8 +108,6 @@ def batch(earlier: list[dict], newest: dict) -> dict:
                 "id": THREAD,
                 "title": "Poll interval",
                 "anchor": None,
-                "detached_from": None,
-                "rewritten_from": None,
                 "resolved": None,
                 "elided": {"messages": 0, "actions": 0},
                 "messages": earlier,

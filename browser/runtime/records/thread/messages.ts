@@ -1110,23 +1110,36 @@ function coordinatePlace(
   return `§ ${addressable ? sectionLabelWith(get, addressable) : absent}`;
 }
 
-// The words a thread is about, as its head quotes them: those a move took it off while
-// it stands elsewhere (`rewritten_from`, events.md), else those it was detached from,
-// else its anchor.
-export const threadPassage = (
-  thread: Pick<Thread, "rewritten_from" | "detached_from" | "anchor">,
-) => thread.rewritten_from ?? thread.detached_from ?? thread.anchor;
+type Standing = {
+  readonly root: { readonly anchor?: Anchor | null };
+  readonly anchor: Anchor | null;
+};
+
+// The words or part a thread is about, as its head quotes them: those its opening
+// comment named, placed as the thread's anchor places them while it stands on them,
+// and as the opening anchor did once a revision or a reply has moved it off them
+// (`build_threads`). A comment on a whole element is about where the thread stands
+// now, or, while it is detached, the element it opened on.
+export const threadPassage = (thread: Standing) => {
+  const opened = thread.root.anchor ?? null;
+  const now = thread.anchor;
+  if (!(opened?.quote || opened?.visual)) return now ?? opened;
+  return now?.quote === opened.quote && now?.visual === opened.visual ? now : opened;
+};
+
+// Whether a move left the thread standing off what it is about (`threadPassage`): on
+// other words, or on the element around them.
+export const movedOff = (thread: Standing) =>
+  Boolean(thread.anchor) && threadPassage(thread) !== thread.anchor;
 
 // The label of the element a thread is about, while the page holds no element by its
 // id, as the message that placed the thread on it recorded it (`gone_element`):
 // its kind's word, and its name or else, for plain markup, its words cut short, which
 // is as much of `sectionLabel` as the element's markup settles. So the head names it
 // as it did while the element stood.
-export function goneLabel(
-  thread: Pick<Thread, "anchor" | "detached_from" | "gone_element">,
-) {
+export function goneLabel(thread: Standing & Pick<Thread, "gone_element">) {
   const element = thread.gone_element;
-  const section = (thread.detached_from ?? thread.anchor)?.section;
+  const section = (thread.anchor ?? thread.root.anchor)?.section;
   if (!element || !section || addressableAt(section)) return undefined;
   const words = registeredTag(element.tag)
     ? ""

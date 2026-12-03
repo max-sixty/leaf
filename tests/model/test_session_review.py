@@ -322,8 +322,6 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                         "id": "m1",
                         "title": None,
                         "anchor": None,
-                        "detached_from": None,
-                        "rewritten_from": None,
                         "resolved": None,
                         "elided": {"messages": 3, "actions": 0},
                         "messages": [],

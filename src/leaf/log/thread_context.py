@@ -308,6 +308,9 @@ MESSAGE_FIELDS = (
     "author",
     "agent",
     "text",
+    # Where the message placed the thread: the opening comment's anchor is what the
+    # thread is about, wherever a revision or a reply has moved it since.
+    "anchor",
     "ephemeral",
     # A reaction says its emoji where a message in words says its text.
     "emoji",
@@ -366,8 +369,9 @@ def thread_digest(
     whole: bool = False,
 ) -> dict:
     """One thread as a reader away from the panel needs it: its current page
-    location, its prior anchor when detached or when a revision rewrote its words,
-    who closed it, and what was said.
+    location, who closed it, and what was said, each message with the anchor it
+    carried, so the opening comment's names what the thread is about wherever a move
+    has put it.
 
     `messages` defaults to the thread's full history; callers filter out events
     the batch already carries or messages the panel hides before handing them
@@ -380,8 +384,6 @@ def thread_digest(
         "id": thread["id"],
         "title": thread["title"],
         "anchor": thread["anchor"],
-        "detached_from": thread["detached_from"],
-        "rewritten_from": thread["rewritten_from"],
         # Who closed it, or null for a thread still open — a thread an agent
         # closed is one the user may never have answered.
         "resolved": thread["resolved"] and thread["resolved"]["author"],

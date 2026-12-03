@@ -130,7 +130,6 @@ import {
   radioGroup,
 } from "/runtime/lib/controls.js";
 import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
-import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -804,7 +803,6 @@ const Model = Schema.Struct({
 
 
 const Itself = strictRef((_value         )                    => true);
-const Host = strictRef(isHTML);
 const Delivery = strictRef(
   (value         )                     =>
     typeof value === "object" && value !== null && "archive" in value,
@@ -821,7 +819,6 @@ const Props = Schema.Struct({
   // The recording, set by whoever hosts the widget: Leaf from the bound source (the
   // registry's `inputs.trace.property`), or null while that source has none.
   value: Schema.optional(Schema.NullOr(Delivery)),
-  host: Host,
   id: Schema.String,
   bookmarks: Schema.Array(BookmarkSchema),
   quoted: Schema.Boolean,
@@ -1469,7 +1466,6 @@ const ViewPicture = Mount.makeStream(
   "ViewTracePicture",
   {
     args: {
-      host: Itself,
       id: Schema.String,
       width: Schema.Number,
       height: Schema.Number,
@@ -1489,6 +1485,9 @@ const ViewPicture = Mount.makeStream(
           yield* refs.lookup(SourceImgRef.at(initial.id)),
         );
         if (!canvas || !source) return;
+        // The recording the surface stands in, whose page waits on the Viewer and hears
+        // its layout move.
+        const host = figure.closest("lf-trace");
         let viewer                = null;
         let committed                         = null;
         let applying = false;
@@ -1498,9 +1497,7 @@ const ViewPicture = Mount.makeStream(
           if (settle) return;
           const { promise, resolve } = Promise.withResolvers      ();
           settle = resolve;
-          const host = args.host;
-          if (host instanceof Element)
-            host.dispatchEvent(new PendingTaskEvent(promise));
+          host?.dispatchEvent(new PendingTaskEvent(promise));
         };
         const settled = () => {
           settle?.();
@@ -1539,11 +1536,9 @@ const ViewPicture = Mount.makeStream(
           const { width: pixels, x, y, ratio } = shown.imageData;
           applied = { width: pixels / width, x: x / width, y: y / width };
           send(Message.InspectedPicture({ id: args.id, view: applied, ratio }));
-          const host = args.host;
-          if (host instanceof Element)
-            host.dispatchEvent(
-              new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-            );
+          host?.dispatchEvent(
+            new CustomEvent("lf-layout", { bubbles: true, composed: true }),
+          );
         };
         const mark = () => {
           const image = committed?.image;
@@ -1669,11 +1664,9 @@ const ViewPicture = Mount.makeStream(
             return;
           committed.resize();
           fit(committed);
-          const host = args.host;
-          if (host instanceof Element)
-            host.dispatchEvent(
-              new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-            );
+          host?.dispatchEvent(
+            new CustomEvent("lf-layout", { bubbles: true, composed: true }),
+          );
         };
         const sizes = sizeObserver(resized);
         sizes.observe(canvas);
@@ -1795,11 +1788,12 @@ const READING_KEYS = new Set([
 ]);
 const ReviewGestures = Mount.makeStream(
   "WatchTraceReview",
-  { args: { host: Itself } },
-  (evidence             , { host }) =>
+  {},
+  (evidence             ) =>
     Stream.callback                           ((queue) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
+        const host = evidence.closest("lf-trace");
         const metadata = Option.getOrNull(yield* refs.lookup(MetadataRef));
         const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
         const tools = Option.getOrNull(yield* refs.lookup(ImageToolsRef));
@@ -1832,8 +1826,7 @@ const ReviewGestures = Mount.makeStream(
               capture: true,
               signal: lifetime.signal,
             });
-            if (host instanceof Element)
-              host.addEventListener("lf-inspect", inspect, { signal: lifetime.signal });
+            host?.addEventListener("lf-inspect", inspect, { signal: lifetime.signal });
             return () => {
               stop();
               lifetime.abort();
@@ -1860,7 +1853,6 @@ const ConnectTrace = Mount.makeStream(
   "ConnectTrace",
   {
     args: {
-      host: Itself,
       value: Itself,
       selected: Schema.NullOr(Schema.String),
       marked: Schema.String,
@@ -1873,7 +1865,7 @@ const ConnectTrace = Mount.makeStream(
       Effect.gen(function* () {
         const send = (message     ) => Queue.offerUnsafe(queue, message);
         let args = initial;
-        const host = initial.host instanceof HTMLElement ? initial.host : null;
+        const host = stage.closest("lf-trace");
         if (!host) return;
         const index = () => (isRecording(args.value) ? indexOf(args.value) : null);
         const root = stage.closest(".lf-trace-body") ?? stage;
@@ -2383,7 +2375,7 @@ function momentKeys(one        ) {
 }
 
 function draw(h             , props       , stored       ) {
-  const { host, id, quoted } = props;
+  const { id, quoted } = props;
   const ctx = contextOf(props);
   const model = settle(ctx, stored);
   const { index } = ctx;
@@ -2588,7 +2580,6 @@ function draw(h             , props       , stored       ) {
       })
       .onMount(
         ViewPicture({
-          host,
           id: image.id,
           width: image.width,
           height: image.height,
@@ -2772,7 +2763,7 @@ function draw(h             , props       , stored       ) {
     .children(
       h.div
         .class("lf-trace-evidence")
-        .onMount(ReviewGestures({ host }))
+        .onMount(ReviewGestures())
         .children(
           h.div
             .ref(StageRef)
@@ -2780,7 +2771,6 @@ function draw(h             , props       , stored       ) {
             .attr("data-lf-ready", trace ? "" : undefined)
             .onMount(
               ConnectTrace({
-                host,
                 value: props.value ?? null,
                 selected: here(model).selected,
                 marked,
@@ -2938,7 +2928,6 @@ function draw(h             , props       , stored       ) {
               (marks_
                 ? timeline.onMount(
                     FollowTimeline({
-                      host,
                       duration: marks_.duration,
                       zoom: view.zoom,
                       start: view.start,
@@ -3564,7 +3553,6 @@ function visitMoment(
 defineWidget("lf-trace", Trace, {
   properties: ["value"],
   inputs: (host) => ({
-    host,
     id: host.id,
     bookmarks: [...host.querySelectorAll(":scope > lf-trace-bookmark")].map(
       (member, index) => {

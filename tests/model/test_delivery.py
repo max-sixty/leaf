@@ -525,8 +525,6 @@ def test_first_delivery_carries_thread_title_without_repeating_messages(page_dir
             "id": root["id"],
             "title": "Workshop venue",
             "anchor": None,
-            "detached_from": None,
-            "rewritten_from": None,
             "resolved": None,
             "elided": {"messages": 0, "actions": 0},
             "messages": [],
@@ -626,8 +624,8 @@ def test_a_delivered_message_carries_the_words_a_revision_rewrote_under_its_thre
 ):
     """A revision that rewrites the words a thread quotes moves the thread onto their
     section, and the page no longer shows them. The user's next message there reaches
-    the agent with the anchor the thread was moved off, whose quote says what the
-    thread is about, as `page state` tells a later session."""
+    the agent with the opening comment's anchor, whose quote says what the thread is
+    about, as `page state` tells a later session."""
     original = PAGE.replace("<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha</p>')
     (page_dir / "index.html").write_text(original)
     publish(page_dir)
@@ -661,10 +659,9 @@ def test_a_delivered_message_carries_the_words_a_revision_rewrote_under_its_thre
     assert [e["id"] for e in shown] == [followed["id"]]
     [thread] = header["threads"]
     assert thread["anchor"] == {"section": "wording"}
-    assert thread["rewritten_from"]["quote"] == "Alpha"
-    assert thread["detached_from"] is None
-    [later] = [t for t in state_json(page_dir)["threads"] if t["id"] == opened["id"]]
-    assert later["rewritten_from"] == thread["rewritten_from"]
+    assert thread["messages"][0]["anchor"] == opened["anchor"]
+    later = state_json(page_dir, opened["id"])
+    assert later["content"][0]["anchor"] == opened["anchor"]
 
 
 def test_a_delivered_gesture_on_a_sent_widget_carries_its_thread(page_dir, capsys):

@@ -41,7 +41,6 @@ const value = {
 const story = (run, kept) =>
   Effect.gen(function* () {
     const steps = yield* Story.make(RepoFeed, {
-      host: {},
       id: "repo-feed",
       value,
       exhibit: false,

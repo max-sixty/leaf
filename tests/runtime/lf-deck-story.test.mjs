@@ -17,11 +17,8 @@ const reading = (first) => ({
 
 const tell = (story) =>
   Effect.gen(function* () {
-    const host = document.createElement("lf-deck");
-    const cards = Array.from({ length: 3 }, () => document.createElement("section"));
     const s = yield* Story.make(Deck, {
-      host,
-      cards,
+      cards: 3,
       opening: 0,
       reading: reading(waiting("one")),
       arrows: ["ArrowLeft", "ArrowRight"],
@@ -29,7 +26,7 @@ const tell = (story) =>
     });
     const [{ command }] = s.pending;
     assert.equal(command.name, "ShowDeckCards");
-    assert.equal(command.args.next, cards[0]);
+    assert.equal(command.args.next, 0);
     s.resolve(command, Component.noop);
     story(s);
     s.expectNone();
@@ -126,15 +123,8 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
     mark: "done",
   };
   Effect.gen(function* () {
-    const host = document.createElement("lf-deck");
-    const cards = ["c0", "c1"].map((id) => {
-      const el = document.createElement("section");
-      el.id = id;
-      return el;
-    });
     const s = yield* Story.make(Deck, {
-      host,
-      cards,
+      cards: 2,
       opening: 0,
       reading: {
         cards: [proseWaiting, twoWaiting],
@@ -212,12 +202,6 @@ test("A card retains an item passed to the agent while another waits, and does n
     answered,
   });
   Effect.gen(function* () {
-    const host = document.createElement("lf-deck");
-    const cards = ["c0", "c1"].map((id) => {
-      const el = document.createElement("section");
-      el.id = id;
-      return el;
-    });
     const waitingCard1 = {
       held: [rec("widget:c", "user", "waiting", false)],
       waiting: "widget:c",
@@ -225,8 +209,7 @@ test("A card retains an item passed to the agent while another waits, and does n
       mark: "waiting",
     };
     const s = yield* Story.make(Deck, {
-      host,
-      cards,
+      cards: 2,
       opening: 0,
       reading: {
         cards: [

@@ -73,8 +73,8 @@
      no atom carries in what it reads, such as an authored node's attribute.
      `module-widgets.md`, "Effect lifetimes", describes when to use the signal. To
      hold a reading while its growth would be seen, use `HoldReading` (below).
-     DOM nodes from this window compare by identity, including as Mount args, when
-     `inputs` returns them in arrays or enumerable string-keyed fields of plain records.
+     It returns data, never a DOM node: props compare by `Equal.equals`, which would
+     walk a node through its whole document.
    - `options.properties`, names of properties the page's own code sets on the
      element, which keeps what is set. Each is a prop of that name. An assigned
      object is the same prop value only as itself.
@@ -470,18 +470,8 @@ import {
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { move } from "./dom/dom-move.js";
-import {
-  adoptNodes,
-  keepAcross,
-  markInputNodes,
-  mountRoot,
-} from "./readings/effect-root.js";
-import {
-  SameNode,
-  afterCommit,
-  listenEvents,
-  strictRef,
-} from "./lib/effect-helpers.js";
+import { adoptNodes, keepAcross, mountRoot } from "./readings/effect-root.js";
+import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { keeps } from "./lib/keeps.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
@@ -1652,9 +1642,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     // that moved an atom it reads.
     #readInputs(get: AtomRead, reread: () => void, signal: AbortSignal): InputResult {
       try {
-        const next = inputs?.(this, { get, reread, signal }) ?? {};
-        markInputNodes(next);
-        return { ok: true, value: next };
+        return { ok: true, value: inputs?.(this, { get, reread, signal }) ?? {} };
       } catch (error) {
         return { ok: false, error };
       }

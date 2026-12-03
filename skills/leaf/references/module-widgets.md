@@ -19,16 +19,19 @@ outside:
   Effect UI Atoms from `effect-widget.js` (such as `PageSearch` and `Clock`) are listed
   in the component's `reads` directly or composed into a derived `UiAtom.family`.
 - **Pure component**: `init`, `update`, and `view` read only props, Model, messages, and
-  query results—never a DOM node, renderer, or cache. Pass authored nodes from
-  `options.inputs` only as handles for a Command, a Mount, or `.prop()` (such as
-  `.prop("ariaControlsElements", [card])`). Work that consults a renderer or cache runs
-  in the effect whose lifetime fits it ("Effect lifetimes"): a query or keyed
+  query results—never a DOM node, renderer, or cache. Props hold data: `options.inputs`
+  reads words, ids and places off the element and its authored children, and returns no
+  node. A Command or Mount that works on the element or its authored children finds the
+  element from a node its view drew ("Effect lifetimes"). Work that consults a renderer
+  or cache runs in the effect whose lifetime fits it ("Effect lifetimes"): a query or keyed
   Subscription for a result that follows the current props or Model, as lf-diff
   renders the line ranges its Model expands, a Mount for work tied to a node, and a
   Command, whose result message carries its output, for work done once.
 - **Commands out**: issue Leaf's Command services (`RecordAction`,
   `TakeBack`, etc.) from `update`. Where no Leaf service covers an action, write a
-  `Command.make` taking the nodes it acts on so Stories still observe the effect.
+  `Command.make` taking data, so Stories still observe the effect. A Command that acts
+  on nodes looks up a node its view drew with `Renderer.Refs` (given an `Html.ref`),
+  which waits for the draw to commit, and finds the element from it as a Mount does.
 - **Where state lives**: the Model holds transient interaction state (such as a drag
   under way) and closes when the element leaves the page. Durable user choices go through
   `RecordAction`, and per-tab view preferences (such as a collapsed group or step) are
@@ -151,8 +154,9 @@ a shadow root.
   `/runtime/effect-widget.js` in the view; `authored(h, { attrs, props })` also states
   attributes and properties on them by id, and a revision edits them where they stand.
   To interleave chosen authored children inside drawn markup (such as a playground's
-  form fields), place them in `h.div.onMount(Outlet({ nodes }))` with no other
-  children. Either way, read authored children in `options.inputs` via
+  form fields), place them in `h.div.onMount(Outlet({ children }))` with no other
+  children, where `children` are their places among the nodes `authoredChildren`
+  gives. Either way, read authored children in `options.inputs` via
   `authoredChildren` so those nodes stay the author's words and return on unmount. Words in generated controls
   (`module-controls.md`) are apparatus (uncommentable, dropped in print). Mark
   page-speaking generated words (like a `"selected"` pick mark) `data-lf-said` (commentable
@@ -205,17 +209,17 @@ a shadow root.
 - **Query**: use for async derived values rendered by `view` (such as highlighted source
   lines; `module-state.md`, "Asynchronous reads").
 - **Mount**: use for work needing a DOM node (measuring, hosting an editor, listening to
-  authored children, or coordinate-sensitive pointer hits). Attach it to a drawn node,
-  pass authored nodes as args, and keep purely local listeners (like `resize` or scroll
+  authored children, or coordinate-sensitive pointer hits). Attach it to a drawn node
+  and find the element from it with `node.closest(tag)`, or `closestAcross(node, tag)`
+  from `/runtime/lib/shadow-tree.js` for a widget that draws in a shadow root. Read the
+  authored nodes it works on there as it starts and on each `changes`, and pass as args
+  the data that moves when they do, such as their ids, words or places. Keep purely
+  local listeners (like `resize` or scroll
   cancellation) inside the Mount's scope, messaging `update` only when Model state needs
   the result.
 - **Mount `changes` and ordering**: `changes` fires when args change under their Schema's
-  equivalence. Because `Schema.Any`, `Schema.Unknown`, and `Schema.instanceOf` use
-  `Equal.equals` (which inspects DOM properties), `defineWidget` marks `inputs` nodes for
-  identity comparison (`effect-widget.js`, "Props"); for any other node arg, use
-  `SameNode` from `/runtime/lib/effect-helpers.js`, or its `strictRef` with a guard
-  where the Mount needs a particular kind of node, and give large values a field
-  schema unless equal deliveries must be distinguished (as `drawn` must;
+  equivalence. Give large values a field schema unless equal deliveries must be
+  distinguished (as `drawn` must;
   `module-state.md`, "Marking drawn data"). Messages from separate Mounts arrive in no
   fixed order, so keep order-sensitive events (such as pointer moves and release) in
   one Mount.

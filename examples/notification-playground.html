@@ -231,7 +231,6 @@
         defineWidget,
         Outlet,
       } from "/runtime/effect-widget.js";
-      import { SameNode } from "/runtime/lib/effect-helpers.js";
       import { keeps } from "/runtime/lib/keeps.js";
 
       const EVENTS = [
@@ -283,14 +282,14 @@
         "SyncNotificationSimulator",
         {
           args: {
-            host: SameNode,
             values: Schema.NullOr(Values),
           },
         },
-        (_node, { host }, changes) =>
+        (node, _args, changes) =>
           Stream.runForEach(changes, ({ values }) =>
             Effect.sync(() => {
               if (!values) return;
+              const host = node.closest("notification-candidate");
               const simulator = host.closest("#notification-simulator");
               if (simulator instanceof HTMLElement) {
                 keeps(simulator, "data-tone", values.tone);
@@ -357,9 +356,9 @@
       const NotificationCandidate = Html.component({
         name: "NotificationCandidate",
         props: Schema.Struct({
-          host: SameNode,
           format: Schema.String,
-          label: Schema.Array(SameNode),
+          // The places of the author's children, which the caption holds.
+          label: Schema.Array(Schema.Number),
           values: Schema.NullOr(Values),
         }),
         model: Schema.Struct({}),
@@ -368,18 +367,18 @@
         init: () => ({}),
         update: {},
         view: (h) => {
-          const { host, format, label, values } = h.props;
+          const { format, label, values } = h.props;
           const formatClass = format.replace(" ", "-");
           const metric = values
             ? format === "banner"
               ? `${values.events} cards · full detail`
               : `${values.events} rows · compact summary`
             : "";
-          return h.div.onMount(SyncSimulator({ host, values })).children(
+          return h.div.onMount(SyncSimulator({ values })).children(
             h.div
               .class("notification-demo-caption")
               .children(
-                h.span.onMount(Outlet({ nodes: label })),
+                h.span.onMount(Outlet({ children: label })),
                 h.span
                   .class("notification-demo-metric")
                   .attrs({ "aria-live": "polite", "data-lf-said": "" })
@@ -415,9 +414,8 @@
           }
           const values = playground?.values;
           return {
-            host,
             format: host.getAttribute("format") ?? "banner",
-            label: authoredChildren(host),
+            label: authoredChildren(host).map((_, place) => place),
             values: values
               ? {
                   events: Number(values.events),

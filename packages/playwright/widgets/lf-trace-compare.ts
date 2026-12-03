@@ -6,68 +6,90 @@
  * Each direct authored child is one recording view: a trace or a wrapper holding
  * one, including its caption. Prepaint knows membership from the start tag, so a
  * partial second wrapper stays hidden while the parser is still receiving its
- * trace. The chooser's measured height clears focus and navigation in the views. */
+ * trace. The chooser's measured height clears focus and navigation in the views.
+ * The props and messages name each view by its place among the comparison's views,
+ * and the Commands and the chooser's Mount find the views from the chooser. */
 import {
   Command,
   Component,
   Effect,
   Html,
   Mount,
+  Option,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget, viewsOf, widgetProps } from "/runtime/effect-widget.js";
 import { radioGroup } from "/runtime/lib/controls.js";
-import { listenEvents, strictRef } from "/runtime/lib/effect-helpers.js";
-import { isElement, isHTML } from "/runtime/lib/shadow-tree.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import type { TraceElement } from "./lf-trace.js";
 // Defines the recordings a comparison holds.
 import "./lf-trace.js";
 
-const Host = strictRef(isHTML);
-const View = strictRef(isElement);
 const isRecording = (node: unknown): node is TraceElement =>
   node instanceof HTMLElement && node.localName === "lf-trace";
-const Recording = strictRef(isRecording);
+// The recording a view holds: the view itself, or the one it wraps.
+const recordingOf = (view: Element) =>
+  isRecording(view) ? view : view.querySelector<TraceElement>("lf-trace");
+// Each view's recording, in the order of the views, which the props and messages name
+// by their places in it.
+const recordingsIn = (comparison: HTMLElement) =>
+  viewsOf(comparison).members.map(recordingOf);
+
+// A recording view: its recording's id, and the name the source chooser shows.
 const Member = Schema.Struct({
   id: Schema.String,
-  view: View,
-  recording: Recording,
   label: Schema.NullOr(Schema.String),
 });
 
 const Message = UiSchema.TaggedEnum({
   ChoseSource: { index: Schema.Number },
-  RevealedView: { view: View },
-  ChoseMoment: { recording: Recording, key: Schema.String },
+  RevealedView: { index: Schema.Number },
+  ChoseMoment: { index: Schema.Number, key: Schema.String },
 });
 
+// The source chooser, from which a Command finds the comparison it stands in.
+const ControlsRef = Html.ref("TraceComparison.controls", "div");
+const comparison = Effect.gen(function* () {
+  const refs = yield* Renderer.Refs;
+  const controls = Option.getOrNull(yield* refs.lookup(ControlsRef));
+  return controls?.closest<HTMLElement>("lf-trace-compare") ?? null;
+});
+
+// Shows the view at `selected`, to which the recording at `previous` hands its image
+// inspection.
 const ShowRecording = Command.make(
   "ShowComparedRecording",
   {
     args: {
-      host: Host,
-      members: Schema.Array(Member),
-      selected: Schema.optional(Member),
-      previous: Schema.optional(Recording),
+      selected: Schema.Number,
+      previous: Schema.optional(Schema.Number),
       fromReveal: Schema.optional(Schema.Boolean),
     },
   },
-  ({ host, members, selected, previous, fromReveal }) =>
-    Effect.sync(() => {
-      const inspection = previous?.inspectionView ?? null;
+  ({ selected, previous, fromReveal }) =>
+    Effect.gen(function* () {
+      const host = yield* comparison;
+      if (!host) return Component.noop;
+      const views = viewsOf(host).members;
+      const recordings = views.map(recordingOf);
+      const shown = recordings[selected] ?? null;
+      const left = previous === undefined ? null : (recordings[previous] ?? null);
+      const inspection = left?.inspectionView ?? null;
       // Reveal first, so a layout read never sees an empty workspace and
       // clamps scrolling to its shorter end. Skip `show()` when handling an
       // external reveal: Leaf's capture listener already switched the view.
-      if (!fromReveal) viewsOf(host).show(selected?.view ?? null);
-      for (const { recording } of members) {
-        if (recording !== selected?.recording) recording.playing = false;
+      if (!fromReveal) viewsOf(host).show(views[selected] ?? null);
+      for (const recording of recordings) {
+        if (!recording) continue;
+        if (recording !== shown) recording.playing = false;
         keeps(recording, "aria-label", recording.getAttribute("label"));
       }
-      if (selected && previous) selected.recording.inspectionView = inspection;
+      if (shown && left) shown.inspectionView = inspection;
       host.dispatchEvent(
         new CustomEvent("lf-layout", { bubbles: true, composed: true }),
       );
@@ -75,30 +97,37 @@ const ShowRecording = Command.make(
     }),
 );
 
-// The recording that chose the moment keeps its key itself.
+// The recording that chose the moment, at `source`, keeps its key itself.
 const PairMoment = Command.make(
   "PairComparedMoment",
-  { args: { members: Schema.Array(Member), source: Recording, key: Schema.String } },
-  ({ members, source, key }) =>
-    Effect.sync(() => {
-      for (const { recording } of members)
-        if (recording !== source) recording.pairedMoment = key;
+  { args: { source: Schema.Number, key: Schema.String } },
+  ({ source, key }) =>
+    Effect.gen(function* () {
+      const host = yield* comparison;
+      if (!host) return Component.noop;
+      for (const [index, recording] of recordingsIn(host).entries())
+        if (recording && index !== source) recording.pairedMoment = key;
       return Component.noop;
     }),
 );
 
 const Observe = Mount.makeStream(
   "ObserveComparedRecordings",
-  { args: { host: Host } },
-  (header: HTMLDivElement, { host }) =>
-    Stream.merge(
-      viewsOf(host).reveals.pipe(Stream.map((view) => Message.RevealedView({ view }))),
+  {},
+  (header: HTMLDivElement) => {
+    const host = header.closest<HTMLElement>("lf-trace-compare")!;
+    return Stream.merge(
+      viewsOf(host).reveals.pipe(
+        Stream.map((view) =>
+          Message.RevealedView({ index: viewsOf(host).members.indexOf(view) }),
+        ),
+      ),
       listenEvents<typeof Message.Type>((send, signal) => {
         host.addEventListener(
           "lf-trace-moment",
           ({ target, detail: { key } }) => {
-            if (isRecording(target))
-              send(Message.ChoseMoment({ recording: target, key }));
+            const index = isRecording(target) ? recordingsIn(host).indexOf(target) : -1;
+            if (index >= 0) send(Message.ChoseMoment({ index, key }));
           },
           { capture: true, signal },
         );
@@ -122,14 +151,14 @@ const Observe = Mount.makeStream(
           cancelRender(paint);
         };
       }),
-    ),
+    );
+  },
 );
 
 export const TraceComparison = Html.component({
   name: "TraceComparison",
   props: Schema.Struct({
     ...widgetProps,
-    host: Host,
     members: Schema.Array(Member),
     initialSelected: Schema.Number,
     exhibit: Schema.Boolean,
@@ -139,51 +168,30 @@ export const TraceComparison = Html.component({
 }).make({
   init: ($) =>
     $.set({ selected: $.props.initialSelected }).run(
-      ShowRecording.make({
-        host: $.props.host,
-        members: $.props.members,
-        selected: $.props.members[$.props.initialSelected],
-      }),
+      ShowRecording.make({ selected: $.props.initialSelected }),
     ),
   update: {
     ChoseSource: ($, { index }) => {
-      const { host, members } = $.props;
-      const selected = members[index];
-      if (!selected || index === $.model.selected) return $;
+      if (!$.props.members[index] || index === $.model.selected) return $;
       return $.set({ selected: index }).run(
-        ShowRecording.make({
-          host,
-          members,
-          selected,
-          previous: members[$.model.selected]?.recording,
-        }),
+        ShowRecording.make({ selected: index, previous: $.model.selected }),
       );
     },
-    RevealedView: ($, { view }) => {
-      const { host, members } = $.props;
-      const index = members.findIndex((member) => member.view === view);
-      if (index < 0 || index === $.model.selected) return $;
+    RevealedView: ($, { index }) => {
+      if (!$.props.members[index] || index === $.model.selected) return $;
       return $.set({ selected: index }).run(
-        ShowRecording.make({
-          host,
-          members,
-          selected: members[index],
-          fromReveal: true,
-        }),
+        ShowRecording.make({ selected: index, fromReveal: true }),
       );
     },
-    ChoseMoment: ($, { recording, key }) => {
-      const { members } = $.props;
-      return members.some((member) => member.recording === recording)
-        ? $.run(PairMoment.make({ members, source: recording, key }))
-        : $;
-    },
+    ChoseMoment: ($, { index, key }) =>
+      $.props.members[index] ? $.run(PairMoment.make({ source: index, key })) : $,
   },
   view: (h, { selected }) => {
-    const { host, members, exhibit } = h.props;
+    const { members, exhibit } = h.props;
     return h.div
+      .ref(ControlsRef)
       .class("lf-trace-compare-controls")
-      .onMount(Observe({ host }))
+      .onMount(Observe())
       .children(
         radioGroup(h, {
           className: "lf-trace-sources",
@@ -204,23 +212,20 @@ defineWidget("lf-trace-compare", TraceComparison, {
   inputs: (host) => {
     const views = viewsOf(host);
     const members = views.members.map((view) => {
-      const recording = isRecording(view) ? view : view.querySelector("lf-trace");
+      const recording = recordingOf(view);
       if (!recording)
         throw new Error(
           "Each lf-trace-compare child must be an lf-trace or contain one; put shared introductory text outside the comparison.",
         );
       return {
         id: recording.id,
-        view,
-        recording,
         label: recording.getAttribute("label") ?? recording.getAttribute("source"),
       };
     });
     const opening = views.opening();
     return {
-      host,
       members,
-      initialSelected: members.findIndex((member) => member.view === opening),
+      initialSelected: opening ? views.members.indexOf(opening) : -1,
       exhibit: host.matches("[data-lf-exhibit] *"),
     };
   },

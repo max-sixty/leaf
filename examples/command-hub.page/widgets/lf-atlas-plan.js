@@ -1,47 +1,59 @@
 /* The plan names its hierarchy as one group, and wires the authored overview's Show
  * latest button, which stands outside the plan, to the workers and worktrees inside
  * it: the button is enabled while one of them holds a newer reading back, and a press
- * asks each to release its own. */
+ * asks each to release its own. The plan finds the button by the overview's address
+ * each time it acts, so a press reaches it after a revision replaces the overview. */
 import {
   Command,
   Component,
   Effect,
   Html,
   Mount,
+  Option,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
-import { elementById } from "/runtime/widget-api.js";
-import { SameNode } from "/runtime/lib/effect-helpers.js";
+import { elementById, readAtom } from "/runtime/widget-api.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
 const Props = Schema.Struct({
-  host: SameNode,
   label: Schema.String,
-  button: Schema.NullOr(SameNode),
+  // The overview's address, once it holds a Show latest button.
+  overview: Schema.NullOr(Schema.String),
 });
+
+/** The Show latest button in the region `overview` names, or null.
+ * @param {Element} host @param {string | null} overview */
+const buttonOf = (host, overview) => {
+  const button = elementById(readAtom, overview, host)?.querySelector(".atlas-refresh");
+  return button instanceof HTMLElement ? button : null;
+};
+
+// The marker the view draws, from which the Command finds the plan.
+const Marker = Html.ref("AtlasPlan.marker", "span");
 
 const Message = UiSchema.TaggedEnum({
   PressedLatest: {},
 });
 
-export const ShowAtlasChildren = Command.make(
-  "ShowAtlasChildren",
-  { args: { host: SameNode } },
-  ({ host }) =>
-    Effect.sync(() => {
-      for (const child of host.querySelectorAll("lf-atlas-worker, lf-atlas-tree"))
-        child.dispatchEvent(new Event("atlas-show-latest"));
-      return Component.noop;
-    }),
+export const ShowAtlasChildren = Command.make("ShowAtlasChildren", { args: {} }, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const host = Option.getOrNull(yield* refs.lookup(Marker))?.closest("lf-atlas-plan");
+    for (const child of host?.querySelectorAll("lf-atlas-worker, lf-atlas-tree") ?? [])
+      child.dispatchEvent(new Event("atlas-show-latest"));
+    return Component.noop;
+  }),
 );
 
 const WatchLatest = Mount.makeStream(
   "WatchAtlasLatest",
   { args: Props.fields },
-  (_marker, { host }, changes) => {
+  (marker, _args, changes) => {
+    const host = /** @type {HTMLElement} */ (marker.closest("lf-atlas-plan"));
     const writes = Stream.zipLatestWith(
       changes.pipe(
         Stream.tap(({ label }) =>
@@ -52,21 +64,26 @@ const WatchLatest = Mount.makeStream(
         ),
       ),
       Stream.fromEventListener(host, "atlas-reading").pipe(Stream.prepend([undefined])),
-      ({ button }) =>
-        button?.toggleAttribute(
+      ({ overview }) =>
+        buttonOf(host, overview)?.toggleAttribute(
           "disabled",
           !host.querySelector("[data-atlas-pending]"),
         ),
     ).pipe(Stream.drain);
     const presses = changes.pipe(
-      Stream.map(({ button }) => button),
+      Stream.map(({ overview }) => overview),
       Stream.changesWith((a, b) => a === b),
-      Stream.switchMap((button) =>
-        button
-          ? Stream.fromEventListener(button, "click").pipe(
+      Stream.switchMap((overview) =>
+        overview === null
+          ? Stream.empty
+          : Stream.fromEventListener(document, "click").pipe(
+              Stream.filter(
+                (event) =>
+                  event.target instanceof Node &&
+                  Boolean(buttonOf(host, overview)?.contains(event.target)),
+              ),
               Stream.as(Message.PressedLatest()),
-            )
-          : Stream.empty,
+            ),
       ),
     );
     return Stream.merge(writes, presses);
@@ -81,23 +98,18 @@ export const AtlasPlan = Html.component({
 }).make({
   init: () => ({}),
   update: {
-    PressedLatest: ($) => $.run(ShowAtlasChildren.make({ host: $.props.host })),
+    PressedLatest: ($) => $.run(ShowAtlasChildren.make({})),
   },
-  view: (h) => {
-    const { host, label, button } = h.props;
-    return h.span.attr("hidden", "").onMount(WatchLatest({ host, label, button }));
-  },
+  view: (h) => h.span.ref(Marker).attr("hidden", "").onMount(WatchLatest(h.props)),
 });
 
 defineWidget("lf-atlas-plan", AtlasPlan, {
   inputs: (host, { get }) => {
-    const button = elementById(get, host.getAttribute("overview"), host)?.querySelector(
-      ".atlas-refresh",
-    );
+    const overview = host.getAttribute("overview");
+    const button = elementById(get, overview, host)?.querySelector(".atlas-refresh");
     return {
-      host,
       label: host.getAttribute("label") ?? "Plan",
-      button: button instanceof HTMLElement ? button : null,
+      overview: button instanceof HTMLElement ? overview : null,
     };
   },
 });

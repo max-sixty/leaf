@@ -139,7 +139,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   Mount,
   Option,
@@ -895,7 +894,7 @@ function stablePanels(host             , panels                    )            
     held.panels.every((node, i) => node === panels[i])
   )
     return held;
-  const next            = Equal.byReferenceUnsafe({ host, panels });
+  const next            = { host, panels };
   tabPanelsCache.set(host, next);
   return next;
 }
@@ -921,7 +920,6 @@ function createPanelSearchIndex(host         , panels                    ) {
  *  holds the active match, which `inputs` reads, so the set's props move only when a
  *  panel's count or the active match's panel does. */
 export const TabSearch = createSearchCountsFamily({
-  name: "TabSearch",
   ready: (scope           ) => scope.panels.length > 0,
   build: (scope           ) => createPanelSearchIndex(scope.host, scope.panels),
 });
@@ -1101,7 +1099,7 @@ export const tabSetInputs =
     });
     return {
       panels,
-      search: get(TabSearch.family(stablePanels(host, panelNodes))),
+      search: get(TabSearch(stablePanels(host, panelNodes))),
       side,
       parts,
       root,

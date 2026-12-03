@@ -17,7 +17,6 @@ import {
   ShowHeld,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { SameNode } from "/runtime/lib/effect-helpers.js";
 
 const Worktree = Schema.Struct({
   branch: Schema.String,
@@ -60,13 +59,13 @@ const ReportDrawn = Mount.makeStream(
   "ReportAtlasWorktree",
   {
     args: {
-      host: SameNode,
       id: Schema.String,
       value: SnapshotIdentity,
       pending: Schema.Boolean,
     },
   },
-  (_summary, { host }, changes) => {
+  (summary, _args, changes) => {
+    const host = /** @type {HTMLElement} */ (summary.closest("lf-atlas-tree"));
     const reports = changes.pipe(
       Stream.tap(({ value }) =>
         Effect.sync(() => {
@@ -87,7 +86,6 @@ export const AtlasTree = Html.component({
   name: "AtlasTree",
   props: Schema.Struct({
     ...widgetProps,
-    host: SameNode,
     id: Schema.String,
     value: Schema.optional(Snapshot),
   }),
@@ -101,7 +99,7 @@ export const AtlasTree = Html.component({
     ShowLatest: ($) => $.run(ShowHeld.make()),
   },
   view: (h, { value, pending }) => {
-    const { host, id } = h.props;
+    const { id } = h.props;
     const record = worktree(value, id);
     return h.details
       .class("atlas-tree")
@@ -118,7 +116,7 @@ export const AtlasTree = Html.component({
       )
       .children(
         h.summary
-          .onMount(ReportDrawn({ host, id, value, pending }))
+          .onMount(ReportDrawn({ id, value, pending }))
           .children("Worktree evidence"),
         record
           ? [
@@ -150,5 +148,5 @@ export const AtlasTree = Html.component({
 
 defineWidget("lf-atlas-tree", AtlasTree, {
   properties: ["value"],
-  inputs: (host) => ({ host, id: host.id }),
+  inputs: (host) => ({ id: host.id }),
 });

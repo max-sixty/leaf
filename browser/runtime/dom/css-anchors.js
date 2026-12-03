@@ -294,18 +294,27 @@ export function scrollsWith(node      , box      ) {
 // anchored to it to move with that scroll in the frame that scrolls: a child with a box
 // of its own, in flow, where that scroll moves it, the one nearest `near`, one of the
 // scroller's child nodes, where one is given. A line break renders as a break in the
-// words rather than a box, so it anchors nothing. Words with no such child beside them
-// anchor to the start of what the scroller holds (`contentStart`). Null where none of
-// these is, or where the scroller lies in the top layer or a shadow tree the document
+// words rather than a box, so it anchors nothing, and nor does a box that hides what it
+// holds (`content-visibility: hidden`, which `hidden="until-found"` sets), since
+// Chromium resolves no anchor on one. Words with no such child beside them anchor to
+// the start of what the scroller holds (`contentStart`). Null where none of these is,
+// or where the scroller lies in the top layer or a shadow tree the document
 // cannot name it in (`anchorElement`), whose anchors a box in the chrome cannot reach.
 export function carriedAnchor(scroller         , near              = null) {
   if (anchorElement(scroller) !== scroller || nativeLayerHolding(scroller)) return null;
-  const carried = (node                         )                  =>
-    isElement(node) &&
-    !/^(br|wbr)$/.test(node.localName) &&
-    anchorElement(node) === node &&
-    node.getClientRects().length > 0 &&
-    /^(static|relative)$/.test(getComputedStyle(node).position);
+  const carried = (node                         )                  => {
+    if (
+      !isElement(node) ||
+      /^(br|wbr)$/.test(node.localName) ||
+      anchorElement(node) !== node ||
+      !node.getClientRects().length
+    )
+      return false;
+    const style = getComputedStyle(node);
+    return (
+      /^(static|relative)$/.test(style.position) && style.contentVisibility !== "hidden"
+    );
+  };
   if (!near) {
     for (const child of scroller.children) if (carried(child)) return child;
     return contentStart(scroller);

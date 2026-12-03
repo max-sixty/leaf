@@ -6,7 +6,7 @@ import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+import { defineWidget, Members, MemberSets } from "/runtime/effect-widget.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { setMounted } from "/runtime/host/mounted.js";
 import { leafServices } from "/runtime/host/leaf-services.js";
@@ -242,8 +242,10 @@ test("ThreadSeat registers, updates, and unregisters synchronously on unmount", 
       hold: Schema.optional(Schema.String),
     }),
     message: Msg,
+    reads: { members: { owner: Members, optional: true, report: () => ({}) } },
   }).make({
     init: () => ({ show: true, datum: "line:1", hold: "Send & pause" }),
+    subscriptions: () => [MemberSets()],
     update: {
       Swap: ($, { datum, hold }) => $.evolve({ datum, hold }),
       Hide: ($) => $.evolve({ show: false }),
@@ -260,8 +262,8 @@ test("ThreadSeat registers, updates, and unregisters synchronously on unmount", 
   });
   defineWidget(tag, Comp, {
     members: {
-      swap: { get: () => null, set: (v) => Msg.Swap(/** @type {any} */ (v)) },
-      hide: { get: () => null, set: () => Msg.Hide() },
+      swap: { set: (v) => Msg.Swap(/** @type {any} */ (v)) },
+      hide: { set: () => Msg.Hide() },
     },
   });
 
@@ -322,8 +324,10 @@ test("PrimaryReader declines page reveals synchronously, waits for layout commit
       threads: Schema.Array(Schema.String),
     }),
     message: Msg,
+    reads: { members: { owner: Members, optional: true, report: () => ({}) } },
   }).make({
     init: () => ({ ready: 0, release: 0, selected: null, threads: [] }),
+    subscriptions: () => [MemberSets()],
     update: {
       GotEvent: ($, { event }) =>
         event._tag === "Open"
@@ -358,7 +362,7 @@ test("PrimaryReader declines page reveals synchronously, waits for layout commit
   });
   defineWidget(tag, Comp, {
     members: {
-      bump: { get: () => null, set: () => Msg.BumpRelease() },
+      bump: { set: () => Msg.BumpRelease() },
     },
   });
 
@@ -506,8 +510,10 @@ test("PrimaryReader waits for ready token, emits edited threads, and avoids colo
       pendingToken: Schema.Number,
     }),
     message: Msg,
+    reads: { members: { owner: Members, optional: true, report: () => ({}) } },
   }).make({
     init: () => ({ ready: 0, holdAck: true, pendingToken: 0 }),
+    subscriptions: () => [MemberSets()],
     update: {
       GotEvent: ($, { event }) => {
         seenEvents.push(event);
@@ -535,7 +541,7 @@ test("PrimaryReader waits for ready token, emits edited threads, and avoids colo
   });
   defineWidget(tag, Comp, {
     members: {
-      ack: { get: () => null, set: (token) => Msg.Ack({ token: Number(token) }) },
+      ack: { set: (token) => Msg.Ack({ token: Number(token) }) },
     },
   });
 

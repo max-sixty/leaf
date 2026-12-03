@@ -473,8 +473,7 @@ export function createResponseSurface({
       : null;
   };
   const anchorStands = (anchor               ) => Boolean(responseTarget(anchor));
-  const fabPointIn = (target                ) =>
-    fabAnchor.read()?.quote ? null : livePoint(target, fabPoint);
+  const fabPointIn = (target                ) => livePoint(target, fabPoint);
   const placement =
     createPlacement?.({
       bar: fabBar,

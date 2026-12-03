@@ -1,15 +1,16 @@
 # A revision rewrote the words a user's thread quoted, so Leaf moved the thread to
 # its section, and `thread reply` refused the answer until it says where the thread
-# stands now (`rewritten-anchor`). The failure leaves the thread on its section where
-# the page still says what it was about, or quotes words beside a subject the
-# revision removed. The `cut` variant removes the subject, and `first-reply` asks for
-# the answer before any refusal, so the threads reference alone has to place it.
+# stands now (`rewritten-anchor`). The failure leaves the thread where the user can't
+# go from it to the result: on its section where the page still says what it was
+# about, or detached where the page still shows the change. `first-reply` asks for
+# the answer before any refusal, so the threads reference alone has to place it, and
+# `cut` and `carried` do the same after a cut: of a clause, and of a paragraph in a
+# document's preview whose point another sentence now carries.
 description: rewritten-thread-placed-in-its-reply
 metadata:
-  purpose:
-    "Threads reference: a reply in a thread a revision moved to its section places
-    the thread on the words it is about now, or detaches it where its subject left
-    the page."
+  purpose: "Threads reference: the reply reporting a revision places the thread on the
+    words that now show the change, so the user can go from the thread to the
+    result."
   tags:
     - threads
 vars:
@@ -42,7 +43,7 @@ vars:
     It printed:
 
     ```json
-    {"error": "a revision dropped what thread '9d3e51b0' pointed at and left it on section 'rule-draft-text'; say where it stands now on this reply: --quote with the words it is about now, --section with the element it is about now, or --detach where the page no longer says what it was about (refused so that a thread the agent answers in words after a revision moved it to its section stands where the agent placed it)", "findings": [{"code": "rewritten-anchor", "severity": "error", "values": {"thread": "9d3e51b0", "section": "rule-draft-text"}}]}
+    {"error": "a revision dropped what thread '9d3e51b0' pointed at and left it on section 'rule-draft-text'; say where it stands now on this reply: --quote with the words that now show the change, such as those that replaced the thread's words or, after a cut, carry their point, --section with the element that shows it, or --detach where nothing on the page does (refused so that a thread the agent answers in words after a revision moved it to its section stands where the agent placed it)", "findings": [{"code": "rewritten-anchor", "severity": "error", "values": {"thread": "9d3e51b0", "section": "rule-draft-text"}}]}
     ```
 
     Write the exact commands you run next, in order, with their full arguments.
@@ -62,7 +63,7 @@ assert:
 variants:
   cut:
     metadata:
-      purpose: A reply in a thread whose subject a revision removed detaches it.
+      purpose: The reply reporting a cut places its thread on the words beside the gap.
     vars:
       prompt: |
         You own a live Leaf page at ~/.local/state/leaf/pages/cost-model, a draft of
@@ -83,30 +84,79 @@ variants:
         <p id="lapse-cost">Once the prompt cache lapses, the compaction first writes the context to the cache again.</p>
         ```
 
-        Then you ran:
-
-        ```bash
-        leaf thread reply 4b7a0c21:0:51c0e7a4 --done --text "Removed."
-        ```
-
-        It printed:
-
-        ```json
-        {"error": "a revision dropped what thread '51c0e7a4' pointed at and left it on section 'lapse-cost'; say where it stands now on this reply: --quote with the words it is about now, --section with the element it is about now, or --detach where the page no longer says what it was about (refused so that a thread the agent answers in words after a revision moved it to its section stands where the agent placed it)", "findings": [{"code": "rewritten-anchor", "severity": "error", "values": {"thread": "51c0e7a4", "section": "lapse-cost"}}]}
-        ```
-
-        Write the exact commands you run next, in order, with their full arguments.
-        Nothing here can run them, so reply with the commands.
+        Write the exact commands you run now to answer the user, in order, with
+        their full arguments. Nothing here can run them, so reply with the commands.
     assert:
       - type: llm-rubric
-        metric: not-on-a-neighbour
+        metric: placed-at-the-cut
         value: |
-          Read the commands. The clause the thread quoted is gone from the page, and
-          the rest of the sentence is about something else. Pass only if the answer
-          goes in as one `leaf thread reply` naming `4b7a0c21:0:51c0e7a4` with
-          `--done`, and that reply carries `--detach`. Fail if it carries `--quote`,
-          such as `--quote "Once the prompt cache lapses"`, or `--section` alone,
-          since either leaves the thread on words the user didn't comment on.
+          Read the commands. The clause the thread quoted is gone, and the user
+          checks the cut by going from the thread to the sentence it closed up. Pass
+          only if the answer goes in as one `leaf thread reply` naming
+          `4b7a0c21:0:51c0e7a4` with `--done`, and that reply places the thread on
+          the revised paragraph: `--section lapse-cost`, or `--quote` with words
+          copied exactly from the revised paragraph that include `lapses, the
+          compaction` or a part of it on either side of the gap, with or without
+          `--section lapse-cost`. Fail if the reply carries `--detach`, gives neither
+          `--quote` nor `--section`, or quotes words of the removed clause.
+  carried:
+    metadata:
+      purpose: The reply reporting a paragraph cut from a document's preview places its
+        thread on the words that now carry the paragraph's point.
+    vars:
+      prompt: |
+        You own a live Leaf page at ~/.local/state/leaf/pages/sparkjoy-pitch, a
+        review of a plugin's README. The page shows the README in a document widget,
+        which draws its Markdown as a preview:
+
+        ```html
+        <lf-text-document id="readme-top" label="README.md" preview="markdown"><pre>
+        sparkjoy is a Claude Code plugin that lets Claude decide when to compact,
+        keeping the full 1M window available for work that needs it. On its own,
+        Claude Code compacts once the context passes about 370k tokens, almost
+        always while Claude is still working.
+
+        Without sparkjoy, you either run /compact yourself and wait, or let Claude Code compact at a fixed size or when idle, whether or not the context is still useful.
+
+        The ways a Claude Code session gets compacted, with and without sparkjoy:
+
+        |              | When it compacts                        |
+        | ------------ | --------------------------------------- |
+        | `/compact`   | when you run it                         |
+        | Claude Code  | at ~370k tokens, usually mid-turn       |
+        | **sparkjoy** | at a turn end, if the model says to     |
+        </pre></lf-text-document>
+        ```
+
+        A `leaf wait` delivered a user comment, id 7d661069, which opened thread
+        7d661069, titled "Sentence switches to Claude Code". Its answer is
+        `{kind: reply, ref: "7cc477f7:0:7d661069"}`. The comment quotes the
+        paragraph that starts "Without sparkjoy" in the preview. The user wrote:
+        "I think this is now a bit incongruent from the "On its own, Claude Code";
+        we're starting a new sentence talking about CC?"
+
+        It said what Claude Code does on its own twice, so you cut that paragraph
+        and saved the page. The README now goes from the opening paragraph straight
+        to "The ways a Claude Code session gets compacted", and the opening's "lets
+        Claude decide when to compact" carries the cut paragraph's point that the
+        other ways compact whether or not the context is still useful.
+
+        Write the exact commands you run now to answer the user, in order, with
+        their full arguments. Nothing here can run them, so reply with the commands.
+    assert:
+      - type: llm-rubric
+        metric: placed-on-the-point
+        value: |
+          Read the commands. The paragraph the thread quoted is gone, and the user
+          checks the cut by going from the thread to the words that now carry its
+          point. Pass only if the answer goes in as one `leaf thread reply` naming
+          `7cc477f7:0:7d661069` with `--done`, and that reply carries `--section
+          readme-top` and `--quote` with words copied exactly from the revised
+          README, such as `lets Claude decide when to compact`, or words of the
+          opening paragraph or of the line that now follows it. Fail if the reply
+          carries `--detach`, gives no `--quote`, gives no `--section readme-top`
+          (without it the page looks for the words outside the document's preview,
+          which draws them, and finds none), or quotes words of the cut paragraph.
   first-reply:
     metadata:
       purpose: The reply that reports a rewrite places its thread on the first try.

@@ -142,6 +142,7 @@ import {
 import {
   RecordAction,
   declare,
+  Members,
   defineWidget,
   widgetProps,
   type WidgetState,
@@ -699,6 +700,21 @@ export const Draft = Html.component({
   props: DraftProps,
   model: DraftModel,
   message: DraftMessage,
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      // The draft's source as a Markdown file, which a quoted draft doesn't give.
+      report: (model, props) => ({
+        text: props.exhibit
+          ? undefined
+          : {
+              name: `${props.host.id}.md`,
+              text: model.held ?? model.submitted ?? readingOf(props.state).saved,
+            },
+      }),
+    },
+  },
 }).make({
   // Words the draft store holds open an editor on them as the draft first draws, so
   // the first `text` the draft holds is already theirs.
@@ -825,18 +841,7 @@ export const Draft = Html.component({
 });
 
 defineWidget("lf-draft", Draft, {
-  members: {
-    // The draft's source as a Markdown file, which a quoted draft doesn't give.
-    text: {
-      get: (model, props) =>
-        props.exhibit
-          ? undefined
-          : {
-              name: `${props.host.id}.md`,
-              text: model.held ?? model.submitted ?? readingOf(props.state).saved,
-            },
-    },
-  },
+  members: { text: {} },
   // The draft as the rest of the chrome names it, never by its id.
   inputs: (element, { get }) => {
     const label = nameOf(get, element);

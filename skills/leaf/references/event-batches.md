@@ -79,10 +79,10 @@ as it stood at that rewrite.
 The batch's `threads` give each thread's title (null until named), anchor, whether
 it is resolved, earlier messages, and the gestures in force on widgets sent in it. A
 thread anchored to a whole section carries `about` with that section's heading and a
-bounded excerpt. A
-thread moved off the words it quoted keeps the anchor it had, as `rewritten_from`
-where a revision rewrote them or `detached_from` where it was detached, and that
-anchor's `quote` holds the words the thread is about. A thread's history shows the
+bounded excerpt. An
+earlier message that placed the thread carries its `anchor`, so the opening comment's
+names the words the thread is about, even after a revision or your reply moved the
+thread. A thread's history shows the
 thread as the panel draws it — summaries in place of what they fold, and only the
 newest progress line — less messages that are events in the batch; a long thread
 shows only its earliest and latest remaining messages, with `elided` counting what

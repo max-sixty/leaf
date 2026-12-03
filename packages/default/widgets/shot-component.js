@@ -81,7 +81,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { HoldPresentation, Contribute, widgetProps } from "/runtime/effect-widget.js";
+import {
+  HoldPresentation,
+  Contribute,
+  Members,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { afterPresentation, frameFor, scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import {
@@ -689,6 +694,13 @@ export const Shot = Html.component({
   props: ShotProps,
   model: ShotModel,
   message: Message,
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      report: (model, props) => ({ inspection: inspectionOf(model, props) }),
+    },
+  },
   children: () => ({ frames: Component.childMany(ShotFrame, { keys: sides }) }),
   // Masks are computed only while Pixels shows.
   queries: {

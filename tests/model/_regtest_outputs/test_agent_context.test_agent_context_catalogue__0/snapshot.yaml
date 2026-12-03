@@ -3,19 +3,19 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 3452
+      total_bytes: 3395
       handling_bytes: 1899
-      threads_bytes: 505
+      threads_bytes: 454
       events_bytes: 529
     reply_with_dead_progress_and_summary:
-      total_bytes: 4200
+      total_bytes: 4143
       handling_bytes: 2018
-      threads_bytes: 1084
+      threads_bytes: 1033
       events_bytes: 498
     resolve_only:
-      total_bytes: 1761
+      total_bytes: 1704
       handling_bytes: 489
-      threads_bytes: 507
+      threads_bytes: 456
       events_bytes: 287
     action_page_obligation:
       total_bytes: 1499
@@ -55,7 +55,6 @@ budget_summary:
     status_reminder_with_line: 203
     status_reminder_without_line: 192
     restart_lapsed: 303
-    unloaded_module: 309
   remedies_chars:
     attention_opening: 21
     answer_instruction: 109
@@ -368,11 +367,6 @@ lifecycle_notices:
     the one that wrote it, or it predates the pickup of a newer update in its thread.
     Answer once that work is done, or, while it runs, start it again with `leaf
     task status <page> <id> running --text "<what is still running>"`
-  unloaded_module: >-
-    Leaf: Claude Code didn't load Leaf's hooks module in this session, so Leaf's
-    line above the prompt is gone, and so is the work Leaf does from this conversation,
-    such as the working line on thread messages. `claude plugin validate <plugin-root>`
-    says why; once a Leaf update fixes it, /reload-plugins loads it.
 
 remedies:
   attention_opening: >-

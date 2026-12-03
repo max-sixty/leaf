@@ -16,7 +16,12 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, Generate, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  Generate,
+  Members,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { dressCode } from "/runtime/widget-api.js";
 import { SameNode, strictRef } from "/runtime/lib/effect-helpers.js";
 import { isHTML } from "/runtime/lib/shadow-tree.js";
@@ -441,6 +446,15 @@ export const WidgetBuilder = Html.component({
   props: Props,
   model: Model,
   message: Message,
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      // The words in the request field, which the tab keeps. Where the tab kept none,
+      // it gives none until the reader types.
+      report: ({ draft }) => ({ draft: draft ?? undefined }),
+    },
+  },
 }).make({
   init: ({ props }) => ({
     request: null,
@@ -540,9 +554,7 @@ function readRegion(host, name) {
 const readAuthored = Schema.decodeUnknownSync(Authored);
 
 defineWidget("lf-widget-builder", WidgetBuilder, {
-  // The words in the request field, which the tab keeps. Where the tab kept none, it
-  // gives none until the reader types.
-  members: { draft: { get: ({ draft }) => draft ?? undefined, kept: true } },
+  members: { draft: { kept: true } },
   inputs: (host) =>
     readAuthored({
       form: {

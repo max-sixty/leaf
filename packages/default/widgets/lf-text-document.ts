@@ -39,6 +39,7 @@
  * its own (`BLOCKS`), as a block with an id is on the page. The preview's blocks carry
  * no ids, the file's being its own places, and nothing of a block outlasts a new text
  * but its words, so a pointed comment on one quotes them, as selecting them would.
+ * A picture has no words, so each is a target named by its path (`markPictures`).
  * A double-click on a word in the Markdown preview of the file an editor holds puts the
  * editor's caret at the start of that word's line in the file (`editAtLine`), as a
  * double-click on VS Code's preview does (the user's decision). Its second press
@@ -164,6 +165,23 @@ const marks = (key: string, file: string | null) => ({
   "data-lf-datum": key,
   "data-lf-identity": file ? `${key}:${file}` : key,
 });
+
+// Each picture of the Markdown preview is a datum of its own, keyed by the path the
+// file gives it, with a count after a path an earlier picture took. A picture has no
+// words for a comment to quote, so a comment on the README's chart names the chart,
+// and follows it by its path across new texts, where it would otherwise name the whole
+// preview.
+function markPictures(content: ParentNode, file: string | null) {
+  const taken = new Map<string, number>();
+  for (const picture of content.querySelectorAll("img[src]")) {
+    const path = picture.getAttribute("src") ?? "";
+    const count = (taken.get(path) ?? 0) + 1;
+    taken.set(path, count);
+    const key = `picture:${path}${count > 1 ? `#${count}` : ""}`;
+    for (const [name, value] of Object.entries(marks(key, file)))
+      picture.setAttribute(name, value);
+  }
+}
 
 // A heading's address in a file, as GitHub writes it for a link from the file to the
 // heading: its words lowercased, without punctuation, each space a hyphen, and a count
@@ -1371,6 +1389,7 @@ class Readings {
     }
     for (const block of content.querySelectorAll(BLOCKS))
       block.setAttribute("data-lf-passage", "");
+    markPictures(content, file);
     const places = filePlaces(content);
     const { id } = this.args;
     for (const link of content.querySelectorAll('a[href^="#"]')) {

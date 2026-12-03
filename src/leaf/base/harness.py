@@ -108,9 +108,9 @@ def hook_harness(name: str, session: str) -> EnvironmentHarness:
     to its hooks, and a hook inherits the variables of every harness above its
     own, so a Codex task started from a Claude Code shell carries that session's
     identity. So each harness registers its own hooks, each passing its name:
-    `hooks/hooks.json` for Claude Code, `hooks/codex.json`, which Codex's
-    manifest names in place of that default, `hooks/pi.ts` for Pi, and
-    `hooks.json` for Antigravity."""
+    `hooks/claude-code.ts` and the background watch in `hooks/hooks.json` for
+    Claude Code, `hooks/codex.json`, which Codex's manifest names in place of that
+    default, `hooks/pi.ts` for Pi, and `hooks.json` for Antigravity."""
     harness = HOOK_HARNESSES[name]
     return harness(
         session=session,

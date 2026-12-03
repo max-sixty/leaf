@@ -25,7 +25,13 @@ import {
 import { overlaps } from "../lib/rect.js";
 import { clippedContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
-import { shadowHost, under, upFrom, closestAcross } from "../lib/shadow-tree.js";
+import {
+  closedOver,
+  closestAcross,
+  shadowHost,
+  under,
+  upFrom,
+} from "../lib/shadow-tree.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
 import {
   registeredVisualPart,
@@ -45,6 +51,7 @@ import {
   pageText,
   passageContext,
   readingPart,
+  partsUnder,
   readingFrom,
   runReading,
   readingHolding,
@@ -534,8 +541,10 @@ function passageAimTarget(passage         , datum         )                   {
 
 // The element its widget marks around a passage in a datum whose words are all of the
 // element's, as a pointed block's are: the passage stands at that element, as a comment
-// on an element does, so its comment box keeps clear of the whole table it names
-// rather than of its first cell, and a drawing on a picture in it finds its frame there.
+// on an element does (resolved-target.js, `passageBlock`), so its comment box keeps
+// clear of the whole table it names rather than of its first cell, stays in the window
+// while any of a table taller than it shows, and a drawing on a picture in it finds its
+// frame there.
 // The passage's first and last words are the element's, and so are all its words.
 function wholePassage(segments           , datum         ) {
   const [first] = segments;
@@ -1018,6 +1027,51 @@ function runStart(source                , key        , last         ) {
   return first && first !== last && drawnTogether(first, last) ? first : null;
 }
 
+// A quote that names no datum and no words beside it, as an agent's does where the
+// page's files don't hold its words (anchor_capture.py), such as words a document's
+// preview draws from its data: where `section`'s own words hold no copy, the one copy
+// its data shows, found in that datum's words as a quote anchored there is. A
+// selection, which stores its neighbours, names a copy outside the data. A widget may
+// hold the same words in a datum a closed box hides, as a document's unchosen Source
+// tab holds its preview's, so the copy the page shows open is the one the quote names,
+// and a hidden copy only where none is open. Two copies either way are words the page
+// shows more than once, so the quote stands on its section. Which datum that is gets
+// asked of every datum in the section, as many as a long diff's lines, so the answer
+// is kept with the anchor until the page's words move (`keptEach`), though each
+// presentation's placement asks again. Opening or closing a box moves no words, so the
+// thread keeps the copy it found until the page's words next change, and travel to it
+// opens the box again.
+const quotedDatum = keptEach((_anchor        , quote        , section         ) => {
+  // The datum of each copy, by whether a closed box hides it.
+  const open            = [];
+  const closed            = [];
+  for (const part of partsUnder(section)) {
+    const copies = quoteCopies(pageText(part), quote);
+    if (copies) (closedOver(part) ? closed : open).push(...Array(copies).fill(part));
+  }
+  const [datum, ...more] = open.length ? open : closed;
+  return datum && !more.length ? datum : null;
+});
+
+function quoteInData(
+  quote        ,
+  anchor        ,
+  section         ,
+)                       {
+  if (anchor.prefix !== undefined || anchor.suffix !== undefined) return null;
+  if (quoteCopies(pageText(), quote, section)) return null;
+  const datum = quotedDatum(anchor, quote, section);
+  if (!datum) return null;
+  const segments = findQuote(pageText(datum), quote, anchor, datum);
+  const [first] = segments;
+  return first
+    ? {
+        ...resolvedPassage({ place: annotationAt(first.node, () => datum), segments }),
+        datumElement: datum,
+      }
+    : null;
+}
+
 export function resolveAnchor(anchor        )                                       {
   // Capture exhausted the selected occurrence's real fences without identifying it.
   // Later uniqueness cannot prove that the survivor was the user's occurrence.
@@ -1122,12 +1176,13 @@ export function resolveAnchor(anchor        )                                   
         : findQuote(runReading(start, datum), anchor.quote, anchor);
     const [first] = segments;
     if (!first && (anchor.prefix || anchor.suffix)) return null;
+    const block = first && wholePassage(segments, datum);
     return first
       ? {
           ...resolvedPassage({
-            place:
-              wholePassage(segments, datum) ?? annotationAt(first.node, () => datum),
+            place: block ?? annotationAt(first.node, () => datum),
             segments,
+            whole: Boolean(block),
           }),
           datumElement: datum,
           exact: true,
@@ -1195,14 +1250,14 @@ export function resolveAnchor(anchor        )                                   
   // not at all. A quote with no section has nowhere to stand.
   if (!first)
     return section && !settledAway(section)
-      ? {
+      ? (quoteInData(anchor.quote, anchor, section) ?? {
           ...resolvedElement({
             element: section,
             surface: wholeVisualSurface(section),
           }),
           exact: false,
           status: "fallback",
-        }
+        })
       : null;
   // An exact named-control quote identifies its actual readable face, so both the
   // editor and sent thread clear that face. Ordinary prose still clears its block.

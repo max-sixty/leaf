@@ -1,7 +1,6 @@
 import { Component } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
 import {
-  inspectionOf,
   isView,
   readAttributes,
   Shot,
@@ -12,7 +11,7 @@ import {
 let nextOptionsId = 0;
 const optionsIds = new WeakMap<HTMLElement, string>();
 defineWidget("lf-shot", Component.provide(Shot, shotQueries), {
-  members: { inspection: { get: inspectionOf, kept: true } },
+  members: { inspection: { kept: true } },
   inputs: (host, { reread, signal }) => {
     // A script that restates the pair or its facts makes the shot read them again.
     const restated = new MutationObserver(reread);

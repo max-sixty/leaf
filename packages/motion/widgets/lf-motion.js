@@ -53,7 +53,13 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Contribute, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Contribute,
+  defineWidget,
+  Members,
+  MemberSets,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -288,6 +294,13 @@ export const Motion = Html.component({
   props: MotionProps,
   model: MotionModel,
   message: MotionMessage,
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      report: (model) => ({ currentTime: model.time, clock: clockOf(model) }),
+    },
+  },
 }).make({
   init: ({ props }) => {
     const kept = Option.getOrUndefined(decodeClock(props.kept?.clock));
@@ -415,6 +428,7 @@ export const Motion = Html.component({
       );
   },
   subscriptions: ({ model }) => [
+    MemberSets(),
     HtmlSubscription.onMediaQuery(REDUCED_MOTION, (reduced) =>
       MotionMessage.ChangedMotion({ reduced }),
     ),
@@ -437,14 +451,13 @@ defineWidget("lf-motion", Motion, {
   properties: ["renderFrame"],
   members: {
     currentTime: {
-      get: (model) => model.time,
       set: (time) => {
         if (typeof time !== "number" || !Number.isFinite(time))
           throw new TypeError("currentTime must be finite milliseconds");
         return MotionMessage.Sought({ time });
       },
     },
-    clock: { get: clockOf, kept: true },
+    clock: { kept: true },
   },
   inputs: (element) => ({
     duration: Number(element.getAttribute("duration")),

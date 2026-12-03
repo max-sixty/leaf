@@ -136,14 +136,15 @@ def title_request(page_dir: Path, message: str) -> tuple[str, str] | None:
     if thread_id is None or thread is None or thread["title"] is not None:
         return None
     opening = next((m for m in spoken_turns(thread) if m.get("text")), None)
+    # The passage the opening comment quotes, wherever a move has put the thread since.
     return thread_id, title_text(
-        (thread["anchor"] or {}).get("quote"), opening and opening["text"]
+        (thread["root"].get("anchor") or {}).get("quote"), opening and opening["text"]
     )
 
 
 def title_text(passage: str | None, message: str | None) -> str:
-    """What a harness is asked for a thread's title: the `passage` the thread is on
-    and its first spoken `message`, each between its own tags, then `ASK`. Empty
+    """What a harness is asked for a thread's title: the `passage` the thread is
+    about and its first spoken `message`, each between its own tags, then `ASK`. Empty
     when the thread has neither, as one a drawing or a reaction opened and nobody
     has written in yet."""
     parts = [

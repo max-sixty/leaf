@@ -186,8 +186,9 @@ updates a page's previous owner received and left unanswered.
 
 ### The hook
 
-Each harness registers its hooks in `hooks/hooks.json`, `hooks/codex.json`, `hooks/pi.ts`
-or `hooks.json` (Antigravity), passing its name to `leaf hook --harness`, and the hook
+Each harness registers its hooks in `hooks/claude-code.ts` (Claude Code's module, beside
+the background watch in `hooks/hooks.json`), `hooks/codex.json`, `hooks/pi.ts` or
+`hooks.json` (Antigravity), passing its name to `leaf hook --harness`, and the hook
 takes the session from its payload (`harness.hook_harness`). `hooks.py` owns what each
 hook does before it reads a page. SessionEnd runs `leaf session-end`, which calls
 `sessions.end_harness_instance`. `hook_transport.py` owns what the prompt,
@@ -282,11 +283,11 @@ place, so the session's next hook runs the update. A path names no version there
 Leaf identifies a copy by its path and commit, or without `.git`, by its path and
 install timestamp (`layer.payload_provenance`).
 
-In Claude Code, a failed automatic launch pauses Leaf's hooks and follower for
-that session. Leaf keeps the first diagnostic and shows the retry command above
-the prompt. Running `/reload-plugins` permits another launch, even when the
-installed copy is the same. A manual `leaf` command remains available while the
-session is paused.
+In Claude Code, the first of Leaf's hooks or its follower to fail pauses the others
+for that session (`hooks/claude-code.ts`). The hooks module logs the first
+diagnostic and shows the retry command above the prompt. Running `/reload-plugins`
+permits another launch, even when the installed copy is the same. A manual `leaf`
+command remains available while the session is paused.
 
 Each hook records the root of the Leaf it runs (`sessions.record_hook_seen`). At the
 session's next hook, a page at an older protocol is renewed (`layer-registry.md`,

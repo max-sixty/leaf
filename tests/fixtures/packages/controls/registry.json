@@ -8,7 +8,7 @@
     }
   },
   "lf-select": {
-    "description": "One choice from a dropdown, drawn by Web Awesome's select, a component that knows nothing of Leaf. Write the library's `wa-select` inside it, with a `wa-option` for each choice, and put it in an `lf-group` whose label asks the question. Write a starting choice as this element's `value`.",
+    "description": "One choice from a dropdown, drawn by a third-party select component that knows nothing of Leaf. Write `<demo-select>` inside it, with a `<demo-option>` for each choice, and put it in an `lf-group` whose label asks the question. Write a starting choice as this element's `value`.",
     "attributes": {
       "properties": {
         "value": { "type": "string" }
@@ -22,7 +22,7 @@
     },
     "awaits": { "value": "choose" },
     "outputs": { "value": { "contract": "control-value" } },
-    "example": "<lf-group id=\"plan\" label=\"Which plan?\"><lf-select id=\"plan-choice\"><wa-select placeholder=\"Choose a plan\"><wa-option value=\"starter\">Starter</wa-option><wa-option value=\"team\">Team</wa-option></wa-select></lf-select></lf-group>"
+    "example": "<lf-group id=\"plan\" label=\"Which plan?\"><lf-select id=\"plan-choice\"><demo-select placeholder=\"Choose a plan\"><demo-option value=\"starter\">Starter</demo-option><demo-option value=\"team\">Team</demo-option></demo-select></lf-select></lf-group>"
   },
   "lf-chosen": {
     "description": "The choice another widget holds, as words. Set `for` to the id of a widget that holds a `control-value`.",

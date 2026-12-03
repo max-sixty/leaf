@@ -265,10 +265,6 @@
       what === "children" &&
       is(node, "div.cm-scroller") &&
       hosts(node)[0]?.localName === "lf-file-editor",
-    // Web Awesome's components reflect each property onto the attribute it came from
-    // as they update, and restate what their own shadow trees hold.
-    (what, node) => what !== "children" && node.localName?.startsWith("wa-"),
-    (what, node) => hosts(node).some((host) => host.localName.startsWith("wa-")),
     // Trees restores native row focus after closing search, restating the focus
     // marker its row renderer already painted.
     (what, node) =>

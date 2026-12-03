@@ -536,9 +536,9 @@ def test_history_and_undo_say_the_value_a_user_set():
         }
     page = model.leaf_page(
         "Plan",
-        """<lf-select id="plan"><wa-select>
-  <wa-option value="starter">Starter</wa-option><wa-option value="team">Team</wa-option>
-</wa-select></lf-select>
+        """<lf-select id="plan"><demo-select>
+  <demo-option value="starter">Starter</demo-option><demo-option value="team">Team</demo-option>
+</demo-select></lf-select>
 <lf-level id="detail" value="3"></lf-level>
 <lf-activity id="feed"></lf-activity>""",
     )

@@ -40,11 +40,12 @@ lf-file-editor {
     }
   }
 }
-/* What the editor's view draws. One fixed status slot in the header says a delayed
- * write, a failure and a conflict, one line tall in every state, so the filename and
- * the editor stay still through all of them. Normal writes and completion paint no
- * status at all. The rules reach only what an editor holds, since the runtime's own
- * fields share CodeMirror's class names; CodeMirror owns its editing presentation. */
+/* What the editor's view draws. One fixed status slot in the header holds the resting
+ * "Auto-saves" cue (when writable), a delayed write, a failure and a conflict, one
+ * line tall in every state, so the filename and the editor stay still through all of
+ * them. Ordinary fast writes make no status transition. The rules reach only what an
+ * editor holds, since the runtime's own fields share CodeMirror's class names;
+ * CodeMirror owns its editing presentation. */
 @scope (lf-file-editor) {
   /* Each editor's choices hang from its own conflict control (below), whatever other
    * editors the page holds. */

@@ -61,7 +61,7 @@ comment on a reading of the file, or on the numbered lines of its Source tab, na
 the file. The editor's own lines take no comments, since typing changes them under
 the comment.
 
-Tell the reader that edits save automatically. The editor saves as the reader types
+The editor saves as the reader types
 and saves a file the moment the reader opens another. It shows a change written
 elsewhere, by you or another program, and marks the lines it changed until the
 reader edits them. It takes such a change in on other lines than the reader's unsaved

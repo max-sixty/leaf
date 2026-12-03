@@ -23,6 +23,8 @@ import {
 } from "./contribution-controls.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 
 
 
@@ -114,6 +116,48 @@ function publishReading(offered                    ) {
     offered,
     readPublication(offered, offered.reading, offered.model.source),
   );
+  hearAvailability(offered);
+}
+
+// Whether each entry that owns a command is disabled, read through `get`, one atom per
+// entry. A registration hears its entries' while they stand in its reading, and
+// publishes again when one moves; every pass that paints keys reads them again, since
+// a command's predicate may read a widget's nodes.
+const registry = documentRuntime.registry;
+const disabledAtoms = new WeakMap                                ();
+const disabledAtom = (entry            ) => {
+  let atom = disabledAtoms.get(entry);
+  if (!atom)
+    disabledAtoms.set(
+      entry,
+      (atom = Atom.make((get) => contributionCommandDisabled(get, entry))),
+    );
+  return atom;
+};
+const heard                                                 = new Map();
+const hearing                                      = new Map();
+function hearAvailability(offered                    ) {
+  hearing.get(offered)?.();
+  const owning = offered.reading.entries.filter(contributionOwnsCommand);
+  // Hearing reads each entry's command, whose control lookup is part of publishing the
+  // reading, so it settles no older update.
+  publishing++;
+  let stops                ;
+  try {
+    stops = owning.map((entry) =>
+      registry.subscribe(disabledAtom(entry), (disabled) => {
+        if (entry.disabled !== disabled) offered.registration.update();
+      }),
+    );
+  } finally {
+    publishing--;
+  }
+  heard.set(offered, owning);
+  hearing.set(offered, () => {
+    for (const stop of stops) stop();
+    heard.delete(offered);
+    hearing.delete(offered);
+  });
 }
 
 const contributions = new Set                    ();
@@ -133,18 +177,9 @@ function settle() {
 }
 
 export const contributionEntries = () => contributions.values();
-// Private command closures are invalidated by paintKeys. Refresh only a changed
-// projection, before native controls and shortcut attributes consume that reading.
 watchCommandAvailability(() => {
-  for (const offered of contributions)
-    if (
-      offered.reading.entries.some(
-        (entry) =>
-          contributionOwnsCommand(entry) &&
-          entry.disabled !== contributionCommandDisabled(entry),
-      )
-    )
-      offered.registration.update();
+  for (const entries of heard.values())
+    for (const entry of entries) registry.refresh(disabledAtom(entry));
 });
 // A render that reads every contribution presents whatever change was owed.
 export function presentingContributions() {
@@ -223,7 +258,7 @@ export function registerContribution({
         !current ||
         !current.visible ||
         (contributionOwnsCommand(current)
-          ? contributionCommandDisabled(current)
+          ? contributionCommandDisabled(readAtom, current)
           : current.disabled) ||
         current.behavior === "status"
       )
@@ -275,6 +310,7 @@ export function registerContribution({
     },
     unregister() {
       if (!contributions.delete(offered)) return;
+      hearing.get(offered)?.();
       forgetContributionControls(offered);
       changed();
     },
@@ -289,6 +325,7 @@ export function registerContribution({
     registration,
   };
   contributions.add(offered);
+  hearAvailability(offered);
   changed();
   return registration;
 }

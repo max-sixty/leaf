@@ -72,16 +72,16 @@ test("saved-reading commands retain their key until their input is known", async
   try {
     applicationState.setPhase("waiting");
     document.body.setAttribute("data-lf-presented", "1");
-    assert.equal(commandReady(row), false);
-    assert.deepEqual(commandEntries(row), []);
+    assert.equal(commandReady(readAtom, row), false);
+    assert.deepEqual(commandEntries(readAtom, row), []);
     assert.equal(dispatchKey(press()), false);
     assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "1" })), false);
     applicationState.setPhase("offline");
-    assert.equal(commandReady(row), true);
-    assert.deepEqual(commandEntries(row), []);
+    assert.equal(commandReady(readAtom, row), true);
+    assert.deepEqual(commandEntries(readAtom, row), []);
     applicationState.setPhase("ready");
     document.body.removeAttribute("data-lf-presented");
-    assert.equal(commandReady(row), true);
+    assert.equal(commandReady(readAtom, row), true);
   } finally {
     applicationState.setPhase(phase);
     document.body.removeAttribute("data-lf-presented");
@@ -107,11 +107,11 @@ test("unavailable alternatives stay off the command line until they are live", (
     },
   ];
   applicationState.setPhase("waiting");
-  assert.deepEqual(activeRows(rows), []);
+  assert.deepEqual(activeRows(readAtom, rows), []);
   applicationState.setPhase("ready");
-  assert.deepEqual(activeRows(rows), [rows[0]]);
+  assert.deepEqual(activeRows(readAtom, rows), [rows[0]]);
   rows[1].when = () => true;
-  assert.throws(() => activeRows(rows), /two live meanings/);
+  assert.throws(() => activeRows(readAtom, rows), /two live meanings/);
 });
 
 test("unread command input defers its key without promising a native action", () => {
@@ -136,16 +136,16 @@ test("unread command input defers its key without promising a native action", ()
   const press = () =>
     new window.KeyboardEvent("keydown", { key: "x", cancelable: true });
   try {
-    assert.equal(commandReady(row), false);
-    assert.equal(commandAvailable(row), false);
+    assert.equal(commandReady(readAtom, row), false);
+    assert.equal(commandAvailable(readAtom, row), false);
     assert.equal(dispatchKey(press()), false);
     control.click();
     assert.equal(runs, 0);
     ready = true;
-    assert.equal(commandReady(row), true);
-    assert.equal(commandAvailable(row), false);
+    assert.equal(commandReady(readAtom, row), true);
+    assert.equal(commandAvailable(readAtom, row), false);
     available = true;
-    assert.equal(commandAvailable(row), true);
+    assert.equal(commandAvailable(readAtom, row), true);
     dispatchKey(press());
     assert.equal(runs, 1);
   } finally {
@@ -176,13 +176,13 @@ test("a document-ready scope retains commands whose own input needs saved state"
   const press = (key) => new window.KeyboardEvent("keydown", { key, cancelable: true });
   try {
     applicationState.setPhase("waiting");
-    assert.equal(commandReady(local), true);
-    assert.equal(commandReady(saved), false);
+    assert.equal(commandReady(readAtom, local), true);
+    assert.equal(commandReady(readAtom, saved), false);
     dispatchKey(press("a"));
     assert.equal(dispatchKey(press("w")), false);
     assert.deepEqual(runs, ["local"]);
     applicationState.setPhase("ready");
-    assert.equal(commandReady(saved), true);
+    assert.equal(commandReady(readAtom, saved), true);
     dispatchKey(press("w"));
     assert.deepEqual(runs, ["local", "saved"]);
   } finally {
@@ -483,7 +483,7 @@ test("the scopes inside a widget are found once each, however deep its slots nes
   };
   try {
     assert.deepEqual(
-      commandsWithin(outer).map(({ row }) => row.id),
+      commandsWithin(readAtom, outer).map(({ row }) => row.id),
       controls.map((_, level) => `probe.nested${level}`),
     );
     // At most one reading of each slot's assignment.
@@ -517,7 +517,7 @@ test("a scope on a slot forwarded into another component stands inside it", () =
   ]);
   try {
     assert.deepEqual(
-      commandsWithin(componentTree).map(({ row }) => row.id),
+      commandsWithin(readAtom, componentTree).map(({ row }) => row.id),
       ["probe.forwarded", "probe.item"],
     );
   } finally {
@@ -543,7 +543,7 @@ test("a child assigned to a slot by hand stands inside that slot", () => {
   try {
     assert.equal(child.assignedSlot, slot);
     assert.deepEqual(
-      commandsWithin(wrapper).map(({ row }) => row.id),
+      commandsWithin(readAtom, wrapper).map(({ row }) => row.id),
       ["probe.assigned"],
     );
   } finally {
@@ -575,11 +575,15 @@ test("a button runs the route and control its command names now", () => {
   reflectFirstScopes();
   try {
     first.click();
+    // A row's cells are read again where a mark asks, so whoever moves what they read
+    // says so.
     key.value = "y";
+    paintKeys();
     reflectKeys();
     first.click();
     assert.deepEqual(pressed, ["x", "y"]);
     control.value = second;
+    paintKeys();
     reflectKeys();
     second.click();
     first.click();
@@ -969,7 +973,7 @@ test("a scope inside a closed stage stands inside its host", () => {
   document.body.append(host);
   try {
     assert.deepEqual(
-      commandsWithin(host).map(({ row }) => row.id),
+      commandsWithin(readAtom, host).map(({ row }) => row.id),
       ["probe.before", "probe.after"],
     );
   } finally {
@@ -1227,7 +1231,10 @@ test("a press runs a command whose control moved onto it in the same task", () =
   reflectFirstScopes();
   reflectKeys();
   try {
+    // A row's cells are read again where a mark asks, so whoever moves what they read
+    // says so, and a press in the same task reads the move.
     target.value = second;
+    paintKeys();
     second.click();
     assert.equal(count, 1);
   } finally {
@@ -1925,7 +1932,7 @@ test("a getter button and its contribution agree on their first and replacement 
   });
   try {
     const available = () => {
-      assert.equal(live(row), true);
+      assert.equal(live(readAtom, row), true);
       assert.equal(source.disabled, false);
       assert.equal(registration.entry("apply").disabled, false);
       assert.equal(registration.activate("apply"), true);
@@ -2000,7 +2007,7 @@ test("source constraints and derived disabled output share one availability read
   };
   const refused = () => {
     refresh();
-    assert.equal(live(row), false);
+    assert.equal(live(readAtom, row), false);
     assert.equal(registration.entry("apply").disabled, true);
     assert.equal(projection.getAttribute("aria-disabled"), "true");
     assert.equal(registration.activate("apply"), false);
@@ -2008,7 +2015,7 @@ test("source constraints and derived disabled output share one availability read
   // Owned attributes are presentation, not a second source of command availability.
   source.setAttribute("aria-disabled", "true");
   refresh();
-  assert.equal(live(row), true);
+  assert.equal(live(readAtom, row), true);
   assert.equal(source.getAttribute("aria-disabled"), null);
   const input = document.createElement("input");
   owner.append(input);
@@ -2028,7 +2035,7 @@ test("source constraints and derived disabled output share one availability read
   refused();
   legend.append(source);
   refresh();
-  assert.equal(live(row), true);
+  assert.equal(live(readAtom, row), true);
   assert.equal(registration.entry("apply").disabled, false);
   assert.equal(registration.activate("apply"), true);
   assert.equal(runs, 2);
@@ -2039,12 +2046,12 @@ test("source constraints and derived disabled output share one availability read
   refused();
   available = true;
   refresh();
-  assert.equal(live(row), true);
+  assert.equal(live(readAtom, row), true);
   assert.equal(registration.entry("apply").disabled, false);
   assert.equal(projection.getAttribute("aria-disabled"), "false");
   registration.unregister();
   projection.setAttribute("aria-disabled", "true");
-  assert.equal(live(row), false);
+  assert.equal(live(readAtom, row), false);
   assert.equal(registration.activate("apply"), false);
   owner.remove();
 });
@@ -2179,14 +2186,14 @@ test("context aliases project the selected source route's availability", async (
   reflectFirstScopes();
   const contextual = scopesAt(owner).find((scope) => scope.contextual).rows[0];
   assert.deepEqual(bindings(contextual), ["1", "2"]);
-  assert.equal(live(contextual), true);
+  assert.equal(live(readAtom, contextual), true);
   assert.deepEqual(
-    commandEntries(contextual).map(({ id }) => id),
+    commandEntries(readAtom, contextual).map(({ id }) => id),
     ["probe.alias-two"],
   );
-  assert.deepEqual(commandEntries(contextual, ["1"]), []);
+  assert.deepEqual(commandEntries(readAtom, contextual, ["1"]), []);
   assert.deepEqual(
-    commandPresentations(contextual, bindings(contextual), {
+    commandPresentations(readAtom, contextual, bindings(contextual), {
       includeUnavailable: true,
     }).map(({ id }) => id),
     ["probe.alias-one", "probe.alias-two"],
@@ -2195,10 +2202,10 @@ test("context aliases project the selected source route's availability", async (
   paintKeys();
   reflectKeys();
   assert.deepEqual(
-    commandEntries(contextual).map(({ id }) => id),
+    commandEntries(readAtom, contextual).map(({ id }) => id),
     ["probe.alias-one"],
   );
-  assert.deepEqual(commandEntries(contextual, ["2"]), []);
+  assert.deepEqual(commandEntries(readAtom, contextual, ["2"]), []);
   owner.remove();
 });
 
@@ -2206,9 +2213,9 @@ test("the command reference retains unavailable command identities", async () =>
   const { commandPresentations } =
     await import("../../browser/runtime/dom/keyboard/bindings.js");
   const row = { id: "probe.leave", keys: ["Tab"], when: () => false, run: () => {} };
-  assert.deepEqual(commandPresentations(row), []);
+  assert.deepEqual(commandPresentations(readAtom, row), []);
   assert.deepEqual(
-    commandPresentations(row, ["Tab"], { includeUnavailable: true }).map(
+    commandPresentations(readAtom, row, ["Tab"], { includeUnavailable: true }).map(
       ({ id }) => id,
     ),
     ["probe.leave"],
@@ -2709,6 +2716,7 @@ test("command aliases conflict by their canonical meaning while shifted Space st
     assert.throws(
       () =>
         activeRows(
+          readAtom,
           keys.map((key, index) => ({
             keys: [key],
             title: `Meaning ${index}`,
@@ -2719,7 +2727,7 @@ test("command aliases conflict by their canonical meaning while shifted Space st
     );
   }
   assert.equal(
-    activeRows([
+    activeRows(readAtom, [
       { keys: [" "], title: "Read down" },
       { keys: ["Shift+ "], title: "Read up" },
     ]).length,
@@ -2800,7 +2808,7 @@ test("a widget's commands stand from when it says them until it withdraws them",
   const inner = owner.attachShadow({ mode: "open" });
   const part = inner.appendChild(document.createElement("div"));
   const declared = (/** @type {Element} */ at) =>
-    commandsWithin(at).map(({ row }) => row.id);
+    commandsWithin(readAtom, at).map(({ row }) => row.id);
   const say = (/** @type {Element} */ at) =>
     at.dispatchEvent(new CustomEvent("lf-commands", { bubbles: true, composed: true }));
   const rows = [{ id: "declared.run", title: "run", keys: ["Alt+1"], run: () => {} }];
@@ -2823,7 +2831,7 @@ test("a widget's commands stand from when it says them until it withdraws them",
     part.lfCommands = { title: "Declared", rows };
     say(part);
     assert.deepEqual(
-      commandsWithin(owner).map(({ source }) => source),
+      commandsWithin(readAtom, owner).map(({ source }) => source),
       [part],
     );
     part.lfCommands = null;
@@ -2928,7 +2936,7 @@ test("a view draws its keys: a row sends its message to the instance that drew t
   const press = (/** @type {string} */ key) =>
     new window.KeyboardEvent("keydown", { key, cancelable: true });
   const step = () => el.querySelector("output")?.textContent;
-  const live = () => commandsWithin(el).map(({ row }) => row.id);
+  const live = () => commandsWithin(readAtom, el).map(({ row }) => row.id);
   try {
     await drawn();
     assert.deepEqual(live(), ["step.first", "step.next"]);
@@ -3112,7 +3120,7 @@ test("Contribute states each draw's keys once it commits, reports a refused one 
     event.stopPropagation();
   });
   const live = () =>
-    commandsWithin(el).map(({ row }) => [
+    commandsWithin(readAtom, el).map(({ row }) => [
       row.id,
       ...(typeof row.keys === "function" ? row.keys() : (row.keys ?? [])),
     ]);
@@ -3259,7 +3267,7 @@ test("a declaration whose control can't be read is refused before it touches a b
     say();
     assert.equal(failures.length, 1);
     assert.deepEqual(
-      commandsWithin(owner).map(({ row }) => row.id),
+      commandsWithin(readAtom, owner).map(({ row }) => row.id),
       ["refuse.standing"],
     );
     assert.equal(button.disabled, true);
@@ -3290,12 +3298,12 @@ test("a declaration said while another is being stood up leaves the one said las
     owner.lfCommands = { title: "First", rows: rows("race.first") };
     say();
     assert.deepEqual(
-      commandsWithin(owner).map(({ row }) => row.id),
+      commandsWithin(readAtom, owner).map(({ row }) => row.id),
       ["race.later"],
     );
     owner.lfCommands = null;
     say();
-    assert.deepEqual(commandsWithin(owner), []);
+    assert.deepEqual(commandsWithin(readAtom, owner), []);
   } finally {
     owner.remove();
   }
@@ -3338,7 +3346,7 @@ test("one stated object is one scope on each element and margin entry that holds
     // Two elements hold the scope and an entry's control projects it, and the widget's
     // commands count it once: an entry naming another object would add a second.
     assert.deepEqual(
-      commandsWithin(owner).map(({ row }) => row.id),
+      commandsWithin(readAtom, owner).map(({ row }) => row.id),
       ["stated.run"],
     );
     // The entry is the command the elements declared: its availability and its run.

@@ -413,7 +413,7 @@ export function createReactionController({
       return;
     }
     if (on === reactArmed && (surface === reactSurface || !surface)) return;
-    if (on && claimsEsc(focused(readAtom))) return;
+    if (on && claimsEsc(readAtom, focused(readAtom))) return;
     // Closing hides the palette synchronously. Capture its focused control first: a
     // reply's list hands focus back to its opener as it closes, and the margin's goes
     // with its contribution, after which the browser reports where focus went rather

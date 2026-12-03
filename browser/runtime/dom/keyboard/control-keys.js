@@ -59,10 +59,8 @@ import { activeCommandBinding, availableCommandRoutes, pressRuns } from "./dispa
 import { ELEMENTS, pageScopes } from "./register.js";
 import { projectControlShortcuts, reflectElementShortcuts } from "./scopes.js";
 import { nativeActivationAt } from "./text-entry.js";
-import { focused, focusRevision } from "../focus.js";
-import { readAtom } from "../../base/state-atom.js";
-import { untracked } from "/vendor/signals-core.js";
-
+import { focused } from "../focus.js";
+import { readAtom,               } from "../../base/state-atom.js";
 import { documentChangesAtom } from "../../state/semantic-state.js";
 
 
@@ -118,9 +116,9 @@ function pressNow(id        )                  {
   const own = activeCommandBinding([id]);
   if (own !== null) return [own];
   for (const { door, opened } of doors()) {
-    if (opened.at?.()) continue;
+    if (opened.at?.(readAtom)) continue;
     const row = opened.rows.find(
-      (row) => row.id === id && declaredCommandAvailable(row),
+      (row) => row.id === id && declaredCommandAvailable(readAtom, row),
     );
     const [binding] = row ? bindings(row) : [];
     if (binding === undefined) continue;
@@ -152,42 +150,40 @@ export const commandKeysNowWith = (get          , id        ) => {
  * Go-to reads the keys that put it away and keep their meaning
  * (panel/page-keys/go-to-sequence.js, `pageKeys`). */
 export function readReaching() {
-  return untracked(() => {
-    const available = availableCommandRoutes();
-    // On a control, its own Enter and Space are the platform's press, which every
-    // control of its kind takes, and no shortcut of its own.
-    const on = focused(readAtom);
-    const activation = on && nativeActivationAt(on);
-    const controls = new Map                   ();
-    const commands = new Map                  ();
-    const add =    (map                  , key   , binding        ) => {
-      const keys = map.get(key) ?? [];
-      if (!keys.includes(binding)) keys.push(binding);
-      map.set(key, keys);
-    };
-    for (const [row, reached] of available)
-      for (const binding of reached) {
-        if (binding === undefined) continue;
-        for (const { id, route } of commandEntries(row, [binding])) {
-          add(commands, id, binding);
-          const control = commandElement(row, route);
-          if (!(control instanceof Element) || !control.isConnected) continue;
-          if (control === on && activation?.(binding)) continue;
-          add(controls, control, binding);
-        }
+  const available = availableCommandRoutes();
+  // On a control, its own Enter and Space are the platform's press, which every
+  // control of its kind takes, and no shortcut of its own.
+  const on = focused(readAtom);
+  const activation = on && nativeActivationAt(on);
+  const controls = new Map                   ();
+  const commands = new Map                  ();
+  const add =    (map                  , key   , binding        ) => {
+    const keys = map.get(key) ?? [];
+    if (!keys.includes(binding)) keys.push(binding);
+    map.set(key, keys);
+  };
+  for (const [row, reached] of available)
+    for (const binding of reached) {
+      if (binding === undefined) continue;
+      for (const { id, route } of commandEntries(readAtom, row, [binding])) {
+        add(commands, id, binding);
+        const control = commandElement(row, route);
+        if (!(control instanceof Element) || !control.isConnected) continue;
+        if (control === on && activation?.(binding)) continue;
+        add(controls, control, binding);
       }
-    return { available, controls, commands };
-  });
+    }
+  return { available, controls, commands };
 }
 
 let reading                  = null;
-/** That reading, made once per task and place unless `fresh`. Read untracked: a
- * reflection that asks it subscribes to none of the page's rows, and
- * `paintCoreControls` reflects what moved. */
+/** That reading, made once per task and place unless `fresh`. It is read once: a
+ * reflection that asks it follows none of the page's rows, and `paintCoreControls`
+ * reflects what moved. */
 export function reachingNow({ fresh = false } = {}) {
-  const revision = untracked(focusRevision);
-  if (reading && !fresh && reading.revision === revision) return reading;
-  const made = { revision, ...readReaching() };
+  const place = focused(readAtom);
+  if (reading && !fresh && reading.place === place) return reading;
+  const made = { place, ...readReaching() };
   reading = made;
   queueMicrotask(() => {
     if (reading === made) reading = null;
@@ -228,7 +224,7 @@ export const saying = (rows                    ) => {
   if (!advertisesKeys()) return "";
   const said = new Map                  ();
   for (const row of rows) {
-    if (!live(row)) continue;
+    if (!live(readAtom, row)) continue;
     const reached = bindings(row).filter((binding) => pressRuns(binding, row));
     if (!reached.length) continue;
     const title = titleOf(row);

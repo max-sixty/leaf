@@ -29,7 +29,7 @@ import {
 } from "../../dom/keyboard/bindings.js";
 import { innermostStance, invokePress } from "../../dom/keyboard/dispatch.js";
 import { touchPresses } from "../../dom/keyboard/register.js";
-import { untrackedRead } from "../../base/state-atom.js";
+import { readAtom, untrackedRead } from "../../base/state-atom.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { clockPulseAtom } from "../../state/presence.js";
 
@@ -85,7 +85,7 @@ function place(press            ) {
     press: (held                                          ) => {
       const current = record.press;
       if (current.row.retainCurrentLocation && held) returnPlace(held);
-      if (live(current.row)) invokePress(current);
+      if (live(readAtom, current.row)) invokePress(current);
     },
   });
   return press.id;
@@ -108,7 +108,7 @@ function placeStanceExit() {
     offered: () => Boolean(stance),
     disabled: () => stance?.disabled ?? true,
     press: () => {
-      if (stance && live(stance.press.row)) invokePress(stance.press);
+      if (stance && live(readAtom, stance.press.row)) invokePress(stance.press);
     },
   });
 }
@@ -130,7 +130,7 @@ export function paintTouchControls() {
   const nextStance                    = held
     ? {
         label: capitalized(title),
-        disabled: !live(held.exit),
+        disabled: !live(readAtom, held.exit),
         press: { id: held.exit.id, row: held.exit, binding: undefined },
       }
     : null;
@@ -143,7 +143,7 @@ export function paintTouchControls() {
       ? {
           label: word(press.words),
           shortcut: binding ? [spell(binding)] : [],
-          disabled: !live(press.row),
+          disabled: !live(readAtom, press.row),
         }
       : undefined;
     if (same(next, record.face)) continue;

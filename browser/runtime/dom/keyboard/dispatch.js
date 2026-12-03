@@ -113,7 +113,7 @@ import {
 import { EVERYTHING, nativeActivationAt, nativeClaimAt } from "./text-entry.js";
 import { takesLetters } from "../focus-targets.js";
 import { focused, recoveredLabelFocus } from "../focus.js";
-import { readAtom } from "../../base/state-atom.js";
+import { readAtom,               } from "../../base/state-atom.js";
 import { invoke, scopesAt, scopesFor, scopeIdentity } from "./scopes.js";
 import { nativeModes } from "./layer-stack.js";
 import {
@@ -150,16 +150,19 @@ import {
 // is in it, while the dispatcher wants both at once. Spelled `!x || x()`
 // in three places before, which is a rule written three times and named nowhere.
 const pageHas = scopeAvailable;
-export const userIn = (scope
+export const userIn = (
+  get          ,
+  scope
 
 
 
- ) => {
+   ,
+) => {
   // Native modality excludes everything below its layer floor. An explicitly inert
   // subtree can also stand inside that floor,
   // and none of its latent scopes may answer a key or advertise a live command.
   if (excludedByInert(scopeRoot(scope))) return false;
-  return !scope.at || scope.at();
+  return !scope.at || scope.at(get);
 };
 // Where the user is first, and what the page has second: both are pure and the and is
 // the same either way round, but `at` is a class check and a `when` may be the whole event
@@ -170,7 +173,8 @@ export const userIn = (scope
 // was the one place it was not true. The sequence is what made it bite: its `when` reaches the
 // decisions fold and then every link on the page, once per keydown, from the first keystroke of
 // the first comment.
-const currentLocation = (scope       ) => userIn(scope) && pageHas(scope);
+const currentLocation = (scope       ) =>
+  userIn(readAtom, scope) && pageHas(readAtom, scope);
 /** The stance the user is in, innermost, with its way out, or null. */
 export const innermostStance = () =>
   stances().find(({ scope }) => currentLocation(scope)) ?? null;
@@ -413,7 +417,7 @@ function referencedInvocation(
   binding                    ,
 )                    {
   if (!reference) return null;
-  const current = referencedCommandEntry(reference);
+  const current = referencedCommandEntry(readAtom, reference);
   if (!current || !scopesAt(reference.source).includes(reference.scope)) return null;
   const control = word(current.route?.control ?? reference.row.control);
   const run = commandRun(reference.row, reference.binding, control);
@@ -437,10 +441,12 @@ function invocationFor(
   command                                             ,
   recovered                 = null,
 )                    {
-  if (!command || !live(row)) return null;
-  const current = commandEntries(row, binding === undefined ? [] : [binding]).find(
-    ({ id }) => id === command.id,
-  );
+  if (!command || !live(readAtom, row)) return null;
+  const current = commandEntries(
+    readAtom,
+    row,
+    binding === undefined ? [] : [binding],
+  ).find(({ id }) => id === command.id);
   if (!current) return null;
   const reference = routedCommand(current.route);
   if (reference) return referencedInvocation(reference, binding);
@@ -496,9 +502,11 @@ function resolveKey(ev               )                                          
       // event log. A sibling route cannot make this contribution ready or live.
       const binding = bindings(row).find((b) => answers(b, ev));
       if (!binding || nearer.takes(binding, row, scope)) continue;
-      const entries = commandEntries(row, [binding], { includeUnavailable: true });
-      pending ||= entries.some(({ route }) => !commandReady(row, route));
-      const entry = commandEntries(row, [binding])[0];
+      const entries = commandEntries(readAtom, row, [binding], {
+        includeUnavailable: true,
+      });
+      pending ||= entries.some(({ route }) => !commandReady(readAtom, row, route));
+      const entry = commandEntries(readAtom, row, [binding])[0];
       const invocation = invocationFor(row, binding, entry, recovered);
       if (!invocation) continue;
       if (matched)
@@ -616,9 +624,9 @@ function commandFor(id        )                        {
   const nearer = shadow();
   for (const scope of stack()) {
     for (const row of scope.rows) {
-      if (!live(row)) continue;
+      if (!live(readAtom, row)) continue;
       const reachable = reachableBindings(row, scope, nearer, unclaimedEscape, true);
-      const entry = commandEntries(row, reachable).find(
+      const entry = commandEntries(readAtom, row, reachable).find(
         (command) => command.id === id && invocationFor(row, command.binding, command),
       );
       if (entry && (entry.binding != null || allBindings(row).length === 0))
@@ -638,8 +646,8 @@ export function activeCommandBinding(ids                  ) {
     for (const row of scope.rows)
       for (const binding of bindings(row))
         if (
-          commandEntries(row, [binding], { includeUnavailable: true }).some(({ id }) =>
-            wanted.has(id),
+          commandEntries(readAtom, row, [binding], { includeUnavailable: true }).some(
+            ({ id }) => wanted.has(id),
           ) &&
           pressRuns(binding, row)
         )
@@ -659,7 +667,7 @@ export function availableCommandRoutes({
   const nearer = shadow(quick);
   for (const scope of stack()) {
     for (const row of scope.rows) {
-      if (!live(row)) continue;
+      if (!live(readAtom, row)) continue;
       const reachable = reachableBindings(
         row,
         scope,
@@ -670,6 +678,7 @@ export function availableCommandRoutes({
       );
       for (const binding of allBindings(row).length ? reachable : [undefined]) {
         for (const command of commandEntries(
+          readAtom,
           row,
           binding === undefined ? [] : [binding],
         )) {

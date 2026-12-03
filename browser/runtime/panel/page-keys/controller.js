@@ -186,8 +186,9 @@ export function mountKeyboard({
     // readings of where the user is would refuse to arm somewhere they then
     // failed to disarm.
     const active = focused(readAtom);
-    if (reactArmed() && (takesLetters(active) || claimsEsc(active))) setReact(false);
-    if (goToSequenceActive() && (takesLetters(active) || claimsEsc(active))) {
+    if (reactArmed() && (takesLetters(active) || claimsEsc(readAtom, active)))
+      setReact(false);
+    if (goToSequenceActive() && (takesLetters(active) || claimsEsc(readAtom, active))) {
       setGoToSequence(false);
     }
   });

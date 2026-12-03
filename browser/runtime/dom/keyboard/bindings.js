@@ -181,6 +181,7 @@ import { runtime } from "../../state/context.js";
 
 
 
+
 // Which platform's spelling, and which modifier is the sequence's. Up here rather than beside
 // the text inputs because the spelling table below is the first thing that needs it.
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -337,19 +338,20 @@ export const bindings = (row         ) => declaredBindings(row).filter(bindingEn
 // and share its implementation; distinct results are routes and expose only those exact
 // identities. Dispatch and every command-facing projection consume this split.
 export const commandEntries = (
+  get          ,
   row         ,
   active                    = bindings(row),
   { includeUnavailable = false }                                   = {},
 )                 => {
   const routes = commandRoutes(row);
   if (!routes.length)
-    return includeUnavailable || commandAvailable(row)
+    return includeUnavailable || commandAvailable(get, row)
       ? [{ id: row.id, binding: active[0], route: null }]
       : [];
   return routes
     .filter(
       (route) =>
-        (includeUnavailable || commandAvailable(row, route)) &&
+        (includeUnavailable || commandAvailable(get, row, route)) &&
         ((route.binding !== undefined && active.includes(route.binding)) ||
           contextBindings(route).some((binding) => active.includes(binding))),
     )
@@ -367,12 +369,13 @@ export const commandEntries = (
 // both consume this projection so route additions cannot reach one surface without the
 // other.
 export const commandPresentations = (
+  get          ,
   row         ,
   active                    = bindings(row),
   options                                   = {},
 ) => {
   if (row.runFromCommandReference === false) return [{ id: row.id, route: null }];
-  return commandEntries(row, active, options);
+  return commandEntries(get, row, active, options);
 };
 // A row's rendering is made of its own bindings, so it cannot advertise a key it does not
 // answer. Three rows existed only to carry a partner key — `u`, `k` and `]`, each
@@ -434,29 +437,31 @@ function controlAvailable(control                            ) {
   return !disabled && !ariaDisabled;
 }
 export const declaredCommandAvailable = (
+  get          ,
   row         ,
   route                      = null,
 ) =>
-  commandReady(row, route) &&
-  (!row.when || row.when()) &&
-  (!route?.when || route.when());
+  commandReady(get, row, route) &&
+  (!row.when || row.when(get)) &&
+  (!route?.when || route.when(get));
 // Unlike `when`, readiness says a command's input has not arrived yet, so the
 // dispatcher declines the key until that input can be read without letting an outer
 // scope's binding take its place.
-const scopeReadiness                                 = new WeakMap();
+const scopeReadiness                                              = new WeakMap();
 // Terminal absence is known input too. Availability still comes from the owner's
 // `when` (widget actions require a complete reading); only unfinished input queues.
 export const savedReadingSettled = () => runtime.statePhase !== "waiting";
 // A scope supplies a shared input contract without replacing its rows or their identity.
 export function declareCommandReadiness(
   rows                    ,
-  ready                             ,
+  ready                                          ,
 ) {
   if (ready !== undefined && typeof ready !== "function")
     throw new TypeError("leaf: scope readiness must be a function");
   if (ready) for (const row of rows) scopeReadiness.set(row, ready);
 }
 export const commandReady = (
+  get          ,
   row                                              ,
   route                      = null,
 )          => {
@@ -464,52 +469,54 @@ export const commandReady = (
   if ((row.decision || route?.decision) && !saved) return false;
   const reference = routedCommand(route);
   if (reference) {
-    const entry = referencedCommandEntry(reference, { includeUnavailable: true });
-    if (entry && !commandReady(reference.row, entry.route)) return false;
+    const entry = referencedCommandEntry(get, reference, { includeUnavailable: true });
+    if (entry && !commandReady(get, reference.row, entry.route)) return false;
   }
   const ready = route?.ready ?? row.ready ?? scopeReadiness.get(row);
-  return ready ? ready() : true;
+  return ready ? ready(get) : true;
 };
 // A pending scope keeps its declarations until its capability input can be read.
-export const scopeAvailable = (scope                               ) =>
-  !commandReady(scope) || !scope.when || scope.when();
+export const scopeAvailable = (get          , scope                               ) =>
+  !commandReady(get, scope) || !scope.when || scope.when(get);
 export const commandAvailable = (
+  get          ,
   row         ,
   route                      = null,
 )          => {
   const control = route?.control ?? row.control;
   const reference = routedCommand(route);
   return (
-    declaredCommandAvailable(row, route) &&
+    declaredCommandAvailable(get, row, route) &&
     (control === undefined || controlAvailable(word(control))) &&
-    (!reference || referencedCommandEntry(reference) !== null)
+    (!reference || referencedCommandEntry(get, reference) !== null)
   );
 };
 export function referencedCommandEntry(
+  get          ,
   reference                  ,
   options                                   ,
 )                      {
   if (
     !reference.source.isConnected ||
     !reference.scope.rows.includes(reference.row) ||
-    !scopeAvailable(reference.scope)
+    !scopeAvailable(get, reference.scope)
   )
     return null;
   return (
-    commandEntries(reference.row, allBindings(reference.row), options).find(
+    commandEntries(get, reference.row, allBindings(reference.row), options).find(
       ({ id, binding }) =>
         id === reference.id && (binding ?? null) === reference.binding,
     ) ?? null
   );
 }
-export const live = (row         ) => {
+export const live = (get          , row         ) => {
   const routes = commandRoutes(row);
   return routes.length
-    ? routes.some((route) => commandAvailable(row, route))
-    : commandAvailable(row);
+    ? routes.some((route) => commandAvailable(get, row, route))
+    : commandAvailable(get, row);
 };
-const availableBindings = (row         , declared                   ) =>
-  declared.filter((binding) => commandEntries(row, [binding]).length > 0);
+const availableBindings = (get          , row         , declared                   ) =>
+  declared.filter((binding) => commandEntries(get, row, [binding]).length > 0);
 
 // The press a finger needs a row of the menu for: a page command's, under its `touch`
 // words. `id` is the command the press invokes.
@@ -568,11 +575,17 @@ function validateActive(
 // A scope's own validation, run when its first paint reads the rows, checks the declared
 // vocabulary rather than a projection of it. A projection must not conceal an ambiguous
 // register and let it fail only after the projection changes.
-export const validateRows = (rows                    , where         = "a scope") => {
-  const active = rows.filter(live);
-  validateActive(active, where, (row) => availableBindings(row, declaredBindings(row)));
+export const validateRows = (
+  get          ,
+  rows                    ,
+  where         = "a scope",
+) => {
+  const active = rows.filter((row) => live(get, row));
+  validateActive(active, where, (row) =>
+    availableBindings(get, row, declaredBindings(row)),
+  );
   return validateActive(active, where, (row) =>
-    availableBindings(row, [
+    availableBindings(get, row, [
       ...contextBindings(row),
       ...commandRoutes(row).flatMap(contextBindings),
     ]),
@@ -582,9 +595,15 @@ export const validateRows = (rows                    , where         = "a scope"
 // A scope may reuse a key across mutually exclusive states, but never in the scene the
 // user is in. Resolve liveness before any surface projects the rows, and refuse an
 // ambiguous scene instead of letting declaration order choose a meaning silently.
-export function activeRows(rows                    , where         = "a scope") {
-  const active = rows.filter((row) => live(row) && bindings(row).length > 0);
-  return validateActive(active, where, (row) => availableBindings(row, bindings(row)));
+export function activeRows(
+  get          ,
+  rows                    ,
+  where         = "a scope",
+) {
+  const active = rows.filter((row) => live(get, row) && bindings(row).length > 0);
+  return validateActive(active, where, (row) =>
+    availableBindings(get, row, bindings(row)),
+  );
 }
 
 // The controls one ordered command set contributes to an obligation. `decision: true` marks
@@ -687,21 +706,23 @@ export const ariaBindings = (binding        ) => {
       .join("+"),
   );
 };
+// `current` is the `get` the rows' liveness is read through, or null for every key
+// the rows declare.
 export const ariaShortcuts = (
   rows                    ,
-  current          = true,
+  current                 ,
   where         ,
   includes                                                                  = () =>
     true,
 ) =>
   [
     ...new Set(
-      (current ? activeRows(rows, where) : rows).flatMap((row) =>
+      (current ? activeRows(current, rows, where) : rows).flatMap((row) =>
         bindings(row)
           .filter(
             (binding) =>
               !current ||
-              commandEntries(row, [binding]).some((entry) =>
+              commandEntries(current, row, [binding]).some((entry) =>
                 includes(binding, entry, row),
               ),
           )
@@ -745,7 +766,7 @@ export function answers(binding        , ev               ) {
 export function checked                              (
   rows   ,
   where        ,
-  ready                ,
+  ready                             ,
 )    {
   declareCommandReadiness(rows, ready);
   const ids = new Map();

@@ -31,6 +31,7 @@ import {
   comparable,
   offeredVersion,
   versionPicker,
+  versionsAtom,
   versionsReading,
 } from "../features/version-picker.js";
 import { renderedUnder, under } from "../lib/shadow-tree.js";
@@ -114,7 +115,7 @@ export function createVersionsCommands({
     keys: ["l"],
     title: "latest version",
     touch: false,
-    when: isLatestVersionOffered,
+    when: (get) => isLatestVersionOffered(get(versionsAtom)),
     run: () => putAwayThen(() => versionPicker.latest()),
   };
   // Versions' key that compares the version the user stands on, by pressing its
@@ -294,7 +295,7 @@ export function createPanelKeyboardController({
     Object.values(views).flatMap((view) =>
       (view.keys ?? []).map((row) => ({
         ...row,
-        when: () => shownViewDef() === view && (row.when?.() ?? true),
+        when: (get) => shownViewDef() === view && (row.when?.(get) ?? true),
       })),
     ),
     {

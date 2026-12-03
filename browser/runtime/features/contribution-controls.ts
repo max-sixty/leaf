@@ -14,7 +14,7 @@ import { agentName, readPart } from "../state/semantic-state.js";
 import { offerActionElement } from "../lib/controls.js";
 import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
 import { currentLocationIn, focusDestination } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
@@ -107,7 +107,7 @@ export function contributionEntry(offered: EntryInput) {
       contributionOwnsCommand(offered)
         ? {
             ...offered,
-            disabled: commandDisabled(command),
+            disabled: commandDisabled(readAtom, command),
           }
         : offered,
     ),
@@ -123,15 +123,18 @@ export function contributionCommand(record: EntryInput | Entry | undefined) {
   const scope = commandScopes.get(record);
   return entryCommand(scope, record.activation);
 }
-export function contributionCommandDisabled(record: EntryInput | Entry | undefined) {
+export function contributionCommandDisabled(
+  get: AtomRead,
+  record: EntryInput | Entry | undefined,
+) {
   const command = contributionCommand(record);
-  return contributionOwnsCommand(record) && commandDisabled(command);
+  return contributionOwnsCommand(record) && commandDisabled(get, command);
 }
-const commandDisabled = (command: ReturnType<typeof entryCommand>) =>
+const commandDisabled = (get: AtomRead, command: ReturnType<typeof entryCommand>) =>
   Boolean(
     !command ||
-    (command.scope.scope.when && !command.scope.scope.when()) ||
-    !commandAvailable(command.row, command.route),
+    (command.scope.scope.when && !command.scope.scope.when(get)) ||
+    !commandAvailable(get, command.row, command.route),
   );
 function entryCommand(
   scope: CommandScope | null | undefined,

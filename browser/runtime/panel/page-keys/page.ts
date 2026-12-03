@@ -152,7 +152,7 @@ export function declareCurrentLocation({ pageState }: { pageState: () => unknown
     if (!holding()) return null;
     if (nativeModes().length) return null;
     if (leavesBox()) return null;
-    if (claimsEsc(focused(readAtom))) return null;
+    if (claimsEsc(readAtom, focused(readAtom))) return null;
     if (inChrome(focused(readAtom, document))) return null;
     const thread = heldThread();
     if (pageSelection() || pageState()) return null;

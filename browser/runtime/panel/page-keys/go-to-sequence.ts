@@ -380,7 +380,7 @@ export function createGoToSequence({
   function enterField(field: HTMLElement) {
     const id = field.getAttribute("data-lf-command");
     const destination = id && destinations.find((row) => row.id === id);
-    if (destination && live(destination)) {
+    if (destination && live(readAtom, destination)) {
       commandRun(destination, bindings(destination)[0])?.();
       return;
     }
@@ -769,7 +769,7 @@ export function createGoToSequence({
     if (edge) return { code: spell(edge.binding) };
     const destination = id && destinations.find((row) => row.id === id);
     if (destination) {
-      const [own] = live(destination) ? bindings(destination) : [];
+      const [own] = live(readAtom, destination) ? bindings(destination) : [];
       return own === undefined ? null : { code: spell(own) };
     }
     if (!pressed) return null;
@@ -957,7 +957,7 @@ export function createGoToSequence({
     // user stands beside, and a line too narrow for every door keeps that one.
     get rows() {
       goRows ??= build();
-      const open = goRows.filter((row) => row.opens?.()?.at?.());
+      const open = goRows.filter((row) => row.opens?.()?.at?.(readAtom));
       return open.length
         ? [...open, ...goRows.filter((row) => !open.includes(row))]
         : goRows;
@@ -1075,7 +1075,7 @@ export function createGoToSequence({
           // A direct destination's finger route is its permanent page command in
           // More. Arming this keyboard sequence doesn't seat another gesture control.
           touch: false,
-          when: () => atGoToTargets() && live(destination),
+          when: (get) => atGoToTargets() && live(get, destination),
           runKey: (binding) => {
             confirmKey(binding);
             setGoToSequence(false);
@@ -1149,7 +1149,7 @@ export function createGoToSequence({
     // The window this press stands up always holds at least the page's edges. Armed
     // over a control that has claimed Escape, one press would have two owners, the
     // control's rung and the sequence's cancel, so the sequence doesn't arm there.
-    when: () => !claimsEsc(focused(readAtom)),
+    when: (get) => !claimsEsc(get, focused(get)),
     run: () => setGoToSequence(true),
     opens: () => GO_TO_SCOPE,
   };

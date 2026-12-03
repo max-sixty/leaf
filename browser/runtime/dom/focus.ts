@@ -303,20 +303,7 @@ function landLabelPress() {
 // A reading follows where the user is through `get`, which reads the atom each move
 // writes, so a move reads again only what asked; a one-shot query passes `readAtom`.
 const currentLocation = createStateAtom(0);
-// The keyboard's Preact readings follow where the user is through the mirror, read
-// while `followingFocus` runs.
-export const focusRevision = currentLocation.read;
-let following = 0;
-export function followingFocus<T>(read: () => T): T {
-  following += 1;
-  try {
-    return read();
-  } finally {
-    following -= 1;
-  }
-}
 export const focused = (get: AtomRead, tree: Node | null = null) => {
-  if (following) focusRevision();
   get(currentLocation.atom);
   const at = heldByLabel() ?? standingFor(deepFocus());
   return tree ? hostIn(at, tree) : at;

@@ -101,7 +101,7 @@ import {
 
 import { handBack, closeLayer, openLayer, openerOf } from "../../dom/focus-layers.js";
 import { focused, currentLocationIn } from "../../dom/focus.js";
-import { readAtom } from "../../base/state-atom.js";
+import { readAtom,               } from "../../base/state-atom.js";
 import { blurFocused } from "../../dom/focus-targets.js";
 import { asSearchField } from "../../dom/control-labels.js";
 import {
@@ -195,7 +195,7 @@ let stopReferenceReading                      = null;
 
 // Contributor scope liveness is joined; the innermost active contributor supplies each row.
 const either = (left               , right               ) =>
-  left && right ? () => left() || right() : undefined;
+  left && right ? (get          ) => left(get) || right(get) : undefined;
 function merge(
   sections                                       ,
   {
@@ -207,7 +207,7 @@ function merge(
     rows,
   }                                                                                  ,
 ) {
-  if (when && !when()) return;
+  if (when && !when(readAtom)) return;
   const seen = sections.get(title);
   if (!seen) {
     sections.set(title, {
@@ -239,7 +239,7 @@ function declaredStack(origin                ) {
   const activeScopes = scopesFor(origin);
   const named = (section                  ) =>
     activeScopes.some(
-      (scope) => scope.title === section.title && (!scope.when || scope.when()),
+      (scope) => scope.title === section.title && (!scope.when || scope.when(readAtom)),
     );
   // Carry a scope's sequence down to each row before same-title sections merge. The prefix
   // belongs only to the rows that scope contributed.
@@ -372,12 +372,14 @@ const referenceKeySteps = (
 function captureCommandReferenceCatalog()                   {
   const referenceScopes = declaredStack(openerOf(commandReferenceDialog))
     .map((scope) => {
-      const inScope = userIn(scope) || scope.liveInCommandReference;
+      const inScope = userIn(readAtom, scope) || scope.liveInCommandReference;
       const rows = scope.rows
         .filter(
           ({ row }) =>
             !inScope ||
-            (row.commandReferenceWhen ? row.commandReferenceWhen() : live(row)),
+            (row.commandReferenceWhen
+              ? row.commandReferenceWhen()
+              : live(readAtom, row)),
         )
         .map(({ row, sequence: prefix }) => {
           const sequence = [...(word(prefix) ?? [])];
@@ -398,7 +400,7 @@ function captureCommandReferenceCatalog()                   {
             familySteps: shownBindings.length
               ? [...sequence, ...completeRowSteps(referenceRow)]
               : [],
-            presentations: commandPresentations(row, declared, {
+            presentations: commandPresentations(readAtom, row, declared, {
               includeUnavailable: true,
             }).map(({ id, route }) => {
               const [binding] = route ? contextBindings(route) : [];

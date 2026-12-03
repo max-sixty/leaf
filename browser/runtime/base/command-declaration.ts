@@ -8,6 +8,7 @@
 */
 import type { PageControlGroup } from "./page-controls.js";
 import type { ACTIONS } from "../lib/icon-paths.js";
+import type { AtomRead } from "./state-atom.js";
 
 export type Cell<T> = T | (() => T);
 type CommandFields = {
@@ -20,9 +21,9 @@ type CommandFields = {
   label?: Cell<string | null>;
   control?: Cell<Element | null> | undefined;
   bindingBadge?: Cell<Element | null | undefined> | undefined;
-  ready?: (() => boolean) | undefined;
-  when?: (() => boolean) | undefined;
-  at?: () => boolean;
+  ready?: ((get: AtomRead) => boolean) | undefined;
+  when?: ((get: AtomRead) => boolean) | undefined;
+  at?: (get: AtomRead) => boolean;
   keep?: () => unknown;
   lands?: (from: Element | null) => HTMLElement | SVGElement | null | undefined;
   touch?: Cell<string> | false;
@@ -54,8 +55,8 @@ export type DeclaredScope = {
   title?: string | null | undefined;
   reach?: Cell<string>;
   rows: readonly DeclaredCommand[];
-  when?: (() => boolean) | undefined;
-  ready?: (() => boolean) | undefined;
+  when?: ((get: AtomRead) => boolean) | undefined;
+  ready?: ((get: AtomRead) => boolean) | undefined;
   root?: Cell<Element | Document | null>;
   shadow?: (binding: string) => boolean;
   sequence?: Cell<readonly string[]>;
@@ -63,15 +64,15 @@ export type DeclaredScope = {
   identity?: object;
   el?: Element;
   says?: Cell<string>;
-  at?: () => boolean;
+  at?: (get: AtomRead) => boolean;
   claims?: ((binding: string) => boolean) | null | undefined;
   escape?: "inner" | "outer" | undefined;
   liveInCommandReference?: boolean | undefined;
   validated?: boolean;
 };
 export type ScopeOptions = {
-  when?: () => boolean;
-  ready?: () => boolean;
+  when?: (get: AtomRead) => boolean;
+  ready?: (get: AtomRead) => boolean;
   escape?: "inner";
   claims?: (binding: string) => boolean;
 };

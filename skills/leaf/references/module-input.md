@@ -41,6 +41,11 @@ A scope has:
   gates the scope's keys and presses as well as its entry in the command reference.
 - `ready` (optional): startup readiness predicate (`module-authoring.md`, "Startup and
   presentation").
+
+A predicate, a `when`, `ready` or `at` of a scope or a row, is given `get` and reads the
+state it depends on through it, as `inputs` does (`module-reading.md`), so Leaf reads it
+again when that state moves.
+
 - `escape: "inner"` (optional): runs this scope's Escape before outer Escape handlers.
 
 Leaf binds declared keys, lists them in the command reference and hints, and sets
@@ -105,9 +110,10 @@ classifier.dispatchEvent(
   more triggers re-parsing). `when` (boolean or predicate) gates availability, `reach`
   explains why it is unavailable in the command reference (e.g. `in an open draft editor`),
   `runFromCommandReference: false` hides execution from the reference, and `ready` holds
-  startup queueing (`module-authoring.md`, "Startup and presentation"). Leaf re-evaluates
-  `when` and computed fields on page-reading changes; re-render `Contribute` or re-dispatch
-  `lf-commands` when widget-local state changes.
+  startup queueing (`module-authoring.md`, "Startup and presentation"). Leaf reads a predicate
+  again when what it read through `get` moves, and computed fields on page-reading
+  changes; re-render `Contribute` or re-dispatch `lf-commands` when widget-local state
+  changes.
 - **Native button wiring**: each button press has one route—the button's own click or its
   row's `run`/`runKey`/`message`, never both. Where a view handles its button's click
   (`.on("click", message)`), the row naming it as `control` declares nothing to run so its

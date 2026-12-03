@@ -273,7 +273,7 @@ export function createObligationView({
   // relation that maps a margin entry or thread back to its source; the generic
   // compiler retains original command identity and availability.
   const actionsFor = (owner: Element) =>
-    decisionControls(commandsWithin(owner), `Obligation ${owner.id}`).filter(
+    decisionControls(commandsWithin(readAtom, owner), `Obligation ${owner.id}`).filter(
       ({ source: commandSource, control }) =>
         ownedObligationControl(owner, commandSource) &&
         control.getAttribute("aria-busy") !== "true",

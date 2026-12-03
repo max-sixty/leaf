@@ -146,6 +146,7 @@
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeys } from "../focus-targets.js";
 import { runtime } from "../../state/context.js";
+import type { AtomRead } from "../../base/state-atom.js";
 
 import type {
   Cell,
@@ -337,19 +338,20 @@ export const bindings = (row: Command) => declaredBindings(row).filter(bindingEn
 // and share its implementation; distinct results are routes and expose only those exact
 // identities. Dispatch and every command-facing projection consume this split.
 export const commandEntries = (
+  get: AtomRead,
   row: Command,
   active: readonly string[] = bindings(row),
   { includeUnavailable = false }: { includeUnavailable?: boolean } = {},
 ): CommandEntry[] => {
   const routes = commandRoutes(row);
   if (!routes.length)
-    return includeUnavailable || commandAvailable(row)
+    return includeUnavailable || commandAvailable(get, row)
       ? [{ id: row.id, binding: active[0], route: null }]
       : [];
   return routes
     .filter(
       (route) =>
-        (includeUnavailable || commandAvailable(row, route)) &&
+        (includeUnavailable || commandAvailable(get, row, route)) &&
         ((route.binding !== undefined && active.includes(route.binding)) ||
           contextBindings(route).some((binding) => active.includes(binding))),
     )
@@ -367,12 +369,13 @@ export const commandEntries = (
 // both consume this projection so route additions cannot reach one surface without the
 // other.
 export const commandPresentations = (
+  get: AtomRead,
   row: Command,
   active: readonly string[] = bindings(row),
   options: { includeUnavailable?: boolean } = {},
 ) => {
   if (row.runFromCommandReference === false) return [{ id: row.id, route: null }];
-  return commandEntries(row, active, options);
+  return commandEntries(get, row, active, options);
 };
 // A row's rendering is made of its own bindings, so it cannot advertise a key it does not
 // answer. Three rows existed only to carry a partner key — `u`, `k` and `]`, each
@@ -434,29 +437,31 @@ function controlAvailable(control: Element | null | undefined) {
   return !disabled && !ariaDisabled;
 }
 export const declaredCommandAvailable = (
+  get: AtomRead,
   row: Command,
   route: CommandRoute | null = null,
 ) =>
-  commandReady(row, route) &&
-  (!row.when || row.when()) &&
-  (!route?.when || route.when());
+  commandReady(get, row, route) &&
+  (!row.when || row.when(get)) &&
+  (!route?.when || route.when(get));
 // Unlike `when`, readiness says a command's input has not arrived yet, so the
 // dispatcher declines the key until that input can be read without letting an outer
 // scope's binding take its place.
-const scopeReadiness: WeakMap<object, () => boolean> = new WeakMap();
+const scopeReadiness: WeakMap<object, (get: AtomRead) => boolean> = new WeakMap();
 // Terminal absence is known input too. Availability still comes from the owner's
 // `when` (widget actions require a complete reading); only unfinished input queues.
 export const savedReadingSettled = () => runtime.statePhase !== "waiting";
 // A scope supplies a shared input contract without replacing its rows or their identity.
 export function declareCommandReadiness(
   rows: readonly Command[],
-  ready: (() => boolean) | undefined,
+  ready: ((get: AtomRead) => boolean) | undefined,
 ) {
   if (ready !== undefined && typeof ready !== "function")
     throw new TypeError("leaf: scope readiness must be a function");
   if (ready) for (const row of rows) scopeReadiness.set(row, ready);
 }
 export const commandReady = (
+  get: AtomRead,
   row: Pick<Command, "ready" | "when" | "decision">,
   route: CommandRoute | null = null,
 ): boolean => {
@@ -464,52 +469,54 @@ export const commandReady = (
   if ((row.decision || route?.decision) && !saved) return false;
   const reference = routedCommand(route);
   if (reference) {
-    const entry = referencedCommandEntry(reference, { includeUnavailable: true });
-    if (entry && !commandReady(reference.row, entry.route)) return false;
+    const entry = referencedCommandEntry(get, reference, { includeUnavailable: true });
+    if (entry && !commandReady(get, reference.row, entry.route)) return false;
   }
   const ready = route?.ready ?? row.ready ?? scopeReadiness.get(row);
-  return ready ? ready() : true;
+  return ready ? ready(get) : true;
 };
 // A pending scope keeps its declarations until its capability input can be read.
-export const scopeAvailable = (scope: Pick<Scope, "when" | "ready">) =>
-  !commandReady(scope) || !scope.when || scope.when();
+export const scopeAvailable = (get: AtomRead, scope: Pick<Scope, "when" | "ready">) =>
+  !commandReady(get, scope) || !scope.when || scope.when(get);
 export const commandAvailable = (
+  get: AtomRead,
   row: Command,
   route: CommandRoute | null = null,
 ): boolean => {
   const control = route?.control ?? row.control;
   const reference = routedCommand(route);
   return (
-    declaredCommandAvailable(row, route) &&
+    declaredCommandAvailable(get, row, route) &&
     (control === undefined || controlAvailable(word(control))) &&
-    (!reference || referencedCommandEntry(reference) !== null)
+    (!reference || referencedCommandEntry(get, reference) !== null)
   );
 };
 export function referencedCommandEntry(
+  get: AtomRead,
   reference: CommandReference,
   options?: { includeUnavailable?: boolean },
 ): CommandEntry | null {
   if (
     !reference.source.isConnected ||
     !reference.scope.rows.includes(reference.row) ||
-    !scopeAvailable(reference.scope)
+    !scopeAvailable(get, reference.scope)
   )
     return null;
   return (
-    commandEntries(reference.row, allBindings(reference.row), options).find(
+    commandEntries(get, reference.row, allBindings(reference.row), options).find(
       ({ id, binding }) =>
         id === reference.id && (binding ?? null) === reference.binding,
     ) ?? null
   );
 }
-export const live = (row: Command) => {
+export const live = (get: AtomRead, row: Command) => {
   const routes = commandRoutes(row);
   return routes.length
-    ? routes.some((route) => commandAvailable(row, route))
-    : commandAvailable(row);
+    ? routes.some((route) => commandAvailable(get, row, route))
+    : commandAvailable(get, row);
 };
-const availableBindings = (row: Command, declared: readonly string[]) =>
-  declared.filter((binding) => commandEntries(row, [binding]).length > 0);
+const availableBindings = (get: AtomRead, row: Command, declared: readonly string[]) =>
+  declared.filter((binding) => commandEntries(get, row, [binding]).length > 0);
 
 // The press a finger needs a row of the menu for: a page command's, under its `touch`
 // words. `id` is the command the press invokes.
@@ -568,11 +575,17 @@ function validateActive(
 // A scope's own validation, run when its first paint reads the rows, checks the declared
 // vocabulary rather than a projection of it. A projection must not conceal an ambiguous
 // register and let it fail only after the projection changes.
-export const validateRows = (rows: readonly Command[], where: string = "a scope") => {
-  const active = rows.filter(live);
-  validateActive(active, where, (row) => availableBindings(row, declaredBindings(row)));
+export const validateRows = (
+  get: AtomRead,
+  rows: readonly Command[],
+  where: string = "a scope",
+) => {
+  const active = rows.filter((row) => live(get, row));
+  validateActive(active, where, (row) =>
+    availableBindings(get, row, declaredBindings(row)),
+  );
   return validateActive(active, where, (row) =>
-    availableBindings(row, [
+    availableBindings(get, row, [
       ...contextBindings(row),
       ...commandRoutes(row).flatMap(contextBindings),
     ]),
@@ -582,9 +595,15 @@ export const validateRows = (rows: readonly Command[], where: string = "a scope"
 // A scope may reuse a key across mutually exclusive states, but never in the scene the
 // user is in. Resolve liveness before any surface projects the rows, and refuse an
 // ambiguous scene instead of letting declaration order choose a meaning silently.
-export function activeRows(rows: readonly Command[], where: string = "a scope") {
-  const active = rows.filter((row) => live(row) && bindings(row).length > 0);
-  return validateActive(active, where, (row) => availableBindings(row, bindings(row)));
+export function activeRows(
+  get: AtomRead,
+  rows: readonly Command[],
+  where: string = "a scope",
+) {
+  const active = rows.filter((row) => live(get, row) && bindings(row).length > 0);
+  return validateActive(active, where, (row) =>
+    availableBindings(get, row, bindings(row)),
+  );
 }
 
 // The controls one ordered command set contributes to an obligation. `decision: true` marks
@@ -687,21 +706,23 @@ export const ariaBindings = (binding: string) => {
       .join("+"),
   );
 };
+// `current` is the `get` the rows' liveness is read through, or null for every key
+// the rows declare.
 export const ariaShortcuts = (
   rows: readonly Command[],
-  current: boolean = true,
+  current: AtomRead | null,
   where?: string,
   includes: (binding: string, entry: CommandEntry, row: Command) => boolean = () =>
     true,
 ) =>
   [
     ...new Set(
-      (current ? activeRows(rows, where) : rows).flatMap((row) =>
+      (current ? activeRows(current, rows, where) : rows).flatMap((row) =>
         bindings(row)
           .filter(
             (binding) =>
               !current ||
-              commandEntries(row, [binding]).some((entry) =>
+              commandEntries(current, row, [binding]).some((entry) =>
                 includes(binding, entry, row),
               ),
           )
@@ -745,7 +766,7 @@ export function answers(binding: string, ev: KeyboardEvent) {
 export function checked<T extends readonly Command[]>(
   rows: T,
   where: string,
-  ready?: () => boolean,
+  ready?: (get: AtomRead) => boolean,
 ): T {
   declareCommandReadiness(rows, ready);
   const ids = new Map();

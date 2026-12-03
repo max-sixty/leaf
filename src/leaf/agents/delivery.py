@@ -124,16 +124,6 @@ _THREAD_DIGEST = object_schema(
             "Null until the thread is named.", {"type": ["string", "null"]}
         ),
         "anchor": described("Where the thread stands on the page.", _ANCHOR),
-        "detached_from": described(
-            "What a detached thread was about: the anchor whose quote a version's "
-            "rewrite had moved it off, else the anchor it last had; or null.",
-            _ANCHOR,
-        ),
-        "rewritten_from": described(
-            "The anchor a revision's rewrite moved the thread off, whose `quote` "
-            "holds the words the thread was about, or null.",
-            _ANCHOR,
-        ),
         "resolved": described(
             "Who closed the thread, or null while it is open.",
             {"type": ["string", "null"]},
@@ -162,6 +152,12 @@ _THREAD_DIGEST = object_schema(
                             "The name an agent's message is shown under.", STRING
                         ),
                         "text": STRING,
+                        "anchor": described(
+                            "Where the message placed the thread. The opening "
+                            "comment's names the words or part the thread is about, "
+                            "wherever a revision or a reply has moved it since.",
+                            _ANCHOR,
+                        ),
                         "ephemeral": described(
                             "Marks a one-line progress reply, which answers nothing.",
                             {"const": True},
@@ -437,7 +433,7 @@ DELIVERY = Record(
             },
         ),
     ),
-    since=68,
+    since=71,
 )
 DELIVERY_ID = re.compile(r"[0-9a-f]{16}")
 

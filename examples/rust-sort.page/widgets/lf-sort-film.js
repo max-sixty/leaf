@@ -17,7 +17,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Contribute, declare, defineWidget } from "/runtime/effect-widget.js";
+import { Contribute, declare, defineWidget, Members } from "/runtime/effect-widget.js";
 import { frameFor } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { afterCommit } from "/runtime/lib/effect-helpers.js";
@@ -252,6 +252,13 @@ export const SortFilm = Html.component({
   props: Schema.Struct({ id: Schema.String }),
   model: SortModel,
   message: SortMessage,
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      report: (model) => ({ playhead: playhead(model) }),
+    },
+  },
 }).make({
   init: () => ({
     ...load("random", 7),
@@ -530,6 +537,6 @@ export const SortFilm = Html.component({
 });
 
 defineWidget("lf-sort-film", SortFilm, {
-  members: { playhead: { get: playhead } },
+  members: { playhead: {} },
   inputs: (element) => ({ id: element.id }),
 });

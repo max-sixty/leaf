@@ -30,6 +30,7 @@ import {
   HoldReading,
   declare,
   defineWidget,
+  Members,
   widgetProps,
   FetchFromConnection,
   Generate,
@@ -413,6 +414,17 @@ export const RepoFeed = Html.component({
     ages: {
       owner: StoryAges,
       select: (model) => model.reading.shown,
+    },
+    members: {
+      owner: Members,
+      optional: true,
+      // The reading the cards draw, an output, and the filters the feed shows, which
+      // the tab keeps.
+      report: ({ reading, distance, topic }) => ({
+        stories: reading.shown,
+        distance,
+        topic,
+      }),
     },
   },
 }).make({
@@ -959,13 +971,7 @@ function ageAt(now, at) {
 
 defineWidget("lf-repo-feed", RepoFeed, {
   properties: ["value"],
-  members: {
-    // The reading the cards draw, an output.
-    stories: { get: ({ reading }) => reading.shown },
-    // The filters the feed shows, which the tab keeps.
-    distance: { get: ({ distance }) => distance, kept: true },
-    topic: { get: ({ topic }) => topic, kept: true },
-  },
+  members: { stories: {}, distance: { kept: true }, topic: { kept: true } },
   inputs: (host, { get }) => {
     const threads = new Map();
     const id = host.id;

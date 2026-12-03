@@ -8,7 +8,12 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
-from interact_support import append_carried_log_record, response_reference, wait_for
+from interact_support import (
+    append_carried_log_record,
+    append_command,
+    response_reference,
+    wait_for,
+)
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -353,6 +358,85 @@ def test_a_quote_of_words_a_script_draws_anchors_where_the_page_draws_them(
     lost = json.loads(unsaid.output)
     assert [found["code"] for found in lost["findings"]] == ["unplaced-quote"]
     expect(thread_head(page, lost["id"])).to_have_attribute("data-lf-detached", "")
+
+
+# A README a document widget previews, whose second paragraph repeats the first's point.
+CUT_PARAGRAPH = (
+    "Without lanterns, the garden path is dark from sunset until the morning, so a"
+    " visitor who arrives late walks it by the light of the house windows alone,"
+    " which reach only the first few steps past the gate, and from there on finds"
+    " the bends, the low wall by the pond and the steps down to the orchard by"
+    " memory, or by the glow of a phone held out in front at arm's length, which"
+    " shows the ground a pace ahead and nothing of the hedges on either side."
+)
+README_SOURCE = """<lf-text-document id="readme" label="README.md" preview="markdown"><pre>
+Lanterns light the garden path once the sun goes down.
+
+{cut}
+
+| Lamp | Lights |
+| --- | --- |
+| Lantern | at sunset |
+</pre></lf-text-document>"""
+
+
+def test_a_thread_moved_off_cut_words_stands_on_the_words_now_shown(browser, serve):
+    """An agent's quote of words a document's preview draws from its data, which no
+    file reading holds, marks those words where the preview shows them, though the
+    hidden Source tab holds them too. When a revision cuts the words a thread is on,
+    the reply that moves it onto the words that now carry their point marks those, and
+    the thread's head goes on naming the cut words, marked changed, and opens them
+    whole."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "Lanterns README",
+                '<h1 id="title">Lanterns</h1>'
+                + README_SOURCE.format(cut=CUT_PARAGRAPH),
+            )
+        )
+    )
+
+    def thread(*args: str):
+        result = CliRunner().invoke(cli_model.cli, ["thread", *args])
+        assert result.exit_code == 0, result.output
+        return json.loads(result.output)
+
+    def marks(words: str):
+        page.wait_for_function(
+            "words => [...(CSS.highlights.get('lf-mark') ?? [])]"
+            ".map(r => r.toString()).join(' ') === words",
+            arg=words,
+        )
+
+    root = thread(
+        "create", str(serve.page_dir), "--title", "Dark path",
+        "--section", "readme", "--quote", CUT_PARAGRAPH, "--text", "Repeats the opening?",
+    )  # fmt: skip
+    assert [found["code"] for found in root["findings"]] == ["unplaced-quote"]
+    page = open_page(browser, url)
+    head = thread_head(page, root["id"])
+    expect(head.locator(".lf-thread-quote")).to_have_text(CUT_PARAGRAPH)
+    expect(head.locator(".lf-anchor-status")).to_have_count(0)
+    marks(CUT_PARAGRAPH)
+
+    source = (serve.page_dir / "index.html").read_text()
+    (serve.page_dir / "index.html").write_text(source.replace(CUT_PARAGRAPH, ""))
+    reply = thread(
+        "reply", str(serve.page_dir), root["id"],
+        "--section", "readme", "--quote", "once the sun goes down",
+        "--text", "Cut it; the opening says when the path goes dark.",
+    )  # fmt: skip
+    wait_for_revision(page, reply["revision"])
+    head = thread_head(page, root["id"])
+    expect(head.locator(".lf-thread-quote")).to_have_text(CUT_PARAGRAPH)
+    expect(head.locator(".lf-anchor-status")).to_have_text("Changed")
+    expect(head).not_to_have_attribute("data-lf-detached", "")
+    # The page no longer shows the cut words, so the head opens them whole.
+    expect(
+        head.get_by_role("button", name=re.compile("Show full quote"))
+    ).to_be_visible()
+    marks("once the sun goes down")
 
 
 # A diagram, which shows a thread on a box it didn't draw nowhere, beside a timeline,
@@ -3443,17 +3527,18 @@ PICKED = leaf_page(
 
 
 def test_a_thread_on_a_removed_element_names_it_as_it_stood(browser, serve):
-    """A comment on a whole element records only its id. Once a version takes the
-    element away, the thread's head names it as it did while the element stood, from
-    the version the comment was made on, rather than by an id the user never saw. A
-    thread the user had resolved keeps its anchor through that version, and reads the
-    same once they reopen it."""
+    """A comment on a whole element records, on admission, what the element is in the
+    version the comment was made on. Once a version takes the element away, the
+    thread's head names it as it did while the element stood, rather than by an id the
+    user never saw. A thread the user had resolved keeps its anchor through that
+    version, and reads the same once they reopen it."""
     url = serve(PICKED)
     d = serve.page_dir
     option, note, reopened = (
-        append_carried_log_record(
+        append_command(
             d,
             {
+                "revision": 1,
                 "kind": "comment",
                 "author": "user",
                 "text": "Why lead with this?",

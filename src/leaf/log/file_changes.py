@@ -51,8 +51,9 @@ A page server is a process per page, so a subscription there would still be one
 per retained page; its maintenance keeps its liveness timers (`server_rows`,
 `server_lifetime.stop_when_service_ends`) instead.
 
-The kernel's inotify limits are per user and shared with every program the user
-runs, so Leaf can't count on a native watch however few it holds. When the kernel
+Native watches are rationed among every program the user runs: inotify's limits are
+per user, and macOS's fseventsd caps its streams for each process and for the whole
+system. So Leaf can't count on a native watch however few it holds. When the system
 refuses one because a limit ran out, that directory is polled instead, and a note
 names the limit, so the process notices its changes later rather than exiting.
 """
@@ -254,13 +255,18 @@ class _Native:
 
     def schedule(self, path: Path, recursive: bool):
         """Schedule a directory on the native observer, or on the polling one when
-        the kernel has no native watch left to give."""
+        the system has no native watch left to give: inotify refuses one with the
+        errno of the limit it ran out of, and FSEvents with the `SystemError`
+        watchdog raises when `FSEventStreamStart` won't start a stream. Any other
+        failure reaches the owner."""
         try:
             return self._schedule(path, recursive, polling=False)
         except OSError as error:
             limit = _LIMITS.get(error.errno)
             if limit is None:
                 raise
+        except SystemError:
+            limit = _FSEVENTS_LIMIT
         note(
             Finding(
                 "watch-limit",
@@ -414,6 +420,11 @@ _LIMITS = {
     errno.EMFILE: "fs.inotify.max_user_instances or RLIMIT_NOFILE",
     errno.ENOSPC: "fs.inotify.max_user_watches",
 }
+# `FSEventStreamStart` reports only that it failed, and that failure is the only one
+# watchdog raises as a `SystemError`. fseventsd refuses a stream past its count of
+# clients for the process or for the whole system, and each directory scheduled here
+# holds one stream.
+_FSEVENTS_LIMIT = "fseventsd's stream limit for this process or the system"
 
 
 def _existing_roots(requested: dict[Path, bool]) -> dict[Path, bool]:

@@ -41,6 +41,7 @@ import {
   Contribute,
   declare,
   defineWidget,
+  Members,
   widgetProps,
 
   Announce,
@@ -505,6 +506,13 @@ export const Timeline = Html.component({
   props: TimelineProps,
   model: TimelineModel,
   message: TimelineMessage,
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      report: (model, props) => ({ time: timeOf(model, props) }),
+    },
+  },
 }).make({
   // The timeline opens at the step whose time the tab kept, or at its first.
   init: ({ props: { reading, kept } }) => ({
@@ -749,7 +757,7 @@ export const Timeline = Html.component({
 });
 
 defineWidget("lf-timeline", Timeline, {
-  members: { time: { get: timeOf, kept: true } },
+  members: { time: { kept: true } },
   inputs: (element) => ({
     label: element.getAttribute("aria-label") ?? "Timeline",
     reading: readTimeline(element),

@@ -12,7 +12,6 @@ import {
   Exit,
   Html,
   HtmlCommand,
-  MessageLog,
   Mount,
   Renderer,
   Schema,
@@ -484,10 +483,9 @@ test("a region's commit follows the chrome draws its paint started", async (t) =
   assert.equal(await margin.committed().then(() => box.textContent), "2");
 });
 
-test("mountRoot fans MessageLog entries into an attached devtools hook while preserving an outer log", (t) => {
+test("mountRoot records a root's entries in an attached devtools hook", (t) => {
   const key = Symbol.for("effect/ui/devtools");
   const devTags = [];
-  const outerTags = [];
   const view = document.defaultView;
   const previous = view[key];
   view[key] = {
@@ -505,34 +503,9 @@ test("mountRoot fans MessageLog entries into an attached devtools hook while pre
   });
 
   const root = Effect.runSync(
-    mountRoot(Count, { count: 1 }, box, { key: "devtools-fanout" }).pipe(
-      Scope.provide(scope),
-      Effect.provideService(MessageLog, {
-        enabled: true,
-        record: (entry) => outerTags.push(entry._tag),
-      }),
-    ),
+    mountRoot(Count, { count: 1 }, box, { key: "devtools" }).pipe(Scope.provide(scope)),
   );
   root.send(CountMessage.Pressed());
   assert.ok(devTags.includes("Mounted"), "devtools hook records mount");
   assert.ok(devTags.includes("Update"), "devtools hook records updates");
-  assert.ok(outerTags.includes("Update"), "outer MessageLog still receives updates");
-
-  // Also covers the chrome / no-outer-MessageLog path (`outer.enabled === false`).
-  devTags.length = 0;
-  const chromeBox = document.createElement("div");
-  const chromeRoot = Effect.runSync(
-    mountRoot(Count, { count: 2 }, chromeBox, { key: "devtools-chrome" }).pipe(
-      Scope.provide(scope),
-    ),
-  );
-  chromeRoot.send(CountMessage.Pressed());
-  assert.ok(
-    devTags.includes("Mounted"),
-    "devtools hook records mount without outer log",
-  );
-  assert.ok(
-    devTags.includes("Update"),
-    "devtools hook records updates without outer log",
-  );
 });

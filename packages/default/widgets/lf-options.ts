@@ -168,6 +168,7 @@ import {
 import {
   Contribute,
   defineWidget,
+  Members,
   widgetProps,
   type DrawnKeys,
   type WidgetState,
@@ -524,6 +525,20 @@ export const Options = Html.component({
   // remember beside them.
   model: OptionsModel,
   message: OptionsMessage,
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      report: ({ open }, props) => ({
+        choice: choiceOutput(
+          allOptions(props),
+          new Set(pickedIds(props)),
+          available(props.state, "choose"),
+        ),
+        settledOpen: open,
+      }),
+    },
+  },
 }).make({
   init: ($) => ({
     open: $.props.kept?.settledOpen === true,
@@ -914,17 +929,7 @@ defineWidget("lf-options", Options, {
       );
     },
   },
-  members: {
-    choice: {
-      get: (_model, props) =>
-        choiceOutput(
-          allOptions(props),
-          new Set(pickedIds(props)),
-          available(props.state, "choose"),
-        ),
-    },
-    settledOpen: { get: ({ open }) => open, kept: true },
-  },
+  members: { choice: {}, settledOpen: { kept: true } },
   inputs: (host, { get }) => {
     // Quoted material is exhibited, not offered: a sample shows what a decision looks
     // like without taking one. Every other group takes the user's pick.

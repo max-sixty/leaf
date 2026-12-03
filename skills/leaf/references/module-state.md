@@ -43,8 +43,8 @@ Users undo with ⌘Z / Ctrl+Z or the Leaf menu. Signal async widget rendering wi
 ### State only this tab keeps
 
 - **Kept members (`kept: true`)**: mark a member in `options.members` `kept`
-  (`module-widgets.md`, "Members") and Leaf keeps the JSON value its `get` gives, per
-  widget `id` in this tab, whenever it gives another value. A `get` that gives
+  (`module-widgets.md`, "Members") and Leaf keeps the JSON value the component reports
+  for it, per widget `id` in this tab, whenever it reports another value. A report of
   `undefined` keeps what the tab holds, for a value saved only in some states, such as a
   clock kept as it comes to rest. A record is kept an entry to a key, so a change to
   one entry, such as one file's draft, writes that entry alone. The next root reads what

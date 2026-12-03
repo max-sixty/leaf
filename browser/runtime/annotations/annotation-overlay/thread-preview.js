@@ -231,7 +231,7 @@ import {
   standsTall,
 } from "./comment-placement.js";
 import { markRoom } from "../../readings/mark-room.js";
-import { passageGeometry } from "../../readings/resolved-target.js";
+import { passageBlock, passageGeometry } from "../../readings/resolved-target.js";
 import { floatingPlacement, floatingUi, floatingGeometry } from "./floating.js";
 import { surfaceGrip } from "./surface-grip.js";
 import {
@@ -891,6 +891,7 @@ export function createThreadPreview({
           contextNode: cluster,
           geometry: floatingGeometry([cluster]),
           row: extent.top,
+          firstRow: extent.top,
           lastRow: extent.top,
           column: null,
           direction: "ltr"         ,
@@ -900,9 +901,13 @@ export function createThreadPreview({
       };
     }
     const thread = threadCardThread(session);
-    const words =
-      !point && thread.anchor?.quote ? passageGeometry(placedAt(thread.id)) : null;
-    const place = commentAttachment({ target, point, passage: words });
+    const placed = placedAt(thread.id);
+    const words = !point && thread.anchor?.quote ? passageGeometry(placed) : null;
+    const place = commentAttachment({
+      target,
+      point,
+      passage: words && { ...words, whole: Boolean(passageBlock(placed)) },
+    });
     // Floating UI follows the scrollers around what the card stands by, so a card on a
     // row deep in a target follows the box that scrolls that row, not only the target's.
     return { element: place?.element ?? target, place };
@@ -1012,6 +1017,7 @@ export function createThreadPreview({
           extent: place.extent,
           room: place.room,
           row: place.row,
+          firstRow: place.firstRow,
           lastRow: place.lastRow,
           column: place.column,
           direction: place.direction,

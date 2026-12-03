@@ -97,6 +97,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  Members,
   defineWidget,
   declare,
   HoldPresentation,
@@ -608,6 +609,17 @@ export const FileEditor = Html.component({
   props: Props,
   model: Model,
   message: Msg,
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      report: (model, props) => ({
+        files: filesOf(model, props),
+        text: textOf(model, props),
+        drafts: draftsOf(model, props),
+      }),
+    },
+  },
 }).make({
   init: ($) => {
     const { props } = $;
@@ -1217,11 +1229,7 @@ function draw(h             , model       , props       ) {
 
 defineWidget("lf-file-editor", FileEditor, {
   shadow: true,
-  members: {
-    files: { get: filesOf },
-    text: { get: textOf },
-    drafts: { get: draftsOf, kept: true },
-  },
+  members: { files: {}, text: {}, drafts: { kept: true } },
   inputs: (host, { get }) => {
     const [first, ...rest] = new Set(
       (host.getAttribute("binding") ?? "").split(/\s+/).filter(Boolean),

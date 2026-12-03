@@ -3,8 +3,8 @@ plugin, and the steps a user takes at its terminal.
 
     uv run leaf-dev journey run claude-code [--sandbox]
 
-The suite stands in for Claude Code around Leaf's hooks (`hooks.json`, and
-`tests/claude_code_driver.mjs` for the hooks module); this runs Claude Code itself,
+The suite stands in for Claude Code around Leaf's hooks module, which runs Leaf's
+hooks (`tests/claude_code_driver.mjs`); this runs Claude Code itself,
 in its terminal interface, with this working tree's payload as its plugin
 (`--plugin-dir`) under a throwaway home (`sandbox.claude_home`) whose only content is
 the host's login. `--sandbox` runs the session's shell commands in Claude Code's sandbox, configured

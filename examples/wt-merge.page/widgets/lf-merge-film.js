@@ -21,7 +21,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, Contribute } from "/runtime/effect-widget.js";
+import { declare, defineWidget, Contribute, Members } from "/runtime/effect-widget.js";
 
 import { frameFor, scrollIntoView, shownWindow } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
@@ -390,6 +390,13 @@ export const MergeFilm = Html.component({
   props: Schema.Struct({ id: Schema.String }),
   model: Model,
   message: MergeMessage,
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      report: (model) => ({ frame: reading(model) }),
+    },
+  },
 }).make({
   init: () => {
     const run = compile(DEFAULT_FLAGS);
@@ -625,6 +632,6 @@ export const MergeFilm = Html.component({
 });
 
 defineWidget("lf-merge-film", MergeFilm, {
-  members: { frame: { get: reading } },
+  members: { frame: {} },
   inputs: (host) => ({ id: host.id }),
 });

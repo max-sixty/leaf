@@ -85,7 +85,7 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
     }
     module = """
 import { Component, Effect, Html, Mount, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, Members, MemberSets, widgetProps } from '/runtime/effect-widget.js';
 import { ThreadSeat } from '/runtime/threads.js';
 
 const Host = Schema.instanceOf(HTMLElement);
@@ -111,8 +111,10 @@ const TestSurface = Html.component({
   }),
   model: Schema.Struct({ seated: Schema.Boolean }),
   message: Message,
+  reads: { members: { owner: Members, optional: true, report: ({ seated }) => ({ seated }) } },
 }).make({
   init: () => ({ seated: true }),
+  subscriptions: () => [MemberSets()],
   update: {
     SetSeated: ($, { seated }) => ({ seated }),
   },
@@ -137,10 +139,7 @@ const TestSurface = Html.component({
 defineWidget('lf-test-surface', TestSurface, {
   inputs: (host) => ({ host, id: host.id }),
   members: {
-    seated: {
-      get: (model) => model.seated,
-      set: (seated) => Message.SetSeated({ seated: Boolean(seated) }),
-    },
+    seated: { set: (seated) => Message.SetSeated({ seated: Boolean(seated) }) },
   },
 });
 """
@@ -448,7 +447,7 @@ def test_a_component_that_mounts_its_seat_after_it_draws_seats_its_threads(
     }
     module = """
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, Members, MemberSets, widgetProps } from '/runtime/effect-widget.js';
 import { ThreadSeat } from '/runtime/threads.js';
 
 const Message = UiSchema.TaggedEnum({
@@ -460,8 +459,10 @@ const Seat = Html.component({
   props: Schema.Struct({ ...widgetProps }),
   model: Schema.Struct({ seated: Schema.Boolean }),
   message: Message,
+  reads: { members: { owner: Members, optional: true, report: ({ seated }) => ({ seated }) } },
 }).make({
   init: () => ({ seated: false }),
+  subscriptions: () => [MemberSets()],
   update: {
     SetSeated: ($, { seated }) => ({ seated }),
   },
@@ -473,10 +474,7 @@ const Seat = Html.component({
 
 defineWidget('lf-test-seat', Seat, {
   members: {
-    seated: {
-      get: (model) => model.seated,
-      set: (seated) => Message.SetSeated({ seated: Boolean(seated) }),
-    },
+    seated: { set: (seated) => Message.SetSeated({ seated: Boolean(seated) }) },
   },
 });
 """
@@ -535,7 +533,7 @@ def test_moving_a_datum_seat_keeps_the_active_composer_focus_and_caret(browser, 
     }
     module = """
 import { Component, Effect, Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, Members, MemberSets, widgetProps } from '/runtime/effect-widget.js';
 import { ComposeThread, ThreadSeat } from '/runtime/threads.js';
 
 const Host = Schema.instanceOf(HTMLElement);
@@ -558,8 +556,10 @@ const MoveSeat = Html.component({
   props: Schema.Struct({ ...widgetProps, host: Host }),
   model: Schema.Struct({ side: Schema.NullOr(Schema.Literals(['a', 'b'])) }),
   message: Message,
+  reads: { members: { owner: Members, optional: true, report: ({ side }) => ({ side }) } },
 }).make({
   init: () => ({ side: 'a' }),
+  subscriptions: () => [MemberSets()],
   update: {
     SetSide: ($, { side }) => ({ side }),
     Compose: ($) => $.run(ComposeThread.make({ datum: 'row' })),
@@ -582,10 +582,7 @@ const MoveSeat = Html.component({
 defineWidget('lf-test-seat', MoveSeat, {
   inputs: (host) => ({ host }),
   members: {
-    side: {
-      get: (model) => model.side,
-      set: (side) => Message.SetSide({ side }),
-    },
+    side: { set: (side) => Message.SetSide({ side }) },
   },
 });
 """

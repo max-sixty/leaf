@@ -1347,7 +1347,7 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
     """A message-only primary materializes the widget's turn, though it draws another."""
     module = """
     import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
-    import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+    import { defineWidget, Members, widgetProps } from '/runtime/effect-widget.js';
     import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
     const Message = UiSchema.TaggedEnum({
       Threads: { token: Schema.Number, threads: Schema.Unknown },
@@ -1362,6 +1362,9 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
         message: Schema.NullOr(Schema.String),
       }),
       message: Message,
+      reads: {
+        members: { owner: Members, optional: true, report: ({ message }) => ({ message }) },
+      },
     }).make({
       init: () => ({ token: 0, threads: [], message: null }),
       update: {
@@ -1391,7 +1394,7 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
       },
     });
     defineWidget('lf-message-reader', MessageReader, {
-      members: { message: { get: (model) => model.message } },
+      members: { message: {} },
     });
     """
     url = serve(

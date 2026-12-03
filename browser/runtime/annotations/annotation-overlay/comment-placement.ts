@@ -11,8 +11,11 @@
    clear of, as the page shows it: the paragraph holding a passage, the element, or the
    row a pointing gesture named in it (readings/pointed-place.js). `extent` is that box whole,
    however much of it a scroll has clipped, which is what the room around it is measured
-   from. `row` is the first line it stands level with beside `clear`, and `lastRow` the
-   last: a passage's first line for both, else `extent`'s top and foot. Both come from
+   from. `row` is the line it stands level with beside `clear`, and `firstRow` and
+   `lastRow` the first and last it may be held level with: a passage's first line for
+   all three, unless the passage is all the words of the block it stands at (`whole`,
+   readings/resolved-target.js, `passageBlock`), whose top and foot are then the first
+   and last, else `extent`'s top for the first two and its foot for the last. All come from
    the unclipped box: the top of a clipped box is the window's edge, and a card level
    with it in the page's plane would be carried by each scroll frame and placed back.
    `column` is where a passage's quoted words start: the left edge of their first line,
@@ -79,9 +82,9 @@
 
    It grows away from what it is about (`size-grows-away`; floating.js, `held`).
    Floating UI's shift keeps it inside the boundary (`scroll-held-in`), and its limiter
-   lets it leave beside with `row` or `lastRow`, whichever the scroll carries away, or
-   with `clear` under or over; held in beside an element whose top has scrolled away,
-   it stands in the window's plane. Arrival and departure use this same attachment
+   lets it leave beside with `firstRow` or `lastRow`, whichever the scroll carries away, or
+   with `clear` under or over; held in beside an element, or a whole block's words,
+   whose top has scrolled away, it stands in the window's plane. Arrival and departure use this same attachment
    limit, including the first placement: an offscreen target carries its surface into
    view as scrolling approaches it. A surface that outgrows the room on its side slides
    inside the boundary, over its passage or element if it must, and once it fills the
@@ -238,6 +241,7 @@ type PlacementRequest = {
   extent?: Extent | null | undefined;
   room?: MarkRoom | undefined;
   row: number;
+  firstRow?: number | undefined;
   lastRow?: number | undefined;
   column?: number | null | undefined;
   direction?: Direction | undefined;
@@ -276,6 +280,7 @@ type Attachment = {
   extent: Extent;
   room: MarkRoom;
   row: number;
+  firstRow: number;
   lastRow: number;
   column: number | null;
   direction: Direction;
@@ -290,6 +295,7 @@ type AttachmentRequest = {
         range?: Range | undefined;
         contextNode?: Node | null | undefined;
         attachment?: Extent | null | undefined;
+        whole?: boolean | undefined;
       }
     | null
     | undefined;
@@ -301,6 +307,7 @@ type ScaledData = {
   end: number;
   attachmentInline: number;
   line: number;
+  first: number;
   last: number;
 };
 
@@ -353,6 +360,7 @@ export function commentAttachment({
       extent,
       room: NO_ROOM,
       row: extent.top,
+      firstRow: extent.top,
       lastRow: extent.top,
       column: null,
       direction: "ltr",
@@ -377,12 +385,15 @@ export function commentAttachment({
       ? "rtl"
       : "ltr";
   const first = passage?.attachment;
+  // An element, or a whole block's words, holds its surface from its top to its foot.
+  const held = !first || passage?.whole;
   return {
     ...near,
     contextNode: context,
     geometry: floatingGeometry([element, context]),
     row: (first ?? extent).top,
-    lastRow: first ? first.top : extent.bottom,
+    firstRow: held ? extent.top : first.top,
+    lastRow: held ? extent.bottom : first.top,
     column: first ? (direction === "rtl" ? first.right : first.left) : null,
     direction,
     margin: marginSpot(target, point, passage?.range),
@@ -854,6 +865,7 @@ export function commentPlacement() {
       extent = clear,
       room = NO_ROOM,
       row,
+      firstRow = row,
       lastRow = row,
       column = null,
       direction = "ltr",
@@ -953,6 +965,7 @@ export function commentPlacement() {
                   : side === "top"
                     ? rects.reference.y
                     : rects.reference.y + (row - box.top) / scale.y,
+            first: rects.reference.y + (firstRow - box.top) / scale.y,
             last: rects.reference.y + (lastRow - box.top) / scale.y,
           },
         };
@@ -1163,7 +1176,7 @@ export function commentPlacement() {
             }
             // shift first keeps the card inside the visible boundary. Limit that
             // correction to keep it attached: beside the target, its vertical
-            // interval must overlap the target's first-to-last line; above/below,
+            // interval must overlap the target's first-to-last row; above/below,
             // Floating UI limits separation from the reference box. Only current
             // geometry decides, so reversing a scroll retraces the same positions.
             const limited = across
@@ -1172,7 +1185,7 @@ export function commentPlacement() {
                   x: state.x,
                   y: clamp(
                     state.y,
-                    measure(state).line - state.rects.floating.height,
+                    measure(state).first - state.rects.floating.height,
                     measure(state).last,
                   ),
                 };

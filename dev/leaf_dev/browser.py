@@ -455,15 +455,19 @@ POINTER = """for (const type of ["pointermove", "pointerdown", "pointerup", "dra
 # its hover after the hover moves on, with every ancestor of its hovered element:
 # Chromium can leave the floating panel's closed view hovered, from `.lf-chrome`
 # down to `.lf-fp-stage`, through every later move. So the hover is read at the end
-# of each hovered chain, and a chain that ends in an element not drawn is stale.
+# of each hovered chain: it has caught up once the element under the pointer ends
+# one, which a stale chain's hidden end never is. That element needn't have a box of
+# its own, since text standing directly in a `display: contents` element, as in a
+# widget's `authored` outlet, hit-tests as that element.
 HOVER_CAUGHT_UP = """() => {
   const at = globalThis.__lfPointer;
   if (!at || at.buttons) return true;
   const hovered = [...document.querySelectorAll(":hover")];
-  const ends = hovered
-    .filter((node, i) => !hovered[i + 1] || !node.contains(hovered[i + 1]))
-    .filter((node) => node.checkVisibility());
-  if (ends.some((node) => node instanceof HTMLIFrameElement)) return true;
+  const ends = hovered.filter(
+    (node, i) => !hovered[i + 1] || !node.contains(hovered[i + 1]),
+  );
+  if (ends.some((node) => node instanceof HTMLIFrameElement && node.checkVisibility()))
+    return true;
   const under = document.elementFromPoint(at.x, at.y);
   // A hovered label also hovers the control it labels, which is no hover still to move.
   return !under || ends.some((node) => under === node || under.control === node);

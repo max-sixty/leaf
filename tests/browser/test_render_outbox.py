@@ -553,7 +553,7 @@ def test_undo_pressed_as_a_walk_starts_reads_the_page_its_scroll_leaves(browser,
 
 # Whether the options with id `arg` are taking the tint of a change now (dom/motion.js,
 # `backgroundFlash`), rows and all: each row paints its own ground over the box's.
-TINTED = """(id) => [document.getElementById(id), ...document.querySelectorAll(`#${id} > lf-option`)]
+TINTED = """(id) => [document.getElementById(id), ...document.querySelectorAll(`#${id} lf-option`)]
   .every((box) => box.getAnimations().some((played) =>
     played.effect.getKeyframes().some((frame) => "backgroundColor" in frame)))"""
 

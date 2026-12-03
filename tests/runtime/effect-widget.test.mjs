@@ -24,6 +24,7 @@ import {
   MemberSets,
   Members,
   Outlet,
+  authored as authoredOutlet,
   authoredChildren,
   declare,
   defineWidget,
@@ -34,7 +35,7 @@ import { mountChrome } from "/runtime/readings/effect-root.js";
 import { keptMembers, tabStore } from "/runtime/state/tab-store.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
-import { SourcePairs, patchTree } from "/runtime/dom/dom-children.js";
+import { SourcePairs, patchTree, tree } from "/runtime/dom/dom-children.js";
 import { move } from "/runtime/dom/dom-move.js";
 import { authored } from "/runtime/readings/passages.js";
 import { under } from "/runtime/lib/shadow-tree.js";
@@ -1270,6 +1271,78 @@ test("an outlet the view drew inside fails the widget and leaves the author's no
   }
 });
 
+// A view that shows all the author's children between two lines of its own, as a slot
+// would, and marks the child named `a`, and one a script names `script`.
+const Holding = Html.component({
+  name: "Holding",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    h.div.children(
+      h.p.class("before").children("before"),
+      authoredOutlet(h, {
+        attrs: { a: { "data-marked": "" }, script: { "data-marked": "" } },
+      }),
+      h.p.class("after").children("after"),
+    ),
+});
+
+test("authored shows the author's children in order between what the view draws, marks those it names, and gives them back in order", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Holding);
+  const el = document.createElement(tag);
+  el.innerHTML = '<aside id="a"><input id="typed"></aside><p id="b">B</p>';
+  const typed = /** @type {HTMLInputElement} */ (el.querySelector("#typed"));
+  typed.value = "kept words";
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  /** @param {Iterable<Node>} nodes */
+  const ids = (nodes) => [...nodes].map((node) => /** @type {Element} */ (node).id);
+  document.body.append(el);
+  try {
+    await settled();
+    const outlet = el.querySelector("[data-lf-authored]");
+    assert.deepEqual(
+      [...(outlet?.parentElement?.children ?? [])].map((child) => child.className),
+      ["before", "", "after"],
+    );
+    assert.deepEqual(ids(outlet?.children ?? []), ["a", "b"]);
+    assert.deepEqual(ids(authoredChildren(el)), ["a", "b"]);
+    assert.equal(el.querySelector("#a")?.hasAttribute("data-marked"), true);
+    assert.equal(el.querySelector("#b")?.hasAttribute("data-marked"), false);
+    assert.equal(el.querySelector("#typed"), typed);
+    assert.equal(typed.value, "kept words");
+    // A child a script appends to the element joins the rest, and takes what the view
+    // states on it.
+    const script = document.createElement("p");
+    script.id = "script";
+    el.append(script);
+    await settled();
+    assert.deepEqual(ids(outlet?.children ?? []), ["a", "b", "script"]);
+    assert.equal(script.hasAttribute("data-marked"), true);
+  } finally {
+    el.remove();
+  }
+  await settled();
+  assert.deepEqual(ids(el.children), ["a", "b", "script"]);
+  assert.equal(el.querySelector("#typed"), typed);
+  // Connected again, a fresh root holds them again.
+  document.body.append(el);
+  try {
+    await settled();
+    assert.deepEqual(ids(el.querySelector("[data-lf-authored]")?.children ?? []), [
+      "a",
+      "b",
+      "script",
+    ]);
+  } finally {
+    el.remove();
+  }
+});
+
 test("a revision that adds or reorders the authored members leaves the drawing before them", () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Verdict);
@@ -1313,6 +1386,7 @@ test("a revision that adds or reorders the authored members leaves the drawing b
       touched: () => {},
       generated: (node) => !isAuthored(node),
       arrive: (node) => document.importNode(node, true),
+      holder: tree,
     });
     const [drawing, ...rest] = el.children;
     assert.ok(drawing.querySelector("output"), "the drawing stands first");

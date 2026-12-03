@@ -760,18 +760,19 @@ leaves the view no harder to work on, and follows this rule:
   Effect UI itself, which a page pays once whichever widget brings it, counts against
   the move rather than the port. Where no page the bench generates holds the widget, the
   port adds one to `COLLECTIONS` (`dev/leaf_dev/commands/_bench/pages.py`).
-- **A widget that decorates the author's children draws in a light-DOM part before
-  them**, as `defineWidget` does by default, and takes a shadow root only where it
-  draws on both sides of them or around them and nothing that stays within one tree,
-  such as a selection, has to cross between its drawing and theirs (the header of
+- **A widget that decorates the author's children draws in its light box**
+  (`data-lf-gen`), as `defineWidget` does by default: before them, or on both sides of
+  them or around them by placing them in its view with `authored` (the header of
   `runtime/effect-widget.js`). The element then holds the author's children, kept even
-  where the drawing hides them, beside what the view draws, in its light box
-  (`data-lf-gen`) or its shadow root. So a
-  port finds each reader that took the element's children for its drawing, such as a
-  stylesheet's or test's child selector, a query for the element's `pre` or a
-  first-paint rule keyed on the children, and has it name what it means: the drawing
-  by a class the view writes, and the drawing's arrival by `lf-rendered`
-  (`../skills/leaf/references/module-authoring.md`, "First paint").
+  where the drawing hides them, beside or inside what the view draws. So a port finds
+  each reader that took the element's children for its drawing, or its drawing for its
+  children, such as a stylesheet's or test's child selector, a query for the element's
+  `pre` or a first-paint rule keyed on the children, and has it name what it means: the
+  drawing by a class the view writes, its arrival by `lf-rendered`
+  (`../skills/leaf/references/module-authoring.md`, "First paint"), and the children
+  through what holds them (`authoredChildren`). A shadow root stays only where the
+  drawing can't yet share the page's tree, as lf-diff's notes, each under its line,
+  can't.
 
 A port that can't meet this rule stops before it lands, and its author raises it with
 the maintainer.

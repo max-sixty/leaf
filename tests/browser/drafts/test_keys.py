@@ -88,8 +88,8 @@ def test_registered_control_keys_activate_once(browser, serve):
     mark = page.locator("#opts .lf-pick").first
     mark.focus()
     page.keyboard.press(" ")
-    expect(page.locator("#opts > lf-option[selected]")).to_have_count(1)
-    chosen = page.locator("#opts > lf-option[selected]").get_attribute("id")
+    expect(page.locator("#opts lf-option[selected]")).to_have_count(1)
+    chosen = page.locator("#opts lf-option[selected]").get_attribute("id")
     mark.evaluate("""el => {
         for (let i = 0; i < 5; i++)
             el.dispatchEvent(new KeyboardEvent('keydown',

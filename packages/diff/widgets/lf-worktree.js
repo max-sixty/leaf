@@ -1,10 +1,10 @@
 /* Compiled from lf-worktree.ts by build/typescript.mjs; edit that file. */ /* One native disclosure from delivery through live updates, drawn by an Effect UI
  * component (runtime/effect-widget.js) from the snapshot's attributes. The disclosure owns
  * its open state: the view writes `open` from the markup and never again while the
- * markup says the same, so the user's toggle stands. Authored evidence stays in the
- * host's light DOM, and the browser distributes it through the slot. */
+ * markup says the same, so the user's toggle stands. The author's evidence stands in the
+ * disclosure's body, in the place the view holds it (`authored`). */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { authored, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 
 const WorktreeProps = Schema.Struct({
   ...widgetProps,
@@ -73,13 +73,12 @@ const Worktree = Html.component({
           .attr("data-lf-gen", "1")
           .attr("data-lf-said", "")
           .children(h.span.children("Worktree"), " ", h.code.children(path)),
-        h.div.class("lf-worktree-body").children(h.slot),
+        h.div.class("lf-worktree-body").children(authored(h)),
       );
   },
 });
 
 defineWidget("lf-worktree", Worktree, {
-  shadow: true,
   statics: { lfPatch: "members" },
   inputs: (host) => {
     const branch = host.getAttribute("branch");

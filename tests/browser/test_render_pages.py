@@ -410,7 +410,7 @@ p.facts, div.facts {font-size:12px;}
         values[1].bounding_box()["x"], abs=1
     )
     docked = page.locator("#option-facts").bounding_box()
-    assert docked["x"] > page.locator("#route-one > strong").bounding_box()["x"]
+    assert docked["x"] > page.locator("#route-one strong").bounding_box()["x"]
     prose = page.locator("#option-prose").bounding_box()
     assert prose["width"] > page.locator("#route-two").bounding_box()["width"] * 0.75
     authored = page.locator("#authored-pairs")
@@ -2896,8 +2896,7 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
                  task: box('#t-inner'), inTask: box('#in-task'),
                  note: box('lf-code .lf-code-source lf-note'), inNote: box('#in-note'),
                  rowGroup: box('#row-pick'), rowCell: box('#row-a'),
-                 inRow: box('#in-row'), rowPick: box(document.querySelector('#row-a').shadowRoot
-                     .querySelector('.lf-pick')),
+                 inRow: box('#in-row'), rowPick: box(document.querySelector('#row-a .lf-pick')),
                  ownBox: box('#own-box'), inOwnBox: box('#in-own-box') };
     }""")
 

@@ -1998,7 +1998,7 @@ def test_a_retired_widget_preparation_cannot_credit_a_passive_landing(
               else if (preparation === identity) { terminal.resolve(); stop(); }
             });
             // Said from inside a widget, the work is that widget's preparation.
-            widget.shadowRoot.querySelector('.lf-another')
+            widget.querySelector('.lf-another')
               .dispatchEvent(new PendingTaskEvent(gate.promise));
             if (retiredAt === "click") widget.remove();
           }, {once: true});
@@ -2052,7 +2052,7 @@ def test_each_capable_preparation_keeps_its_own_input_landing(
       const widget = document.querySelector('#choice');
       // Said from inside a widget, the work is that widget's preparation.
       const prepare = promise =>
-        widget.shadowRoot.querySelector('.lf-another').dispatchEvent(new PendingTaskEvent(promise));
+        widget.querySelector('.lf-another').dispatchEvent(new PendingTaskEvent(promise));
       const first = Promise.withResolvers();
       const second = Promise.withResolvers();
       window.rejectFirst = first.reject;

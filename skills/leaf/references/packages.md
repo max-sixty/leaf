@@ -108,6 +108,30 @@ bleed into nested foreign widgets). Avoid `!important` and inline styles. Split 
 sheets with `@import "./styles/tabs.css";` (optionally `layer(name)`)—composition inlines
 local imports with no build step.
 
+A view that places its children with `authored` holds them in an element marked
+`data-lf-authored`, wherever the view draws it. Scope each rule for such a widget to what
+it styles, so the rule holds however deep the view stands its nodes and misses a
+nested widget's:
+
+```css
+/* The view's own nodes: the scope stops at the author's children. */
+@scope (lf-tag) to ([data-lf-authored]) {
+  :scope [part~="mark"] { … }
+}
+/* The author's children, in the widget before its view draws and in the outlet after.
+   The scope stops at the children of a widget nested in them, drawn or not. */
+@scope (lf-tag) to (:scope > :not([data-lf-gen]) [data-lf-authored],
+    :scope [data-lf-authored] [data-lf-authored]) {
+  :where(lf-tag):scope > strong,
+  :scope :where([data-lf-authored]) > strong { … }
+}
+```
+
+Write the two selectors separately rather than joined in `:is()`, and write a rule for
+their children out in full rather than nesting it under them with `&`. Where the parent
+of a rule such as `:last-child` is a list of selectors, as `:is()` and `&` under two
+selectors make it, Chromium restyles every child of any element a child is added to.
+
 `hidden` is always `display: none` (except `hidden="until-found"`); use a custom state if a
 hidden box must stay laid out. Leaf's chrome and comment marks are unlayered—restyle them
 through theme tokens or `chrome.css` (`package-themes.md`, "Leaf's chrome"). Wrap
@@ -115,7 +139,9 @@ third-party defaults in `@layer lf-base { … }` (`module-authoring.md`, "Shadow
 styles"). Replacing a widget's declaration or module does not drop its package's styles.
 Document selectors cannot pierce shadow roots: declared `shadow` roots get the composed
 shadow sheet on `lf-connect` (or via `shadowStage`); use tokens across trees,
-`widget-shadow.css` for internals, and `::part` for public controls.
+`widget-shadow.css` for internals, and `::part` for public controls. A widget that
+draws in the document names its public controls with the same `part` attribute, which a
+theme reaches as `lf-tag [part~="name"]`.
 
 Custom properties come in four kinds:
 

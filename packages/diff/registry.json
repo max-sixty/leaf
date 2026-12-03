@@ -313,8 +313,7 @@
         }
       ]
     },
-    "owners": ["lf-worktree-diffs"],
-    "shadow": true
+    "owners": ["lf-worktree-diffs"]
   },
   "lf-diff-note": {
     "description": "An authored prose remark under an old or new source line of its lf-diff parent.",

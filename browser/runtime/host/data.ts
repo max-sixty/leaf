@@ -37,6 +37,7 @@
 
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
+import { batched } from "../base/batched.js";
 import { untrackedRead, type AtomRead } from "../base/state-atom.js";
 import { share } from "../base/snapshot.js";
 import { runtime } from "../state/context.js";
@@ -108,7 +109,7 @@ const declaredInput = (element: Element, input: string) => {
 // in the registry, so unsubscribed or disconnected producers never allocate zombie nodes.
 const bumpIfMounted = (counter: Atom.Writable<number, number>) => {
   if (!documentRuntime.registry.getNodes().has(counter)) return;
-  Atom.batch(() => documentRuntime.registry.update(counter, (n) => n + 1));
+  batched(() => documentRuntime.registry.update(counter, (n) => n + 1));
 };
 
 // A reader binds its producer by id. The id's counter moves when an element that may

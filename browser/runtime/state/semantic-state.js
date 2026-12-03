@@ -5,6 +5,7 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { batch, computed, effect, signal, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "../base/effect-runtime.js";
+import { batched } from "../base/batched.js";
 import {                createStateAtom } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
 import {
@@ -315,15 +316,13 @@ export const documentChanged = documentChanges.read;
 
 /** Claim every document-wide region before reactive notifications run. */
 export const presentDocument = () =>
-  batch(() => {
-    let passed                ;
-    Atom.batch(() => {
+  batch(() =>
+    batched(() => {
       documentChanges.set(documentChanges.peek() + 1);
       for (const present of documentPresenters) void present();
-      passed = pipeline.passed();
-    });
-    return passed;
-  });
+      return pipeline.passed();
+    }),
+  );
 
 // The page has caught up with the root it is reading: every presenter the current
 // publications collected has painted, including the ones their painting collected. This

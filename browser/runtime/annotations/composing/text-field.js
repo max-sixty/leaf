@@ -210,7 +210,7 @@ import { sizeObserver } from "../../lib/frame-pass.js";
 import { contentsRects } from "../../lib/shown-box.js";
 import { keepFieldKeys } from "../../base/field-keys.js";
 import { marksSheet } from "../../base/stylesheets.js";
-import { overlapsAcross } from "../../dom/rect.js";
+import { overlapsAcross } from "../../lib/rect.js";
 
 
 

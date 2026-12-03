@@ -15,13 +15,14 @@
  * names the datum of a bar or cell it is inside, or else the point the preview reads
  * while the pointer is on what Plot drew for it, a dot or an area, filled or not, or
  * within its reach: a circle round its ring and a band along its line, as wide as
- * `--lf-aim-floor` (chart.css). Anywhere else in the chart the pointer names the
- * whole chart, and so does `c` after a click there. The preview reaches farther, by
- * Plot's pointer rule, so the reader can read a value from anywhere in its column. A
- * comment target with that reach would name a point almost everywhere in the plot,
- * and, since the chart keeps its point while the pointer crosses empty space,
- * everywhere once the pointer had crossed one, leaving no press inside the chart that
- * comments on the whole chart.
+ * `--lf-aim-floor` (chart.css). A pointer on an axis, a legend entry or a text the
+ * chart draws names that part (chart-drawing.js). Anywhere else in the chart the
+ * pointer names the whole chart, and so does `c` after a click there. The preview
+ * reaches farther, by Plot's pointer rule, so the reader can read a value from
+ * anywhere in its column. A comment target with that reach would name a point almost
+ * everywhere in the plot, and, since the chart keeps its point while the pointer
+ * crosses empty space, everywhere once the pointer had crossed one, leaving no press
+ * inside the chart that comments on the whole chart.
  */
 import {
   Effect,
@@ -46,8 +47,24 @@ import {
   PREVIEW_ENDED,
   WALK,
 } from "/runtime/lib/widget-events.js";
-import { ChartDrawing, compile, POINT, pointKey, pointWords } from "./chart-drawing.js";
-import { cross, datumOf, datumWords, sayPoint, shapeOf } from "./chart-points.js";
+import {
+  AXIS,
+  ChartDrawing,
+  compile,
+  LEGEND,
+  POINT,
+  pointKey,
+  pointWords,
+  TEXT,
+} from "./chart-drawing.js";
+import {
+  cross,
+  datumOf,
+  datumWords,
+  sayPoint,
+  shapeOf,
+  unwritten,
+} from "./chart-points.js";
 
 import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { isHTML } from "/runtime/lib/shadow-tree.js";
@@ -251,21 +268,24 @@ const ChartSurface = Mount.makeStream(
           }),
         );
 
+        const off = () => send(Message.PointerLeft({ showing: declared !== null }));
         const leave = () => {
           pointer = null;
-          send(Message.PointerLeft({ showing: declared !== null }));
+          off();
         };
         const aim = (event              ) => {
           if (event.pointerType === "mouse" && event.buttons) return;
+          // The pointer names a legend beside the drawing too, but reads points only
+          // over the drawing.
+          pointer = { x: event.clientX, y: event.clientY };
           if (
             !drawing ||
             !(event.target instanceof Node) ||
             !drawing.nodes.svg.contains(event.target)
           ) {
-            leave();
+            off();
             return;
           }
-          pointer = { x: event.clientX, y: event.clientY };
           send(
             Message.Pointed({
               point: pointKey(drawing.hit(event.clientX, event.clientY)),
@@ -317,11 +337,14 @@ const ChartSurface = Mount.makeStream(
             return preview;
           },
           lfParts: {
-            read: () => [],
+            read: () => {
+              asked = true;
+              return drawing?.parts() ?? [];
+            },
             find: (id) => {
-              if (!id.startsWith(POINT)) return null;
               asked = true;
               const plot = drawing;
+              if (!id.startsWith(POINT)) return plot?.named(id);
               return plot?.part(id, () => {
                 const at = plot.point(shown.at);
                 return at && POINT + datumOf(at) === id ? at : plot.datum(id);
@@ -329,28 +352,35 @@ const ChartSurface = Mount.makeStream(
             },
             at: (target) => {
               if (!drawing) return null;
-              const plot = drawing;
-              const near = plot.point(shown.at ?? shown.away);
-              const under = (node                ) =>
-                node && pointer && plot.pointAt(node, pointer.x, pointer.y, near);
+              const near = drawing.point(shown.at ?? shown.away);
               // Focus takes the point the keys reached, or what the pointer is on
-              // while the chart reads a point; the pointer takes what it is on.
-              const point =
-                target !== host || !host.matches(":focus")
-                  ? plot.nodes.svg.contains(target) && under(target)
-                  : shown.by !== "pointer"
-                    ? plot.point(shown.at)
-                    : shown.at &&
-                      pointer &&
-                      under(document.elementFromPoint(pointer.x, pointer.y));
-              return point ? plot.partAt(point) : null;
+              // unless the reader let its point go; the pointer takes what it is on.
+              if (target !== host || !host.matches(":focus"))
+                return drawing.partUnder(target, pointer, near);
+              if (shown.by !== "pointer") {
+                const point = drawing.point(shown.at);
+                return point && drawing.partAt(point);
+              }
+              const under =
+                pointer &&
+                !shown.away &&
+                document.elementFromPoint(pointer.x, pointer.y);
+              return under ? drawing.partUnder(under, pointer, near) : null;
             },
             focus: (id) => {
               const point = drawing?.datum(id);
               if (point) send(Message.PartFocused({ point: pointKey(point) }));
             },
             label: (id) =>
-              id.startsWith(POINT) ? datumWords(id.slice(POINT.length)) : null,
+              id.startsWith(POINT)
+                ? datumWords(id.slice(POINT.length))
+                : id.startsWith(AXIS)
+                  ? `${id.slice(AXIS.length)} axis`
+                  : id.startsWith(LEGEND)
+                    ? `legend, ${unwritten(id.slice(LEGEND.length))}`
+                    : id.startsWith(TEXT)
+                      ? unwritten(id.slice(TEXT.length))
+                      : null,
           },
         });
 

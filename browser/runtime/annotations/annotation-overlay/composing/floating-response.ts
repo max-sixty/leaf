@@ -61,7 +61,7 @@ import { holdFocus } from "../../../dom/focus-holds.js";
 import { coarsePointer } from "../../../base/pointer.js";
 import { LAYOUT } from "../../../lib/widget-events.js";
 import { under } from "../../../lib/shadow-tree.js";
-import { union } from "../../../dom/rect.js";
+import { union } from "../../../lib/rect.js";
 import { floatingPlacement, floatingUi } from "../floating.js";
 import { surfaceGrip } from "../surface-grip.js";
 import {

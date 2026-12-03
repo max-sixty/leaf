@@ -27,7 +27,7 @@ import { contextAround, pageMatches } from "../../readings/passage-search.js";
 import { skipped } from "../../lib/shadow-tree.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { repaint } from "../../dom/repaint.js";
-import { holds, union } from "../../dom/rect.js";
+import { holds, union } from "../../lib/rect.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import {
   handBack,

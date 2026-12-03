@@ -1248,7 +1248,7 @@ button.lf-thread-news {
    them form a label over the rule in the status face: first a status word in Leaf's
    italic (base/voice.js) where the page no longer reads as the quote does, such as a
    passage a revision took out of the latest version, which a finger reads as a pointer
-   does (`quoteReading`), then where they stand (`anchorPlace`, records/thread/messages.js),
+   does (`quoteReading`), then where they stand (`anchorPlaceWith`, records/thread/messages.js),
    which a margin card's bracket already shows. A thread on a place with no quoted
    words draws the label alone.
    The words stand over the thread's messages in three lines. Where three lines cut

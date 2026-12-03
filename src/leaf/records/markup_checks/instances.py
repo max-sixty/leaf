@@ -239,27 +239,17 @@ def question_errors(document: SourceDocument, registry: dict) -> list[Finding]:
     of view (`ungrouped-question`, advice). A widget set among words (`inline`) is
     named by them, so it needs no group. A message's widget needs none either, since
     the message names what it asks, so only a page's documents are checked."""
-    # A widget inside SVG keeps its exact source rather than a node, and so is no
-    # widget the walk reads.
-    groups = {
-        id(node): (node, group)
-        for node, group in widget_groups(document.authoring.content, registry)
-    }
     errors = []
-    for rec in document.lf_elements:
-        entry = registry.get(rec["tag"]) or {}
-        awaits = entry.get("awaits")
+    for rec, group in widget_groups(document, registry):
+        entry = registry[rec["tag"]]
         if (
-            awaits is None
-            or entry.get("inline")
-            or not matches_when(rec["attrs"], awaits.get("when"))
+            entry.get("inline")
+            or not matches_when(rec["attrs"], entry["awaits"].get("when"))
             or shown_in(rec, registry)
-            or (walked := groups.get(id(document.authoring.node_of(rec)))) is None
         ):
             continue
-        node, group = walked
         values = {"line": rec["line"], "groups": group_tags(registry)}
-        if not element_name(group or node, registry):
+        if not element_name(group or rec, registry):
             code = "unnamed-question"
             if group is not None:
                 values["group"] = element_at(group["tag"], group["attrs"].get("id", ""))

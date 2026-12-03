@@ -25,7 +25,7 @@ import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.
 import {               isCharacterBinding } from "../dom/keyboard/bindings.js";
 import { pageCommand, pageDoor, pageRung } from "../dom/keyboard/register.js";
 import { keys } from "../dom/keyboard/scopes.js";
-import { overlaps } from "../dom/rect.js";
+import { overlaps } from "../lib/rect.js";
 import {
   comparable,
   offeredVersion,

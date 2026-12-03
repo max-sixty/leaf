@@ -88,7 +88,7 @@ import { onCurrentLocation } from "../dom/focus.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { inkedBox, markedBox, scrollContainer } from "../dom/geometry.js";
 import { markRoom } from "../readings/mark-room.js";
-import { union } from "../dom/rect.js";
+import { union } from "../lib/rect.js";
 import { scrollBehavior } from "../dom/motion.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { LAYOUT } from "../lib/widget-events.js";

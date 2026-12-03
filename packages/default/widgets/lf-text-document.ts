@@ -938,8 +938,8 @@ class RunColours {
 }
 
 // First draws the page doesn't show, as in a closed tab, made once it has presented, one
-// a task in the order their documents asked (`show`). Until a document draws, a comment
-// on its data stands on the document (readings/anchor-resolution.js).
+// a task in the order their documents asked (`show`). A comment on a document's data
+// stands on the document until the page presents its draw (records/projection/data.js).
 const drawingLater: { readings: Readings; args: ReadingArgs; rendering: number }[] = [];
 let drawingAfterPresentation: Promise<void> | null = null;
 function drawLater(readings: Readings, args: ReadingArgs, rendering: number) {

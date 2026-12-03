@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { overlaps } from "/runtime/dom/rect.js";
+import { overlaps } from "/runtime/lib/rect.js";
 
 import {
   Footprints,

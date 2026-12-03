@@ -39,7 +39,7 @@ import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { leavePageModes } from "../../dom/page-modes.js";
 import { createStateAtom } from "../../base/state-atom.js";
 import { layoutWindow, presented, seenRect, watchRoom } from "../../dom/geometry.js";
-import { intersect, hasArea } from "../../dom/rect.js";
+import { intersect, hasArea } from "../../lib/rect.js";
 import { recordInteraction } from "../../transport/interaction-log.js";
 import { sessionIsActive } from "../../transport/layer-client.js";
 import { whenDocumentPresented } from "../../state/semantic-state.js";

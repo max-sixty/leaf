@@ -312,27 +312,30 @@
    before the outlet node leaves the document.
 
    Drawing follows the protocol's "Drawing" rule. The root mounts once the element has
-   connected and the host has made its sets for this connection, so its first props
-   hold them all: as `connectedCallback` returns where no host cancels `lf-connect` or
-   the host made its sets inside it, and otherwise at the end of the host's pass that
-   sets `state`, a microtask later, which the pass waits on through the `pending-task`
-   the element dispatches for the mount. A property set earlier, as a sibling
-   connecting first may set one, waits for that mount. A later set draws in Effect
-   UI's flush, a microtask later and before the next frame, where it gives the root
-   props that differ, field by field by `Equal.equals`, from those the root holds. The
-   adapter gives the root only props with a field whose value is a new one
-   (`Object.is`), and starts a draw for each of those and each member's message, but
-   none on a failed root; where Effect UI finds the new field equal, as a fresh but
-   equal array an inputs reading returns, it draws nothing, and the adapter's work
-   after that draw runs for nothing. Each
-   set that starts a draw dispatches a `pending-task` whose promise settles after the
-   flush. Effect UI draws every set made before its flush in that one flush, and a
+   connected and the host has made its sets for this connection, so its first props hold
+   them all: as `connectedCallback` returns where no host cancels `lf-connect` or the
+   host made its sets inside it, and otherwise at the end of the host's pass that sets
+   `state`, a microtask later, which the pass waits on through the `pending-task` the
+   element dispatches for the mount. A property set earlier, as a sibling connecting
+   first may set one, waits for that mount. A later set of `state` or a property, or a
+   new reading of the inputs, that gives the props a field with a new value
+   (`Object.is`) starts a draw, which it announces with a `pending-task` as it is made,
+   so the host's pass that made the set waits for the draw. The root is given its props
+   once the publication that made the set has made all it makes (base/batched.js), so it
+   is given what one publication moves in one set of props, and the `pending-task`
+   settles once that set has drawn. A set made outside a publication, as a page script's
+   is, gives them at once. No draw starts on a failed root. Effect UI draws the set in
+   its flush, a microtask later and before the next frame, where the props differ, field
+   by field by `Equal.equals`, from those the root holds; where it finds the new field
+   equal, as a fresh but equal array an inputs reading returns, it draws nothing, and
+   the adapter's work after that draw runs for nothing. A member's message starts a draw
+   of its own. Effect UI draws every set made before its flush in that one flush, and a
    later one in the next, so the adapter's work for its draws runs once, after the
-   latest of them has committed: it puts the user back where they stood at the latest
-   of those draws that found them in the widget (Focus, typed words and moves, below),
-   and says the draws (Declarations, above). A set or an input a Mount of the first
-   draw moves, as a declaration that registers the widget's thread surface moves the
-   opener its inputs read, reaches the root once it stands.
+   latest of them has committed: it puts the user back where they stood at the latest of
+   those draws that found them in the widget (Focus, typed words and moves, below), and
+   says the draws (Declarations, above). A set or an input a Mount of the first draw
+   moves, as a declaration that registers the widget's thread surface moves the opener
+   its inputs read, reaches the root once it stands.
 
    Focus, typed words and moves. A draw patches the nodes it keeps, so focus, a field's
    words and its caret stay where they are, and a keyed node moved among its parent's
@@ -480,7 +483,7 @@ import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices, type LeafServices } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
-import { owe } from "./host/owed.js";
+import { owe } from "./base/batched.js";
 import {
   claimViewExit,
   ensurePrepaintReveal,
@@ -1344,7 +1347,7 @@ export function defineWidget<Props extends object, Model, Msg>(
             if (value !== null && typeof value === "object")
               Equal.byReferenceUnsafe(value);
             this.#properties = { ...this.#properties, [name]: value };
-            if (this.#phase.tag === "live") this.#update(this.#phase);
+            if (this.#phase.tag === "live") this.#owe(this.#phase);
           },
         });
       for (const [name, { get, set }] of named)
@@ -1457,7 +1460,7 @@ export function defineWidget<Props extends object, Model, Msg>(
         case "waiting-inputs":
           return;
         case "live":
-          this.#update(phase);
+          this.#owe(phase);
           return;
       }
     }
@@ -1580,12 +1583,7 @@ export function defineWidget<Props extends object, Model, Msg>(
           // props it gives draw nothing new.
           if (phase.unread && !phase.failed) this.#mended();
           phase.unread = false;
-          // The new inputs reach the root once the publication that moved them has
-          // moved everything else it moves, so one that also moves the element's
-          // `state` gives the root both in one set of props (host/owed.js).
-          owe(this, "props", () => {
-            if (this.#phase === phase) this.#update(phase);
-          });
+          this.#owe(phase);
           return;
       }
     }
@@ -1854,8 +1852,31 @@ export function defineWidget<Props extends object, Model, Msg>(
       return true;
     }
 
-    #update(phase: LivePhase) {
-      if (this.#give(phase)) this.#redraws(phase);
+    // The draw that sets made since the root was last given its props start, which
+    // the first of them announced.
+    #owed: PromiseWithResolvers<void> | null = null;
+
+    // A set of `state` or a property, or a new reading of the inputs, that moves the
+    // props announces the draw it starts as it is made, inside the host's pass that
+    // made it, and the root is given its props once the publication has made all it
+    // makes, or at once outside one (Drawing, above).
+    #owe(phase: LivePhase) {
+      const { mounted } = phase;
+      if (this.#owed || !mounted || phase.failed) return;
+      if (sameFields(this.#props(phase.inputs), mounted.props)) return;
+      const owed = (this.#owed = Promise.withResolvers<void>());
+      this.dispatchEvent(new PendingTaskEvent(owed.promise));
+      owe(this, "props", () => {
+        this.#owed = null;
+        // The announced draw settles whatever the pass meets.
+        let drawn: Promise<void> | undefined;
+        try {
+          const now = this.#phase;
+          if (now.tag === "live" && this.#give(now)) drawn = this.#started(now);
+        } finally {
+          owed.resolve(drawn);
+        }
+      });
     }
 
     // Reads the members once the updates of this task have been applied. The log
@@ -1917,11 +1938,17 @@ export function defineWidget<Props extends object, Model, Msg>(
     // with a stop lent, as where a removal empties the list (Focus, typed words and
     // moves, above; readings/effect-root.js, `keepAcross`).
     #redraws(phase: LivePhase) {
+      this.dispatchEvent(new PendingTaskEvent(this.#started(phase)));
+    }
+
+    // The work after a draw the adapter has just started, called in the task that
+    // started it.
+    #started(phase: LivePhase) {
       // A draw the adapter starts is the widget's next attempt, so a failure its drawing
       // reported goes, and one this draw meets stands again (Failure, above).
       if (!phase.failed && !phase.unread) this.#mended();
       // The latest draw's work says the widget's commands (`#drawn`, given the keeper).
-      this.dispatchEvent(new PendingTaskEvent(phase.keeper.drawn()));
+      return phase.keeper.drawn();
     }
 
     // Said on the element, which Leaf reads off the event's path, and which holds

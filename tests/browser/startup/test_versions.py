@@ -105,9 +105,7 @@ def test_restating_a_widget_is_how_a_version_takes_the_pen_back(browser, serve):
     expect(page.locator("#draft-ops[data-lf-restated]")).to_have_count(1)
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
-    rewritten = page.get_by_role(
-        "button", name=re.compile(r"^Open rewritten: Rewritten")
-    )
+    rewritten = page.get_by_role("button", name=re.compile(r"^Show Rewritten"))
     expect(rewritten).to_be_visible()
     page.keyboard.press("Escape")
     assert (

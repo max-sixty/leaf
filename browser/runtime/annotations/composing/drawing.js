@@ -41,7 +41,7 @@ import { composerCtx } from "../../records/drafts.js";
 import { captureDrawingFrame, resolveDrawingFrame } from "./drawing-geometry.js";
 import { elementFrame } from "../../dom/element-frame.js";
 import { clippedContents } from "../../dom/geometry.js";
-import { clamp, overlaps } from "../../dom/rect.js";
+import { clamp, overlaps } from "../../lib/rect.js";
 import { COLLAPSE } from "../../state/kernel-facts.js";
 import { excerptWords } from "../../lib/words.js";
 import {

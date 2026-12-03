@@ -2,15 +2,17 @@
  *
  * Three depths, each showing all the one before it shows and more, so turning the
  * dial only ever adds or removes text and never swaps one wording for another:
- * Skim shows the lede, each block the author marked `.gist` and the headings above
- * them; Read shows the page as written; Everything also opens every closed `details`.
- * Skim shows nothing Read doesn't, so it keeps nothing inside a closed `details`.
+ * Skim shows the lede, open awaiting questions, each block the author marked `.gist`
+ * and the headings above them; Read shows the page as written; Everything also opens
+ * every closed `details`. Skim shows nothing Read doesn't, so it keeps nothing inside
+ * a closed `details`.
  *
  * A gist is whatever a reader needs to understand the page at a high level, of any
- * kind: a passage's conclusion, a figure with its caption, a chart, a video, a canvas,
- * a table or a question they owe an answer. Which blocks those are is the author's
- * judgment for this page and its reader, so Skim keeps what the author marks and folds
- * everything else (the maintainer's choice: Skim cuts by its goal, not by a list).
+ * kind: a passage's conclusion, a figure with its caption, a chart, a video, a canvas
+ * or a table. Which blocks those are is the author's judgment for this page and its
+ * reader, so Skim keeps what the author marks plus any open awaiting widget (with its
+ * enclosing group) and folds everything else (the maintainer's choice: Skim cuts by
+ * its goal, not by a list).
  * Rejected: keeping every picture Leaf reads as one (`visualTags`) whether marked or
  * not. Its list of tags folded a video or a canvas a skimmer needed, kept pictures one
  * didn't, and grew an exception for each kind of picture that wasn't the page's, such
@@ -140,6 +142,7 @@ import {
   onPress,
   phrasing,
   readAtom,
+  readObligations,
   shownWindow,
 } from "/runtime/widget-api.js";
 import {
@@ -311,13 +314,40 @@ const SizesRead = Schema.Struct({
 const OPENED = "data-lf-dial-opened";
 const MORE = ".lf-dial-more";
 
+// Open awaiting widgets in `scope` that Skim keeps automatically, read through Leaf's
+// canonical obligation reading rather than tag names: each unanswered widget obligation
+// once the server's reading is in, or every widget whose markup declares `awaits`
+// (`asks`) while loading or offline so initial Skim never folds an unanswered question.
+function openAwaiting(scope         )                       {
+  const obligations = readObligations(readAtom, scope);
+  if (obligations.phase === "ready") {
+    const open = new Set         ();
+    for (const item of obligations.unanswered) {
+      const place = obligations.places.get(item.id);
+      if (place) open.add(place);
+    }
+    return open;
+  }
+  if (!obligations.asks) return new Set();
+  const asking = [...scope.querySelectorAll("*")].filter(
+    (node) => isLeafTag(node) && readObligations(readAtom, node).asks,
+  );
+  return new Set(
+    asking.filter(
+      (node) => !asking.some((other) => other !== node && node.contains(other)),
+    ),
+  );
+}
+
 class Reading {
            host             ;
            scope         ;
+           #openAwaiting                      ;
 
   constructor(host             , scope         ) {
     this.host = host;
     this.scope = scope;
+    this.#openAwaiting = openAwaiting(scope);
   }
 
   // Words in the block as Read or Everything shows it.
@@ -399,20 +429,30 @@ class Reading {
       return true;
     }).length;
   }
+  // Whether a node is kept for its own sake at Skim: a lede, a gist, or an open
+  // awaiting widget.
+  #isSummary(node         ) {
+    return node.matches(SUMMARY) || this.#openAwaiting.has(node);
+  }
   // Whether a child is kept whole at Skim: what Skim shows, or a block holding some of
   // it that the dial doesn't enter.
   #kept(child         ) {
     return (
       child === this.host ||
-      child.matches(SUMMARY) ||
+      this.#isSummary(child) ||
       (child.matches(HEADING) && this.#heads(child)) ||
       (!this.#enters(child) && this.#summarizes(child))
     );
   }
   // Whether the dial may lay out a child's children in its place: plain structure
-  // that is no line of text and no block it keeps whole.
+  // that is no line of text, no reading group and no block it keeps whole.
   #enters(child         ) {
-    return !isLeafTag(child) && !child.matches(WHOLE) && !isLine(child);
+    return (
+      !isLeafTag(child) &&
+      !child.matches(WHOLE) &&
+      child.getAttribute("data-lf-reading-role") !== "group" &&
+      !isLine(child)
+    );
   }
   // Whether Read shows `node` inside `child`: no closed disclosure between them.
   #open(node         , child         ) {
@@ -421,15 +461,18 @@ class Reading {
       if (this.#closed(at)) return false;
     return true;
   }
-  // Whether a child holds the dial, a lede or a gist.
+  // Whether a child holds the dial, a lede, a gist or an open awaiting widget.
   #summarizes(child         ) {
     return (
       (child.contains(this.host) && !this.#closed(child)) ||
-      [...child.querySelectorAll(SUMMARY)].some((node) => this.#open(node, child))
+      [...child.querySelectorAll(SUMMARY)].some((node) => this.#open(node, child)) ||
+      [...this.#openAwaiting].some(
+        (node) => child.contains(node) && this.#open(node, child),
+      )
     );
   }
-  // Whether a child holds anything Skim shows: the dial, a lede, a gist or a heading
-  // that stands.
+  // Whether a child holds anything Skim shows: the dial, a lede, a gist, an open
+  // awaiting widget or a heading that stands.
   #holds(child         ) {
     return (
       this.#summarizes(child) ||
@@ -438,9 +481,10 @@ class Reading {
       )
     );
   }
-  // Whether a lede or gist follows a heading in `scope`, in document order,
-  // before the next heading of its rank or above. Reading past the heading's parent
-  // lets a heading inside a `header` or other wrapper head the section it opens.
+  // Whether a lede, gist or open awaiting widget follows a heading in `scope`, in
+  // document order, before the next heading of its rank or above. Reading past the
+  // heading's parent lets a heading inside a `header` or other wrapper head the
+  // section it opens.
   #heads(heading         ) {
     const own = rank(heading);
     const walker = heading.ownerDocument.createTreeWalker(
@@ -458,7 +502,7 @@ class Reading {
     for (; node; node = walker.nextNode()) {
       if (!(node instanceof Element)) continue;
       const element = node;
-      if (element.matches(SUMMARY)) return true;
+      if (this.#isSummary(element)) return true;
       if (element.matches(RANKED) && rank(element) <= own) return false;
     }
     return false;
@@ -819,6 +863,7 @@ const DialPage = Mount.makeStream(
       pointed: Schema.NullOr(Depth),
       lastGap: Schema.NullOr(Schema.String),
       revision: Schema.Number,
+      obligations: Schema.NullOr(Schema.String),
     },
   },
   (root             , first, changes) =>
@@ -901,9 +946,11 @@ const DialPage = Mount.makeStream(
             Effect.sync(() => {
               const { scope } = dialOf(root);
               const next = { ...args, scope };
-              const { depth, pointed, lastGap, revision } = next;
+              const { depth, pointed, lastGap, revision, obligations } = next;
               const revised =
                 scope !== previous?.scope || revision !== previous?.revision;
+              const obligationsChanged =
+                previous !== undefined && obligations !== previous.obligations;
               if (previous && previous.scope !== scope)
                 applyDepth(host, previous.scope, "read", []);
               if (revised) {
@@ -912,6 +959,16 @@ const DialPage = Mount.makeStream(
                 // Initial presentation and revisions have no turn gesture to apply them.
                 applyDepth(host, scope, depth, runs);
                 targets = previewTargets(host, scope, runs);
+              } else if (obligationsChanged) {
+                const read = new Reading(host, scope);
+                const runs = read.runs([...read.blocks(scope)]);
+                // When the first server reading arrives on a page restored at Skim,
+                // settle folds against the now-known open obligations; later answers
+                // while at Skim stay visible until the reader turns the dial again.
+                if (previous?.obligations === "loading" && depth === "skim")
+                  applyDepth(host, scope, depth, runs);
+                targets = previewTargets(host, scope, runs);
+                send(Message.Measured({ sizes: read.measure() }));
               } else if (
                 targets &&
                 (depth !== previous?.depth || lastGap !== previous?.lastGap)
@@ -986,7 +1043,10 @@ const sizeHang = (
     );
 };
 
-const Props = Schema.Struct({ kept: widgetProps.kept });
+const Props = Schema.Struct({
+  kept: widgetProps.kept,
+  obligations: Schema.optional(Schema.String),
+});
 
 const Dial = Html.component({
   name: "Dial",
@@ -1064,6 +1124,7 @@ const Dial = Html.component({
           pointed: preview?.depth ?? null,
           lastGap,
           revision,
+          obligations: h.props.obligations ?? null,
         }),
       )
       .children(
@@ -1106,4 +1167,4 @@ const Dial = Html.component({
       ),
 });
 
-export { Dial };
+export { Dial, Reading };

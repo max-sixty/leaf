@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
-import { Dial } from "../../packages/detail/widgets/dial.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
+import { servedObligationRow, servedState } from "../served.mjs";
+import { Dial, Reading } from "../../packages/detail/widgets/dial.js";
 
 const finishMeasurement = (story) => {
   const [{ command }] = story.pending;
@@ -68,3 +70,97 @@ test("the dial holds its preview through the press that aims at a new depth", ()
     assert.equal(story.model.preview, null);
     story.expectNone();
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("Skim keeps open awaiting widgets and their enclosing groups without .gist, and folds them once answered", () => {
+  document.body.innerHTML = `<main id="doc">
+    <lf-dial id="dial"></lf-dial>
+    <section id="open-section">
+      <h2>Decision</h2>
+      <p id="bg">Background prose.</p>
+      <lf-group id="q-open" data-lf-reading-role="group">
+        <p>Pick a rollout plan.</p>
+        <lf-options id="pick-open"></lf-options>
+      </lf-group>
+    </section>
+    <section id="custom-section">
+      <h2>Custom widget</h2>
+      <p id="custom-bg">More background.</p>
+      <lf-custom-ask id="pick-custom"></lf-custom-ask>
+    </section>
+    <section id="closed-section">
+      <h2>Hidden question</h2>
+      <details id="closed-detail">
+        <summary>Optional</summary>
+        <lf-options id="pick-hidden"></lf-options>
+      </details>
+    </section>
+  </main>`;
+  const main = document.getElementById("doc");
+  const dial = document.getElementById("dial");
+  const obligation = (id, state, tag = "lf-options") => ({
+    id: `widget:${id}`,
+    source: { kind: "widget", id, tag },
+    thread: null,
+    message: null,
+    prompt: { text: `Choose ${id}`, target: id },
+    answer: state === "done" ? "A" : null,
+    end: null,
+    next_actor: state === "done" ? null : "user",
+    state,
+    reason: null,
+    outcome: state === "done" ? "done" : null,
+  });
+  const publish = (obligations) => {
+    const rows = obligations
+      .filter((item) => item.next_actor === "user" && item.state !== "done")
+      .map((item) =>
+        servedObligationRow({
+          id: item.id,
+          kind: "widget",
+          subject: { kind: "widget", id: item.source.id },
+        }),
+      );
+    applicationState.identify(1);
+    assert.ok(
+      applicationState.adopt(
+        servedState({
+          browser: { views: { 1: { obligations, queues: { on_user: rows } } } },
+        }),
+        {
+          ...applicationState.read().document,
+          registry: { $states: {} },
+          authored: new Map(),
+          descriptors: new Map(),
+        },
+      ),
+    );
+  };
+  const foldedIds = () => {
+    const reading = new Reading(dial, main);
+    const blocks = [...reading.blocks(main)];
+    return reading
+      .runs(blocks)
+      .flatMap((run) => run.blocks.map((el) => el.id || el.localName));
+  };
+  try {
+    // Open obligations (both grouped lf-options and an arbitrary custom awaiting tag):
+    // Skim keeps each heading and open question/group without .gist, folds background
+    // prose, and leaves a question inside a closed <details> folded.
+    publish([
+      obligation("pick-open", "waiting"),
+      obligation("pick-custom", "waiting", "lf-custom-ask"),
+      obligation("pick-hidden", "waiting"),
+    ]);
+    assert.deepEqual(foldedIds(), ["bg", "custom-bg", "closed-section"]);
+
+    // Once answered (settled), Skim folds the non-.gist question sections too.
+    publish([
+      obligation("pick-open", "done"),
+      obligation("pick-custom", "done", "lf-custom-ask"),
+      obligation("pick-hidden", "waiting"),
+    ]);
+    assert.deepEqual(foldedIds(), ["open-section", "custom-section", "closed-section"]);
+  } finally {
+    document.body.replaceChildren();
+  }
+});

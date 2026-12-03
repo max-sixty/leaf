@@ -8,11 +8,10 @@ The reader can play or pause with one icon button. Play at the end starts again 
 the beginning; to restart mid-study, seek to the beginning and play. Use these controls
 rather than adding transport buttons or a second clock. Playback starts paused.
 
-For recordings, put ordinary `<video muted playsinline>` elements inside the body.
-Include dimensions or an aspect ratio so loading media keeps the page still. Omit
-`autoplay`, `loop` and individual playback controls: the transport plays all the
-videos at their native rate, changes their speed together, and aligns them when
-paused or sought. Use recordings with a shared starting point and duration; the
+For recordings, put `<video>` elements inside the body, with dimensions or an aspect
+ratio so loading media keeps the page still. The transport plays all the videos at
+their native rate, changes their speed together, and aligns them when paused or
+sought. Use recordings with a shared starting point and duration; the
 timeline follows the furthest recording's native playback time. The browser decodes
 each video independently, so use frame drawings for comparisons requiring exactly
 the same computed frame. Use `lf-trace` when the reader needs captured checkpoints

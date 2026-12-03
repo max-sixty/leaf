@@ -31,11 +31,17 @@ pnpm run eval:view
 - **Harnesses.** `--harness claude-code`, `codex` or `both`, with no default. Author
   models use `MODELS` in `dev/leaf_dev/arms.py`; judging uses the separate
   `JUDGE_MODELS` pins. The hill-climbing playbook owns judge selection. `--model MODEL`
-  selects the author model in place of the harness's pin, for every selected condition
-  in that run, such as `--harness claude-code --model claude-fable-5-2`.
+  overrides the author model (or the judge model when passed with `--from --judge`), for
+  example `--harness claude-code --model claude-fable-5-2` or
+  `--from RUN --judge discovery --model gpt-6.2-sol`.
 - **Conditions.** `--condition html` runs the plain HTML control on the tasks whose
   `metadata.conditions` declare one; `both` runs it beside Leaf. The control gets
   the same request, revisions and judge with no Leaf skill, runtime or widgets.
+- **First turn only.** `--first-turn` runs only the initial authoring turn on
+  `arrangement_eval` tasks (with the viewport preference included up front), skipping
+  simulated comment/decision phases and the multi-phase live judge. Use it for fast
+  Leaf-vs-HTML diagnosis and iteration (3–6 minutes per sample); pass the saved run to
+  `--from RUN --judge discovery` or `--judge pair` when needed.
 - **Promptfoo options.** Anything after the cases goes to `promptfoo eval`, such as
   `--repeat 3`, `-j 4` or `--filter-pattern`.
 
@@ -201,129 +207,14 @@ appear on the format axis; other pairs remain in the exact-outcome table. Saved-
 views lead with the page and its saved copy, with earlier phases and other
 captured sizes beneath it.
 
-For a hill-climbing campaign, pass its review as ordinary Leaf markup with
-`--review FILE`. Start with an `<h1>` and a tab set. The generator adds **Outputs**
-as the last tab, with the original samples, grades and judge observations.
+To prepend custom Leaf markup ahead of the generated **Outputs** browser, pass
+`--review FILE` (starting with an `<h1>` and optional `<lf-tabs>`). Inside that file,
+`<lf-eval-cite>` embeds retained artifacts and is replaced with standard Leaf elements:
 
-Open on **Results**. Give the reader enough to choose a finding from the first
-screen. Say what they were trying to do, what went wrong and how it turned out.
-Where several findings bear on one task, say what the campaign changed for its reader.
-Lead with the most consequential finding, even when it affected the winning page.
-Opening a finding or a deeper comparison should take the reader straight to evidence they haven't seen.
-Show the original action and its consequence beside what the repair changed and
-what happened on retry. Use the telling crop, gesture or measurement here.
-Name each deeper comparison for the question it answers, so the reader can
-choose one without knowing the trial names. Full captures, methods and raw
-records can sit behind those comparisons or in **Outputs**.
-
-Keep a rejected trial with the finding that prompted it, including why it was
-rejected. Say when no repair was tried or its effect is still unmeasured.
-Independently authored pages show what authors produced. Attributing a difference
-to the repair takes a comparison that isolates it.
-
-These disclosures open the evidence for a retained repair and a rejected trial.
-
-```html
-<h1 id="title">Patch review</h1>
-<p id="campaign-outcome">
-  File switching improved with a navigation fix. Changing the authoring instructions
-  added no clear benefit.
-</p>
-<lf-tabs id="review-views">
-  <lf-tab id="results" label="Results">
-    <details id="file-selection">
-      <summary>
-        Reviewers had to scroll back to identify the file they opened. After the
-        navigation fix, all 64 switches on four tested pages showed its name.
-      </summary>
-      <p>
-        Select the tests file in the sidebar. Its heading used to land behind the sticky
-        header. Navigation now leaves room for the header. On the same four pages, the
-        filename and first character were visible on 4 of 64 switches before the change
-        and 64 of 64 after it.
-      </p>
-      <lf-eval-cite
-        file="/path/to/selection-before.png"
-        label="The header covers the selected filename"
-      ></lf-eval-cite>
-      <lf-eval-cite
-        file="/path/to/selection-after.png"
-        label="The filename is visible below the header"
-      ></lf-eval-cite>
-      <details>
-        <summary>Did the fix help pages that reserved space elsewhere?</summary>
-        <p>
-          One older page reserved space on the section around the diff viewer. Its
-          header still hid the filename on both runtimes.
-        </p>
-        <lf-eval-cite
-          file="/path/to/file-switches.csv"
-          label="All file switches"
-          links
-        ></lf-eval-cite>
-      </details>
-    </details>
-    <details id="tenant-check">
-      <summary>
-        Reviewers lost sight of the code while checking tenant isolation. Fresh authors
-        kept it visible with either set of instructions.
-      </summary>
-      <p>
-        Opening the check left four lines of code visible on one original page and none
-        on the other. Two new authors asked to keep the code beside the check each left
-        19 lines visible. Two authors using the original instructions left 22 and 20. We
-        dropped the extra instruction.
-      </p>
-    </details>
-  </lf-tab>
-</lf-tabs>
-```
-
-`lf-eval-cite` reaches what an author can't write by hand, and the report replaces it
-with elements Leaf ships, so the served page holds none. A citation that names an
-output, phase or file the report can't find stops the report.
-
-- `output="RUN/SAMPLE"`, with an optional `label`, draws the output's captures at each
-  recorded viewport, its saved-page link and the author's model.
-- `before="RUN/SAMPLE" after="RUN/SAMPLE"`, with optional `before-label` and
-  `after-label`, draws two outputs side by side at the viewports both recorded.
-  Independently authored outputs need their complete frames. Add `aligned` only for
-  captures of the same source and state before and after a change, where the wipe in
-  `lf-shot` can reveal that change.
-- `file="/absolute/path"`, with an optional `label`, copies a retained file into the
-  report's evidence: an image draws in place, a `.diff` draws in `lf-diff` beside its
-  source link, and any other file is a link.
-- `links`, added to any citation, draws text in place of its captures, image or diff,
-  and that text can stand inside a `<p>`, as can a citation of any other kind of file.
-  For each output it draws the label, the saved page and a link to the output's
-  details, with its condition, author model and phase on a line of their own; for a
-  file, a link to the file. Without `--output-url`, each saved page and file shows as
-  its path instead of a link. A citation that draws anything else stands where a block
-  can, outside a `<p>`.
-
-`RUN` is the name of a run directory given to `eval report`. `SAMPLE` is the directory
-`metadata.work` names, which an output's run details show as its Output ID. `SAMPLE@3`
-selects the page as the sample's third phase left it: a workflow sample keeps phase N
-in `page-phaseN`, and a short authoring case has only `@1`. Without `@`, the citation
-shows the final phase. A workflow captures only the phases its `comparison.json` names:
-the final one and, where the case has them, `_before_decision` and `_before_revision`.
-Any other phase draws “No screens.” beside its links, and the checks pass. Choose the
-state the change affects, such as the page before a later user request corrects its
-layout. For the controls before a decision is recorded, cite the phase
-`comparison.json` lists as `_before_decision`, which the report labels “Before
-decision”. Give a citation an `id` where the review links to it or cites the same
-thing twice. The cited sample's checks in the browser link back to each citation drawn
-without `links`, and the browser's tasks follow the order the review first cites them.
-
-Give each measurement its scope and denominator. Showing two orders of the same
-pair does not add an author replication. Pass the pair-judgment runs to
-`eval report` so the generated Judge preferences view supplies the original
-orders and reasons. Put any qualification that changes the interpretation beside
-the result it qualifies.
-
-For a change awaiting the reader’s decision, put its decision control beside its
-tradeoff and exact diff. Existing authorization and landing rules govern what
-happens to the change.
+- `output="RUN/SAMPLE[@PHASE]"` (optional `label`) — captures, saved-page link, and model.
+- `before="RUN/SAMPLE" after="RUN/SAMPLE"` (optional `before-label`, `after-label`, `aligned`) — side-by-side outputs (`aligned` enables the wipe in `lf-shot` for identical-state pairs).
+- `file="/absolute/path"` (optional `label`) — embeds an image or `.diff` in place, or links other files.
+- `links` — renders inline links instead of captures/embeds.
 
 The report selects the `reading`, `diff` and `diagram` packages and keeps any already on the page;
 select another with `leaf page init PAGE --package NAME` before regenerating it.

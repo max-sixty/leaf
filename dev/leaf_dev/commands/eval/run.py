@@ -254,6 +254,7 @@ def workflow_provider(
     screenshots: Path,
     viewports: tuple[str, ...],
     model: str | None = None,
+    first_turn: bool = False,
 ) -> dict:
     """The Python provider that hands one complete task to its declared executor."""
     return {
@@ -270,6 +271,7 @@ def workflow_provider(
             "samples": str(samples),
             "screenshots": str(screenshots),
             "viewports": list(viewports),
+            "first_turn": first_turn,
             "pythonExecutable": sys.executable,
             "timeout": WORKFLOW_LIMIT * 1000,
             # A retry would replace a failed, side-effecting sample with a new one.
@@ -278,7 +280,13 @@ def workflow_provider(
     }
 
 
-def grading(test: dict, condition: str, judge: Callable[[], dict]) -> dict:
+def grading(
+    test: dict,
+    condition: str,
+    judge: Callable[[], dict],
+    *,
+    first_turn: bool = False,
+) -> dict:
     """A case's assertions and grading options under one condition, for a sample
     authored now or one saved earlier.
 
@@ -305,6 +313,11 @@ def grading(test: dict, condition: str, judge: Callable[[], dict]) -> dict:
                 **test.get("options", {}),
             }
         }
+    rubrics = (
+        []
+        if first_turn and executor == "leaf_dev.arrangement_eval"
+        else deepcopy(test["assert"])
+    )
     assertions = [
         *(
             {
@@ -324,7 +337,7 @@ def grading(test: dict, condition: str, judge: Callable[[], dict]) -> dict:
                     else {}
                 ),
             }
-            for rubric in deepcopy(test["assert"])
+            for rubric in rubrics
         ),
     ]
     for assertion in assertions:
@@ -345,6 +358,7 @@ def prepare(
     samples: Path,
     viewports: tuple[str, ...] = DEFAULT_VIEWPORTS,
     model: str | None = None,
+    first_turn: bool = False,
 ) -> dict:
     """One test per selected address and condition, run on each column it applies to."""
     definitions = catalog()
@@ -390,6 +404,7 @@ def prepare(
                                 screenshots,
                                 viewports,
                                 model,
+                                first_turn,
                             )
                         else:
                             # A probe can reach its own arm and case by their opaque
@@ -418,7 +433,10 @@ def prepare(
                     labels.append(label)
             if not labels:
                 continue
-            sample = {**deepcopy(test), **grading(test, condition, judge)}
+            sample = {
+                **deepcopy(test),
+                **grading(test, condition, judge, first_turn=first_turn),
+            }
             task = address.split("/", 1)[0]
             if executor:
                 sample["vars"] = {"prompt": address}
@@ -543,6 +561,7 @@ def saved_config(
     judge: str | None,
     out: Path,
     scratch: Path,
+    model: str | None = None,
 ) -> dict:
     """Tests that grade RUNS' saved outputs again, each replaying the saved results it
     names: by its case's current assertions, or by the named judgment."""
@@ -584,7 +603,7 @@ def saved_config(
                     {
                         "description": f"{subject} · pair {number} · order {order}",
                         "vars": x["result"]["testCase"]["vars"],
-                        "assert": [judgment("pair", evidence)],
+                        "assert": [judgment("pair", evidence, model=model)],
                         "providers": [f"{first} vs {second}"],
                         "metadata": {
                             "judgment": "pair",
@@ -622,7 +641,7 @@ def saved_config(
                         )
                     else:
                         metadata = {"judgment": judge, "subject": subject}
-                        graded = {"assert": [judgment(judge, evidence)]}
+                        graded = {"assert": [judgment(judge, evidence, model=model)]}
                     tests.append(
                         {
                             "description": f"{test.get('description') or subject}"
@@ -722,8 +741,8 @@ def run_name(scope: str, globs: tuple[str, ...]) -> str:
 )
 @click.option(
     "--model",
-    help="Author model for this run in place of the harness's pin; all selected "
-    "conditions use the same model.",
+    help="Author model (or judge model with --from --judge) in place of the default "
+    "pin; all selected conditions use the same model.",
 )
 @click.option(
     "--condition",
@@ -740,6 +759,13 @@ def run_name(scope: str, globs: tuple[str, ...]) -> str:
     show_default=True,
     help="Window size for all authored-task comparisons in this run; repeat to check more.",
 )
+@click.option(
+    "--first-turn",
+    is_flag=True,
+    help="Run only the initial authoring turn (with the viewport preference up front) "
+    "on arrangement_eval workflows, skipping simulated comment/decision phases and the "
+    "multi-phase final judge.",
+)
 @click.pass_context
 def eval(
     context: click.Context,
@@ -751,6 +777,7 @@ def eval(
     model: str | None,
     condition: str,
     viewports: tuple[str, ...],
+    first_turn: bool,
 ):
     """Score CASE globs or task/context addresses on the working tree, or grade a
     saved run's outputs again with --from.
@@ -761,12 +788,13 @@ def eval(
     split = next((i for i, arg in enumerate(args) if arg.startswith("-")), len(args))
     globs, promptfoo_args = args[:split], args[split:]
     if runs:
-        # Every other option chooses what to author.
+        # Every other option chooses what to author; --model also overrides --judge.
+        allowed = {"runs", "judge", *({"model"} if judge else ())}
         authoring = [
             option.opts[0]
             for option in context.command.params
             if isinstance(option, click.Option)
-            and option.name not in {"runs", "judge"}
+            and option.name not in allowed
             and context.get_parameter_source(option.name) is not ParameterSource.DEFAULT
         ]
         if authoring:
@@ -796,11 +824,11 @@ def eval(
     with tempfile.TemporaryDirectory(prefix="leaf-eval-") as temporary:
         scratch = Path(temporary)
         if runs:
-            config = saved_config(runs, globs, judge, out, scratch)
+            config = saved_config(runs, globs, judge, out, scratch, model=model)
             graded = f"{judge} judgment" if judge else "current assertions"
             config["description"] = run_name(
                 f"{graded} of saved {' '.join(run.name for run in runs)}", globs
-            )
+            ) + (f" [{model}]" if model else "")
         else:
             # Grading again with --from must serve the original runtime after this
             # invocation's private configuration directory is retired.
@@ -814,6 +842,7 @@ def eval(
                 out / "samples",
                 viewports,
                 model,
+                first_turn,
             )
             config["description"] = run_name(describe(arms), globs) + (
                 f" [{model}]" if model else ""

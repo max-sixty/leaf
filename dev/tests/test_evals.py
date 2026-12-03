@@ -724,7 +724,7 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     )
     judged = []
 
-    def judge(pages, widths, prompt, schema, evidence, *, handovers):
+    def judge(pages, widths, prompt, schema, evidence, *, handovers, model=None):
         assert evidence.parent == tmp_path / "out" / "judgments"
         judged.append((set(pages), prompt))
         if "overall" not in schema["properties"]:
@@ -830,7 +830,7 @@ def test_authoring_judge_grades_a_sample_on_its_saved_pages(tmp_path, monkeypatc
     (assertion,) = (a for a in current["assert"] if a["metric"] == "quality")
     judged = []
 
-    def judge(pages, widths, prompt, schema, evidence, *, handovers):
+    def judge(pages, widths, prompt, schema, evidence, *, handovers, model=None):
         judged.append(pages)
         assert evidence.parent == work
         assert assertion["config"]["rubric"] in prompt
@@ -1127,3 +1127,39 @@ def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path)
     assert "+new" in json.dumps(bound_sources(arm, page, state)["patch"]["value"])
     with pytest.raises(RuntimeError, match="unknown package 'team-charts'"):
         bound_sources(arm, page, tmp_path / "another-state")
+
+
+def test_first_turn_mode_configures_single_phase_and_skips_workflow_judge(tmp_path):
+    """`--first-turn` runs Phase 1 with the viewport preference and drops the
+    multi-phase authoring rubric, keeping saved pages ready for live inspection."""
+    from leaf_dev import arrangement_eval, regrade
+
+    config = module.prepare(
+        ["patch-review"],
+        {"head": tmp_path / "arm"},
+        tmp_path / "scratch",
+        ("codex",),
+        ("leaf", "html"),
+        tmp_path / "samples",
+        first_turn=True,
+    )
+    assert all(p["config"]["first_turn"] is True for p in config["providers"])
+    assert all(
+        all(a.get("metric") != "quality" for a in test["assert"])
+        for test in config["tests"]
+    )
+    assert arrangement_eval.phases("patch-review", first_turn=True) == (1,)
+    comparison = arrangement_eval.comparison_inputs("patch-review", first_turn=True)
+    assert comparison["phases"] == {"": "1"}
+    assert comparison["author_phases"] == [1]
+    assert "1280" in arrangement_eval.first_prompt(
+        tmp_path / "arm",
+        tmp_path / "page",
+        "patch-review",
+        viewports=("desktop",),
+    )
+    assert regrade.comparison_handovers({"A": {"diagnostics": {}}}, comparison) == {}
+    assert regrade.judgment("discovery", tmp_path, model="gpt-6.2-sol")["config"] == {
+        "evidence": str(tmp_path),
+        "model": "gpt-6.2-sol",
+    }

@@ -57,7 +57,11 @@ back what a choice does, and refuses only input that would break a guarantee
 whatever the agent meant. Some choices harm the user only in some cases, as an edit
 that relabels an option the user already picked can. Leaf accepts such a choice and
 tells the agent what the choice did, rather than refusing every choice of that kind
-to stop the worst one. Nor does Leaf's code make such a choice in the agent's place,
+to stop the worst one. In particular, do not block or warn against standard web
+platform features (`localStorage`, `<form>`, `<button>`, CSS Grid/Flex, inline
+scripts) just because an author might misuse them where a Leaf primitive belongs:
+they have legitimate uses for client-side UI state and layout, and policing them
+gets in the authoring agent's way. Nor does Leaf's code make such a choice in the agent's place,
 even where a fork of the agent acts for it, as in writing a thread's summary. The
 code offers evidence, such as the range of messages it suggests folding into the
 summary; the instructions state the goal; and the agent or the fork judges the case.

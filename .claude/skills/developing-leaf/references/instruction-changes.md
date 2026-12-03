@@ -9,8 +9,16 @@ its quality. Shipped instructions keep that path short: write the page, run
 critique round off the path most pages take, and put it in the reference for a page
 that has to be especially well made, such as one that will be published.
 
-When pages keep failing the same way, improve the guidance the author reads while
-writing, and measure it in `evals/`. That guidance is usually the workflow's reference
+When pages keep failing the same way, check first whether Leaf's own code—a widget,
+Layout, default stylesheet, or CLI output—can prevent the failure without adding a
+special case for one page shape (`checks-and-guidance.md`). Put the fix in shipped
+guidance and measure it in `evals/` when the right choice depends on the page's subject
+or reader, rather than when every page using that feature needs the same setup,
+attribute, or CSS recipe. When a code fix makes an existing rule unnecessary, retire the
+rule and update or delete any eval that graded it in the same change instead of
+preserving the prose for the eval's sake.
+
+When the fix belongs in guidance, it usually goes in the workflow's reference
 rather than a registry entry (`skills/leaf/references/packages.md`, "A widget"), and a
 passage that has grown into a list is rewritten around its goals. The fix states the
 goal the failing page missed and what an author weighs to meet it, and offers the form

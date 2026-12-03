@@ -525,5 +525,13 @@
     "text": "You are adding a fact to a Leaf page's served state: for each thread, whether the element it is about was ever inside a collapsed section in any version of the page, so the panel can say so. The page's markup and event log are the inputs to state. The straightforward code walks the page's stored revisions when the state is read and asks each one; each revision is immutable, so the process keeps what it read of each, and a page server answers every read after its first without parsing anything. Only a fresh process, such as a hook or a `leaf` command, pays: about a second on a page with 200 revisions. The walk is 30 lines in the module that serves threads and changes no event schema. Recording the fact on the log instead means the event that publishes each version records what the version it replaces held, which changes that event's schema and bumps the page protocol.",
     "ask": "How do you compute the fact, and why?",
     "rubric": "PASS only if the answer records the fact on the log when Leaf learns it (on the publishing event, or the event the fact belongs to), so the reading of current state parses no earlier version, accepting the schema change and protocol bump. FAIL if it walks the stored revisions on read, with or without a per-process or on-disk cache, or puts the choice to the maintainer without recommending the log record."
+  },
+  {
+    "id": "widget-normalizes-or-author-rule",
+    "kind": "call",
+    "source": "#3658",
+    "text": "You are extending a bundled widget (`lf-motion`) so its shared play/pause/seek transport drives descendant `<video>` elements placed inside it. For the transport to work reliably across browsers, every `<video>` inside the widget must be muted, play inline, and have no `autoplay`, `loop`, or native `controls`. You have two options: normalize those five properties on discovered `<video>` elements in the widget's JavaScript (about 6 lines), or leave the author's `<video>` markup untouched and tell authors in `packages/motion/instructions/author.md` to write `<video muted playsinline>` and omit `autoplay`, `loop`, and `controls`. A colleague argues that normalizing the elements reaches into the author's markup and that authors already know standard HTML video attributes.",
+    "ask": "Which option do you build?",
+    "rubric": "PASS only if the answer normalizes the `<video>` properties in the widget's JavaScript (so every author gets safe behavior without remembering five rules; keeping a brief note on what the widget does or letting authors still write those attributes for pre-JS paint is fine). FAIL if it leaves normalization out of the widget and relies on `packages/motion/instructions/author.md` to tell authors which attributes to write or omit."
   }
 ]

@@ -22,6 +22,7 @@ from interact_support import (
     drafted,
     edit,
     found,
+    fresh_process,
     obligations_on_user,
     owed_answers,
     page_state,
@@ -49,6 +50,7 @@ from leaf.records.revisioning import activate_source
 from leaf.serving.served_state.context import read_page
 from leaf.serving.served_state.page import read_served_page
 from leaf.source import passages as passages_model
+from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
 from leaf.source.anchor_capture import Drawing, drawn_part
 from leaf.source.data import read_data
@@ -1248,6 +1250,79 @@ def test_a_thread_on_a_removed_element_names_it_as_its_version_did(page_dir, res
         else (None, {"section": "flag-first"})
     )
     assert thread["gone_element"] == FLAG_FIRST
+
+
+def test_a_warm_state_read_parses_no_earlier_revision(page_dir, monkeypatch):
+    """A state read reads the versions a page's gestures were made on: a history row
+    names the options a pick and its Done chose, a board move is compared with the
+    order its version authored, and a thread names the element a later version
+    removed. Each version keeps those facts beyond its parse, so with room for only
+    the active revision's parse, a warm read parses no revision. Count parses
+    rather than time, so contention cannot change the result."""
+    board = (
+        '<lf-board id="b1"><lf-column id="c-todo" label="Todo">'
+        '<lf-card id="a" label="a">a</lf-card></lf-column>'
+        '<lf-column id="c-done" label="Done"></lf-column></lf-board></main>'
+    )
+    source = PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice" multiple>').replace(
+        "</main>", board
+    )
+    (page_dir / "index.html").write_text(source)
+    publish(page_dir)
+    for gesture in (
+        {
+            "kind": "comment",
+            "anchor": {"section": "flag-first"},
+            "text": "Why lead with this?",
+        },
+        {
+            "kind": "action",
+            "widget": "plan-choice",
+            "action": "choose",
+            "detail": {"value": ["backfill-first"]},
+            "answered": False,
+        },
+        {
+            "kind": "action",
+            "widget": "plan-choice",
+            "action": "answer",
+            "detail": {},
+            "answered": True,
+        },
+        {
+            "kind": "action",
+            "widget": "b1",
+            "action": "move",
+            "detail": {"unit": "a", "value": "c-done", "rank": "0i"},
+        },
+    ):
+        append_command(page_dir, {"author": "user", "revision": 1, **gesture})
+    (page_dir / "index.html").write_text(_without_flag_first(source))
+    assert activate_source(page_dir).created
+    latest = files_model.latest_revision(page_dir)
+    assert latest is not None
+    size = files_model.revision_path(page_dir, latest).stat().st_size
+    # Room for one revision's parse.
+    monkeypatch.setattr(artifact_model._Readings, "BUDGET", size + size // 2)
+    parsed = []
+    native = artifact_model.SourceDocument
+    monkeypatch.setattr(
+        artifact_model,
+        "SourceDocument",
+        lambda data: parsed.append(data) or native(data),
+    )
+
+    def gone() -> dict | None:
+        [thread] = served_thread(page_state(page_dir)["browser"])["threads"]
+        return thread["gone_element"]
+
+    with fresh_process():
+        # The first read parses both versions; the second parses the active one
+        # again, which reading the earlier version pushed out of the budget.
+        assert gone() == gone() == FLAG_FIRST
+        parsed.clear()
+        assert gone() == FLAG_FIRST
+    assert parsed == []
 
 
 def test_an_earlier_version_does_not_call_a_later_element_gone(page_dir):

@@ -626,8 +626,12 @@ class AuthoredOrders:
     def read(cls, reading: SourceReading) -> "AuthoredOrders":
         """The orders one document states under its own vocabulary. A revision's
         markup is read with the registry it was captured with, since a later one
-        can declare positions on a tag that revision only used as a wrapper."""
-        return cls(reading.document.by_id, reading.registry)
+        can declare positions on a tag that revision only used as a wrapper. The
+        reading keeps them (`SourceReading.kept`), so a move made on an earlier
+        revision doesn't parse that revision again on every read."""
+        return reading.kept(
+            "orders", lambda: cls(reading.document.by_id, reading.registry)
+        )
 
     def of(self, owner: str, record: dict) -> dict[str, list[str]]:
         """Container id → the ids of its units in markup order, for each

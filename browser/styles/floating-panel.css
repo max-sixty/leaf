@@ -76,6 +76,8 @@
     --lf-motion-leaf-pose: 400ms;
   }
 
+  /* Container geometry (`width`, `left`, `height`) animates together in WAAPI from one
+     measurement after DOM commit (`panel/box-motion-controller.ts`). */
   .lf-floating-panel {
     z-index: var(--lf-z-panel);
     pointer-events: auto;
@@ -83,9 +85,6 @@
     --lf-fp-left: calc((100% - var(--lf-fp-width)) / 2);
     font: var(--lf-font-compact);
     color: var(--lf-ink);
-    transition:
-      width var(--lf-motion-box-resize) var(--lf-motion-ease),
-      left var(--lf-motion-box-resize) var(--lf-motion-ease);
   }
   /* Keyboard navigation reads the resting footprint while the visible panel travels.
      Both fixed boxes resolve against the same viewport, including under root zoom. */
@@ -834,9 +833,6 @@
     --lf-fp-left: calc(
       100% - var(--lf-fp-folded) - var(--lf-floating-gap) - var(--lf-safe-right)
     );
-    transition:
-      width var(--lf-motion-panel-fold) var(--lf-motion-panel-fold-ease),
-      left var(--lf-motion-panel-fold) var(--lf-motion-panel-fold-ease);
     .lf-fp-field,
     .lf-fp-expand,
     .lf-fp-exit,

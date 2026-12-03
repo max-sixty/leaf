@@ -195,15 +195,50 @@ export function foldBlock(
   return played;
 }
 
+/** Active layout-resizing WAAPI animation running on `el` or an ancestor, if any. */
+export function activeLayoutMotion(el: Element): Animation | null {
+  for (const anim of active) {
+    if (anim.playState === "finished" || anim.playState === "idle") continue;
+    const effect = anim.effect;
+    if (
+      effect instanceof KeyframeEffect &&
+      effect.target instanceof Element &&
+      effect.target.contains(el) &&
+      effect
+        .getKeyframes()
+        .some(
+          (kf) =>
+            "width" in kf || "height" in kf || "inlineSize" in kf || "blockSize" in kf,
+        )
+    )
+      return anim;
+  }
+  return null;
+}
+
+/** Play a transient WAAPI animation without fill, tracked in `active` for reduced motion. */
+export function tweenMotion(
+  el: Element,
+  keyframes: Keyframe[] | PropertyIndexedKeyframes,
+  { duration, easing }: { duration: number; easing: string },
+  onEnd?: (anim: Animation) => void,
+): Animation | null {
+  if (!motionPlays() || duration <= 0) return null;
+  const anim = el.animate(keyframes, { duration, easing });
+  active.add(anim);
+  const done = () => {
+    active.delete(anim);
+    onEnd?.(anim);
+  };
+  anim.finished.then(done, done);
+  return anim;
+}
+
 export interface HeightTransition {
   /** Capture the element's current rendered height (in layout px) before a change. */
   capture: (fromHeight?: number) => void;
   /** Animate `height` from the captured height to natural height using theme tokens. */
-  play: (options?: {
-    durationToken?: string;
-    easingToken?: string;
-    alignTop?: boolean;
-  }) => boolean;
+  play: (options?: { durationToken?: string; easingToken?: string }) => boolean;
   /** Cancel any in-flight height animation and leave `height: auto`. */
   cancel: () => void;
   /** Whether a height animation is currently running. */
@@ -252,7 +287,6 @@ export function createHeightTransition(
     play({
       durationToken = "--lf-motion-box-resize",
       easingToken = "--lf-motion-ease",
-      alignTop = false,
     } = {}) {
       const from = captured;
       captured = null;
@@ -278,7 +312,23 @@ export function createHeightTransition(
         return false;
       }
       const duration = motionTime(durationToken, el);
-      if (duration <= 0) {
+      const easing = motionEasing(easingToken, el);
+      // Lift CSS `max-height` during the animation so shrinking from a higher cap does not clamp frame 0.
+      const anim = tweenMotion(
+        el,
+        [
+          { height: `${from}px`, maxHeight: "none" },
+          { height: `${to}px`, maxHeight: "none" },
+        ],
+        { duration, easing },
+        (finished) => {
+          if (current !== finished) return;
+          current = null;
+          target = null;
+          onTarget?.(null);
+        },
+      );
+      if (!anim) {
         if (target !== null) {
           target = null;
           onTarget?.(null);
@@ -287,26 +337,7 @@ export function createHeightTransition(
       }
       target = to;
       onTarget?.(to);
-      const frames: Keyframe[] = alignTop
-        ? [
-            { height: `${from}px`, justifyContent: "flex-start" },
-            { height: `${to}px`, justifyContent: "flex-start" },
-          ]
-        : [{ height: `${from}px` }, { height: `${to}px` }];
-      const anim = el.animate(frames, {
-        duration,
-        easing: motionEasing(easingToken, el),
-      });
-      active.add(anim);
       current = anim;
-      const done = () => {
-        active.delete(anim);
-        if (current !== anim) return;
-        current = null;
-        target = null;
-        onTarget?.(null);
-      };
-      anim.finished.then(done, done);
       return true;
     },
     cancel() {

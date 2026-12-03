@@ -614,12 +614,18 @@
     flex: 1 1 0%;
     min-height: 0;
   }
-  .lf-floating-panel[data-lf-expand-motion]
+  .lf-floating-panel:is(
+      [data-lf-expand-motion="row"],
+      [data-lf-expand-motion="open-row"]
+    )
     :is(.lf-fp-field, .lf-fp-editors, .lf-fp-box, .lf-fp-field .lf-compose-field) {
     align-self: stretch;
     min-height: 0;
   }
-  .lf-floating-panel[data-lf-expand-motion]
+  .lf-floating-panel:is(
+      [data-lf-expand-motion="row"],
+      [data-lf-expand-motion="open-row"]
+    )
     .lf-fp-row
     > .lf-fp-field
     .lf-compose-field

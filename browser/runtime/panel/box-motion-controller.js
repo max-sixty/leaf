@@ -359,8 +359,10 @@ export function createBoxMotionController({
             { height: `${fromRow}px`, minHeight: "0px" },
             { height: `${toRow}px`, minHeight: "0px" },
           ]);
+          host.dataset.lfExpandMotion = "open-row";
+        } else {
+          host.dataset.lfExpandMotion = "open";
         }
-        host.dataset.lfExpandMotion = "open";
       }
       const toRowPad = readRowPad();
       if (fromRowPad && toRowPad && fromRowPad !== toRowPad) {

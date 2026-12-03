@@ -779,6 +779,22 @@ def _verify_panel_expand_motion(page):
     for f in t_col:
         assert f["expand"]["top"] >= f["card"]["top"] - SLACK, f
 
+    # 3b) Open thread with a >50dvh reply draft (unheld row height): keeps `max-height: 50dvh`
+    # during widen instead of growing past half the viewport and snapping back at rest.
+    set_cm("\n".join(f"Reply line {i}" for i in range(25)))
+    over_exp = _sample_panel_expand(page, head_expand)
+    _assert_one_way_series(
+        over_exp,
+        "thread overflow-reply expand",
+        [
+            ("host.width", lambda f: f["host"]["width"]),
+            ("card.height", lambda f: f["card"]["height"]),
+            ("row.height", lambda f: f["row"]["height"]),
+        ],
+    )
+    head_expand.click()
+    at_rest(page, "panel")
+
 
 def _tall_panel_events():
     return [

@@ -5,7 +5,6 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { batch, computed, effect, signal, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { batched } from "../base/batched.js";
 import {                createStateAtom } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
 import {
@@ -22,9 +21,10 @@ let reportPresentationFailure = (reason         ) =>
 const presentation = createPresentationCoordinator({
   reportFailure: (reason) => reportPresentationFailure(reason),
 });
-// The fixed order of document-wide presentation stages: projection decorates widget
-// output, threads resolve passages over that decoration, obligations locate controls in
-// threads, and annotations measure those targets. A widget's element draws a `state` Leaf
+// The fixed order of document-wide presentation stages: the document's readers hear that
+// it changed (`presentDocument`), projection decorates widget output, threads resolve
+// passages over that decoration, obligations locate controls in threads, and
+// annotations measure those targets. A widget's element draws a `state` Leaf
 // sets before that set returns (host/element-integration.js), so its nodes are in before
 // the pass that follows the publication. A draw a widget makes on its own schedule,
 // its first included, is ordered against no pass; the drawing of an arriving widget's
@@ -34,6 +34,7 @@ const presentation = createPresentationCoordinator({
 // follows (records/thread/anchor-placement.js `placedAt`, records/thread/surfaces.js
 // `claimed`), so a commit that moves one repaints annotations before the pass settles.
 const DOCUMENT_STAGES = [
+  "document:readers",
   "projection:chrome",
   "thread",
   "obligations",
@@ -304,25 +305,32 @@ export const applicationPresenter =    ({
   return Object.freeze({ present, disconnect, committed: presenter.committed });
 };
 
-// How many times a caller has said the document changed under every region. A reader
-// of the page's own nodes that the page's reading doesn't hear (readings/passages.js,
-// `pageReadingVersion`), as a datum's label is, reads it. It is an outside reading, so
-// a reactive render that reads one follows it and repaints when the nodes it drew from
-// change, as the floating panel's quote does when a datum's label does. The regions
-// it calls hear it after they have claimed, which owes them nothing more.
+// How many passes have presented a change to the document under every region
+// (`presentDocument`). A reader of the page's own nodes that the page's reading doesn't
+// hear (readings/passages.js, `pageReadingVersion`), as a datum's label is, reads it. It
+// is an outside reading, so a reactive render that reads one follows it and repaints
+// when the nodes it drew from change, as the floating panel's quote does when a datum's
+// label does. It moves in the first stage of the pass, a region of its own, so its
+// readers read the page once however many changes reach that pass, as the mounts of a
+// page of widgets each present theirs: every widget naming something reads it
+// (panel/names.js), and a move for each mount would have a page of n widgets read their
+// names n² times as it loads. The other regions have claimed by then, which owes them
+// nothing more.
 const documentChanges = createStateAtom(0);
 export const documentChangesAtom = documentChanges.atom;
 export const documentChanged = documentChanges.read;
+const documentReaders = pipeline.presenter({
+  stage: "document:readers",
+  attach: () => presentation.attach("document:readers"),
+  paint: () => void documentChanges.set(documentChanges.peek() + 1),
+});
 
-/** Claim every document-wide region before reactive notifications run. */
-export const presentDocument = () =>
-  batch(() =>
-    batched(() => {
-      documentChanges.set(documentChanges.peek() + 1);
-      for (const present of documentPresenters) void present();
-      return pipeline.passed();
-    }),
-  );
+/** Claim every document-wide region now, so whoever waits for the page to be presented
+ * waits for this presentation. */
+export const presentDocument = () => {
+  for (const present of documentPresenters) void present();
+  return documentReaders.sync(true);
+};
 
 // The page has caught up with the root it is reading: every presenter the current
 // publications collected has painted, including the ones their painting collected. This

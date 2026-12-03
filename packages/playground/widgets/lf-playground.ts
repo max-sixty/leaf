@@ -41,7 +41,10 @@
  * nothing (host/widget-controller.js, `hearRecords`) and closes its root, so the edits
  * it hasn't recorded wait beside the element (`unsentOf`) and come back as edits when
  * it returns, recorded as it draws again, since no input since could have continued
- * them. Only a tune the controls haven't drawn
+ * them. A root draws once more after its element leaves, so an edit made as it leaves
+ * waits too. That draw adds to the edits waiting and removes none, since what it
+ * records reaches no log: a gesture the leaving ends, as the browser's `change` for a
+ * focused field it removes does, records nothing. Only a tune the controls haven't drawn
  * replaces the values: another tab's, or one an undo makes current, which steps the
  * controls back a gesture. It leaves the edits this tab hasn't recorded yet (`unsent`),
  * so words being typed stay put. Choosing never changes them, so undoing a choice
@@ -1087,7 +1090,10 @@ const Show = Mount.makeStream(
         );
         let said: string | null = null;
         const draw = (next: typeof args) => {
-          unsentOf.set(host, next.unsent);
+          unsentOf.set(
+            host,
+            host.isConnected ? next.unsent : { ...unsentOf.get(host), ...next.unsent },
+          );
           keepsText(next.pageSubmit?.firstElementChild, next.submitWords);
           for (const field of next.fields) {
             const value = next.values[field.name] ?? null;

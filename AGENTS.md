@@ -58,9 +58,8 @@ whatever the agent meant. In particular, do not block or warn against standard w
 platform features (`localStorage`, `<form>`, `<button>`, CSS Grid/Flex, inline
 scripts) on an authored page just because an author might misuse them where a Leaf
 primitive belongs: they have legitimate uses for client-side UI state and layout, and
-policing them gets in the authoring agent's way (widget modules still route state the
-user expects Undo, other tabs, or the agent to see through Leaf, per
-`skills/leaf/references/module-state.md`). Some choices harm the user only in some
+policing them gets in the authoring agent's way (a widget module keeps its state as
+`skills/leaf/references/module-state.md` says). Some choices harm the user only in some
 cases, as an edit that relabels an option the user already picked can. Leaf accepts
 such a choice and tells the agent what the choice did, rather than refusing every
 choice of that kind to stop the worst one. Nor does Leaf's code make such a choice in

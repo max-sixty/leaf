@@ -151,10 +151,8 @@ SESSION_RUNTIME = Record(
     described(
         "One harness session's hook and runtime observations, in the state home's "
         "`sessions/<digest>.runtime` (`session_file`): whether its hooks ran in this "
-        "instance, the Leaf root its hooks last ran, the harness process its hooks "
-        "module last ran in, the tool calls its PreToolUse hook already handled, when "
-        "its tool boundaries last checked status lines, and the pages a hook pointed "
-        "its open turn at.",
+        "instance, the Leaf root its hooks last ran, when its tool boundaries last "
+        "checked status lines, and the pages a hook pointed its open turn at.",
         object_schema(
             {},
             {
@@ -165,15 +163,6 @@ SESSION_RUNTIME = Record(
                 "root": described(
                     "The resolved root of the Leaf the session's hooks last ran.",
                     STRING,
-                ),
-                "module_pid": described(
-                    "The harness process PID in which the session's Leaf module last "
-                    "ran, or whose user Leaf told it didn't.",
-                    {"type": "integer"},
-                ),
-                "tools": described(
-                    "Recent tool_use_ids already handled by PreToolUse.",
-                    {"type": "array", "items": STRING},
                 ),
                 "status_checked_at": described(
                     "POSIX seconds when a tool boundary last checked status lines.",
@@ -196,7 +185,7 @@ SESSION_RUNTIME = Record(
             },
         ),
     ),
-    since=66,
+    since=71,
 )
 
 
@@ -282,43 +271,6 @@ def hooks_ran(session_id: str) -> bool:
     another state home never marks this one."""
     record = session_runtime(session_id)
     return bool(record and record.get("hooks"))
-
-
-def mark_module(session_id: str, pid: int) -> None:
-    """Record `pid` as the harness process in which the session's Leaf module last
-    ran, or whose user Leaf told it didn't (`Harness.unloaded_module`)."""
-    existing = session_runtime(session_id)
-    if existing is not None and existing.get("module_pid") == pid:
-        return
-    _update_runtime(session_id, lambda cur: {**cur, "module_pid": pid})
-
-
-def module_process(session_id: str) -> int | None:
-    """The process `mark_module` last recorded for the session, if any."""
-    record = session_runtime(session_id)
-    return record.get("module_pid") if record else None
-
-
-def first_hook_for_tool(session_id: str, tool_use_id: str | None) -> bool:
-    """Whether this is the first of the session's hooks to run before the tool call
-    `tool_use_id`, which it records if so; a hook that names no call is first.
-
-    Claude Code runs a PreToolUse registration once for each of its `if` rules a
-    command matches, all at once, and a command it cannot read matches all of
-    them (`hooks/hooks.json`, measured at 2.1.310). It starts the call only once
-    every one has exited, so the first does the hook's work for the others. The
-    calls named last are kept, enough for a batch of calls whose hooks
-    interleave."""
-    if not tool_use_id:
-        return True
-
-    def record_tool(cur: dict) -> dict | None:
-        seen = list(cur.get("tools") or ())
-        if tool_use_id in seen:
-            return None
-        return {**cur, "tools": [*seen[-15:], tool_use_id]}
-
-    return _update_runtime(session_id, record_tool)
 
 
 def _status_due(record: dict | None) -> bool:

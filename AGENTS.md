@@ -303,9 +303,10 @@ and the page's packages into the page's layer.
 - `skills/leaf-session-review/`: shipped local session-review skill (backed by
   `leaf session-review` in `src/leaf/commands/session_review.py`).
 - `.claude/skills/developing-leaf/`: the maintainer workflow and vocabulary.
-- `hooks/`: each harness's registration of `leaf hook` (`hooks.json` for Claude
-  Code, `codex.json` for Codex), the scripts they run, Claude Code's hooks
-  module `claude-code.ts`, and the Pi extension `pi.ts`. Antigravity's
+- `hooks/`: each harness's registration of `leaf hook`: Claude Code's hooks
+  module `claude-code.ts`, which `hooks.json` loads beside the background watch,
+  `codex.json` for Codex, and the Pi extension `pi.ts`, with the scripts they
+  run. Antigravity's
   registration is the root `hooks.json`, beside its MCP server config
   `mcp_config.json` and manifest `.antigravity-plugin/plugin.json`.
 - `sidecars/`: Antigravity Desktop App auxiliary-pane sidecar (`sidecars/leaf/`)

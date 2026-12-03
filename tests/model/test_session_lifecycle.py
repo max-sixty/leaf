@@ -89,8 +89,6 @@ def test_a_session_keeps_its_files_only_while_something_can_read_them(page_dir):
 
     record_claim(page_dir, id="rooted")
     sessions_model.record_hook_seen("rooted", PLUGIN_ROOT)
-    sessions_model.mark_module("rooted", os.getpid())
-    assert sessions_model.first_hook_for_tool("rooted", "tool-1")
     sessions_model.end_harness_instance("rooted")
     assert files("rooted") == ["delivery.lock", "lifecycle", "runtime"]
     assert not sessions_model.hooks_ran("rooted")

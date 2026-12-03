@@ -14,7 +14,9 @@ Stop:
       ```xml
       <leaf-delivery id="<first-delivery>" operation="delivery read" />
       ```
+      Run `leaf delivery read <first-delivery>`, follow any `next` command, and confirm receipt with its `acknowledge` command.
 
       ```xml
       <leaf-delivery id="<second-delivery>" operation="delivery read" />
       ```
+      Run `leaf delivery read <second-delivery>`, follow any `next` command, and confirm receipt with its `acknowledge` command.

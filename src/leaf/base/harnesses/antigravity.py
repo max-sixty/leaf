@@ -318,6 +318,22 @@ class AntigravityHarness(EnvironmentHarness):
             return summary.strip()
         return None
 
+    def sidecar_url(self) -> str | None:
+        """The Antigravity Desktop App sidecar URL when Leaf's sidecar is live for
+        this session's Language Server process, or None in `agy` CLI or without the
+        sidecar."""
+        app = antigravity_app_endpoint()
+        if app is None:
+            return None
+        pid = self.process_pid()
+        if pid is None:
+            session = session_record(self.session)
+            lifetime = session.get("lifetime") if isinstance(session, dict) else None
+            pid = lifetime.get("pid") if isinstance(lifetime, dict) else None
+        if pid == app["pid"]:
+            return "sidecar://leaf/leaf/"
+        return None
+
 
 # Antigravity ConversationService polling cache (`REGISTRY_READ_S` cadence) and
 # bounded negative cache for CLI `(address, pid)` pairs where ConversationService

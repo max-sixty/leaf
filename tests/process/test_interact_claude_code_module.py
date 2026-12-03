@@ -906,7 +906,8 @@ def test_a_stale_passage_starts_a_spawn_fork_that_repairs_the_page(
     assert "changed 1 passage" in told, told
     [line] = clerk_model.queued(driven.session)
     assert line.startswith(
-        'Leaf changed "jobs/backfill.py:88." to "jobs/cutoff.py:12, since #881." in '
+        'Leaf\'s turn-end check changed "jobs/backfill.py:88." to '
+        '"jobs/cutoff.py:12, since #881." in '
     ), line
     driven.quit()
 

@@ -455,7 +455,11 @@ def delivery_pointer_prompt(delivery_id: str) -> str:
         "leaf-delivery", {"id": delivery_id, "operation": "delivery read"}
     )
     pointer = ElementTree.tostring(delivery, encoding="unicode")
-    return f"```xml\n{pointer}\n```"
+    return (
+        f"```xml\n{pointer}\n```\n"
+        f"Run `leaf delivery read {delivery_id}`, follow any `next` command, "
+        "and confirm receipt with its `acknowledge` command."
+    )
 
 
 # The words that open a delivery's context inline.

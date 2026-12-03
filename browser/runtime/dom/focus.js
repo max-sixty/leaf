@@ -281,6 +281,7 @@ function finishLabelPress() {
 // nowhere, as a label whose control takes no focus does, is the user's own move.
 function landLabelPress() {
   if (!finishLabelPress()) return;
+  restand();
   setTimeout(() => {
     if (labelPress) return;
     const at = deepFocus();
@@ -300,11 +301,15 @@ function landLabelPress() {
 // nodes of that tree. Every reading of focus elsewhere in the runtime asks here, so none
 // misses a label press or a shadow tree (eslint's `architecture/current-location-reads`);
 // a package asks the browser.
-// A reading follows where the user is through `get`, which reads the atom each move
-// writes, so a move reads again only what asked; a one-shot query passes `readAtom`.
-const currentLocation = createStateAtom(0);
+// A reading follows where the user is through `get`, which reads `standing`, and a
+// one-shot query passes `readAtom`. `standing` holds the node this reading answers, and
+// `restand` writes it wherever something the reading reads changes: each published
+// reading, a label press ending, and a press on a tab panel. So a reading through `get`
+// runs again only when its answer moves.
+const standing = createStateAtom                (null);
+const restand = () => void standing.set(heldByLabel() ?? standingFor(deepFocus()));
 export const focused = (get          , tree              = null) => {
-  get(currentLocation.atom);
+  get(standing.atom);
   const at = heldByLabel() ?? standingFor(deepFocus());
   return tree ? hostIn(at, tree) : at;
 };
@@ -549,6 +554,7 @@ function publish(node                , cause                      ) {
       passing = node;
       setTimeout(() => passPanel(node));
     }
+    restand();
     return;
   }
   if (node && activePress && !activePress.released) takenOver = true;
@@ -559,17 +565,19 @@ function publish(node                , cause                      ) {
   departed = false;
   const left = published?.deref() ?? null;
   const reading = ++readings;
-  currentLocation.set(reading);
   // A drop leaves the place where readers last heard the user was, so the next
   // reading, the owner putting them back there included, is told against it.
   if (cause === "drop") departed = true;
   else published = node && new WeakRef(node);
   if (node) placeInput = "focus";
   // What a reader places is its own act: it names its own cause, and it is a newer word
-  // to a hold even inside a hold's restore.
+  // to a hold even inside a hold's restore. A reading through `get` is such a reader,
+  // and hears first.
   const was = { placing, restoring };
   [placing, restoring] = [null, false];
   try {
+    restand();
+    if (readings !== reading) return;
     for (const read of readers) {
       // Each reader answers alone: one that throws is reported and the rest still hear.
       try {
@@ -630,10 +638,23 @@ function enter(event       ) {
   read.add(event);
   watchCurrentLocationAround(deepFocus());
 }
+// It reads its tree's changes too: a change that removes the node the user is on fires
+// `focusout` in Chromium alone, and none in Firefox or WebKit, so the record of the
+// change says they left it. The same record repaints the focus marks, whose ancestry
+// it may have moved.
+const watched = new WeakSet      ();
 export function watchCurrentLocationIn(root      ) {
+  if (watched.has(root)) return;
+  watched.add(root);
   root.addEventListener("focus", enter, true);
   root.addEventListener("focusin", readFocusEvent, true);
-  painter.watchFocusPaintIn(root);
+  new MutationObserver(treeChanged).observe(root, { childList: true, subtree: true });
+  root.addEventListener("slotchange", painter.queueFocusPaint);
+}
+function treeChanged() {
+  const at = published?.deref();
+  if (at && !at.isConnected && !departed) readDeparture(at);
+  painter.queueFocusPaint();
 }
 watchCurrentLocationIn(document);
 watchCurrentLocationAround(deepFocus());
@@ -651,6 +672,7 @@ watchCurrentLocationAround(deepFocus());
     if (isHTML(at, "iframe")) pressedPath = [new WeakRef(at)];
     painter.schedulePaint(at);
   }
+  restand();
 }
 
 // Leaving for nowhere from a node still drawn is the user's own move, and so a
@@ -669,30 +691,32 @@ document.addEventListener(
     // The related target names an intended arrival; read where focus ended below.
     if (event.relatedTarget !== null) departed = true;
     const left = eventSource(event);
-    if (!isElement(left)) return;
-    lastLocation = new WeakRef(left);
-    if (restoring) return;
-    const departure = readings;
-    // Native pointer focus can checkpoint microtasks between departure and arrival.
-    // Read after that task, when an intended arrival has either completed or failed.
-    setTimeout(() => {
-      if (readings !== departure) return;
-      const at = activeIn(document);
-      // Focus a frame's own document took reaches this one with no `focusin`, so the
-      // frame is read as where the user now stands, not the node they left.
-      if (at !== null && isHTML(at, "iframe")) return reconcile(null, null);
-      if (at !== null && at !== document.body) return;
-      if (heldByLabel()) return;
-      if (!drawn(left)) return publish(null, "drop");
-      // A borrowed body stop leaving for nowhere is the release itself, not
-      // another placement after the caller began waiting for its return.
-      if (left !== document.body) placements += 1;
-      if (lastLocation?.deref() === left) lastLocation = null;
-      publish(null, cause(null));
-    });
+    if (isElement(left)) readDeparture(left);
   },
   true,
 );
+function readDeparture(left         ) {
+  lastLocation = new WeakRef(left);
+  if (restoring) return;
+  const departure = readings;
+  // Native pointer focus can checkpoint microtasks between departure and arrival.
+  // Read after that task, when an intended arrival has either completed or failed.
+  setTimeout(() => {
+    if (readings !== departure) return;
+    const at = activeIn(document);
+    // Focus a frame's own document took reaches this one with no `focusin`, so the
+    // frame is read as where the user now stands, not the node they left.
+    if (at !== null && isHTML(at, "iframe")) return reconcile(null, null);
+    if (at !== null && at !== document.body) return;
+    if (heldByLabel()) return;
+    if (!drawn(left)) return publish(null, "drop");
+    // A borrowed body stop leaving for nowhere is the release itself, not
+    // another placement after the caller began waiting for its return.
+    if (left !== document.body) placements += 1;
+    if (lastLocation?.deref() === left) lastLocation = null;
+    publish(null, cause(null));
+  });
+}
 
 // A Tab moves the user as its keydown's default action, in the same task, and a handler
 // standing in for the browser moves them inside the keydown itself, so the step ends

@@ -1900,6 +1900,34 @@ def test_a_nested_obligation_keeps_its_own_arity_and_commands(browser, serve, su
         expect(page.locator("#inner lf-option[selected]")).to_have_count(0)
 
 
+def test_a_groups_done_key_presses_its_own_done(browser, serve):
+    """A group's view holds its options, so a group nested in one of them draws its
+    own Done ahead of the outer group's. The outer group's Done key finishes the outer
+    question and leaves the nested one open."""
+    page = open_page(
+        browser,
+        serve(
+            NESTED_OBLIGATION_PAGE.replace(
+                '<lf-options id="inner">', '<lf-options id="inner" multiple>'
+            )
+        ),
+    )
+    page.keyboard.press("m")
+    expect(page.locator("#outer-decision")).to_be_focused()
+    page.keyboard.press("2")
+    expect(page.locator("#out-keys")).to_have_attribute("selected", "")
+    round_trip(page)
+    own = "#outer > [data-lf-gen] lf-options-done:not(#outer [data-lf-authored] *)"
+    outer_done, inner_done = (
+        page.locator(f"{own} .lf-done"),
+        page.locator("#inner .lf-done"),
+    )
+    page.keyboard.press(page.locator(f"{own} .lf-key-badge").inner_text())
+    round_trip(page)
+    expect(outer_done).to_have_attribute("aria-pressed", "true")
+    expect(inner_done).to_have_attribute("aria-pressed", "false")
+
+
 def test_a_nested_obligations_pick_is_not_part_of_its_outers_record(browser, serve):
     """Attribute records are sets owned by one recorded widget. A chosen option in a
     nested question must not enter the outer question's authored state, or an outer log

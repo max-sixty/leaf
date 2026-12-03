@@ -16,7 +16,7 @@ shares a kept reading, so none may change one in place, as none may change an ev
 (`event_log.read_events`).
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from functools import cached_property
 from pathlib import Path
 from typing import NamedTuple
@@ -161,12 +161,11 @@ def page_work(
     source: SourceReading,
     revision: int,
     *,
-    revisions: Iterable[int],
     revision_reader: Callable[[int], SourceReading] | None,
 ) -> WorkReading:
     """The work `events` hold beside revision `revision`, whose document `source`
-    reads, under `source`'s registry. `revisions` and `revision_reader` name and read
-    the page's earlier revisions (`projection.page_reading`).
+    reads, under `source`'s registry. `revision_reader` reads the page's earlier
+    revisions (`projection.page_reading`).
 
     Where `source` is a stored revision's own reading (`RevisionReading`), the page's
     memory keeps the newest of these (`_Newest`). A reading of any other document,
@@ -183,7 +182,6 @@ def page_work(
                 source,
                 events,
                 revision,
-                revisions=revisions,
                 revision_reader=revision_reader,
             ),
         )

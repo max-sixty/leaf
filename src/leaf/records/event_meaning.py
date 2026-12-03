@@ -8,8 +8,8 @@ referenced element still changes containment without changing an old event.
 from functools import cached_property
 
 from leaf.log.events import event_document, thread_structure
-from leaf.log.obligations import gesture_answers, replayed_attrs
-from leaf.log.projection import page_reading, with_action
+from leaf.log.obligations import gesture_answers
+from leaf.log.projection import page_reading
 from leaf.source.passages import enclosing_of
 from leaf.source.registry.contract import (
     deciding_verb,
@@ -44,7 +44,6 @@ class AdmissionReadings:
             self.events,
             self.view.reading(revisions[-1], self.registry),
             revisions[-1],
-            revisions=revisions,
             revision_reader=self._earlier,
         )
 
@@ -65,7 +64,6 @@ class AdmissionReadings:
                 self.view.reading(revision, self.registry),
                 self.events,
                 revision,
-                revisions=revisions,
                 revision_reader=self._earlier,
             )
         return self._pages[revision]
@@ -123,8 +121,8 @@ def answer_meaning(
     the widget asks or keeps an earlier registration, and either records the answer
     itself (its verb is `awaits.value`) or turns the obligation from open to answered,
     as Done on a multiple choice does. So adding an option to a question already
-    answered answers nothing. The widget's `when` is read with the candidate in force
-    in the fold of its own document. The thread it closes is the widget's authored
+    answered answers nothing. The widget asks while its authored attributes match its
+    `when` (`$keys.awaits`). The thread it closes is the widget's authored
     `resolves`, read from the immutable document that sent it rather than carried in the
     command. A decision whose outcome is the one its verb `withdraws` leaves the page as
     if nothing had been proposed, so it answers the obligation and closes no thread:
@@ -146,14 +144,7 @@ def answer_meaning(
         if event_document(event)["kind"] == "page"
         else readings.thread
     )
-    candidate = {
-        **event,
-        "seq": readings.events[-1]["seq"] + 1 if readings.events else 1,
-    }
-    projection = with_action(
-        reading.projection, candidate, entry["verbs"][event["action"]]
-    )
-    asking = matches_when(replayed_attrs(record, projection), awaits.get("when"))
+    asking = matches_when(record["attrs"], awaits.get("when"))
     answers = (
         asking
         or any(

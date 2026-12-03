@@ -3,10 +3,12 @@ names."""
 
 from pathlib import Path
 
+from leaf.base.files import latest_revision
 from leaf.base.findings import Finding, Rejected, note
 from leaf.base.piped_input import NO_BODY
 from leaf.base.refusals import Refused
 from leaf.log.events import build_threads
+from leaf.log.replaced_versions import replaced_ids
 from leaf.log.thread_context import thread_names
 from leaf.records.activity import answer_command
 from leaf.records.authored_checks.documents import (
@@ -16,7 +18,7 @@ from leaf.records.authored_checks.documents import (
 from leaf.source.data import read_contracts
 from leaf.source.reading import SourceReading
 from leaf.source.registry.kernel import kinds_declaring
-from leaf.source.revision_artifact import read_revision, revision_history
+from leaf.source.revision_artifact import read_revision
 from leaf.source.structure import SourceDocument
 from leaf.source.vocabulary import require_registry
 
@@ -166,13 +168,19 @@ def check_markup(
     it there (`documents.initial_sample_events`)."""
     registry, page = publication.registry, publication.document
     frag = SourceDocument(markup)
+    # Every id a version of the page authored: the live version's, and those the log
+    # records of the versions it replaced (`replaced_versions`).
+    live = latest_revision(page_dir)
+    authored = replaced_ids(events) | (
+        read_revision(page_dir, live).document.ids if live is not None else set()
+    )
     found = message_markup_findings(
         page_dir,
         frag,
         events,
         registry,
         page,
-        revision_history(page_dir).ids,
+        authored,
         read_contracts(page_dir),
         thread,
         replacing=replacing,

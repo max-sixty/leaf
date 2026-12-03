@@ -2,9 +2,9 @@
 
 Browser state and agent inspection use the same retirement and obligation assembly.
 Callers supply the document's reading and events from their page transaction; this
-reading stores no derived state. Registration history is read lazily through the
-transaction-owned revision reader supplied by the caller. The retired passage view is
-the document reading's own (`SourceReading.decided_passages`).
+reading stores no derived state. What earlier versions asked comes from the log
+(`replaced_versions`). The retired passage view is the document reading's own
+(`SourceReading.decided_passages`).
 """
 
 from typing import NamedTuple
@@ -50,7 +50,6 @@ def read_document(page: PageReading, threads: dict) -> DocumentReading:
         threads,
         page.within,
         settled_away=set(passages.gone),
-        prior=page.prior,
         revision=revision,
         events=events,
     )

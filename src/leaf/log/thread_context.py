@@ -94,7 +94,7 @@ def sample_events(
             **{
                 key: value
                 for key, value in event.items()
-                if key not in {"seq", "publication"}
+                if key not in {"seq", "publication", "replaced"}
             },
             **({"revision": 1} if "revision" in event else {}),
         }

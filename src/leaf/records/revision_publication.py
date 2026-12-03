@@ -28,6 +28,10 @@ has no prerequisite, so one interrupted before its marker stays absent until a r
 activates the source again; a first revision a reply or note publishes has that event
 as its prerequisite, and the next transaction finishes it. A refused reply or note
 appends nothing, its revision included.
+
+The event naming a revision that replaces another also records what the replaced
+version held that the new one doesn't (`replaced_versions.replaced`), so no later
+reading parses the replaced version for it.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.files import latest_revision, list_revisions
+from leaf.log.replaced_versions import replaced
 from leaf.records.authored_checks.source_history import (
     EMPTY_READING,
     PredecessorReading,
@@ -138,11 +143,17 @@ def _publish_checked_source(page, checked, event=None):
         if publication
         else None
     )
+    history = (
+        {"replaced": replaced(checked.revision.previous, checked.reading)}
+        if publication and checked.revision.active
+        else {}
+    )
     if event is not None:
         event = {
             **event,
             "revision": revision,
             **({"publication": publication} if publication else {}),
+            **history,
         }
         # A note may take back the decision that resolved a quoted thread. Read
         # its effects from the admitted log, as interrupted publication does,
@@ -170,6 +181,7 @@ def _publish_checked_source(page, checked, event=None):
                 "author": "page",
                 "revision": revision,
                 "publication": publication,
+                **history,
             },
             view=view,
         )

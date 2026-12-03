@@ -111,7 +111,6 @@ def work_state(
     present,
     now,
     *,
-    revisions=(),
     revision_reader=None,
 ) -> WorkState:
     """Fold exact admitted inputs, then enrich once with claim evidence."""
@@ -120,7 +119,6 @@ def work_state(
             events,
             source,
             revision,
-            revisions=revisions,
             revision_reader=revision_reader,
         )
         if source

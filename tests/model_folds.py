@@ -37,6 +37,7 @@ from pathlib import Path
 from interact_support import ModelPage, model_layer, served_state_error, served_thread
 
 from leaf.base.files import document_descriptor, version_descriptors
+from leaf.log.replaced_versions import replaced
 from leaf.records.event_contracts import admitted_event
 from leaf.serving.served_state.context import PageRead
 from leaf.serving.served_state.page import read_served_page
@@ -214,6 +215,17 @@ class _FoldedPage(LivePage):
         yield self.context, f"fold-{len(self.context.events)}", None
 
 
+def replaced_record(
+    parsed: dict[int, SourceDocument], registry: dict, revision: int
+) -> dict:
+    """What publishing `revision` records of the version it replaces."""
+    previous = max(number for number in parsed if number < revision)
+    return replaced(
+        SourceReading(parsed[previous], registry),
+        SourceReading(parsed[revision], registry),
+    )
+
+
 def _fold(
     documents: dict[int, str] | str,
     events: tuple[dict, ...] | list[dict],
@@ -237,19 +249,56 @@ def _fold(
     door = ModelPage(documents=parsed, registry=registry, data=data)
     kinds = registry["$events"]["kinds"]
     log = []
-    for seq, command in enumerate(events, 1):
+    # Each revision after the first goes live as the server publishes it, by an
+    # `activation` that records what the version it replaces held
+    # (`replaced_versions`), ahead of every command made on it. A command keeps the
+    # id its place among `events` gives it, so a test names it whatever goes live.
+    unpublished = sorted(parsed)[1:]
+    explicit = {
+        command["revision"] for command in events if command.get("kind") == "activation"
+    }
+
+    def publish(through: int) -> None:
+        while unpublished and unpublished[0] <= through:
+            revision = unpublished.pop(0)
+            if revision in explicit:
+                continue
+            log.append(
+                {
+                    "id": f"r{revision}",
+                    "seq": len(log) + 1,
+                    "ts": NOW,
+                    "author": "page",
+                    "kind": "activation",
+                    "attention": False,
+                    "revision": revision,
+                    "publication": f"r{revision}-{'0' * 16}",
+                    "replaced": replaced_record(parsed, registry, revision),
+                }
+            )
+
+    for index, command in enumerate(events, 1):
         # Which envelope fields a kind carries is the kind's own declaration, so
         # the revision goes on only where the record has somewhere to put it: a
         # resolve or an undo names no document and is refused if handed one.
         carries = kinds.get(command.get("kind"), {}).get("record", {})
-        stamped = {"id": f"e{seq}", "seq": seq, "ts": NOW, "author": "user"}
+        publish(command.get("revision", 1))
+        stamped = {"id": f"e{index}", "seq": len(log) + 1, "ts": NOW, "author": "user"}
         if "revision" in carries.get("properties", {}):
             stamped["revision"] = 1
         if command.get("kind") == "activation":
             # `event_contracts._publication_error` refuses it from any other writer.
-            log.append({**stamped, "attention": False, **command})
+            log.append(
+                {
+                    **stamped,
+                    "attention": False,
+                    "replaced": replaced_record(parsed, registry, command["revision"]),
+                    **command,
+                }
+            )
             continue
         log.append(admitted_event(door, log, {**stamped, **command}))
+    publish(max(parsed))
     active_revision = max(parsed)
     active = document_descriptor(
         active_revision,

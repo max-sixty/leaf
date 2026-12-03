@@ -114,6 +114,21 @@ def test_valid_source_activates_once_and_a_bad_save_keeps_it_live(page_dir):
     assert repaired.error is None and repaired.created and repaired.revision == 3
 
 
+def test_a_message_cannot_take_an_id_an_earlier_version_authored(page_dir):
+    """A message can't take an id that a version the page replaced authored, though
+    the live version no longer holds it. The log records those ids as each version
+    is replaced (`replaced_versions`)."""
+    source = page_dir / "index.html"
+    source.write_text(PAGE.replace("</main>", '<p id="gone">Old.</p></main>'))
+    assert revisioning_model.activate_source(page_dir).error is None
+    source.write_text(PAGE)
+    assert revisioning_model.activate_source(page_dir).created
+    taken = comment(page_dir, "--text", '<p id="gone">New.</p>')
+    assert taken.exit_code != 0 and "ids-taken" in taken.output
+    fresh = comment(page_dir, "--text", '<p id="new">New.</p>')
+    assert fresh.exit_code == 0, fresh.output
+
+
 def test_later_events_do_not_veto_source_readings(page_dir):
     source = page_dir / "index.html"
     source.write_text(FLOW_PAGE)

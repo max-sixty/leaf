@@ -56,20 +56,14 @@ it ended open. A page widget's question the user answered elsewhere, as in chat,
 retired by a revision that stops its `awaits.when` matching, as `settled` does an
 `lf-options`: markup answers nothing."""
 
-import hashlib
-import json
 from bisect import bisect_right
 from collections.abc import Callable
-from functools import partial
 from math import inf
 
 from leaf.base import standing
-from leaf.base.page_memory import Slot
 from leaf.base.standing import ended, is_open, on
 from leaf.log.events import (
     owed_turns,
-    report_settled_at,
-    taken_back,
     unanswered_agent_turn,
     widget_messages,
 )
@@ -78,15 +72,12 @@ from leaf.log.projection import (
     StateProjection,
     ThreadMarkupReading,
     attribute_marks,
-    folded_value,
     obligation_value,
-    page_reading,
 )
+from leaf.log.replaced_versions import once_asked
 from leaf.source.obligation_sources import ObligationSources, obligation_sources
 from leaf.source.passages import enclosing_of
-from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import matches_when
-from leaf.source.registry.kernel import verb_writers
 
 
 def question_ids(message: dict) -> list[str]:
@@ -180,73 +171,6 @@ def response_address(record: dict) -> dict:
         else record["thread"],
         "responds": source["id"],
     }
-
-
-def replayed_attrs(rec: dict, projection: StateProjection) -> dict:
-    """An element's attributes under the declared current projection: authored
-    markup overlaid with every surviving value record; independent verbs coexist."""
-    attrs = rec["attrs"]
-    unit = attrs.get("id")
-    if not unit:
-        return attrs
-    held = projection.desired_by_unit.get(unit, [])
-    for e, spec in sorted(held, key=lambda item: item[0]["seq"]):
-        if (spec.get("record") or {}).get("kind") == "value":
-            attrs = {**attrs, spec["record"]["attr"]: folded_value(e, spec)}
-    return attrs
-
-
-def previously_requested(
-    record: dict,
-    projection: StateProjection,
-    when: dict,
-    revision: int | None,
-    settled: dict,
-) -> bool:
-    """Registration at relevant gestures in their own immutable source basis.
-
-    Each of the element's value writes in `revision` asks whether `when` held on
-    the log's prefix through it. The fold of that prefix (`state_projection`) takes
-    its floors and withdrawals from the whole log, so it admits the actions
-    `projection`, the fold of the whole log in `revision`, holds in force; and it
-    settles only the reports a note through the write settles (`settled`, from
-    `events.report_settled_at` through `revision`). So one walk of the value writes
-    at the element's unit reads every prefix by the rule `state_projection` builds
-    `desired` by: a coordinate stands at its newest action in force so far, else at
-    its newest report not yet settled. An attribute then reads the newest write
-    standing at any of its coordinates (`replayed_attrs`), which is its newest write
-    no note has settled: a newer write at a coordinate is a newer write of its
-    attribute. So each attribute keeps its writes in log order, and a write reads
-    each attribute `when` names from the newest of them. Surviving actions and
-    reports can originate a conditional request between document revisions;
-    retracted actions cannot.
-    """
-    unit = record["attrs"].get("id")
-    writes: dict[str, list] = {}
-    for coordinate, (event, spec) in projection.classified_by_unit.get(unit, ()):
-        effect = spec.get("record") or {}
-        if effect.get("kind") != "value" or (
-            event["kind"] == "action" and event["id"] not in projection.in_force
-        ):
-            continue
-        writes.setdefault(effect["attr"], []).append((event, spec))
-        if (
-            coordinate[0] != unit
-            or (revision is not None and event["revision"] != revision)
-            or effect["attr"] not in when
-        ):
-            continue
-        attrs = dict(record["attrs"])
-        for attr in when:
-            held = writes.get(attr)
-            # A report a note has settled stays settled on every longer prefix.
-            while held and settled.get(held[-1][0]["id"], inf) <= event["seq"]:
-                held.pop()
-            if held:
-                attrs[attr] = folded_value(*held[-1])
-        if matches_when(attrs, when):
-            return True
-    return False
 
 
 def gesture_answers(
@@ -420,15 +344,6 @@ def discussed(records: list[dict], anchors: list[dict], within: dict) -> None:
                 record["next_actor"] = "agent"
 
 
-def _requested(reading: SourceReading, unit: str) -> Slot:
-    """For an earlier revision's reading and a widget, the last answer to whether the
-    widget asked there, keyed by the event basis it read
-    (`_ObligationReducer.inventory`). The revision keeps it (`SourceReading.kept`),
-    so a fold over an unchanged log folds that revision again only once the log
-    changes."""
-    return reading.kept(("requested", unit), Slot)
-
-
 class _ObligationReducer:
     """One page or thread-markup obligation fold over a shared state projection."""
 
@@ -471,71 +386,18 @@ class _ObligationReducer:
         return self._entry(record).get("awaits", {})
 
     def _local(self, record):
-        return matches_when(
-            replayed_attrs(record, self.projection),
-            self._declaration(record).get("when"),
-        )
+        return matches_when(record["attrs"], self._declaration(record).get("when"))
 
     def _answered(self, record):
         return self.answers.get(record["attrs"].get("id"), False)
 
-    def inventory(self, settled_away: set[str], prior=None) -> list:
-        """Every present source remains identifiable after completion or withdrawal."""
+    def inventory(self, settled_away: set[str]) -> list:
+        """Every present source remains identifiable after completion or withdrawal.
+
+        A widget's obligation stands while it asks, once an earlier version asked
+        (`replaced_versions.once_asked`), or once the user answered it."""
         records = []
-        settled_at = {}
-        history_readings = {}
-        history_keys = {}
-        # Only writers in the exact historical revision can originate a request
-        # there (`previously_requested`). Other log entries need no historical parse.
-        written = {}
-        for event in self.events:
-            if event["kind"] in verb_writers():
-                written.setdefault((event["revision"], event["widget"]), set()).add(
-                    event["action"]
-                )
-
-        def settled(revision):
-            """The seq each report is first settled at through `revision`."""
-            if revision not in settled_at:
-                settled_at[revision] = report_settled_at(self.events, revision)
-            return settled_at[revision]
-
-        def historical_request(old_revision, old, unit):
-            previous = old.document.by_id[unit]
-            declaration = old.registry[previous["tag"]]["awaits"]
-            if old_revision not in history_readings:
-                history_readings[old_revision] = page_reading(
-                    old, self.events, old_revision
-                )
-            basis = history_readings[old_revision]
-            return previously_requested(
-                previous,
-                basis.projection,
-                declaration.get("when", {}),
-                old_revision,
-                settled(old_revision),
-            )
-
-        # A historical fold reads writers and notes through its revision, plus
-        # withdrawals from the complete log. Later page gestures and conversation
-        # updates cannot change it. Hash the complete event contents, since test
-        # readings and regenerated logs may reuse identities with different values.
-        state_events = [
-            event
-            for event in self.events
-            if event["kind"] in verb_writers() or event["kind"] == "note"
-        ]
-        withdrawals = sorted(taken_back(self.events))
-        earlier = []
-        remaining = iter(prior()) if prior is not None else iter(())
-
-        # Each earlier revision's registrations, asked of its reading once per read.
-        def history():
-            yield from earlier
-            for old_revision, old in remaining:
-                earlier.append((old_revision, old, old.registrations))
-                yield earlier[-1]
-
+        asked = once_asked(self.events, self.revision)
         for record in self.records:
             unit = record["attrs"].get("id")
             owned = self.projection.actions_by_owner.get(unit, {})
@@ -543,55 +405,13 @@ class _ObligationReducer:
             if not self.exists[id(record)] and not (unit in settled_away and answered):
                 continue
             registered = (
-                self.local[id(record)]
-                or matches_when(record["attrs"], self._declaration(record).get("when"))
-                or previously_requested(
-                    record,
-                    self.projection,
-                    self._declaration(record).get("when", {}),
-                    self.revision,
-                    settled(self.revision),
-                )
+                self._local(record)
+                or unit in asked
                 or any(
                     "answer" in (held[0].get("meaning") or {})
                     for held in owned.values()
                 )
             )
-            if (
-                not registered
-                and "restated" not in record["attrs"]
-                and prior is not None
-            ):
-                for old_revision, old, registrations in history():
-                    registration = registrations.get(unit)
-                    if registration is None or registration.tag != record["tag"]:
-                        break
-                    if registration.asking:
-                        registered = True
-                        break
-                    if registration.triggers & written.get((old_revision, unit), set()):
-                        if old_revision not in history_keys:
-                            history_keys[old_revision] = hashlib.sha256(
-                                json.dumps(
-                                    (
-                                        [
-                                            event
-                                            for event in state_events
-                                            if event["revision"] <= old_revision
-                                        ],
-                                        withdrawals,
-                                    ),
-                                    sort_keys=True,
-                                ).encode()
-                            ).digest()
-                        if _requested(old, unit).get(
-                            history_keys[old_revision],
-                            partial(historical_request, old_revision, old, unit),
-                        ):
-                            registered = True
-                            break
-                    if registration.restated:
-                        break
             if not registered:
                 continue
             entry = self._entry(record)
@@ -659,7 +479,6 @@ def page_obligation_readings(
     within: dict,
     *,
     settled_away: set[str] | None = None,
-    prior=None,
     revision: int | None = None,
     events: list | None = None,
 ) -> dict:
@@ -669,7 +488,7 @@ def page_obligation_readings(
     reducer = _ObligationReducer(
         sources, projection, byid, spk, registry, dropped, revision, events
     )
-    records = reducer.inventory(settled_away or set(), prior)
+    records = reducer.inventory(settled_away or set())
     discussed(records, anchors_with_agent(threads), within)
     return collection(records)
 

@@ -536,6 +536,44 @@ def test_by_keyboard_back_from_the_end_of_the_pass_keeps_stepping_back(browser, 
     open_card(page, "beta-ask")
 
 
+def test_by_keyboard_back_to_an_answered_card_lands_on_its_question(browser, serve):
+    """Back to a card whose question is answered puts the user on that question, not on
+    the card around it, so a digit revises the answer and the arrows keep stepping."""
+
+    def wrapped(name, question):
+        return f'<section id="{name}-card"><p>About {name}.</p>{card(name, question)}</section>'
+
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Deck",
+                '<lf-deck id="deck">'
+                + wrapped("store", "Keep Redis?")
+                + wrapped("beta", "Ship the beta?")
+                + "</lf-deck>",
+            )
+        ),
+    )
+    page.keyboard.press("m")
+    expect(page.locator("#store-ask")).to_be_focused()
+    page.keyboard.press("1")
+    round_trip(page)
+    open_card(page, "beta-card")
+    page.keyboard.press("ArrowLeft")
+    open_card(page, "store-card")
+    expect(page.locator("#store-ask")).to_be_focused()
+    page.keyboard.press("2")
+    round_trip(page)
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("widget") == "store-choice"
+    ] == [["store-yes"], ["store-no"]]
+    page.keyboard.press("ArrowRight")
+    open_card(page, "beta-card")
+
+
 def test_by_keyboard_the_forward_control_hands_over_to_the_step_back_in(browser, serve):
     """Later pressed from the bar on the last card ends the pass and hides the bar's
     forward control; the user lands on the end frame's step back in, which stands for

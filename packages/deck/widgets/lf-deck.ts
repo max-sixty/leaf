@@ -18,11 +18,14 @@
  * Motion holds the tallest height shown so Back at the page's end doesn't pull the
  * bar out from under the pointer. The destination slides in over the fading view, from the edge
  * its arrow points to, so an answer and a forward step bring a card in the same way.
- * Outgoing cards take no focus. An answer briefly shields the next card from a
- * second press. Steps repeated during an arrival land in one frame. Delayed scroll and
- * focus follow the gesture only while it is current. Touch drags keep revisions and
- * Undo from replacing a held card. Mouse and pen drags remain text selection. Before
- * upgrade and on paper the authored content stands in the page.
+ * A step lands on the card's first question that waits on the user, or else on its
+ * first question, answered or not, so a number answers or revises it at once. A card
+ * with no question takes focus itself. Outgoing cards take no focus. An answer
+ * briefly shields the next card from a second press. Steps repeated during an
+ * arrival land in one frame. Delayed scroll and focus follow the gesture only while
+ * it is current. Touch drags keep revisions and Undo from replacing a held card.
+ * Mouse and pen drags remain text selection. Before upgrade and on paper the authored
+ * content stands in the page.
  */
 import {
   Command,
@@ -919,8 +922,9 @@ export const Deck = Html.component({
       if ($.model.move?.id !== id) return $;
       const { open } = $.model;
       if (open === null) return $.run(HtmlCommand.focus(Again, noop));
-      const waiting = $.props.reading?.cards[open]?.waiting;
-      if (waiting) return $.run(Navigate.make({ to: { obligation: waiting } }));
+      const reading = $.props.reading?.cards[open];
+      const question = reading?.waiting ?? reading?.held[0]?.id;
+      if (question) return $.run(Navigate.make({ to: { obligation: question } }));
       const card = $.props.cards[open];
       return card ? $.run(FocusCard.make({ card })) : $;
     },

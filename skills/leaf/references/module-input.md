@@ -118,8 +118,9 @@ classifier.dispatchEvent(
   `control.click()`, and put all guards in `when` (Leaf sets `aria-disabled` and blocks
   clicks while keeping focus). Other controls and native inputs keep their own pointer and
   editing handlers.
-- **Landing and back-keep**: `lands(from)` runs right after `run` (receiving the focused
-  element or clicked button) and moves focus to its returned element (`null` leaves focus).
+- **Landing and back-keep**: `lands(from)` runs right after `run`, and for a `message` row
+  before `update` handles the message. It receives the focused element or clicked button
+  and moves focus to its returned element (`null` leaves focus).
   Margin entries keep their own focus handling. Android's back gesture invokes Escape; on a
   row whose Escape discards unsent text, also declare `keep` so back closes the editor
   while saving or preserving the draft instead of discarding it.
@@ -157,8 +158,10 @@ keys. Leaf formats key names itself (`module-previews.md`; `module-scroll-and-mo
 
 ### Decisions and forwarded keys
 
-`keys` work inside the widget; `contextKeys` also forward from Leaf's margin controls and
-threads. Assign stable choice numbers regardless of availability (disabling `1` must not
+`keys` work inside the widget. `contextKeys` also work on the question the widget asks,
+which is the named group round it where there is one (where `Navigate` lands), and from
+Leaf's margin controls and threads. A box around the question, such as a card, takes none
+of them. Assign stable choice numbers regardless of availability (disabling `1` must not
 renumber `2`). The page reserves `m` and `Shift+m` for On Me navigation.
 
 `decision: true` (requires `control`) marks a command that advances, answers, or revises
@@ -220,6 +223,27 @@ Visible buttons, checkboxes, radios, and selectable controls built with
 
 ## Focus and layers
 
+A key or press that changes what the widget shows, such as a step to another card or
+tab, also decides where the user stands next. Only the widget knows what the user does
+next there, so it puts them where the key for that acts:
+
+- A step along a row of stops, as in a tab list, lands on the stop it opened, so the
+  next arrow steps on from there.
+- A step to the next thing to answer, as an arrow through a pile of cards that each hold
+  a question, lands on that question with `Navigate` to `{obligation: id}`, the id
+  `readObligations(card).all` gives (`module-reading.md`, "Reading and opening
+  obligations"). It arrives where On Me does, at an answered question too, so the
+  question's context keys ("Decisions and forwarded keys") work at once. The widget's
+  arrows act there too where its keys stand on the view's outermost node. A card that
+  holds no question takes focus itself.
+
+Where a step hides or removes the node holding focus, focus falls to the page's body,
+where none of the widget's keys act. So put the user on the destination as soon as it
+shows: with `focusDestination` right after `viewsOf(holder).show` returns
+(`module-state.md`, "State only this tab keeps"), or with `HtmlCommand.focus` from the
+update whose draw shows it. `Navigate` reveals a hidden destination itself, so it need not
+wait for `show`.
+
 Inside a component, move focus to a view-drawn node by returning `HtmlCommand.focus` on an
 `Html.ref` from `update` (lands after commit as `"move"`). Elsewhere—onto the host element,
 a Mount-built node, or an opener outside the widget—call
@@ -255,9 +279,9 @@ places a text caret. Focusing never scrolls—reveal separately via
   `focusDestination(opener, "return")` only when closing the widget's own popover; see
   "Layers").
 - **Local message-only draws**: a draw triggered solely by the component's own messages
-  (not a `state`, input, or member set) has no automatic datum hold—if it removes or
-  reparents the focused node, return `HtmlCommand.focus` on a ref so
-  focus doesn't fall to `body`.
+  (not a `state`, input, or member set) has no automatic datum hold, so where it removes
+  or reparents the focused node, its update returns `HtmlCommand.focus` on a ref to
+  where the user goes.
 - **Live revisions**: mark generated controls with `data-lf-carry` (unique within the
   nearest authored ancestor with an `id`, or the widget itself inside a shadow root) so
   revisions transfer focus to the replacement.

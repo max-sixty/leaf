@@ -1542,3 +1542,64 @@ test("a setter that moves its producer, reconnects and then throws is set the ne
     producer.remove();
   }
 });
+
+// Each widget Leaf drives says the page changed as it mounts (`widgetMounted`), and a
+// widget naming itself reads the page. With the page presented once per mount, each
+// widget would read its inputs again for every widget that mounts after it.
+test("a page of widgets naming themselves reads each one's inputs as often however many of them mount", async () => {
+  const { Html, Schema, UiSchema } = await import("/vendor/effect-ui.js");
+  const { defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
+  const { nameOf } = await import("/runtime/widget-api.js");
+  const { presentDocument } = await import("/runtime/state/semantic-state.js");
+  const Named = Html.component({
+    name: "Named",
+    props: Schema.Struct({ ...widgetProps, named: Schema.String }),
+    model: Schema.Struct({}),
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.output.children(h.props.named),
+  });
+  // Mounts `count` such widgets and answers how many times their inputs were read.
+  const mounting = async (count) => {
+    const tag = `lf-named-${++tags}`;
+    const elements = Array.from({ length: count }, (_, at) => {
+      const element = document.createElement(tag);
+      element.id = `named-${tags}-${at}`;
+      element.setAttribute("label", `Widget ${at}`);
+      element.setAttribute("pick", "a");
+      return element;
+    });
+    captureWidgets(tag, PICK, ...elements);
+    let reads = 0;
+    defineWidget(tag, Named, {
+      inputs: (element, { get }) => {
+        reads++;
+        return { named: nameOf(get, element) };
+      },
+    });
+    try {
+      await settled();
+      assert.equal(
+        elements.at(-1)?.querySelector("output")?.textContent,
+        `Widget ${count - 1}`,
+      );
+      return reads;
+    } finally {
+      for (const element of elements) element.remove();
+    }
+  };
+  setMounted(
+    /** @type {import("/runtime/host/mounted.js").MountedApplication} */ (
+      /** @type {unknown} */ ({ invalidateDom: presentDocument })
+    ),
+  );
+  try {
+    const few = await mounting(4);
+    const many = await mounting(32);
+    assert.equal(many / 32, few / 4, `${few} reads for 4 widgets, ${many} for 32`);
+  } finally {
+    setMounted(/** @type {any} */ (null));
+  }
+});

@@ -272,17 +272,18 @@ def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool
         )
         for arm in arms
     }
+    # Only counts have exponents, and a run of times alone, as Firefox's, has none.
+    counted = [r for r in readings if r.rsplit(" ", 1)[-1] in COUNT_FLOORS]
     fits = []
-    for arm in arms if len(sizes) > 2 else ():
+    for arm in arms if len(sizes) > 2 and counted else ():
         slopes = {
             reading: exponent(
                 [n or 0 for n in sizes],
                 [least[n, arm][reading] for n in sizes],
                 COUNT_FLOORS[reading.rsplit(" ", 1)[-1]],
             )
-            for reading in readings
-            if reading.rsplit(" ", 1)[-1] in COUNT_FLOORS
-            and all(reading in least[n, arm] for n in sizes)
+            for reading in counted
+            if all(reading in least[n, arm] for n in sizes)
         }
         steepest(slopes, functions[arm], "blocks")
         fits.append(("exponent" if len(arms) == 1 else f"{arm} exp", slopes, seen[arm]))

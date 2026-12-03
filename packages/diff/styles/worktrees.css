@@ -203,44 +203,46 @@ lf-worktree-diffs > lf-worktree + lf-worktree {
 /* The author's evidence, which the view holds in the disclosure's body (`authored`),
    and which stands among the worktree's own children before it draws. */
 @scope (lf-worktree) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-  /* Each parent names a tag or an attribute. Chromium matches a `:last-child` rule
-     against every element, and where the parent names neither, as `:is(:scope, …)`
-     does not, a child added anywhere restyles all of its new siblings, such as every
-     code control (test_code_copy_reads_sources_before_positioning_many_controls). */
-  lf-worktree:scope > :last-child:where(:not([data-lf-gen])),
-  :scope [data-lf-authored] > :last-child:where(:not([data-lf-gen])) {
+  :where(lf-worktree):scope > :last-child:where(:not([data-lf-gen])),
+  :scope :where([data-lf-authored]) > :last-child:where(:not([data-lf-gen])) {
     margin-block-end: 0;
   }
 
-  :is(:scope, :scope :where([data-lf-authored])) > p {
+  :where(lf-worktree):scope > p,
+  :scope :where([data-lf-authored]) > p {
     margin-block: var(--lf-sp-2) var(--lf-sp-3);
   }
 
-  :is(:scope, :scope :where([data-lf-authored])) > aside {
+  :where(lf-worktree):scope > aside,
+  :scope :where([data-lf-authored]) > aside {
     margin-block: var(--lf-sp-3);
     padding: var(--lf-sp-2) var(--lf-sp-3);
     border-inline-start: 1px solid var(--lf-accent);
     background: color-mix(in srgb, var(--lf-accent) 5%, var(--lf-paper));
-
-    & > :first-child {
-      margin-block-start: 0;
-    }
-
-    & > :last-child {
-      margin-block-end: 0;
-    }
   }
 
-  :is(:scope, :scope :where([data-lf-authored])) > details {
+  :where(lf-worktree):scope > aside > :first-child,
+  :scope :where([data-lf-authored]) > aside > :first-child {
+    margin-block-start: 0;
+  }
+
+  :where(lf-worktree):scope > aside > :last-child,
+  :scope :where([data-lf-authored]) > aside > :last-child {
+    margin-block-end: 0;
+  }
+
+  :where(lf-worktree):scope > details,
+  :scope :where([data-lf-authored]) > details {
     margin-block: var(--lf-sp-2) var(--lf-sp-3);
     padding: 0;
     color: var(--lf-muted);
     font: var(--lf-font-small);
+  }
 
-    & > summary {
-      font-size: inherit;
-      font-weight: 500;
-    }
+  :where(lf-worktree):scope > details > summary,
+  :scope :where([data-lf-authored]) > details > summary {
+    font-size: inherit;
+    font-weight: 500;
   }
 }
 

@@ -109,26 +109,18 @@ const RenderDiff = Mount.makeStream(
     Stream.callback             ((queue) =>
       Effect.gen(function* () {
         let renderSeq = 0;
-        let drawnBefore                                     ;
+        // A seat's stamp carries one source (host/element-data.js, "Bound values"),
+        // so the diff names the text it draws as current, as lf-diff does.
         let drawnAfter                                     ;
         const reportDrawn = (
           element                ,
-          nextBefore                         ,
           nextAfter                         ,
         ) => {
-          if (!element) return;
-          if (nextBefore !== drawnBefore) {
-            drawnBefore = nextBefore;
-            element.dispatchEvent(
-              new CustomEvent("drawn", { detail: { beforeText: nextBefore } }),
-            );
-          }
-          if (nextAfter !== drawnAfter) {
-            drawnAfter = nextAfter;
-            element.dispatchEvent(
-              new CustomEvent("drawn", { detail: { afterText: nextAfter } }),
-            );
-          }
+          if (!element || nextAfter === drawnAfter) return;
+          drawnAfter = nextAfter;
+          element.dispatchEvent(
+            new CustomEvent("drawn", { detail: { afterText: nextAfter } }),
+          );
         };
         const readFolds = () => [
           ...node.querySelectorAll                    (
@@ -164,7 +156,7 @@ const RenderDiff = Mount.makeStream(
                 if (element?.classList.contains("lf-rendered")) {
                   element.classList.remove("lf-rendered");
                 }
-                reportDrawn(element, null, null);
+                reportDrawn(element, null);
                 return;
               }
               const seq = ++renderSeq;
@@ -195,7 +187,7 @@ const RenderDiff = Mount.makeStream(
                 if (element && !element.classList.contains("lf-rendered")) {
                   element.classList.add("lf-rendered");
                 }
-                reportDrawn(element, beforeText, afterText);
+                reportDrawn(element, afterText);
                 Queue.offerUnsafe(queue, {
                   kind: "rendered",
                   changedBlocks: result.changedBlocks,

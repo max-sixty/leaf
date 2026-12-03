@@ -66,7 +66,7 @@ def expect_preview_named(page, interaction, checkout):
     details = about.get_by_role("region", name="Page details")
     expect(details).to_contain_text(f"interaction: {interaction}")
     expect(details).to_contain_text(f"checkout: {checkout}")
-    about.get_by_role("button", name="Close about this page", exact=True).click()
+    about.get_by_role("button", name="Close About this page", exact=True).click()
     expect(about).to_be_hidden()
 
 

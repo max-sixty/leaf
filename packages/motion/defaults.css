@@ -17,7 +17,8 @@ lf-motion:not(:defined)::before {
     --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
   }
   @scope (lf-motion) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-    :is(:scope, :scope :where([data-lf-authored])) > :where(:not([data-lf-gen])) {
+    :where(lf-motion):scope > :where(:not([data-lf-gen])),
+    :scope :where([data-lf-authored]) > :where(:not([data-lf-gen])) {
       --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
     }
   }
@@ -27,7 +28,8 @@ lf-motion:not(:defined)::before {
  * element's children before it draws, and then stand where its view holds them
  * (`authored`); the box the view draws in is none of them. */
 @scope (lf-motion) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-  :is(:scope, :scope :where([data-lf-authored])) > :where(:not([data-lf-gen])) {
+  :where(lf-motion):scope > :where(:not([data-lf-gen])),
+  :scope :where([data-lf-authored]) > :where(:not([data-lf-gen])) {
     --lf-top: calc(var(--lf-motion-top) + var(--lf-motion-toolbar-height));
   }
 }

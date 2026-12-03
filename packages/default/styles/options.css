@@ -122,7 +122,8 @@ lf-option {
 }
 @scope (lf-option) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
   /* An added option's words are an inline island beside its controls. */
-  :is(:scope, :scope :where([data-lf-authored])) > .lf-option-words {
+  :where(lf-option):scope > .lf-option-words,
+  :scope :where([data-lf-authored]) > .lf-option-words {
     white-space: normal;
   }
 }
@@ -186,7 +187,8 @@ lf-option[recommended]::before {
 /* An option's chips wear the package's chip face (chip.css). The band adds the margins
  * that space and wrap a row. */
 @scope (lf-option) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-  :is(:scope, :scope :where([data-lf-authored])) > .lf-tag {
+  :where(lf-option):scope > .lf-tag,
+  :scope :where([data-lf-authored]) > .lf-tag {
     margin: 0 6px 2px 0;
   }
 }

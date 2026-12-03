@@ -96,18 +96,28 @@ lf-prose-diff {
   padding-inline: 0.12em;
 }
 
-.lf-prose-diff-block-del {
-  border-inline-start: 3px solid color-mix(in srgb, var(--lf-danger) 70%, transparent);
-  padding-inline-start: var(--lf-sp-2);
-  background: color-mix(in srgb, var(--lf-danger) 8%, transparent);
+/* A block only one text holds is itself a `del` or `ins` (prose-diff.ts,
+ * `wrapWholeBlock`), so this box takes the place of the inline mark's ground, edge and
+ * padding. It frames what it holds: its children's margins trim, and its own padding
+ * stands the text clear of the tint. */
+.lf-prose-diff-body :is(.lf-prose-diff-block-del, .lf-prose-diff-block-ins) {
+  --lf-block-frame: 1;
+  display: block;
   margin-block: var(--lf-sp-2);
+  padding: var(--lf-clear) var(--lf-sp-2);
+  border: 0;
+  border-inline-start: 3px solid;
+  border-radius: 0;
 }
 
-.lf-prose-diff-block-ins {
-  border-inline-start: 3px solid color-mix(in srgb, var(--lf-ok) 70%, transparent);
-  padding-inline-start: var(--lf-sp-2);
+.lf-prose-diff-body .lf-prose-diff-block-del {
+  border-inline-start-color: color-mix(in srgb, var(--lf-danger) 70%, transparent);
+  background: color-mix(in srgb, var(--lf-danger) 8%, transparent);
+}
+
+.lf-prose-diff-body .lf-prose-diff-block-ins {
+  border-inline-start-color: color-mix(in srgb, var(--lf-ok) 70%, transparent);
   background: color-mix(in srgb, var(--lf-ok) 8%, transparent);
-  margin-block: var(--lf-sp-2);
 }
 
 .lf-prose-diff-row-del {

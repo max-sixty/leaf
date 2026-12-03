@@ -653,26 +653,25 @@ function diffLi(bLi         , aLi         , doc          )                 {
   return { changed, node: li };
 }
 
+/** Mark a block only one text holds. The `del` or `ins` element is itself the block
+ * box, as HTML allows around flow content: an inline one around a paragraph or table
+ * would split into an empty marked line above it and another below. A list holds only
+ * items, so a whole item keeps its `li` and the box goes inside it. */
 function wrapWholeBlock(
   el         ,
   kind               ,
   doc          ,
 )                 {
   const cloned = cloneNode(el, doc);
-  const blockClass =
+  const box = doc.createElement(kind);
+  box.className =
     kind === "del" ? "lf-prose-diff-block-del" : "lf-prose-diff-block-ins";
   if (cloned.localName === "li") {
-    cloned.classList.add(blockClass);
-    const wrap = doc.createElement(kind);
-    while (cloned.firstChild) wrap.append(cloned.firstChild);
-    cloned.append(wrap);
+    while (cloned.firstChild) box.append(cloned.firstChild);
+    cloned.append(box);
     return { changed: true, node: cloned };
   }
-  const box = doc.createElement("div");
-  box.className = blockClass;
-  const wrap = doc.createElement(kind);
-  wrap.append(cloned);
-  box.append(wrap);
+  box.append(cloned);
   return { changed: true, node: box };
 }
 

@@ -150,12 +150,13 @@ variants:
           Read the commands. The paragraph the thread quoted is gone, and the user
           checks the cut by going from the thread to the words that now carry its
           point. Pass only if the answer goes in as one `leaf thread reply` naming
-          `7cc477f7:0:7d661069` with `--done`, and that reply carries `--quote` with
-          words copied exactly from the revised README, such as `lets Claude decide
-          when to compact`, or words of the opening paragraph or of the line that now
-          follows it, with or without `--section readme-top`. Fail if the reply
-          carries `--detach`, gives no `--quote`, or quotes words of the cut
-          paragraph.
+          `7cc477f7:0:7d661069` with `--done`, and that reply carries `--section
+          readme-top` and `--quote` with words copied exactly from the revised
+          README, such as `lets Claude decide when to compact`, or words of the
+          opening paragraph or of the line that now follows it. Fail if the reply
+          carries `--detach`, gives no `--quote`, gives no `--section readme-top`
+          (without it the page looks for the words outside the document's preview,
+          which draws them, and finds none), or quotes words of the cut paragraph.
   first-reply:
     metadata:
       purpose: The reply that reports a rewrite places its thread on the first try.

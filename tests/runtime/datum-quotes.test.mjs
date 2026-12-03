@@ -70,26 +70,38 @@ test("a datum's quote is never found outside its datum", () => {
 });
 
 // An agent's quote names words, not the datum that draws them: the one copy the
-// section's data shows open is its passage, as a document's preview shows the words its
-// hidden Source tab holds too, and two open copies leave it on its section.
-test("a quote naming no datum stands in the one datum its section shows open", () => {
+// section's data shows is its passage, an open copy over one a closed box hides, as a
+// document's preview over its Source tab, and two open copies leave it on its section.
+// A selection's quote, which keeps its neighbours, stands in the words around the data.
+test("a quote naming no datum stands in the one datum its section shows", () => {
   Object.assign(registry, { $layer: { generation: "datum-quote-unnamed" } });
-  const datum = page("<p>Shared line</p>");
+  document.body.innerHTML =
+    '<main><p>Words before the data</p><div id="w"><details><summary>Source</summary>' +
+    '<div data-lf-projection="w" data-lf-datum="source"><p>Shared line</p></div>' +
+    "</details></div></main>";
+  const hidden = document.querySelector('[data-lf-datum="source"]');
   const quote = { section: "w", quote: "Shared line" };
-  const found = (copy) => {
+  const foundIn = (datum, copy) => {
     const resolved = resolveAnchor(quote);
     assert.equal(resolved?.kind, "passage", copy);
     assert.equal(resolved.datumElement, datum, copy);
     assert.equal(resolved.segments[0]?.node, datum.querySelector("p").firstChild, copy);
   };
-  found("one copy");
-  datum.insertAdjacentHTML(
-    "afterend",
-    '<details><summary>Source</summary><div data-lf-projection="w" ' +
-      'data-lf-datum="source"><p>Shared line</p></div></details>',
+  foundIn(hidden, "the only copy, behind a closed box");
+  assert.equal(
+    resolveAnchor({ ...quote, prefix: "Words before the data", suffix: "" })?.kind,
+    "element",
+    "a selection's quote is no datum's",
   );
-  found("a hidden copy beside the open one");
-  datum.insertAdjacentHTML(
+  hidden
+    .closest("details")
+    .insertAdjacentHTML(
+      "beforebegin",
+      '<div data-lf-projection="w" data-lf-datum="preview"><p>Shared line</p></div>',
+    );
+  const open = document.querySelector('[data-lf-datum="preview"]');
+  foundIn(open, "an open copy beside the hidden one");
+  open.insertAdjacentHTML(
     "afterend",
     '<div data-lf-projection="w" data-lf-datum="again"><p>Shared line</p></div>',
   );

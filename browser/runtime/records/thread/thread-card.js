@@ -283,8 +283,10 @@ function quoteReading(get          , thread              ) {
     unmarked: Boolean(status) || Boolean(words && !placement?.exact),
     // A surviving element can still be a destination after its quoted words
     // have gone (rewritten text, replaced data or a virtual datum). Only a
-    // resolved passage can supply the original quote's complete reading.
-    localReading: Boolean(words) && placement?.kind !== "passage",
+    // resolved passage of those words can supply the quote's complete reading, which
+    // a passage a move put the thread on (`rewritten_from`) doesn't hold.
+    localReading:
+      Boolean(words) && (placement?.kind !== "passage" || Boolean(thread.rewritten_from)),
     trail:
       !detached && placement?.place
         ? partTrail(get, placement.place)

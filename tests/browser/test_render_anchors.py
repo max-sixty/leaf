@@ -356,7 +356,14 @@ def test_a_quote_of_words_a_script_draws_anchors_where_the_page_draws_them(
 
 
 # A README a document widget previews, whose second paragraph repeats the first's point.
-CUT_PARAGRAPH = "Without lanterns, the path is dark after sunset."
+CUT_PARAGRAPH = (
+    "Without lanterns, the garden path is dark from sunset until the morning, so a"
+    " visitor who arrives late walks it by the light of the house windows alone,"
+    " which reach only the first few steps past the gate, and from there on finds"
+    " the bends, the low wall by the pond and the steps down to the orchard by"
+    " memory, or by the glow of a phone held out in front at arm's length, which"
+    " shows the ground a pace ahead and nothing of the hedges on either side."
+)
 README_SOURCE = """<lf-text-document id="readme" label="README.md" preview="markdown"><pre>
 Lanterns light the garden path once the sun goes down.
 
@@ -373,7 +380,8 @@ def test_a_thread_moved_off_cut_words_stands_on_the_words_now_shown(browser, ser
     file reading holds, marks those words where the preview shows them, though the
     hidden Source tab holds them too. When a revision cuts the words a thread is on,
     the reply that moves it onto the words that now carry their point marks those, and
-    the thread's head goes on naming the cut words, marked changed."""
+    the thread's head goes on naming the cut words, marked changed, and opens them
+    whole."""
     url = live_url(
         serve(
             leaf_page(
@@ -389,10 +397,11 @@ def test_a_thread_moved_off_cut_words_stands_on_the_words_now_shown(browser, ser
         assert result.exit_code == 0, result.output
         return json.loads(result.output)
 
-    def marked():
-        page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
-        return page.evaluate(
-            "() => [...CSS.highlights.get('lf-mark')].map(r => r.toString()).join(' ')"
+    def marks(words: str):
+        page.wait_for_function(
+            "words => [...(CSS.highlights.get('lf-mark') ?? [])]"
+            ".map(r => r.toString()).join(' ') === words",
+            arg=words,
         )
 
     root = thread(
@@ -404,7 +413,7 @@ def test_a_thread_moved_off_cut_words_stands_on_the_words_now_shown(browser, ser
     head = thread_head(page, root["id"])
     expect(head.locator(".lf-thread-quote")).to_have_text(CUT_PARAGRAPH)
     expect(head.locator(".lf-anchor-status")).to_have_count(0)
-    assert marked() == CUT_PARAGRAPH
+    marks(CUT_PARAGRAPH)
 
     source = (serve.page_dir / "index.html").read_text()
     (serve.page_dir / "index.html").write_text(source.replace(CUT_PARAGRAPH, ""))
@@ -418,7 +427,11 @@ def test_a_thread_moved_off_cut_words_stands_on_the_words_now_shown(browser, ser
     expect(head.locator(".lf-thread-quote")).to_have_text(CUT_PARAGRAPH)
     expect(head.locator(".lf-anchor-status")).to_have_text("Changed")
     expect(head).not_to_have_attribute("data-lf-detached", "")
-    assert marked() == "once the sun goes down"
+    # The page no longer shows the cut words, so the head opens them whole.
+    expect(
+        head.get_by_role("button", name=re.compile("Show full quote"))
+    ).to_be_visible()
+    marks("once the sun goes down")
 
 
 # A diagram, which shows a thread on a box it didn't draw nowhere, beside a timeline,

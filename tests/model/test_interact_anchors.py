@@ -1005,7 +1005,9 @@ def test_the_agents_reply_places_a_thread_a_revision_moved(page_dir):
     in a thread a revision moved to its section is refused until it says where the
     thread stands, whether the server's activation already moved it or the revision
     the reply publishes would. Progress and reactions, which can't move a thread,
-    owe nothing, and a refusal names every choice the reply owes."""
+    owe nothing, and a refusal names every choice the reply owes. Wherever the reply
+    places the thread, the thread keeps the words it was about until a move puts it
+    back on them."""
     original = PAGE.replace(
         "<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha and Gamma</p>'
     )

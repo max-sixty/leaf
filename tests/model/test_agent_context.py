@@ -822,6 +822,19 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "summary_fork": summary_fork_model.prompt(
             "<thread-json>", {"from": "m1", "through": "m4"}
         ),
+        "clerk_repair_fork": clerk_model._repair_prompt(
+            Path("<page>"),
+            [
+                {
+                    "kind": "stale",
+                    "page": "<page>",
+                    "summary": "The page says the backfill runs nightly; it moved "
+                    "to Tuesdays.",
+                    "quote": "The backfill moves to Tuesdays.",
+                    "edit": None,
+                }
+            ],
+        ),
         "clerk_static_overhead_chars": {
             "turn_end_check_md": len(clerk_model.REFERENCE.read_text().strip()),
             "guidance_paragraphs": {

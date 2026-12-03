@@ -1921,12 +1921,12 @@ def test_working_the_evidence_in_an_option_is_not_a_pick(browser, serve):
     picked = "el => el.hasAttribute('selected')"
 
     page.locator("#ro-shot").get_by_role("radio", name="Slider", exact=True).click()
-    comparison = page.locator("#ro-shot wa-comparison")
+    comparison = page.locator("#ro-shot .lf-shotcomparison")
     comparison.scroll_into_view_if_needed()
     bounds = comparison.bounding_box()
     assert bounds is not None
     page.mouse.click(bounds["x"] + bounds["width"] / 4, bounds["y"] + 80)
-    expect(comparison).to_have_attribute("position", "100")
+    expect(comparison).to_have_attribute("data-lf-position", "100")
     assert not option.evaluate(picked), "clicking the shot answered the question"
     page.locator("#ro-shot").get_by_role("radio", name="Pair", exact=True).click()
     expect(page.locator("#ro-shot .lf-shot-view[value=pair]")).to_have_attribute(

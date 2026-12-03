@@ -30,7 +30,20 @@
     "erasableSyntaxOnly": true,
     "skipLibCheck": false,
     "checkJs": true,
-    "types": []
+    "types": [],
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnosticSeverity": {
+          "unstableApiUsage": "off",
+          "schemaNumber": "off",
+          "abortControllerInEffect": "off",
+          "globalErrorInEffectFailure": "off",
+          "globalErrorInEffectCatch": "off",
+          "unknownInEffectCatch": "off"
+        }
+      }
+    ]
   },
   "include": [
     "*.d.ts",

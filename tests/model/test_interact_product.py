@@ -43,7 +43,7 @@ from interact_support import (
 from leaf.base import files as files_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
-from leaf.base.findings import Finding, Rejected
+from leaf.base.findings import Rejected
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
@@ -57,7 +57,7 @@ from leaf.records.authored_checks.admission import (
     revision_publication,
 )
 from leaf.records.authored_checks.declarations import declaration_advice
-from leaf.records.markup_checks.instances import question_errors, reference_errors
+from leaf.records.markup_checks.instances import question_errors
 from leaf.source import layer as layer_model
 from leaf.source import obligation_sources as obligation_sources_model
 from leaf.source import vocabulary as vocabulary_model
@@ -167,15 +167,15 @@ def test_later_events_do_not_veto_source_readings(page_dir):
     assert settled.error is None and settled.revision == 2 and not settled.created
     assert check(page_dir).exit_code == 0
 
-    # Events cannot repair an invalid source either; only a corrected save does.
+    # Events cannot repair an invalid source either; only a corrected save does. So
+    # an append leaves the refusal in force too, and the source isn't checked again.
     source.write_text(PAGE.replace("</section>", ""))
     refused = revisioning_model.activate_source(page_dir)
     assert refused.error and refused.revision == 2 and not refused.created
     append_carried_log_record(
         page_dir, {"kind": "resolve", "author": "user", "parent": "c2"}
     )
-    still_refused = revisioning_model.activate_source(page_dir)
-    assert still_refused.error == refused.error and still_refused.revision == 2
+    assert revisioning_model.activate_source(page_dir) is refused
     source.write_text(PAGE.replace("<title>t</title>", "<title>repaired</title>"))
     repaired = revisioning_model.activate_source(page_dir)
     assert repaired.error is None and repaired.created and repaired.revision == 3
@@ -359,34 +359,6 @@ def test_a_question_on_a_page_stands_in_a_group_its_author_names(page_dir):
     assert refused(f"<p>Refill {suggestion}.</p>") == []
     # A message's widget is named by the message, so its markup needs no group.
     assert markup_findings(first, registry) == []
-
-
-def test_a_worker_is_assigned_only_to_a_goal(page_dir):
-    """The work reading assigns a worker only to the goal its `on` names, so an id of
-    an element with another role is refused, while a goal's passes."""
-    registry = vocabulary_model.load_registry(page_dir)
-    parser = SourceDocument(
-        '<lf-test-plan id="hub">'
-        '<lf-test-task id="goal" status="active"><strong>Goal</strong>'
-        '<lf-test-worker id="worker" state="waiting" on="tree"><strong>Worker</strong>'
-        '<lf-test-tree id="tree" source="project-worktrees"></lf-test-tree>'
-        "</lf-test-worker>"
-        '<lf-test-worker id="assigned" state="working" on="goal">'
-        "<strong>Assigned</strong></lf-test-worker>"
-        "</lf-test-task></lf-test-plan>"
-    )
-
-    errors = reference_errors(
-        parser.lf_elements, registry, parser.ids, parser.by_id, thread_ids=set()
-    )
-
-    assert errors == [
-        Finding(
-            "work-assignment",
-            "<lf-test-worker>",
-            {"line": 1, "attr": "on", "target": "tree", "target_tag": "lf-test-tree"},
-        )
-    ]
 
 
 def test_registry_examples_validate(page_dir):
@@ -629,9 +601,9 @@ def test_a_message_admits_an_option_that_leads_with_a_strong_and_no_label(page_d
     ]
 
 
-def test_reply_assigns_a_worker_to_a_goal_on_the_page(page_dir):
-    """A worker in reply markup may work on a goal on the page beside it, and one
-    naming a page element that isn't a goal never enters the log."""
+def test_reply_markup_may_refer_to_an_element_on_the_page(page_dir):
+    """A widget in reply markup may refer to an element on the page beside it, and one
+    naming no element never enters the log."""
     subjects = (
         '<lf-test-plan id="hub"><lf-test-task id="goal" status="active">'
         "<strong>Goal</strong>" + COMMAND_SUBJECTS + "</lf-test-task></lf-test-plan>"
@@ -662,9 +634,9 @@ def test_reply_assigns_a_worker_to_a_goal_on_the_page(page_dir):
             ],
         )
 
-    misassigned = reply("tree")
-    assert misassigned.exit_code != 0
-    assert 'on="tree" must name a goal' in words(misassigned.output)
+    dangling = reply("nowhere")
+    assert dangling.exit_code != 0
+    assert 'on="nowhere" names no element' in words(dangling.output)
 
     assigned = reply("goal")
     assert assigned.exit_code == 0, assigned.output

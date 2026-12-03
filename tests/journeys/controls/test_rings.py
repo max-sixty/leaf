@@ -49,22 +49,103 @@ def test_controls_show_keyboard_focus_without_ringing_pointer_activation(
                 "lf-shadow-focus.js": """
 import {shadowStage} from '/runtime/widget-api.js';
 import {offerAction} from '/runtime/lib/controls.js';
-import '/vendor/webawesome.esm.js';
+if (!customElements.get('ring-select')) {
+  customElements.define('ring-select', class extends HTMLElement {
+    constructor() {
+      super();
+      this.value = 'first';
+      this._open = false;
+    }
+    connectedCallback() {
+      if (this.shadowRoot) return;
+      const root = this.attachShadow({ mode: 'open' });
+      const style = document.createElement('style');
+      style.textContent = `
+        [part~="combobox"] { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--lf-border); }
+        [part~="combobox"] :is(input, button) { outline: none; }
+        [part~="listbox"] { display: flex; flex-direction: column; margin-top: 4px; }
+        [part~="listbox"][hidden] { display: none; }
+      `;
+      const comboboxWrap = document.createElement('div');
+      comboboxWrap.setAttribute('part', 'combobox');
+      const input = document.createElement('input');
+      input.setAttribute('role', 'combobox');
+      input.value = 'First route';
+      input.addEventListener('beforeinput', event => event.preventDefault());
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.setAttribute('part', 'clear-button');
+      clear.textContent = 'Clear';
+      comboboxWrap.append(input, clear);
+      const listbox = document.createElement('div');
+      listbox.setAttribute('part', 'listbox');
+      listbox.setAttribute('role', 'listbox');
+      listbox.hidden = true;
+      listbox.append(document.createElement('slot'));
+      root.append(style, comboboxWrap, listbox);
+      const options = () => [...this.querySelectorAll('[role="option"]')];
+      const show = () => {
+        this._open = true;
+        listbox.hidden = false;
+        const current = options().find(el => el.dataset.value === this.value) ?? options()[0];
+        current?.focus({ focusVisible: true });
+      };
+      const hide = () => {
+        this._open = false;
+        listbox.hidden = true;
+        input.focus({ focusVisible: true });
+      };
+      input.addEventListener('click', () => (this._open ? hide() : show()));
+      clear.addEventListener('click', () => {
+        this.value = null;
+        input.value = '';
+        input.focus({ focusVisible: true });
+      });
+      this.addEventListener('keydown', event => {
+        if (!this._open) return;
+        const list = options();
+        const index = list.indexOf(event.target);
+        if (event.key === 'ArrowDown' && index >= 0) {
+          event.preventDefault();
+          list[Math.min(index + 1, list.length - 1)]?.focus();
+        } else if (event.key === 'Enter' && index >= 0) {
+          event.preventDefault();
+          this.value = list[index].dataset.value;
+          input.value = list[index].textContent;
+          hide();
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          hide();
+        }
+      });
+    }
+  });
+}
 customElements.define('lf-shadow-focus', class extends HTMLElement {
   connectedCallback() {
     if (this._init) return; this._init = true;
-    const select = document.createElement('wa-select');
-    select.label = 'Choose a route';
-    select.withClear = true;
-    select.value = 'first';
+    const style = document.createElement('style');
+    style.textContent = `
+      ring-select::part(combobox lf-focus-visible-within) {
+        outline: var(--lf-focus-ring);
+        outline-offset: var(--lf-focus-ring-inset);
+      }
+      ring-select [role="option"] {
+        padding: 4px 8px;
+        --lf-ring-at: var(--lf-focus-ring-inset);
+      }
+    `;
+    const select = document.createElement('ring-select');
     for (const [value, label] of [['first', 'First route'], ['second', 'Second route']]) {
-      const option = document.createElement('wa-option');
-      option.value = value;
+      const option = document.createElement('div');
+      option.tabIndex = -1;
+      option.setAttribute('role', 'option');
+      option.dataset.value = value;
       option.textContent = label;
       select.append(option);
     }
     // A widget's own control in its shadow tree, built by role as a widget builds one.
-    shadowStage(this, [offerAction('word', '', 'Shadow button'), select]);
+    shadowStage(this, [style, offerAction('word', '', 'Shadow button'), select]);
   }
 });
 """
@@ -140,7 +221,7 @@ customElements.define('lf-shadow-focus', class extends HTMLElement {
         drawn,
     )
 
-    select = page.locator("#focus-shadow wa-select")
+    select = page.locator("#focus-shadow ring-select")
     combobox = select.get_by_role("combobox")
     listbox = select.locator('[part~="listbox"]')
     first = select.get_by_role("option", name="First route", exact=True)

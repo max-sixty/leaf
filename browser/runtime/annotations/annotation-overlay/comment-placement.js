@@ -430,7 +430,9 @@ const AXES                         = ["x", "y"];
 // It spans every column the surface could stand in, so the side is chosen from it;
 // `across(columns)` is the same room for a surface standing in those columns, where
 // chrome beside them, such as the floating panel's row under the page column, takes
-// none of its height (`shownWindow`). Each room names the box holding its top and its
+// none of its height (`shownWindow`). The chrome counts where it comes to rest, since a
+// surface places itself again as the chrome's change starts (floating.js,
+// `watchCovers`). Each room names the box holding its top and its
 // foot (`holders`): the region, or a box whose band clips the region there
 // (`shownRectHeld`), where that edge cuts the room further in than the window and the
 // chrome's covers alone do, and null where they bound it.
@@ -454,6 +456,7 @@ export function commentBoundary({
         gap: COMMENT_GAP,
         viewport: "layout",
         across: columns,
+        rest: true,
       });
       const held = within.holders;
       if (!held) return Object.assign(shown, { holders: { top: null, bottom: null } });
@@ -461,6 +464,7 @@ export function commentBoundary({
         gap: COMMENT_GAP,
         viewport: "layout",
         across: columns,
+        rest: true,
       });
       return Object.assign(shown, {
         holders: {

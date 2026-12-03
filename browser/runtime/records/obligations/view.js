@@ -58,7 +58,10 @@ import { PRESENTATION } from "../../readings/presentation.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { repaint } from "../../dom/repaint.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
-import { applicationPresenter } from "../../state/semantic-state.js";
+import {
+  applicationPresenter,
+  documentChangesAtom,
+} from "../../state/semantic-state.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
@@ -283,8 +286,10 @@ export function createObligationView({
   // the page advises it, whether it commits the answer, and its own press, so the
   // answer is the widget's, recorded as a press there would be.
   // Null while the obligation's source has no node, as in a thread turn not yet drawn; the
-  // caller then offers the arrival instead.
-  function choicesOf(item            ) {
+  // caller then offers the arrival instead. They are read from the page, so a view
+  // reading them through `get` follows the page as it is presented (`presentDocument`).
+  function choicesOf(get          , item            ) {
+    get(documentChangesAtom);
     const owner = obligationSource(item);
     if (!owner) return null;
     const seen = new Map                ();

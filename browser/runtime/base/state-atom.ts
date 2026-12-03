@@ -30,6 +30,22 @@ export type AtomRead = <A>(atom: Atom.Atom<A>) => A;
 /** Read `atom` once from `documentRuntime.registry` without subscribing. */
 export const readAtom: AtomRead = (atom) => documentRuntime.registry.get(atom);
 
+// Each state atom's and selection's Preact mirror, by the atom it mirrors.
+const mirrors: WeakMap<Atom.Atom<unknown>, () => unknown> = new WeakMap();
+/** Says that `read` reads `atom` through its Preact mirror (`mirrored`). */
+export const mirrorAtom = <T>(atom: Atom.Atom<T>, read: () => T) =>
+  void mirrors.set(atom as Atom.Atom<unknown>, read);
+/** The reader a legacy Preact caller hands a reader that takes `get`, such as
+ *  records/thread/anchor-placement.js's `placedAtWith`: each atom is read through its
+ *  mirror, so the Preact context around the call follows it, as it followed the reader
+ *  before it took `get`. An atom with no mirror, such as one derived from others, throws,
+ *  since a Preact caller reading it would follow nothing. It goes with the mirrors. */
+export const mirrored: AtomRead = <A>(atom: Atom.Atom<A>) => {
+  const read = mirrors.get(atom as Atom.Atom<unknown>);
+  if (!read) throw new Error("A Preact reader read an atom that has no mirror");
+  return read() as A;
+};
+
 export type StateAtom<T> = Readonly<{
   atom: Atom.Atom<T>;
   read: () => T;
@@ -63,12 +79,14 @@ export function createStateAtom<T>(
   ensureMounted();
   const readonlyAtom: Atom.Atom<T> = Atom.make((get) => get(writable));
   const mirror = signal(0);
+  const read = (): T => {
+    void mirror.value;
+    return registry.get(writable);
+  };
+  mirrorAtom(readonlyAtom, read);
   return Object.freeze({
     atom: readonlyAtom,
-    read: (): T => {
-      void mirror.value;
-      return registry.get(writable);
-    },
+    read,
     peek: (): T => registry.get(writable),
     set: (next: T): boolean => {
       ensureMounted();

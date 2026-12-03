@@ -681,11 +681,28 @@ function heardPage(records                  ) {
   const page = records.filter(
     (record) => !onSurface(record.target) && !countTitle(record),
   );
+  // An attribute written inside a closed box, which skips everything it holds (a closed
+  // tab's panel, under `content-visibility: hidden`, or a closed disclosure), moves no
+  // target: the box keeps its size whatever it holds, and a row whose target stands
+  // there is withheld until the box draws. Opening the box is a write on the box
+  // itself, which is heard. A document a closed tab holds, drawn once the page has
+  // presented, writes only such attributes. A page's CSS can still reach out of the box
+  // for such a write, as `:has()` can, and move a target unheard where no watched box
+  // resizes. An `auto` box skips only while off screen, and a child it draws no box for
+  // may be one just hidden, so a write in one is heard.
+  const closedIn = (element         ) => {
+    const box = skipper(element);
+    return (
+      box !== null &&
+      (box.localName === "details" ||
+        getComputedStyle(box).contentVisibility === "hidden")
+    );
+  };
   const movedPage = page.some(
     (record) =>
-      record.type === "attributes" ||
       (record.target instanceof Element && wantedGeometry.has(record.target)) ||
-      covered.has(record.target.getRootNode()),
+      covered.has(record.target.getRootNode()) ||
+      (record.type === "attributes" && !closedIn(record.target           )),
   );
   // Each row climbs once from its target and its anchor, rather than asking of every
   // moved node whether it holds them: a first paint moves a node per widget.

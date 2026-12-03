@@ -1,5 +1,5 @@
 /* The On Me walk: `m` and Shift+`m` page through everything waiting on the user,
-   in the order the floating panel's On Me view lists it (`onMeGroups`). The view opens
+   in the order the floating panel's On Me view lists it (`groupsOf`). The view opens
    with `g M`, as Threads opens with `g T` and `t` walks the threads.
 
    On Me groups its items one of three ways, which the user picks at the view's foot
@@ -8,7 +8,7 @@
    under a word for what each is (`queueStop`); and By <agent>, under the goals of the
    agent's plan whose steps name them, those no goal names last. Until the user picks, a
    plan that gives the user a step groups By <agent>, else By place. The walk steps
-   through the groups' items in the list's one order (`onMeGroups`), so successive
+   through the groups' items in the list's one order (`groupsOf`), so successive
    presses reach successive rows. The user chose these groupings over Leaf
    ordering by what the plan waits on, an agent's note with picks, and a priority on
    every obligation, each needing a new contract or a guess. A step from where the user
@@ -30,7 +30,7 @@
    card's to-do, so travel's `arrive` puts the user where its subject stands
    (`subjectPlace`). An On Me card's Show arrives through the same
    function (`arriveAtItem`), for an item on either list or one that is done, and
-   offers itself where that arrival goes anywhere (`arrivesAt`).
+   offers itself where that arrival goes anywhere (`arrivesAtWith`).
 
    A walk starts from the user's place, and steps off a stop only where the user is on
    it, by the rule every walk shares (records/current-target.js, `walkOrigin` and `stepFrom`).
@@ -102,26 +102,27 @@ import { obligationEnding, obligationWord } from "../records/obligations/answer.
 import { answeredInWords } from "../records/obligations/model.js";
 import {
   obligationPlace,
+  obligationsAtom,
   readObligations,
   subjectPlace,
 } from "../records/obligations/place.js";
-import type { AtomRead } from "../base/state-atom.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { mirrored, type AtomRead } from "../base/state-atom.js";
 import {
   planAtom,
   queuesAtom,
-  readPlan,
   readQueues,
   type CurrentQueueItem,
 } from "../state/queue-api.js";
 import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { threadIn } from "../records/thread/focus.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
-import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
-import { threadNamed } from "../records/thread/state.js";
-import { addressableLabel } from "../readings/addressable-names.js";
+import { partOver, resolveThreadPlaceWith } from "../records/thread/placement.js";
+import { threadNamed, threadStateAtom } from "../records/thread/state.js";
+import { addressableLabelWith } from "../readings/addressable-names.js";
 import { userChoice } from "../state/storage.js";
 import { kept, keptEach } from "../state/kept.js";
-import { agentName } from "../state/semantic-state.js";
+import { agentName, documentChangesAtom } from "../state/semantic-state.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { beginWalk, listWalkPosition } from "../records/walk-position.js";
 import { prepareNavigationStep } from "../records/history.js";
@@ -227,64 +228,73 @@ export function createQueueWalk({
   arriveAtThread: ReturnType<typeof createNavigation>["arriveAtThread"];
   arrive: Arrive;
 }) {
-  // The element a stop stands at on the page, if it has one.
-  const stopElement = (stop: Stop) =>
+  // The element a stop stands at on the page, if it has one. A reader that takes `get`
+  // here reads through it what a view follows; a press of `m` reads through the
+  // mirrors (`mirrored`).
+  const stopElement = (get: AtomRead, stop: Stop) =>
     stop.kind === "obligation"
       ? stop.thread !== null
-        ? resolveThreadPlace(threadNamed(stop.thread))
-        : obligationPlace(stop.obligation).node
+        ? resolveThreadPlaceWith(get, threadNamed(stop.thread, get(threadStateAtom)))
+        : obligationPlace(stop.obligation, get(obligationsAtom).all).node
       : stop.thread !== null
-        ? resolveThreadPlace(threadNamed(stop.thread))
+        ? resolveThreadPlaceWith(get, threadNamed(stop.thread, get(threadStateAtom)))
         : subjectPlace(stop.subject);
 
-  // Where a stop stands on the page, if anywhere.
-  const pagePlace = (stop: Stop) => {
-    const at = stopElement(stop);
+  // Where a stop stands on the page, if anywhere: read from the page, so a reader
+  // following it through `get` follows the page as it is presented (`presentDocument`).
+  const pagePlace = (get: AtomRead, stop: Stop) => {
+    get(documentChangesAtom);
+    const at = stopElement(get, stop);
     return at?.isConnected && !inChrome(at) ? at : null;
   };
 
   // An item's seat: its stop, the element the stop stands at (`pagePlace`) and the
   // heading over that element (`partOver`).
-  const seatFor = (item: QueueItem): Seat => {
+  const seatFor = (get: AtomRead, item: QueueItem): Seat => {
     const stop = queueStop(item);
-    const place = pagePlace(stop);
+    const place = pagePlace(get, stop);
     return { stop, place, heading: place ? partOver(place) : null };
   };
-  // On Me's reading of the page: each item's seat, made when the item is first asked
+  // The walk's reading of the page: each item's seat, made when the item is first asked
   // about (`seats`), and the walk's stops in On Me's order and in page order (`stops`,
   // `pageStops`). Each is kept until something it read changes (state/kept.js), the lists, the
   // obligations and the plan the server read, the user's grouping, the page's reading
-  // and the threads' placement among them, so a press of `m`, the position it announces
-  // and the On Me view look items up rather than reading the page for each item
-  // (AGENTS.md, "Responsiveness").
-  const seats = keptEach(seatFor);
+  // and the threads' placement among them, so a press of `m` and the position it
+  // announces look items up rather than reading the page for each item (AGENTS.md,
+  // "Responsiveness").
+  const seats = keptEach((item: QueueItem) => seatFor(mirrored, item));
+  // Each item's seat as On Me's views read it, one atom for each item, which its groups
+  // and its rows share, and which follows what `seatFor` reads through `get`.
+  const seatAtom = Atom.family((item: QueueItem) =>
+    Atom.make((get) => seatFor(get, item)),
+  );
+  const seatsWith = (get: AtomRead) => (item: QueueItem) => get(seatAtom(item));
 
   // Items of any list in the walk's order: by where each is arrived at on the page, and
   // those with no place there after, in the list's own order.
-  const inWalkOrder = <T extends QueueItem>(items: readonly T[]) =>
-    byRenderedOrder(items, (item) => seats(item).place);
+  const inWalkOrder = <T extends QueueItem>(
+    items: readonly T[],
+    seatOf: (item: QueueItem) => Seat,
+  ) => byRenderedOrder(items, (item) => seatOf(item).place);
 
   // How On Me groups now: the user's choice, else By <agent> where the plan gives the
   // user a step, which stays so as the user answers it, else By place.
   const groupingWith = (get: AtomRead) =>
     chosenGrouping.readWith(get) ??
     ((get(planAtom)?.steps ?? []).some(givesUser) ? "plan" : "place");
-  const grouping = () =>
-    chosenGrouping.read() ??
-    ((readPlan()?.steps ?? []).some(givesUser) ? "plan" : "place");
+  const grouping = () => groupingWith(mirrored);
   // What the heading of the part of the page an item stands in says.
-  const itemPlace = (item: QueueItem) => {
-    const { heading } = seats(item);
-    return heading ? addressableLabel(heading) : "";
+  const placeWith = (get: AtomRead, item: QueueItem) => {
+    const { heading } = seatsWith(get)(item);
+    return heading ? addressableLabelWith(get, heading) : "";
   };
   // Everything On Me has held on this page: what waits on the user and what the user
   // finished. It only grows as they answer, so an order read from it holds still while
   // the list empties.
-  const heldOnMeFrom = (reading: ReturnType<typeof readQueues>) => [
+  const heldOnMe = (reading: ReturnType<typeof readQueues>) => [
     ...reading.on_user,
     ...reading.done.filter((item) => item.owner === "user"),
   ];
-  const heldOnMe = () => heldOnMeFrom(readQueues());
   // `items` in On Me's groups (`grouping`), each a `title` over its items, and `leads`,
   // the items that lead their walk stops: the list's one order, which the walk follows
   // too. The groups and their order are read from
@@ -298,20 +308,29 @@ export function createQueueWalk({
   // draws on another item's card (`carried`, record ids), so a question a decision's
   // card carries, standing on a row of its own once the decision is answered, moves no
   // group while the card holds it.
-  function onMeGroups(
+  // The view reads its seats through `get` (`seatsWith`); the walk's stops, kept
+  // themselves, read the walk's (`seats`).
+  const onMeGroupsWith = (
+    get: AtomRead,
     items: readonly QueueItem[],
-    by: Grouping = grouping(),
-    carried: Set<string> = new Set(),
-    get: AtomRead | null = null,
+    by: Grouping,
+    carried: Set<string>,
+  ) => groupsOf(get, seatsWith(get), items, by, carried);
+  function groupsOf(
+    get: AtomRead,
+    seatOf: (item: QueueItem) => Seat,
+    items: readonly QueueItem[],
+    by: Grouping,
+    carried: Set<string>,
   ) {
-    const heldItems = get ? heldOnMeFrom(get(queuesAtom)) : heldOnMe();
+    const heldItems = heldOnMe(get(queuesAtom));
     const keyed = new Map(
       [...heldItems.filter((item) => !carried.has(item.id)), ...items].map((item) => [
         item.id,
         item,
       ]),
     );
-    const basis = inWalkOrder([...keyed.values()]);
+    const basis = inWalkOrder([...keyed.values()], seatOf);
     type Group = {
       key: string | Element;
       title: string;
@@ -332,8 +351,7 @@ export function createQueueWalk({
       groups.set(identity, created);
       return created;
     }
-    const goals =
-      by === "plan" ? ((get ? get(planAtom) : readPlan())?.steps ?? []) : [];
+    const goals = by === "plan" ? (get(planAtom)?.steps ?? []) : [];
     const planGroups = goals.map((goal, at) =>
       group(`goal:${at}`, `goal:${at}`, goal.title ?? `Goal ${at + 1}`, namedIn(goal)),
     );
@@ -345,21 +363,21 @@ export function createQueueWalk({
       if (unplanned)
         return planGroups.find((held) => held.named?.includes(item.id)) ?? unplanned;
       if (by === "kind") {
-        const noun = seats(item).stop.noun;
+        const noun = seatOf(item).stop.noun;
         return group(noun, `kind:${noun}`, noun);
       }
-      const { heading } = seats(item);
+      const { heading } = seatOf(item);
       return group(
         heading,
         heading ?? "place",
-        heading ? addressableLabel(heading) : "The whole page",
+        heading ? addressableLabelWith(get, heading) : "The whole page",
       );
     };
     // The basis establishes group order before the visible items select their seats.
     for (const item of basis) groupOf(item);
     const stops = new Map<string, { at: number; items: QueueItem[] }>();
     basis.forEach((item, at) => {
-      const key = seats(item).stop.key;
+      const key = seatOf(item).stop.key;
       const previous = stops.get(key);
       if (previous) previous.items.push(item);
       else stops.set(key, { at, items: [item] });
@@ -416,9 +434,13 @@ export function createQueueWalk({
   }
   // The walk's stops in On Me's order, and in page order whatever On Me's grouping.
   const stops = kept(() =>
-    stopsAmong(onMeGroups(readQueues().on_user).flatMap((group) => group.items)),
+    stopsAmong(
+      groupsOf(mirrored, seats, readQueues().on_user, grouping(), new Set()).flatMap(
+        (group) => group.items,
+      ),
+    ),
   );
-  const pageStops = kept(() => stopsAmong(inWalkOrder(readQueues().on_user)));
+  const pageStops = kept(() => stopsAmong(inWalkOrder(readQueues().on_user, seats)));
 
   // The stops of a walk within `region`: every On Me stop whose queue item `region`
   // holds (`readObligations(region).user`), in page order whatever On Me's grouping, as
@@ -426,7 +448,10 @@ export function createQueueWalk({
   function stopsWithin(region: Element) {
     const held = new Set(readObligations(region).user.map((item) => item.id));
     return stopsAmong(
-      inWalkOrder(readQueues().on_user.filter((item) => held.has(item.id))),
+      inWalkOrder(
+        readQueues().on_user.filter((item) => held.has(item.id)),
+        seats,
+      ),
     );
   }
   const stopsOf = (region: Element | null | undefined) =>
@@ -484,7 +509,7 @@ export function createQueueWalk({
     return (
       list.findLast((stop) => {
         if (stop.kind !== "subject") return false;
-        const at = stopElement(stop);
+        const at = stopElement(mirrored, stop);
         return at && under(here, at);
       }) ?? null
     );
@@ -562,7 +587,7 @@ export function createQueueWalk({
       return arriveAtRecord(record);
     }
     if (stop.kind === "thread") return arriveAtThread(stop.id, stop.message);
-    return arriveAtElement(() => stopElement(stop));
+    return arriveAtElement(() => stopElement(mirrored, stop));
   }
 
   // Where the walk stands in the list, named by the list since it counts every kind.
@@ -684,10 +709,10 @@ export function createQueueWalk({
   // offer: its place on the page, or a widget in a thread the page draws no passage for,
   // which the panel opens with the user on the widget. A question can also arrive at
   // its exact message, including in an unanchored thread.
-  const arrivesAt = (item: QueueItem) => {
+  const arrivesAtWith = (get: AtomRead, item: QueueItem) => {
     const stop = stopOf(item);
     return (
-      Boolean(seats(item).place) ||
+      Boolean(seatsWith(get)(item).place) ||
       (stop.kind === "thread" && Boolean(stop.message)) ||
       (stop.kind === "obligation" && stop.thread !== null)
     );
@@ -760,15 +785,17 @@ export function createQueueWalk({
   }
 
   // On Me's list as the panel draws it: its groups, the grouping they stand in and the
-  // user's choice of it, the heading each item's row names as its place, and whether
-  // one of its items is arrived at on `node`, as a walk standing there would be on it
+  // user's choice of it, the heading each item's row names as its place, whether the
+  // walk takes the user somewhere for an item (`arrivesAtWith`), and whether one of its
+  // items is arrived at on `node`, as a walk standing there would be on it
   // (`currentLocationStop`), so On Me's card shows what travel took the user to.
   const onMe = Object.freeze({
-    groups: onMeGroups,
+    groupsWith: onMeGroupsWith,
     grouping,
     groupingWith,
     choose: (value: Grouping | null) => chosenGrouping.write(value),
-    place: itemPlace,
+    placeWith,
+    arrivesAtWith,
     lists: (node: Element | null) =>
       Boolean(
         node &&
@@ -780,5 +807,5 @@ export function createQueueWalk({
       ),
   });
 
-  return { arriveAtItem, arrivesAt, goToObligation, onMe, nextWithin };
+  return { arriveAtItem, goToObligation, onMe, nextWithin };
 }

@@ -47,12 +47,10 @@
  * reader chose another in this tab, and the reader chooses from there. The maintainer
  * chose to make it the author's setting, since each view shows a different kind of
  * change best and Slider's even split shows only one version of a change that sits in
- * one half of the frame. Web Awesome owns the comparison divider (`wa-comparison`), and
- * `lf-shot` loads `webawesome-views` with itself so Slider takes the reader's first
- * drag once the page shows; the view chooser itself is a native radio group
- * (`RoveRadioGroup`). Pixels needs only the two images, so it shows at once, and its mask
- * follows. Masks are computed only once Pixels shows. The divider's exact position
- * survives switching views.
+ * one half of the frame. Effect UI Kit's `Slider` owns the comparison divider, and its
+ * `RadioGroup` (`radioGroup`) owns the view chooser. Pixels needs only the two images,
+ * so it shows at once, and its mask follows. Masks are computed only once Pixels shows.
+ * The divider's exact position survives switching views.
  * Replacing either capture refreshes evidence inside the retained controls and
  * viewports, preserving the reader's inspection. A replaced pair loads as the first
  * pair does: its predecessor's frames stand until its own load, and outlines and a
@@ -79,6 +77,7 @@ import {
   Query,
   Renderer,
   Schema,
+  Slider,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -88,12 +87,7 @@ import {
   declare,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import {
-  afterPresentation,
-  focusDestination,
-  frameFor,
-  scopedMediaUrl,
-} from "/runtime/widget-api.js";
+import { afterPresentation, frameFor, scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import {
   actionPress,
@@ -111,7 +105,6 @@ import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
-import { plainPress } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
@@ -191,7 +184,7 @@ const Message = UiSchema.TaggedEnum({
   FullFrameChanged: { full: Schema.Boolean },
   OutlinesChanged: { outlines: Schema.Boolean },
   DividerRead: { position: Schema.Number },
-  DividerPressed: { onHandle: Schema.Boolean },
+  DividerPressed: {},
   SliderClicked: {},
 });
 type Msg = typeof Message.Type;
@@ -515,6 +508,31 @@ const ShotSurface = Mount.makeStream(
     }),
 );
 const Viewport = Html.ref("shot-viewport", "div");
+// A second finger must not start a drag or steal focus from the primary contact's
+// destination.
+const GuardDivider = Mount.make(
+  "GuardShotDivider",
+  { args: {} },
+  (node: HTMLDivElement) =>
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const listeners = new AbortController();
+          const { signal } = listeners;
+          node.addEventListener(
+            "pointerdown",
+            (event) => {
+              if (!event.isPrimary) event.stopPropagation();
+            },
+            { capture: true, signal },
+          );
+          return listeners;
+        }),
+        (listeners) => Effect.sync(() => listeners.abort()),
+      );
+      return yield* Effect.never;
+    }),
+);
 const SyncPanes = Mount.make(
   "SyncShotPanes",
   { args: { before: Renderer.Ref, after: Renderer.Ref } },
@@ -545,81 +563,9 @@ const SyncPanes = Mount.make(
     }),
 );
 
-const Comparison = Html.customElement({
-  tag: "wa-comparison",
-  properties: { position: Schema.Number },
-});
 export function isView(view: unknown): view is typeof View.Type {
   return view === "slider" || view === "pair" || view === "pixels";
 }
-const partOf = (event: Event, part: string) =>
-  event
-    .composedPath()
-    .find(
-      (node) =>
-        node instanceof HTMLElement &&
-        node.getAttribute("part")?.split(/\s+/).includes(part),
-    );
-
-const ListenDivider = Mount.makeStream(
-  "WatchShotDivider",
-  { args: { alt: Schema.String, position: Schema.Number } },
-  (comparison: HTMLElementTagNameMap["wa-comparison"], _, changes) => {
-    const gestures = listenEvents<Msg>((send, signal) => {
-      comparison.addEventListener(
-        "change",
-        () => send(Message.DividerRead({ position: comparison.position })),
-        { signal },
-      );
-      comparison.addEventListener(
-        "pointerdown",
-        (event) => {
-          if (!event.isPrimary || event.button !== 0) return;
-          send(Message.DividerPressed({ onHandle: Boolean(partOf(event, "handle")) }));
-        },
-        { signal },
-      );
-      comparison.addEventListener(
-        "click",
-        (event) => {
-          // The library captures a divider press, so its ending click targets the
-          // divider even where the press started on the handle.
-          if (!partOf(event, "divider") && plainPress(event))
-            send(Message.SliderClicked());
-        },
-        { signal },
-      );
-    });
-    // Web Awesome owns this shadow node. Set its name after the library has drawn
-    // the position, which also gives its own ARIA update time to finish.
-    const naming = changes.pipe(
-      Stream.mapEffect(({ alt, position }) =>
-        Effect.promise(async (signal) => {
-          await comparison.updateComplete;
-          if (signal.aborted || !comparison.handle) return;
-          const { handle } = comparison;
-          keeps(handle, "aria-label", `Before and after — ${alt}`);
-          keeps(
-            handle,
-            "aria-valuetext",
-            `Before ${position}%, after ${100 - position}%`,
-          );
-          handle.lfPreview = () => ({ name: "Before and after" });
-        }),
-      ),
-    );
-    return gestures.pipe(Stream.drainFork(naming));
-  },
-);
-const Divider = Html.ref("shot-divider", "wa-comparison");
-const FocusDivider = Command.make("FocusShotDivider", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const comparison = Option.getOrNull(yield* refs.lookup(Divider));
-    if (comparison?.handle) focusDestination(comparison.handle, "press");
-    return Component.noop;
-  }),
-);
 
 // The reader's inspection choices that differ from where the pair opens, as this tab
 // keeps them.
@@ -806,10 +752,7 @@ export const Shot = Html.component({
     OptionsOpened: ($) => $.run(HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
     FullFrameChanged: ($, { full }) => $.evolve({ full }),
     OutlinesChanged: ($, { outlines }) => $.evolve({ outlines }),
-    DividerPressed: ($, { onHandle }) => {
-      const next = $.evolve({ dragged: false });
-      return onHandle ? next.run(FocusDivider.make()) : next;
-    },
+    DividerPressed: ($) => $.evolve({ dragged: false }),
     DividerRead: ($, { position }) => $.evolve({ position, dragged: true }),
     SliderClicked: ($) =>
       $.model.dragged ? $ : $.evolve({ position: $.model.position > 50 ? 0 : 100 }),
@@ -843,19 +786,77 @@ export const Shot = Html.component({
       error && !shown.capture
         ? undefined
         : model.view === "slider"
-          ? Comparison(h)
-              .class("lf-shotcomparison lf-media-frame")
-              .attrs(generated)
-              .ref(Divider)
-              .position(model.position)
-              .onMount(ListenDivider({ alt, position: model.position }))
-              .children(
-                h.span
-                  .attrs(offerAttributes("span", "lf-shot-handle"))
-                  .attr("slot", "handle")
-                  .attr("aria-hidden", "true"),
-                frames,
-              )
+          ? Slider(h, {
+              key: "comparison",
+              props: {
+                value: model.position,
+                min: 0,
+                max: 100,
+                step: 1,
+                largeStep: 10,
+              },
+              onEmit: {
+                Moved: ({ value }) => Message.DividerRead({ position: Number(value) }),
+                Committed: () => undefined,
+              },
+              view: (slider) =>
+                slider
+                  .root(
+                    h.div
+                      .class("lf-shotcomparison lf-media-frame")
+                      .attrs({
+                        ...generated,
+                        "data-lf-position": String(model.position),
+                      })
+                      .style({ "--lf-shot-position": `${model.position}%` })
+                      .on("pointerdown", ({ button }) =>
+                        button === 0 ? Message.DividerPressed() : undefined,
+                      ),
+                  )
+                  .children(
+                    frames,
+                    slider
+                      .control(h.div.class("lf-shot-slider-control").attrs(generated))
+                      .children(
+                        slider
+                          .track(
+                            h.div
+                              .class("lf-shot-divider-track")
+                              .attrs(generated)
+                              .onMount(GuardDivider({})),
+                          )
+                          .children(
+                            h.span
+                              .attrs(offerAttributes("span", "lf-shot-divider-line"))
+                              .attr("aria-hidden", "true"),
+                            slider
+                              .thumb({
+                                element: h.div
+                                  .class("lf-shot-divider-handle")
+                                  .attrs(generated)
+                                  .prop("lfPreview", () => ({
+                                    name: "Before and after",
+                                  })),
+                                input: h.input
+                                  .class("lf-shot-divider-input")
+                                  .attrs({
+                                    ...generated,
+                                    "aria-label": `Before and after — ${alt}`,
+                                    "aria-valuetext": `Before ${model.position}%, after ${100 - model.position}%`,
+                                  })
+                                  .prop("lfPreview", () => ({
+                                    name: "Before and after",
+                                  })),
+                              })
+                              .children(
+                                h.span
+                                  .attrs(offerAttributes("span", "lf-shot-handle"))
+                                  .attr("aria-hidden", "true"),
+                              ),
+                          ),
+                      ),
+                  ),
+            })
           : frames;
     const lengths = Object.entries(geometry?.vars ?? {}).map(([name, value]) => [
       `--lf-shot-${name}`,
@@ -899,8 +900,7 @@ export const Shot = Html.component({
             h.div
               .class("lf-shotcanvas")
               .attrs(generated)
-              // The scope describes Web Awesome's native bindings. The comparison's
-              // Mount reads the events that the library dispatches.
+              // The scope describes the slider's native bindings.
               .onMount(
                 Contribute({
                   keys: model.view === "slider" ? dividerKeys : undefined,
@@ -963,22 +963,26 @@ function shotFrame(
   alt: string,
   stacked: boolean,
 ) {
-  return h.div
-    .class("lf-shotframe")
-    .attrs({
-      ...generated,
-      "data-lf-state": side,
-      "data-lf-scroll-host": side,
-      slot:
-        model.view === "slider" ? (side === "before" ? "after" : "before") : undefined,
-    })
-    .children(
-      h.div
-        .class("lf-shot-frame-label")
-        .attrs({ ...generated, "data-lf-state": side })
-        .children(caption(h, side, stacked)),
-      shotViewport(h, side, model, shown, alt),
-    );
+  const frame = h.div.class("lf-shotframe").attrs({
+    ...generated,
+    "data-lf-state": side,
+    "data-lf-scroll-host": side,
+  });
+  return (
+    model.view === "slider"
+      ? frame.on("click", ({ button, alt: altKey, ctrl, meta, shift }) =>
+          button === 0 && !altKey && !ctrl && !meta && !shift
+            ? Message.SliderClicked()
+            : undefined,
+        )
+      : frame
+  ).children(
+    h.div
+      .class("lf-shot-frame-label")
+      .attrs({ ...generated, "data-lf-state": side })
+      .children(caption(h, side, stacked)),
+    shotViewport(h, side, model, shown, alt),
+  );
 }
 
 function shotViewport(
@@ -1143,8 +1147,8 @@ function toolbar(
         optionClass: "lf-shot-view",
         value: (view) => view,
         checked: (view) => model.view === view,
-        render: (button, view) =>
-          button.on("click", Message.ViewChosen({ view })).children(views[view]),
+        onPick: (view) => Message.ViewChosen({ view }),
+        render: (button, view) => button.children(views[view]),
       }),
       h.div
         .attrs(offer("div", "lf-shot-tools"))

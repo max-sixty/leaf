@@ -4,13 +4,14 @@ Some readings of a page are dear to repeat: a revision's parse, a candidate's ca
 and check, the page's vocabulary, the activation answer, the presence token, the
 events its log holds. Others are what a later answer is built from, such as the
 readings the page's server last sent. Each is kept in the page's `PageMemory` under
-one of these rules, so a kept reading is never stale, only dropped:
+one of these rules, so a kept reading is never stale, only dropped, but for the
+activation answer the last rule names:
 
 - A reading of files is kept beside their stamps and made again once one moves
-  (`revision_artifact.read_revision`, `revisioning.held_activation`). A reading made
-  over the page's layer is kept beside the layer's vocabulary and made again once
-  another replaces it (`revision_artifact._Revisions`). A reading of the log, which
-  only grows, is kept beside the place in the log it read to, and reads on from there
+  (`revision_artifact.read_revision`). A reading made over the page's layer is kept
+  beside the layer's vocabulary and made again once another replaces it
+  (`revision_artifact._Revisions`). A reading of the log, which only grows, is kept
+  beside the place in the log it read to, and reads on from there
   (`event_log.read_events`).
 - A reading keyed by a name that never changes meaning is kept as it was made: a
   revision's marker names one bundle for good (`revision_artifact.read_artifact`).
@@ -19,6 +20,11 @@ one of these rules, so a kept reading is never stale, only dropped:
 - The readings the page's server last sent are kept as the baselines a later answer is
   patched from, the most recent few (`served_state.tail`). Each is named by its
   content and never sent again, so none can go stale.
+- The activation answer is kept beside its source's stamps alone
+  (`revisioning.held_activation`). A few findings that refuse a source compare it
+  with the log, so an event can clear one, and the refusal stands until the source is
+  saved again. Checking it again whenever the log moved would cost every gesture a
+  whole check of the source.
 
 A memory also holds what lasts as long as the process keeps the page: the page's
 change subscription (`file_changes.page_changes`) and the mark of a page Leaf deletes

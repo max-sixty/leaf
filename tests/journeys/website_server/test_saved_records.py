@@ -344,9 +344,9 @@ def test_saved_website_record_keeps_an_unstamped_revisions_publication_date(
     os.utime(
         revision_path(private, activation.revision), (1_700_000_000, 1_700_000_000)
     )
-    expected = website_server.PageStateService(private).page_state()["browser"][
-        "views"
-    ][str(activation.revision)]["published_at"]
+    expected = website_server.PageStateService(private).page_state()["active"][
+        "activated_at"
+    ]
     with durable_page_store() as (store_url, _stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
         assert restore(site)
@@ -357,10 +357,7 @@ def test_saved_website_record_keeps_an_unstamped_revisions_publication_date(
     recovered = website_server.initial_state(
         replacement / "page", "/example", "release"
     )
-    assert (
-        recovered["browser"]["views"][str(activation.revision)]["published_at"]
-        == expected
-    )
+    assert recovered["active"]["activated_at"] == expected
 
 
 def test_a_session_that_swaps_an_image_goes_on_saving(page_dir, tmp_path, monkeypatch):

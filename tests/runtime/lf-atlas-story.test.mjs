@@ -43,40 +43,35 @@ test("the worktree keeps the snapshot it can show while new evidence is held", (
     assert.equal(s.model.pending, false);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("Show latest releases the plan's stopped work and requests the latest from its children", () =>
+test("Show latest requests the latest from the plan's children", () =>
   Effect.gen(function* () {
     const host = Equal.byReferenceUnsafe(document.createElement("lf-atlas-plan"));
     const s = yield* Story.make(AtlasPlan, {
       host,
       label: "Importer plan",
-      overview: {
-        region: Equal.byReferenceUnsafe(document.createElement("section")),
-        list: Equal.byReferenceUnsafe(document.createElement("ul")),
-        button: Equal.byReferenceUnsafe(document.createElement("button")),
-        counts: {
-          progress: "0 / 1 complete",
-          running: 0,
-          workers: 0,
-          quiet: 0,
-          stopped: 1,
-        },
-        stopped: [["parse", "Parser review"]],
-      },
+      button: Equal.byReferenceUnsafe(document.createElement("button")),
     });
-    s.send({ _tag: "PressedLatest" }).expectExact(ShowHeld, ShowAtlasChildren);
-    assert.equal(s.pending[1].command.args.host, host);
-    s.resolve(ShowHeld, Component.noop).resolve(ShowAtlasChildren, Component.noop);
+    s.send({ _tag: "PressedLatest" }).expectExact(ShowAtlasChildren);
+    assert.equal(s.pending[0].command.args.host, host);
+    s.resolve(ShowAtlasChildren, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("a worker asked for the latest releases its own held report", () =>
+test("a worker shows its report's note from its state, and releases a held one when asked", () =>
   Effect.gen(function* () {
     const host = Equal.byReferenceUnsafe(document.createElement("lf-atlas-worker"));
-    const s = yield* Story.make(AtlasWorker, {
-      host,
-      stateWord: "working",
-      quiet: false,
-      report: { text: "Checking declarations.", heard: null },
-    });
+    const note = "Checking declarations.";
+    const verb = {
+      action: "state",
+      value: "working",
+      detail: { value: "working", text: note },
+    };
+    const s = yield* Story.make(AtlasWorker, { host, state: { state: verb } });
+    assert.equal(s.model.note, note);
+
+    // A newer note held back while it is read leaves the one drawn.
+    s.send({ _tag: "NoteRead", note, pending: true });
+    assert.equal(s.model.note, note);
+    assert.equal(s.model.pending, true);
     s.send({ _tag: "ShowLatest" })
       .expectExact(ShowHeld)
       .resolve(ShowHeld, Component.noop);

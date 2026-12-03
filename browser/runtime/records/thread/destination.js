@@ -121,7 +121,7 @@ import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js
 import { presented } from "../../dom/geometry.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { replyThreadKey } from "./replies.js";
-import { threadNamed } from "./state.js";
+import { threadNamed, threadStateAtom } from "./state.js";
 import { heldThread, openingPart, threadIn } from "./focus.js";
 import { showHeld } from "./held-news.js";
 import { surfaceFocusTarget } from "./surfaces.js";
@@ -132,7 +132,9 @@ import { deleted, editable } from "../../state/thread/model.js";
 import { openMessageEditIn } from "./message-edit.js";
 import { authoredHolder } from "./messages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
-import { placedThread } from "./placement.js";
+import { placedThreadWith } from "./placement.js";
+import { mirrored,               } from "../../base/state-atom.js";
+import { documentChangesAtom } from "../../state/semantic-state.js";
 import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 
@@ -196,7 +198,7 @@ import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 
 
 export function createThreadDestinations({
-  placedAt = placedThread,
+  placedAtWith = placedThreadWith,
   primaryPresentation = () => null,
   threadIdsAt,
   scrollToThread,
@@ -204,6 +206,9 @@ export function createThreadDestinations({
   arrive,
   preview = null,
 }
+
+
+
 
 
 
@@ -232,12 +237,17 @@ export function createThreadDestinations({
   const cancelOpen = () => {
     activeOpen?.abort();
   };
-  const threadTarget = (id        ) => placedAt(id)?.place ?? null;
-  // Whether the page draws the place a thread is about.
-  const placeDrawn = (id        ) => {
-    const place = threadTarget(id);
+  // Where placement puts a thread, and whether the page draws it there, read through
+  // `get` by a view, or through the mirrors where a travel reads them once.
+  const placedAt = (id        ) => placedAtWith(mirrored, id);
+  const threadTargetWith = (get          , id        ) =>
+    placedAtWith(get, id)?.place ?? null;
+  const threadTarget = (id        ) => threadTargetWith(mirrored, id);
+  const placeDrawnWith = (get          , id        ) => {
+    const place = threadTargetWith(get, id);
     return place !== null && visibleTargetParts(place).length > 0;
   };
+  const placeDrawn = (id        ) => placeDrawnWith(mirrored, id);
   // The thread the user is at, the one every thread key acts on: the thread they hold,
   // else the one conversation drawn with the place they stand at, which is one place
   // with it (glossary, Current target). The preview accompanying the place draws one,
@@ -834,13 +844,16 @@ export function createThreadDestinations({
     // Whether the page shows the thread `key` names, or at least its place, so a route
     // to the page alone has somewhere to go: false for a thread whose passage no longer
     // resolves, and for one the primary holds as the last resort while the page draws
-    // its place nowhere.
-    showsOnPage: (key        ) => {
-      const thread = threadNamed(key);
+    // its place nowhere. A view reads it through `get`, and follows the threads, where
+    // placement puts them and the page as it is presented (`presentDocument`); which
+    // threads the primary holds as the last resort is read as it stands.
+    showsOnPage: (get          , key        ) => {
+      const thread = threadNamed(key, get(threadStateAtom));
       if (!thread) return true;
+      get(documentChangesAtom);
       return lastResort.has(key)
-        ? placeDrawn(thread.id)
-        : threadTarget(thread.id) !== null;
+        ? placeDrawnWith(get, thread.id)
+        : threadTargetWith(get, thread.id) !== null;
     },
     threadFocusTarget,
     threadHere,

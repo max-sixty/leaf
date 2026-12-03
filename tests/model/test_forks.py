@@ -505,7 +505,7 @@ def summarized(summary: dict, answer: dict) -> dict:
         "s1",
         {
             "done": "summary",
-            "do": "fork",
+            "do": "light-fork",
             "basis": {"kind": "beside", **summary["basis"]},
             "answer": json.dumps(answer),
         },

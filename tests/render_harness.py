@@ -223,9 +223,10 @@ def stamp_page(
 ) -> dict:
     """Save HTML as the next revision and stamp that exact source.
 
-    The source and its stamp land in one step (`page stamp --replace`): a live tab's
-    news poll activates any changed source it reads, so a separate write would let
-    the poll activate the revision itself and add an `activation` event to the log.
+    The source and its stamp land in one step (`page stamp --replace`): a live tab
+    reads state when its news names a changed source, and that read activates it,
+    so a separate write would let the tab activate the revision itself and add an
+    `activation` event to the log.
     """
     order = max(files_model.list_revisions(page_dir), default=0) + 1
     source = html.replace("</body>", f"<!-- test revision {order} -->\n</body>")

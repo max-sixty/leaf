@@ -1134,6 +1134,49 @@ def test_a_row_behind_an_inactive_tab_stays_withheld_until_chosen(browser, serve
     assert abs(row.bounding_box()["y"] - top) <= 2
 
 
+def test_a_write_inside_a_closed_tab_lays_out_no_margin_pass(browser, serve):
+    """A closed tab's panel skips what it holds and keeps its size, so the writes a
+    document there makes as it draws, once the page has presented, move no row: the
+    margin lays out nothing for them. Opening the tab is heard, and seats the row of a
+    passage there by where those writes left it."""
+    page = open_page(
+        browser,
+        serve(TAB_PIN_PAGE, events=[_comment_on("shown-para"), _comment_on("behind")]),
+    )
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    # A pass the writes asked for would run after their script, so before the pass a
+    # layout announced in a later task runs, which is the one pass counted.
+    passes = page.evaluate(
+        """async () => {
+          let passes = 0;
+          document.addEventListener('lf-margin-layout', () => passes++);
+          const behind = document.querySelector('#behind');
+          behind.classList.add('drawn');
+          behind.style.marginTop = '120px';
+          await new Promise((resolve) => setTimeout(resolve));
+          const laidOut = new Promise((resolve) =>
+            document.addEventListener('lf-margin-layout', resolve, {once: true}));
+          document.body.dispatchEvent(new CustomEvent('lf-layout', {bubbles: true, composed: true}));
+          await laidOut;
+          return passes;
+        }"""
+    )
+    assert passes == 1, (
+        f"{passes} margin passes, where only the announced layout's runs"
+    )
+    page.get_by_role("tab", name="Second").click()
+    row = page.locator('.lf-margin-cluster[data-lf-margin-for="behind"]')
+    expect(row).to_be_visible()
+    page.wait_for_function(
+        """() => {
+          const row = document.querySelector('.lf-margin-cluster[data-lf-margin-for="behind"]');
+          const words = document.querySelector('#behind');
+          return Math.abs(row.getBoundingClientRect().top - words.getBoundingClientRect().top) <= 2;
+        }"""
+    )
+
+
 # A deck whose script moves its slides with transitions: the next slide hidden below the
 # current one by `visibility`, as reveal.js hides a fragment still to come, and the one
 # before moved out of the box that clips the deck. (reveal.js hides whole slides with

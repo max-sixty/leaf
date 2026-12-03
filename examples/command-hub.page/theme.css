@@ -75,9 +75,3 @@ lf-atlas-worker::part(report) {
   max-inline-size: 100%;
   overflow: auto;
 }
-.atlas-overview output {
-  font-variant-numeric: tabular-nums;
-}
-.atlas-stopped {
-  margin-block-start: 1rem;
-}

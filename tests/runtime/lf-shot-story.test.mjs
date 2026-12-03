@@ -147,7 +147,7 @@ test("the slider toggles its endpoints without undoing a drag or forgetting its 
     // What the tab keeps of the inspection, after each message that moves the divider
     // or the view.
     const kept = () => inspectionOf(story.model, props());
-    const press = () => story.send({ _tag: "DividerPressed", onHandle: false });
+    const press = () => story.send({ _tag: "DividerPressed" });
     const click = () => story.send({ _tag: "SliderClicked" });
     press();
     click();

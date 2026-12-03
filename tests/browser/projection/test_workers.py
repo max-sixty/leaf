@@ -2,13 +2,11 @@
 goals and tasks, as the live page shows them."""
 
 import re
-from datetime import datetime, timedelta
 from itertools import pairwise
 
 import pytest
 from click.testing import CliRunner
 from interact_support import (
-    append_carried_log_record,
     append_command,
 )
 from playwright.sync_api import expect
@@ -17,9 +15,7 @@ from render_cases_interaction import (
     COMMAND_HUB_PAGE,
     REPORT_PAGE,
     ROSTER_PAGE,
-    backdate_note,
     live_url,
-    stale_report,
 )
 from render_cases_navigation import source_revision
 from render_harness import (
@@ -32,10 +28,8 @@ from render_harness import (
     panel_field,
     panel_menu,
     press_draft_control,
-    refuse,
     sending,
     stamp_page,
-    ticked,
     told,
     wait_for_revision,
     write,
@@ -53,8 +47,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
 ):
     """The agent channel, end to end in the browser: a `leaf page report`
     reaches the open page on the next poll and paints as provisional news — the status
-    attribute moves, the parent's done-fraction recounts, and Page Map identifies a
-    Reported state rather than the user's change. Task status remains work
+    attribute moves, and Page Map identifies a Reported state rather than the user's change. Task status remains work
     state and never creates a user request. Then the version that answers the report
     by id takes the page back: replay skips a report the note named, so the overruling
     version's own state is what renders, with no provisional mark left on it. Last, the
@@ -64,8 +57,6 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     url = serve(REPORT_PAGE)
     d = serve.page_dir
     page = open_page(browser, live_url(url))
-    fraction = page.locator("#t-feeders > [data-lf-gen] .work-progress")
-    expect(fraction).to_contain_text("1/2 done")
     # Nothing waits on the user.
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile(r"^Page menu · ")
@@ -96,8 +87,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
         "aria-label", re.compile(r"^Page menu · ")
     )
 
-    # A second report supersedes the first — absolute values fold — and the
-    # progress fraction recounts across the tree.
+    # A second report supersedes the first: absolute values fold.
     sent = CliRunner().invoke(
         cli_model.cli,
         ["page", "report", str(d), "t-parser", "status", "value=done"],
@@ -107,7 +97,6 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     expect(task).to_have_attribute("status", "done")
     said = task.aria_snapshot()
     assert "done" in said and "review" not in said, said
-    expect(fraction).to_contain_text("2/2 done")
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile(r"^Page menu · ")
     )
@@ -125,9 +114,6 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     task = page.locator("#t-parser")
     expect(task).to_have_attribute("status", "active")
     expect(task).not_to_have_attribute("data-lf-reported", "1")
-    expect(page.locator("#t-feeders > [data-lf-gen] .work-progress")).to_contain_text(
-        "1/2 done"
-    )
 
     # The diff's state half, mirror-image: v1's markup also said `active`, but
     # the user last saw v1 wearing the report's `done`, so the overrule is a
@@ -246,52 +232,21 @@ def test_a_comparison_reaches_a_version_stamped_before_a_re_vendor(browser, serv
     )
 
 
-def test_a_rosters_row_says_when_the_log_last_heard_from_that_worker(browser, serve):
-    """The half of a roster no version can write down. A report in force states what
-    each worker is doing; only the log knows when it last said so, and a page that keeps
-    a fleet is at its least trustworthy exactly when the user has been away longest.
-    So the row renders elapsed time from the newest report and re-renders on every poll.
-
-    Then the case the line exists for: a claim of work nobody has refreshed. It is
-    called out in words rather than in the tint alone, on the rope the page's status
-    already gives its one agent (quietSince), and only against a claim — an idle worker
-    that has said nothing all day is idle, which is what it said.
-
-    The direction a freshness line must never fail in: a row nobody has reported on is
-    not of unknown age. Its words were asserted when the version landed, and are exactly
-    that old. Rendering nothing there was the first build's answer, and it hides the case
-    the user is most exposed to — a fleet published at six in the evening, every worker
-    dead by seven, read at eight the next morning: a dead fleet drawn exactly like a
-    fresh one, on a page whose status's whole design is that a claim nobody revises must
-    not be repeated as fact. And the clock advances that state even with no new state
-    response."""
-    url = serve(ROSTER_PAGE)
+def test_a_workers_note_reaches_its_row_and_ends_at_the_version_that_absorbs_it(
+    browser, serve
+):
+    """A worker reads the report in force on its agent-written verb from its own
+    `state`: the state it reports and the report's note draw on its row as the report
+    lands, marked reported, and the version that writes the reported state into its
+    markup absorbs the report, leaving the row as that version wrote it."""
+    page = open_page(browser, live_url(serve(ROSTER_PAGE)))
     d = serve.page_dir
-    page = open_page(browser, live_url(url))
-    wren, finch = page.locator("#ag-wren"), page.locator("#ag-finch")
-    siskin = page.locator("#ag-siskin")
-    # Before any worker has spoken, the row dates from the version that asserted it —
-    # not from nothing, which would leave a fleet dead since last night reading exactly
-    # like one published a minute ago.
-    expect(wren.locator(".lf-heard")).to_contain_text("last heard")
-    # The state is a word this module writes rather than paint the runtime speaks, so
-    # a user listening gets it from the row itself.
-    assert "working" in wren.aria_snapshot()
-    expect(siskin.locator(".lf-heard")).to_have_text("last heard just now")
-    expect(siskin.locator(".lf-cold")).to_have_count(0)
-
-    backdate_note(d, 1, 3)
-    told(page)
-    expect(siskin.locator(".lf-heard")).to_have_text("last heard 3h ago")
-    expect(siskin.locator(".lf-cold")).to_have_text("quiet")
-    # An idle worker is not called out for the same silence: it claimed nothing.
-    expect(finch.locator(".lf-heard")).to_have_text("last heard 3h ago")
-    expect(finch.locator(".lf-cold")).to_have_count(0)
+    wren = page.locator("#ag-wren")
+    expect(wren.locator(".lf-state")).to_have_text("working")
+    expect(wren.locator(".lf-doing")).to_have_count(0)
 
     sent = CliRunner().invoke(
         cli_model.cli,
-        # A state the markup does not already hold, or there is no news to paint: a
-        # report saying what the page says is blessed silence, not provisional state.
         [
             "page",
             "report",
@@ -304,292 +259,77 @@ def test_a_rosters_row_says_when_the_log_last_heard_from_that_worker(browser, se
     )
     assert sent.exit_code == 0, sent.output
     told(page)
+    expect(wren).to_have_attribute("state", "waiting")
     expect(wren.locator(".lf-doing")).to_have_text("rebasing onto main")
-    expect(wren).not_to_have_attribute("doing", "rebasing onto main")
     expect(wren).to_have_attribute("data-lf-reported", "1")
-    expect(wren.locator(".lf-heard")).to_have_text("last heard just now")
-    expect(wren.locator(".lf-cold")).to_have_count(0)
 
-    stale_report(d, "ag-wren", "still rebasing", 3)
-    told(page)
-    expect(wren.locator(".lf-doing")).to_have_text("still rebasing")
-    expect(wren.locator(".lf-heard")).to_have_text("last heard 3h ago")
-    expect(wren.locator(".lf-cold")).to_have_text("quiet")
-
-    # The same silence against no claim of work says nothing beyond its own age.
-    stale_report(d, "ag-finch", "nothing", 3, state="idle")
-    told(page)
-    expect(finch.locator(".lf-doing")).to_have_text("nothing")
-    expect(finch.locator(".lf-heard")).to_have_text("last heard 3h ago")
-    expect(finch.locator(".lf-cold")).to_have_count(0)
-
-    # And it survives the version that answers the report, which is the case the whole
-    # line exists for and the one an earlier build could never reach. Publishing absorbs
-    # a report by id, so a roster reading reports in force blanked every row at every
-    # publish — and the user most needs this exactly where that left nothing: a worker
-    # that claimed work, had the claim written into the document, and then died. The
-    # provisional mark goes, because the document speaks again; the log's memory of who
-    # last said anything does not, because no version can speak for that.
-    stamp_page(d, ROSTER_PAGE, "absorbing")
+    absorbing = ROSTER_PAGE.replace(
+        '<lf-test-worker id="ag-wren" state="working">',
+        '<lf-test-worker id="ag-wren" state="waiting">',
+    )
+    assert absorbing != ROSTER_PAGE
+    stamp_page(d, absorbing, "absorbing")
     wait_for_revision(page, 2)
     wren = page.locator("#ag-wren")
     expect(wren).not_to_have_attribute("data-lf-reported", "1")
+    expect(wren).to_have_attribute("state", "waiting")
     expect(wren.locator(".lf-doing")).to_have_count(0)
-    expect(wren.locator(".lf-heard")).to_have_text("last heard 3h ago")
-    expect(wren.locator(".lf-cold")).to_have_text("quiet")
-    expect(siskin.locator(".lf-cold")).to_have_count(0)
-
-    page.route("**/api/state*", refuse)
-    page.clock.set_fixed_time(datetime.now().astimezone() + timedelta(hours=3))
-    expect(wren.locator(".lf-heard")).to_have_text("last heard 6h ago")
-    expect(wren.locator(".lf-cold")).to_have_text("quiet")
-    expect(siskin.locator(".lf-cold")).to_have_text("quiet")
 
 
-def test_the_report_feed_reads_reports_by_typed_target(browser, serve):
-    """Worker reports reach widgets through one typed reading. The work the agent has
-    in hand is no report: it is the workflows' Working stage and the tasks' starts."""
-    page = open_page(browser, live_url(serve(ROSTER_PAGE)))
-    d = serve.page_dir
-    # A page refuses an element id its log already gives an event, so the thread
-    # takes its own id. A thread target spelled as the widget's id still reads none
-    # of the widget's reports, and a bare id is refused rather than guessed at.
-    thread = append_carried_log_record(
-        d,
-        {
-            "id": "c-wren",
-            "kind": "comment",
-            "author": "user",
-            "revision": 1,
-            "anchor": {"section": "ag-wren"},
-            "text": "Can you check this worker's mount price?",
-        },
-    )
-    told(page)
-
-    report = CliRunner().invoke(
+def report_state(page_dir, worker, value, text):
+    """Log `worker`'s report of `value`, noted `text`."""
+    sent = CliRunner().invoke(
         cli_model.cli,
         [
             "page",
             "report",
-            str(d),
-            "ag-wren",
+            str(page_dir),
+            worker,
             "state",
-            "value=working",
-            "text=checking the mount prices",
+            f"value={value}",
+            f"text={text}",
         ],
     )
-    assert report.exit_code == 0, report.output
-    started = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "task",
-            "status",
-            str(d),
-            thread["id"],
-            "running",
-            "--text",
-            "checking the user's question",
-        ],
-    )
-    assert started.exit_code == 0, started.output
-    told(page)
-
-    reports = page.evaluate(
-        "async () => (await window.__lfWidgetApi()).readReports().reports"
-    )
-    by_source = {report["source"]: report for report in reports}
-    assert set(by_source) == {"report"}
-    assert by_source["report"] == {
-        "id": by_source["report"]["id"],
-        "target": {"kind": "widget", "id": "ag-wren"},
-        "source": "report",
-        "action": "state",
-        "detail": {"value": "working", "text": "checking the mount prices"},
-        "text": "checking the mount prices",
-        "ts": by_source["report"]["ts"],
-        "revision": 1,
-        "seq": by_source["report"]["seq"],
-        "agent": "Claude",
-        "session": by_source["report"]["session"],
-        "disposition": "effective",
-    }
-    assert by_source["report"]["session"]
-    targeted = page.evaluate(
-        """async () => {
-            const feed = await window.__lfWidgetApi();
-            return {
-                widget: feed.readReports(document.querySelector('#ag-wren')).reports,
-                thread: feed.readReports({kind: 'thread', id: 'ag-wren'}).reports,
-                bare: (() => {
-                    try { feed.readReports('ag-wren'); }
-                    catch (error) { return `${error.name}: ${error.message}`; }
-                })(),
-            };
-        }"""
-    )
-    assert [report["source"] for report in targeted["widget"]] == ["report"]
-    assert targeted["thread"] == []
-    assert targeted["bare"].startswith("TypeError: report target must be")
-    expect(page.locator("#ag-wren .lf-doing")).to_have_text("checking the mount prices")
-
-    # A version note settles the report.
-    append_carried_log_record(
-        d,
-        {
-            "kind": "reply",
-            "author": "agent",
-            "agent": "Claude",
-            "parent": thread["id"],
-            "revision": 1,
-            "text": "The mount price is in the attached quote.",
-        },
-    )
-    stamp_page(d, ROSTER_PAGE, "recorded")
-    wait_for_revision(page, 2)
-
-    reports = page.evaluate(
-        "async () => (await window.__lfWidgetApi()).readReports().reports"
-    )
-    by_source = {report["source"]: report for report in reports}
-    assert by_source["report"]["disposition"] == "settled"
-    expect(page.locator("#ag-wren .lf-doing")).to_have_count(0)
+    assert sent.exit_code == 0, sent.output
 
 
-def test_report_narration_and_coverage_wait_for_the_widgets_own_presentation(
-    browser, serve
-):
-    """Report prose, coverage, and clocks consume the widget's canonical proof.
-
-    An asynchronous preparation holds only its widget; report narration cannot
-    jump ahead by inferring that the coordinate was committed because its DOM
-    node still exists.
-    """
+def test_coverage_waits_for_the_reported_widgets_own_preparation(browser, serve):
+    """The page counts a report as applied once the widget it moves has drawn it,
+    preparation included: work under way inside that widget holds the count, and
+    work inside another widget does not."""
     page = open_page(browser, serve(ROSTER_PAGE))
     d = serve.page_dir
-    row = page.locator("#ag-wren")
-    first = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "report",
-            str(d),
-            "ag-wren",
-            "state",
-            "value=working",
-            "text=first report",
-        ],
-    )
-    assert first.exit_code == 0, first.output
+    body = page.locator("body")
+    report_state(d, "ag-wren", "working", "first report")
     told(page)
-    expect(row.locator(".lf-doing")).to_have_text("first report")
+    expect(page.locator("#ag-wren .lf-doing")).to_have_text("first report")
+    expect(body).to_have_attribute("data-lf-applied", "1")
     page.evaluate(
         """async () => {
-          const api = await window.__lfWidgetApi();
-          const {effect, signal} = await window.__lfVendorImport('signals-core.js');
-          const {
-            clockValue,
-            projectionRegionsPresented,
-            readApplicationPresentation,
-            whenApplicationRegionsPresented,
-          } = await window.__lfCheckApi();
-          const owner = document.getElementById('ag-wren');
-          window.__proofClock = 0;
-          window.__proofReads = [];
-          customElements.define('lf-report-proof', class extends HTMLElement {
-            #bump = signal(0);
-            #stop = null;
-            connectedCallback() {
-              this.#stop = effect(() => {
-                this.#bump.value;
-                this.draw();
-              });
-            }
-            disconnectedCallback() {
-              this.#stop?.();
-              this.#stop = null;
-            }
-            draw() {
-              // The watcher draws nothing until the owner's own drawing is in, and
-              // asks to draw again once it is.
-              if (!projectionRegionsPresented([owner.id])) {
-                this.waiting ??= whenApplicationRegionsPresented([
-                  'projection:chrome',
-                  `widget:${owner.id}:render`,
-                  `widget:${owner.id}:preparation`,
-                ]).then(() => {
-                  this.waiting = null;
-                  this.#bump.value += 1;
-                });
-                return;
-              }
-              clockValue(() => window.__proofClock);
-              window.__proofReads.push(api.readReports({kind: 'widget', id: owner.id}).reports.map(report => report.text));
-            }
-          });
-          window.__proofWatching = document.createElement('lf-report-proof');
-          document.body.append(window.__proofWatching);
-          window.__proofTick = () => { window.__proofClock += 1; };
-          window.__proofPending = () => {
-            const proof = readApplicationPresentation();
-            return api.readReports({kind: 'widget', id: owner.id}).reports.some(report => report.text === 'held report') &&
-              proof.pending.some(region => region.startsWith('widget:ag-wren:')) &&
-              !proof.pending.includes('projection:chrome');
-          };
-          // The watcher gets its first clock reading before the held publication.
-          await Promise.resolve();
+          const {readApplicationPresentation} = await window.__lfCheckApi();
           const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
           // Said from inside a worker, the work is that worker's preparation.
-          const prepare = (worker, promise) =>
-            worker.querySelector('strong').dispatchEvent(new PendingTaskEvent(promise));
-          prepare(
-            document.getElementById('ag-finch'),
-            new Promise(resolve => { window.__proofOtherResume = resolve; }),
-          );
-          window.__proofOtherPending = () =>
-            readApplicationPresentation().pending.includes('widget:ag-finch:preparation');
-          let resolve;
-          prepare(owner, new Promise(done => { resolve = done; }));
-          window.__proofResume = resolve;
+          const prepare = (worker) => {
+            const work = Promise.withResolvers();
+            worker.querySelector('strong').dispatchEvent(new PendingTaskEvent(work.promise));
+            return work.resolve;
+          };
+          window.__resumeWren = prepare(document.getElementById('ag-wren'));
+          window.__resumeFinch = prepare(document.getElementById('ag-finch'));
+          window.__preparing = (id) => readApplicationPresentation().pending
+            .includes(`widget:${id}:preparation`);
         }""",
     )
-    # A same-epoch reopen has no semantic notification. The next clock paint
-    # must still check proof rather than bypassing its readiness guard.
-    reads = page.evaluate("window.__proofReads.length")
-    page.evaluate("window.__proofWatching.draw()")
-    assert page.evaluate("window.__proofReads.length") == reads
-    page.evaluate("window.__proofTick()")
-    ticked(page)
-    assert page.evaluate("window.__proofReads.length") == reads
-    second = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "report",
-            str(d),
-            "ag-wren",
-            "state",
-            "value=idle",
-            "text=held report",
-        ],
+    report_state(d, "ag-wren", "idle", "held report")
+    expect(page.locator("#ag-wren")).to_have_attribute("state", "idle")
+    assert page.evaluate("window.__preparing('ag-wren')")
+    expect(body).to_have_attribute("data-lf-applied", "1")
+    page.evaluate("window.__resumeWren()")
+    expect(body).to_have_attribute("data-lf-applied", "2")
+    assert page.evaluate("window.__preparing('ag-finch')"), (
+        "an unrelated widget's preparation must not hold the report's coverage"
     )
-    assert second.exit_code == 0, second.output
-    page.wait_for_function("window.__proofPending()")
-    page.evaluate("window.__proofTick()")
-    ticked(page)
-    assert not page.evaluate(
-        "window.__proofReads.some(read => read.includes('held report'))"
-    )
-    expect(row.locator(".lf-doing")).to_have_text("first report")
-    expect(page.locator("body")).not_to_have_attribute("data-lf-applied", "2")
-    page.evaluate("window.__proofResume()")
-    expect(row).to_have_attribute("state", "idle")
-    expect(row.locator(".lf-doing")).to_have_text("held report")
-    expect(page.locator("body")).to_have_attribute("data-lf-applied", "2")
-    assert page.evaluate("window.__proofOtherPending()"), (
-        "an unrelated widget's preparation must not block the report or coverage"
-    )
-    page.evaluate("window.__proofOtherResume()")
+    page.evaluate("window.__resumeFinch()")
 
 
 def test_worktree_identity_does_not_follow_the_missing_evidence_placeholder(
@@ -643,6 +383,30 @@ def test_worktree_identity_does_not_follow_the_missing_evidence_placeholder(
     )
     expect(datum).to_have_attribute("data-lf-identity", "proof")
     assert status() == "exact"
+
+
+def test_an_atlas_worker_shows_a_report_logged_before_the_page_opened(browser, serve):
+    """A report the log already holds as the page opens is the worker's reading, not
+    news to hold back: the opened worker shows its note, and Show latest has nothing
+    to release."""
+    url = serve(COMMAND_HUB_EXAMPLE)
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "report",
+            "author": "agent",
+            "revision": 1,
+            "widget": "w-1",
+            "action": "state",
+            "detail": {"value": "working", "text": "Parsing entity declarations."},
+        },
+    )
+    page = open_page(browser, url)
+    page.locator("#w-1 .atlas-worker-state").click()
+    expect(page.locator("#w-1 .atlas-worker-report")).to_have_text(
+        "Parsing entity declarations."
+    )
+    expect(page.get_by_role("button", name="Show latest", exact=True)).to_be_disabled()
 
 
 def test_command_goal_can_pause_after_an_ordinary_thread_started(browser, serve):
@@ -781,5 +545,4 @@ def test_atlas_input_is_trimmed_before_it_enters_the_record(browser, serve):
     saved = page.locator("#atlas-record .lf-activity-row").first
     expect(saved).to_contain_text("Me edited")
     expect(saved.locator('a[href="#ledger-cargo"]')).to_have_count(1)
-    expect(page.locator('[data-atlas-count="stopped"]')).to_have_text("4")
     expect(page.locator("#ledger-variance")).to_have_attribute("status", "planned")

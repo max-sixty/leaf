@@ -32,6 +32,7 @@
  */
 import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
 import { batch, computed, signal, untracked } from "/vendor/signals-core.js";
+import { mirrorAtom } from "./state-atom.js";
 
 
 
@@ -314,12 +315,14 @@ export function createApplicationPublisher                               (
   // Temporary Preact version mirror so legacy `effect()` / `computed()` readers keep
   // tracking while selections are migrated onto Effect Atoms.
   const rootMirror = signal(0);
+  const readRoot = ()               => {
+    rootMirror.value;
+    return registry.get(rootAtom);
+  };
+  mirrorAtom(rootAtom, readRoot);
   return Object.freeze({
     atom: rootAtom                           ,
-    read: ()               => {
-      rootMirror.value;
-      return registry.get(rootAtom);
-    },
+    read: readRoot,
     // The root without subscribing or collecting, for the owner computing what it
     // publishes next.
     peek: ()               => registry.get(rootAtom),
@@ -374,9 +377,11 @@ export function createApplicationPublisher                               (
           return value;
         });
       });
+      const read = ()               => selected.value;
+      mirrorAtom(selectedAtom, read);
       const reading                                = Object.freeze({
         atom: selectedAtom,
-        read: ()               => selected.value,
+        read,
         subscribe: (listener                               ) =>
           untracked(() =>
             registry.subscribe(

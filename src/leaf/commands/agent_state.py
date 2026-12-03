@@ -43,6 +43,7 @@ from leaf.log.projection import (
     AuthoredOrders,
     StateProjection,
     ThreadMarkupReading,
+    canonical_reports,
     folded_positions,
     retirement_outcomes,
 )
@@ -103,8 +104,11 @@ def cmd_page_state(
     or the part `target` names — a thread with a page of its history, or a
     widget. Whole-page state omits finished obligations, resolved threads, and
     stale browser sessions unless `include_settled` is set (`--all`), reporting
-    their counts under `omitted`. Paging with no thread named, or `--all` with a
-    target, is refused before the page is read."""
+    their counts under `omitted`. Whole-page state also lists the page's data
+    bindings (`page_data_binding_inventory`), which read the data consumers of every
+    revision; `page_state` leaves them out, since its other callers don't read them.
+    Paging with no thread named, or `--all` with a target, is refused before the page
+    is read."""
     if target is None and (after is not None or limit is not None):
         raise Refused("--after and --limit page a thread; name one as ID")
     if target is not None and include_settled:
@@ -113,7 +117,7 @@ def cmd_page_state(
         )
     with PageTransaction(page_dir) as page:
         activation = activate_source(page_dir, transaction=page)
-        return page_state(
+        state = page_state(
             page_dir,
             page.events,
             activation.error,
@@ -122,6 +126,14 @@ def cmd_page_state(
             limit=limit,
             include_settled=include_settled,
         )
+        if target is None:
+            registry = read_page(page_dir, page.events).registry
+            state["data_bindings"] = (
+                page_data_binding_inventory(page_dir, registry, page.events)
+                if registry is not None
+                else {}
+            )
+        return state
 
 
 def turn_end_facts(session_id: str) -> list[dict]:
@@ -150,7 +162,6 @@ def _base_state(
     presence_reading: dict,
     threads: dict,
     stored_data: dict,
-    registry: dict | None,
 ) -> dict:
     return {
         "page": str(page_dir),
@@ -180,11 +191,6 @@ def _base_state(
             "dir": DATA_DIR,
             "errors": data_errors(stored_data),
         },
-        "data_bindings": (
-            page_data_binding_inventory(page_dir, registry, events)
-            if registry is not None
-            else {}
-        ),
         "measurement_lag": [],
         # The files the page's editors edit, each by its binding (`granted_files`).
         "files": granted_files(page_dir),
@@ -507,7 +513,6 @@ def page_state(
         presence_reading,
         reading.threads if reading is not None else {},
         stored_data,
-        registry,
     )
     folded = context.work.activity
     state["activity"] = {
@@ -537,9 +542,10 @@ def page_state(
         browser = served["browser"]
         view = browser["views"][str(active["revision"])]
         facts = EventFacts(page_dir, events, registry, browser["thread_memberships"])
+        document = reading.documents[active["revision"]]
         _apply_document_state(
             state,
-            reading.documents[active["revision"]],
+            document,
             stored_data,
             registry,
             facts,
@@ -549,7 +555,7 @@ def page_state(
                 stored_data["version"],
             ),
         )
-        state["reports"] = view["reports"]
+        state["reports"] = canonical_reports(document.projection)
         _apply_thread_state(state, reading.thread, registry, facts)
         served_threads = {thread["id"]: thread for thread in view["thread"]["threads"]}
         # The user's side between their updates: which of your messages they have not

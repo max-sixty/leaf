@@ -1,0 +1,76 @@
+/* The panel's field offers a notice's press by the keys that would make its command now,
+   which the command's `when` reads, from the page as well as anywhere else, so the
+   field's reading follows the page as it is presented. */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { pageCommand } from "/runtime/dom/keyboard/register.js";
+import { createFieldController } from "/runtime/panel/field-controller.js";
+import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
+import { notice } from "/runtime/transport/notifications.js";
+
+applicationState.setPhase("ready");
+
+// A command whose `when` reads an attribute the page sets, as a widget's own does.
+const gate = document.createElement("div");
+pageCommand({
+  id: "reaction.open",
+  keys: ["e"],
+  touch: false,
+  title: "react",
+  description: "React to what you stand on",
+  when: () => gate.hasAttribute("data-open"),
+  run: () => {},
+});
+
+test("the field offers a notice's press once the page it reads lets the command run", async () => {
+  document.body.append(gate);
+  const host = document.createElement("div");
+  const field = document.createElement("div");
+  host.append(field);
+  document.body.append(host);
+  const none = () => {};
+  const fields = createFieldController({
+    host,
+    field,
+    threadActions: {},
+    observeFeedback: () => () => {},
+    getStatus: () => ({ summaryParts: [] }),
+    getTop: () => undefined,
+    getTrailLength: () => 0,
+    isFolded: () => false,
+    hasPointer: () => false,
+    isDrafted: () => false,
+    hasActiveSearch: () => false,
+    streamSend: none,
+    open: none,
+    openPageField: none,
+    writeOnPage: none,
+    paint: () => Promise.resolve(),
+    whenCommitted: () => Promise.resolve(),
+    focusPageField: none,
+    onReplySent: none,
+  });
+  // About the version the page shows, which the field says itself unless the notice
+  // offers a press it can make.
+  notice("Version 2 is the latest", {
+    about: "version",
+    press: { action: "react", command: "reaction.open", stands: () => true },
+  });
+  const says = Atom.make((get) => fields.fieldReading(null, null, null, get).says);
+  let latest;
+  const stop = documentRuntime.registry.subscribe(says, (value) => (latest = value), {
+    immediate: true,
+  });
+  try {
+    assert.notEqual(latest, "notice");
+    gate.setAttribute("data-open", "");
+    await presentDocument();
+    assert.equal(latest, "notice");
+  } finally {
+    stop();
+    gate.remove();
+    host.remove();
+  }
+});

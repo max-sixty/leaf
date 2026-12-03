@@ -620,8 +620,7 @@ const drawerOf = (at: Node | null) => {
  *  holds no node to close over. `message` is a message of the component's own, which
  *  a press sends to the instance whose view drew the row, as a click's message
  *  reaches it; `control` may be a selector, read as the first element at or under the node
- *  `Contribute` stands on that the view drew, never one among the author's children an
- *  outlet holds (`controlAt`); and `when` may be the boolean the Model gives.
+ *  `Contribute` stands on (`controlAt`); and `when` may be the boolean the Model gives.
  *  A row names one of `message`, `run` and `runKey` at most. */
 export type DrawnRow<Msg> = Omit<Command, "control" | "when" | "run" | "runKey"> & {
   control?: Command["control"] | string;
@@ -637,20 +636,17 @@ export type DrawnKeys<Msg> = ScopeOptions & {
   rows: readonly DrawnRow<Msg>[];
 };
 
-// A row's control, the first element at or under `node` that `selector` matches, short
-// of an outlet under `node` (`authored`): a view names only controls it drew, and a
-// widget nested among the author's children may draw one the selector also matches,
-// as a nested group's Done does. Leaf reads every row's control on each reading of
-// the scope, so a query per read would cost a scope of n rows n searches of its n
-// controls. The element found answers again while it still stands under `node` and
-// still matches; one that left or changed is searched for afresh.
+// A row's control, the first element at or under `node` that `selector` matches. Leaf
+// reads every row's control on each reading of the scope, so a query per read would
+// cost a scope of n rows n searches of its n controls. The element found answers again
+// while it still stands under `node` and still matches; one that left or changed is
+// searched for afresh.
 const controlAt = (node: Element, selector: string) => {
-  const drawn = `:is(${selector}):not(:scope [data-lf-authored] *)`;
   let found: Element | null = null;
   return () => {
     if (found?.isConnected && found.matches(selector) && node.contains(found))
       return found;
-    return (found = node.matches(selector) ? node : node.querySelector(drawn));
+    return (found = node.matches(selector) ? node : node.querySelector(selector));
   };
 };
 

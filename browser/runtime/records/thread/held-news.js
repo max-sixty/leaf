@@ -138,9 +138,9 @@ import { strictRef } from "../../lib/effect-helpers.js";
 import { keys } from "../../dom/keyboard/scopes.js";
 import { focusThread } from "./focus.js";
 import { isReaction, messageKey, turns } from "../../state/thread/model.js";
-import { threadIdNamed, threadNamed, threadState } from "./state.js";
+import { threadIdNamed, threadNamed, threadStateAtom } from "./state.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
-import { runtime } from "../../state/context.js";
+import { runtime, runtimeAtoms } from "../../state/context.js";
 import { onCurrentLocation, focused } from "../../dom/focus.js";
 import {
   onReadingInterrupted,
@@ -153,6 +153,7 @@ import { holdUserPlace } from "../../readings/user-place.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { PRESS } from "../../lib/keys.js";
 
+import { readAtom,               } from "../../base/state-atom.js";
 
 
 
@@ -162,13 +163,17 @@ import { PRESS } from "../../lib/keys.js";
 // application publisher says which thread each stands in (`thread.gestured`). Their
 // words from another tab, or a turn a seat first draws after the log answered it, arrive
 // like the agent's.
-const gesturedOn = (thread                ) =>
-  threadState().gestured.includes(thread.id);
+const gesturedOn = (get          , thread                ) =>
+  get(threadStateAtom).gestured.includes(thread.id);
 
-// Whether the user acts in the thread a seat draws under `key` (`gesturedOn`).
-const gestured = (key                    ) => {
-  const thread = key === undefined ? null : threadNamed(key);
-  return thread !== null && gesturedOn(thread);
+// Whether the user acts in the thread a seat draws under `key` (`gesturedOn`). The
+// thread presenter's paint reads it through its `get` and leaves it out of its reading:
+// it moves alone only as a settled gesture leaves the ledger, which draws nothing new, so
+// a claim it makes after a seal costs nothing, where one in the reading would repaint
+// the threads as every gesture ends.
+const gestured = (get          , key                    ) => {
+  const thread = key === undefined ? null : threadNamed(key, get(threadStateAtom));
+  return thread !== null && gesturedOn(get, thread);
 };
 
 // The reactions in force a strip draws, by emoji, since a reaction keeps its emoji but
@@ -667,20 +672,20 @@ export class HeldNews {
   // reading drawn from the read log is what the seat shows on arrival, so none of it is
   // news; one drawn before the log is read, or while the server is away, is no baseline
   // either.
-  hold                                                  (reading   ) {
-    const candidate = this.prepare(reading);
+  hold                                                  (get          , reading   ) {
+    const candidate = this.prepare(get, reading);
     candidate.commit();
     return candidate.reading;
   }
 
   // Required presenters prepare before yielding to package layout. Only the
   // candidate actually painted becomes the baseline for the next comparison.
-  prepare                                                  (reading   ) {
-    const read = runtime.statePhase === "ready";
+  prepare                                                  (get          , reading   ) {
+    const read = get(runtimeAtoms.phase) === "ready";
     if (!read || !readingIsContinuous()) this.#forget();
     const prior = read ? this.#shown : null;
     this.#keys = new Map(reading.threads.map(({ id, key }) => [id, key]));
-    const shown = this.#draw(prior, reading);
+    const shown = this.#draw(get, prior, reading);
     const released = new Map(this.#released);
     // Waiting for all of the seat to go keeps news held a little longer than it needs,
     // never shorter.
@@ -703,6 +708,7 @@ export class HeldNews {
   // which stands as it was drawn, its notice saying what waits, if anything but the
   // working message does.
   #draw                                                  (
+    get          ,
     prior                       ,
     reading   ,
   )                                      {
@@ -717,14 +723,14 @@ export class HeldNews {
         return { ...thread, news: null };
       const view = this.#view(thread.key);
       const held = threadChange(was, thread);
-      if (!held || gestured(thread.key) || !view?.newsMoves(held))
+      if (!held || gestured(get, thread.key) || !view?.newsMoves(held))
         return { ...thread, news: null };
       this.#holds.add(thread.key);
       const notice = said(held.news);
       const key = thread.key;
       // What the news changes stands as drawn.
       return {
-        ...thread.reread(withheld(was.source, thread.source)),
+        ...thread.reread(get, withheld(was.source, thread.source)),
         // Workflows and to-dos update in place, but the working message itself
         // keeps its drawn presence while its arrival or departure is held.
         working: held.news.working ? was.working : thread.working,
@@ -754,7 +760,7 @@ export class HeldNews {
     // A thread held while the user acts in it has a newer reading on its way, which
     // draws it as it stands; drawing the one held now would show a state that reading
     // replaces in the same task.
-    return (gestured(key) ? null : this.#changed()) ?? Promise.resolve();
+    return (gestured(readAtom, key) ? null : this.#changed()) ?? Promise.resolve();
   }
 
   // Draws the seat again where it holds the thread `id`, so the thread's rule for a

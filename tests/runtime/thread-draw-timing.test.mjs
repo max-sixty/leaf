@@ -8,6 +8,7 @@ import { servedThread } from "../served.mjs";
 
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
+const { readAtom } = await import("/runtime/base/state-atom.js");
 const { MessageAlone } = await import("/runtime/records/thread/transcript.js");
 const { ThreadView } = await import("/runtime/records/thread/thread-card.js");
 const { openMessageEditIn } = await import("/runtime/records/thread/message-edit.js");
@@ -35,7 +36,9 @@ const readings = (...messages) => {
     new Map(),
     [],
   );
-  return record.msgs.map((message) => messageReading(message, { workflows: [] }));
+  return record.msgs.map((message) =>
+    messageReading(readAtom, message, { workflows: [] }),
+  );
 };
 
 const drawn = () => new Promise((committed) => setTimeout(committed));
@@ -83,11 +86,11 @@ test("a reply read twice before its first draw still arrives in its tint", async
     model(readings(question)),
   );
   document.body.replaceChildren(view.node);
-  view.present(model(readings(question)));
+  view.present(readAtom, model(readings(question)));
   await drawn();
   // The agent's reply arrives, and the log reads it again before its draw lands.
-  view.present(model(readings(question, answer)));
-  view.present(model(readings(question, answer)));
+  view.present(readAtom, model(readings(question, answer)));
+  view.present(readAtom, model(readings(question, answer)));
   await drawn();
   assert.deepEqual(tints, [view.node.querySelector('[data-lf-message="answer"]')]);
   view.dispose();
@@ -126,12 +129,12 @@ test("a reading and a repaint before the draw lands keep the reply's room the re
     model(readings(question)),
   );
   document.body.replaceChildren(view.node);
-  view.present(model(readings(question)));
+  view.present(readAtom, model(readings(question)));
   await drawn();
   kept.length = 0;
   // The agent's reply arrives, and a local repaint, as the reply view's own, follows it
   // in the same task.
-  view.present(model(readings(question, answer)));
+  view.present(readAtom, model(readings(question, answer)));
   view.repaint();
   await drawn();
   assert.deepEqual(kept, [room]);
@@ -149,12 +152,12 @@ test("Resume writing answers none where the message can no longer be rewritten",
     showTodo: () => {},
     reaction: { registerSurface: () => ({ close() {}, toggle() {} }), actions: {} },
   });
-  alone.present({ ...reading, editable: true }, null);
+  alone.present(readAtom, { ...reading, editable: true }, null);
   await drawn();
   const opening = openMessageEditIn(box, "mine");
   // A reading that arrives before the request reaches the message's drawing takes the
   // rewrite away.
-  alone.present({ ...reading, editable: false }, null);
+  alone.present(readAtom, { ...reading, editable: false }, null);
   const settled = await Promise.race([
     opening,
     new Promise((waiting) => setTimeout(() => waiting("still waiting"), 200)),
@@ -201,13 +204,15 @@ test("a card fits the answer a later reading brings once that reading's draw lan
   const scroller = document.createElement("div");
   view.setOutlets({ scroller: () => scroller });
   document.body.replaceChildren(view.node, scroller);
-  view.present(model(readings(question)));
+  view.present(readAtom, model(readings(question)));
   await drawn();
   // The agent's first step answers the user's turn and the card stands; its reply
   // arrives after the step's draw commits and before the card's fit runs.
-  view.present(model(readings(question, step), work));
+  view.present(readAtom, model(readings(question, step), work));
   const first = view.committed();
-  void first.then(() => view.present(model(readings(question, step, answer), work)));
+  void first.then(() =>
+    view.present(readAtom, model(readings(question, step, answer), work)),
+  );
   view.settled();
   await first;
   // The reply is still the card's to fit, since its draw has yet to land.

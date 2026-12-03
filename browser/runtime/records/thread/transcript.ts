@@ -144,6 +144,7 @@ import type {
 } from "./thread-card.js";
 import type { MessageRange } from "./summary-ranges.js";
 import type { MessageCommands, MessageRow } from "./messages.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { ThreadChange } from "./held-news.js";
 import type { Preview } from "../../base/preview-declaration.js";
 
@@ -1132,16 +1133,16 @@ export class Transcript {
         return;
       case "Folded":
         this.#folding.delete(event.key);
-        this.#draw();
+        this.#draw(readAtom);
         return;
       case "ToggledFold":
         if (event.open) this.#expanded.add(event.id);
         else this.#expanded.delete(event.id);
-        this.#draw();
+        this.#draw(readAtom);
         return;
       case "MatchedFold":
         this.#expanded.add(event.id);
-        this.#draw();
+        this.#draw(readAtom);
     }
   }
 
@@ -1226,8 +1227,11 @@ export class Transcript {
   }
 
   /** Draws `model`, a thread's reading (thread-card.js, `threadReading`), with `awaited`
-   * standing after the messages: New reply, with its label (thread-card.js). */
+   * standing after the messages: New reply, with its label (thread-card.js). When each
+   * message was said is read through `get`, the paint's where a presentation draws it,
+   * as is a draw a message asks for later through a read made then. */
   present(
+    get: AtomRead,
     model: ThreadViewModel,
     {
       arrived = false,
@@ -1286,12 +1290,12 @@ export class Transcript {
     // A summary that left the thread no longer stands open.
     const present = new Set(model.summaries.map(({ id }) => id));
     for (const id of this.#expanded) if (!present.has(id)) this.#expanded.delete(id);
-    this.#draw();
+    this.#draw(get);
   }
 
   // A draw a drawing of one of its messages asks for (`drawsSoon`).
   #soon = drawsSoon(
-    () => this.#draw(),
+    () => this.#draw(readAtom),
     () => this.#drawn,
   );
 
@@ -1299,7 +1303,7 @@ export class Transcript {
   // asked for, or a fold finishing, after the thread let go of it draws nothing, which
   // would make its messages drawings again.
   #retired = false;
-  #draw(): Promise<void> {
+  #draw(get: AtomRead): Promise<void> {
     this.#soon.drawing();
     const model = this.#model;
     if (!model || this.#retired) return this.#drawn;
@@ -1333,7 +1337,7 @@ export class Transcript {
     const facing = new Map<string, string>();
     const messageRow = (message: DrawnMessage, place: Partial<Place> = {}): Row => ({
       kind: "message",
-      row: message.handle.present(message, { arrived: this.#arrived }),
+      row: message.handle.present(get, message, { arrived: this.#arrived }),
       place: { ...ALONE, ...place },
     });
     const face = (
@@ -1348,7 +1352,7 @@ export class Transcript {
         kind: "face",
         id,
         who: reading.who,
-        said: saidWhen(reading.timestamp),
+        said: saidWhen(get, reading.timestamp),
         words: reading.words,
         live: reading.live,
         condition: reading.condition,
@@ -1494,7 +1498,7 @@ export class MessageAlone {
   #news: NewsNotice | null = null;
   // A draw the message asks for (`drawsSoon`).
   #soon = drawsSoon(
-    () => this.#draw(),
+    () => this.#draw(readAtom),
     () => this.#view?.committed() ?? Promise.resolve(),
   );
 
@@ -1509,20 +1513,20 @@ export class MessageAlone {
 
   /** Draws `reading`, with `news`, the thread's notice of what its reader holds back,
    * where this part says it, and null where it says none; the promise is the draw's. */
-  present(reading: MessageReading, news: NewsNotice | null) {
+  present(get: AtomRead, reading: MessageReading, news: NewsNotice | null) {
     this.#reading = reading;
     this.#news = news;
-    return this.#draw();
+    return this.#draw(get);
   }
 
-  #draw(): Promise<void> {
+  #draw(get: AtomRead): Promise<void> {
     this.#soon.drawing();
     const reading = this.#reading;
     if (!reading) return Promise.resolve();
     const props = {
       drawing: drawn({
         kind: "message" as const,
-        row: this.handle.present(reading),
+        row: this.handle.present(get, reading),
         news: this.#news,
       }),
       commands: this.#commands,

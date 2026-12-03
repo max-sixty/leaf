@@ -491,6 +491,47 @@ def test_every_message_says_when_it_was_said(browser, serve):
     ]
 
 
+def test_a_thread_in_the_panel_says_how_long_ago_as_time_passes(browser, serve):
+    """A message the panel's view draws says how long ago it was said within the hour,
+    and says it again as the clock moves on, as a card's does: the thread's presenter
+    follows the ages its paint draws (records/thread/presentation.js)."""
+    url = serve(PANEL_PAGE)
+    # Said half a minute ago, so its words change within the minute. The page reads the
+    # server's clock, so only real time moves them.
+    at = datetime.now().astimezone() - timedelta(seconds=30)
+    root = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Is the retry bounded?",
+            "ts": at.isoformat(),
+            "anchor": {"section": "lede"},
+        },
+    )["id"]
+    page = open_page(browser, url)
+    view = open_panel_thread(page, root)
+    said = view.locator(".lf-msg-head > .lf-msg-meta > time").first
+    expect(said).to_have_text(re.compile(r"^(just now|\d+m ago)$"))
+    # Once the moment is a minute old, the clock's next tick, and the presentation it
+    # claims, say so, with nothing else moving.
+    page.wait_for_function(
+        "(minute) => Date.now() > minute", arg=(at.timestamp() + 46) * 1000
+    )
+    page.evaluate(
+        """async () => {
+          await new Promise((heard) =>
+            document.addEventListener("lf-tick", heard, { once: true }));
+          const { whenApplicationPresented } =
+            await import("/runtime/state/semantic-state.js");
+          await whenApplicationPresented();
+        }"""
+    )
+    words = said.text_content() or ""
+    assert re.fullmatch(r"\d+m ago", words.strip()), words
+
+
 # Where a message's words may run to.
 WORDS_END = """message => {
   const words = message.querySelector('.lf-msg-text');

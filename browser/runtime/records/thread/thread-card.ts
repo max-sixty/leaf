@@ -148,7 +148,7 @@ import {
   hasWorkflowLine,
 } from "./workflow.js";
 import { leafSays, REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
-import { agentName } from "../../state/semantic-state.js";
+import { agentAtom } from "../../state/semantic-state.js";
 import {
   createStateAtom,
   readAtom,
@@ -217,7 +217,7 @@ export type ThreadReading = {
   messages: readonly MessageReading[];
   working: WorkingMessage | null;
   source: ThreadRecord;
-  reread: (held: ThreadRecord) => ThreadReading;
+  reread: (get: AtomRead, held: ThreadRecord) => ThreadReading;
 };
 
 // What a thread says of the words it is about: where they stand, the words, whether they
@@ -324,6 +324,7 @@ const words = (header: HTMLElement): HTMLElement[] => {
   return [...children];
 };
 function workingMessage(
+  get: AtomRead,
   thread: ThreadRecord,
   messages: readonly MessageReading[],
 ): WorkingMessage | null {
@@ -385,7 +386,7 @@ function workingMessage(
               words: stopped.detail,
               position: stopped.detail_seq,
               live: false,
-              condition: workflowWord(stopped, agentName()),
+              condition: workflowWord(stopped, get(agentAtom)),
               agent: stopped.agent,
             }
           : stoppedTodo?.line
@@ -433,6 +434,7 @@ function workingMessage(
 }
 
 export function threadReading(
+  get: AtomRead,
   thread: ThreadRecord,
   surface: string,
   commands: { authoredRank?: number },
@@ -446,7 +448,7 @@ export function threadReading(
   const kind = resolved ? "unresolve" : "resolve";
   const word = resolved ? "Reopen" : "Resolve";
   const label = resolved ? word : "Resolve thread";
-  const attention = threadAttention(thread, agentName());
+  const attention = threadAttention(thread, get(agentAtom));
   // An answer says what it leaves (a question, `--todo`); its head says so while that
   // stands: a question the user still owes words to, a to-do still open on the
   // thread, in the word every other surface gives that to-do (`todoWord`). The to-do
@@ -478,7 +480,7 @@ export function threadReading(
         (message.completed_by !== null && !presented.has(message.completed_by)),
     )
     .map((message) =>
-      messageReading(message, {
+      messageReading(get, message, {
         // Where a message's widgets stand when several drawings show it (messages.js,
         // `HOLDS`).
         authoredRank:
@@ -509,11 +511,11 @@ export function threadReading(
     }),
     summaries: Object.freeze(thread.summaries),
     messages: Object.freeze(messages),
-    working: workingMessage(thread, messages),
+    working: workingMessage(get, thread, messages),
     // The thread this reads, and the same reading of another state of it: the one a
     // seat holding news draws, the thread as it drew it (held-news.js).
     source: thread,
-    reread: (held) => threadReading(held, surface, commands),
+    reread: (again, held) => threadReading(again, held, surface, commands),
   });
 }
 
@@ -785,7 +787,7 @@ export class ThreadView {
   // never feed a held presentation back into the news owner's input; `placing` where
   // the caller puts the user where they go itself.
   repaint({ placing = false }: { placing?: boolean } = {}) {
-    if (this.#received) this.#paint(this.#received, {}, false, placing);
+    if (this.#received) this.#paint(readAtom, this.#received, {}, false, placing);
   }
 
   // The seat owns placement, including while the card's outgoing pixels still fold
@@ -930,13 +932,21 @@ export class ThreadView {
   // Counts the paints, so only the latest's reading of its draw runs (`#paint`).
   #paints = 0;
 
-  present(model: ThreadViewModel, options = {}) {
-    return this.#paint(model, options, true);
+  // What the paint reads of Leaf's, as when each message was said, it reads through
+  // `get`: the presentation's, or a read made now for a repaint of its own.
+  present(get: AtomRead, model: ThreadViewModel, options = {}) {
+    return this.#paint(get, model, options, true);
   }
 
   // The caller knows whether this is a publication or a local repaint. Only a
   // publication allocates passive space; disclosures and editors stay intrinsic.
-  #paint(model: ThreadViewModel, _options = {}, published = false, placing = false) {
+  #paint(
+    get: AtomRead,
+    model: ThreadViewModel,
+    _options = {},
+    published = false,
+    placing = false,
+  ) {
     const prior = this.#received ? this.#model : null;
     this.#received = model;
     this.#drawnWith = this.#outside(model);
@@ -1069,7 +1079,7 @@ export class ThreadView {
       reply: replyApart ? null : this.#reply.node,
       gap: this.#continuity.place,
     };
-    this.#transcript.present(model, {
+    this.#transcript.present(get, model, {
       arrived: Boolean(prior),
       awaited: this.#waiting ? { label: this.#waiting.label } : null,
     });

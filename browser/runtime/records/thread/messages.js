@@ -66,7 +66,7 @@ import {
 import { agentSays, leafSays, voicedNodes, wordsText } from "../../base/voice.js";
 import { markDeclared, renderQuiet } from "../declared-words.js";
 import { dressCode } from "../../readings/code-dressing.js";
-import { ago, saidAt } from "../../state/presence.js";
+import { ago, agoWith, saidAt } from "../../state/presence.js";
 import { elementById, says } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
@@ -83,6 +83,7 @@ import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
 import {
+  agentAtom,
   agentName,
   documentChangesAtom,
   pageClaimedAtom,
@@ -338,8 +339,8 @@ function threadStands(thread              , said               ) {
 // narrow for both keeps the day whole and drops the time onto a line it clips
 // (surfaces.css), so a crowded head still says which day, where an ellipsis cut it to
 // "Nov 1…"; the preview reads the time whole.
-export const saidWhen = (timestamp                           ) => {
-  const said = saidAt(timestamp);
+export const saidWhen = (get          , timestamp                           ) => {
+  const said = saidAt(get, timestamp);
   return said && timestamp ? { datetime: timestamp, ...said } : null;
 };
 
@@ -729,6 +730,7 @@ export function authoredHolder(id        ) {
   return null;
 }
 export function messageReading(
+  get          ,
   message               ,
   {
     authoredRank = 0,
@@ -753,6 +755,7 @@ export function messageReading(
   const authored = message.body.kind === "authored";
   const prose = kind === "prose" && !authored ? proseReading(message) : null;
   const removal = message.withdrawn ?? message.edited;
+  const agent = get(agentAtom);
   return Object.freeze({
     key: messageKey(message),
     id: message.id,
@@ -776,7 +779,7 @@ export function messageReading(
     // What the message said before its last rewrite is the edited mark's to tell, or a
     // deleted message's, since answers above may have been about those words.
     edited: removal
-      ? `${kind === "deleted" ? "Deleted" : "Edited"}${"ts" in removal ? ` ${ago(removal.ts)}` : ""}. Before, it said: “${removal.was}”`
+      ? `${kind === "deleted" ? "Deleted" : "Edited"}${"ts" in removal ? ` ${agoWith(get, removal.ts)}` : ""}. Before, it said: “${removal.was}”`
       : null,
     editable: editable(message),
     failure: message.failure ?? null,
@@ -785,8 +788,10 @@ export function messageReading(
     // content version.
     base: message.content_version,
     workflow,
-    workflowWord: workflowWord(workflow, agentName()),
-    workflowTitle: workflowTitle(workflow, agentName()),
+    workflowWord: workflowWord(workflow, agent),
+    workflowTitle: workflowTitle(workflow, agent),
+    // A to-do's word opens On <agent> at the to-do's row (`showTodo`).
+    opens: `Open On ${agent}`,
     body: Object.freeze({
       kind,
       text: message.text ?? "",
@@ -912,9 +917,14 @@ export class MessageHandle                             {
   // the view draws only the last of the readings given before its draw lands.
   #arrival = false;
 
-  /** The row the view draws for `model`; `arrived` where a message new to this drawing
-   * arrives in a thread already drawn, which tints it as it first draws. */
-  present(model                , { arrived = false }                        = {}) {
+  /** The row the view draws for `model`, when it was said read through `get`; `arrived`
+   * where a message new to this drawing arrives in a thread already drawn, which tints it
+   * as it first draws. */
+  present(
+    get          ,
+    model                ,
+    { arrived = false }                        = {},
+  ) {
     const prior = this.#model;
     if (!prior && (model.pending || arrived)) this.#arrival = true;
     this.#model = model;
@@ -970,9 +980,7 @@ export class MessageHandle                             {
     messageDrawn();
     return Object.freeze({
       ...model,
-      said: saidWhen(model.timestamp),
-      // A to-do's word opens On <agent> at the to-do's row (`showTodo`).
-      opens: `Open On ${agentName()}`,
+      said: saidWhen(get, model.timestamp),
       kept,
       holds,
       island: island && { nodes: island, take: this.#authoredTake },

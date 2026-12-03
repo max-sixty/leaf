@@ -32,6 +32,7 @@ import { landSent } from "./landing.js";
 import { releaseReplies, replyIsEditing } from "./replies.js";
 import { passOn } from "../../dom/user-intent.js";
 import { foldBlock } from "../../dom/motion.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type {
   ThreadCommands,
   ThreadReading,
@@ -135,7 +136,9 @@ class ThreadSeat {
     this.#outlets = outlets;
   }
 
-  present(model: SeatReading, batch: SeatBatch | null = activeBatch) {
+  // What the seat draws, its threads' readings and the news it holds of them read
+  // through `get`: a presentation's where one draws it, else a read made now.
+  present(get: AtomRead, model: SeatReading, batch: SeatBatch | null = activeBatch) {
     // A refused batch hands the user back their previous location when the seat joined
     // it (`retainThreadSeats`); this render hands them their place across itself.
     if (batch && !batch.seats.has(this)) batch.seats.set(this, holdFocus(this.node));
@@ -166,10 +169,12 @@ class ThreadSeat {
           };
         },
         () =>
-          Promise.all(this.present(this.#model).map(({ view }) => view.committed())),
+          Promise.all(
+            this.present(readAtom, this.#model).map(({ view }) => view.committed()),
+          ),
       );
     const prior = this.#shown;
-    const shown = this.#held ? this.#held.hold(model) : model;
+    const shown = this.#held ? this.#held.hold(get, model) : model;
     const foot = shown.response ? this.#response() : null;
     this.#shown = shown;
     const added = shown.threads.filter(
@@ -198,7 +203,7 @@ class ThreadSeat {
       this.#resolved ??= new ResolvedThreads(() => {
         if (!this.#folding.size) return;
         for (const [key, fold] of this.#folding) this.#stopFold(key, fold);
-        this.present(this.#model);
+        this.present(readAtom, this.#model);
       });
     for (const [key, fold] of this.#folding)
       if (!settled.some((thread) => thread.key === key) || this.#resolved?.node.open)
@@ -223,7 +228,7 @@ class ThreadSeat {
         );
       const resolved = settled.includes(descriptor);
       view.setOutlets(this.#outlets);
-      view.present(descriptor);
+      view.present(get, descriptor);
       view.setFoldedInto(
         resolved ? (this.#resolved?.node ?? null) : null,
         this.#folding.get(descriptor.key)?.played?.finished ?? null,
@@ -356,7 +361,7 @@ class ThreadSeat {
     this.#connected ||= this.node.isConnected;
   }
   retain(restoreFocus: ReturnType<typeof holdFocus>) {
-    this.present(this.#committed);
+    this.present(readAtom, this.#committed);
     restoreFocus?.();
   }
   prune() {
@@ -385,6 +390,7 @@ function seatFor(
   return seat;
 }
 function seatReading(
+  get: AtomRead,
   threads: readonly ThreadRecord[],
   surface: string,
   commands: ThreadCommands,
@@ -392,7 +398,7 @@ function seatReading(
 ): SeatReading {
   return Object.freeze({
     threads: Object.freeze(
-      threads.map((thread) => threadReading(thread, surface, commands)),
+      threads.map((thread) => threadReading(get, thread, surface, commands)),
     ),
     surface,
     response: Boolean(response),
@@ -400,6 +406,7 @@ function seatReading(
 }
 
 export function renderThreadSurface(
+  get: AtomRead,
   host: Element,
   threads: readonly ThreadRecord[],
   commands: ThreadCommands & {
@@ -410,24 +417,26 @@ export function renderThreadSurface(
   const editor = () =>
     commands.composition.outlet() === host ? commands.composition.node() : null;
   seatFor(host, commands, editor).present(
-    seatReading(threads, "outlet", commands, response),
+    get,
+    seatReading(get, threads, "outlet", commands, response),
   );
 }
 
 export const claimSeatReplies = (host: Element) => seats.get(host)?.claim();
 
 export function clearThreadSurface(host: Element) {
-  seats.get(host)?.present(EMPTY);
+  seats.get(host)?.present(readAtom, EMPTY);
 }
 
 export function renderMarginThread(
+  get: AtomRead,
   host: HTMLElement,
   thread: ThreadRecord,
   commands: ThreadCommands,
   outlets: ViewOutlets,
 ) {
   return seatFor(host, commands, () => null, outlets)
-    .present(seatReading([thread], "margin", commands, false))
+    .present(get, seatReading(get, [thread], "margin", commands, false))
     .filter(({ descriptor }) => descriptor.key === threadKey(thread))
     .map(({ view }) => ({
       transcript: view.transcript,

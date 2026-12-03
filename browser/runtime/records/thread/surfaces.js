@@ -34,12 +34,12 @@ import { seatOf, seatRoot } from "../../state/thread/model.js";
 import { threadFocusDestination } from "./focus.js";
 import { under, closestAcross } from "../../lib/shadow-tree.js";
 import { declareSide } from "../current-target.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import {                createStateAtom, mirrored } from "../../base/state-atom.js";
 
 
 import {
-  pendingPlacement,
-  placedThread,
+  pendingPlacementWith,
+  placedThreadWith,
 
 
 } from "./placement.js";
@@ -49,8 +49,8 @@ import {
 
 
 const DEFAULT_PLACEMENTS                    = {
-  placedAt: placedThread,
-  pendingAt: pendingPlacement,
+  placedAtWith: placedThreadWith,
+  pendingAtWith: pendingPlacementWith,
 };
 
 
@@ -155,9 +155,12 @@ function createOwner(owner         , commands                 )                 
       if (!outlet) return null;
       const thread = closestAcross(node, ".lf-page-thread");
       if (thread && under(thread, outlet))
-        return registration.placements?.placedAt(drawnThreadId(thread))?.place ?? null;
+        return (
+          registration.placements?.placedAtWith(mirrored, drawnThreadId(thread))
+            ?.place ?? null
+        );
       return outlet === commands.composition.outlet()
-        ? (registration.placements?.pendingAt()?.place ?? null)
+        ? (registration.placements?.pendingAtWith(mirrored)?.place ?? null)
         : null;
     }),
   };
@@ -347,13 +350,15 @@ function outletForDatum(registration                   , datum               ) {
 }
 
 /** Capture the active composition anchor and return a synchronous commit closure that
- *  reconciles every mounted `ThreadSeat` against `collection` in O(threads + seats). */
+ *  reconciles every mounted `ThreadSeat` against `collection` in O(threads + seats).
+ *  Both read through `get`, the presentation's whose pass runs the commit. */
 export function prepareSurfaces(
+  get          ,
   collection                                ,
   commands                                                      ,
   placements                    = DEFAULT_PLACEMENTS,
 )             {
-  const activeComposition = commands.composition.active();
+  const activeComposition = commands.composition.active(get);
   return function commit() {
     const bySection = new Map                        ();
     if (registrations.size > 0) {
@@ -384,7 +389,7 @@ export function prepareSurfaces(
       registration.placements = placements;
       const byOutlet = new Map                         ();
       for (const thread of bySection.get(owner.id) ?? []) {
-        const placement = placements.placedAt(thread.id);
+        const placement = placements.placedAtWith(get, thread.id);
         if (!widgetTarget(owner, { anchor: thread.anchor, placement, thread }))
           continue;
         const outlet = outletForDatum(registration, thread.anchor?.datum ?? null);
@@ -397,10 +402,10 @@ export function prepareSurfaces(
       const anchor = activeComposition?.anchor;
       if (
         anchor?.section === owner.id &&
-        sameAnchor(anchor, commands.composition.active()?.anchor) &&
+        sameAnchor(anchor, commands.composition.active(get)?.anchor) &&
         widgetTarget(owner, {
           anchor,
-          placement: placements.pendingAt(),
+          placement: placements.pendingAtWith(get),
           thread: null,
           about: activeComposition?.about,
         })
@@ -418,7 +423,7 @@ export function prepareSurfaces(
     let movedComposition = false;
     try {
       if (
-        sameAnchor(activeComposition?.anchor, commands.composition.active()?.anchor)
+        sameAnchor(activeComposition?.anchor, commands.composition.active(get)?.anchor)
       ) {
         movedComposition = true;
         const seated = plans.some(
@@ -436,7 +441,7 @@ export function prepareSurfaces(
             outlet === commands.composition.outlet()
               ? commands.composition.node()
               : null;
-          renderThreadSurface(outlet, threads, commands, response);
+          renderThreadSurface(get, outlet, threads, commands, response);
           for (const thread of threads) nextClaimed.add(thread.id);
         }
       }

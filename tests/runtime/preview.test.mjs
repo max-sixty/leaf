@@ -210,6 +210,33 @@ test("a presentation refresh started for one preview does not refresh a replacem
   assert.equal(b.reads(), 1);
 });
 
+// A publication that claims nothing seals presented, and the task that made it presents
+// the document after it. The standing preview reads its target again once, after that
+// paint, not once against the page as it stood and again after.
+test("a standing preview reads again once for a publication and the presentation its task asks", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const a = makeTarget(t, "PresOnce", makeBox(20, 160));
+  t.after(resetPreviewState);
+  const { presentDocument } = await import("/runtime/state/semantic-state.js");
+
+  a.target.dispatchEvent(pointerEvent("pointerover", { x: 30, y: 170 }));
+  t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
+  assert.equal(a.reads(), 1);
+
+  applicationState.release(new Set());
+  void presentDocument();
+  // A frame the page draws before the pass has painted reads what the preview asked for
+  // by then.
+  for (let hop = 0; hop < 5; hop++) await Promise.resolve();
+  await flushFrames();
+  await whenDocumentPresented();
+  for (let turn = 0; turn < 2; turn++) {
+    await new Promise((resolve) => globalThis.setImmediate(resolve));
+    await flushFrames();
+  }
+  assert.equal(a.reads(), 2);
+});
+
 test("touch hold cancels touchend only after arming and reading a preview", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const a = makeTarget(t, "TouchTarget", makeBox(40, 280));

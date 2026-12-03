@@ -611,7 +611,7 @@ export function createQueueController({
     const said = message
       ? ""
       : asking
-        ? messageReading(asking, { workflows: [] }).body.plainText
+        ? messageReading(get, asking, { workflows: [] }).body.plainText
         : record?.prompt.text;
     const prompt = said && said.trim() !== title.trim() ? said : "";
     const obligations = also.length ? get(obligationsAtom) : null;
@@ -740,7 +740,7 @@ export function createQueueController({
             }
           : {
               kind: "prompt" as const,
-              text: messageReading(asked, { workflows: [] }).body.plainText,
+              text: messageReading(get, asked, { workflows: [] }).body.plainText,
             },
       ),
       canShow,

@@ -36,7 +36,8 @@ import {
 } from "../readings/passages.js";
 import { pageUpgraded } from "../base/page-paint.js";
 import { kept } from "../state/kept.js";
-import { readPart } from "../state/semantic-state.js";
+import { runtimeAtoms } from "../state/context.js";
+import type { AtomRead } from "../base/state-atom.js";
 import { isElement, shadowHost, upFrom } from "../lib/shadow-tree.js";
 import {
   targetElement,
@@ -57,7 +58,6 @@ import type { PlacementReading } from "../records/thread/anchor-placement.js";
 import type { createResponseSurface } from "./composing/surface.js";
 import type { createThreadDestinations } from "../records/thread/destination.js";
 
-const shownDocument = readPart((root) => root.document);
 const MSG_REF = '.lf-msg-body a[href^="#"]';
 // Why a message's link to a section the shown version lacks goes nowhere.
 const missingReference = (id: string | null) => `§ ${id} isn't in the version shown`;
@@ -278,13 +278,13 @@ export function createAnchorControls({
   const sameSeats = (a: Element[], b: Element[]) =>
     a.length === b.length && a.every((holder, index) => holder === b[index]);
 
-  function render({ readings, draft }: AnchorReading) {
+  function render(get: AtomRead, { readings, draft }: AnchorReading) {
     // These controls stand on elements of the shown document: a note's block and the
     // section a message's link names. Reading the document here
     // draws them again when a revision replaces it, as one that writes its own
     // `aria-details` on a commented block it keeps, which the note's relation must then
     // follow (features/details-shelf.js).
-    shownDocument();
+    get(runtimeAtoms.document);
     const notes = new Map<Element, [string, ...string[]]>();
     seated = new Map();
     for (const { thread, placement: found } of readings) {

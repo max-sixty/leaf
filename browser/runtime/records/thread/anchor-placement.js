@@ -65,6 +65,7 @@ import {
 } from "../../readings/resolved-target.js";
 import {
   catchUpWords,
+  followWords,
   hearPageWords,
   quotesChanged,
   trackQuotes,
@@ -91,6 +92,8 @@ import { inChrome } from "../../base/ui-marks.js";
 
 /** Where anchor placement puts a thread, a saved draft or the comment being composed, as
  * the readers it serves read it. */
+
+
 
 
 
@@ -287,17 +290,23 @@ export function createAnchorPlacement() {
     return resolved;
   }
 
-  function read({
-    threads: all,
-    draft,
-    actionAnchor,
-    saved,
-  }
+  // A reading made through `get` follows what the page's words are read from, so the
+  // presentation making it places again as a settlement moves or the document changes.
+  function read(
+    get          ,
+    {
+      threads: all,
+      draft,
+      actionAnchor,
+      saved,
+    }
 
 
 
 
-   )                          {
+     ,
+  )                          {
+    followWords(get);
     if (!anchoringIsReady()) return null;
     catchUpWords();
     const before = new Map(placed);

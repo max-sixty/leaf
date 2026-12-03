@@ -13,6 +13,7 @@ import {
   tickClock,
 } from "../../browser/runtime/state/presence.js";
 import { documentRuntime } from "../../browser/runtime/base/effect-runtime.js";
+import { readAtom } from "../../browser/runtime/base/state-atom.js";
 import { effect } from "/vendor/signals-core.js";
 
 const before = (ms) => new Date(Date.now() - ms).toISOString();
@@ -130,8 +131,8 @@ test(
     });
     process.env.TZ = "America/Los_Angeles";
     // Sunday 15 November 2026, 7:20 PM in Los Angeles.
-    const said = (/** @type {string} */ ts) =>
-      atClock(Date.parse("2026-11-16T03:20:00Z"), () => saidAt(ts));
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-16T03:20:00Z") });
+    const said = (/** @type {string} */ ts) => saidAt(readAtom, ts);
     assert.deepEqual(said("2026-11-16T03:19:40Z"), { day: "", time: "just now" });
     assert.deepEqual(said("2026-11-16T03:08:00Z"), { day: "", time: "12m ago" });
     assert.deepEqual(said("2026-11-16T02:21:00Z"), { day: "", time: "59m ago" });

@@ -55,23 +55,29 @@ export function createPresentationCoordinator({
       }
     });
   }
-  function changed() {
+  // Every change wakes the waiters, who each ask whether what they wait for is
+  // presented now. Subscribers hear only a change that may have presented more: a
+  // publication sealed, a region painted, a region gone. A publication beginning or a
+  // region claimed or joining leaves less presented, and a subscriber hearing it would
+  // read the page as it stood and read it again once painted.
+  function changed(presented         ) {
     const previous = wake;
     wake = Promise.withResolvers();
     previous.resolve();
+    if (!presented) return;
     for (const entry of [...subscribers]) if (subscribers.has(entry)) entry();
   }
   function begin() {
     for (const [region, record] of regions) if (!record.active) regions.delete(region);
     publication = Object.freeze({});
     sealed = false;
-    changed();
+    changed(false);
     return publication;
   }
   function seal(value                         ) {
     if (value !== publication) return false;
     sealed = true;
-    changed();
+    changed(true);
     return true;
   }
   function attach(region        )                     {
@@ -85,7 +91,7 @@ export function createPresentationCoordinator({
     };
     regions.set(region, record);
     const active = () => record.active && regions.get(region) === record;
-    changed();
+    changed(false);
     function present(failSoft                               ) {
       const completion                                = Promise.withResolvers();
       const previous = record.release;
@@ -94,7 +100,7 @@ export function createPresentationCoordinator({
       if (active()) {
         record.latest = ticket;
         record.complete = false;
-        changed();
+        changed(false);
       }
       const current = () => active() && record.latest === ticket;
       const ready = (async () => {
@@ -124,7 +130,7 @@ export function createPresentationCoordinator({
         }
         if (current()) {
           record.complete = true;
-          changed();
+          changed(true);
         }
       })();
       void ready.catch(() => {});
@@ -146,7 +152,7 @@ export function createPresentationCoordinator({
       queueMicrotask(() => {
         if (regions.get(region) !== record) return;
         regions.delete(region);
-        changed();
+        changed(true);
       });
     }
     return Object.freeze({ present, disconnect });

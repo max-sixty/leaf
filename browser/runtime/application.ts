@@ -90,7 +90,6 @@ import {
 import { createEngagement } from "./annotations/composing/engagement.js";
 import { publishInputHint, wireInput } from "./annotations/composing/input.js";
 import {
-  composerAbout,
   composerDraft,
   composerOpenAtom,
   fabBar,
@@ -494,9 +493,9 @@ function createApplication({
   const composingAnchor = (get: AtomRead) =>
     get(composerOpenAtom) ? get(responseSurface.fabAnchorAtom) : null;
   const compositionSurface = {
-    active: () => {
-      const anchor = composingAnchor(mirrored);
-      return anchor ? { anchor, about: composerAbout() } : null;
+    active: (get: AtomRead) => {
+      const anchor = composingAnchor(get);
+      return anchor ? { anchor, about: composerDraft(get).about } : null;
     },
     node: () => fabBar,
     open: (...args: Parameters<typeof responseSurface.commentOnTarget>) =>
@@ -654,7 +653,7 @@ function createApplication({
     // follows what it read, its messages' ages among them, until the card draws again
     // or closes (thread-preview.js, `stopDraw`).
     renderMarginThread: (host, thread, outlets) =>
-      follow(() => renderMarginThread(host, thread, inlineView, outlets)),
+      follow(() => renderMarginThread(mirrored, host, thread, inlineView, outlets)),
     marksFor: (id) => anchorPaint.marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
   });
@@ -674,7 +673,7 @@ function createApplication({
     drawingPaint,
     pageGeometry,
     readDraft: composerDraft,
-    activeActionAnchor: () => responseSurface.fabAnchorAt(),
+    activeActionAnchor: (get) => get(responseSurface.fabAnchorAtom),
     // Where a thread stands now, put up for a user carried there from a box a surface
     // stopped drawing: the surface drawing it, its margin card, or the floating panel.
     openThread: (id, options) =>

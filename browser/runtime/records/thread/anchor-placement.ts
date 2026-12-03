@@ -65,6 +65,7 @@ import {
 } from "../../readings/resolved-target.js";
 import {
   catchUpWords,
+  followWords,
   hearPageWords,
   quotesChanged,
   trackQuotes,
@@ -115,8 +116,10 @@ export type PlacementReading = {
 };
 export type ThreadPlacements = {
   placedAt: (id: string | null | undefined) => Placement | undefined;
+  placedAtWith: (get: AtomRead, id: string | null | undefined) => Placement | undefined;
   savedAt: (context: string) => Placement | undefined;
   pendingAt: () => PendingPlacement;
+  pendingAtWith: (get: AtomRead) => PendingPlacement;
 };
 
 const samePlacement = (
@@ -287,17 +290,23 @@ export function createAnchorPlacement() {
     return resolved;
   }
 
-  function read({
-    threads: all,
-    draft,
-    actionAnchor,
-    saved,
-  }: {
-    threads: readonly Thread[];
-    draft: ThreadDraft;
-    actionAnchor: Anchor | null;
-    saved: readonly { context: string; anchor: Anchor }[];
-  }): PlacementReading | null {
+  // A reading made through `get` follows what the page's words are read from, so the
+  // presentation making it places again as a settlement moves or the document changes.
+  function read(
+    get: AtomRead,
+    {
+      threads: all,
+      draft,
+      actionAnchor,
+      saved,
+    }: {
+      threads: readonly Thread[];
+      draft: ThreadDraft;
+      actionAnchor: Anchor | null;
+      saved: readonly { context: string; anchor: Anchor }[];
+    },
+  ): PlacementReading | null {
+    followWords(get);
     if (!anchoringIsReady()) return null;
     catchUpWords();
     const before = new Map(placed);

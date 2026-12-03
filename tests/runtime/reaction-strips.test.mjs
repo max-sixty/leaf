@@ -10,6 +10,7 @@ import { servedThread } from "../served.mjs";
 
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
+const { readAtom } = await import("/runtime/base/state-atom.js");
 const { MessageAlone } = await import("/runtime/records/thread/transcript.js");
 
 const NO_DOCUMENT = {
@@ -62,7 +63,7 @@ function reply({ liked = false } = {}) {
       pressed: () => order.push("news"),
     },
   });
-  alone.present(messageReading(message, { workflows: [] }), null);
+  alone.present(readAtom, messageReading(readAtom, message, { workflows: [] }), null);
   return { alone, box, order, registered };
 }
 

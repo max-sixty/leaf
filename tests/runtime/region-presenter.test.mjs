@@ -1,19 +1,22 @@
 /* A document region repaints for the parts its paint read, and for no others.
 
-   Native effects follow a region's reading and each synchronous stretch of its paint,
-   claiming a paint when a publication moves one of those parts. These
-   drive one region through the publisher's own phase. */
+   An `applicationPresenter`'s native effects follow its reading and its paint's
+   synchronous code, and a `regionPresenter` follows what its paint reads through the
+   `get` it is handed, claiming a paint when one of those parts moves. These drive one
+   region through the publisher's own phase. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applicationPresenter,
+  applicationRegionsPresented,
   applicationState,
   readPart,
   regionPresenter,
   selectPart,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
-import { clockValue, tickClock } from "/runtime/state/presence.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
+import { tickClock } from "/runtime/state/presence.js";
 
 const phase = readPart((root) => root.phase);
 
@@ -76,65 +79,129 @@ test("a reading that moves a part it read is refused", () => {
   );
 });
 
-test("a part a paint reads after it waits is followed only where it resumes", async () => {
-  applicationState.setPhase("waiting");
-  const host = readPart((root) => root.hostAvailable);
-  const paints = { resumed: [], bare: [] };
-  const regions = Object.entries(paints).map(([name, seen]) =>
-    applicationPresenter({
-      region: `probe-${name}`,
-      reading: () => true,
-      paint: async (value, current, resume) => {
-        await null;
-        const after = () => seen.push(host());
-        if (name === "resumed") resume(after)();
-        else after();
-        return true;
-      },
-    }),
+// A region paints from its reading and follows what else its paint reads through the
+// `get` it is handed, after an await too, as the thread presenter reads the comment
+// box's draft and the ages its messages show.
+const hostAtom = selectPart((root) => root.hostAvailable).atom;
+
+test("a part a paint reads through its get after it waits is followed", async () => {
+  const seen = [];
+  const region = regionPresenter({
+    region: "probe-awaits",
+    reading: () => ({}),
+    paint: async (value, current, get) => {
+      await null;
+      seen.push(get(hostAtom));
+    },
+  });
+  const before = applicationState.read().hostAvailable;
+  await region.present();
+  await whenApplicationPresented();
+  applicationState.setHostAvailable(!before);
+  await whenApplicationPresented();
+  // A publication that moves nothing the paint read claims nothing.
+  applicationState.setPhase(
+    applicationState.read().phase === "offline" ? "waiting" : "offline",
   );
-  await Promise.all(regions.map((region) => region.present()));
   await whenApplicationPresented();
-  applicationState.setHostAvailable(!applicationState.read().hostAvailable);
-  await whenApplicationPresented();
-  assert.equal(paints.resumed.length, 2);
-  assert.equal(paints.bare.length, 1);
-  for (const region of regions) region.disconnect();
+  assert.deepEqual(seen, [before, !before]);
 });
 
-test("a region repaints when a time its paint shows ages, wherever the paint read it", async () => {
-  let clock = 0;
-  const paints = { synchronous: [], resumed: [], bare: [] };
-  const regions = Object.entries(paints).map(([name, seen]) =>
-    applicationPresenter({
-      region: `probe-clock-${name}`,
-      reading: () => true,
-      paint: async (value, current, resume) => {
-        const after = () => seen.push(clockValue(() => clock));
-        if (name === "synchronous") after();
-        else {
-          await null;
-          if (name === "resumed") resume(after)();
-          else after();
-        }
-        return true;
+// A publication inside another Atom batch seals before the batch drains. A part of the
+// root the reading reads is claimed as the publication ends, before the seal; a part only
+// the paint reads is claimed as the batch drains, which is why the thread presenter's
+// reading holds every part of the root its paint reads.
+test("inside an outer Atom batch, a reading's part claims before the seal and a paint's as the batch drains", async () => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const phaseAtom = selectPart((root) => root.phase).atom;
+  const region = regionPresenter({
+    region: "probe-batched",
+    reading: (get) => ({ phase: get(phaseAtom) }),
+    paint: (value, current, get) => void get(hostAtom),
+  });
+  await region.present();
+  await whenApplicationPresented();
+  const owed = () => !applicationRegionsPresented(["probe-batched"]);
+  let inside;
+  Atom.batch(() => {
+    applicationState.setPhase(
+      applicationState.read().phase === "offline" ? "waiting" : "offline",
+    );
+    inside = owed();
+  });
+  assert.equal(inside, true, "the reading's part claims before the publication seals");
+  await whenApplicationPresented();
+  Atom.batch(() => {
+    applicationState.setHostAvailable(!applicationState.read().hostAvailable);
+    inside = owed();
+  });
+  assert.equal(inside, false, "the paint's part has not been heard within the batch");
+  assert.equal(owed(), true, "the paint's part claims as the batch drains");
+  await whenApplicationPresented();
+});
+
+test("a paint follows only what it read, and a paint replaced follows nothing", async () => {
+  const host = createStateAtom(0);
+  const other = createStateAtom(0);
+  const paints = [];
+  let release;
+  const region = regionPresenter({
+    region: "probe-replaced",
+    reading: () => ({}),
+    paint: async (value, current, get) => {
+      const at = paints.push(get(host.atom)) - 1;
+      // The first paint waits, and reads `other` only once a later paint has begun.
+      if (at === 0) {
+        await new Promise((resolve) => (release = resolve));
+        get(other.atom);
+      }
+    },
+  });
+  void region.present();
+  await Promise.resolve();
+  await Promise.resolve();
+  host.set(1);
+  await whenApplicationPresented();
+  release();
+  await whenApplicationPresented();
+  other.set(1);
+  await whenApplicationPresented();
+  assert.deepEqual(paints, [0, 1]);
+});
+
+test("a region repaints when the words of an age its paint shows change, not at each tick", async () => {
+  const { agoWith, clockNow } = await import("/runtime/state/presence.js");
+  const words = [];
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    const said = new Date(clockNow() - 2 * 60_000).toISOString();
+    const region = regionPresenter({
+      region: "probe-ages",
+      reading: () => ({}),
+      paint: async (value, current, get) => {
+        await null;
+        words.push(agoWith(get, said));
       },
-    }),
-  );
-  await Promise.all(regions.map((region) => region.present()));
-  await whenApplicationPresented();
-  clock += 1;
-  await tickClock((message) => {
-    throw new Error(message);
-  });
-  await whenApplicationPresented();
-  // A second tick that moves nothing paints nothing.
-  await tickClock((message) => {
-    throw new Error(message);
-  });
-  await whenApplicationPresented();
-  assert.deepEqual(paints, { synchronous: [0, 1], resumed: [0, 1], bare: [0] });
-  for (const region of regions) region.disconnect();
+    });
+    await region.present();
+    await whenApplicationPresented();
+    const tick = () =>
+      tickClock((message) => {
+        throw new Error(message);
+      });
+    // A tick a few seconds on says what the last one said.
+    now += 5_000;
+    await tick();
+    await whenApplicationPresented();
+    now += 60_000;
+    await tick();
+    await whenApplicationPresented();
+    assert.deepEqual(words, ["2m ago", "3m ago"]);
+  } finally {
+    Date.now = realNow;
+  }
 });
 
 test("explicit presentation rereads mechanical inputs without duplicate claims", async () => {

@@ -1,10 +1,11 @@
 /* The projection region claims what a publication owes it before the publication seals.
 
-   A synchronous observer of the presentation coordinator (`watchPresentation`) sees
-   each step: a publication opens unsealed, the region claims a paint, the publication
-   seals, and the region paints. Were the region to claim after the seal, the observer
-   would see the page presented with nothing owed for an instant, and a reader waiting
-   on the region would go ahead before the marks it paints are on the page. The page's coverage stamp can't tell: it counts
+   A synchronous observer of the presentation coordinator (`watchPresentation`) hears
+   each step that may present more: the publication sealing, with the region owing the
+   paint it claimed, and the region painting. Were the region to claim after the seal,
+   the observer would hear the page presented with nothing owed for an instant, and a
+   reader waiting on the region would go ahead before the marks it paints are on the
+   page. The page's coverage stamp can't tell: it counts
    events, and a mark can change while the count stands. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -133,8 +134,6 @@ async function observe(run) {
   stop();
   return seen;
 }
-const OPENED = { sealed: false, owed: false };
-const CLAIMED = { sealed: false, owed: true };
 const SEALED_OWING = { sealed: true, owed: true };
 const PRESENTED = { sealed: true, owed: false };
 
@@ -151,7 +150,7 @@ test("a publication an unrelated atom's listener makes is claimed and sealed bef
   });
   stop();
   assert.deepEqual(returned, SEALED_OWING);
-  assert.deepEqual(seen, [OPENED, CLAIMED, SEALED_OWING, PRESENTED]);
+  assert.deepEqual(seen, [SEALED_OWING, PRESENTED]);
 });
 
 test("a publication inside an outer Atom batch is claimed and sealed before the batch returns", async () => {
@@ -162,7 +161,7 @@ test("a publication inside an outer Atom batch is claimed and sealed before the 
     returned = presented();
   });
   assert.deepEqual(returned, SEALED_OWING);
-  assert.deepEqual(seen, [OPENED, CLAIMED, SEALED_OWING, PRESENTED]);
+  assert.deepEqual(seen, [SEALED_OWING, PRESENTED]);
 });
 
 test("inside an outer Atom batch, the region reads as owed as soon as the publication returns", async () => {
@@ -191,7 +190,7 @@ test("a publication that changes nothing, made in an unrelated atom's listener, 
   });
   stop();
   assert.deepEqual(returned, PRESENTED);
-  assert.deepEqual(seen, [OPENED, PRESENTED]);
+  assert.deepEqual(seen, [PRESENTED]);
 });
 
 test("the document waiter waits for the paint of a publication inside an outer Atom batch", async () => {
@@ -211,7 +210,7 @@ test("a mark that changes while the event count stands is claimed before the sea
   assert.equal(stamp, String(log.length));
   assert.equal(choice.hasAttribute(RESTATED), false);
   const seen = await observe(() => applicationState.adopt(reading(log, ["choice"])));
-  assert.deepEqual(seen, [OPENED, CLAIMED, SEALED_OWING, PRESENTED]);
+  assert.deepEqual(seen, [SEALED_OWING, PRESENTED]);
   assert.equal(choice.getAttribute(RESTATED), "1");
   assert.equal(document.body.getAttribute("data-lf-applied"), stamp);
 });
@@ -243,8 +242,8 @@ test("a publication that moves nothing the region paints owes it no paint", asyn
   const unread = await observe(() =>
     applicationState.setHostAvailable(!applicationState.peek().hostAvailable),
   );
-  assert.deepEqual(unread, [OPENED, PRESENTED]);
+  assert.deepEqual(unread, [PRESENTED]);
   // The reading reads the phase, but going offline leaves everything it holds as it was.
   const unchanged = await observe(() => applicationState.setPhase("offline"));
-  assert.deepEqual(unchanged, [OPENED, PRESENTED]);
+  assert.deepEqual(unchanged, [PRESENTED]);
 });

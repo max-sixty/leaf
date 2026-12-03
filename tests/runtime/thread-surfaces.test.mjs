@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { effect } from "/vendor/signals-core.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import {
   claimed,
   composeThread,
@@ -102,14 +105,15 @@ test("a mounted seat tracks its hold label and rescues the composer on release o
     seat.update({ datum: null, hold: "Send & hold" });
     assert.equal(seatHold(outlet), "Send & hold");
     const commitSeating = prepareSurfaces(
+      readAtom,
       { phase: "ready", threads: [thread] },
       commands,
       {
-        placedAt: (id) =>
+        placedAtWith: (_get, id) =>
           id === thread.id
             ? { status: "exact", kind: "element", element: owner, place: owner }
             : null,
-        pendingAt: () => null,
+        pendingAtWith: () => null,
       },
     );
     commitSeating();
@@ -150,52 +154,73 @@ test("a paint follows the threads a declarative seat claims and releases", async
   const commands = surfaceCommands();
   const seat = registerThreadSeat(owner, { outlet, datum: null, hold: null }, commands);
   const placements = {
-    placedAt: (id) =>
+    placedAtWith: (_get, id) =>
       id === thread.id
         ? { status: "exact", kind: "element", element: owner, place: owner }
         : null,
-    pendingAt: () => null,
+    pendingAtWith: () => null,
   };
   const readings = [];
   const stop = effect(() => readings.push(claimed(thread.id)));
   try {
     assert.deepEqual(readings, [false]);
-    const commitSeating = prepareSurfaces(
-      { phase: "ready", threads: [thread] },
-      commands,
-      placements,
-    );
-    assert.deepEqual(readings, [false], "preparation claims nothing");
-    // The thread pass commits inside its own paint (`records/thread/presentation.js`), so
-    // a commit that followed what it moves would have the pass claim a second one.
+    // The thread pass prepares and commits inside its own paint, reading through the
+    // paint's `get` (`records/thread/presentation.js`), so a commit that followed what
+    // it moves would have the pass claim a second one.
     let passes = 0;
-    effect(() => {
+    const pass = Atom.make((get) => {
       passes += 1;
-      if (passes === 1) commitSeating();
-    })();
+      if (passes === 1) {
+        const commitSeating = prepareSurfaces(
+          get,
+          { phase: "ready", threads: [thread] },
+          commands,
+          placements,
+        );
+        assert.deepEqual(readings, [false], "preparation claims nothing");
+        commitSeating();
+      }
+      return passes;
+    });
+    documentRuntime.registry.subscribe(pass, () => {}, { immediate: true })();
     assert.equal(passes, 1, "the pass that commits follows nothing the commit moved");
     assert.deepEqual(
       readings,
       [false, true],
       "the commit that seats the thread is followed",
     );
-    prepareSurfaces({ phase: "ready", threads: [thread] }, commands, placements)();
+    prepareSurfaces(
+      readAtom,
+      { phase: "ready", threads: [thread] },
+      commands,
+      placements,
+    )();
     assert.deepEqual(
       readings,
       [false, true],
       "a commit that seats the same threads moves nothing",
     );
-    prepareSurfaces({ phase: "ready", threads: [] }, commands, placements)();
+    prepareSurfaces(readAtom, { phase: "ready", threads: [] }, commands, placements)();
     assert.deepEqual(
       readings,
       [false, true, false],
       "releasing the thread is followed too",
     );
     // Disconnecting the owner cleans up its registration on the next commit.
-    prepareSurfaces({ phase: "ready", threads: [thread] }, commands, placements)();
+    prepareSurfaces(
+      readAtom,
+      { phase: "ready", threads: [thread] },
+      commands,
+      placements,
+    )();
     assert.deepEqual(readings, [false, true, false, true]);
     owner.remove();
-    prepareSurfaces({ phase: "ready", threads: [thread] }, commands, placements)();
+    prepareSurfaces(
+      readAtom,
+      { phase: "ready", threads: [thread] },
+      commands,
+      placements,
+    )();
     assert.deepEqual(
       readings,
       [false, true, false, true, false],
@@ -258,12 +283,12 @@ test("when duplicate seats exist for one datum, a visible outlet is preferred ov
     commands,
   );
   try {
-    prepareSurfaces({ phase: "ready", threads: [thread] }, commands, {
-      placedAt: (id) =>
+    prepareSurfaces(readAtom, { phase: "ready", threads: [thread] }, commands, {
+      placedAtWith: (_get, id) =>
         id === thread.id
           ? { status: "exact", kind: "element", element: owner, place: owner }
           : null,
-      pendingAt: () => null,
+      pendingAtWith: () => null,
     })();
     assert.equal(hiddenOutlet.childElementCount, 0);
     assert.equal(visibleOutlet.querySelectorAll(".lf-page-thread").length, 1);

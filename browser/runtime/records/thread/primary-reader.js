@@ -12,8 +12,8 @@ import { createReplyView } from "./replies.js";
 import { keeps } from "../../lib/keeps.js";
 import { generatedElement } from "../../dom/widget-elements.js";
 import {
-  agentName,
-  readApplication,
+  agentAtom,
+  applicationState,
   whenWidgetsPresented,
 } from "../../state/semantic-state.js";
 import { elementById } from "../../readings/passages.js";
@@ -34,6 +34,7 @@ import { HeldNews, newsNotice } from "./held-news.js";
 import { turns } from "../../state/thread/model.js";
 import { kept } from "../../state/kept.js";
 
+import { readAtom,               } from "../../base/state-atom.js";
 
 
 
@@ -263,7 +264,7 @@ export function createPrimaryReader(
         paint: (node) =>
           partsOf(key, "message")
             .find((view) => view.message.node === node)
-            ?.draw(),
+            ?.draw(readAtom),
         box: () => replyOf(key),
         home: (node) => {
           const home = node?.closest(THREAD);
@@ -306,7 +307,7 @@ export function createPrimaryReader(
     nativeMessages.clear();
     rewrites.clear();
   };
-  function prepare(collection                   , signal             ) {
+  function prepare(get          , collection                   , signal             ) {
     const current = ++generation;
     failing = false;
     pending?.abort();
@@ -318,9 +319,12 @@ export function createPrimaryReader(
         once: true,
         signal: abort.signal,
       });
-    const candidate = held.prepare({
+    const candidate = held.prepare(get, {
       threads: collection.threads.map((thread) =>
-        threadReading(thread, "outlet", { ...commands, authoredRank: HOLDS.reader }),
+        threadReading(get, thread, "outlet", {
+          ...commands,
+          authoredRank: HOLDS.reader,
+        }),
       ),
     });
     const byKey = new Map(
@@ -365,9 +369,9 @@ export function createPrimaryReader(
           if (item.kind === "thread" || item.message === message.key)
             nativeMessages.add(message.id);
       return {
-        paint: async () => {
+        paint: async (get          ) => {
           try {
-            await paint(current, () => {
+            await paint(get, current, () => {
               if (!active || current !== generation || abort.signal.aborted) return;
               candidate.commit();
               for (const item of nominations) {
@@ -438,15 +442,15 @@ export function createPrimaryReader(
     if (!message) throw new Error(`Thread ${thread.key} has no message ${key}`);
     return message;
   };
-  const messageModel = (thread              , key        ) => {
+  const messageModel = (get          , thread              , key        ) => {
     const message = messageSource(thread, key);
-    return messageReading(message, {
+    return messageReading(get, message, {
       authoredRank: messagesAside ? HOLDS.aside : HOLDS.reader,
       workflows: message.workflows,
-      userTurn: threadAttention(thread, agentName())?.turn === "user",
+      userTurn: threadAttention(thread, get(agentAtom))?.turn === "user",
     });
   };
-  async function paint(current        , drawn            ) {
+  async function paint(get          , current        , drawn            ) {
     if (!active || generation !== current) return;
     checkPlaces(selected);
     const wanted = new Set(selected.map((item) => item.identity));
@@ -510,12 +514,12 @@ export function createPrimaryReader(
               node,
               message: alone.handle,
               messageKey: item.message,
-              reading: messageModel(item.thread, item.message),
+              reading: messageModel(get, item.thread, item.message),
               news: null,
               // Draws the message again, as its rewrite opens or closes, the thread's
               // notice in its head.
-              draw() {
-                return alone.present(this.reading, this.news);
+              draw(get) {
+                return alone.present(get, this.reading, this.news);
               },
               dispose: () => alone.retire(),
             };
@@ -615,7 +619,7 @@ export function createPrimaryReader(
             ...(landing && { landing }),
           });
         }
-        view.present(reading);
+        view.present(get, reading);
         view.commit();
         draws.push(view.committed());
       } else {
@@ -627,9 +631,9 @@ export function createPrimaryReader(
           selected.find((part) => part.key === item.key);
         const notice = first === item ? (news ?? null) : null;
         if (view.kind === "message") {
-          view.reading = messageModel(item.thread, view.messageKey);
+          view.reading = messageModel(get, item.thread, view.messageKey);
           view.news = notice;
-          draws.push(view.draw());
+          draws.push(view.draw(get));
         } else if (notice) {
           view.notice.set(notice);
           if (view.notice.node.parentNode !== view.node)
@@ -652,8 +656,10 @@ export function createPrimaryReader(
     await authoredSettled();
     drawn();
     passDrawn();
-    const widgets = threadWidgets(readApplication().document.descriptors).filter((id) =>
-      renderedUnder(elementById(id), owner),
+    // Which widgets it waits for is read once: a widget arriving is no change to what
+    // it drew.
+    const widgets = threadWidgets(applicationState.peek().document.descriptors).filter(
+      (id) => renderedUnder(elementById(id), owner),
     );
     await whenWidgetsPresented(widgets);
   }

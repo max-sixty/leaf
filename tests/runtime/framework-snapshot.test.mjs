@@ -26,7 +26,7 @@ for (const kind of ["semantic", "presentation"]) {
         throw reason;
       },
     });
-    coordinator.begin({}, 0);
+    const publication = coordinator.begin({}, 0);
     const selected = app.select((root) => {
       part.read();
       clock.value;
@@ -50,7 +50,8 @@ for (const kind of ["semantic", "presentation"]) {
     if (kind === "semantic") {
       app.publish({ ...initial, effective: { count: 1 }, semanticEpoch: 1 });
     } else {
-      coordinator.attach("unrelated", {});
+      // A seal may present more, so subscribers hear it.
+      coordinator.seal(publication);
     }
     assert.equal(
       subscriptions,

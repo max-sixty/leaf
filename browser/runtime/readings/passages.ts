@@ -272,7 +272,7 @@ let settledSelection: ReturnType<typeof selectPart<Settlements>> | null = null;
 let settledDecisions: Record<string, Decision> | undefined;
 let settled: Settlements | null = null;
 let settledKey = "[]";
-function settlementsWith(get: AtomRead) {
+export function settlementsWith(get: AtomRead) {
   if (settledDecisions !== registry.$decisions || !settledSelection) {
     const decisions = (settledDecisions = registry.$decisions);
     settledSelection = selectPart((root) => {

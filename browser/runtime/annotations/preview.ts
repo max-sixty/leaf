@@ -1372,7 +1372,10 @@ export function mountPreviews(chrome: HTMLElement) {
     const record = shown;
     if (!record || record.refreshing) return;
     record.refreshing = true;
-    void whenDocumentPresented()
+    // Waited for a microtask on, so the pass is the one the same task's claims open,
+    // as `presentDocument` after a publication that claimed nothing.
+    void Promise.resolve()
+      .then(whenDocumentPresented)
       .catch(() => {})
       .then(() => {
         record.refreshing = false;

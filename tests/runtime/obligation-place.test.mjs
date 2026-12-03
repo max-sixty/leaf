@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { effect } from "/vendor/signals-core.js";
-import { mirrored } from "/runtime/base/state-atom.js";
+import { mirrored, readAtom } from "/runtime/base/state-atom.js";
 import {
   obligationsByRegion,
   obligationPlace,
@@ -832,7 +832,8 @@ test("readThreads(region) and readObligations(region).places share canonical res
       threads = liveThreads,
       saved = [],
       draft = { open: false, anchor: null, about: null, drawing: null },
-    } = {}) => anchorPlacement.read({ threads, saved, draft, actionAnchor: null });
+    } = {}) =>
+      anchorPlacement.read(readAtom, { threads, saved, draft, actionAnchor: null });
     const readArgs = {
       saved: [{ context: "draft-1", anchor: { section: "outer-p" } }],
       draft: {
@@ -938,7 +939,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
       undefined,
     );
   } finally {
-    anchorPlacement.read({
+    anchorPlacement.read(readAtom, {
       threads: [],
       saved: [],
       draft: { open: false, anchor: null, about: null, drawing: null },

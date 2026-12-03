@@ -272,7 +272,7 @@ let settledSelection                                                    = null;
 let settledDecisions                                      ;
 let settled                     = null;
 let settledKey = "[]";
-function settlementsWith(get          ) {
+export function settlementsWith(get          ) {
   if (settledDecisions !== registry.$decisions || !settledSelection) {
     const decisions = (settledDecisions = registry.$decisions);
     settledSelection = selectPart((root) => {

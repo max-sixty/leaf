@@ -3,6 +3,7 @@ import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import { effect } from "/vendor/signals-core.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { ThreadView } from "/runtime/records/thread/thread-card.js";
 import { commandDeclarationsWithin } from "/runtime/dom/keyboard/scopes.js";
 
@@ -49,7 +50,7 @@ test("a thread card's output updates its commands without invalidating its prese
   let paints = 0;
   const stopPaint = effect(() => {
     paints++;
-    view.present(model);
+    view.present(readAtom, model);
   });
   document.body.append(view.node);
   await drawn();
@@ -57,7 +58,7 @@ test("a thread card's output updates its commands without invalidating its prese
   button.focus();
   try {
     assert.equal(paints, 1);
-    view.present({
+    view.present(readAtom, {
       ...model,
       resolved: true,
       settlement: { kind: "unresolve", label: "Reopen" },
@@ -101,7 +102,7 @@ test("a thread card names its thread by the opening of its name, not its whole f
       cardModel(name),
     );
     try {
-      view.present(cardModel(name));
+      view.present(readAtom, cardModel(name));
       assert.equal(view.node.getAttribute("role"), "group");
       assert.equal(view.node.getAttribute("aria-label"), said);
     } finally {
@@ -128,7 +129,7 @@ test("a thread card's quote follows a renamed heading once the document is prese
   };
   const view = new ThreadView({ reply: { wireInput }, reaction: {} }, model);
   const label = () => view.node.querySelector(".lf-quote-label")?.textContent ?? "";
-  view.present(model);
+  view.present(readAtom, model);
   document.body.append(view.node);
   try {
     await drawn();
@@ -177,7 +178,7 @@ test("a thread card's quote follows placement once a later presentation anchors 
   );
   setAnchoringReady(true);
   const { threadState } = await import("/runtime/records/thread/state.js");
-  anchorPlacement.read({
+  anchorPlacement.read(readAtom, {
     threads: threadState().collection.threads,
     draft: { open: false, anchor: null },
     actionAnchor: null,
@@ -187,12 +188,12 @@ test("a thread card's quote follows placement once a later presentation anchors 
   const unanchored = { ...cardModel(), source: { ...source, anchor: null } };
   const view = new ThreadView({ reply: { wireInput }, reaction: {} }, unanchored);
   const status = () => view.node.querySelector(".lf-anchor-status")?.textContent ?? "";
-  view.present(unanchored);
+  view.present(readAtom, unanchored);
   document.body.append(view.node);
   try {
     await presentDocument();
     await drawn();
-    view.present({ ...cardModel(), source });
+    view.present(readAtom, { ...cardModel(), source });
     await drawn();
     assert.equal(view.node.querySelector(".lf-thread-quote")?.textContent, "Alpha");
     assert.equal(status(), "");

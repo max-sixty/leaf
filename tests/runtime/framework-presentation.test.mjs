@@ -727,9 +727,11 @@ test("region readiness observes completion and same-publication replacement with
   assert.equal(coordinator.currentPresented(), false);
   assert.equal(seen.at(-1), true);
 
+  // A region joining or claimed presents nothing more, so subscribers don't hear it.
+  const heard = seen.length;
   const replacement = coordinator.attach("widget");
   assert.equal(coordinator.currentRegionsPresented(["widget"]), false);
-  assert.equal(seen.at(-1), false);
+  assert.equal(seen.length, heard);
   const replacementPaint = replacement.present();
   first.disconnect();
   assert.equal(coordinator.currentRegionsPresented(["widget"]), false);
@@ -750,6 +752,29 @@ test("region readiness observes completion and same-publication replacement with
   other.disconnect();
   await Promise.resolve();
   assert.equal(seen.length, observations);
+});
+
+// A subscriber that reads the page once it is presented, as the annotation preview does
+// (annotations/preview.js, `mountPreviews`), reads it once per presentation: it hears
+// the seal and the paint, never a publication beginning or a region being claimed, so
+// it never reads the page as it stood before the paint.
+test("a subscriber hears a presentation as it seals and paints, never as it opens", async () => {
+  const { coordinator } = setup();
+  const first = coordinator.begin();
+  const region = coordinator.attach("thread");
+  await presented(region);
+  coordinator.seal(first);
+  const heard = [];
+  const stop = coordinator.subscribe(() => heard.push(coordinator.currentPresented()));
+  heard.length = 0;
+  const next = coordinator.begin();
+  const painting = region.present();
+  assert.deepEqual(heard, [], "a publication opening and a claim present nothing");
+  coordinator.seal(next);
+  painting.resolve();
+  await painting.ready;
+  stop();
+  assert.deepEqual(heard, [false, true]);
 });
 
 test("a failing completion observer cannot fail or starve renderer completion", async () => {

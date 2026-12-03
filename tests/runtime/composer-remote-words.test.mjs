@@ -31,21 +31,21 @@ window.lfStorage.tabStore = {
   keys: () => [...tabMemory.keys()],
 };
 
-const { composerCtx, composerPayload, draftsReading, hearDrafts } =
+const { composerCtx, composerPayload, draftsAtom, hearDrafts } =
   await import("/runtime/records/drafts.js");
 const selection = await import("/runtime/annotations/composing/selection.js");
-const { applicationPresenter } = await import("/runtime/state/semantic-state.js");
+const { regionPresenter } = await import("/runtime/state/semantic-state.js");
 
 // The threads as their presenter reads the drafts: a region whose paint reads the drafts
-// list and the comment box's draft, and records the box's drawing, which it draws on the
-// page.
+// list and the comment box's draft through its `get`, and records the box's drawing,
+// which it draws on the page.
 let paints = [];
-const threads = applicationPresenter({
+const threads = regionPresenter({
   region: "thread",
-  reading: () => true,
-  paint: () => {
-    paints.push(selection.composerDraft().drawing);
-    return draftsReading();
+  reading: () => ({}),
+  paint: (value, current, get) => {
+    paints.push(selection.composerDraft(get).drawing);
+    return get(draftsAtom);
   },
 });
 // A composer whose page answers nothing and counts each time the composer asks the

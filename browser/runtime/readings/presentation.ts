@@ -55,7 +55,9 @@
    that reads every document the page can show starts the rest (`startNearWork`), in each
    live sample's child too. None of them hands a package the bare `presented` wait.
    `deferredArrival` is the declaration alone, which these routes and the runtime's own
-   owners make for work they have started. */
+   owners make for work they have started. `afterArrival` is the runtime's wait for all
+   of them, for work each would otherwise repeat, such as presenting the stamps of the
+   documents closed tabs draw (records/projection/data.js). */
 
 import { whileConnected } from "../dom/arrivals.js";
 import { applicationPresented } from "../state/semantic-state.js";
@@ -89,13 +91,31 @@ export function markPagePresented() {
 // the window between presenting and its first deferred upgrade taking hold. A
 // rejection lands the arrival like a resolution; its owner draws the failure.
 const arriving = new Set<PromiseLike<unknown>>();
+// The work waiting for the arrivals to land (`afterArrival`).
+const landing: Array<() => unknown> = [];
 
 /** Declare work this page finishes after presenting, and hand back its promise. */
 export function deferredArrival<T extends PromiseLike<unknown>>(work: T) {
   arriving.add(work);
-  const landed = () => arriving.delete(work);
+  // The last arrival to land starts the work waiting for it, as arrivals of their own,
+  // before any waiter on the arrivals hears it land: each waiter's reaction to `work`
+  // runs after this one, which `deferredArrival` attached first.
+  const landed = () => {
+    arriving.delete(work);
+    if (!arriving.size)
+      for (const step of landing.splice(0))
+        deferredArrival(Promise.resolve().then(step));
+  };
   work.then(landed, landed);
   return work;
+}
+
+/** Run `work` once every declared arrival has landed, as an arrival itself until what
+ * it returns settles, so the page reads as arrived only after it. Work that each of
+ * many arrivals would otherwise repeat runs once, after the last of them. */
+export function afterArrival(work: () => unknown) {
+  if (arriving.size) landing.push(work);
+  else deferredArrival(Promise.resolve().then(work));
 }
 
 /** Wait for declared arrivals, including any they introduce while settling. */

@@ -69,15 +69,26 @@
    imports application coordination to discover how a changed datum is presented.
    host/element-data.js, which may not import the application, stamps a widget's marks
    through the module's `projectMarked`, which reaches the owner the application
-   constructed. */
+   constructed.
+
+   A stamp on a widget the page shows is presented at once. A stamp inside a closed box
+   (`closedOver`), such as a tab nobody opened, is presented once the page's arrivals
+   have landed (`afterArrival`), together with every other such stamp made meanwhile.
+   The documents in a page's closed tabs each draw in a task of their own once the page
+   has presented, and each presentation reads the whole page, so presenting after each
+   draw made the page's arrival grow with the number of documents times the page's
+   size. Until the last of them has drawn, a comment on a closed tab's words stands on
+   its widget, also in a tab the user opens meanwhile. The user chose that wait over
+   presenting each draw. */
 
 import { registry } from "../../state/registry.js";
 import { reachScrollers } from "../../dom/reach.js";
 import { queryAllUnder } from "../../dom/shadow.js";
-import { composedParentNode } from "../../lib/shadow-tree.js";
+import { closedOver, composedParentNode } from "../../lib/shadow-tree.js";
 import { keeps } from "../../lib/keeps.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { dataStamped } from "../../readings/anchor-resolution.js";
+import { afterArrival } from "../../readings/presentation.js";
 
 // The nodes a projection stamped under its root, in the trees that hold the page's
 // words: the ones anchor resolution can find (`pageQueryAll`), so what a replacement
@@ -150,6 +161,8 @@ export function projectMarked(root         , snapshot                      ) {
 export function createDataProjection({ invalidateDom }                               ) {
   let dataPaintQueued = false;
   const changedRoots = new Set         ();
+  // Whether a presentation waits for the page's arrivals (the header's last paragraph).
+  let closedPaintOwed = false;
   // The label Leaf last mirrored into each datum's aria-description, so a new label
   // replaces only what Leaf wrote, whoever wrote `data-lf-datum-label`.
   const mirrored = new WeakMap                 ();
@@ -159,10 +172,18 @@ export function createDataProjection({ invalidateDom }                          
     dataPaintQueued = true;
     queueMicrotask(() => {
       dataPaintQueued = false;
+      const shown = [...changedRoots].some((changed) => !closedOver(changed));
       for (const changed of changedRoots)
         if (changed.isConnected) reachScrollers(changed);
       changedRoots.clear();
-      invalidateDom();
+      if (shown) void invalidateDom();
+      else if (!closedPaintOwed) {
+        closedPaintOwed = true;
+        afterArrival(() => {
+          closedPaintOwed = false;
+          return invalidateDom();
+        });
+      }
     });
   }
 

@@ -391,7 +391,7 @@ def test_added_option_numbers_are_not_reused_after_undo(browser, serve):
     )
     group = page.locator("#choices")
     field = text_field(group, name="Another option")
-    added = group.locator(":scope > lf-option[data-lf-added]")
+    added = group.locator("lf-option[data-lf-added]")
     page.keyboard.press("m")
     expect(page.locator("#question")).to_be_focused()
     write(field, "First addition")
@@ -469,7 +469,7 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
     page.evaluate(
         """async holder => {
           const option = holder.querySelector('#opt-strict');
-          const control = option.shadowRoot.querySelector('.lf-pick');
+          const control = option.querySelector('.lf-pick');
           window.optionGroup = holder;
           window.authoredOption = option;
           window.authoredTitle = option.querySelector(':scope > strong');
@@ -480,7 +480,7 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
             authoredOption.querySelector(':scope > strong') === authoredTitle;
           window.optionIdentityHeld = () =>
             authoredHeld() &&
-            authoredOption.shadowRoot.querySelector('.lf-pick') === optionControl;
+            authoredOption.querySelector('.lf-pick') === optionControl;
 
           const presentation = await window.__lfCheckApi();
           window.whenOptionsPresented = presentation.whenApplicationPresented;
@@ -545,7 +545,7 @@ def test_obligation_addresses_are_screen_only_apparatus(browser, serve):
     """An obligation's key hints stay out of selected page words and off paper."""
     page = open_page(browser, serve(OBLIGATION_WITH_CONTEXT_PAGE))
     page.keyboard.press("m")
-    badges = page.locator("#storage-options > lf-option .lf-key-badge")
+    badges = page.locator("#storage-options lf-option .lf-key-badge")
     expect(badges).to_have_text(["1", "2"])
     expect(badges.first).to_be_visible()
 
@@ -702,7 +702,7 @@ def test_an_open_option_ring_stays_visible_at_rest(browser, serve, color_scheme)
     """Every untaken option keeps a visible boundary before the user aims at it."""
     page = open_page(browser, serve(OBLIGATION_PAGE), color_scheme=color_scheme)
     readings = page.locator(
-        'lf-options > lf-option:not([selected]) .lf-pick[role="checkbox"]'
+        'lf-option:not([selected]) .lf-pick[role="checkbox"]'
     ).evaluate_all(
         """marks => {
           const canvas = document.createElement('canvas');
@@ -727,8 +727,9 @@ def test_an_open_option_ring_stays_visible_at_rest(browser, serve, color_scheme)
           };
           return marks.map(mark => {
             const indicator = getComputedStyle(mark, '::before').borderTopColor;
-            const background = getComputedStyle(mark.getRootNode().host).backgroundColor;
-            return {id: mark.getRootNode().host.id, indicator, background,
+            const option = mark.closest('lf-option');
+            const background = getComputedStyle(option).backgroundColor;
+            return {id: option.id, indicator, background,
                     contrast: contrast(indicator, background)};
           });
         }"""
@@ -780,7 +781,7 @@ def test_a_picked_options_muted_words_stay_aa_under_the_pointer(
           : ((channel + .055) / 1.055) ** 2.4)
         .reduce((sum, channel, index) =>
           sum + channel * [.2126, .7152, .0722][index], 0);
-      const words = getComputedStyle(option.shadowRoot.querySelector('.lf-ref')).color;
+      const words = getComputedStyle(option.querySelector('.lf-ref')).color;
       const ground = getComputedStyle(option).backgroundColor;
       const [light, dark] = [luminance(words), luminance(ground)].sort((a, b) => b - a);
       return {words, ground, contrast: (light + .05) / (dark + .05)};
@@ -851,7 +852,8 @@ def test_each_shape_of_obligation_leads_with_its_question_and_joins_its_cells(
             cells = page.locator(f"#{group}").evaluate(
                 r"""el => {
                      const px = (v) => parseFloat(v) || 0;
-                     const kids = [...el.shadowRoot.querySelector('slot').parentElement.children].flatMap((c) => c.localName === 'slot' ? [...el.children] : [c]).filter((c) => c.checkVisibility());
+                     const flat = (n) => [...n.children].flatMap((c) => c.localName === 'div' && (c.hasAttribute('data-lf-gen') || c.style.display === 'contents') ? flat(c) : [c]);
+                     const kids = flat(el).filter((c) => c.checkVisibility());
                      return kids.map((c, i) => {
                        const s = getComputedStyle(c);
                        const r = c.getBoundingClientRect();
@@ -1079,8 +1081,7 @@ def test_a_first_obligation_starts_at_the_pages_content_edge_even_in_a_live_samp
 
 def test_an_element_that_never_renders_does_not_stand_at_a_frames_edge(browser, serve):
     """A frame trims the margins of the first and last blocks it shows, whatever
-    `style`, `script` or `template` stands beside them: in an author's frame, and in an
-    option's shadow root, where a capture tool appends a `<style>` of its own."""
+    `style`, `script` or `template` stands beside them."""
     page = open_page(
         browser,
         serve(
@@ -1091,10 +1092,7 @@ def test_an_element_that_never_renders_does_not_stand_at_a_frames_edge(browser, 
   <p id="first">The first block.</p>
   <p id="last">The last block.</p>
   <template><p>Never shown.</p></template>
-</div>
-<lf-group id="ask" label="Pick one"><h2 id="ask-h">Pick one</h2>
-<lf-options id="opts"><lf-option id="opt"><strong>Seal the hatch</strong>
-<p>One afternoon.</p></lf-option></lf-options></lf-group>""",
+</div>""",
             )
         ),
     )
@@ -1116,18 +1114,6 @@ def test_an_element_that_never_renders_does_not_stand_at_a_frames_edge(browser, 
     assert abs(gaps["top"]) < 1 and abs(gaps["bottom"]) < 1, (
         f"the frame leaves {gaps} beside its first and last blocks"
     )
-
-    grown = page.locator("#opt").evaluate(
-        """option => {
-            const before = option.getBoundingClientRect().height;
-            const style = document.createElement('style');
-            option.shadowRoot.append(style);
-            const after = option.getBoundingClientRect().height;
-            style.remove();
-            return after - before;
-        }"""
-    )
-    assert abs(grown) < 1, f"a style in the option's shadow root grows it by {grown}px"
 
 
 WIDE_PROSE = (
@@ -1186,7 +1172,8 @@ def test_a_group_on_a_wide_page_draws_its_cells_to_its_own_frame(browser, serve)
           const group = document.getElementById(id);
           const box = group.getBoundingClientRect();
           const inner = box.right - parseFloat(getComputedStyle(group).borderRightWidth);
-          const cells = [...group.shadowRoot.querySelector('slot').parentElement.children].flatMap((c) => c.localName === 'slot' ? [...group.children] : [c]).filter((cell) => cell.checkVisibility());
+          const flat = (n) => [...n.children].flatMap((c) => c.localName === 'div' && (c.hasAttribute('data-lf-gen') || c.style.display === 'contents') ? flat(c) : [c]);
+          const cells = flat(group).filter((cell) => cell.checkVisibility());
           const prose = group.closest('lf-group').querySelector(':scope > p');
           return {
             id,
@@ -1194,7 +1181,7 @@ def test_a_group_on_a_wide_page_draws_its_cells_to_its_own_frame(browser, serve)
             holder: group.parentElement.getBoundingClientRect().width,
             prose: prose ? prose.getBoundingClientRect().width : null,
             cells: cells.map((cell) => {
-              const mark = cell.shadowRoot?.querySelector('.lf-pick');
+              const mark = cell.localName === 'lf-option' ? cell.querySelector('.lf-pick') : null;
               return {
                 what: cell.id || cell.className || cell.tagName.toLowerCase(),
                 short: inner - cell.getBoundingClientRect().right,
@@ -1317,7 +1304,7 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
     # stays unwired. The live pair is the control — without it a theme that had stopped
     # drawing the offer at all would read exactly like one that withholds it.
     offer = """el => { const cs = getComputedStyle(el);
-        const pick = el.shadowRoot.querySelector('.lf-pick');
+        const pick = el.querySelector('.lf-pick');
         const ps = pick && getComputedStyle(pick);
         return { cursor: cs.cursor, box: cs.borderTopWidth,
                  stateRoom: !ps || ps.float === 'none' ? 0
@@ -1441,7 +1428,7 @@ def test_one_band_says_where_the_user_is_located(browser, serve):
     assert page.locator("#storage-decision").evaluate(LOCATION_RING) == ["none"]
     group = page.locator("#storage-options")
     assert group.evaluate(
-        "el => [...el.children].some((o) => o.shadowRoot?.querySelector('.lf-pick:focus-visible'))"
+        "el => Boolean(el.querySelector('lf-option .lf-pick:focus-visible'))"
     ), "the keyboard is not on the group's own mark, so this reads nothing"
     assert group.evaluate(drawn) == 0
     assert page.locator("#storage-evict").evaluate(drawn) > 0, (
@@ -1495,8 +1482,8 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
       const s = getComputedStyle(el);
       const inner = el.getBoundingClientRect().width
         - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth);
-      const drawn = el.shadowRoot?.querySelectorAll('[part~="cell"]') ?? [];
-      const cells = [...el.children, ...drawn].filter((c) => c.checkVisibility());
+      const flat = (n) => [...n.children].flatMap((c) => c.localName === 'div' && (c.hasAttribute('data-lf-gen') || c.style.display === 'contents') ? flat(c) : [c]);
+      const cells = flat(el).filter((c) => c.checkVisibility());
       return cells.length > 2
         && cells.every((c) => Math.abs(c.getBoundingClientRect().width - inner) < 0.5);
     }"""
@@ -1683,12 +1670,13 @@ def test_a_group_marks_its_arity_and_its_rows_keep_their_column_and_words(
         # words proves nothing if each row picks its own place.
         read = """() => {
                     const group = document.querySelector('#jobs').getBoundingClientRect();
-                    return [...document.querySelectorAll('#jobs > lf-option')].map((o) => {
-                      const mark = o.shadowRoot.querySelector('.lf-pick');
+                    return [...document.querySelectorAll('#jobs lf-option')].map((o) => {
+                      const mark = o.querySelector('.lf-pick');
                       const walk = document.createTreeWalker(o, NodeFilter.SHOW_TEXT);
                       let node = walk.nextNode();
                       while (node && (!node.data.trim()
-                             || node.parentElement.closest('[data-lf-gen]')))
+                             || node.parentElement.closest('[data-lf-gen], [data-lf-authored]')
+                                  ?.hasAttribute('data-lf-gen')))
                         node = walk.nextNode();
                       const range = document.createRange();
                       range.setStart(node, 0); range.setEnd(node, 1);
@@ -1745,7 +1733,7 @@ def test_a_group_marks_its_arity_and_its_rows_keep_their_column_and_words(
         # The mark leads the row and the `for` reference ends it, so the words are what
         # stands between them, and the chip is read against both edges rather than
         # against whichever one the apparatus happened to be on.
-        chip = page.locator("#job-heater > small.lf-tag")
+        chip = page.locator("#job-heater small.lf-tag")
         expect(chip).to_have_text("reversible")
         ref = page.locator("#job-heater .lf-ref").bounding_box()
         mark = page.locator("#job-heater .lf-pick").bounding_box()
@@ -1798,9 +1786,9 @@ def test_only_bound_cards_yield_their_header_state_to_the_obligation(browser, se
     resized(page, 900, 1200)
 
     page.keyboard.press("m")
-    expect(page.locator("#routes > lf-option .lf-key-badge")).to_have_count(10)
+    expect(page.locator("#routes lf-option .lf-key-badge")).to_have_count(10)
     expect(
-        page.locator("#routes > lf-option .lf-key-badge[data-lf-binding-badge]")
+        page.locator("#routes lf-option .lf-key-badge[data-lf-binding-badge]")
     ).to_have_count(9)
     opacity = "el => getComputedStyle(el).opacity"
     for index in range(1, 10):
@@ -1860,18 +1848,19 @@ def test_a_nested_obligation_keeps_its_own_arity_and_commands(browser, serve, su
         page.keyboard.press("m")
         expect(page.locator("#outer-decision")).to_be_focused()
         outer_hints = page.locator(
-            "#outer > lf-option > div > [data-lf-form] > .lf-key-badge"
+            "#out-drill > div > [data-lf-form] > .lf-key-badge,"
+            " #out-keys > div > [data-lf-form] > .lf-key-badge"
         )
         expect(outer_hints).to_have_text(["1", "2"])
         expect(outer_hints.first).to_be_visible()
         expect(
             page.locator(
-                "#inner > lf-option > div > [data-lf-form] > .lf-key-badge"
+                "#inner lf-option > div > [data-lf-form] > .lf-key-badge"
             ).first
         ).to_be_hidden()
         page.keyboard.press("2")
         expect(page.locator("#out-keys")).to_have_attribute("selected", "")
-        expect(page.locator("#inner > lf-option[selected]")).to_have_count(0)
+        expect(page.locator("#inner lf-option[selected]")).to_have_count(0)
 
 
 def test_a_nested_obligations_pick_is_not_part_of_its_outers_record(browser, serve):
@@ -2243,9 +2232,10 @@ def test_a_rows_block_reference_never_costs_its_words_a_line(browser, serve, sub
     page = open_page(browser, serve(source))
     lines = """option => {
       const words = document.createRange();
-      words.selectNodeContents(option);
+      words.selectNodeContents(
+        option.querySelector(':scope > [data-lf-gen] > * > [data-lf-authored]'));
       const height = () => words.getBoundingClientRect().height;
-      const ref = option.shadowRoot.querySelector('.lf-ref');
+      const ref = option.querySelector('.lf-ref');
       const withRef = height();
       const without = lfUnwatched(() => {
         ref.style.display = 'none';
@@ -2345,7 +2335,7 @@ def test_a_multiple_page_obligation_waits_for_done(browser, serve):
     expect_obligations_answered(page, "0/3")
     assert (
         page.locator("#jobs").evaluate(
-            "el => el.shadowRoot.querySelector('.lf-another').nextElementSibling.tagName"
+            "el => el.querySelector('.lf-another').nextElementSibling.tagName"
         )
         == "LF-OPTIONS-DONE"
     )
@@ -2423,21 +2413,21 @@ def test_a_pick_states_the_whole_set(browser, serve):
     page = open_page(browser, serve(OBLIGATION_PAGE))
 
     page.locator("#job-mounts").click()
-    expect(page.locator("#jobs > lf-option[selected]")).to_have_count(1)
+    expect(page.locator("#jobs lf-option[selected]")).to_have_count(1)
     page.locator("#job-camera").click()
-    expect(page.locator("#jobs > lf-option[selected]")).to_have_count(2)
+    expect(page.locator("#jobs lf-option[selected]")).to_have_count(2)
     page.locator("#job-mounts").click()
-    expect(page.locator("#jobs > lf-option[selected]")).to_have_count(1)
+    expect(page.locator("#jobs lf-option[selected]")).to_have_count(1)
 
     # The single-pick group beside it replaces rather than joining, and clicking the
     # pick again empties it.
     page.locator("#br-steel").click()
-    expect(page.locator("#bracket > lf-option[selected]")).to_have_count(1)
+    expect(page.locator("#bracket lf-option[selected]")).to_have_count(1)
     page.locator("#br-cedar").click()
     expect(page.locator("#br-cedar[selected]")).to_have_count(1)
     expect(page.locator("#br-steel[selected]")).to_have_count(0)
     page.locator("#br-cedar").click()
-    expect(page.locator("#bracket > lf-option[selected]")).to_have_count(0)
+    expect(page.locator("#bracket lf-option[selected]")).to_have_count(0)
 
     # A pick paints its own click before the post answers, so the DOM leads the log;
     # the trip counter says when everything sent has been read back.
@@ -2539,7 +2529,7 @@ def test_an_answer_carrying_an_older_pick_cannot_undo_a_newer_one(browser, serve
     page.locator("#job-mounts").click()
     holding(page, held, 1, "the pick it was clicked for")
     page.locator("#job-camera").click()
-    expect(page.locator("#jobs > lf-option[selected]")).to_have_count(2)
+    expect(page.locator("#jobs lf-option[selected]")).to_have_count(2)
     assert _traffic(page).sends == 1, (
         "the second pick went out over the first, so the answer released below is not "
         "the older one this test is about"
@@ -2554,7 +2544,7 @@ def test_an_answer_carrying_an_older_pick_cannot_undo_a_newer_one(browser, serve
     # exists. Wait on the list the assertion reads instead (tests/AGENTS.md, on holding
     # rather than the corresponding Traffic edge).
     holding(page, sent_behind, 1, "the second pick sent behind the released first")
-    expect(page.locator("#jobs > lf-option[selected]")).to_have_count(2)
+    expect(page.locator("#jobs lf-option[selected]")).to_have_count(2)
 
     page.unroute("**/api/event")
     round_trip(page)
@@ -2691,7 +2681,7 @@ def test_the_box_is_offered_only_where_something_can_answer_it(browser, serve):
     page = open_page(browser, serve(SETTLED_OBLIGATION_PAGE))
 
     box = page.locator("#jobs .lf-another")
-    rows = page.locator("#jobs > lf-option")
+    rows = page.locator("#jobs lf-option")
     expect(box).to_be_hidden()
     assert rows.evaluate_all(
         "els => els.map(e => e.getBoundingClientRect().height)"
@@ -2962,9 +2952,9 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
     expect(page.locator('.lf-margin-entry[aria-label^="Queued for "]')).to_be_visible()
     rendered(page)
     seats = page.evaluate(
-        """() => [...document.querySelectorAll('#ar-canary-choice > lf-option')].map((o) => {
-          const badge = o.shadowRoot.querySelector('.lf-key-badge');
-          const pick = o.shadowRoot.querySelector('.lf-pick').getBoundingClientRect();
+        """() => [...document.querySelectorAll('#ar-canary-choice lf-option')].map((o) => {
+          const badge = o.querySelector('.lf-key-badge');
+          const pick = o.querySelector('.lf-pick').getBoundingClientRect();
           const box = badge.getBoundingClientRect();
           return {worn: badge.hasAttribute('data-lf-binding-badge'),
                   top: box.top - o.getBoundingClientRect().top,
@@ -3054,7 +3044,7 @@ def test_an_added_option_renders_its_markdown_and_keeps_its_source(browser, serv
     group = page.locator("#jobs")
     write(text_field(group, name="Another option"), "Keep **both** routes")
     group.get_by_role("button", name="Add and select option").click()
-    added = group.locator(":scope > lf-option[data-lf-added]")
+    added = group.locator("lf-option[data-lf-added]")
     expect(added.locator("strong")).to_have_text("both")
     round_trip(page)
     page.reload(wait_until="load")

@@ -191,7 +191,7 @@ def test_a_board_says_which_column_each_card_is_in(browser, serve):
             exact=True,
         )
     ).to_be_visible()
-    expect(page.locator("#card-baffle > .lf-quiet")).to_have_text("my change")
+    expect(page.locator("#card-baffle .lf-quiet")).to_have_text("my change")
 
     assert board.aria_snapshot() == (
         '- list "Todo":\n'
@@ -388,7 +388,7 @@ def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
             """() => {
               const board = document.querySelector('#crowd');
               const before = board.scrollLeft;
-              document.querySelector('#sq-card-5').shadowRoot.querySelector('.lf-grip').focus({preventScroll: true});
+              document.querySelector('#sq-card-5 .lf-grip').focus({preventScroll: true});
               return board.scrollLeft === before;
             }"""
         )
@@ -630,7 +630,7 @@ def test_a_card_s_title_clears_its_grip_and_its_prose_starts_under_it(
         # line stands under the grip's box, so a press there is always the grip's.
         measured = page.locator("#card-a").evaluate(
             """(card) => {
-            const grip = card.shadowRoot.querySelector('.lf-grip').getBoundingClientRect();
+            const grip = card.querySelector('.lf-grip').getBoundingClientRect();
             const range = document.createRange(), lines = [];
             const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -663,7 +663,7 @@ def test_a_card_s_title_clears_its_grip_and_its_prose_starts_under_it(
         gaps = page.evaluate(
             """() => Object.fromEntries(['plain', 'element', 'paragraph'].map((id) => {
               const card = document.getElementById(id);
-              const title = card.querySelector(':scope > strong');
+              const title = card.querySelector('strong');
               const walk = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
               walk.currentNode = title.lastChild;
               let text = walk.nextNode();
@@ -705,11 +705,11 @@ def test_a_grip_taller_than_its_title_leaves_the_blocks_under_it_their_width(
     page = open_page(browser, serve(GRIPPED_BLOCK_CARD_PAGE), context=context)
     measured = page.locator("#card-a").evaluate(
         """(card) => {
-        const grip = card.shadowRoot.querySelector('.lf-grip').getBoundingClientRect();
+        const grip = card.querySelector('.lf-grip').getBoundingClientRect();
         const s = getComputedStyle(card), box = card.getBoundingClientRect();
         const content = box.width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)
             - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth);
-        const title = card.querySelector(':scope > strong')
+        const title = card.querySelector('strong')
             .getBoundingClientRect();
         const blocks = ['#card-a-code', '#card-a-note'].map((id) =>
             card.querySelector(id).getBoundingClientRect());
@@ -866,7 +866,7 @@ def test_a_section_and_a_board_answer_one_decision(browser, serve):
 
     def stands(column, option):
         expect(page.locator(f"#{column} > #card-rail")).to_have_count(1)
-        chosen = page.locator("#rail > lf-option[selected]")
+        chosen = page.locator("#rail lf-option[selected]")
         if option:
             expect(chosen).to_have_attribute("id", option)
         else:
@@ -1198,7 +1198,7 @@ def test_a_column_two_options_name_takes_no_drop(browser, serve, subtests):
         with sending(page, "the pointer drop"):
             page.mouse.up()
         expect(page.locator("#col-open > #card-rail")).to_have_count(1)
-        expect(page.locator("#rail > lf-option[selected]")).to_have_count(0)
+        expect(page.locator("#rail lf-option[selected]")).to_have_count(0)
 
         # The grip's arrow passes over the column on its way to the next that takes it.
         with sending(page, "the keyboard drop"):

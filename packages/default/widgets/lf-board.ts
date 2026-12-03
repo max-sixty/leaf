@@ -905,8 +905,7 @@ function arrange(
   const revealed = Boolean(shown && shown.parentElement?.id === reveal?.column);
   if (shown && revealed) {
     const grip = gripOf(shown);
-    const root = grip?.getRootNode() as Document | ShadowRoot | undefined;
-    if (grip && root?.activeElement !== grip) focusDestination(grip, "return");
+    if (grip && !grip.matches(":focus")) focusDestination(grip, "return");
     if (reveal?.scroll) scrollIntoView(shown, { behavior: "smooth", block: "nearest" });
   }
   if (!first.size) return revealed;

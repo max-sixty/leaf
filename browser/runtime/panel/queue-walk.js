@@ -742,8 +742,6 @@ export function createQueueWalk({
 
   // The walk within a region that a widget's `Navigate` steps.
   function nextWithin({ within, dir = 1 }                                   ) {
-    if (!(within instanceof Element))
-      throw new TypeError("leaf: Navigate needs an element `nextOnMeIn`");
     const here = walkOrigin();
     const toward = dir < 0 ? -1 : 1;
     if (

@@ -139,6 +139,7 @@ export function setRenderedChildren(
     contains: (target, owner) => Boolean(owner?.contains(target)),
     reaches: () => false,
     traversed: () => false,
+    holder: tree,
   });
 }
 
@@ -216,6 +217,7 @@ export type RetentionRules = {
   declared: (element: Element) => boolean;
   reaches: (before: Element, after: Element) => boolean;
   traversed: (element: Element) => boolean;
+  holder: (element: Element) => Node & ParentNode;
   same: (before: Element, after: Element) => boolean;
   sameValue: (before: string, after: string) => boolean;
   diffWork: number;
@@ -275,6 +277,8 @@ type PatchRules = RetentionRules & {
      live element.
    - `generated(node)`: the live node is the runtime's own. Only placement asks, because
      only placement walks live children; nothing here matches or removes on it.
+   - `holder(element)`: the live node this live element's children stand in: a
+     template's content, an outlet a widget's view holds them in, else the element.
    - `diffWork`: the most one sibling diff may cost, its lists' length times the edits
      between them, before it pairs nothing in that list and the patch replaces it. A
      revision's is unbounded, since its nodes carry the user's state; so is a rendered
@@ -289,7 +293,7 @@ type PatchRules = RetentionRules & {
 export function patchTree(before: Element, after: Element, rules: PatchRules) {
   const live = rules.pairs.require(before);
   patchAttributes(live, before, after, rules);
-  patchChildren(tree(live), tree(before), tree(after), rules);
+  patchChildren(rules.holder(live), tree(before), tree(after), rules);
 }
 
 // Whether the authored patch preserves this native node. An owned target needs its
@@ -367,7 +371,7 @@ function retainedWithin(
 
 // A template's tree is its content fragment, not its children; `childNodes` is empty
 // however much markup it holds.
-const tree = <T extends Node>(node: T): T | DocumentFragment =>
+export const tree = <T extends Node>(node: T): T | DocumentFragment =>
   node instanceof HTMLTemplateElement ? node.content : node;
 
 // Only where the two revisions disagree. An attribute they both carry is left exactly as
@@ -583,7 +587,7 @@ const atomic = (
   (rules.declared(before) && !rules.reaches(before, after)) ||
   (!rules.traversed(live) &&
     [...tree(before).childNodes].some(
-      (node) => rules.pairs.get(node)?.parentNode !== tree(live),
+      (node) => rules.pairs.get(node)?.parentNode !== rules.holder(live),
     ));
 
 function matchNodes(held: readonly Node[], wanted: readonly Node[], work: number) {

@@ -14,10 +14,14 @@
      widget that draws its authored children in their place hides them from its
      stylesheet while it draws. lf-gloss.js decorates its authored children from
      here: `inputs` hands it the author's nodes, and a Mount listens to them and tells
-     `update` what the user and the browser did to them. A view that places the
-     author's nodes among what it draws, as lf-playground.js places the author's fields
-     in the regions of the `<form>` it draws, places them in an `Outlet` (below), where
-     they stay the author's words for every reading though the box is generated.
+     `update` what the user and the browser did to them. A view that shows all the
+     author's children in one place among what it draws, as a shadow root's `<slot>`
+     would, places `authored(h)` there (below), as lf-options.js places its options
+     between its settled row and its add cell. One that places chosen children in
+     several places, as lf-playground.js places the author's fields in the regions of
+     the `<form>` it draws, names each set by their places among the author's children
+     in an `Outlet` (below). Either way they stay the
+     author's words for every reading though the box is generated.
    - With `shadow: true` it draws in an open shadow root of its own, mounted inside an
      unmarked `display: contents` `div` appended beside `<style data-lf-gen="1">` (so
      Effect UI's mount clears only its own box and leaves the theme `<style>` sibling
@@ -26,8 +30,7 @@
      children in place, and a bare slot shows them while a connection waits for its root.
      A widget that draws on both sides of those children, or around them, draws its
      controls around the slot and exposes them to the theme as shadow parts
-     (`part=` / `::part`), as lf-options.js's header says ("How it is drawn: a decorating
-     widget"). A page's own stylesheets stay in the document, so a widget in a page's
+     (`part=` / `::part`). A page's own stylesheets stay in the document, so a widget in a page's
      `page/` styles what its root draws through those parts or `options.styles` (CSS text
      compiled once per tag and adopted into each instance's shadow root before first
      paint).
@@ -208,7 +211,8 @@
        at its message, and any other where the On Me walk would arrive. An obligation
        the page no longer holds opens nothing.
      - `{nextOnMeIn: region}`: the next obligation waiting on the user inside the
-       element `region`, as `m` steps through On Me.
+       element the address `region` names, read from the widget's element as
+       `elementById` reads it, as `m` steps through On Me.
      - `{datum, reference, success, missing, focus?}`: the datum `datum` names through
        the element's reference attribute `reference` (features/anchor-travel.js,
        `navigateToDatum`), announcing `success` or `missing`. Focus stays where the
@@ -479,6 +483,7 @@ import {
   strictRef,
 } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
+import { keeps } from "./lib/keeps.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices,                   } from "./host/leaf-services.js";
@@ -494,7 +499,7 @@ import { sameFields, share } from "./base/snapshot.js";
 import { keepMember, keptMembers } from "./state/tab-store.js";
 import { documentRuntime } from "./base/effect-runtime.js";
 
-import { drawsInto } from "./base/widget-roots.js";
+import { authoredHolder, drawsInto, holdsAuthored } from "./base/widget-roots.js";
 
 
 
@@ -875,10 +880,12 @@ const authoredOrders = new WeakMap
 
 const placeIn = (places                   , node      ) => places.get(node) ?? Infinity;
 
-/** An element a view drew for the author's `nodes`: `h.div.onMount(Outlet({ nodes }))`.
- *  It makes them the outlet's only children, follows them as each draw changes them,
- *  and gives them back to the widget's element as it leaves, each where the author
- *  wrote it among the children standing there. The view draws nothing inside an
+/** An element a view drew for some of the author's children:
+ *  `h.div.onMount(Outlet({ children }))`, where `children` are their places among the
+ *  children the author wrote, in the order `authoredChildren` gives them, which
+ *  `inputs` reads. It makes them the outlet's only children, follows them as each draw
+ *  changes which, and gives them back to the widget's element as it leaves, each where
+ *  the author wrote it among the children standing there. The view draws nothing inside an
  *  outlet, and an outlet that starts with children throws: Effect UI empties an
  *  element whose drawn children all go, which would drop the author's nodes and the
  *  words typed in them. The outlet marks itself the author's, so what it holds, bare
@@ -887,7 +894,7 @@ const placeIn = (places                   , node      ) => places.get(node) ?? I
  *  as Leaf's chrome adopts a retained node (readings/effect-root.ts, `adoptNodes`). */
 export const Outlet = Mount.make(
   "Outlet",
-  { args: { nodes: Schema.Array(SameNode) } },
+  { args: { children: Schema.Array(Schema.Number) } },
   (outlet         , _args, changes) =>
     Effect.gen(function* () {
       const element = drawerOf(outlet.parentNode);
@@ -911,7 +918,12 @@ export const Outlet = Mount.make(
             if (!order.outlets) authoredOrders.delete(element);
           }),
       );
-      return yield* adoptNodes(outlet, changes, {
+      // The nodes at the places each draw names, read as it names them.
+      const nodes = Stream.map(changes, ({ children }) => {
+        const authored = authoredChildren(element);
+        return { nodes: children.flatMap((place) => authored[place] ?? []) };
+      });
+      return yield* adoptNodes(outlet, nodes, {
         // The order the author wrote the element's children in, recorded before the
         // outlet takes any.
         placing: () => {
@@ -931,6 +943,100 @@ export const Outlet = Mount.make(
       });
     }),
 );
+
+/** What a view states on the children `authored` places, by each child's id: the
+ *  attributes it writes, `undefined` taking one away, and the properties it sets, as a
+ *  host sets `state`. A name a child isn't given is the author's, and stays as written. */
+
+
+
+
+
+
+
+// What a child was last given of each property, so a draw that gives it the same data
+// sets nothing, and a child that arrives, as a revision's replacement does, is given all.
+const given = new WeakMap                               ();
+
+const stateChild = (child         , { attrs, props }                ) => {
+  for (const [name, value] of Object.entries(attrs?.[child.id] ?? {}))
+    keeps(child, name, value);
+  const had = given.get(child) ?? new Map                 ();
+  given.set(child, had);
+  for (const [name, value] of Object.entries(props?.[child.id] ?? {})) {
+    if (had.has(name) && share(had.get(name), value) === had.get(name)) continue;
+    had.set(name, value);
+    (child                                      )[name] = value;
+  }
+};
+
+// It holds them before the draw commits, so a Mount of the view, and focus the draw
+// places, find them standing in it. As the root closes, its box has already left the
+// element, so they go back after any failure box Leaf placed.
+const HoldAuthored = Mount.make(
+  "Authored",
+  { args: { attrs: Schema.Unknown, props: Schema.Unknown }, beforeCommit: true },
+  (outlet         , args, changes) => {
+    const element = drawerOf(outlet.parentNode);
+    if (!element) throw new Error("authored: the outlet stands in no widget's root");
+    if (outlet.firstChild)
+      throw new Error(
+        "authored: the view drew inside the outlet, which holds the author's",
+      );
+    let states = args                  ;
+    const state = (nodes                ) => {
+      for (const node of nodes) if (node instanceof Element) stateChild(node, states);
+    };
+    // A child that arrives in the outlet, as a revision's replacement of one does, is
+    // given what the latest draw states.
+    const arrivals = new MutationObserver((records) => {
+      for (const { addedNodes } of records) state(addedNodes);
+    });
+    return Effect.suspend(() => {
+      // Held first, so a widget that reads its children while they move, as a nested
+      // widget's arrival asks it to, reads each once (`authoredChildren`).
+      holdsAuthored(element, outlet);
+      for (const node of [...element.childNodes])
+        if (!boxes.has(node)) move(outlet, node);
+      arrivals.observe(outlet, { childList: true });
+      state(outlet.childNodes);
+      return Stream.runForEach(Stream.drop(changes, 1), (next) =>
+        Effect.sync(() => {
+          states = next                  ;
+          state(outlet.childNodes);
+        }),
+      );
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          arrivals.disconnect();
+          holdsAuthored(element, null);
+          const failure = [...element.childNodes].find((node) => boxes.has(node));
+          for (const node of [...outlet.childNodes])
+            move(element, node, failure ?? null);
+        }),
+      ),
+      Effect.as(Component.noop),
+    );
+  },
+);
+
+/** Where a view places the children the author wrote in its widget, as a shadow root's
+ *  `<slot>` showed them: `authored(h, states)` is an element the view places, and the
+ *  element's authored children stand in it, in their order, while the root stands. It
+ *  lays out nothing (`display: contents`), so they lay out as the widget's own children
+ *  do, and it marks itself the author's (`data-lf-authored`), so its words read as the
+ *  author's though the view's box is generated, and a widget's stylesheet stops its own
+ *  rules there (`@scope (tag) to ([data-lf-authored])`). A revision that edits inside
+ *  them edits them there, and as the root closes they go back to the element, in order.
+ *  `states` names what the view states on each child (`AuthoredStates`), each draw's
+ *  reaching every child, one that arrives later included. A view places one such
+ *  element. */
+export const authored =      (h             , states                 = {}) =>
+  h.div
+    .style({ display: "contents" })
+    .attr(AUTHORED, "")
+    .onMount(HoldAuthored({ attrs: states.attrs ?? {}, props: states.props ?? {} }));
 
 // Internal service `defineWidget` provides so `HoldPresentation` dispatches
 // `pending-task` on the widget's element without taking `host` as a prop or adding a
@@ -1191,10 +1297,11 @@ export function HoldReading                                         (
   );
 }
 
-/** The child nodes the author wrote in `element`, in the order they wrote them: its
- *  own children but the box its view draws in and Leaf's failure box, with each node
- *  an `Outlet` holds back in its place. A widget's `inputs` reads its children so,
- *  since it reads again after a draw placed them in its outlets.
+/** The child nodes the author wrote in `element`, in the order they wrote them: those
+ *  `authored` holds, then any still standing in the element, else its own children but
+ *  the box its view draws in and Leaf's failure box, with each node an `Outlet` holds
+ *  back in its place. A widget's `inputs`
+ *  reads its children so, since it reads again after a draw placed them in its outlets.
  *
  *  Each change of an outlet records the order of the children it finds standing in the
  *  element before it takes any, so the first change of the first outlet records every
@@ -1205,6 +1312,8 @@ export function HoldReading                                         (
  *  a widget that declares no `lfPatch`, so the next root records the order again. */
 export function authoredChildren(element         )         {
   const children         = [...element.childNodes].filter((node) => !boxes.has(node));
+  const holder = authoredHolder(element);
+  if (holder !== element) return [...holder.childNodes, ...children];
   const places = authoredOrders.get(element)?.places;
   if (!places) return children;
   const held = [...places.keys()].filter(

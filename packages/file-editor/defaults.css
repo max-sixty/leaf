@@ -1,5 +1,5 @@
-/* The optional file editor reserves its frame before CodeMirror arrives. Internal
- * presentation belongs to shadow.css, alongside the registered shadow stage.
+/* The optional file editor reserves its frame before CodeMirror arrives, and its view
+ * draws inside that frame, in the page's own tree (below).
  * Public host input: --lf-file-editor-height chooses the editing region height; set
  * it on lf-file-editor to override the responsive default. The source takes the
  * theme's code size (--lf-code-size), and colors and focus the shared inherited theme
@@ -37,6 +37,190 @@ lf-file-editor {
       block-size: auto;
       min-block-size: 0;
       margin-block: 0;
+    }
+  }
+}
+/* What the editor's view draws. One fixed status slot in the header says a delayed
+ * write, a failure and a conflict, one line tall in every state, so the filename and
+ * the editor stay still through all of them. Normal writes and completion paint no
+ * status at all. The rules reach only what an editor holds, since the runtime's own
+ * fields share CodeMirror's class names; CodeMirror owns its editing presentation. */
+@scope (lf-file-editor) {
+  /* Each editor's choices hang from its own conflict control (below), whatever other
+   * editors the page holds. */
+  :scope .lf-file-editor-view {
+    display: grid;
+    block-size: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    anchor-scope: --lf-file-editor-conflict;
+  }
+  :scope .lf-file-editor-split {
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+  }
+  :scope .lf-file-editor-head {
+    --lf-file-editor-head-pad: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: var(--lf-file-editor-head-pad) 1rem;
+    border-bottom: 1px solid var(--lf-border);
+  }
+  :scope .lf-file-editor-name {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+    white-space: nowrap;
+    font: var(--lf-font-title);
+  }
+  :scope .lf-file-editor-status {
+    flex: 0 0 10rem;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+    /* The slot is as tall as a finger's floor leaves after the header's padding, so the
+     * press of a status control, which spans the padding too, meets that floor. */
+    min-block-size: max(1lh, var(--lf-aim-floor) - 2 * var(--lf-file-editor-head-pad));
+    white-space: nowrap;
+  }
+  /* A status control stands in the slot's line, so it takes no block aim floor of its
+   * own, which would grow the header as a failure or a conflict arrived: Retry is a
+   * symbol a line of the status tall, and the conflict an inline press in the
+   * warning's tone (controls.css). Its press spans the header's whole height instead,
+   * through the header's padding, without reaching past it into the editor; the inline
+   * floor still holds. */
+  :scope .lf-file-editor-status {
+    --lf-icon-action-face: 1lh;
+  }
+  :scope .lf-file-editor-retry,
+  :scope .lf-file-editor-conflict {
+    /* On its edge (base.css, "Where it stands"): it fills the header's line. */
+    --lf-ring-at: 0px;
+  }
+  :scope .lf-file-editor-conflict {
+    align-self: stretch;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+    anchor-name: --lf-file-editor-conflict;
+  }
+  :scope .lf-file-editor-retry::before,
+  :scope .lf-file-editor-conflict::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block: calc(-1 * var(--lf-file-editor-head-pad));
+  }
+  :scope .lf-file-editor-retry[hidden],
+  :scope .lf-file-editor-conflict[hidden] {
+    display: none;
+  }
+  :scope .lf-file-editor-icon {
+    inline-size: 1em;
+    block-size: 1em;
+  }
+  /* The conflict's choices hang from the control that names them, inward from its edge,
+   * and flip above it where the window has no room below. The other two sides are taken
+   * back from the popover UA rule, which centres a popover with inset 0 and auto margins.
+   * It wears the popover face (controls.css, `.lf-popover`). */
+  :scope .lf-file-editor-choices {
+    position-anchor: --lf-file-editor-conflict;
+    top: anchor(bottom);
+    right: anchor(right);
+    left: auto;
+    bottom: auto;
+    margin: 6px 0;
+    position-try-fallbacks: flip-block;
+    display: none;
+    flex-direction: column;
+    gap: 1px;
+    padding: 4px;
+    font: var(--lf-font-ui);
+  }
+  :scope .lf-file-editor-choices:popover-open {
+    display: flex;
+  }
+  :scope .lf-file-editor-choices > [role^="menuitem"] {
+    text-align: left;
+  }
+  :scope .lf-file-editor-edit {
+    min-width: 0;
+    min-height: 0;
+  }
+  /* The comparison opens only on the reader's Compare, below the editor, and the view's
+   * grid gives it half the editing room, so it sizes against a definite row. */
+  :scope .lf-file-editor-compared {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+    padding: 0.75rem 1rem 1rem;
+    --lf-ground: var(--lf-paper);
+    background: var(--lf-ground);
+    border-top: 1px solid var(--lf-border);
+  }
+  :scope .lf-file-editor-compared[hidden] {
+    display: none;
+  }
+  :scope .lf-file-editor-legend {
+    flex: none;
+    margin: 0 0 0.6rem;
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
+  }
+  :scope .lf-file-editor-comparison {
+    flex: 1;
+    min-block-size: 0;
+  }
+  /* CodeMirror draws the file's text rather than the page's markup, so markup's reading
+   * face (reading.css), which Leaf's own surfaces wear (elements.css), stops at its
+   * frame: its image rule would ring the empty images CodeMirror sets beside each
+   * widget, as a comparison's removed lines. */
+  :scope .cm-editor {
+    height: 100%;
+    font-size: var(--lf-code-size);
+    --lf-reading-face: 0;
+  }
+  /* The scrollport clips a content outline on every side. Carry its one shared
+   * focus cue inside the editor frame, above the scroller's own stacking context
+   * (its positioned gutters otherwise cover the left edge). Editing focus stays
+   * on the content and the cue never receives pointer input. */
+  :scope .cm-content {
+    --lf-focus-box: .cm-editor;
+    padding-block-end: 4px;
+  }
+  :scope .cm-content[data-lf-focus-visible] {
+    outline: none;
+  }
+  :scope .cm-editor[data-lf-control-focus-visible]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    outline: var(--lf-focus-ring);
+    outline-offset: var(--lf-focus-ring-inset);
+  }
+  :scope .cm-editor[data-lf-control-focus-visible] {
+    --lf-wears-ring: 1;
+  }
+  /* The editing region keeps the height the host states while typing grows the file. */
+  :scope .cm-scroller {
+    overflow: auto;
+    --lf-holds-height: 1;
+  }
+  @media (max-width: 36rem) {
+    :scope .lf-file-editor-head {
+      padding-inline: 0.7rem;
+      gap: 0.35rem 0.6rem;
+    }
+    :scope .lf-file-editor-status {
+      flex-basis: 9rem;
+    }
+    :scope .lf-file-editor-compared {
+      padding-inline: 0.7rem;
     }
   }
 }

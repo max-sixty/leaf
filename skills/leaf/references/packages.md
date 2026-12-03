@@ -104,7 +104,11 @@ Within a tier, shared shadow sheets precede document sheets and later-selected p
 ties. Because `defaults.css` and `overrides.css` also reach Leaf's panel and thread cards,
 scope every rule (`lf-tag .part` in document, `:host(lf-tag) .part` or
 `:host(lf-tag.ready)` in shadow; use child combinators or package classes so rules don't
-bleed into nested foreign widgets). Avoid `!important` and inline styles. Split large
+bleed into nested foreign widgets). A view that places its children with `authored`
+holds them in an element marked `data-lf-authored`: a child selector reaches them
+through it once the view draws (`lf-tag > [data-lf-gen] > * > [data-lf-authored] >
+child`), and a rule for the view's own nodes stops there (`@scope (lf-tag) to
+([data-lf-authored])`), so it misses a nested widget's. Avoid `!important` and inline styles. Split large
 sheets with `@import "./styles/tabs.css";` (optionally `layer(name)`)—composition inlines
 local imports with no build step.
 
@@ -115,7 +119,9 @@ third-party defaults in `@layer lf-base { … }` (`module-authoring.md`, "Shadow
 styles"). Replacing a widget's declaration or module does not drop its package's styles.
 Document selectors cannot pierce shadow roots: declared `shadow` roots get the composed
 shadow sheet on `lf-connect` (or via `shadowStage`); use tokens across trees,
-`widget-shadow.css` for internals, and `::part` for public controls.
+`widget-shadow.css` for internals, and `::part` for public controls. A widget that
+draws in the document names its public controls with the same `part` attribute, which a
+rule reaches as `lf-tag [part~="name"]`.
 
 Custom properties come in four kinds:
 

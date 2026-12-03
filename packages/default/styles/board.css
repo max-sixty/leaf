@@ -225,7 +225,8 @@ lf-card {
     block-size: var(--lf-grip-block);
     margin-block-start: calc(var(--lf-grip-inset) - var(--lf-card-inset-block));
   }
-  lf-card > :not(:first-child, [data-lf-gen]:first-child + *) {
+  :is(lf-card, lf-card > :where([data-lf-gen]) > * > :where([data-lf-authored]))
+    > :not(:first-child, [data-lf-gen]:first-child + *) {
     clear: right;
   }
 }
@@ -234,12 +235,15 @@ lf-card {
    author wrote it. Otherwise a title margin is trimmed only where no element follows it
    (the frame's trim reads a plain sentence's title as the card's last block), and a
    paragraph's margin sets its prose lower than a sentence's. */
-lf-card > strong {
+:is(lf-card, lf-card > :where([data-lf-gen]) > * > :where([data-lf-authored]))
+  > strong {
   display: block;
   font: var(--lf-font-title);
   margin: 0;
 }
-lf-card > strong + p {
+:is(lf-card, lf-card > :where([data-lf-gen]) > * > :where([data-lf-authored]))
+  > strong
+  + p {
   margin-block-start: 0;
 }
 /* A dragged card stands as the slot the drop would fill. */

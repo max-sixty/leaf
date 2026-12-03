@@ -9,7 +9,6 @@ from interact_support import append_carried_log_record, element_declaration
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_harness import (
-    BOARD_PAGE,
     CHROME_ROOT,
     PANEL,
     consume_browser_errors,
@@ -653,18 +652,45 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
                 )
 
 
+# A widget that draws in a shadow root of its own, its words shown through the root's slot.
+SHADOWED = (
+    "customElements.define('lf-test-shadowed', class extends HTMLElement {"
+    "connectedCallback() { if (!this.shadowRoot)"
+    " this.attachShadow({mode: 'open'}).append(document.createElement('slot')); }});"
+)
+
+
 def test_a_pin_keeps_off_a_control_its_targets_own_shadow_tree_gains(browser, serve):
-    """A widget that draws in a shadow root of its own, as a board's card does, can add a
-    control under its pin without changing its size, so no resize tells the margin. The
-    pin still moves off the control, which a press must reach."""
-    page = open_page(browser, serve(BOARD_PAGE, events=[_comment_on("card-heater")]))
+    """A widget that draws in a shadow root of its own can add a control under its pin
+    without changing its size, so no resize tells the margin. The pin still moves off
+    the control, which a press must reach."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "a shadow tree",
+                '<div><lf-test-shadowed id="w" style="display: block; position: relative">'
+                "<p>Words beside the controls its root draws.</p></lf-test-shadowed></div>",
+                layout="sidebar",
+            ),
+            events=[_comment_on("w")],
+            layer_registry={
+                "lf-test-shadowed": {
+                    **element_declaration("lf-test-shadowed", upgrade=True),
+                    "shadow": True,
+                }
+            },
+            layer_widgets={"lf-test-shadowed.js": SHADOWED},
+        ),
+    )
+    resized(page, 1440, 900)
     margins_laid_out(page)
-    row = page.locator('.lf-margin-cluster[data-lf-margin-for="card-heater"]')
-    expect(row).to_be_visible()
+    row = page.locator('.lf-margin-cluster[data-lf-margin-for="w"]')
+    expect(row).to_have_attribute("data-lf-place", "pin")
     pin = row.bounding_box()
-    page.locator("#card-heater").evaluate(
-        """(card, pin) => {
-          const box = card.getBoundingClientRect();
+    page.locator("#w").evaluate(
+        """(host, pin) => {
+          const box = host.getBoundingClientRect();
           const button = document.createElement('button');
           button.id = 'gained';
           button.textContent = 'Gained';
@@ -673,16 +699,16 @@ def test_a_pin_keeps_off_a_control_its_targets_own_shadow_tree_gains(browser, se
             top: `${pin.y - box.top}px`, width: `${pin.width}px`,
             height: `${pin.height}px`,
           });
-          card.shadowRoot.append(button);
+          host.shadowRoot.append(button);
         }""",
         pin,
     )
     page.wait_for_function(
         """() => {
           const pin = document.querySelector(
-            '.lf-margin-cluster[data-lf-margin-for="card-heater"]',
+            '.lf-margin-cluster[data-lf-margin-for="w"]',
           ).getBoundingClientRect();
-          const button = document.getElementById('card-heater').shadowRoot
+          const button = document.getElementById('w').shadowRoot
             .getElementById('gained').getBoundingClientRect();
           return pin.right <= button.left || button.right <= pin.left
             || pin.bottom <= button.top || button.bottom <= pin.top;

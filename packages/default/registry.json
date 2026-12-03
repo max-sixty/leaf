@@ -447,7 +447,6 @@
   },
   "lf-card": {
     "description": "One board card whose identity and comments survive user moves.",
-    "shadow": true,
     "attributes": {
       "properties": {
         "label": {

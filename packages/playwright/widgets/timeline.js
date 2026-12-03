@@ -37,6 +37,7 @@ import { afterCommit, strictRef } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { textWidth as measure } from "/runtime/lib/text-width.js";
+import { hold } from "/runtime/lib/widget-events.js";
 import { counted } from "/runtime/lib/words.js";
 import {
   assignRows,
@@ -940,15 +941,8 @@ export const FollowTimeline = Mount.makeStream(
           scrubbing = event.pointerId;
           // The user holds the recording until the pointer lets go, so no revision or
           // undo replaces it under a scrub.
-          const hold = Promise.withResolvers      ();
-          release = hold.resolve;
           const host = args.host;
-          if (host instanceof Element)
-            host.dispatchEvent(
-              Object.assign(new Event("lf-hold", { bubbles: true, composed: true }), {
-                complete: hold.promise,
-              }),
-            );
+          release = host instanceof Element ? hold(host) : null;
           // Each position the pointer reaches seeks once.
           let at = event.clientX;
           const seek = (x        ) =>

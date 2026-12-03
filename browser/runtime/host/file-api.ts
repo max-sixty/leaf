@@ -9,9 +9,10 @@
 
    `boundFile` reads what Leaf's state says of a file; `readFile` and `saveFile` ask
    the page's server, under a widget's `ReadFile` and `SaveFile` (effect-widget.js). */
-import { pageUrl, serverReachable } from "../state/context.js";
+import { pageUrl, serverReachable, serverReachableWith } from "../state/context.js";
 import { LayerRefused, RequestError, requestJson } from "../transport/layer-client.js";
-import { applicationState, readPart } from "../state/semantic-state.js";
+import { applicationState, selectPart } from "../state/semantic-state.js";
+import type { AtomRead } from "../base/state-atom.js";
 import type { ServedFileSnapshot } from "../../types/contract.js";
 
 async function request<T>(binding: string, options: RequestInit = {}): Promise<T> {
@@ -75,23 +76,38 @@ export async function saveFile(
   }
 }
 
-export function boundFile(binding: string) {
-  const label = readPart((root) => root.authoritative?.files[binding]?.label ?? null);
+// Each binding's label through a selection of its own, so a reader of one file's label
+// reads again only as that label moves.
+const labels = new Map<string, ReturnType<typeof selectPart<string | null>>>();
+const labelOf = (binding: string) => {
+  let label = labels.get(binding);
+  if (!label) {
+    label = selectPart((root) => root.authoritative?.files[binding]?.label ?? null);
+    labels.set(binding, label);
+  }
+  return label;
+};
+
+/** What Leaf's state says of the file bound as `binding`. `writable`, `label` and
+ * `beside` read through `get`, as they are read, so a widget's `inputs` follows only
+ * what it reads of them there. */
+export function boundFile(get: AtomRead, binding: string) {
+  const label = labelOf(binding);
   return {
     get writable() {
-      return serverReachable();
+      return serverReachableWith(get);
     },
     // The name the page shows for the file, a path below the folder holding every
     // file the page binds, or null before the server has named it or where the page
     // binds none.
     get label() {
-      return label();
+      return get(label.atom);
     },
     // The address the page's own server answers a file at by its path from the bound
     // file's folder, such as a picture a README names, `../` included, or null where
     // the page can't reach its server's files, as in an export.
     beside: (path: string) =>
-      serverReachable()
+      serverReachableWith(get)
         ? pageUrl(
             `api/files/${encodeURIComponent(binding)}/beside?path=${encodeURIComponent(path)}`,
           )

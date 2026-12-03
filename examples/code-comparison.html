@@ -396,7 +396,7 @@
       // The playground's configuration holds both candidates' settings as one slice,
       // which the toolbar edits; each change draws the candidates again.
       defineWidget("code-reader-comparison", CodeComparison, {
-        inputs: (host, reread, signal) => {
+        inputs: (host, { reread, signal }) => {
           const playground = host.closest("lf-playground");
           if (playground) {
             playground.addEventListener("change", reread, { signal });

@@ -1825,10 +1825,12 @@ export function createResponseSurface({
     hasPageSelectionTarget,
     updateFab,
     fabAnchorAt,
+    fabAnchorAtom: fabAnchor.atom,
     seatFab,
     restoreFab,
     finishPlacement,
     fabInlineOutlet: fabInlineOutletAtom.read,
+    fabInlineOutletAtom: fabInlineOutletAtom.atom,
     fabResponseHome: () => responseHome,
     mount,
   };

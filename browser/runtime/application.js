@@ -7,6 +7,7 @@
    and the public widget facade reach the mounted application through host/mounted.js. */
 import { effect, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "./base/effect-runtime.js";
+import { mirrored,               } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive } from "./state/context.js";
 import {
   applicationState,
@@ -59,8 +60,9 @@ import {
 import { declareThreadKeys, landInThread, landSent } from "./records/thread/landing.js";
 import { threadList } from "./records/thread/state.js";
 import {
-  pendingPlacement,
+  pendingPlacementWith,
   placedThread,
+  placedThreadWith,
   readThreads as readPlacementThreads,
   threadsInSection,
 } from "./records/thread/placement.js";
@@ -90,7 +92,7 @@ import { publishInputHint, wireInput } from "./annotations/composing/input.js";
 import {
   composerAbout,
   composerDraft,
-  composerOpen,
+  composerOpenAtom,
   fabBar,
 } from "./annotations/composing/selection.js";
 import { createResponseSurface } from "./annotations/composing/surface.js";
@@ -487,11 +489,13 @@ function createApplication({
   const queueActions = createQueueActions({
     arrive: (item) => queueWalk.arriveAtItem(item),
   });
+  // The anchor of an open box, not a bar that only names a target or offers reactions,
+  // so a widget reading `readThreads(get).composing` follows the box opening and closing.
+  const composingAnchor = (get          ) =>
+    get(composerOpenAtom) ? get(responseSurface.fabAnchorAtom) : null;
   const compositionSurface = {
-    // An open box, not a bar that only names a target or offers reactions, so a widget
-    // reading `readThreads().composing` follows the box opening and closing.
     active: () => {
-      const anchor = composerOpen() ? responseSurface.fabAnchorAt() : null;
+      const anchor = composingAnchor(mirrored);
       return anchor ? { anchor, about: composerAbout() } : null;
     },
     node: () => fabBar,
@@ -777,18 +781,21 @@ function createApplication({
         ]),
       ),
     )                                       ;
+  // The open comment box a widget's reading names (`composing`), read through `get`: the
+  // box's state and where placement puts it.
   const readActiveComposition = (
+    get          ,
     region       ,
   )                                                       => {
-    const active = compositionSurface.active();
-    if (!active) return null;
-    const outlet = compositionSurface.outlet();
+    const anchor = composingAnchor(get);
+    if (!anchor) return null;
+    const outlet = get(responseSurface.fabInlineOutletAtom) ?? null;
     const home = compositionSurface.responseHome();
-    const pending = pendingPlacement();
+    const pending = pendingPlacementWith(get);
     const exact = pending?.status === "exact";
     if (region === undefined) {
       return Object.freeze({
-        anchor: freezeAnchor(active.anchor),
+        anchor: freezeAnchor(anchor),
         seated: Boolean(outlet && outlet !== home),
         exact,
       });
@@ -796,20 +803,28 @@ function createApplication({
     const matchesRegion =
       (region instanceof Element &&
         Boolean(region.id) &&
-        active.anchor.section === region.id) ||
+        anchor.section === region.id) ||
       Boolean(pending?.place && under(pending.place, region));
     if (!matchesRegion) return null;
     return Object.freeze({
-      anchor: freezeAnchor(active.anchor),
+      anchor: freezeAnchor(anchor),
       seated: Boolean(outlet && outlet !== home && under(outlet, region)),
       exact,
     });
   };
-  const cachedPageReadings = new WeakMap
+  // A widget's reading of the threads (threads.js, `readThreads`). Its lazy getters read
+  // through the `get` it was made with, so a reading is kept only for that `get`, while
+  // the threads it holds stand: repeated reads through one `get` give one object, and a
+  // reader with another `get`, as the widget's next build of its `inputs` has, gets a
+  // reading of its own.
+  const pageReadings = new WeakMap
 
 
    ();
-  const cachedRegionReadings = new WeakMap
+  const regionReadings = new WeakMap
+
+
+
 
 
 
@@ -821,26 +836,31 @@ function createApplication({
 
 
 
-  function readThreadsWithComposing(region       ) {
+
+
+
+  function readThreadsWithComposing(get          , region       ) {
     if (region === undefined) {
-      const page = readPlacementThreads();
-      const cached = cachedPageReadings.get(page);
-      if (cached) return cached;
+      const page = readPlacementThreads(get);
+      const cached = pageReadings.get(get);
+      if (cached?.page === page) return cached.reading;
       const reading                                                 = Object.freeze({
         phase: page.phase,
         threads: page.threads,
         get composing() {
-          return readActiveComposition(undefined);
+          return readActiveComposition(get);
         },
         get commentable() {
           return !offlineInteractive;
         },
       });
-      cachedPageReadings.set(page, reading);
+      pageReadings.set(get, { page, reading });
       return reading;
     }
-    const scoped = readPlacementThreads(region);
-    const cached = cachedRegionReadings.get(region);
+    const scoped = readPlacementThreads(get, region);
+    let regions = regionReadings.get(get);
+    if (!regions) regionReadings.set(get, (regions = new WeakMap()));
+    const cached = regions.get(region);
     if (cached && cached.phase === scoped.phase && cached.threads === scoped.threads)
       return cached.reading;
     const regionId = region instanceof Element ? region.id : "";
@@ -848,29 +868,24 @@ function createApplication({
       phase: scoped.phase,
       threads: scoped.threads,
       get places() {
-        return readPlacementThreads(region).places;
+        return scoped.places;
       },
       get outdated() {
         const ids = new Set        ();
-        const sectionThreads = regionId ? threadsInSection(regionId) : [];
-        for (const thread of sectionThreads)
-          if (placedThread(thread.id)?.status === "outdated") ids.add(thread.id);
-        for (const thread of scoped.threads)
-          if (placedThread(thread.id)?.status === "outdated") ids.add(thread.id);
+        const sectionThreads = regionId ? threadsInSection(get, regionId) : [];
+        for (const thread of [...sectionThreads, ...scoped.threads])
+          if (placedThreadWith(get, thread.id)?.status === "outdated")
+            ids.add(thread.id);
         return ids;
       },
       get composing() {
-        return readActiveComposition(region);
+        return readActiveComposition(get, region);
       },
       get commentable() {
         return !offlineInteractive && Boolean(regionId);
       },
     });
-    cachedRegionReadings.set(region, {
-      phase: scoped.phase,
-      threads: scoped.threads,
-      reading,
-    });
+    regions.set(region, { phase: scoped.phase, threads: scoped.threads, reading });
     return reading;
   }
   const composeThread = (owner         , datum         ) =>

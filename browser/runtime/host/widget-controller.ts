@@ -20,7 +20,7 @@
 
    It records with `lf-action` and `lf-undo`, which Leaf hears on the element itself
    (`hearRecords`) and which reach `dispatch`. */
-import { untrackedRead, type AtomRead } from "../base/state-atom.js";
+import { readAtom, untrackedRead, type AtomRead } from "../base/state-atom.js";
 import {
   applicationState,
   attachApplicationPresentation,
@@ -89,7 +89,6 @@ function createWidgetController(owner: Element) {
   const standing = (reading: WidgetReading) =>
     descriptorStillMatches(owner, descriptor) ? reading : unavailable(reading);
   const readWith = (get: AtomRead) => standing(get(selected.atom));
-  const read = () => standing(selected.read());
 
   const prepared = () =>
     (preparationHandle ??= attachWidgetPresentation(descriptor.id, "preparation"));
@@ -138,19 +137,18 @@ function createWidgetController(owner: Element) {
   watchOwner(owner, { connect, disconnect });
 
   return Object.freeze({
-    read,
     readWith,
     dispatch(command: WidgetCommand) {
       if (!descriptorStillMatches(owner, descriptor)) return null;
       const delivery = requireMounted().dispatchWidget(descriptor, command);
       if (!delivery) return null;
-      return immutable({ reading: read(), delivery });
+      return immutable({ reading: readWith(readAtom), delivery });
     },
     // Hold the widget's preparation region on drawing announced from inside it
     // (`pending-task`, below). Promises announced under one reading are one
     // requirement: a later one joins the earlier rather than superseding it.
     prepare(promise: PromiseLike<unknown>) {
-      const value = read();
+      const value = readWith(readAtom);
       if (!preparationBatch || preparationBatch.value !== value) {
         preparationBatch = { value, promises: [] };
       }
@@ -311,7 +309,7 @@ export function hearRecords(owner: Element) {
   ) => {
     if (!owner.isConnected) return;
     if (widgetOn(event, ({ declaration }) => declaration.verbs) !== owner) return;
-    const sent = command(controller.read());
+    const sent = command(controller.readWith(readAtom));
     const delivery = sent && controller.dispatch(sent)?.delivery;
     if (delivery) event.delivery = delivery;
   };

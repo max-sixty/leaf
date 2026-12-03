@@ -7,6 +7,7 @@ import { Locator } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { setMounted } from "/runtime/host/mounted.js";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import {
@@ -35,7 +36,7 @@ const withMounted = async (application, run) => {
 
 test("readThreads returns an empty offline reading off Leaf", () => {
   setMounted(null);
-  const page = readThreads();
+  const page = readThreads(readAtom);
   assert.equal(page.phase, "offline");
   assert.deepEqual(page.threads, []);
   assert.equal(page.composing, null);
@@ -43,7 +44,7 @@ test("readThreads returns an empty offline reading off Leaf", () => {
 
   const box = document.createElement("div");
   const other = document.createElement("div");
-  const scoped = readThreads(box);
+  const scoped = readThreads(readAtom, box);
   assert.equal(scoped.phase, "offline");
   assert.deepEqual(scoped.threads, []);
   assert.equal(scoped.places.size, 0);
@@ -53,8 +54,8 @@ test("readThreads returns an empty offline reading off Leaf", () => {
   // Offline region collections are isolated per read so a caller cannot leak mutations.
   /** @type {Map<string, Element>} */ (scoped.places).set("t1", box);
   /** @type {Set<string>} */ (scoped.outdated).add("t1");
-  assert.equal(readThreads(other).places.size, 0);
-  assert.equal(readThreads(other).outdated.size, 0);
+  assert.equal(readThreads(readAtom, other).places.size, 0);
+  assert.equal(readThreads(readAtom, other).outdated.size, 0);
 });
 
 test("ThreadAction gates mutations on offlineInteractive before enqueuing", async () => {

@@ -139,6 +139,7 @@ import {
   move,
   onCurrentLocation,
   onPress,
+  readAtom,
   scrollerFor,
   scrollIntoView,
 } from "/runtime/widget-api.js";
@@ -321,7 +322,7 @@ export const AskOwner = Command.make(
     Effect.sync(() => {
       const shown = cardsOf(host).find((candidate) => candidate.id === card);
       const id = shown && ownerOf(shown);
-      const owner = shown && id ? elementById(id, shown) : null;
+      const owner = shown && id ? elementById(readAtom, id, shown) : null;
       owner?.dispatchEvent(
         new CommandEvent("command", {
           command: "--choose",
@@ -1320,7 +1321,7 @@ const edgeScroll = (at: number, low: number, high: number) =>
       : 0;
 
 defineWidget("lf-board", Board, {
-  inputs: (board, reread, signal) => {
+  inputs: (board, { reread, signal }) => {
     // The board reads its cards again as one says its choice moved (lf-card.js).
     board.addEventListener("change", reread, { capture: true, signal });
     return {

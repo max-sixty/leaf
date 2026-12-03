@@ -840,6 +840,73 @@ const PICK = {
 const connectEvent = () =>
   new Event(CONNECT, { bubbles: true, composed: true, cancelable: true });
 
+// A widget's inputs and its `state` are both read from the application's reading, so a
+// publication can move both: the inputs' atom hears it as the publication commits, and
+// the element's pass sets its state in the same commit (`owed`), and the widget draws
+// the two together, once.
+test("a publication that moves a widget's inputs and its state draws it once", async () => {
+  const { Html, Schema, UiSchema } = await import("/vendor/effect-ui.js");
+  const { defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
+  const tag = `lf-both-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `both-${tags}`;
+  element.setAttribute("pick", "a");
+  captureWidgets(tag, PICK, element);
+  // What the page's markup says the widget picked, as the inputs read it.
+  const authoredPick = applicationState.select(
+    (root) => root.document.authored.get(element.id)?.state?.pick?.value ?? null,
+  );
+  let views = 0;
+  /** @type {string[]} */
+  const given = [];
+  const Both = Html.component({
+    name: "Both",
+    props: Schema.Struct({ ...widgetProps, authored: Schema.NullOr(Schema.Unknown) }),
+    model: Schema.Struct({}),
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => {
+      views++;
+      return h.output.children(
+        `${String(h.props.authored)}/${String(h.props.state?.pick?.value ?? "none")}`,
+      );
+    },
+    // Read with each set of props the root is given, so each records the props it saw.
+    subscriptions: ({ props }) => {
+      given.push(
+        `${String(props.authored)}/${String(props.state?.pick?.value ?? "none")}`,
+      );
+      return [];
+    },
+  });
+  defineWidget(tag, Both, {
+    inputs: (_host, { get }) => ({ authored: get(authoredPick.atom) }),
+  });
+  try {
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "a/a");
+    const before = views;
+    given.length = 0;
+    let pending = 0;
+    element.addEventListener("pending-task", () => pending++);
+    element.setAttribute("pick", "b");
+    applicationState.captureDocument({
+      ...readApplication().document,
+      authored: stageAuthoredStates(document.body),
+    });
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "b/b");
+    assert.equal(views - before, 1);
+    // One set of props, holding both, and one task its draw announces.
+    assert.deepEqual(given, ["b/b"]);
+    assert.equal(pending, 1);
+  } finally {
+    element.remove();
+  }
+});
+
 test("a setter that moves what another of its element's inputs reads leaves that input set to the new value", async () => {
   const producerTag = `lf-plain-producer-${++tags}`;
   const tag = `lf-plain-${tags}`;
@@ -1428,6 +1495,48 @@ test("a failed pass that a later pass in the same stack replaces leaves no failu
     assert.deepEqual(failures, [[element, "old rows"]]);
     assert.equal(element.textContent, "new");
     assert.equal(element.querySelector(".lf-error"), null);
+  } finally {
+    element.remove();
+    producer.remove();
+  }
+});
+
+// The reconnection's delivery sets the new rows inside the throwing setter, so the
+// failed delivery no longer owns the element and leaves what that delivery recorded.
+test("a setter that moves its producer, reconnects and then throws is set the new value once", async () => {
+  const producer = rowsProducer("old");
+  const tag = `lf-plain-throws-${tags}`;
+  adoptRegistry({
+    [tag]: {
+      inputs: { rows: { reference: "for", contract: "rows", property: "rows" } },
+    },
+  });
+  hostDeclaredElements();
+  const values = [];
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      connectedCallback() {
+        this.dispatchEvent(connectEvent());
+      }
+      set rows(value) {
+        values.push(value);
+        if (value !== "old") return;
+        producer.rows = "new";
+        producer.dispatchEvent(new Event("change"));
+        this.dispatchEvent(connectEvent());
+        throw new Error("rows refused");
+      }
+    },
+  );
+  const element = document.createElement(tag);
+  element.setAttribute("for", producer.id);
+  try {
+    await reported(async () => {
+      document.body.append(element);
+      await settled();
+    });
+    assert.deepEqual(values, ["old", "new"]);
   } finally {
     element.remove();
     producer.remove();

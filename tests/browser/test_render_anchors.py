@@ -109,18 +109,21 @@ def thread_head(page, thread_id):
     reveals nothing on the page, as a row of Threads, which travels to the passage,
     would."""
     page.evaluate(
-        "async () => { window.__lfThreadsModule = await window.__lfThreadsApi(); }"
+        """async () => {
+          const {readThreads} = await window.__lfThreadsApi();
+          const {readAtom} = await window.__lfWidgetApi();
+          window.__lfReadThreads = () => readThreads(readAtom);
+        }"""
     )
     page.wait_for_function(
-        "id => window.__lfThreadsModule.readThreads().threads.some((t) => t.id === id)",
+        "id => window.__lfReadThreads().threads.some((t) => t.id === id)",
         arg=thread_id,
     )
     choose_threads_in_panel(page)
     page.evaluate(
         """async (id) => {
-          const api = window.__lfThreadsModule;
           const {openThread} = (await window.__lfCheckApi()).mounted();
-          const thread = api.readThreads().threads.find((t) => t.id === id);
+          const thread = window.__lfReadThreads().threads.find((t) => t.id === id);
           await openThread(thread.key, { part: "thread", travel: false });
         }""",
         thread_id,
@@ -147,8 +150,11 @@ def stranded_quotes(page):
     """The quote of each thread the page reads whose passage it finds nowhere, read in
     the panel's view of every thread, which is put away again."""
     ids = page.evaluate(
-        "async () => (await window.__lfThreadsApi()).readThreads().threads"
-        ".map((thread) => thread.id)"
+        """async () => {
+          const {readThreads} = await window.__lfThreadsApi();
+          const {readAtom} = await window.__lfWidgetApi();
+          return readThreads(readAtom).threads.map((thread) => thread.id);
+        }"""
     )
     stranded = []
     for thread_id in ids:
@@ -2146,7 +2152,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
     ), [(file["code"], file["numbers"][:1]) for file in files]
 
     reading = page.evaluate("""async () => {
-      const { says, named } = await window.__lfWidgetApi();
+      const { readAtom, says, named } = await window.__lfWidgetApi();
       const { textNodesUnder } = await window.__lfCheckApi();
       const diff = document.querySelector('#patch');
       const shadow = diff.shadowRoot;
@@ -2166,10 +2172,10 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
       reference.remove();
       return {
         segmentCount: segments.length,
-        saysPath: says(document).includes('gateway/limits.py'),
-        namedPath: named(document).includes('gateway/limits.py'),
-        saysStat: says(document).includes(statText),
-        namedStat: named(document).includes(statText),
+        saysPath: says(readAtom, document).includes('gateway/limits.py'),
+        namedPath: named(readAtom, document).includes('gateway/limits.py'),
+        saysStat: says(readAtom, document).includes(statText),
+        namedStat: named(readAtom, document).includes(statText),
         lineNumberWords: segments
           .filter(({node}) => node.parentElement?.closest('.lf-diff-line-comment'))
           .map(({node}) => node.data),
@@ -5272,7 +5278,7 @@ new file mode 120000
       const rename = renames[0];
       const quotedRename = renames[1];
       const bomRename = renames[2];
-      const { says, named } = await window.__lfWidgetApi();
+      const { readAtom, says, named } = await window.__lfWidgetApi();
       return {
         rendered: host.classList.contains('lf-rendered'),
         error: host.shadowRoot?.querySelector('.lf-error')?.firstChild?.textContent ?? null,
@@ -5297,8 +5303,8 @@ new file mode 120000
         bomTo: bomRename?.querySelector('.lf-diff-destination-path')?.textContent ?? null,
         lines: [...(shadow?.querySelectorAll('[data-line]') ?? [])]
           .map(line => line.textContent),
-        saysRename: says(document).includes('old-name.js → new-name.js'),
-        namedRename: named(document).includes('old-name.js → new-name.js'),
+        saysRename: says(readAtom, document).includes('old-name.js → new-name.js'),
+        namedRename: named(readAtom, document).includes('old-name.js → new-name.js'),
       };
     }""")
     assert result == {

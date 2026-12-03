@@ -186,14 +186,15 @@ import {
 
 ### Reading and acting on Threads from a widget
 
-`readThreads()` returns the `{phase, threads}` Leaf's Threads list reads, and a render
-that calls it redraws when it changes. `readThreads(region)` returns
+`readThreads(get)` returns the `{phase, threads}` Leaf's Threads list reads, and an
+`options.inputs` that reads it through its `get` runs again when it changes
+(`module-reading.md`, "Reading the page"). `readThreads(get, region)` returns
 `{phase, threads, places}` for the threads whose anchor stands inside `region` (open and
-resolved alike, matching `readThreads()`), with `places` a `ReadonlyMap<string, Element>`
+resolved alike, matching `readThreads(get)`), with `places` a `ReadonlyMap<string, Element>`
 mapping each returned thread's `id` to its element inside `region`. A thread the user just started is there at once;
 only `phase === "ready"` means every saved thread is. A Thread's `turns` are the
 messages a drawing of it shows, in order: its opening message and each later message
-but the user's reactions, which a message's `reactions` holds. `nameOf(thread)` returns its name in words
+but the user's reactions, which a message's `reactions` holds. `nameOf(get, thread)` returns its name in words
 (`module-reading.md`, "Naming").
 
 Address a Thread by its `key`, which stays the same after the server admits it; its `id`
@@ -212,7 +213,7 @@ inside a datum. `prefix` and `suffix`, where the anchor has them, are the text b
 and after the quote, which tell two copies of the same words apart.
 [events.md](../../../src/leaf/events.md), "Anchors", defines every field.
 
-`agentName()` returns the page's current agent name, or "the agent" when none is
+`agentName(get)` returns the page's current agent name, or "the agent" when none is
 supplied. Use it when a package attributes agent activity.
 
 A component acts on a Thread by issuing one of `/runtime/threads.js`'s Commands, as it
@@ -308,7 +309,7 @@ h.section.onMount(
 
 - `Threads` events carry `{_tag: "Threads", token, phase, threads}` whenever the held
   thread collection changes (holding back changes that would move what the user sees);
-  `readThreads()` stays current for counts.
+  `readThreads(get)` stays current for counts.
 - `Open` events carry `{_tag: "Open", token, thread, part, message}` when Leaf asks the
   reader to reveal a thread or turn.
 - `ready` echoes the latest committed `token` once the component's view has drawn the
@@ -363,7 +364,7 @@ root rescues any seated comment box or reply editor synchronously before the nod
 the document.
 
 To open Leaf's comment box on the widget or on one of its projected datums, check
-`readThreads(host).commentable` in `options.inputs` and issue `ComposeThread.make({})` or
+`readThreads(get, host).commentable` in `options.inputs` and issue `ComposeThread.make({})` or
 `ComposeThread.make({ datum })` from `update`. When the box seats on a whole-widget
 `ThreadSeat` that sets `hold`, the box offers a second send under that label beside Send;
 its comment carries `holds`, holding the widget while that thread stays open (`hold`

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { effect } from "/vendor/signals-core.js";
+import { mirrored } from "/runtime/base/state-atom.js";
 import {
   obligationsByRegion,
   obligationPlace,
@@ -260,8 +261,8 @@ test("a region's reading is the page's, holding what the region holds in the pag
     served("c", { next_actor: null, state: "done" }),
   ]);
   try {
-    const page = readObligations();
-    const queue = readObligations(document.getElementById("queue"));
+    const page = readObligations(mirrored);
+    const queue = readObligations(mirrored, document.getElementById("queue"));
     const ids = (/** @type {readonly {id: string}[]} */ items) =>
       items.map((item) => item.id);
     assert.equal(queue.phase, page.phase);
@@ -275,9 +276,10 @@ test("a region's reading is the page's, holding what the region holds in the pag
         ids(queue[list]),
         ids(page[list].filter((item) => queue.all.includes(item))),
       );
-    assert.deepEqual(ids(readObligations(document.getElementById("sent")).all), [
-      "widget:sent",
-    ]);
+    assert.deepEqual(
+      ids(readObligations(mirrored, document.getElementById("sent")).all),
+      ["widget:sent"],
+    );
   } finally {
     document.body.replaceChildren();
   }
@@ -290,7 +292,9 @@ test("a region's reading follows a widget moved to another region", () => {
     '<section id="first"><div><div id="ask"></div></div></section><section id="second"></section>';
   publish([served("ask")]);
   const held = (/** @type {string} */ region) =>
-    readObligations(document.getElementById(region)).all.map((item) => item.id);
+    readObligations(mirrored, document.getElementById(region)).all.map(
+      (item) => item.id,
+    );
   try {
     assert.deepEqual([held("first"), held("second")], [["widget:ask"], []]);
     document
@@ -298,6 +302,36 @@ test("a region's reading follows a widget moved to another region", () => {
       .append(document.getElementById("ask").parentElement);
     assert.deepEqual([held("first"), held("second")], [[], ["widget:ask"]]);
   } finally {
+    document.body.replaceChildren();
+  }
+});
+
+test("a region's reading through get follows a widget moved to another region as the page is presented", async () => {
+  // A widget's `inputs` reads a region through its `get`, which follows the page as it
+  // is presented, so the move reaches it with the presentation that announces it.
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+  const { presentDocument } = await import("/runtime/state/semantic-state.js");
+  document.body.innerHTML =
+    '<section id="first"><div><div id="ask"></div></div></section><section id="second"></section>';
+  publish([served("ask")]);
+  const first = document.getElementById("first");
+  const held = Atom.make((get) =>
+    readObligations(get, first).all.map((item) => item.id),
+  );
+  let latest = null;
+  const stop = documentRuntime.registry.subscribe(held, (value) => (latest = value), {
+    immediate: true,
+  });
+  try {
+    assert.deepEqual(latest, ["widget:ask"]);
+    document
+      .getElementById("second")
+      .append(document.getElementById("ask").parentElement);
+    await presentDocument();
+    assert.deepEqual(latest, []);
+  } finally {
+    stop();
     document.body.replaceChildren();
   }
 });
@@ -322,7 +356,9 @@ test("reading every region of a page reads each obligation's place once", () => 
     };
     try {
       assert.deepEqual(
-        regions.map((region) => readObligations(region).all.map((item) => item.id)),
+        regions.map((region) =>
+          readObligations(mirrored, region).all.map((item) => item.id),
+        ),
         ids.map((id) => [`widget:${id}-ask`]),
       );
     } finally {
@@ -405,7 +441,9 @@ test("whether a region asks the user is read from the captured widgets, not its 
   };
   try {
     assert.deepEqual(
-      regions.filter((region) => readObligations(region).asks).map(({ id }) => id),
+      regions
+        .filter((region) => readObligations(mirrored, region).asks)
+        .map(({ id }) => id),
       ["page", "asks", "message"],
     );
   } finally {
@@ -542,9 +580,13 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
     ],
   );
   const allIds = (/** @type {string} */ region) =>
-    readObligations(document.getElementById(region)).all.map((item) => item.id);
+    readObligations(mirrored, document.getElementById(region)).all.map(
+      (item) => item.id,
+    );
   const userIds = (/** @type {string} */ region) =>
-    readObligations(document.getElementById(region)).user.map((item) => item.id);
+    readObligations(mirrored, document.getElementById(region)).user.map(
+      (item) => item.id,
+    );
   try {
     // Widget progress in `.all` stays stable; conversational On Me rows live in `.user`.
     assert.deepEqual(allIds("prose"), []);
@@ -623,35 +665,47 @@ test("widgets rendered inside a Leaf thread surface appear in both their message
     const outer = document.getElementById("outer");
     const page = document.getElementById("page");
     // Prime the cached index before mounting widgets into the message surface.
-    assert.deepEqual(ids(readObligations(msgBody).all), []);
-    assert.deepEqual(ids(readObligations(msgBody).user), []);
-    assert.deepEqual(ids(readObligations(outer).user), ["widget:mw-1", "widget:mw-2"]);
-
-    // Mounting into the Leaf surface updates `.all` and `.user` immediately.
-    msgBody.innerHTML = '<div id="mw-1"></div><div id="mw-2"></div>';
-    assert.deepEqual(ids(readObligations(msgBody).all), ["widget:mw-1", "widget:mw-2"]);
-    assert.deepEqual(ids(readObligations(msgBody).user), [
+    assert.deepEqual(ids(readObligations(mirrored, msgBody).all), []);
+    assert.deepEqual(ids(readObligations(mirrored, msgBody).user), []);
+    assert.deepEqual(ids(readObligations(mirrored, outer).user), [
       "widget:mw-1",
       "widget:mw-2",
     ]);
-    assert.deepEqual(ids(readObligations(outer).user), ["widget:mw-1", "widget:mw-2"]);
+
+    // Mounting into the Leaf surface updates `.all` and `.user` immediately.
+    msgBody.innerHTML = '<div id="mw-1"></div><div id="mw-2"></div>';
+    assert.deepEqual(ids(readObligations(mirrored, msgBody).all), [
+      "widget:mw-1",
+      "widget:mw-2",
+    ]);
+    assert.deepEqual(ids(readObligations(mirrored, msgBody).user), [
+      "widget:mw-1",
+      "widget:mw-2",
+    ]);
+    assert.deepEqual(ids(readObligations(mirrored, outer).user), [
+      "widget:mw-1",
+      "widget:mw-2",
+    ]);
     // Shared ancestor (`#page`) sees each queue row once, not twice.
-    assert.deepEqual(ids(readObligations(page).user), ["widget:mw-1", "widget:mw-2"]);
+    assert.deepEqual(ids(readObligations(mirrored, page).user), [
+      "widget:mw-1",
+      "widget:mw-2",
+    ]);
 
     // Removing a widget from the surface removes it from `.user` immediately too.
     document.getElementById("mw-2").remove();
-    assert.deepEqual(ids(readObligations(msgBody).all), ["widget:mw-1"]);
-    assert.deepEqual(ids(readObligations(msgBody).user), ["widget:mw-1"]);
+    assert.deepEqual(ids(readObligations(mirrored, msgBody).all), ["widget:mw-1"]);
+    assert.deepEqual(ids(readObligations(mirrored, msgBody).user), ["widget:mw-1"]);
     assert.equal(
-      readObligations(msgBody).places.get("widget:mw-1"),
+      readObligations(mirrored, msgBody).places.get("widget:mw-1"),
       document.getElementById("mw-1"),
     );
     assert.equal(
-      readObligations(outer).places.get("widget:mw-1"),
+      readObligations(mirrored, outer).places.get("widget:mw-1"),
       document.getElementById("outer-p"),
     );
     assert.equal(
-      readObligations(page).places.get("widget:mw-1"),
+      readObligations(mirrored, page).places.get("widget:mw-1"),
       document.getElementById("outer-p"),
     );
   } finally {
@@ -740,9 +794,9 @@ test("readThreads(region) and readObligations(region).places share canonical res
     const doc = document.getElementById("doc");
     const inner = document.getElementById("inner");
     const innerP = document.getElementById("inner-p");
-    const docThreads = readThreads(doc);
-    const innerThreads = readThreads(inner);
-    const docObs = readObligations(doc);
+    const docThreads = readThreads(mirrored, doc);
+    const innerThreads = readThreads(mirrored, inner);
+    const docObs = readObligations(mirrored, doc);
     assert.deepEqual(
       docThreads.threads.map((t) => t.id),
       ["t-broad", "t-quote"],
@@ -764,7 +818,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
     const seenDraft = [];
     const seenPending = [];
     const stop = effect(() => {
-      seenBroad.push(readThreads(doc).places.get("t-broad") ?? null);
+      seenBroad.push(readThreads(mirrored, doc).places.get("t-broad") ?? null);
     });
     const stopDraft = effect(() => {
       seenDraft.push(savedDraftPlace("draft-1")?.place ?? null);
@@ -773,7 +827,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
       seenPending.push(pendingPlacement()?.place ?? null);
     });
     setAnchoringReady(true);
-    const liveThreads = readThreads().threads;
+    const liveThreads = readThreads(mirrored).threads;
     const readWith = ({
       threads = liveThreads,
       saved = [],
@@ -809,13 +863,13 @@ test("readThreads(region) and readObligations(region).places share canonical res
     assert.deepEqual(seenDraft, [null, outerP]);
     assert.deepEqual(seenPending, [null, innerP, outerP]);
     assert.equal(placedThread("t-broad")?.place, innerP);
-    const trackedDoc = readThreads(doc);
+    const trackedDoc = readThreads(mirrored, doc);
     assert.deepEqual(
       trackedDoc.threads.map((t) => t.id),
       ["t-broad", "t-quote"],
     );
     assert.equal(trackedDoc.places.get("t-broad"), innerP);
-    assert.equal(readObligations(doc).places.get("message:e-broad"), innerP);
+    assert.equal(readObligations(mirrored, doc).places.get("message:e-broad"), innerP);
 
     // Moving a DOM subtree holding a placed thread between regions invalidates both
     // `readThreads(region)` and `readObligations(region)` even when `placedAt` returns
@@ -823,15 +877,15 @@ test("readThreads(region) and readObligations(region).places share canonical res
     const moved = document.createElement("section");
     moved.id = "moved";
     document.getElementById("outer").append(moved);
-    assert.deepEqual(readThreads(moved).threads, []);
-    assert.deepEqual(readObligations(moved).user, []);
+    assert.deepEqual(readThreads(mirrored, moved).threads, []);
+    assert.deepEqual(readObligations(mirrored, moved).user, []);
     moved.append(innerP);
     assert.deepEqual(
-      readThreads(moved).threads.map((t) => t.id),
+      readThreads(mirrored, moved).threads.map((t) => t.id),
       ["t-broad", "t-quote"],
     );
     assert.deepEqual(
-      readObligations(moved).user.map((item) => item.id),
+      readObligations(mirrored, moved).user.map((item) => item.id),
       ["message:e-broad", "message:e-quote"],
     );
 
@@ -859,27 +913,30 @@ test("readThreads(region) and readObligations(region).places share canonical res
       [...liveThreads, detachedThread],
       [row(broadAsk), row(quoteAsk)],
     );
-    readWith({ threads: readThreads().threads });
+    readWith({ threads: readThreads(mirrored).threads });
     assert.equal(placedThread("t-detached"), undefined);
     assert.equal(
-      readThreads(doc).places.get("t-detached"),
+      readThreads(mirrored, doc).places.get("t-detached"),
       document.getElementById("outer"),
     );
 
     // A tracked thread whose quoted text is gone falls back to its connected section
     // without re-resolving, and leaves regional readings once that section is gone.
     innerP.textContent = "Rewritten words.";
-    readWith({ threads: readThreads().threads });
+    readWith({ threads: readThreads(mirrored).threads });
     assert.equal(placedThread("t-broad")?.place, document.getElementById("outer"));
     assert.equal(
-      readThreads(doc).places.get("t-broad"),
+      readThreads(mirrored, doc).places.get("t-broad"),
       document.getElementById("outer"),
     );
     document.getElementById("outer").remove();
-    readWith({ threads: readThreads().threads });
-    assert.equal(readThreads(doc).places.get("t-broad"), undefined);
-    assert.equal(readThreads(doc).places.get("t-detached"), undefined);
-    assert.equal(readObligations(doc).places.get("message:e-broad"), undefined);
+    readWith({ threads: readThreads(mirrored).threads });
+    assert.equal(readThreads(mirrored, doc).places.get("t-broad"), undefined);
+    assert.equal(readThreads(mirrored, doc).places.get("t-detached"), undefined);
+    assert.equal(
+      readObligations(mirrored, doc).places.get("message:e-broad"),
+      undefined,
+    );
   } finally {
     anchorPlacement.read({
       threads: [],

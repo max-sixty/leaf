@@ -397,7 +397,7 @@ const TestCard = Html.component({
 });
 
 defineWidget('lf-test-card', TestCard, {
-  inputs: (host) => ({ commentable: readThreads(host).commentable }),
+  inputs: (host, { get }) => ({ commentable: readThreads(get, host).commentable }),
 });
 """
     page = open_page(

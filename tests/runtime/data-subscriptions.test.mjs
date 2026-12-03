@@ -127,8 +127,7 @@ test("a widget reads its own binding, captured at its first read", async () => {
 
 test("a widget follows conditional clock reads and its owner lifetime", async () => {
   await scene();
-  const { clockValue, tickClock } = await import("/runtime/state/presence.js");
-  let clock = 0;
+  const { clockPulseAtom, tickClock } = await import("/runtime/state/presence.js");
   let calls = 0;
   let trackClock = false;
   let reread;
@@ -143,17 +142,16 @@ test("a widget follows conditional clock reads and its owner lifetime", async ()
     view: (h) => h.span.children("Clock"),
   });
   defineWidget("leaf-conditional-clock", ConditionalClock, {
-    inputs: (_element, ask) => {
+    inputs: (_element, { get, reread: ask }) => {
       reread = ask;
       calls += 1;
-      if (trackClock) clockValue(() => clock);
+      if (trackClock) get(clockPulseAtom);
       return { calls };
     },
   });
   const owner = document.createElement("leaf-conditional-clock");
   const settle = () => new Promise((resolve) => setTimeout(resolve));
   const tick = async () => {
-    clock += 1;
     await tickClock((reason) => {
       throw reason;
     });

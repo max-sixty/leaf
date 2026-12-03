@@ -40,6 +40,7 @@ import {
   textNodesUnder,
 } from "../runtime/readings/passages.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
+import { readAtom } from "../runtime/base/state-atom.js";
 import type { WidgetState } from "../types/domain.js";
 import type {
   EntryInput,
@@ -53,7 +54,7 @@ type TextSegment = ReturnType<typeof textNodesUnder>[number];
 const WORDS = { accept: "Accept", reject: "Reject" };
 // A slot's words as its author wrote them, which name the change whatever was decided:
 // the decision in force retires a slot from what the page says (`says`).
-const proposed = (slot: Element) => elementReading(slot, "wrote");
+const proposed = (slot: Element) => elementReading(readAtom, slot, "wrote");
 // The outcome of the decision in force, or null while the suggestion is undecided or
 // has no reading.
 const outcomeOf = (state: SuggestionState | undefined) =>

@@ -5,6 +5,7 @@
 import { recordedWidgetSelector, stateSpecs } from "../../state/registry.js";
 import { elementsIn } from "../../base/elements-in.js";
 import { elementReading } from "../../readings/passages.js";
+import { readAtom } from "../../base/state-atom.js";
 import { selectPart } from "../../state/semantic-state.js";
 import { dataBody } from "../../lib/data-body.js";
 import { authoredRank } from "../../lib/rank.js";
@@ -63,7 +64,7 @@ export function domValue(el: Element, record: StateRecord) {
       .sort();
   if (record.kind === "value") return el.getAttribute(record.attr);
   if (record.kind === "position") return el.closest(record.within)?.id ?? null;
-  return elementReading(el);
+  return elementReading(readAtom, el);
 }
 
 // `parent` states where a root that is not yet in the document will stand, so the

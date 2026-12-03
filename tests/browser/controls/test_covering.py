@@ -55,7 +55,11 @@ def test_a_selection_that_reaches_the_layer_stops_at_the_page(browser, serve):
     page = open_page(browser, url)
     resized(page, 1200, 900)
     thread = page.evaluate(
-        """async () => (await window.__lfThreadsApi()).readThreads().threads[0].id"""
+        """async () => {
+          const {readThreads} = await window.__lfThreadsApi();
+          const {readAtom} = await window.__lfWidgetApi();
+          return readThreads(readAtom).threads[0].id;
+        }"""
     )
     open_panel_thread(page, thread)
 

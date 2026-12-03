@@ -13,8 +13,9 @@ shared read-only `UiAtom`s, which it also exports. Leaf drives a widget from
 outside:
 
 - **Props and shared Atoms in**: Leaf sets `state` (from `widgetProps`) and bound
-  `options.properties`, `options.inputs(element, reread, signal)` reads attributes,
-  authored children, and signal-backed page readings into props, and shared read-only
+  `options.properties`, `options.inputs(element, { get, reread, signal })` reads
+  attributes, authored children, and Leaf's readings into props, each reading through
+  `get` (`module-reading.md`), and shared read-only
   Effect UI Atoms from `effect-widget.js` (such as `PageSearch` and `Clock`) are listed
   in the component's `reads` directly or composed into a derived `UiAtom.family`.
 - **Pure component**: `init`, `update`, and `view` read only props, Model, messages, and
@@ -191,10 +192,12 @@ a shadow root.
   that state even when it sends no message, such as a `beforeunload` warning while a
   draft is unsaved, or
   `HoldPresentation` while a query loads (`module-state.md`, "Asynchronous reads").
-- **`options.inputs(element, reread, signal)`**: for DOM changes no signal carries (such
-  as an authored child's attributes), register a listener or observer inside `inputs`
-  that only calls `reread()`. Bind it to `signal`, which aborts before the next reading
-  and when the root closes.
+- **`options.inputs(element, { get, reread, signal })`**: Leaf reads `inputs` again
+  whenever something it read through `get` moves, so pass `get` to each of Leaf's
+  readers it calls (`module-reading.md`). For DOM changes no reading carries (such as an
+  authored child's attributes), register a listener or observer inside `inputs` that
+  only calls `reread()`. Bind it to `signal`, which aborts before the next reading and
+  when the root closes.
 - **Query**: use for async derived values rendered by `view` (such as highlighted source
   lines; `module-state.md`, "Asynchronous reads").
 - **Mount**: use for work needing a DOM node (measuring, hosting an editor, listening to

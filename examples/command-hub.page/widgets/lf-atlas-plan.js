@@ -90,8 +90,8 @@ export const AtlasPlan = Html.component({
 });
 
 defineWidget("lf-atlas-plan", AtlasPlan, {
-  inputs: (host) => {
-    const button = elementById(host.getAttribute("overview"), host)?.querySelector(
+  inputs: (host, { get }) => {
+    const button = elementById(get, host.getAttribute("overview"), host)?.querySelector(
       ".atlas-refresh",
     );
     return {

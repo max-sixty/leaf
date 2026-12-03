@@ -287,7 +287,7 @@ function quoteReading(get          , thread              ) {
     localReading: Boolean(words) && placement?.kind !== "passage",
     trail:
       !detached && placement?.place
-        ? partTrail(placement.place)
+        ? partTrail(get, placement.place)
             .map((part) => addressableLabelWith(get, part))
             .filter(Boolean)
             .join(" › ") || authoredTitle()

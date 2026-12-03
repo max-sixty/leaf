@@ -1284,7 +1284,7 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
       const rename = renames[0];
       const quotedRename = renames[1];
       const bomRename = renames[2];
-      const { says, named } = await window.__lfWidgetApi();
+      const { readAtom, says, named } = await window.__lfWidgetApi();
       return {
         rendered: host.classList.contains('lf-rendered'),
         error: host.shadowRoot?.querySelector('.lf-error')?.firstChild?.textContent ?? null,
@@ -1303,8 +1303,8 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
         bomTo: bomRename?.querySelector('.lf-diff-destination-path')?.textContent ?? null,
         lines: [...(shadow?.querySelectorAll('[data-line]') ?? [])]
           .map(line => line.textContent),
-        saysRename: says(document).includes('old-name.js → new-name.js'),
-        namedRename: named(document).includes('old-name.js → new-name.js'),
+        saysRename: says(readAtom, document).includes('old-name.js → new-name.js'),
+        namedRename: named(readAtom, document).includes('old-name.js → new-name.js'),
       };
     }""")
     assert result == {

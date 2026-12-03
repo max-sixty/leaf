@@ -1,9 +1,9 @@
 /* A widget's reading as Leaf hands it to the widget: the immutable `state` Leaf sets on
    its element (`widgetState`), the Undo each of its units offers (`undoCandidates`), and
-   that `state` as the application's current reading holds it (`currentWidgetState`),
+   that `state` as the application's current reading holds it (`widgetStateWith`),
    which the class's statics read beside the answer they word or judge. */
-import { untrackedRead } from "../base/state-atom.js";
-import { applicationState, readApplication } from "./semantic-state.js";
+import type { AtomRead } from "../base/state-atom.js";
+import { applicationState, selectPart } from "./semantic-state.js";
 import type { WidgetDescriptor } from "./semantic-application.js";
 import type { WidgetState } from "../../types/domain.js";
 
@@ -75,22 +75,23 @@ const selections: WeakMap<
   ReturnType<typeof applicationState.selectWidget>
 > = new WeakMap();
 
+// The captured widgets, of the page's markup and of messages'
+// (records/widget-descriptors.js), which change with each revision and each message
+// whose markup is captured; and each widget's folded state.
+export const descriptorsAtom = selectPart((root) => root.document.descriptors).atom;
+const foldedWidgetsAtom = selectPart((root) => root.effective.widgets).atom;
+
 // The `state` of widget `id` as the application's current reading holds it, which the
-// element holds once its own update follows that reading. A widget no page has
-// captured has no reading: its folded state, or none, is all there is. It is read
-// without following the reading: a caller follows the answer it reads beside it, and
-// following every widget's state would read each caller again on every gesture.
-export const currentWidgetState = (id: string): WidgetState =>
-  untrackedRead(() => {
-    const root = readApplication();
-    const descriptor = root.document.descriptors.get(id);
-    if (!descriptor)
-      return (root.effective.widgets.get(id)?.state ?? {}) as WidgetState;
-    let selection = selections.get(descriptor);
-    if (!selection)
-      selections.set(
-        descriptor,
-        (selection = applicationState.selectWidget(descriptor)),
-      );
-    return widgetState(selection.read());
-  });
+// element holds once its own update follows that reading, read through `get`. A
+// captured widget's is read through its own selection, so a reader follows that
+// widget's state and no other's, and a gesture on another widget doesn't read it
+// again. A widget no page has captured has no reading: its folded state, or none, is
+// all there is, read from every widget's.
+export const widgetStateWith = (get: AtomRead, id: string): WidgetState => {
+  const descriptor = get(descriptorsAtom).get(id);
+  if (!descriptor) return (get(foldedWidgetsAtom).get(id)?.state ?? {}) as WidgetState;
+  let selection = selections.get(descriptor);
+  if (!selection)
+    selections.set(descriptor, (selection = applicationState.selectWidget(descriptor)));
+  return widgetState(get(selection.atom));
+};

@@ -105,6 +105,7 @@ import {
   readObligations,
   scrollerFor,
   titledElement,
+
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
@@ -176,12 +177,13 @@ const outlineDocument = (host             ) =>
 // element changes which child a page rule finds first or last and what an `h2 + p`
 // rule finds next to the heading.
 function destinationFor(
+  get                 ,
   host             ,
   scope         ,
   heading         ,
   position        ,
 ) {
-  const titled = titledElement(heading);
+  const titled = titledElement(get, heading);
   let destination = heading.closest("hgroup") ?? heading;
   if (titled.contains(destination))
     for (let at = destination; at !== titled;) {
@@ -223,7 +225,11 @@ function keyOf(heading         , destination         , taken             ) {
 /** The outline of the contents `host`: the document it covers and its rows, the start
  *  row first, or none where no heading below the title stands in it. `max-level`
  *  bounds it before any id is lent. */
-export function readOutline(host             , label                              ) {
+export function readOutline(
+  get                 ,
+  host             ,
+  label                              ,
+) {
   const main = outlineDocument(host);
   if (!main) return { main, sections: []              };
   const maxLevel = Number(host.getAttribute("max-level") ?? 6);
@@ -243,10 +249,10 @@ export function readOutline(host             , label                            
   // The start row names the document: its title, else the name a view declares, as a
   // part's `label`, since a page of parts keeps its one title outside every part.
   const name =
-    (title && label(title)) || (main.matches(VIEW_MEMBER) ? nameOf(main) : "");
+    (title && label(title)) || (main.matches(VIEW_MEMBER) ? nameOf(get, main) : "");
   const href = (destination         ) => `#${destination.id}`;
   const startDestination = title
-    ? destinationFor(host, main, title, 0)
+    ? destinationFor(get, host, main, title, 0)
     : lend(host, main, 0);
   const floor = Math.min(...headings.map(({ heading }) => level(heading)));
   const taken = new Set        ();
@@ -260,7 +266,7 @@ export function readOutline(host             , label                            
       destination: startDestination,
     },
     ...headings.map(({ heading, label }, index) => {
-      const destination = destinationFor(host, main, heading, index + 1);
+      const destination = destinationFor(get, host, main, heading, index + 1);
       return {
         key: keyOf(heading, destination, taken),
         label,
@@ -1251,8 +1257,10 @@ function stableOutline(
 
 defineWidget("lf-toc", Toc, {
   members: { fold: { get: ({ fold }) => fold, kept: true } },
-  inputs: (element, reread, signal) => {
-    const { main, sections } = readOutline(element, named);
+  inputs: (element, { get, reread, signal }) => {
+    const { main, sections } = readOutline(get, element, (heading) =>
+      named(get, heading),
+    );
     // Each row's link follows its destination's id, lent or authored, and the outline
     // follows the page's headings as a revision changes them.
     const renamed = new MutationObserver(reread);
@@ -1263,9 +1271,9 @@ defineWidget("lf-toc", Toc, {
     const marks =
       main && sections.length
         ? sectionMarks(main, sections, {
-            threads: readThreads(main),
-            onMe: readObligations(main),
-            changes: comparisonChanges(main),
+            threads: readThreads(get, main),
+            onMe: readObligations(get, main),
+            changes: comparisonChanges(get, main),
           })
         : new Map();
     return {

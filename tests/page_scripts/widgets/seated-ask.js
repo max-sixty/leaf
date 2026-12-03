@@ -60,8 +60,8 @@ const SeatedVerdict = Html.component({
 
 export function defineSeatedObligation() {
   defineWidget("lf-verdict", SeatedVerdict, {
-    inputs(host) {
-      const threads = readThreads(host);
+    inputs(host, { get }) {
+      const threads = readThreads(get, host);
       return {
         commentable: threads.commentable,
         writing: Boolean(threads.composing?.seated),

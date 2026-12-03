@@ -14,7 +14,7 @@ Leaf manages every kind of persistent or shared widget state—never build custo
 | Tab-local UI state (open panel, active step, collapsed group) | A `kept` member ("State only this tab keeps")                                                      | This tab only                                                           | Model (or native `<details>` `toggle`)                  |
 | External or derived data from agent/source                    | Bound property ("Bound data and projections")                                                      | Everyone                                                                | Leaf sets the property                                  |
 | Derived state for sibling widgets (selection, active step)    | Output ([package-data.md, "Widget outputs"](package-data.md#widget-outputs))                       | Bound widgets on this page in this tab                                  | Producer emits `change`; Leaf sets consumer property    |
-| Bound file on disk                                            | `SaveFile` ("Editing a bound file")                                                                | Readers of the file                                                     | `boundFile(binding).watch(callback)`                    |
+| Bound file on disk                                            | `SaveFile` ("Editing a bound file")                                                                | Readers of the file                                                     | `boundFile(readAtom, binding).watch(callback)`          |
 
 Use Undo as the boundary: record anything the user expects Undo to reverse or a comment to
 reference; keep UI view preferences in tab state.
@@ -327,7 +327,7 @@ update: {
   saved `{label, text, revision}`, or `{refused, current}` (`current` is the newer file on
   conflict, else `null`) when the server refuses without writing. Fails when not `writable`
   or on transport/post-write errors (where the write may have landed).
-- `boundFile(binding)` (for `options.inputs`): exposes `label` (path relative to the
+- `boundFile(get, binding)` (for `options.inputs`): exposes `label` (path relative to the
   common ancestor of all bound files, or `null`), `watch(callback)` (fires on disk/label
   changes including own saves), `beside(path)` (URL for files relative to the bound file's
   directory including `../`, or `null` if not `writable`), and `writable` (`false` in

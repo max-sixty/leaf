@@ -136,9 +136,9 @@ export class ElementData {
   // producer of both hold a new value does, and the later input is set the new value
   // alone. Reading an input can run a producer's getter, so the delivery asks `owns`
   // after each read and each set, as element-integration.js says, and stops once it
-  // says no. A reader or setter that throws leaves its input owed the value again at
-  // the next delivery, and every other input is still set; the first failure is thrown
-  // once all are set.
+  // says no. A reader that throws, or a setter that throws while the delivery still
+  // owns the element, leaves its input owed the value again at the next delivery, and
+  // every other input is still set; the first failure is thrown once all are set.
   deliver(owns: () => boolean) {
     let failed: { error: unknown } | null = null;
     for (const entry of this.#inputs) {
@@ -165,7 +165,7 @@ export class ElementData {
         // What the element's setter reads is the element's own to follow.
         untrackedRead(() => Object.assign(this.#element, { [property]: value }));
       } catch (error) {
-        this.#sent.set(property, { snapshot: undefined, primitives });
+        if (owns()) this.#sent.set(property, { snapshot: undefined, primitives });
         failed ??= { error };
       }
     }

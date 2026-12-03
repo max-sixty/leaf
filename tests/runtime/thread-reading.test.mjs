@@ -760,7 +760,7 @@ const flushMicrotasks = async () => {
 test("HoldReading + ShowHeld admits a held update and same-turn update in either order, and expires before any queued macrotask", async () => {
   const { Command, Html, Mount, Schema, UiSchema } =
     await import("/vendor/effect-ui.js");
-  const { signal } = await import("/vendor/signals-core.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { defineWidget, HoldReading, ShowHeld } =
     await import("/runtime/effect-widget.js");
   const { ThreadAction } = await import("/runtime/threads.js");
@@ -776,7 +776,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
   applicationState.setPhase("ready");
   markStateApplied({ reading: "ready", taken: 1, activity: {} });
 
-  const value = signal("initial");
+  const value = createStateAtom("initial");
   setMounted({
     ...(previousApp ?? {}),
     offlineInteractive: false,
@@ -784,7 +784,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
     showHeldReadings,
     threadActions: {
       reply: (_thread, text) => {
-        value.value = text;
+        value.set(text);
         return Promise.resolve({ id: "ok" });
       },
     },
@@ -848,7 +848,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
                 .on("click", Message.ReplyThenShow({ text: "optimistic-2" })),
             ),
       }),
-      { inputs: () => ({ current: value.value }) },
+      { inputs: (_element, { get }) => ({ current: get(value.atom) }) },
     );
   }
   const host = document.body.appendChild(document.createElement(Tag));
@@ -861,7 +861,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
     assert.equal(box.getAttribute("data-pending"), "false");
 
     // 1. Passive remote edit is held behind "initial".
-    value.value = "remote-held";
+    value.set("remote-held");
     await flushMicrotasks();
     assert.equal(box.getAttribute("data-shown"), "initial");
     assert.equal(box.getAttribute("data-pending"), "true");
@@ -874,7 +874,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
     assert.equal(box.getAttribute("data-pending"), "false");
 
     // 3. Subsequent passive remote edit is held again.
-    value.value = "remote-2";
+    value.set("remote-2");
     await flushMicrotasks();
     assert.equal(box.getAttribute("data-shown"), "optimistic-1");
     assert.equal(box.getAttribute("data-pending"), "true");
@@ -888,18 +888,18 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
 
     // 5. Imperative ShowHeld before a synchronous prop change outside root.send
     // waits for the owner's commit and admits the update.
-    value.value = "remote-3";
+    value.set("remote-3");
     await flushMicrotasks();
     assert.equal(box.getAttribute("data-shown"), "optimistic-2");
     assert.equal(box.getAttribute("data-pending"), "true");
     showHeldReadings(host);
-    value.value = "optimistic-3";
+    value.set("optimistic-3");
     await flushMicrotasks();
     assert.equal(box.getAttribute("data-shown"), "optimistic-3");
     assert.equal(box.getAttribute("data-pending"), "false");
 
     // 6. Plain "Show updates" (no prop change) admits a held remote edit.
-    value.value = "remote-4";
+    value.set("remote-4");
     await flushMicrotasks();
     assert.equal(box.getAttribute("data-shown"), "optimistic-3");
     assert.equal(box.getAttribute("data-pending"), "true");
@@ -911,7 +911,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
     // 7. A macrotask queued *before* a no-op ShowHeld must still see the release expired.
     const queued = new Promise((resolve) => {
       setTimeout(() => {
-        value.value = "remote-queued";
+        value.set("remote-queued");
         resolve();
       }, 0);
     });

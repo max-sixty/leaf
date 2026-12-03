@@ -51,28 +51,32 @@ from leaf.source.render_checks import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 THREAD_READER = r"""
-import { effect } from '/vendor/signals-core.js';
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget } from '/runtime/effect-widget.js';
 import { readThreads } from '/runtime/threads.js';
-import { nameOf, whileConnected } from '/runtime/widget-api.js';
-import { keepsText } from '/runtime/lib/keeps.js';
-import { CONNECT } from '/runtime/lib/widget-events.js';
-customElements.define('lf-thread-reader', class extends HTMLElement {
-  #pre = null;
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
-    if (this._init) return; this._init = true;
-    this.#pre = document.createElement('pre');
-    this.append(this.#pre);
-    whileConnected(this, () => effect(() => {
-      const collection = readThreads();
-      this.collection = collection;
-      this.sameReading = collection === readThreads();
-      this.topic = collection.threads[0] && nameOf(collection.threads[0]);
-      keepsText(this.#pre, collection.threads.map(thread =>
+import { nameOf } from '/runtime/widget-api.js';
+const ThreadReader = Html.component({
+  name: 'ThreadReader',
+  props: Schema.Struct({ text: Schema.String }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => h.pre.children(h.props.text),
+});
+defineWidget('lf-thread-reader', ThreadReader, {
+  inputs: (host, { get }) => {
+    const collection = readThreads(get);
+    host.collection = collection;
+    host.sameReading = collection === readThreads(get);
+    host.topic = collection.threads[0] && nameOf(get, collection.threads[0]);
+    return {
+      text: collection.threads.map(thread =>
         thread.turns.map(message => message.body.text).join('\n')
-      ).join('\n'));
-    }));
-  }
+      ).join('\n'),
+    };
+  },
 });
 """
 
@@ -132,15 +136,15 @@ const ThreadFilter = Html.component({
   },
 });
 defineWidget('lf-thread-filter', ThreadFilter, {
-  inputs: (host) => {
-    const collection = readThreads();
+  inputs: (host, { get }) => {
+    const collection = readThreads(get);
     host.collection = collection;
-    host.sameReading = collection === readThreads();
+    host.sameReading = collection === readThreads(get);
     host.updates = (host.updates ?? 0) + 1;
     return {
       id: host.id,
       initialFilter: host.getAttribute('filter') ?? '',
-      threads: collection.threads.map(thread => ({ key: thread.key, name: nameOf(thread) })),
+      threads: collection.threads.map(thread => ({ key: thread.key, name: nameOf(get, thread) })),
     };
   },
 });
@@ -1173,10 +1177,14 @@ def arrived(page, thread_id):
     """Wait until the page's thread reading holds `thread_id`, and return it. A page
     whose presentation is held can't be `told`, which waits for it."""
     page.evaluate(
-        "async () => { window.__lfThreadsModule = await window.__lfThreadsApi(); }"
+        """async () => {
+          const {readThreads} = await window.__lfThreadsApi();
+          const {readAtom} = await window.__lfWidgetApi();
+          window.__lfReadThreads = () => readThreads(readAtom);
+        }"""
     )
     page.wait_for_function(
-        "id => window.__lfThreadsModule.readThreads().threads.some((t) => t.id === id)",
+        "id => window.__lfReadThreads().threads.some((t) => t.id === id)",
         arg=thread_id,
     )
     return thread_id
@@ -1259,8 +1267,8 @@ const ThreadActions = Html.component({
   ),
 });
 defineWidget('lf-thread-actions', ThreadActions, {
-  inputs: (host) => {
-    const thread = readThreads().threads[0];
+  inputs: (host, { get }) => {
+    const thread = readThreads(get).threads[0];
     const agent = thread?.msgs.find(msg => msg.author === 'agent');
     const reacted = Boolean(agent?.reactions?.choices.find(choice => choice.emoji === '👍')?.inForce);
     host.thread = thread;
@@ -1528,7 +1536,8 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
 
     other_thread.click()
     asked = page.evaluate(
-        "() => api.readObligations().user.find(item => item.source.kind === 'widget').id"
+        "() => api.readObligations(api.readAtom).user"
+        ".find(item => item.source.kind === 'widget').id"
     )
     issue(page, "Navigate", {"to": {"obligation": asked}})
     expect(workspace.locator("lf-option#email")).to_be_visible()
@@ -1903,12 +1912,13 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
         if event.get("author") == "user" and event["kind"] != "comment"
     ] == ["reply", "reply", "resolve", "unresolve", "resolve", "reply", "reply", "undo"]
 
-    # `/runtime/threads.js`: `readThreads()` keeps stable object identity across repeated
-    # reads, and `ThreadAction` `edit` admits a matching `base` (`content_version`) while
+    # `/runtime/threads.js`: `readThreads(get)` keeps stable object identity across
+    # repeated reads through one `get`, and `ThreadAction` `edit` admits a matching `base` (`content_version`) while
     # refusing a stale `base` after an intervening edit and preserving the newer words.
     same_identity = page.evaluate("""async () => {
       const { readThreads } = await window.__lfThreadsApi();
-      return readThreads() === readThreads();
+      const { readAtom } = await window.__lfWidgetApi();
+      return readThreads(readAtom) === readThreads(readAtom);
     }""")
     assert same_identity is True
     # Empty region `places` are isolated across distinct regions, and an open composer's
@@ -1921,19 +1931,20 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
     isolation = page.evaluate("""async () => {
       'use strict';
       const { readThreads } = await window.__lfThreadsApi();
+      const { readAtom } = await window.__lfWidgetApi();
       const first = document.createElement('div');
       const second = document.createElement('div');
-      const r1 = readThreads(first);
-      const r2 = readThreads(second);
+      const r1 = readThreads(readAtom, first);
+      const r2 = readThreads(readAtom, second);
       r1.places.set('leaked', first);
-      const composing = readThreads().composing;
+      const composing = readThreads(readAtom).composing;
       const anchorFrozen = composing ? Object.isFrozen(composing.anchor) : false;
       const beforeSection = composing?.anchor?.section ?? null;
       let threw = false;
       if (composing) {
         try { composing.anchor.section = 'mutated'; } catch { threw = true; }
       }
-      const afterSection = readThreads().composing?.anchor?.section ?? null;
+      const afterSection = readThreads(readAtom).composing?.anchor?.section ?? null;
       return {
         isolated: r2.places.size === 0,
         anchorFrozen,
@@ -1950,7 +1961,8 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
     page.keyboard.press("Escape")
     base_version = page.evaluate("""async () => {
       const { readThreads } = await window.__lfThreadsApi();
-      const root = readThreads().threads.find(t => t.id === 'thread-action-root').root;
+      const { readAtom } = await window.__lfWidgetApi();
+      const root = readThreads(readAtom).threads.find(t => t.id === 'thread-action-root').root;
       return root.content_version;
     }""")
     assert base_version is not None
@@ -1987,7 +1999,8 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
     consume_browser_errors(page, http_error_console(400))
     current_text = page.evaluate("""async () => {
       const { readThreads } = await window.__lfThreadsApi();
-      const root = readThreads().threads.find(t => t.id === 'thread-action-root').root;
+      const { readAtom } = await window.__lfWidgetApi();
+      const root = readThreads(readAtom).threads.find(t => t.id === 'thread-action-root').root;
       return root.body.text.trim();
     }""")
     assert current_text == "Updated approach."
@@ -2076,7 +2089,8 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
     root_turn.get_by_role("button", name="Edit").click()
     base_version = page.evaluate("""async () => {
       const { readThreads } = await window.__lfThreadsApi();
-      return readThreads().threads.find(t => t.id === 'inbox-root').root.content_version;
+      const { readAtom } = await window.__lfWidgetApi();
+      return readThreads(readAtom).threads.find(t => t.id === 'inbox-root').root.content_version;
     }""")
     with sending(page, "an intervening edit from another tab"):
         assert (
@@ -2111,7 +2125,8 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
     before_box = jump_btn.bounding_box()
     current_version = page.evaluate("""async () => {
       const { readThreads } = await window.__lfThreadsApi();
-      return readThreads().threads.find(t => t.id === 'inbox-root').root.content_version;
+      const { readAtom } = await window.__lfWidgetApi();
+      return readThreads(readAtom).threads.find(t => t.id === 'inbox-root').root.content_version;
     }""")
     with sending(page, "a long passive edit while hovering a lower turn"):
         assert (
@@ -2143,7 +2158,8 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
     # still held (unclicked Show updates), then react, resolve, and reopen.
     next_version = page.evaluate("""async () => {
       const { readThreads } = await window.__lfThreadsApi();
-      return readThreads().threads.find(t => t.id === 'inbox-root').root.content_version;
+      const { readAtom } = await window.__lfWidgetApi();
+      return readThreads(readAtom).threads.find(t => t.id === 'inbox-root').root.content_version;
     }""")
     jump_btn.hover()
     with sending(page, "a second passive edit left held before replying"):
@@ -2278,6 +2294,7 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
     page.evaluate(
         """async () => {
         window.threadsApi = await window.__lfThreadsApi();
+        window.readAtom = (await window.__lfWidgetApi()).readAtom;
         window.nestedOption = document.querySelector('#email');
         window.nestedReader = () => document.querySelector('#workspace').shadowRoot
           .querySelector('lf-nested-reader').shadowRoot.querySelector('.reader');
@@ -2292,7 +2309,7 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
         "node => node === nestedOption && node.closest('#workspace') !== null"
     )
     round_trip(page)
-    assert page.evaluate("threadsApi.readThreads().threads[0].unread") == [
+    assert page.evaluate("threadsApi.readThreads(readAtom).threads[0].unread") == [
         {"message": "nested-question", "version": "nested-question"}
     ]
     assert not [

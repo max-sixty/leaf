@@ -137,7 +137,10 @@ def test_a_table_of_contents_reads_the_page_outline_and_reveals_its_heading(
     # The title is a visible page label, while each repeated heading is the label of a
     # browser-owned link under .lf-ui. The authored heading remains the one passage.
     spoken = page.locator("main").evaluate(
-        "async main => (await window.__lfWidgetApi()).says(main)"
+        """async main => {
+          const {readAtom, says} = await window.__lfWidgetApi();
+          return says(readAtom, main);
+        }"""
     )
     assert spoken.count("Prepare gradually") == 1
     assert spoken.count("Move the readers") == 1

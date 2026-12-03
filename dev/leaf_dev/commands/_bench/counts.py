@@ -7,12 +7,11 @@ shows is the page's and never the host's.
   of a branch or loop body inside one. The bench's own scripts, which Playwright
   injects, are left out.
 - `styles`: the elements Blink computed a style for, over every style pass
-  (`UpdateLayoutTree`).
-- `layouts`: the layout passes Blink ran (`Layout`), whether a frame or a script's
-  read of layout forced them. Each pass can reach the whole page, so a pass forced
-  for each element costs the square of the page.
-- `boxes`: the boxes those passes laid out because something had changed them
-  (`dirtyObjects`).
+  (`render_passes`).
+- `layouts`: the layout passes Blink ran, whether a frame or a script's read of
+  layout forced them. Each pass can reach the whole page, so a pass forced for each
+  element costs the square of the page.
+- `boxes`: the boxes those passes laid out because something had changed them.
 
 A span also counts each function's hottest block: the most runs of any one block in
 it, its calls or a loop's turns. Root `AGENTS.md`, "Responsiveness", names the walk
@@ -31,7 +30,6 @@ trace records every pass. So counts are read in a pass of their own (`count_pass
 apart from every pass that times the page.
 """
 
-import json
 import re
 from bisect import bisect_left
 from collections import Counter
@@ -40,11 +38,9 @@ from contextlib import contextmanager
 
 from playwright.sync_api import Page
 
+from leaf_dev.browser import render_passes
 from leaf_dev.commands._bench.report import FUNCTION_FLOOR
 
-# The trace category whose `UpdateLayoutTree` and `Layout` events carry each pass's
-# work.
-CATEGORIES = ["devtools.timeline"]
 # A function whose hottest block runs fewer times than this in a span is left out of
 # the span's functions, which keeps a run's results to the functions that might name
 # a walk. It is a third of the floor of a step's growth in a function, so the runs left
@@ -64,8 +60,6 @@ def counting(page: Page, origin: str):
     session = page.context.new_cdp_session(page)
     session.send("Profiler.enable")
     session.send("Profiler.startPreciseCoverage", {"callCount": True, "detailed": True})
-    browser = page.context.browser
-    assert browser is not None
     breaks: dict[str, list[int]] = {}
 
     def line(url: str, offset: int) -> int:
@@ -83,19 +77,15 @@ def counting(page: Page, origin: str):
     def counted(act: Callable[[], object]) -> Counts:
         # Taking coverage resets its counts, so the span counts from here.
         session.send("Profiler.takePreciseCoverage")
-        browser.start_tracing(page=page, categories=CATEGORIES)
-        try:
-            act()
-        finally:
-            trace = json.loads(browser.stop_tracing())["traceEvents"]
+        passes = render_passes(page, act)
         scripts = session.send("Profiler.takePreciseCoverage")["result"]
         counts = Counter(blocks=0, styles=0, layouts=0, boxes=0)
-        for event in trace:
-            if event["name"] == "UpdateLayoutTree":
-                counts["styles"] += event["args"].get("elementCount", 0)
-            elif event["name"] == "Layout" and "beginData" in event["args"]:
+        for kind, n in passes:
+            if kind == "style":
+                counts["styles"] += n
+            else:
                 counts["layouts"] += 1
-                counts["boxes"] += event["args"]["beginData"]["dirtyObjects"]
+                counts["boxes"] += n
         hottest: Counter[str] = Counter()
         for script in scripts:
             url = script["url"]

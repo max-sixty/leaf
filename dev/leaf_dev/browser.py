@@ -9,6 +9,7 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import cache
@@ -376,6 +377,31 @@ def chromium_metrics(page: Page, *, ticks: bool = False):
         }
     finally:
         session.detach()
+
+
+def render_passes(page: Page, act: Callable[[], object]) -> list[tuple[str, int]]:
+    """Each style and layout pass Chromium ran while `act` ran, in order, as its trace
+    records them: `("style", n)` for a style pass (`UpdateLayoutTree`) that computed
+    the styles of n elements, and `("layout", n)` for a layout pass (`Layout`) that laid
+    out n boxes because something had changed them (`dirtyObjects`). A count is the
+    same however fast the host runs, so it bounds what a change reaches rather than
+    how long it takes. The trace records every tab, so the page is the only one
+    working while `act` runs."""
+    browser = page.context.browser
+    assert browser is not None
+    browser.start_tracing(page=page, categories=["devtools.timeline"])
+    try:
+        act()
+    finally:
+        trace = json.loads(browser.stop_tracing())["traceEvents"]
+    return [
+        ("style", event["args"].get("elementCount", 0))
+        if event["name"] == "UpdateLayoutTree"
+        else ("layout", event["args"]["beginData"]["dirtyObjects"])
+        for event in trace
+        if event["name"] == "UpdateLayoutTree"
+        or (event["name"] == "Layout" and "beginData" in event["args"])
+    ]
 
 
 def slow_cpu(page: Page, rate: float) -> None:

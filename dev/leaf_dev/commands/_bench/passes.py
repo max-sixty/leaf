@@ -1,5 +1,5 @@
-"""Browser measurement passes (`cpu_pass`, `paint_pass`, `measure_page`) and
-per-pass page serving (`serving`) for `leaf-dev bench`.
+"""Browser measurement passes (`count_pass`, `cpu_pass`, `paint_pass`,
+`measure_page`) and per-pass page serving (`serving`) for `leaf-dev bench`.
 """
 
 import json
@@ -128,7 +128,10 @@ def count_pass(
     """Chromium's counts of the work of the page's load and of each of `inputs`
     (`counting`), each input's the mean of its count, with each span's functions by
     the runs of their hottest block, and the inputs the page lacks. The load counts
-    until the page's main thread goes quiet, as the CPU pass's does (`idle_rate`)."""
+    until the page's main thread goes quiet, as the CPU pass's does (`idle_rate`), and
+    each of an input's windows until the page holds what its server now holds
+    (`told`), so the work an input leaves the server to answer counts in its own
+    window however long the answer takes."""
     address = urlsplit(bench.served.address)
     with (
         tab(browser) as page,

@@ -39,6 +39,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -253,18 +254,25 @@ def renamed(value, renames: dict[str, str]):
     return renames.get(value, value) if isinstance(value, str) else value
 
 
-def cpu_ms(run: Callable[[], object]) -> float:
-    """The CPU `run` takes, in ms, with the collector run before it and held off
-    during it, as `timeit` holds it: a collection costs what every page this
-    process has read holds, not what the call does."""
+@contextmanager
+def uncollected():
+    """Run the collector, then hold it off for the life of the block, as `timeit`
+    holds it: a collection costs what every page this process has read holds, not
+    what the call does, and runs the finalizers of whatever it frees."""
     gc.collect()
     gc.disable()
     try:
+        yield
+    finally:
+        gc.enable()
+
+
+def cpu_ms(run: Callable[[], object]) -> float:
+    """The CPU `run` takes, in ms, with the collector held off (`uncollected`)."""
+    with uncollected():
         started = time.process_time()
         run()
         return (time.process_time() - started) * 1000
-    finally:
-        gc.enable()
 
 
 def server_paths(page: Path, events: list[dict]) -> dict[str, Callable[[], object]]:
@@ -331,9 +339,10 @@ def server_paths(page: Path, events: list[dict]) -> dict[str, Callable[[], objec
 
 
 def lines_run(call: Callable[[], object]) -> tuple[int, dict[str, int]]:
-    """The lines of Python `call` runs, and the runs of each function's hottest line,
-    by the function's name as a CPU profile names it (`leaf_dev.profiles`): a
-    function's calls, or a loop's turns, which a comprehension inside it takes too."""
+    """The lines of Python `call` runs, with the collector held off (`uncollected`),
+    and the runs of each function's hottest line, by the function's name as a CPU
+    profile names it (`leaf_dev.profiles`): a function's calls, or a loop's turns,
+    which a comprehension inside it takes too."""
     monitoring = sys.monitoring
     tool, event = monitoring.PROFILER_ID, monitoring.events.LINE
     lines: Counter[tuple] = Counter()
@@ -345,7 +354,8 @@ def lines_run(call: Callable[[], object]) -> tuple[int, dict[str, int]]:
     monitoring.register_callback(tool, event, line)
     monitoring.set_events(tool, event)
     try:
-        call()
+        with uncollected():
+            call()
     finally:
         monitoring.set_events(tool, 0)
         monitoring.free_tool_id(tool)

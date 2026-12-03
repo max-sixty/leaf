@@ -209,7 +209,7 @@ Open on **Results**. Give the reader enough to choose a finding from the first
 screen. Say what they were trying to do, what went wrong and how it turned out.
 Where several findings bear on one task, say what the campaign changed for its reader.
 Lead with the most consequential finding, even when it affected the winning page.
-Opening a finding should take the reader straight to evidence they haven't seen.
+Opening a finding or a deeper comparison should take the reader straight to evidence they haven't seen.
 Show the original action and its consequence beside what the repair changed and
 what happened on retry. Use the telling crop, gesture or measurement here.
 Name each deeper comparison for the question it answers, so the reader can
@@ -225,7 +225,8 @@ These disclosures open the evidence for a retained repair and a rejected trial.
 
 ```html
 <h1 id="title">Patch review</h1>
-<p>File switching improved with a navigation fix. Changing the authoring instructions added no clear benefit.</p>
+<p id="campaign-outcome">File switching improved with a navigation fix.
+  Changing the authoring instructions added no clear benefit.</p>
 <lf-tabs id="review-views">
   <lf-tab id="results" label="Results">
     <details id="file-selection">

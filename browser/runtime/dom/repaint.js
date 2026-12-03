@@ -51,9 +51,19 @@ function requestFrame() {
   if (!painters.length || frame) return;
   frame = nextRender(() => {
     frame = 0;
-    for (const paint of painters) paint();
+    pass = ++passes;
+    try {
+      for (const paint of painters) paint();
+    } finally {
+      pass = 0;
+    }
   });
 }
+// The pass running now, numbered, or 0 between passes, so a reading the painters of one
+// pass share is made once in it (keyboard/control-keys.js, `reachingNow`).
+let passes = 0;
+let pass = 0;
+export const repaintPass = () => pass;
 
 export function repaint() {
   requestFrame();

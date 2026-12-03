@@ -57,9 +57,6 @@ import {
   contextBindings,
   commandRoutes,
   declaredBindings,
-  holds,
-  rereadEveryPredicate,
-  rereadPredicates,
   titleOf,
   descriptionOf,
   live,
@@ -74,7 +71,7 @@ import {
   composedParentNode,
   renderedParent,
 } from "../../lib/shadow-tree.js";
-import { repaint } from "../repaint.js";
+import { repaint, repaintPass } from "../repaint.js";
 import { installMoveKeys } from "../dom-move.js";
 import { keeps } from "../../lib/keeps.js";
 import { stageOf, watchOwner } from "../arrivals.js";
@@ -251,12 +248,11 @@ function reflectionOf(source              ) {
 }
 const registry = documentRuntime.registry;
 // A mechanical change to `source`: it, the buttons it names and, where it is a button
-// Leaf runs, its own availability are read again, and so are its scopes' predicates. A
-// mark asks for no frame, since a painter's is read at the tail of the frame it paints
-// in; a change outside the frame asks for one where it is reported.
+// Leaf runs, its own availability are read again, each asking its predicates as they
+// stand. A mark asks for no frame, since a painter's is read at the tail of the frame
+// it paints in; a change outside the frame asks for one where it is reported.
 function mark(source              ) {
   dirtySources.add(source);
-  predicatesOwed.add(source);
   if (source instanceof Element && claimed.has(source)) dirtyButtons.add(source);
   for (const control of named.get(source)?.keys() ?? []) dirtyButtons.add(control);
 }
@@ -278,10 +274,7 @@ function reread(source              ) {
   mark(source);
   repaint();
 }
-// Take the marks a full paint and the painted roots owe, and read again the predicates
-// of each source marked since, so every reading after this reads their answers as the
-// document stands.
-const predicatesOwed = new Set              ();
+// Take the marks a full paint and the painted roots owe.
 function takeChanges() {
   claimPaintedRoots();
   if (keysDirty) {
@@ -293,13 +286,6 @@ function takeChanges() {
       if (scoped) mark(scoped);
     }
   }
-  if (!predicatesOwed.size) return;
-  const owed = [...predicatesOwed];
-  predicatesOwed.clear();
-  if (owed.includes(PAGE_SOURCE)) return rereadEveryPredicate();
-  rereadPredicates(
-    owed.flatMap((source) => (source instanceof Element ? scopesAt(source) : [])),
-  );
 }
 /** Take what was marked since the last pass, as a press or a reading of the register
  * about to act on it does, so it reads the document as it stands. */
@@ -337,8 +323,9 @@ let reflecting = false;
 let reflected                      = null;
 const stands = (source              ) =>
   !(source instanceof Element) || (source.isConnected && scoped(source));
-function reflect(source              ) {
+function reflect(source              , readAgain = true) {
   dirtySources.delete(source);
+  movedSources.delete(source);
   const reflection =
     reflections.get(source) ?? (stands(source) ? reflectionOf(source) : null);
   const was = { reflecting, reflected };
@@ -346,7 +333,7 @@ function reflect(source              ) {
   reflected = source;
   try {
     if (!reflection) return apply(source, readingOf(readAtom, source));
-    registry.refresh(reflection.atom);
+    if (readAgain) registry.refresh(reflection.atom);
     apply(source, registry.get(reflection.atom));
   } finally {
     ({ reflecting, reflected } = was);
@@ -355,8 +342,8 @@ function reflect(source              ) {
     reflection.stop ??= registry.subscribe(reflection.atom, (reading) => {
       if (reflected === source) return;
       if (reflecting) return apply(source, reading);
-      dirtySources.add(source);
-      repaint();
+      movedSources.add(source);
+      if (!keyPass) repaint();
     });
   } else if (reflection.stop) {
     reflection.stop();
@@ -416,7 +403,7 @@ function chosenCommand                         (
 )    {
   const available = candidates.filter(
     ({ scope, row, entry }) =>
-      (!scope.when || holds(get, scope.when)) &&
+      (!scope.when || scope.when(get)) &&
       declaredCommandAvailable(get, row, entry === row ? null : entry),
   );
   const [first, second] = available;
@@ -459,7 +446,9 @@ function paintAvailability(control                   , availability             
   if (availability === "unnamed") return reread(control);
   keeps(control, "aria-disabled", availability === "available" ? null : "true");
 }
-function reflectButton(control                   ) {
+// The button a pass is reading, whose own subscription leaves the paint to the pass.
+let reflectedButton                 = null;
+function reflectButton(control                   , readAgain = true) {
   const claim = claimed.get(control);
   if (!claim) return;
   if (!control.isConnected && claim.stop) {
@@ -467,11 +456,17 @@ function reflectButton(control                   ) {
     claim.stop = null;
   }
   // What a mark moved, as a button's own `disabled`, is read again.
-  registry.refresh(claim.atom);
+  reflectedButton = control;
+  try {
+    if (readAgain) registry.refresh(claim.atom);
+  } finally {
+    reflectedButton = null;
+  }
   if (control.isConnected && !claim.stop)
     claim.stop = registry.subscribe(claim.atom, () => {
-      dirtyButtons.add(control);
-      repaint();
+      if (reflectedButton === control) return;
+      movedButtons.add(control);
+      if (!keyPass) repaint();
     });
   paintAvailability(control, registry.get(claim.atom));
 }
@@ -632,7 +627,7 @@ function viewedCommand(
   }
   for (const scope of scopes) {
     if (scope.contextual || scope.sequence || projectedOnto(control, scope)) continue;
-    if (scope.when && !holds(readAtom, scope.when)) continue;
+    if (scope.when && !scope.when(readAtom)) continue;
     for (const row of scope.rows) {
       if (row.run || row.runKey) continue;
       const routes = commandRoutes(readAtom, row);
@@ -690,7 +685,7 @@ function pressedCommand(get          , control                   ) {
   if (!first) return undefined;
   const command = chosenCommand(get, [first, ...rest]);
   const { scope, row, entry } = command;
-  return (!scope.when || holds(get, scope.when)) &&
+  return (!scope.when || scope.when(get)) &&
     commandAvailable(get, row, entry === row ? null : entry)
     ? command
     : null;
@@ -699,7 +694,8 @@ function pressedCommand(get          , control                   ) {
 // marks, and every source owed a reading, in the page or not.
 function readPressNames() {
   takeChanges();
-  for (const source of [...dirtySources, PAGE_SOURCE]) reflect(source);
+  reflectOwed();
+  reflectReported(PAGE_SOURCE);
 }
 // A press of a button whose command Leaf runs is run and said here, as the click
 // reaches the button, so a listener of the button's own can refuse it first. The press
@@ -1257,9 +1253,12 @@ export function projectCommandScope(
     rememberScopedElement(control);
     stand(control);
   }
-  // Read at once, so a projector outside the frame needs none.
+  // Its shortcuts are read at once, and the buttons it names are painted by the pass
+  // running now or by the frame this asks for, so a projector outside the frame needs
+  // none of its own.
   mark(control);
-  reflect(control);
+  reflectReported(control);
+  if (!repaintPass()) repaint();
 }
 
 // Commands whose scope stands in one widget, in declaration order. Preserve the
@@ -1284,7 +1283,7 @@ function scopesWithin(root         , activeOnly                 ) {
   for (const scoped of declared) {
     for (const scope of scopesAt(scoped)) {
       if (scope.contextual) continue;
-      if (activeOnly && scope.when && !holds(activeOnly, scope.when)) continue;
+      if (activeOnly && scope.when && !scope.when(activeOnly)) continue;
       const identity = scopeIdentity(scope);
       if (seen.has(identity)) continue;
       seen.add(identity);
@@ -1329,7 +1328,7 @@ function elementShortcuts(get          , element         ) {
   let ownValid = false;
   const own = elementScopes.get(element);
   const available = scopesAt(element).filter((scope) => {
-    if (scope.when && !holds(get, scope.when)) return false;
+    if (scope.when && !scope.when(get)) return false;
     try {
       validateRows(get, scope.rows, scope.title ?? "a scope");
     } catch (error) {
@@ -1412,7 +1411,10 @@ export function reflectFirstScopes() {
 // when the user arrived on it, since a change that takes the node out of the page, as a
 // drop does, takes the climb to them with it.
 let keysDirty = true;
+// Sources a mark owes a reading again (`mark`), and sources whose reading moved through
+// `get` since the last pass, which a pass applies as it stands.
 const dirtySources = new Set              ();
+const movedSources = new Set              ();
 function scopesAround(node             ) {
   const found            = [];
   for (let at = node; at; at = renderedParent(at))
@@ -1440,6 +1442,7 @@ onCurrentLocation(markAroundMove);
 // button is read again on `paintKeys()`, as is each contribution's availability
 // (features/contributions.js), whose readers run on every pass that paints keys.
 const dirtyButtons = new Set         ();
+const movedButtons = new Set         ();
 let availabilityDirty = true;
 function reflectAvailabilityReaders() {
   availabilityDirty = false;
@@ -1447,7 +1450,7 @@ function reflectAvailabilityReaders() {
 }
 function reflectButtonsTracked() {
   takeChanges();
-  if (!dirtyButtons.size && !availabilityDirty) return;
+  if (!dirtyButtons.size && !movedButtons.size && !availabilityDirty) return;
   // Getter-named buttons may arrive after declaration. Claim their output fields before
   // availability readers project commands; otherwise their initial disabled paint is
   // mistaken for an input until the next frame. Readers may materialize more controls,
@@ -1466,38 +1469,62 @@ function reflectButtonsTracked() {
   } catch (error) {
     failures.push(error);
   }
-  // Taken after the readers, whose projections mark the controls they move.
+  // Taken after the readers, whose projections mark the controls they move. A button
+  // whose reading moved through `get` is painted as it stands; a marked one is read
+  // again first.
   const dirty = [...dirtyButtons];
+  const moved = [...movedButtons].filter((control) => !dirtyButtons.has(control));
   dirtyButtons.clear();
-  for (const control of dirty) {
-    if (
-      !(control instanceof HTMLButtonElement) ||
-      !commandsAt(readAtom, control).length
-    ) {
-      releaseButton(control);
-      continue;
+  movedButtons.clear();
+  for (const [controls, readAgain] of [
+    [dirty, true],
+    [moved, false],
+  ]         )
+    for (const control of controls) {
+      if (
+        !(control instanceof HTMLButtonElement) ||
+        !commandsAt(readAtom, control).length
+      ) {
+        releaseButton(control);
+        continue;
+      }
+      wireButton(control);
+      try {
+        reflectButton(control, readAgain);
+      } catch (error) {
+        failures.push(error);
+      }
     }
-    wireButton(control);
-    try {
-      reflectButton(control);
-    } catch (error) {
-      failures.push(error);
-    }
-  }
   for (const failure of failures) reportError(failure);
 }
 // A source whose reading fails is reported, and every other one is still read.
-function reflectReported(source              ) {
+function reflectReported(source              , readAgain = true) {
   try {
-    reflect(source);
+    reflect(source, readAgain);
   } catch (error) {
     reportError(error);
   }
 }
-export function reflectKeys() {
-  takeChanges();
+// Each marked source, read again, and each whose reading moved through `get`, as it
+// stands.
+function reflectOwed() {
   for (const source of [...dirtySources]) reflectReported(source);
-  reflectButtonsTracked();
+  for (const source of [...movedSources]) reflectReported(source, false);
+}
+// Whether a key pass is reading the register: a reading that moves during it is the
+// pass's to apply, and one left after its turn asks for the next frame as the pass ends.
+let keyPass = false;
+export function reflectKeys() {
+  const outer = keyPass;
+  keyPass = true;
+  try {
+    takeChanges();
+    reflectOwed();
+    reflectButtonsTracked();
+  } finally {
+    keyPass = outer;
+  }
+  if (!keyPass && (movedSources.size || movedButtons.size)) repaint();
 }
 export const paintKeys = () => {
   keysDirty = true;

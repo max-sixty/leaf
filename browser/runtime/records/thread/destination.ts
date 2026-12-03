@@ -133,7 +133,12 @@ import { openMessageEditIn } from "./message-edit.js";
 import { authoredHolder } from "./messages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThreadWith } from "./placement.js";
-import { mirrored, type AtomRead, readAtom } from "../../base/state-atom.js";
+import {
+  createStateAtom,
+  mirrored,
+  type AtomRead,
+  readAtom,
+} from "../../base/state-atom.js";
 import { documentChangesAtom } from "../../state/semantic-state.js";
 import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
@@ -273,16 +278,17 @@ export function createThreadDestinations({
   // Discussion identity precedes the view that realizes it: where no thread is shown,
   // the thread at the place the user was last in, else the first there, so a walk back
   // to a place they let go of returns to the thread they left.
-  let lastIn: string | null = null;
+  const lastIn = createStateAtom<string | null>(null);
   onCurrentLocation((node) => {
-    lastIn = drawnThreadId(threadIn(node)) ?? lastIn;
+    lastIn.set(drawnThreadId(threadIn(node)) ?? lastIn.peek());
   });
   const threadHere = (get: AtomRead) => threadAt(get, focused(get));
   const threadAtCurrentLocation = (get: AtomRead, active = focused(get)) => {
     const here = drawnThreadId(threadAt(get, active));
     if (here) return here;
     const ids = active ? threadIdsAt(get, active) : [];
-    return (ids.some((id) => id === lastIn) ? lastIn : ids[0]) ?? null;
+    const last = get(lastIn.atom);
+    return (ids.some((id) => id === last) ? last : ids[0]) ?? null;
   };
   const addressedPart = (thread: ThreadRecord, id: string, part: ThreadPart) => ({
     part,

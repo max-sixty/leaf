@@ -637,9 +637,9 @@ export function createReactionController({
   } satisfies Scope;
 
   const isReactArmed = () => reactArmed.peek();
-  const reactionContextContains = (node: Element | null) =>
-    reactArmed.peek() &&
-    reactSurface.peek() === marginSurface &&
+  const reactionContextContains = (get: AtomRead, node: Element | null) =>
+    get(reactArmed.atom) &&
+    get(reactSurface.atom) === marginSurface &&
     marginEntryContextContains?.(fabTargetAt(), node);
 
   function mount() {

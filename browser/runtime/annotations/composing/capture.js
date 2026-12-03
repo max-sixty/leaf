@@ -24,12 +24,7 @@ import { sentenceUnits, textUnits } from "../../lib/text-alignment.js";
 import { anchorForRange, anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { focused } from "../../dom/focus.js";
-import {
-  createStateAtom,
-  readAtom,
-  readsNow,
-
-} from "../../base/state-atom.js";
+import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { selectionAtom } from "../../dom/native-selection.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
@@ -59,17 +54,19 @@ export const pageSelection = () => {
   const sel = getSelection();
   return drawn(sel) && pageWords(sel.anchorNode) ? sel : null;
 };
-// Whether the page holds a selection of its words. An atom's reading follows it through
-// `get`, read again on each `selectionchange` and moving only as it flips, so a caret
-// stepping through typed words reads no key again. A reading made now, as a key press,
-// asks the selection itself: a script that just selected words, as `setBaseAndExtent`
-// does, is heard by `selectionchange` only after the task that pressed the key.
+// Whether the page holds a selection of its words, asked of the selection as it stands,
+// as a script that just selected words, as `setBaseAndExtent` does, is heard by
+// `selectionchange` only after the task that pressed the key. A reading through `get`
+// follows `selecting`, which reads again on each `selectionchange` and moves only as the
+// answer flips, so a caret stepping through typed words reads no key again.
 const selecting = Atom.make((get) => {
   get(selectionAtom);
   return pageSelection() !== null;
 });
-export const selectsPageWords = (get          ) =>
-  readsNow(get) ? pageSelection() !== null : get(selecting);
+export const selectsPageWords = (get          ) => {
+  get(selecting);
+  return pageSelection() !== null;
+};
 
 export function createPassageSelection({
   restore,

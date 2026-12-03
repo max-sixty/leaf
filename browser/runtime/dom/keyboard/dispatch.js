@@ -93,7 +93,6 @@ import {
   quickShortcuts,
   declaredBindings,
   allBindings,
-  holds,
   titleOf,
   commandEntries,
   commandRoutes,
@@ -111,7 +110,7 @@ import {
   universalCommandReference,
 } from "./register.js";
 import { EVERYTHING, nativeActivationAt, nativeClaimAt } from "./text-entry.js";
-import { readingKey, takesLetters } from "../focus-targets.js";
+import { takesLetters } from "../focus-targets.js";
 import { focused, recoveredLabelFocus } from "../focus.js";
 import { readAtom,               } from "../../base/state-atom.js";
 import { invoke, scopesAt, scopesFor, scopeIdentity, settleKeys } from "./scopes.js";
@@ -166,7 +165,7 @@ export const userIn = (
   scope        ,
   rootOf        = (each) => scopeRoot(get, each),
 ) =>
-  (!scope.at || holds(get, scope.at)) &&
+  (!scope.at || scope.at(get)) &&
   // Native modality excludes everything below its layer floor. An explicitly inert
   // subtree can also stand inside that floor,
   // and none of its latent scopes may answer a key or advertise a live command.
@@ -606,7 +605,7 @@ export function answerCloseRequest() {
 export function dispatchKey(ev               , waiting          = false) {
   settleKeys();
   const all = stacks(readAtom);
-  const matched = readingKey(() => resolveKey(readAtom, ev, all));
+  const matched = resolveKey(readAtom, ev, all);
   if (matched === INPUT_PENDING) return false;
   if (!matched) {
     if (waiting || !quickShortcuts()) return false;

@@ -141,23 +141,16 @@
    sequential sequence: spaces separate alternatives. A sequence's destination is reached
    only once its first key is pressed, so the complete route stays in the keyboard command
    reference. A predicate or cell reads its state through `get`, so this projection and
-   the visible surfaces follow it together; a press and a frame ask it as it stands
-   (`holds`). One that reads the page as presented reads the presentation through `get`
+   the visible surfaces follow it together; a press and a frame ask it as it stands.
+   One that reads the page as presented reads the presentation through `get`
    as well (state/semantic-state.js, `documentChangesAtom`); one that reads other state
    of the document is followed at the next press or frame, and its writer can ask for
    that frame at once by calling `paintKeys` or `paintKeysWithin`, or saying
    `lf-commands` (scopes.js). */
 import { coarsePointer } from "../../base/pointer.js";
-import { documentHoldsKeysAtom, readsAtKey } from "../focus-targets.js";
+import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
-import {
-  createStateAtom,
-  readAtom,
-  readsNow,
-  type AtomRead,
-} from "../../base/state-atom.js";
-import { documentRuntime } from "../../base/effect-runtime.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 
 import type {
   Cell,
@@ -297,73 +290,14 @@ export const word = <
   cell: Cell<T>,
 ): T => (typeof cell === "function" ? cell(get) : cell);
 // A predicate a declaration writes, a scope's `at`, `when` or `ready` or a row's or
-// route's `when` or `ready`, is asked in two ways (`holds`). A reading made now, as a
-// press, a frame's paint, the reference or Go-to make with `readAtom`, asks the predicate
-// itself, so it answers from what stands at that moment, the document and a package's
-// own state included. A reading through an atom's `get`, as an element's reflection
-// (scopes.js), reads the predicate's answer, an atom of its own: it moves only as
-// something the predicate read through `get` moves, so a caret or focus move that changes
-// no answer reads no reflection again. An answer can lag what the predicate reads outside
-// `get`; a reading made now puts what it found into the answer, so the reflections
-// reading it follow at that press or frame, and a writer's mark reads the answers of the
-// scopes it names again (scopes.js, `paintKeys`, `paintKeysWithin`, `lf-commands`). A
-// key's own reading, which sees the caret as the key went down (focus-targets.js,
-// `readingKey`), as message editing's ↑ does, answers for that moment and leaves the
-// answer be. A reading made now makes no answer, and an answer goes once no reading
-// through `get` holds it, so a declaration that leaves takes its answers with it. Keyed
-// by the predicate, so declarations that share one, as a widget's scope and its
-// contextual aliases do, share its answer.
-type Predicate = (get: AtomRead) => boolean;
-const answerAtomOf: WeakMap<Predicate, Atom.Atom<boolean>> = new WeakMap();
-const answerAtoms: WeakSet<Atom.Atom<boolean>> = new WeakSet();
-function answerOf(predicate: Predicate) {
-  let answer = answerAtomOf.get(predicate);
-  if (!answer) {
-    answer = Atom.make((get) => Boolean(predicate(get)));
-    answerAtomOf.set(predicate, answer);
-    answerAtoms.add(answer);
-  }
-  return answer;
-}
-/** What `predicate` answers: asked now by a reading made now (`readAtom`), and read
- * from its answer's atom through any other `get`. */
-export const holds = (get: AtomRead, predicate: Predicate) => {
-  if (!readsNow(get)) return get(answerOf(predicate));
-  const answer = answerAtomOf.get(predicate);
-  const { registry } = documentRuntime;
-  if (!answer || !registry.getNodes().has(answer) || readsAtKey())
-    return Boolean(predicate(readAtom));
-  registry.refresh(answer);
-  return registry.get(answer);
-};
-// Read again the answers of `predicates` that a reading holds; one nothing has read is
-// left unmade.
-function reread(predicates: Iterable<Predicate | undefined>) {
-  const { registry } = documentRuntime;
-  const nodes = registry.getNodes();
-  for (const predicate of predicates) {
-    const answer = predicate && answerAtomOf.get(predicate);
-    if (answer && nodes.has(answer)) registry.refresh(answer);
-  }
-}
-const rowPredicates = (row: Command) => [
-  row.when,
-  row.ready,
-  scopeReadiness.get(row),
-  ...commandRoutes(readAtom, row).flatMap((route) => [route.when, route.ready]),
-];
-/** Read again the answers of the predicates `scopes` and their rows declare, as a mark
- * on the element they stand on asks (scopes.js, `mark`). */
-export function rereadPredicates(scopes: Iterable<Scope>) {
-  for (const scope of scopes)
-    reread([scope.at, scope.when, scope.ready, ...scope.rows.flatMap(rowPredicates)]);
-}
-/** Read again every answer held now, as `paintKeys()` asks of the whole page. */
-export function rereadEveryPredicate() {
-  const { registry } = documentRuntime;
-  for (const atom of [...registry.getNodes().keys()])
-    if (typeof atom !== "string" && answerAtoms.has(atom)) registry.refresh(atom);
-}
+// route's `when` or `ready`, is asked by whoever reads it, with the `get` that reading
+// holds. A press and a frame's paint ask it with `readAtom`, so it answers from what
+// stands at that moment, the document and a package's own state included. A reading
+// that follows it, as an element's reflection or a button's claim (scopes.js), asks it
+// inside its own atom, which reads again when something the predicate read through
+// `get` moves, and when a writer marks what the predicate reads outside it (scopes.js,
+// `paintKeys`, `paintKeysWithin`, `lf-commands`). Nothing keeps a predicate's answer
+// between readings.
 export const declaredBindings = (get: AtomRead, row: Command) =>
   word(get, row.keys) ?? [];
 export const contextBindings = (get: AtomRead, row: Command) =>
@@ -553,8 +487,8 @@ export const declaredCommandAvailable = (
   route: CommandRoute | null = null,
 ) =>
   commandReady(get, row, route) &&
-  (!row.when || holds(get, row.when)) &&
-  (!route?.when || holds(get, route.when));
+  (!row.when || row.when(get)) &&
+  (!route?.when || route.when(get));
 // Unlike `when`, readiness says a command's input has not arrived yet, so the
 // dispatcher declines the key until that input can be read without letting an outer
 // scope's binding take its place.
@@ -585,11 +519,11 @@ export const commandReady = (
     if (entry && !commandReady(get, reference.row, entry.route)) return false;
   }
   const ready = route?.ready ?? row.ready ?? scopeReadiness.get(row);
-  return ready ? holds(get, ready) : true;
+  return ready ? ready(get) : true;
 };
 // A pending scope keeps its declarations until its capability input can be read.
 export const scopeAvailable = (get: AtomRead, scope: Pick<Scope, "when" | "ready">) =>
-  !commandReady(get, scope) || !scope.when || holds(get, scope.when);
+  !commandReady(get, scope) || !scope.when || scope.when(get);
 export const commandAvailable = (
   get: AtomRead,
   row: Command,

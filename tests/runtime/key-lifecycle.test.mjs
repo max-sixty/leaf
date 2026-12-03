@@ -186,30 +186,6 @@ test("a refused scope's predicates stop reading what they read", async () => {
   }
 });
 
-test("a key's own reading answers for its moment and leaves the kept answer be", async () => {
-  const { holds } = await import("/runtime/dom/keyboard/bindings.js");
-  const { readingKey } = await import("/runtime/dom/focus-targets.js");
-  const { readAtom } = await import("/runtime/base/state-atom.js");
-  // A caret's place, as the key went down and as it stands now.
-  let atStart = true;
-  const predicate = () => atStart;
-  const view = Atom.make((get) => holds(get, predicate));
-  const stop = registry.mount(view);
-  try {
-    assert.equal(registry.get(view), true);
-    atStart = false;
-    assert.equal(
-      readingKey(() => holds(readAtom, predicate)),
-      false,
-    );
-    assert.equal(registry.get(view), true);
-    assert.equal(holds(readAtom, predicate), false);
-    assert.equal(registry.get(view), false);
-  } finally {
-    stop();
-  }
-});
-
 test("a valid scope that says what the one it replaced said stands validated", () => {
   reported.length = 0;
   const conflict = createStateAtom(false);
@@ -388,6 +364,137 @@ test("the keys a control and a command say follow the preference and the control
   }
 });
 
+test("a contribution's availability follows a widget's own state at the next key pass", async () => {
+  const { registerContribution } = await import("/runtime/features/contributions.js");
+  const owner = document.createElement("div");
+  owner.dataset.ok = "1";
+  document.body.append(owner);
+  const scope = commandScope("Contributed", [
+    {
+      id: "probe.contributed",
+      title: "Act",
+      keys: ["F6"],
+      when: () => owner.dataset.ok === "1",
+      run: () => {},
+    },
+  ]);
+  const offered = registerContribution({
+    key: "probe-contributor",
+    target: owner,
+    read: () => ({
+      entries: [
+        {
+          key: "act",
+          label: "Act",
+          icon: "check",
+          scope,
+          activation: "probe.contributed",
+        },
+      ],
+    }),
+  });
+  try {
+    reflectKeys();
+    await settled();
+    assert.equal(offered.entry("act")?.disabled, false);
+    // The widget's own state, which no atom holds; a sibling's button declared since
+    // runs the pass.
+    owner.dataset.ok = "0";
+    const sibling = placed();
+    keys(sibling.owner, "Sibling", [
+      {
+        id: "probe.sibling",
+        title: "Act",
+        keys: ["F7"],
+        control: sibling.button,
+        run: () => {},
+      },
+    ]);
+    reflectFirstScopes();
+    reflectKeys();
+    await settled();
+    assert.equal(offered.entry("act")?.disabled, true);
+    sibling.owner.remove();
+  } finally {
+    offered.unregister();
+    owner.remove();
+  }
+});
+
+test("projecting a scope onto an enabled button outside a frame paints its availability", async (t) => {
+  mountRepaint([reflectFirstScopes, reflectKeys]);
+  t.after(() => mountRepaint([]));
+  const { owner, button } = placed();
+  const projector = Symbol("probe");
+  try {
+    await frame();
+    projectCommandScope(
+      owner,
+      projector,
+      commandScope("Projected", [
+        {
+          id: "probe.off",
+          title: "Act",
+          keys: ["F5"],
+          control: button,
+          when: () => false,
+          run: () => {},
+        },
+      ]),
+    );
+    for (let turn = 0; turn < 3; turn++) await frame();
+    assert.equal(button.getAttribute("aria-disabled"), "true");
+    projectCommandScope(owner, projector, null);
+    for (let turn = 0; turn < 3; turn++) await frame();
+    assert.equal(button.getAttribute("aria-disabled"), null);
+  } finally {
+    owner.remove();
+  }
+});
+
+test("a button whose availability flips in a key pass costs one frame", async (t) => {
+  let available = true;
+  let frames = 0;
+  mountRepaint([() => frames++, reflectFirstScopes, reflectKeys]);
+  t.after(() => mountRepaint([]));
+  const { owner, button } = placed();
+  keys(owner, "Flipping", [
+    {
+      id: "probe.flip",
+      title: "Act",
+      keys: ["F4"],
+      control: button,
+      when: () => available,
+      run: () => {},
+    },
+  ]);
+  try {
+    for (let turn = 0; turn < 3; turn++) await frame();
+    frames = 0;
+    available = false;
+    paintKeys();
+    for (let turn = 0; turn < 4; turn++) await frame();
+    assert.equal(button.getAttribute("aria-disabled"), "true");
+    assert.equal(frames, 1);
+  } finally {
+    owner.remove();
+  }
+});
+
+test("the painters of one pass share one reading of the keys", async (t) => {
+  const seen = [];
+  mountRepaint([
+    reflectFirstScopes,
+    () => seen.push(reachingNow()),
+    () => seen.push(reachingNow()),
+  ]);
+  t.after(() => mountRepaint([]));
+  await frame();
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0], seen[1]);
+  assert.notEqual(reachingNow(), seen[0]);
+});
+
 test("asking for a command's keys keeps nothing", async () => {
   commandKeysNow("probe.none");
   reflectKeys();
@@ -418,7 +525,7 @@ test("a press and a frame ask a page scope's predicates as they stand, with no m
   const press = () =>
     dispatchKey(new window.KeyboardEvent("keydown", { key: "F8", cancelable: true }));
   const reached = () => reachingNow().commands.has("probe.placed");
-  // A view following the command's keys holds the scope's answer.
+  // A view following the command's keys hears the state no atom holds from the frame.
   const view = Atom.make((get) => commandKeysNowWith(get, "probe.placed"));
   const stop = registry.mount(view);
   try {
@@ -429,6 +536,7 @@ test("a press and a frame ask a page scope's predicates as they stand, with no m
     open = false;
     press();
     assert.equal(reached(), false);
+    paintCoreControls();
     assert.deepEqual(registry.get(view), []);
     open = true;
     press();

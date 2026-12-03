@@ -542,6 +542,8 @@ export function createAnnotationInventory({
   // does, since it is about where the user stands.
   function threadIdsAt(get: AtomRead, node: Node | null) {
     const place = placeOf(get, node);
+    // A node at no place on the page, as a field in the chrome, has no thread there.
+    if (!place) return [];
     let standsOn: string | null | undefined;
     // How a thread on part `element` of picture `target` stands at the place: 3 where
     // it is about where the user stands, null where it is about another part, and

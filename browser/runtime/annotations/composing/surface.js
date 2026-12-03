@@ -141,7 +141,7 @@ import { drawn, takesLetters } from "../../dom/focus-targets.js";
 import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layers.js";
 import { holdFocus, markTransferring } from "../../dom/focus-holds.js";
 import { focusDestination, focused } from "../../dom/focus.js";
-import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
+import { onPress, onPressAway, pressAtom, pressRecords } from "../../dom/press.js";
 import { commandScope, projectCommandScope } from "../../dom/keyboard/scopes.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { nativeLayers } from "../../dom/keyboard/layer-stack.js";
@@ -799,10 +799,10 @@ export function createResponseSurface({
   // where it still stands, as a source refresh that kept its native endpoints leaves
   // it, and otherwise takes the anchor read when it last settled, since a field taking
   // focus, or a tap on iOS, can drop the page's selection before the press ends.
-  let offeredSelection                                      = null;
+  const offeredSelection = createStateAtom                                     (null);
   const offerSelection = (anchor                                     ) => {
-    if (anchor === offeredSelection) return;
-    offeredSelection = anchor;
+    if (anchor === offeredSelection.peek()) return;
+    offeredSelection.set(anchor);
     pageComment.offer(
       anchor
         ? {
@@ -831,7 +831,10 @@ export function createResponseSurface({
   // which offers or places whatever it selected (`updateFab`), so no box stands for them
   // meanwhile: the panel's field quotes none, whatever else asks, such as a key released
   // mid-press, and no box shows `c` for them (`commentDestination`).
-  const pressSelecting = () => Boolean(pagePresses.kept()?.selecting?.());
+  const pressSelecting = (get           = readAtom) => {
+    get(pressAtom);
+    return Boolean(pagePresses.kept()?.selecting?.());
+  };
   // The panel's field offers the selected words while no bar stands for them.
   function observeSelection() {
     const words = pressSelecting() ? null : selectedWords();
@@ -1035,7 +1038,9 @@ export function createResponseSurface({
   }
   function fabHoldsCapturedPassage(get           = readAtom) {
     const at = focused(get, fabInlineOutlet ? null : document);
-    return fabInputTakingFocus || fabBar.contains(at) || reactionContextContains(at);
+    return (
+      fabInputTakingFocus || fabBar.contains(at) || reactionContextContains(get, at)
+    );
   }
   // Wired once the chrome is mounted: the box is selection.js's.
   function wireFabInput() {
@@ -1103,7 +1108,7 @@ export function createResponseSurface({
     // Opening or acting in chrome is a route away from the page, not a new selection
     // gesture. Keep the native touch passage verbatim while focus moves
     // through the floating panel, its popovers, and their controls.
-    if (offeredSelection && inChrome(eventSource(ev))) {
+    if (offeredSelection.peek() && inChrome(eventSource(ev))) {
       press.selecting = null;
       return;
     }
@@ -1157,7 +1162,7 @@ export function createResponseSurface({
     return (
       !sameVisual &&
       !target?.closest(".lf-fab-bar, .lf-react-surface, .lf-composer") &&
-      !reactionContextContains(target)
+      !reactionContextContains(readAtom, target)
     );
   }
   // The press goes away as it completes, after its own focus change has placed the user
@@ -1282,7 +1287,7 @@ export function createResponseSurface({
           claimed: false,
           words: stood ? stood.toString() : "",
           action:
-            (offeredSelection && inChrome(target)) ||
+            (offeredSelection.peek() && inChrome(target)) ||
             Boolean(
               target instanceof Element &&
               target.closest(".lf-react-surface, .lf-composer"),
@@ -1531,9 +1536,9 @@ export function createResponseSurface({
       return {
         ...commenting("selection"),
         get box() {
-          if (pressSelecting()) return null;
-          const words = selectedWords();
-          if (sameAnchor(words, offeredSelection)) return pageComment.box;
+          if (pressSelecting(get)) return null;
+          const words = selectedWords(get);
+          if (sameAnchor(words, get(offeredSelection.atom))) return pageComment.box;
           return sameAnchor(words, anchor) ? fabInput : null;
         },
         // Placed beside the words as they stand, like a target's box below.

@@ -136,25 +136,29 @@ function hearAvailability(offered                    ) {
   const atoms = owning.map((entry) =>
     Atom.make((get) => contributionCommandDisabled(get, entry)),
   );
-  // Hearing reads each entry's command, whose control lookup is part of publishing the
-  // reading, so it settles no older update.
-  publishing++;
-  let stops                ;
-  try {
-    stops = owning.map((entry, index) =>
-      registry.subscribe(atoms[index] , (disabled) => {
-        if (entry.disabled !== disabled) offered.registration.update();
-      }),
-    );
-  } finally {
-    publishing--;
-  }
+  // Held before any subscription is made, so one that throws leaves those already made
+  // for the next hearing to stop.
+  const stops                 = [];
   hearing.set(offered, {
     atoms,
     stop: () => {
       for (const stop of stops) stop();
     },
   });
+  // Hearing reads each entry's command, whose control lookup is part of publishing the
+  // reading, so it settles no older update.
+  publishing++;
+  try {
+    owning.forEach((entry, index) =>
+      stops.push(
+        registry.subscribe(atoms[index] , (disabled) => {
+          if (entry.disabled !== disabled) offered.registration.update();
+        }),
+      ),
+    );
+  } finally {
+    publishing--;
+  }
 }
 
 const contributions = new Set                    ();
@@ -175,10 +179,14 @@ function settle() {
 
 export const contributionEntries = () => contributions.values();
 // A refresh that moves an entry publishes its registration again, which hears its new
-// reading, so the pass reads the registrations heard as it began.
+// reading, so the pass reads the registrations heard as it began, each until one of its
+// own entries' moves replaces it.
 watchCommandAvailability(() => {
-  for (const { atoms } of [...hearing.values()])
-    for (const atom of atoms) registry.refresh(atom);
+  for (const [offered, heard] of [...hearing])
+    for (const atom of heard.atoms) {
+      if (hearing.get(offered) !== heard) break;
+      registry.refresh(atom);
+    }
 });
 // A render that reads every contribution presents whatever change was owed.
 export function presentingContributions() {

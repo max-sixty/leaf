@@ -68,7 +68,6 @@ import { scrollChoices, scrollsFor } from "../dom/scrolling.js";
 import { userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { readAtom,               } from "../base/state-atom.js";
-import { Atom } from "/vendor/effect-ui.js";
 import { onLetGo } from "../dom/focus-layers.js";
 import { onUserInput } from "../dom/focus-targets.js";
 import { announce } from "../transport/notifications.js";
@@ -146,20 +145,30 @@ export function obligationHolding                            (
   inventory                              = items,
 ) {
   if (!node) return null;
-  const names = namedPlaces(items);
-  const near = new Map           ();
-  for (let at = node               ; at; at = composedParentNode(at)) {
-    if (!isElement(at) || !at.id) continue;
-    for (const [order, item] of names.get(at.id) || []) near.set(item, order);
-  }
   const holds = (element                ) => element && under(node, element);
   let held                                  = null;
-  for (const [item] of [...near].sort((a, b) => a[1] - b[1])) {
+  for (const item of obligationsAround(items, node)) {
     const { source, node: target } = obligationPlace(item, inventory);
     const at = holds(source) ? source : holds(target) ? target : null;
     if (at && (!held || (at !== held.at && under(at, held.at)))) held = { item, at };
   }
   return held?.item ?? null;
+}
+
+// The obligations of `items` whose place an id on `node`'s path names (`namedPlaces`),
+// each once, in the list's order: those whose source or context could hold it. The walk
+// costs the node's depth, not the list.
+export function obligationsAround                            (
+  items              ,
+  node      ,
+)      {
+  const names = namedPlaces(items);
+  const near = new Map           ();
+  for (let at              = node; at; at = composedParentNode(at)) {
+    if (!isElement(at) || !at.id) continue;
+    for (const [order, item] of names.get(at.id) || []) near.set(item, order);
+  }
+  return [...near].sort((a, b) => a[1] - b[1]).map(([item]) => item);
 }
 
 // The obligations of a list that could stand at an element, by the ids that name their
@@ -187,38 +196,18 @@ const namedPlaces =                             (
   items              ,
 )                             => placeNames(items)                              ;
 
-// The ids an obligation's place can stand at, kept for the page and moving only as the
-// obligations do, so a reading tells a node no obligation can hold, which has no such id
-// on its path, without reading the obligations themselves.
-const placeIds = Atom.make(
-  (get) => new Set(namedPlaces(readObligations(get).all).keys()),
-).pipe(Atom.keepAlive);
-const mayHold = (get          , node                         ) => {
-  const ids = get(placeIds);
-  for (let at = node ?? null; at; at = composedParentNode(at))
-    if (isElement(at) && at.id && ids.has(at.id)) return true;
-  return false;
-};
-// Whether an obligation holds `node`, reading the obligations only where one may.
-const holding = (get          , node                         ) =>
-  mayHold(get, node) &&
-  Boolean(obligationHolding(readObligations(get).all, node ?? null));
 export const placeOf = (get          , node                         ) =>
-  placeFrom(get, node, new Set(), true);
+  placeFrom(readObligations(get).all, node, new Set(), true);
 // Where the user has arrived on the page: where they are, unless a side beside the
 // page shows the node, which arrives nowhere.
 export const arrivalOf = (get          , node                         ) =>
-  placeFrom(get, node, new Set(), false);
+  placeFrom(readObligations(get).all, node, new Set(), false);
 // The obligation, answered or not, holding the place `node` stands for, read from the
 // inventory the state publishes, which keeps its identity between readings, so the
 // lookup costs the node's depth (`obligationHolding`). DOM containment says where the
 // node is; it never decides whether the obligation belongs to that inventory.
-export const obligationAt = (get          , node                         ) => {
-  const place = placeOf(get, node);
-  return mayHold(get, place)
-    ? obligationHolding(readObligations(get).all, place)
-    : null;
-};
+export const obligationAt = (get          , node                         ) =>
+  obligationHolding(readObligations(get).all, placeOf(get, node));
 
 // The obligation, answered or not, the user at `node` is in: the question a thread's view
 // asks them (`questionAsked`), else the one holding the place the node stands for
@@ -257,7 +246,7 @@ export function questionAsked(get          , node                         ) {
 }
 
 function placeFrom(
-  get          ,
+  all                             ,
   node                         ,
   visited              ,
   countBeside         ,
@@ -267,13 +256,13 @@ function placeFrom(
   visited.add(at);
   // An obligation is the user's current action wherever it is rendered. A source-linked
   // presentation may otherwise stand in authored flow as well as fixed chrome.
-  if (holding(get, at)) return at;
+  if (obligationHolding(all, at)) return at;
   for (const [side, beside] of sides) {
     const place = side(at);
     if (place && beside && !countBeside) return null;
     if (place)
-      return inChrome(place) && !holding(get, place)
-        ? placeFrom(get, place, visited, countBeside)
+      return inChrome(place) && !obligationHolding(all, place)
+        ? placeFrom(all, place, visited, countBeside)
         : place;
   }
   return inChrome(at) ? null : at;

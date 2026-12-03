@@ -5,7 +5,7 @@
  * endpoints as the selected words. */
 import { declaredRoot } from "./shadow.js";
 import { Atom } from "/vendor/effect-ui.js";
-import { createStateAtom, readsNow,               } from "../base/state-atom.js";
+import { createStateAtom,               } from "../base/state-atom.js";
 import {
   composedParentNode,
   holdingElement,
@@ -199,15 +199,17 @@ document.addEventListener("selectionchange", () =>
 const fieldMoves = createStateAtom(0);
 export const fieldCaretAtom = fieldMoves.atom;
 export const fieldCaretMoved = () => void fieldMoves.set(fieldMoves.peek() + 1);
-// Whether the page holds a selection that selects nothing, a caret. An atom's reading
-// follows it through `get`, and it moves only as that flips, so a caret stepping through
-// typed words reads nothing that reads it again; a reading made now asks the selection.
+// Whether the page holds a selection that selects nothing, a caret, asked of the
+// selection as it stands. A reading through `get` follows `collapsed`, which moves only
+// as the answer flips, so a caret stepping through typed words reads nothing again.
 const collapsed = Atom.make((get) => {
   get(selectionAtom);
   return Boolean(getSelection()?.isCollapsed);
 }).pipe(Atom.keepAlive);
-export const selectionCollapsed = (get          ) =>
-  readsNow(get) ? Boolean(getSelection()?.isCollapsed) : get(collapsed);
+export const selectionCollapsed = (get          ) => {
+  get(collapsed);
+  return Boolean(getSelection()?.isCollapsed);
+};
 
 // Whether `holdSelection` found no selection earlier in the script running now
 // (`holdSelection` says why it keeps this).

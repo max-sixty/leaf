@@ -31,12 +31,6 @@ export const untrackedRead                          = untracked;
 /** Read `atom` once from `documentRuntime.registry` without subscribing. */
 export const readAtom           = (atom) => documentRuntime.registry.get(atom);
 
-/** Whether `get` makes a reading now (`readAtom`), as a key press or a frame's paint
- *  does, rather than an atom's reading that follows what it reads. An atom that mirrors
- *  the platform, as the page's selection does, moves only when the platform says so; a
- *  reading made now asks the platform itself. */
-export const readsNow = (get          ) => get === readAtom;
-
 // Each state atom's and selection's Preact mirror, by the atom it mirrors.
 const mirrors                                             = new WeakMap();
 /** Says that `read` reads `atom` through its Preact mirror (`mirrored`). */

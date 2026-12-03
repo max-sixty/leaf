@@ -39,7 +39,7 @@ import {
 } from "../../dom/keyboard/key-sequence.js";
 import { keyBadgePlacement } from "./key-badge-placement.js";
 import { chipSeats } from "./chip-seats.js";
-import { renderedUnder } from "../../lib/shadow-tree.js";
+import { isElement, renderedParent, renderedUnder } from "../../lib/shadow-tree.js";
 import { elementFromPointAcross } from "../passages.js";
 import { inlineStyle, keepsText } from "../../lib/keeps.js";
 import { repaint } from "../../dom/repaint.js";
@@ -170,6 +170,8 @@ export function createCommandHints({
  ) {
   let mounted = false;
   let hasRoutes = false;
+  // The controls and faces the last paint's routes wear.
+  let wearers            = [];
   // Whether the last paint ran while a scroll moved, and so wore every face.
   let paintedMoving = false;
   const wornBindingBadges = new Map                        ();
@@ -249,6 +251,9 @@ export function createCommandHints({
     // user has no keyboard names a press they cannot make (`advertisesKeys`).
     const visualRoutes = advertisesKeys(readAtom) ? hintRoutes(available) : [];
     hasRoutes = visualRoutes.length > 0;
+    wearers = visualRoutes.flatMap(({ control, bindingBadge }) =>
+      bindingBadge ? [control, bindingBadge] : [control],
+    );
     if (!visualRoutes.length) {
       restoreBindingBadges();
       seats.place([]);
@@ -393,10 +398,21 @@ export function createCommandHints({
   }
 
   // A scroll's first event repaints with every face worn; its end measures the faces
-  // and seats the chips again.
-  const paintAgain = () => hasRoutes && repaint();
-  const scrolled = () => {
-    if (!paintedMoving) paintAgain();
+  // and seats the chips again. Only a scroll that moves a control or face the hints
+  // wear asks: one of a box that doesn't hold them, or that holds them in a layer
+  // standing fixed, as the floating panel does over the page, leaves each where it was.
+  const moves = (box                ) =>
+    Boolean(box) &&
+    wearers.some((node) => {
+      for (let at              = node; at; at = renderedParent(at)) {
+        if (at === box) return true;
+        if (isElement(at) && getComputedStyle(at).position === "fixed") return false;
+      }
+      return false;
+    });
+  const paintAgain = (box                ) => hasRoutes && moves(box) && repaint();
+  const scrolled = (box                ) => {
+    if (!paintedMoving) paintAgain(box);
   };
   let stopScrolls = () => {};
   let stopScrollEnds = () => {};
@@ -414,6 +430,7 @@ export function createCommandHints({
     paintedMoving = false;
     mounted = false;
     hasRoutes = false;
+    wearers = [];
     restoreBindingBadges();
     seats.clear();
   }

@@ -1064,9 +1064,13 @@ function createApplication({
     // Contextual entry hints and resting comment box.
     () => publishInputHint(responseSurface.commentHint()),
     responseSurface.restFab,
-    // Key chips and control bindings, ending with the page-wide key reflection tail.
+    // Key chips and control bindings. The page-wide key reflection runs once every
+    // scope this pass projects stands, so the hints and the controls' shortcuts paint
+    // the buttons it claims and none it releases, and again at the tail for the
+    // buttons the controls' shortcuts name.
     goToSequence.paintGoToHints,
     targets.paintTargetPickerHints,
+    reflectKeys,
     commandHints.paint,
     paintCoreControls,
     reflectKeys,

@@ -26,7 +26,7 @@ import {
   captured,
   focusTargetAt,
 } from "../../readings/anchor-resolution.js";
-import { placeOf } from "../../records/current-target.js";
+import { obligationsAround, placeOf } from "../../records/current-target.js";
 import { heldThread } from "../../records/thread/focus.js";
 
 import { under } from "../../lib/shadow-tree.js";
@@ -38,7 +38,7 @@ import { inChrome } from "../../base/ui-marks.js";
 // where none does or `node` is in one of that group's answer widgets.
 function groupHolding(get          , node         ) {
   const all = readObligations(get).all;
-  const grouped = all
+  const grouped = obligationsAround(all, node)
     .map((item) => obligationPlace(item, all))
     .filter(
       ({ source, context }) =>

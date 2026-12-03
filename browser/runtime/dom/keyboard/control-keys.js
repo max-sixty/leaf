@@ -27,9 +27,8 @@
    command reference and the page's controls (`commandSteps`).
 
    The reading (`reachingNow`) is made each time it is read, since it reads the
-   document around where the user is, which no atom holds; each row's predicates come
-   from their answers (bindings.js, `holds`), so making it again reads none that hasn't
-   moved. The frame's command hints read it (readings/key-badges/command-hints.js), and
+   document around where the user is, which no atom holds, and asks each row's
+   predicates as they stand (bindings.js). The frame's command hints read it (readings/key-badges/command-hints.js), and
    `paintCoreControls` reflects each control whose keys moved since the last frame and
    publishes the frame's reading (`framed`), which a view reading a command's keys
    through `get` follows. A reflection between frames reads the frame's keys, never the
@@ -50,7 +49,6 @@ import {
   commandElement,
   commandEntries,
   declaredCommandAvailable,
-  holds,
   labelOf,
   live,
   parsed,
@@ -68,6 +66,7 @@ import {
 } from "./scopes.js";
 import { nativeActivationAt } from "./text-entry.js";
 import { focused } from "../focus.js";
+import { repaintPass } from "../repaint.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 
 
@@ -123,7 +122,7 @@ function pressNow(get          , id        )                  {
   const own = activeCommandBinding(get, [id]);
   if (own !== null) return [own];
   for (const { door, opened } of doors()) {
-    if (opened.at && holds(get, opened.at)) continue;
+    if (opened.at?.(get)) continue;
     const row = opened.rows.find(
       (row) => row.id === id && declaredCommandAvailable(get, row),
     );
@@ -147,11 +146,11 @@ export function commandBindingsNow(id        ) {
 /** Those bindings, each spelled as a key chip spells it. */
 export const commandKeysNow = (id        ) => commandBindingsNow(id).map(spell);
 /** Those keys as a view reads them through `get`. The view follows each atom the
- * reading reads, and the keys the frame last read (`framed`), which move with what the
- * reading finds in the document, as the scopes around where the user is or a control's
- * `disabled`, once a frame has read it. */
+ * reading reads, and each frame that paints the keys (`keysPainted`), which reads what
+ * the reading finds in the document, as the scopes around where the user is or a
+ * control's `disabled`. */
 export const commandKeysNowWith = (get          , id        ) => {
-  get(framed.atom);
+  get(keysPainted.atom);
   return bindingsNow(get, id).map(spell);
 };
 
@@ -187,34 +186,22 @@ function readReaching(get          ) {
   return { available, controls, commands };
 }
 
-const sameKeys =    (a                  , b                  ) =>
-  a.size === b.size &&
-  [...a].every(([key, keys]) => {
-    const other = b.get(key);
-    return other?.length === keys.length && keys.every((each, i) => each === other[i]);
-  });
-const sameReaching = (a          , b          ) =>
-  sameKeys(a.controls, b.controls) &&
-  sameKeys(a.commands, b.commands) &&
-  a.available.size === b.available.size &&
-  [...a.available].every(([row, reached]) => {
-    const other = b.available.get(row);
-    return (
-      other?.size === reached.size && [...reached].every((each) => other.has(each))
-    );
-  });
 /** That reading, as the document now stands. A reflection that asks it follows none of
- * the page's rows, and `paintCoreControls` reflects what moved. */
+ * the page's rows, and `paintCoreControls` reflects what moved. The painters of one
+ * repaint pass share one reading, made by the first that asks (dom/repaint.js,
+ * `repaintPass`), since the pass's own reflection of the register runs before them. */
+let passReading                                             = null;
 export function reachingNow() {
   settleKeys();
-  return readReaching(readAtom);
+  const pass = repaintPass();
+  if (pass && passReading?.pass === pass) return passReading.reading;
+  const reading = readReaching(readAtom);
+  passReading = pass ? { pass, reading } : null;
+  return reading;
 }
-// The keys as the last frame read them, which a view reading keys through `get` follows
-// (`commandKeysNowWith`): the frame is where what the reading finds in the document is
-// read, and it moves this only where the keys moved.
-const framed = createStateAtom                 (null, {
-  equals: (a, b) => a === b || (a !== null && b !== null && sameReaching(a, b)),
-});
+// Moved each time a frame paints the keys, which a view reading a command's keys follows
+// (`commandKeysNowWith`).
+const keysPainted = createStateAtom(0);
 
 export const controlKeys = (control         )             =>
   (reachingNow().controls.get(control) ?? []).map((binding) => [spell(binding)]);
@@ -226,7 +213,7 @@ projectControlShortcuts((control) => painted.get(control) ?? "");
 
 export function paintCoreControls() {
   const reading = reachingNow();
-  framed.set(reading);
+  keysPainted.set(keysPainted.peek() + 1);
   const was = painted;
   painted = new Map(
     [...reading.controls].map(([control, keys]) => [

@@ -143,8 +143,8 @@ def title_request(page_dir: Path, message: str) -> tuple[str, str] | None:
 
 
 def title_text(passage: str | None, message: str | None) -> str:
-    """What a harness is asked for a thread's title: the `passage` the thread is on
-    and its first spoken `message`, each between its own tags, then `ASK`. Empty
+    """What a harness is asked for a thread's title: the `passage` the thread is
+    about and its first spoken `message`, each between its own tags, then `ASK`. Empty
     when the thread has neither, as one a drawing or a reaction opened and nobody
     has written in yet."""
     parts = [

@@ -2,8 +2,8 @@
    paint of the keys: the reactions list's scope (annotations/reactions.js) stands on the
    list while it is open, and the target picker's way out (annotations/composing/
    target-picker.js) says where it goes as search opens over the hints. Each case follows
-   a reading the register keeps, as a kept atom does, and changes the state through the
-   owner's own press. Go-to's and the hint session's are go-to-keys.test.mjs's and
+   a reading through a mounted atom, as an element's reflection does, and changes the
+   state through the owner's own press. Go-to's and the hint session's are go-to-keys.test.mjs's and
    hint-session.test.mjs's. */
 
 import assert from "node:assert/strict";

@@ -141,11 +141,12 @@
    sequential sequence: spaces separate alternatives. A sequence's destination is reached
    only once its first key is pressed, so the complete route stays in the keyboard command
    reference. A predicate or cell reads its state through `get`, so this projection and
-   the visible surfaces follow it together, and a predicate's answer is kept until what
-   it read moves (`holds`). One that reads the page as presented reads the presentation
-   through `get` as well (state/semantic-state.js, `documentChangesAtom`); one that reads
-   other state of the document has that state's writer call `paintKeys` or
-   `paintKeysWithin`, or say `lf-commands` (scopes.js). */
+   the visible surfaces follow it together; a press and a frame ask it as it stands
+   (`holds`). One that reads the page as presented reads the presentation through `get`
+   as well (state/semantic-state.js, `documentChangesAtom`); one that reads other state
+   of the document is followed at the next press or frame, and its writer can ask for
+   that frame at once by calling `paintKeys` or `paintKeysWithin`, or saying
+   `lf-commands` (scopes.js). */
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";

@@ -8,7 +8,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { reflectKeys } from "/runtime/dom/keyboard/scopes.js";
 import { stack } from "/runtime/dom/keyboard/dispatch.js";
 
-// A reading through `get`, mounted as a kept reading is, and what it reads now.
+// A reading through `get`, mounted as a reflection or a view is, and what it reads now.
 const follow = (read) => {
   const atom = Atom.make(read);
   const stop = documentRuntime.registry.mount(atom);

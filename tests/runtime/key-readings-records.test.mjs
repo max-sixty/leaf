@@ -16,7 +16,7 @@ import { createUndo } from "/runtime/records/undo.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
 
-// A reading followed as a mounted atom follows it, as the register's kept readings do.
+// A reading followed as a mounted atom follows it, as an element's reflection does.
 function follow(read) {
   const atom = Atom.make(read);
   const stop = documentRuntime.registry.mount(atom);

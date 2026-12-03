@@ -4,7 +4,7 @@
    door and scope follow the capture under way, Restore selection follows the first
    passage remembered, and the annotations toggle's words follow the layer. Each
    reading here is an atom of the test's own that reads the register's rows through
-   `get`, as the register's kept readings do. */
+   `get`, as an element's reflection and a view do. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";

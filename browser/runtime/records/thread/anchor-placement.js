@@ -46,7 +46,8 @@
    - for an agent's quote found in a widget's data (readings/anchor-resolution.js,
      `quoteInData`), which datums its section holds and whether a closed box hides
      each: a datum drawn or replaced reaches placement as above, and a box opened or
-     closed doesn't at all, so the thread keeps the copy it was found at.
+     closed doesn't at all, so the thread keeps the copy it was found at until the
+     next presentation after the page's words change.
    A change that wrote or took out the text a placed passage stands in, or put in or
    took out an element whose id an anchor's section names, is settled after its script
    as well, since no reader draws the page's marks: the browser paints their live

@@ -966,7 +966,8 @@ function runStart(source: Element | null, key: string, last: Element) {
 // asked of every datum in the section, as many as a long diff's lines, so the answer
 // is kept with the anchor until the page's words move (`keptEach`), though each
 // presentation's placement asks again. Opening or closing a box moves no words, so the
-// thread keeps the copy it found, and travel to it opens the box again.
+// thread keeps the copy it found until the page's words next change, and travel to it
+// opens the box again.
 const quotedDatum = keptEach((_anchor: Anchor, quote: string, section: Element) => {
   // The datum of each copy, by whether a closed box hides it.
   const open: Element[] = [];

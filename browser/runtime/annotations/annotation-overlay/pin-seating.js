@@ -12,7 +12,11 @@
    user-visible outcome, not the implementation; a simpler design that preserves the same
    behavior can replace this code. */
 
-import { LENT_REACH_STOP, TAB_STOP } from "../../dom/control-selectors.js";
+import {
+  DIRECT_PRESSES,
+  LENT_REACH_STOP,
+  TAB_STOP,
+} from "../../dom/control-selectors.js";
 import { focusBox } from "../../dom/focus-paint.js";
 import { blockControlBoxes } from "../../records/block-controls.js";
 import { contentsRects, eachShownPart } from "../../lib/shown-box.js";
@@ -127,6 +131,9 @@ function partsOf(target         ) {
 // the boxes a seat meets are read further, so the walk costs one rect per element.
 const OPAQUE = "img, svg, canvas, video, iframe, object, embed";
 const CONTROL = `:is(${TAB_STOP}):not([${LENT_REACH_STOP}])`;
+// Ring frames and reading regions borrow `--lf-focus-box` from a body child so the
+// frame wears the child's focus ring (surfaces.css); they are regions, not presses.
+const REGION_FRAME = ".lf-ring-frame, [data-lf-reading-role]";
 
 // Every control that paints inside a shadow host: the rendered tree beneath it, through
 // its shadow trees and whatever their slots are assigned, forwarded slots included.
@@ -355,26 +362,26 @@ function coverIn(
         if (shown) cover.push(shown);
         if (shown && control) {
           controls.push(shown);
-          // A control whose clickable/visual face is an ancestor box (`--lf-focus-box`,
-          // such as an `lf-option` tile around its checkbox mark) keeps pins off that
-          // whole face, not just the inner tab stop. Skip `<details>` disclosures,
-          // whose `<summary>` lends its focus ring to the whole open body even though
-          // only the summary is clickable.
-          const face = focusBox(node);
+          // A direct press whose face is an ancestor box (`--lf-focus-box`, such as an
+          // `lf-option` tile around its checkbox mark) keeps pins off that whole face,
+          // not just its inner tab stop. Narrowing to `DIRECT_PRESSES`
+          // (control-selectors.js) leaves disclosures (`summary` -> `<details>`) and
+          // focusable regions out, and skipping `REGION_FRAME` keeps pane/ring-frame
+          // containers out even when their direct body child is a press. Reading
+          // `getClientRects()` keeps inline faces such as wrapped `lf-gloss` tight to
+          // their lines.
+          const face = node.matches(DIRECT_PRESSES) ? focusBox(node) : null;
           if (
             face &&
             face !== target &&
-            !(face instanceof HTMLDetailsElement) &&
+            !face.matches(REGION_FRAME) &&
             !renderedUnder(target, face) &&
             face.checkVisibility()
           ) {
-            const faceBox = clippedRect(
-              face.getBoundingClientRect(),
-              face,
-              bands,
-              stop,
-            );
-            if (faceBox) {
+            for (const rect of face.getClientRects()) {
+              if (!rect.width || !rect.height) continue;
+              const faceBox = clippedRect(rect, face, bands, stop);
+              if (!faceBox) continue;
               const movedFace = moved(faceBox, by);
               cover.push(movedFace);
               controls.push(movedFace);

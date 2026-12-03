@@ -32,9 +32,11 @@ KNOWN: dict[str, set[tuple[str, str]]] = {
         ("lf-shot", "keeps-first-box"),
         ("lf-text-document", "keeps-first-box"),
     },
-    # Formatting replaces raw unified-diff header lines with file/hunk rows.
-    # Matching that content-derived height before upgrade needs another renderer.
-    "diff": {("lf-diff", "keeps-first-box")},
+    # Formatting replaces raw unified-diff header lines with file/hunk rows, and a
+    # prose diff draws its texts' rendered Markdown where its empty element stood.
+    # Matching either content-derived height before upgrade needs another renderer;
+    # authors can reserve a prose diff's height with `data-height`.
+    "diff": {("lf-diff", "keeps-first-box"), ("lf-prose-diff", "keeps-first-box")},
     # The live view sets the preview beside the aside and draws the presets'
     # buttons and the bar of actions, so the playground resizes once on activation.
     "playground": {

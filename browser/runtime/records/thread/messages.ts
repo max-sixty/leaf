@@ -1110,9 +1110,9 @@ function coordinatePlace(
   return `§ ${addressable ? sectionLabelWith(get, addressable) : absent}`;
 }
 
-// The words a thread is about, as its head quotes them: those a version's rewrite took
-// from it (`rewritten_from`, events.md), else those it was detached from, else its
-// anchor.
+// The words a thread is about, as its head quotes them: those a move took it off while
+// it stands elsewhere (`rewritten_from`, events.md), else those it was detached from,
+// else its anchor.
 export const threadPassage = (
   thread: Pick<Thread, "rewritten_from" | "detached_from" | "anchor">,
 ) => thread.rewritten_from ?? thread.detached_from ?? thread.anchor;

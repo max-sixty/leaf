@@ -322,6 +322,7 @@ export function createBoxMotionController({
           if (boxMotion === finished) {
             boxMotion = null;
             syncExpandMotion();
+            announceReach();
           }
         },
       );
@@ -452,11 +453,17 @@ export function createBoxMotionController({
   // The box's cover changed (`declareCover` above), which no scroll or resize tells
   // the readings of what the user sees (dom/geometry.js, `watchRoom`). Folding a row of
   // one line moves only the box's left edge and width, since the leaf is as tall as
-  // that row (floating-panel.css, `--lf-fp-folded`).
+  // that row (floating-panel.css, `--lf-fp-folded`). The news names where the box comes
+  // to rest as its motion starts, and comes again as the motion ends, since a reading
+  // of where the box is drawn now, such as what a message under the closing panel
+  // shows (records/thread/read.js), changes then too.
   function announceReach() {
     const { left, top, right, bottom, height } = restRect();
+    const moving = heightMotion.active() || boxMotion !== null;
     const cover =
-      height > 0 ? [left, top, right, bottom].map(atLayoutPrecision).join() : "";
+      height > 0
+        ? [left, top, right, bottom].map(atLayoutPrecision).join() + (moving ? "~" : "")
+        : "";
     if (cover === coverStated) return;
     coverStated = cover;
     // This runs in the box's size delivery, which may write only what no one observes

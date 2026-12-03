@@ -69,7 +69,7 @@ import {
   pressAttributes,
 } from "/runtime/lib/controls.js";
 import { rowArrows } from "/runtime/lib/keys.js";
-import { HOLD, layoutChanged } from "/runtime/lib/widget-events.js";
+import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
 import { isHTML, under } from "/runtime/lib/shadow-tree.js";
 import { atLayoutPrecision, keeps } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -270,16 +270,6 @@ function focused() {
   let at = document.activeElement;
   while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
   return at;
-}
-
-function hold(host: HTMLElement) {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  host.dispatchEvent(
-    Object.assign(new Event(HOLD, { bubbles: true, composed: true }), {
-      complete: promise,
-    }),
-  );
-  return resolve;
 }
 
 function holdHeight(host: HTMLElement, before: number) {

@@ -26,11 +26,9 @@
  * stands for where no element the inventory names holds it: a hit on a drawing that draws no
  * element per part, such as a line through its data, which Leaf's aim and a pointed
  * comment ask, or the visual itself, which focus on it asks (`focusedVisualPart`),
- * where the visual holds focus on one of its parts. A chart answers with the point its
- * own aim is on, so Leaf's aim and comment land on what the chart shows the reader
- * rather than on whichever shape lies under the pointer, and with no part where the
- * pointer is away from that point's mark, so a press between the chart's marks
- * comments on the whole chart.
+ * where the visual holds focus on one of its parts. A chart answers, by its own rule
+ * (lf-chart.js), with the point or text the pointer is on, and with none where the
+ * pointer is between its marks, so a press there comments on the whole chart.
  *
  * A visual that draws its parts over time (a timeline, an animation, a stepper) does not
  * hold every declared part at every moment. Its `lfParts` names `reveal(id)`, which

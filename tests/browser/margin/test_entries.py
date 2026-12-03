@@ -1186,7 +1186,7 @@ def test_threads_on_two_parts_of_a_picture_stand_an_entry_each_tracing_its_part(
             "chart",
             ["week 2, sessions 5,200", "week 3, sessions 8,412"],
             "week 3, sessions 8,412",
-            page.locator("#weeks .lf-chart-marks > :not(.lf-chart-aim)"),
+            page.locator("#weeks .lf-chart-marks > circle:not(.lf-chart-aim)"),
         ),
         (
             "flow",

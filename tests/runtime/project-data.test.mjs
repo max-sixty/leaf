@@ -7,6 +7,8 @@ const { createDataProjection } = await import("/runtime/records/projection/data.
 const { PendingTaskEvent } = await import("/runtime/lib/pending-task.js");
 const { CONNECT } = await import("/runtime/lib/widget-events.js");
 const { projectedDatum } = await import("/runtime/readings/anchor-resolution.js");
+const { deferredArrival, whenArrived } =
+  await import("/runtime/readings/presentation.js");
 await import("/runtime/host/element-integration.js");
 createDataProjection({ invalidateDom() {} });
 
@@ -312,5 +314,61 @@ test("a datum a widget's draw stamps is found in the task that drew it", () => {
     ["e", "f"].map((key) => projectedDatum(widget, key)),
     [reader, last],
   );
+  document.body.replaceChildren();
+});
+
+// The page presents a draw it shows at once. Draws in boxes the reader hasn't opened,
+// such as the documents in a page's closed tabs, which draw one a task once the page has
+// presented, are presented together once the page's arrivals land, and the page reads
+// as arrived only after that presentation.
+test("draws in closed boxes are presented once, after the page's arrivals", async () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
+  const presented = [];
+  let finishPresenting = () => {};
+  const { projectMarked } = createDataProjection({
+    invalidateDom() {
+      presented.push(presented.length);
+      return new Promise((resolve) => (finishPresenting = resolve));
+    },
+  });
+  document.body.innerHTML = `<main>
+      <details><summary>One</summary><lf-marked id="one"><p data-lf-datum="a">A</p></lf-marked></details>
+      <details><summary>Two</summary><lf-marked id="two"><p data-lf-datum="a">A</p></lf-marked></details>
+      <lf-marked id="shown"><p data-lf-datum="a">A</p></lf-marked>
+    </main>`;
+  const tick = () => new Promise((resolve) => setTimeout(resolve));
+  let arrive = () => {};
+  deferredArrival(new Promise((resolve) => (arrive = resolve)));
+
+  projectMarked(document.querySelector("#one"), null);
+  await tick();
+  projectMarked(document.querySelector("#two"), null);
+  await tick();
+  assert.equal(presented.length, 0);
+
+  let arrived = false;
+  void whenArrived().then(() => (arrived = true));
+  arrive();
+  await tick();
+  assert.equal(presented.length, 1);
+  assert.equal(arrived, false);
+  finishPresenting();
+  await tick();
+  assert.equal(arrived, true);
+
+  // With nothing arriving, a closed draw is presented as soon as it is reported, and a
+  // shown one always is.
+  projectMarked(document.querySelector("#one"), null);
+  await tick();
+  assert.equal(presented.length, 2);
+  finishPresenting();
+  deferredArrival(new Promise((resolve) => (arrive = resolve)));
+  projectMarked(document.querySelector("#shown"), null);
+  await tick();
+  assert.equal(presented.length, 3);
+  arrive();
+  await whenArrived();
   document.body.replaceChildren();
 });

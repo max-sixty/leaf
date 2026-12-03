@@ -17,6 +17,7 @@
 import { Atom, type AtomRegistry } from "/vendor/effect-ui.js";
 import { batch, signal, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "./effect-runtime.js";
+import { batched } from "./batched.js";
 
 /** Run `read` outside any enclosing Preact tracking context so pulling a derived
  *  Effect Atom that still delegates to legacy Preact readers cannot leak Preact
@@ -93,7 +94,7 @@ export function createStateAtom<T>(
       if (equals(registry.get(writable), next)) return false;
       batch(() => {
         mirror.value = mirror.peek() + 1;
-        untracked(() => Atom.batch(() => registry.set(writable, next)));
+        untracked(() => batched(() => registry.set(writable, next)));
       });
       return true;
     },

@@ -393,10 +393,11 @@ const ownSummary = (node      ) => {
 // Whether `holder` leaves `child`, a node it draws as its child, undrawn: a closed
 // disclosure draws its summary alone, and a box `content-visibility` sets skips all it
 // holds. An `auto` box skips it only off screen, and on screen draws it within its own
-// box, so the answer holds where the holder has no area or the child is not drawn, the
-// two cases `eachShownPart` and `skipper` ask about, and not for each child of a box on
-// screen. An element with no box of its own skips nothing that way, whatever it
-// computes. The values that skip are named, so an engine that computes no value for the
+// box, so the answer holds where the holder has no area (`eachShownPart`) or the browser
+// reports the child undrawn (`skipper`), and not for each child of a box on screen. One
+// case reads wrong: the browser reports a `display: contents` child of an `auto` box on
+// screen undrawn, though it draws what it holds. An element with no box of its own skips
+// nothing that way, whatever it computes. The values that skip are named, so an engine that computes no value for the
 // property, as WebKit before 18 does, reads as skipping nothing. `style` is the
 // holder's computed style, for a caller that has it already.
 export const leavesUndrawn = (

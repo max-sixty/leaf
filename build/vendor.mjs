@@ -177,17 +177,15 @@ const codemirrorAdaptations = [
   // base themes and syntax highlights share Leaf's `lf-base` tier and page CSS
   // takes part in the ordinary cascade. Wrapping the input spec instead would
   // expand CodeMirror's &light/&dark selectors against the at-rule rather than
-  // their editor class. In a document, as in a shadow root, it adopts its sheet
-  // rather than writing a `<style>` first in the head: the cascade orders adopted
-  // sheets after the document's, so `lf-base` keeps the rank the page's theme
-  // declares for it, which a layer first named in the head's first child would take.
+  // their editor class. In a document it writes its `<style>` last in the head
+  // rather than first, so `lf-base` keeps the rank the page's theme declares for
+  // it, which a layer first named in the head's first child would take.
   {
     file: /style-mod\/src\/style-mod\.js$/,
     edit: (source) => {
       const generation =
         "for (let prop in spec) render(splitSelector(prop), spec[prop], this.rules)";
-      const adopting =
-        "if (!root.head && root.adoptedStyleSheets && win.CSSStyleSheet)";
+      const placing = "target.insertBefore(this.styleTag, target.firstChild)";
       return seam(
         seam(
           source,
@@ -196,9 +194,9 @@ const codemirrorAdaptations = [
             '\n    this.rules = ["@layer lf-base {\\n" + this.getRules() + "\\n}"]',
           "CodeMirror style-module generation",
         ),
-        adopting,
-        "if (root.adoptedStyleSheets && win.CSSStyleSheet)",
-        "CodeMirror style-module mounting",
+        placing,
+        "target.appendChild(this.styleTag)",
+        "CodeMirror style-module placement",
       );
     },
   },

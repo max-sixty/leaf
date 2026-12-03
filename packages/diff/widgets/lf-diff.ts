@@ -126,6 +126,7 @@ import {
   defineWidget,
   HoldPresentation,
   Contribute,
+  Members,
   widgetProps,
   Announce,
 } from "/runtime/effect-widget.js";
@@ -3133,6 +3134,20 @@ export const Diff = Html.component({
   props: DiffProps,
   model: DiffModel,
   message: DiffMessage,
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      // The file inventory, which a navigator beside the diff lists, and how the user
+      // looks at the diff, which the tab keeps.
+      report: (model, props) => ({
+        files: filesOf(model, props),
+        filter: model.query,
+        folds: foldsOf(model, props),
+        expanded: model.expanded,
+      }),
+    },
+  },
 }).make({
   init: ({ props }) => {
     const folds = keptFolds(props.kept?.folds);
@@ -3340,13 +3355,11 @@ defineWidget("lf-diff", Diff, {
   // compares while it holds both. Neither is named `before` or `after`, which every
   // element already answers as a method.
   properties: ["value", "beforeText", "afterText"],
-  // The file inventory, which a navigator beside the diff lists, and how the user looks
-  // at the diff, which the tab keeps.
   members: {
-    files: { get: filesOf },
-    filter: { get: ({ query }) => query, kept: true },
-    folds: { get: foldsOf, kept: true },
-    expanded: { get: ({ expanded }) => expanded, kept: true },
+    files: {},
+    filter: { kept: true },
+    folds: { kept: true },
+    expanded: { kept: true },
   },
   inputs: (host, { get }) => {
     // A diff comparing two texts draws no patch, and `page check` can't tell its

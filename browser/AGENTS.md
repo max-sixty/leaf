@@ -803,9 +803,9 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   functions would be a second name for it.
 - A value the page around a widget reads from it, such as an output another widget
   binds, or one the tab keeps for its next root, is a member the widget declares
-  (`runtime/effect-widget.js`, "Members"), a function of its Model and props. Leaf reads
-  the members after every update, so the component returns no Command or Subscription
-  for one.
+  (`runtime/effect-widget.js`, "Members"). The component reports its members' values,
+  from its Model and props, to Leaf's `Members` owner, so it returns no Command for
+  one.
 - A Mount acquires what it needs, follows its args as each draw changes them
   (`changes`, which starts with the current args and may skip intermediate ones),
   and releases what it holds when the view stops

@@ -283,9 +283,20 @@ or `null` when absent, and emit `change` on the element when the value changes. 
 "`record.property`"):
 
 ```js
-defineWidget("lf-review", Review, {
-  members: { files: { get: (model, props) => model.files } },
+const Review = Html.component({
+  // name, props, model and message
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      report: (model) => ({ files: model.files }),
+    },
+  },
+}).make({
+  // init, update and view
 });
+
+defineWidget("lf-review", Review, { members: { files: {} } });
 ```
 
 Consumers bind either a source or another widget's output through the same input:

@@ -305,16 +305,7 @@ html[data-lf-interactive] lf-worktree[open]:not(:defined)::before {
   font: var(--lf-font-small);
   block-size: calc(max(4rem, var(--lf-aim-floor)) + var(--lf-sp-3) + 1lh);
 }
-:is(
-    html[data-lf-interactive] lf-worktree:not([open]):not(:defined),
-    html[data-lf-interactive]
-      lf-worktree:not([open]):not(:defined)
-      > :where([data-lf-gen])
-      > *
-      > *
-      > :where([data-lf-authored])
-  )
-  > *:where(:not([data-lf-gen])) {
+html[data-lf-interactive] lf-worktree:not([open]):not(:defined) > * {
   display: none;
 }
 html[data-lf-interactive] lf-worktree-diffs:not(:defined)::before {

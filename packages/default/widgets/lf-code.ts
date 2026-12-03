@@ -46,6 +46,7 @@ import {
   defineWidget,
   HoldPresentation,
   Contribute,
+  Members,
   Outlet,
   type DrawnRow,
   widgetProps,
@@ -398,6 +399,14 @@ export const Code = Html.component({
         language ? { source, language } : undefined,
     },
   },
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      // How the reader set the block to read, which the tab keeps.
+      report: ({ wrap, notesShown }) => ({ wrap: wrap ?? undefined, notesShown }),
+    },
+  },
 }).make({
   init: ({ props }) => ({
     wrap: typeof props.kept?.wrap === "boolean" ? props.kept.wrap : null,
@@ -543,11 +552,7 @@ const notesOf = (host: HTMLElement) =>
 
 defineWidget("lf-code", Component.provide(Code, colorCode), {
   properties: ["playhead"],
-  // How the reader set the block to read, which the tab keeps.
-  members: {
-    wrap: { get: ({ wrap }) => wrap ?? undefined, kept: true },
-    notesShown: { get: ({ notesShown }) => notesShown, kept: true },
-  },
+  members: { wrap: { kept: true }, notesShown: { kept: true } },
   inputs: (host) => ({
     source: bodyText(host),
     language: codeLanguage(host) ?? null,

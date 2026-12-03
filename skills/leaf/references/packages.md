@@ -105,10 +105,12 @@ ties. Because `defaults.css` and `overrides.css` also reach Leaf's panel and thr
 scope every rule (`lf-tag .part` in document, `:host(lf-tag) .part` or
 `:host(lf-tag.ready)` in shadow; use child combinators or package classes so rules don't
 bleed into nested foreign widgets). A view that places its children with `authored`
-holds them in an element marked `data-lf-authored`: a child selector reaches them
-through it once the view draws (`lf-tag > [data-lf-gen] > * > [data-lf-authored] >
-child`), and a rule for the view's own nodes stops there (`@scope (lf-tag) to
-([data-lf-authored])`), so it misses a nested widget's. Avoid `!important` and inline styles. Split large
+holds them in an element marked `data-lf-authored`, where the view draws it, so a child
+selector names both places a child stands: in the widget before the view draws, and in
+that element after (`:is(lf-tag, lf-tag > [data-lf-gen] > * > [data-lf-authored]) >
+child` for an outlet the view's top element holds). A rule for the view's own nodes
+stops there (`@scope (lf-tag) to ([data-lf-authored])`), so it misses a nested
+widget's. Avoid `!important` and inline styles. Split large
 sheets with `@import "./styles/tabs.css";` (optionally `layer(name)`)—composition inlines
 local imports with no build step.
 

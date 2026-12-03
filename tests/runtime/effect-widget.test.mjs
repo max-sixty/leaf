@@ -21,7 +21,10 @@ import { createStateAtom } from "/runtime/base/state-atom.js";
 import {
   Contribute,
   HoldPresentation,
+  MemberSets,
+  Members,
   Outlet,
+  authored as authoredOutlet,
   authoredChildren,
   declare,
   defineWidget,
@@ -277,23 +280,28 @@ test("a property the page set before the tag was defined is a prop once it upgra
 
 const DialMessage = UiSchema.TaggedEnum({ Set: { at: Schema.Number } });
 
-// A widget whose Model holds a number that a member reads and sets.
+/** What the component of a widget with members reads: Leaf's owner, to which `report`
+ *  gives the members' values by name (effect-widget.js, Members). */
+const reports = (/** @type {(model: any, props: any) => object} */ report) => ({
+  members: { owner: Members, optional: true, report },
+});
+
+// A widget whose Model holds a number that a member gives and sets.
 const Dial = Html.component({
   name: "Dial",
   props: Schema.Struct({ ...widgetProps }),
   model: Schema.Struct({ at: Schema.Number }),
   message: DialMessage,
+  reads: reports(({ at }) => ({ at })),
 }).make({
   init: () => ({ at: 0 }),
   update: (_$, /** @type {{at: number}} */ message) => ({ at: message.at }),
   view: (h, /** @type {{at: number}} */ model) => h.output.children(String(model.at)),
+  subscriptions: () => [MemberSets()],
 });
 
 const dialMembers = {
-  at: {
-    get: (/** @type {{at: number}} */ model) => model.at,
-    set: (/** @type {number} */ at) => DialMessage.Set({ at }),
-  },
+  at: { set: (/** @type {number} */ at) => DialMessage.Set({ at }) },
 };
 
 test("a member set before the element connects reaches its root, and draws before lf-commands", async () => {
@@ -311,9 +319,9 @@ test("a member set before the element connects reaches its root, and draws befor
   el.addEventListener("lf-commands", () => announced.push(shown(el)));
   document.body.append(el);
   try {
-    assert.equal(el.at, 3);
     assert.equal(pending.length, 1);
     await pending[0];
+    assert.equal(el.at, 3);
     assert.equal(shown(el), "3");
     assert.equal(announced.at(-1), "3");
   } finally {
@@ -355,6 +363,47 @@ test("a set that changes no prop's value, or reaches a failed root, starts no dr
   }
 });
 
+// A dial that says `turned` as its update moves it.
+const Turned = UiSchema.TaggedEnum({ Turned: { at: Schema.Number } });
+const TurnedDial = Html.component({
+  name: "TurnedDial",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ at: Schema.Number }),
+  message: DialMessage,
+  events: Turned,
+  reads: reports(({ at }) => ({ at })),
+}).make({
+  init: () => ({ at: 0 }),
+  update: { Set: ($, { at }) => $.set({ at }).emit(Turned.Turned({ at })) },
+  view: (h, /** @type {{at: number}} */ model) => h.output.children(String(model.at)),
+  subscriptions: () => [MemberSets()],
+});
+
+test("a listener of the component's own event reads each member as the event says", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, TurnedDial, { members: dialMembers });
+  const el = /** @type {HTMLElement & {at: number}} */ (document.createElement(tag));
+  document.body.append(el);
+  /** @type {[unknown, number][]} */
+  const read = [];
+  el.addEventListener("turned", (event) =>
+    read.push([/** @type {any} */ (event).detail.at, el.at]),
+  );
+  try {
+    await settled();
+    el.at = 4;
+    await settled();
+    el.at = 7;
+    await settled();
+    assert.deepEqual(read, [
+      [4, 4],
+      [7, 7],
+    ]);
+  } finally {
+    el.remove();
+  }
+});
+
 test("a member set as the draw of the held ones is said lands after every held one", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Dial, { members: dialMembers });
@@ -372,9 +421,9 @@ test("a member set as the draw of the held ones is said lands after every held o
   });
   document.body.append(el);
   try {
-    assert.equal(el.at, 3);
     assert.equal(pending.length, 2);
     await pending[1];
+    assert.equal(el.at, 3);
     assert.equal(shown(el), "3");
   } finally {
     el.remove();
@@ -387,6 +436,7 @@ test("a member whose update fails the root says that draw, and a set after it sa
     props: Schema.Struct({ ...widgetProps }),
     model: Schema.Struct({ at: Schema.Number }),
     message: DialMessage,
+    reads: reports(({ at }) => ({ at })),
   }).make({
     init: () => ({ at: 0 }),
     update: (_$, /** @type {{at: number}} */ message) => {
@@ -394,6 +444,7 @@ test("a member whose update fails the root says that draw, and a set after it sa
       return { at: message.at };
     },
     view: (h, /** @type {{at: number}} */ model) => h.output.children(String(model.at)),
+    subscriptions: () => [MemberSets()],
   });
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Faulty, { members: dialMembers });
@@ -407,7 +458,9 @@ test("a member whose update fails the root says that draw, and a set after it sa
   try {
     await settled();
     said.length = 0;
+    // A set in the task whose set failed the root reaches no root, now or later.
     el.at = -1;
+    el.at = 3;
     await settled();
     assert.deepEqual(said, ["pending-task", "lf-commands"]);
     assert.equal(shown(el), undefined);
@@ -415,6 +468,12 @@ test("a member whose update fails the root says that draw, and a set after it sa
     el.at = 2;
     await settled();
     assert.deepEqual(said, []);
+    el.remove();
+    await settled();
+    document.body.append(el);
+    await settled();
+    assert.equal(shown(el), "0");
+    said.length = 0;
     // A held message that fails the root as it mounts says its draw too.
     const early = /** @type {HTMLElement & {at: number}} */ (
       document.createElement(tag)
@@ -431,7 +490,7 @@ test("a member whose update fails the root says that draw, and a set after it sa
   }
 });
 
-test("a member the page set before the tag was defined reaches the Model once it mounts", () => {
+test("a member the page set before the tag was defined reaches the Model once it mounts", async () => {
   const tag = `lf-effect-${++tags}`;
   const el = /** @type {HTMLElement & {at?: number}} */ (document.createElement(tag));
   el.at = 7;
@@ -439,6 +498,7 @@ test("a member the page set before the tag was defined reaches the Model once it
   defineWidget(tag, Dial, { members: dialMembers });
   try {
     assert.equal(Object.hasOwn(el, "at"), false);
+    await settled();
     assert.equal(el.at, 7);
   } finally {
     el.remove();
@@ -453,9 +513,15 @@ const Held = Html.component({
   props: Schema.Struct({ ...widgetProps }),
   model: Schema.Struct({ at: Schema.Number }),
   message: DialMessage,
+  reads: reports(({ at }, props) => ({
+    at,
+    decision: props.state?.decide ?? null,
+    count: at,
+  })),
 }).make({
   init: () => ({ at: 0 }),
   update: (_$, /** @type {{at: number}} */ message) => ({ at: message.at }),
+  subscriptions: () => [MemberSets()],
   view: (h, /** @type {{at: number}} */ model) => {
     const state = /** @type {any} */ (h.props.state);
     const decision = state?.decide ?? null;
@@ -466,14 +532,7 @@ const Held = Html.component({
   },
 });
 
-const heldMembers = {
-  ...dialMembers,
-  decision: {
-    get: (/** @type {unknown} */ _model, /** @type {{state?: any}} */ props) =>
-      props.state?.decide ?? null,
-  },
-  count: { get: (/** @type {{at: number}} */ model) => model.at },
-};
+const heldMembers = { ...dialMembers, decision: {}, count: {} };
 
 /** An element of a new tag drawing `Held`, and what it held at each `change` it
  *  said. */
@@ -499,11 +558,20 @@ test("a member named as a property every element has, or as one Leaf reads, is r
   for (const name of ["id", "hidden", "lfParts"]) {
     const tag = `lf-effect-${++tags}`;
     assert.throws(
-      () => defineWidget(tag, Dial, { members: { [name]: { get: () => "drawn" } } }),
+      () => defineWidget(tag, Dial, { members: { [name]: {} } }),
       new RegExp(`every element has a property ${name}`),
     );
     assert.equal(customElements.get(tag), undefined);
   }
+});
+
+test("a widget with members whose component reads no Members is refused as the widget is defined", () => {
+  const tag = `lf-effect-${++tags}`;
+  assert.throws(
+    () => defineWidget(tag, Verdict, { members: { verdict: {} } }),
+    /reads Members/,
+  );
+  assert.equal(customElements.get(tag), undefined);
 });
 
 test("a member with no set is an output: the element gives it, and says change as a prop or the Model leaves it another value", async () => {
@@ -512,15 +580,15 @@ test("a member with no set is an output: the element gives it, and says change a
   assert.equal(el.decision, undefined);
   document.body.append(el);
   try {
+    // What the root starts with is the element's as its root stands, and said a
+    // microtask on.
+    assert.equal(el.decision, null);
     await settled();
     assert.deepEqual(said, [[null, 0]]);
     el.state = { decide: { value: "ship" } };
-    // A member reads the props and Model as they stand, before any `change`.
-    assert.deepEqual(el.decision, { value: "ship" });
     await settled();
     assert.deepEqual(said.at(-1), [{ value: "ship" }, 0]);
     el.at = 2;
-    assert.equal(/** @type {any} */ (el).count, 2);
     await settled();
     assert.deepEqual(said.at(-1), [{ value: "ship" }, 2]);
     assert.equal(said.length, 3);
@@ -541,13 +609,14 @@ test("a member a script sets after a property reads the property the script set"
     props: Schema.Struct({ ...widgetProps, rows: Schema.optional(Schema.Unknown) }),
     model: Schema.Struct({ at: Schema.Number }),
     message: DialMessage,
+    reads: reports(({ at }) => ({ at })),
   }).make({
     init: () => ({ at: 0 }),
     update: (_$, /** @type {{at: number}} */ message) => ({ at: message.at }),
     view: (h) => h.output.children(String(h.props.rows)),
     subscriptions: ({ props, model }) => {
       seen.push(`${String(props.rows)}@${model.at}`);
-      return [];
+      return [MemberSets()];
     },
   });
   /** @type {string[]} */
@@ -638,12 +707,7 @@ test("a widget's announced draw settles though giving its props throws", async (
 test("a member a script sets says no change as it moves, by the script's set or the component's own message", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Stepping, {
-    members: {
-      step: {
-        get: (/** @type {{step: number}} */ model) => model.step,
-        set: () => Stepped.ClickedStep(),
-      },
-    },
+    members: { step: { set: () => Stepped.ClickedStep() } },
   });
   const el = /** @type {HTMLElement & {step: number}} */ (document.createElement(tag));
   let changes = 0;
@@ -654,10 +718,11 @@ test("a member a script sets says no change as it moves, by the script's set or 
   try {
     await settled();
     /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
+    await settled();
     assert.equal(el.step, 1);
     el.step = 0;
-    assert.equal(el.step, 2);
     await settled();
+    assert.equal(el.step, 2);
     assert.equal(changes, 0);
   } finally {
     el.remove();
@@ -710,6 +775,7 @@ const Bumped = Html.component({
   props: Schema.Struct({ ...widgetProps }),
   model: Schema.Struct({ n: Schema.Number }),
   message: BumpMessage,
+  reads: reports(({ n }) => ({ n })),
 }).make({
   init: () => ({ n: 0 }),
   update: { Bumped: ($) => $.evolve({ n: $.model.n + 1 }) },
@@ -721,9 +787,7 @@ const Bumped = Html.component({
 
 test("a change follows the component's own message, one a Mount of the first draw sends included", async () => {
   const tag = `lf-effect-${++tags}`;
-  defineWidget(tag, Bumped, {
-    members: { n: { get: (/** @type {{n: number}} */ model) => model.n } },
-  });
+  defineWidget(tag, Bumped, { members: { n: {} } });
   const el = /** @type {HTMLElement & {n: number}} */ (document.createElement(tag));
   /** @type {number[]} */
   const said = [];
@@ -731,7 +795,7 @@ test("a change follows the component's own message, one a Mount of the first dra
   document.body.append(el);
   try {
     await settled();
-    // Nothing but Effect UI's log tells the element of the Mount's message.
+    // The Mount's message reaches the element through the report of its draw.
     assert.equal(said.at(-1), 1);
     assert.equal(el.n, 1);
     assert.equal(shown(el), "1");
@@ -798,6 +862,7 @@ for (const failedFirst of [false, true])
       props: Schema.Struct({ ...widgetProps, label: Schema.optional(Schema.String) }),
       model: Schema.Struct({ copied: Schema.String }),
       message: Copied,
+      reads: reports(() => ({})),
     }).make({
       init: () => ({ copied: "" }),
       update: {
@@ -805,6 +870,7 @@ for (const failedFirst of [false, true])
       },
       view: (h, model) =>
         h.output.onMount(Drop()).children(`${h.props.label ?? "none"}/${model.copied}`),
+      subscriptions: () => [MemberSets()],
     });
     const tag = `lf-effect-${++tags}`;
     defineWidget(tag, Shows, {
@@ -812,7 +878,7 @@ for (const failedFirst of [false, true])
         if (!get(ready.atom)) throw new Error("not ready");
         return get(gone.atom) ? {} : { label: "old" };
       },
-      members: { copy: { get: () => undefined, set: () => Copied.Copied() } },
+      members: { copy: { set: () => Copied.Copied() } },
     });
     const el = /** @type {HTMLElement & {copy: unknown}} */ (
       document.createElement(tag)
@@ -1150,6 +1216,78 @@ test("an outlet the view drew inside fails the widget and leaves the author's no
     assert.match(String(errors[0]), /drew inside an outlet/);
     assert.equal(el.querySelector("#a")?.parentElement, el);
     assert.ok(el.querySelector("#typed"));
+  } finally {
+    el.remove();
+  }
+});
+
+// A view that shows all the author's children between two lines of its own, as a slot
+// would, and marks the child named `a`, and one a script names `script`.
+const Holding = Html.component({
+  name: "Holding",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    h.div.children(
+      h.p.class("before").children("before"),
+      authoredOutlet(h, {
+        attrs: { a: { "data-marked": "" }, script: { "data-marked": "" } },
+      }),
+      h.p.class("after").children("after"),
+    ),
+});
+
+test("authored shows the author's children in order between what the view draws, marks those it names, and gives them back in order", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Holding);
+  const el = document.createElement(tag);
+  el.innerHTML = '<aside id="a"><input id="typed"></aside><p id="b">B</p>';
+  const typed = /** @type {HTMLInputElement} */ (el.querySelector("#typed"));
+  typed.value = "kept words";
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  /** @param {Iterable<Node>} nodes */
+  const ids = (nodes) => [...nodes].map((node) => /** @type {Element} */ (node).id);
+  document.body.append(el);
+  try {
+    await settled();
+    const outlet = el.querySelector("[data-lf-authored]");
+    assert.deepEqual(
+      [...(outlet?.parentElement?.children ?? [])].map((child) => child.className),
+      ["before", "", "after"],
+    );
+    assert.deepEqual(ids(outlet?.children ?? []), ["a", "b"]);
+    assert.deepEqual(ids(authoredChildren(el)), ["a", "b"]);
+    assert.equal(el.querySelector("#a")?.hasAttribute("data-marked"), true);
+    assert.equal(el.querySelector("#b")?.hasAttribute("data-marked"), false);
+    assert.equal(el.querySelector("#typed"), typed);
+    assert.equal(typed.value, "kept words");
+    // A child a script appends to the element joins the rest, and takes what the view
+    // states on it.
+    const script = document.createElement("p");
+    script.id = "script";
+    el.append(script);
+    await settled();
+    assert.deepEqual(ids(outlet?.children ?? []), ["a", "b", "script"]);
+    assert.equal(script.hasAttribute("data-marked"), true);
+  } finally {
+    el.remove();
+  }
+  await settled();
+  assert.deepEqual(ids(el.children), ["a", "b", "script"]);
+  assert.equal(el.querySelector("#typed"), typed);
+  // Connected again, a fresh root holds them again.
+  document.body.append(el);
+  try {
+    await settled();
+    assert.deepEqual(ids(el.querySelector("[data-lf-authored]")?.children ?? []), [
+      "a",
+      "b",
+      "script",
+    ]);
   } finally {
     el.remove();
   }
@@ -1621,9 +1759,11 @@ const Stepping = Html.component({
   props: Schema.Struct({ ...widgetProps }),
   model: Schema.Struct({ step: Schema.Number }),
   message: Stepped,
+  reads: reports(({ step }) => ({ step })),
 }).make({
   init: () => ({ step: 0 }),
   update: { ClickedStep: ($) => ({ step: $.model.step + 1 }) },
+  subscriptions: () => [MemberSets()],
   // First is there to press past the first step, as lf-timeline's Home is.
   view: (h, /** @type {{step: number}} */ model) =>
     h.button
@@ -2418,6 +2558,7 @@ test("a root that closes gives what its last task left, and puts the user nowher
     props: Schema.Struct({ ...widgetProps, note: Schema.String }),
     model: Schema.Struct({}),
     message: Schema.Never,
+    reads: reports((_model, { note }) => ({ note })),
   }).make({
     init: () => ({}),
     update: {},
@@ -2427,12 +2568,7 @@ test("a root that closes gives what its last task left, and puts the user nowher
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, OutputWidget, {
     inputs: (_element, { get }) => ({ note: get(note.atom) }),
-    members: {
-      note: {
-        get: (/** @type {unknown} */ _model, /** @type {{note: string}} */ props) =>
-          props.note,
-      },
-    },
+    members: { note: {} },
   });
   const el = /** @type {HTMLElement & {note?: string}} */ (document.createElement(tag));
   const elsewhere = document.createElement("button");
@@ -2719,6 +2855,11 @@ const Keeper = Html.component({
     drafts: Schema.Record(Schema.String, Schema.String),
   }),
   message: KeptMessage,
+  reads: reports(({ wrap, resting, drafts }) => ({
+    wrap,
+    atRest: resting ? wrap : undefined,
+    drafts,
+  })),
 }).make({
   init: ({ props }) => ({
     wrap: props.kept?.wrap === true,
@@ -2735,21 +2876,18 @@ const Keeper = Html.component({
       return $.evolve({ drafts });
     },
   },
+  subscriptions: () => [MemberSets()],
   view: (h, model) =>
     h.button
       .on("click", KeptMessage.Toggled())
       .children(model.wrap ? "wrapped" : "plain"),
 });
-/** @typedef {{wrap: boolean, resting: boolean, drafts: Record<string, string>}} Kept */
 const keeperMembers = {
-  wrap: { get: (/** @type {Kept} */ model) => model.wrap, kept: true },
-  atRest: {
-    get: (/** @type {Kept} */ model) => (model.resting ? model.wrap : undefined),
-    kept: true,
-  },
-  drafts: { get: (/** @type {Kept} */ model) => model.drafts, kept: true },
+  wrap: { kept: true },
+  atRest: { kept: true },
+  drafts: { kept: true },
   // Sends the component a message, as a script's set does.
-  send: { get: () => undefined, set: (/** @type {any} */ message) => message },
+  send: { set: (/** @type {any} */ message) => message },
 };
 const keeperTag = `lf-effect-${++tags}`;
 defineWidget(keeperTag, Keeper, { members: keeperMembers });
@@ -2785,7 +2923,7 @@ test("a kept member is kept as an update leaves it another value, never as its r
     await settled();
     assert.deepEqual(written, []);
     assert.deepEqual(keptMembers(el, keptNames), {});
-    // The component's own message, which only Effect UI's log tells the element of.
+    // The component's own message.
     /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
     await settled();
     assert.deepEqual(keptMembers(el, keptNames), { wrap: true, atRest: true });
@@ -2921,6 +3059,10 @@ test("a kept member that reads a prop is kept as the prop moves it, and a member
     }),
     model: Schema.Struct({ presses: Schema.Number }),
     message: BumpMessage,
+    reads: reports((_model, props) => {
+      readFrom = props;
+      return { note: props.note };
+    }),
   }).make({
     init: () => ({ presses: 0 }),
     update: { Bumped: ($) => $.evolve({ presses: $.model.presses + 1 }) },
@@ -2938,15 +3080,7 @@ test("a kept member that reads a prop is kept as the prop moves it, and a member
       void get(again.atom),
       { note: get(note.atom), list: [1, 2] }
     ),
-    members: {
-      note: {
-        get: (/** @type {unknown} */ _model, /** @type {{note: string}} */ props) => {
-          readFrom = props;
-          return props.note;
-        },
-        kept: true,
-      },
-    },
+    members: { note: { kept: true } },
   });
   const el = /** @type {HTMLElement & {note: string}} */ (document.createElement(tag));
   el.id = "noted";
@@ -3157,5 +3291,50 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' under the
   } finally {
     el.remove();
     setMounted(previousApp);
+  }
+});
+
+test("a writable member takes each set in the order made, ones made before its root stood included", async () => {
+  const el = /** @type {HTMLElement & {send: unknown, drafts: unknown}} */ (
+    document.createElement(keeperTag)
+  );
+  el.send = KeptMessage.Typed({ file: "a.md", text: "one" });
+  el.send = KeptMessage.Typed({ file: "a.md", text: "two" });
+  document.body.append(el);
+  try {
+    await settled();
+    assert.deepEqual(el.drafts, { "a.md": "two" });
+    el.send = KeptMessage.Typed({ file: "a.md", text: "three" });
+    el.send = KeptMessage.Typed({ file: "a.md", text: "four" });
+    await settled();
+    assert.deepEqual(el.drafts, { "a.md": "four" });
+  } finally {
+    el.remove();
+  }
+});
+
+// A change's report reaches the element in the flush the change queues, so the root
+// closes past that flush (effect-widget.js, Members). This fails where Effect UI stops
+// reporting inside a flush it queues with `queueMicrotask` as the change is made.
+test("a change made in the task that removes the element is kept, before it leaves or after", async () => {
+  const { el, restore } = keeper("leaving");
+  try {
+    await settled();
+    /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
+    el.remove();
+    await settled();
+    assert.deepEqual(keptMembers(el, keptNames), { wrap: true, atRest: true });
+    document.body.append(el);
+    await settled();
+    el.remove();
+    el.send = KeptMessage.Typed({ file: "last.md", text: "the last words" });
+    await settled();
+    assert.deepEqual(keptMembers(el, keptNames), {
+      wrap: true,
+      atRest: true,
+      drafts: { "last.md": "the last words" },
+    });
+  } finally {
+    restore();
   }
 });

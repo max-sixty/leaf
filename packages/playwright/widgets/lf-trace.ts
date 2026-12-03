@@ -110,6 +110,8 @@ import {
   declare,
   defineWidget,
   Contribute,
+  Members,
+  MemberSets,
   widgetProps,
   type DrawnKeys,
   type DrawnRow,
@@ -3229,12 +3231,28 @@ export const Trace = Html.component({
   model: Model,
   message: Message,
   events: TraceEvent,
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      report: (model) => ({
+        view: keptOf(model),
+        playing: model.playing,
+        // A view asked for before the recording arrives, a fit included, is the one it
+        // will show.
+        inspectionView: model.pendingInspection
+          ? model.pendingInspection.view
+          : here(model).image,
+        pairedMoment: model.compared,
+      }),
+    },
+  },
 }).make({
   init: ({ props }) => settle(contextOf(props), initialModel(props)),
   // Playback is a clock that runs while the Model plays, and stops as the page hides;
   // while it plays, the frame it waits on and the next few captures decode.
   subscriptions: ({ props, model }) => {
-    if (!model.playing) return [];
+    if (!model.playing) return [MemberSets()];
     const ctx = contextOf(props);
     const settled = settle(ctx, model);
     const picture = pictureOf(ctx, settled);
@@ -3249,6 +3267,7 @@ export const Trace = Html.component({
         : [],
     );
     return [
+      MemberSets(),
       HtmlSubscription.onAnimationFrame((delta) => Message.Ticked({ delta })),
       HtmlSubscription.onVisibility((visible) =>
         Message.ChangedVisibility({ visible }),
@@ -3569,19 +3588,14 @@ defineWidget("lf-trace", Trace, {
     quoted: host.matches("[data-lf-exhibit] *"),
   }),
   members: {
-    view: { get: keptOf, kept: true },
+    view: { kept: true },
     playing: {
-      get: (model) => model.playing,
       set: (value) => {
         if (typeof value !== "boolean") throw new TypeError("playing takes a boolean");
         return value ? Message.Played() : Message.Paused();
       },
     },
     inspectionView: {
-      // A view asked for before the recording arrives, a fit included, is the one it
-      // will show.
-      get: (model) =>
-        model.pendingInspection ? model.pendingInspection.view : here(model).image,
       set: (value) => {
         const view = Schema.decodeUnknownOption(Schema.NullOr(ImageView))(value);
         if (Option.isNone(view))
@@ -3590,7 +3604,6 @@ defineWidget("lf-trace", Trace, {
       },
     },
     pairedMoment: {
-      get: (model) => model.compared,
       set: (value) => {
         if (typeof value !== "string" && value !== null)
           throw new TypeError("pairedMoment takes a bookmark key or null");

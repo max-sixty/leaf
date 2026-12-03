@@ -107,7 +107,7 @@ import {
   titledElement,
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, Members, widgetProps } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";
@@ -129,7 +129,8 @@ type Section = {
   heading: Element | null;
   destination: Element;
 };
-type Row = Section & { marks: Marks };
+// A row as the props hold it: its section's data, without the nodes the Mounts read.
+type Row = Omit<Section, "heading" | "destination"> & { marks: Marks };
 type TocOutline = {
   readonly main: Element | null;
   readonly sections: readonly {
@@ -1067,6 +1068,9 @@ export const Toc = Html.component({
   props: TocProps,
   model: TocModel,
   message: TocMessage,
+  reads: {
+    members: { owner: Members, optional: true, report: ({ fold }) => ({ fold }) },
+  },
 }).make({
   init: ($) => {
     const kept = $.props.kept?.fold;
@@ -1255,7 +1259,7 @@ function stableOutline(
 }
 
 defineWidget("lf-toc", Toc, {
-  members: { fold: { get: ({ fold }) => fold, kept: true } },
+  members: { fold: { kept: true } },
   inputs: (element, { get, reread, signal }) => {
     const { main, sections } = readOutline(get, element, (heading) =>
       named(get, heading),

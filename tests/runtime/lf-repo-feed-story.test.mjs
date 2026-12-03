@@ -157,10 +157,14 @@ test("a feed whose source empties reports the empty draw", async () => {
   feed.addEventListener("pending-task", (event) =>
     pending.push(/** @type {any} */ (event).complete),
   );
+  const announced = new Promise((resolve) =>
+    feed.addEventListener("pending-task", resolve, { once: true }),
+  );
   document.body.append(feed);
   try {
-    // The feed's first draw, of no value, is in before a value arrives.
-    assert.ok(pending.length);
+    // The feed's first draw, of no value, announces the work it starts, and that work
+    // is in before a value arrives.
+    await announced;
     await Promise.all(pending);
     const populated = reports(value.items.length);
     feed.value = value;

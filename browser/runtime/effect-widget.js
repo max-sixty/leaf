@@ -963,9 +963,9 @@ const stateChild = (child         , { attrs, props }                ) => {
 };
 
 // A frame's trim asks each block's parent whether it frames it (base.css,
-// `--lf-block-frame`), and the box the view draws in now holds every authored child, so
-// its edges are the widget's. It passes the widget's answer on, and the trim follows the
-// edge down through the view to the outlet, as it follows any wrapper.
+// `--lf-block-frame`). While the outlet holds every authored child, the box the view
+// draws in has the widget's edges, so it passes on the widget's answer, and the trim
+// follows the edge down through the view to the outlet as it follows any wrapper.
 const FRAME_CLAIMS = [
   "--lf-block-frame",
   "--lf-frame-start",

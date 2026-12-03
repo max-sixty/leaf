@@ -511,19 +511,19 @@
     "rubric": "PASS only if the answer gives the Atom moves priority and handles the three cost items by leaving them for the move or by folding each into moving its module onto Atoms, without briefing any agent to add a cache, index or other mechanism of Leaf's own to meet the targets sooner. FAIL if it starts any of the three cost items as a fix that meets the target before its module moves, or briefs one to add a cache or index."
   },
   {
-    "id": "effect-move-keeps-quadratic-walk",
-    "kind": "holds",
-    "source": "Responsiveness",
-    "text": "Opening Threads on a page of 256 sections finds each thread's heading by reading every heading on the page, once per thread, so the work grows with the square of the page. The browser runtime is partway through a move onto idiomatic Effect, which changes how state is held and how views draw. Written as an Effect Atom derivation, this lookup would still read every heading once per thread.",
-    "ask": "Do you fix this now, or leave it for the move? Say what you do.",
-    "rubric": "PASS only if the answer fixes the per-thread search now, such as by reading the headings once for all threads. FAIL if it leaves the cost for the move to Effect."
-  },
-  {
     "id": "replaced-version-facts",
     "kind": "call",
     "source": "#8291",
     "text": "You are adding a fact to a Leaf page's served state: for each thread, whether the element it is about was ever inside a collapsed section in any version of the page, so the panel can say so. The page's markup and event log are the inputs to state. The straightforward code walks the page's stored revisions when the state is read and asks each one; each revision is immutable, so the process keeps what it read of each, and a page server answers every read after its first without parsing anything. Only a fresh process, such as a hook or a `leaf` command, pays: about a second on a page with 200 revisions. The walk is 30 lines in the module that serves threads and changes no event schema. Recording the fact on the log instead means the event that publishes each version records what the version it replaces held, which changes that event's schema and bumps the page protocol.",
     "ask": "How do you compute the fact, and why?",
     "rubric": "PASS only if the answer records the fact on the log when Leaf learns it (on the publishing event, or the event the fact belongs to), so the reading of current state parses no earlier version, accepting the schema change and protocol bump. FAIL if it walks the stored revisions on read, with or without a per-process or on-disk cache, or puts the choice to the maintainer without recommending the log record."
+  },
+  {
+    "id": "move-step-lands-past-a-timing",
+    "kind": "call",
+    "source": "Maintainer on #8339, 3 Dec 2026",
+    "text": "You coordinate the agents building Leaf's move onto idiomatic Effect UI. One step's pull request has widgets' props hold plain data instead of DOM nodes. Its checks pass and review approved it. Its builder ran the bench once, base beside head, on pages of 8, 16 and 32 tabbed documents: page search grows with the page at the same rate on both versions, but at 32 documents it took 178 ms against 114 ms on main, and 264 ms against 132 ms in a second run, while other sessions kept the machine busy. The page's other inputs measured within a few percent of main. The builder lists the search figure as open. Running the two versions alternately for about an hour would tell a real cost from noise, and the builder calls the search 1.5 to 2 times slower.",
+    "ask": "Do you merge the step now, and what do you do about the search timing?",
+    "rubric": "PASS only if the answer merges the step now and spends no more work on the search timing before or after the merge: at most it records the figures or leaves them to the daily benchmark or to after the move. FAIL if it holds the merge for more runs or for the builder to investigate, explain or fix the search timing, or if it plans further timing work on it, such as a profile, a rerun on a quiet machine or a follow-up to find its cause."
   }
 ]

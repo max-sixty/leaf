@@ -60,7 +60,7 @@ def test_worktree_summaries_share_columns_without_cramping_their_evidence(
               const box = n => n && n.getBoundingClientRect().toJSON();
               return {width: node.clientWidth, viewport: innerWidth,
                 rows: [...node.querySelectorAll(':scope > lf-worktree')]
-                  .map(host => host.shadowRoot.querySelector('.lf-worktree-summary'))
+                  .map(host => host.querySelector('.lf-worktree-summary'))
                   .map(summary => ({
                   box: box(summary), label: box(summary.querySelector('.lf-worktree-identity')),
                   line: parseFloat(getComputedStyle(summary).lineHeight),

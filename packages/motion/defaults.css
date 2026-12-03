@@ -14,23 +14,26 @@ lf-motion:not(:defined)::before {
 }
 @container (max-width: 30rem) {
   lf-motion:not(:defined)::before,
-  lf-motion > * {
+  :is(lf-motion, lf-motion > :where([data-lf-gen]) > * > :where([data-lf-authored]))
+    > :where(:not([data-lf-gen])) {
     --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
   }
 }
 
-/* What sticks among the previews sticks beneath the transport. */
-lf-motion > * {
+/* What sticks among the previews sticks beneath the transport. The previews are the
+ * element's children before it draws, and then stand where its view holds them
+ * (`authored`); the box the view draws in is none of them. */
+:is(lf-motion, lf-motion > :where([data-lf-gen]) > * > :where([data-lf-authored]))
+  > :where(:not([data-lf-gen])) {
   --lf-top: calc(var(--lf-motion-top) + var(--lf-motion-toolbar-height));
 }
 
-/* The transport, in the shadow root, styled by its parts so the look reaches a page
- * without Leaf too: one sticky row over the previews the slot shows, opaque on the
- * surface that holds the recordings. */
-lf-motion::part(study) {
+/* The transport, styled by its parts so the look reaches a page without Leaf too: one
+ * sticky row over the previews, opaque on the surface that holds the recordings. */
+lf-motion [part~="study"] {
   display: contents;
 }
-lf-motion::part(controls) {
+lf-motion [part~="controls"] {
   position: sticky;
   top: var(--lf-top);
   z-index: 2;
@@ -46,43 +49,43 @@ lf-motion::part(controls) {
   --lf-head-inset: 8px;
   font: var(--lf-font-small);
 }
-lf-motion::part(time) {
+lf-motion [part~="time"] {
   min-inline-size: 80px;
   min-block-size: var(--lf-line);
   accent-color: var(--lf-accent);
 }
-lf-motion::part(clock) {
+lf-motion [part~="clock"] {
   inline-size: 9ch;
   text-align: end;
   font-variant-numeric: tabular-nums;
   color: var(--lf-muted);
 }
-lf-motion::part(speed) {
+lf-motion [part~="speed"] {
   display: flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
 }
-lf-motion::part(speed-select) {
+lf-motion [part~="speed-select"] {
   min-block-size: var(--lf-line);
 }
-lf-motion::part(play) {
+lf-motion [part~="play"] {
   --lf-icon-action-face: var(--lf-motion-control-height);
 }
 @container (max-width: 30rem) {
-  lf-motion::part(controls) {
+  lf-motion [part~="controls"] {
     --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
     grid-template-columns: auto 1fr auto;
   }
-  lf-motion::part(speed) {
+  lf-motion [part~="speed"] {
     grid-column: 3;
     grid-row: 1;
   }
-  lf-motion::part(time) {
+  lf-motion [part~="time"] {
     grid-column: 1 / 3;
     grid-row: 2;
   }
-  lf-motion::part(clock) {
+  lf-motion [part~="clock"] {
     grid-column: 3;
     grid-row: 2;
   }

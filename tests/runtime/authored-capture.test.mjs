@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "../../packages/diff/widgets/lf-worktree.js";
 import "../../packages/diff/widgets/lf-worktree-diffs.js";
+import { authoredChildren } from "/runtime/effect-widget.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   rememberAuthoredParents,
@@ -189,11 +190,10 @@ test("worktree presentation keeps native disclosure and authored evidence while 
   host.append(evidence);
   collection.append(host);
   document.querySelector("main").append(collection);
-  const root = /** @type {ShadowRoot} */ (host.shadowRoot);
-  // The collection draws its overview in light DOM, before its members.
+  // The collection draws its overview before its members.
   const overview = /** @type {Element} */ (collection.firstElementChild);
-  const disclosure = root.querySelector("details");
-  const summary = root.querySelector("summary");
+  const disclosure = /** @type {HTMLDetailsElement} */ (host.querySelector("details"));
+  const summary = /** @type {HTMLElement} */ (host.querySelector("summary"));
   disclosure.open = true;
   summary.focus();
   /** @type {PromiseLike<unknown>[]} */
@@ -206,12 +206,13 @@ test("worktree presentation keeps native disclosure and authored evidence while 
   // A descendant connecting is what redraws a kept widget in place.
   evidence.dispatchEvent(new Event("lf-connect", { bubbles: true, composed: true }));
   await Promise.all(pending);
-  assert.equal(root.querySelector("details"), disclosure);
+  assert.equal(host.querySelector("details"), disclosure);
   assert.equal(disclosure.open, true);
-  assert.equal(root.activeElement, summary);
-  assert.equal(host.firstElementChild, evidence);
-  assert.equal(root.querySelector("slot").assignedNodes()[0], evidence);
-  assert.match(root.querySelector(".lf-worktree-stats").textContent, /2 files/);
+  assert.equal(document.activeElement, summary);
+  // The evidence is the author's node, held in the disclosure's body.
+  assert.deepEqual(authoredChildren(host), [evidence]);
+  assert.equal(evidence.closest(".lf-worktree-body")?.parentElement, disclosure);
+  assert.match(host.querySelector(".lf-worktree-stats").textContent, /2 files/);
   assert.match(overview.querySelector(".lf-worktree-stats").textContent, /\+7/);
   assert.equal(overview.nextElementSibling, host);
   assert.equal(collection.shadowRoot, null);

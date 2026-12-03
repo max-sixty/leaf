@@ -465,8 +465,13 @@
   // The size each element last painted at, transform included. A box painted at the same
   // size again is taken as unchanged, without touching style or layout.
   const paintings = new WeakMap();
+  // Whether an animation ran when the last reading was delivered.
+  let moved = false;
   // Judges an update's reading, then reads the next update's too while an animation runs,
-  // which changes boxes with no DOM write, whether it has started moving yet or not.
+  // which changes boxes with no DOM write, whether it has started moving yet or not, and
+  // once more after it ends: on a starved host an animation can be over by the time the
+  // reading of its last moving frame arrives, and only a further reading sees the box it
+  // ended at.
   const readPainted = (entries) => {
     if (!entries.length) return;
     const now = new Map();
@@ -478,7 +483,9 @@
       now.set(target, paintedBox(target, boundingClientRect));
     }
     judge(now, (element) => now.get(element) ?? sizes.get(element) ?? measure(element));
-    if (animating()) ask();
+    const moving = animating();
+    if (moving || moved) ask();
+    moved = moving;
   };
   // Judging before the frame reads the layout as the observer would: the border box,
   // and nothing for an inline box, which the observer reports as empty. What changed

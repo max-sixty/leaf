@@ -189,7 +189,6 @@ overrides:
   '@hono/node-server@<2.1.6': ^2.1.6
 
 patchedDependencies:
-  '@awesome.me/webawesome': fceb7eeb7836acd3f8a507a353484cce187114be8655cde1daacdb904714b653
   '@floating-ui/dom': a4068154e932aa84d9335be05a60e3f9d922fa91a428bb3e166796abb14317d3
   '@observablehq/plot': 287f29a373405c14698250037f75a680273ff96945ca1524f038be1cb42d5c75
   '@pierre/diffs': 3cde8de80968604582f62e01f7c192deacdb0d513653bee4b026b70a226e23f1
@@ -211,7 +210,7 @@ importers:
         version: 2.1.332
       '@awesome.me/webawesome':
         specifier: 3.15.0
-        version: 3.15.0(patch_hash=fceb7eeb7836acd3f8a507a353484cce187114be8655cde1daacdb904714b653)(@floating-ui/utils@0.2.12)(@types/node@26.6.11)(@types/react@19.3.0)
+        version: 3.15.0(@floating-ui/utils@0.2.12)(@types/node@26.6.11)(@types/react@19.3.0)
       '@babel/core':
         specifier: 8.1.4
         version: 8.1.4
@@ -5819,7 +5818,7 @@ snapshots:
       '@types/json-schema': 7.0.15
       js-yaml: 5.5.0
 
-  '@awesome.me/webawesome@3.15.0(patch_hash=fceb7eeb7836acd3f8a507a353484cce187114be8655cde1daacdb904714b653)(@floating-ui/utils@0.2.12)(@types/node@26.6.11)(@types/react@19.3.0)':
+  '@awesome.me/webawesome@3.15.0(@floating-ui/utils@0.2.12)(@types/node@26.6.11)(@types/react@19.3.0)':
     dependencies:
       '@ctrl/tinycolor': 4.1.0
       '@floating-ui/dom': 1.8.0(patch_hash=a4068154e932aa84d9335be05a60e3f9d922fa91a428bb3e166796abb14317d3)

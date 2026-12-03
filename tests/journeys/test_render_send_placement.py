@@ -105,7 +105,7 @@ def test_a_card_grows_past_a_region_that_does_not_scroll_its_subject(
             shot.get_by_role("button", name="100%", exact=True).click()
             page.keyboard.press("Escape")
         width = shot.bounding_box()["width"]
-        shot.locator("wa-comparison").click(
+        shot.locator(".lf-shotcomparison").click(
             modifiers=["Alt"], position={"x": width / 4, "y": 80}
         )
     else:

@@ -384,7 +384,7 @@ def press(tab: Tab) -> None:
 
 def aim_at_shot(tab: Tab) -> Goals:
     """Aim into the first capture, clear of its slider handle."""
-    comparison = tab.page.locator("lf-shot wa-comparison").first
+    comparison = tab.page.locator("lf-shot .lf-shotcomparison").first
     comparison.scroll_into_view_if_needed()
     box = comparison.bounding_box()
     assert box is not None
@@ -1225,7 +1225,7 @@ INPUTS: dict[str, Input] = {
         needs="lf-option",
     ),
     "flip-shot": Input(
-        press, 12, aim_at_shot, each=False, after=80, needs="lf-shot wa-comparison"
+        press, 12, aim_at_shot, each=False, after=80, needs="lf-shot .lf-shotcomparison"
     ),
     "key": Input(type_letter, 20, enter_field, each=False, after=60),
     "leave": Input(leave_field, 4, enter_field, after=200),

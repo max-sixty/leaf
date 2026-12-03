@@ -2640,13 +2640,11 @@ function draw(h             , props       , stored       ) {
             optionClass: "lf-trace-source",
             value: ([value]) => value,
             checked: ([value]) => value === (model.scope ?? ""),
-            render: (button, [value, label]) =>
-              button
-                .key(value)
-                .disabled(!trace || quoted)
-                .on("click", Message.ChoseScope({ scope: value }))
-                .children(label),
-          }).attr("hidden", choices.length < 2 ? "" : undefined),
+            disabled: !trace || quoted,
+            onPick: ([value]) => Message.ChoseScope({ scope: value }),
+            root: (group) => group.attr("hidden", choices.length < 2 ? "" : undefined),
+            render: (button, [, label]) => button.children(label),
+          }),
         ),
       h.section.class("lf-trace-bookmarks").children(
         h.div.class("lf-trace-options").children(

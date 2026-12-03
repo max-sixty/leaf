@@ -109,12 +109,6 @@
       "/vendor/pierre-trees.esm.js": [
         "../../build/entries/trees/entry.mjs"
       ],
-      "/vendor/webawesome.esm.js": [
-        "../../build/entries/webawesome/entry.mjs"
-      ],
-      "/vendor/webawesome-views.js": [
-        "../../build/entries/webawesome/views.mjs"
-      ],
       "/vendor/*": [
         "../vendor/*",
         "../../packages/code-review/vendor/*",

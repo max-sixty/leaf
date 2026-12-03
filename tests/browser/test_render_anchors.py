@@ -3370,7 +3370,8 @@ def test_an_ambiguous_revised_passage_keeps_its_section_until_the_agent_moves_it
     on. If a later version rewrites the words beside the anchored copy, that copy confirms
     almost nothing while another copy remains. Neither is now identifiable: document
     order is not evidence, so the thread falls back to its section. An anchored agent reply
-    then names the revised passage explicitly, and the complete thread moves there."""
+    then names the revised passage explicitly, and the complete thread moves there, its
+    head still quoting the words the user commented on."""
     url = serve(DRIFT_V1)
     page = open_page(browser, live_url(url))
     landed = page.evaluate("""() => {
@@ -3429,14 +3430,19 @@ def test_an_ambiguous_revised_passage_keeps_its_section_until_the_agent_moves_it
     assert reply["revision"] == 2 and reply["anchor"]["quote"] == revised_passage
     told(page)
 
+    # The head goes on quoting the words the user commented on, marked changed,
+    # while the page marks the revised passage the reply names.
     quote = thread_head(page, root["id"])
     expect(quote).not_to_have_attribute("data-lf-detached", "")
-    expect(quote).to_contain_text(revised_passage)
-    painted = page.evaluate(
-        "() => [...(CSS.highlights.get('lf-mark') ?? [])]"
-        ".map(range => range.toString()).join('')"
+    expect(quote.locator(".lf-thread-quote")).to_have_text(
+        "The version stamp never lands"
     )
-    assert revised_passage in painted
+    expect(quote.locator(".lf-anchor-status")).to_have_text("Changed")
+    page.wait_for_function(
+        "words => [...(CSS.highlights.get('lf-mark') ?? [])]"
+        ".map(range => range.toString()).join('').includes(words)",
+        arg=revised_passage,
+    )
     [stored_root, stored_reply] = [
         event
         for event in events_model.read_events(d)

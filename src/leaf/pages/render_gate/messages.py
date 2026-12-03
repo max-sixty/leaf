@@ -9,7 +9,7 @@ it, since its author may never have run `--render`. A message with no such widge
 waits on no browser.
 
 The thread commands import this module even for a message of plain text, and a write
-runs the check only on a message holding HTML (`thread.drawn_markup`), so the module
+runs the check only on a message holding HTML (`passages.drawn_markup`), so the module
 imports the browser run only where that markup places such a widget."""
 
 from pathlib import Path

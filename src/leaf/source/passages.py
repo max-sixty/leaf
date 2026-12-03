@@ -93,6 +93,17 @@ def _rendered_words(markup: str, *, image_alt=False) -> str:
     return "".join(parts)
 
 
+def _raw_html(state) -> None:
+    """Note in the parse's `env` whether the Markdown holds raw HTML: an `html_block`
+    or `html_inline` token. It runs before the task-list rule, whose checkboxes are
+    `html_inline` tokens of the dialect's own (`drawn_markup`)."""
+    state.env["raw_html"] = any(
+        token.type == "html_block"
+        or any(child.type == "html_inline" for child in token.children or ())
+        for token in state.tokens
+    )
+
+
 def _fence_words(state) -> None:
     """A message's fence shows the words on its opening line as its code's first line,
     unless one word names the language of the code below (lib/markdown.js,
@@ -154,6 +165,8 @@ def markdown_dialect(message: bool, html: bool = False):
         # once its `code` rule is off, so the rule stays on and reads nothing.
         parser.block.ruler.at("code", lambda state, start, end, silent: False)
         parser.core.ruler.after("block", "fence_words", _fence_words)
+        if html:
+            parser.core.ruler.before("github-tasklists", "raw_html", _raw_html)
     else:
         parser.core.ruler.before("text_join", "file_formulas", _file_formulas)
     assert parser.linkify is not None
@@ -231,10 +244,22 @@ def message_markup(text: str) -> str:
     return markdown_dialect(True, html=True).render(text)
 
 
-def holds_html(text: str) -> bool:
-    """Whether an agent's Markdown holds raw HTML, by whether keeping it changes what
-    the message draws. Raw HTML opens with `<`, so text without one holds none."""
-    return "<" in text and message_markup(text) != markdown_dialect(True).render(text)
+def drawn_markup(text: str) -> str:
+    """The markup an agent's message draws from `text` (`message_markup`) where its
+    Markdown holds raw HTML; else none, and the message is Markdown alone.
+
+    Raw HTML is what markdown-it reads as an `html_block` or `html_inline` token, and
+    the message dialect notes whether it read any as it parses (`_raw_html`). So one
+    parse both decides whether the message holds HTML and renders it. Raw HTML opens
+    with `<`, so text without one holds none."""
+    if "<" not in text:
+        return ""
+    parser = markdown_dialect(True, html=True)
+    env: dict = {}
+    tokens = parser.parse(text, env)
+    return (
+        parser.renderer.render(tokens, parser.options, env) if env["raw_html"] else ""
+    )
 
 
 def feed_markdown(parser, source: str) -> None:

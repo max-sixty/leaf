@@ -35,7 +35,7 @@ def checked_text(
     asks that of a message's HTML and runs only where the message holds some; this
     asks it of the link and image destinations, which is where the runtime resolves
     one — a path quoted in a sentence stays the author's words. `html` reads the text
-    as an agent's message, which draws its HTML (`thread.drawn_markup`), where
+    as an agent's message, which draws its HTML (`passages.drawn_markup`), where
     Markdown inside a `<code>` is words."""
     if text is None or not (text or allow_empty):
         raise Refused(f"empty text ({NO_BODY})")

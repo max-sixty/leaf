@@ -38,7 +38,6 @@ import hashlib
 import json
 import mimetypes
 import os
-import sys
 import tempfile
 import threading
 from collections.abc import Callable, Mapping
@@ -67,6 +66,7 @@ from leaf.base.schema import (
 )
 from leaf.base.state import fsync_parents
 from leaf.source.capture_refusals import ArtifactError, artifact_error, capture_finding
+from leaf.source.data_contracts import data_document_readings
 from leaf.source.layer import (
     LayerVocabulary,
     layer_vocabulary,
@@ -898,22 +898,12 @@ class RevisionReading(SourceReading):
             self.manifest, _bundle_declarations(self.bundle), self.bundle.parent.parent
         )
 
-    @property
-    def inventory(self):
-        """Historical consumers outlive eviction of the expensive parse.
-
-        A long history can exceed the document budget. Keeping only these compact
-        immutable facts lets retries and new revisions reuse the completed scan.
-        Only `_CompactReadings` holds them, under its own budget. The reading keeps
-        no copy, since `_Readings` may hold it uncharged as long as the page's
-        memory lives.
-        """
-        return memo(self.marker.parent.parent, _CompactReadings).get(
-            self.marker,
-            self.stamp,
-            lambda: SourceReading._inventory.func(self),
-            _inventory_size,
-        )
+    def kept[T](self, key, read: Callable[[], T]) -> T:
+        """`SourceReading.kept`, kept in the page's memory beside the marker's stamp
+        (`_Facts`) rather than on this reading, so it outlives the eviction of the
+        parse it was read from."""
+        held = memo(self.marker.parent.parent, _Facts).of(self.marker, (self.stamp,))
+        return once(held, key, read)
 
     def under(self, registry: dict) -> SourceReading:
         """This revision's document read under `registry`: this held reading where
@@ -972,14 +962,15 @@ class _Readings:
     to 8 MB, a median example's 11 KB to 0.2 MB). So 8 MB of source keeps one page's
     parses under about 160 MB. A reading is charged its source once it parses its
     document (`RevisionReading.document`), and nothing before, since until then it
-    holds little more than the revision's manifest, once read. Each state read asks
-    every earlier revision for its obligation registrations, which
-    `_CompactReadings` keeps without a parse; charging those readings their source
-    would push the active revision's parse out of a long history's budget, to be
-    parsed again on the next read. A normal history fits whole: some 180 revisions of the largest
-    shipped example page (44 KB), about 700 of the median one. A longer one
-    re-parses an evicted revision a reader asks for again; a scan of the whole
-    history reads each revision once (`revision_history`).
+    holds little more than the revision's manifest, once read. A state read asks
+    earlier revisions for small facts, such as their obligation registrations, and
+    `_Facts` keeps each once read, so most of those readings never parse. Charging
+    them their source would push the active revision's parse out of a long
+    history's budget, to be parsed again on the next read. A normal history fits
+    whole: some 180 revisions of the largest shipped example page (44 KB), about 700
+    of the median one. A longer one re-parses an evicted revision a reader asks for
+    again; a scan of the whole history reads each revision once
+    (`revision_history`).
 
     Endpoints read from a thread pool, so every change is under the lock."""
 
@@ -1013,64 +1004,27 @@ class _Readings:
         return reading
 
 
-def _inventory_size(value):
-    """Charge retained compact objects once."""
-    seen = set()
+class _Facts(Stamped):
+    """Small values kept for each stored revision (`RevisionReading.kept`), such as
+    its obligation registrations, its authored orders, the action holding each
+    Done's pick, and the tag, name and words of an element a gesture or thread
+    names. They last as long as the page's memory, outside `_Readings`' budget.
 
-    def size(item):
-        if id(item) in seen:
-            return 0
-        seen.add(id(item))
-        held = sys.getsizeof(item)
-        if isinstance(item, dict):
-            return held + sum(size(key) + size(value) for key, value in item.items())
-        if isinstance(item, (tuple, list, frozenset)):
-            return held + sum(size(value) for value in item)
-        return held
-
-    return size(value)
-
-
-class _CompactReadings:
-    """Compact revision readings with their own byte budget and page lifetime.
-
-    Element identities, obligation registration and data consumers are small facts
-    about immutable documents. Keeping them separately prevents long-history scans
-    from evicting their own completed work with full parses. Each owner charges its retained
-    representation. Keys include the marker stamp. No document, full registry, SourceReading or event log is retained.
-    """
-
-    BUDGET = 8 * 1024 * 1024
-
-    def __init__(self):
-        self.held = {}
-        self.size = 0
-        self.lock = threading.Lock()
-
-    def get(self, key, stamp, read, weight):
-        with self.lock:
-            held = self.held.pop(key, None)
-            if held is not None:
-                self.size -= held[2]
-                if held[0] == stamp:
-                    self.held[key] = held
-                    self.size += held[2]
-                    return held[1]
-            value = read()
-            size = weight(value)
-            self.held[key] = (stamp, value, size)
-            self.size += size
-            while self.size > self.BUDGET and len(self.held) > 1:
-                _, _, evicted_size = self.held.pop(next(iter(self.held)))
-                self.size -= evicted_size
-            return value
+    A state read asks many earlier revisions for such values. The obligation walk
+    reads each revision back to the one in which a widget last asked the user.
+    History rows, undo offers and threads describe each gesture in the words of the
+    revision it was made on. A revision's values take a small fraction of the memory
+    its parse does, so a long page's whole history of them fits where two of its
+    parses would not, and a value one read took costs a later read no parse. Under
+    a byte budget, a walk longer than the budget would miss on every step of every
+    read, since each step evicts the revision the next read asks for first."""
 
 
 @dataclass(frozen=True)
 class RevisionHistory:
     """What a scan across every stored revision reads: each id any revision
-    authored, and each revision's data consumers (`SourceInventory`), oldest
-    first. Callers read these and change neither."""
+    authored, and each revision's data consumers (`data_document_readings`),
+    oldest first. Callers read these and change neither."""
 
     ids: frozenset[str] = frozenset()
     data_documents: tuple[tuple[int, list], ...] = ()
@@ -1081,8 +1035,7 @@ class _History:
 
     Markers are named by their content and only ever added, so a newer listing
     extends the one read, and only the revisions it adds are read. A scan that read
-    each revision on every call would re-parse each one the compact budget had
-    evicted."""
+    each revision on every call would re-parse each one `_Readings` had evicted."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -1098,20 +1051,19 @@ def revision_history(page_dir: Path) -> RevisionHistory:
         if markers[: len(held.markers)] != held.markers:
             held.markers, held.history = (), RevisionHistory()
         if added := markers[len(held.markers) :]:
-            inventories = [
-                (revision, read_revision(page_dir, revision).inventory)
-                for revision, _name in added
-            ]
-            held.history = RevisionHistory(
-                held.history.ids.union(
-                    *(inventory.ids for _, inventory in inventories)
-                ),
-                held.history.data_documents
-                + tuple(
-                    (revision, inventory.data_documents)
-                    for revision, inventory in inventories
-                ),
-            )
+            ids = set(held.history.ids)
+            data_documents = list(held.history.data_documents)
+            # One revision at a time, so the scan holds no parse `_Readings` evicts.
+            for revision, _name in added:
+                reading = read_revision(page_dir, revision)
+                ids.update(reading.document.ids)
+                data_documents.append(
+                    (
+                        revision,
+                        data_document_readings(reading.document, "", reading.registry),
+                    )
+                )
+            held.history = RevisionHistory(frozenset(ids), tuple(data_documents))
             held.markers = markers
         return held.history
 

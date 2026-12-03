@@ -5,7 +5,7 @@
    reading position, element labels, and version-comparison readings all use them. Never
    introduce another text walk for one of those jobs: the page's words are `pageText()`
    (its `segments`, and its blocks `pageRuns()`), the part of them under one element is
-   `pageText(el)`, and one element's own words are `elementReading(el, "says" |
+   `pageText(el)`, and one element's own words are `elementReading(get, el, "says" |
    "wrote" | "named")`; each is kept until what it was read from changes. Each segment also
    carries the `block` its words read in, their typographic `textBlock`, and the
    generated element (`gen`) they stand in, which the walk knew on its way down. A datum
@@ -163,7 +163,11 @@ import {
   pageUpgraded,
 } from "../base/page-paint.js";
 import { reportPageError } from "../transport/layer-client.js";
-import { presentDocument, selectPart } from "../state/semantic-state.js";
+import {
+  documentChangesAtom,
+  presentDocument,
+  selectPart,
+} from "../state/semantic-state.js";
 import { CONTEXT, PHRASING, TEXT_BLOCK, marks } from "../state/kernel-facts.js";
 import { DATA_BODY } from "./syntax.js";
 import {
@@ -297,6 +301,16 @@ function settlementsWith(get: AtomRead) {
   return settled;
 }
 const settlements = () => settlementsWith(mirrored);
+/** Follows through `get` what the page's words are read from besides its nodes, which
+ * the walk reads untracked: the page as it is presented (`presentDocument`) and the
+ * settlements, which take words off the page. Each reader of words that takes `get`
+ * reads it (`saysWith`, `named`, `elementReading`), and so does a reader that hands an
+ * element to code that reads its words without `get`, as an obligation's answer does
+ * (records/obligations/answer.js, `answerWordsWith`). */
+export function followWords(get: AtomRead) {
+  get(documentChangesAtom);
+  settlementsWith(get);
+}
 // A slot its holder's decision took off the page: a child of the holder, in its light
 // tree or its shadow root, whose tag the outcome in force retires. Only this
 // document's holders are settled; a parsed revision's elements share their ids.
@@ -1216,15 +1230,27 @@ export const readingFrom = (segments: readonly Segment[]) =>
 // `drawn` keeps only the words the page draws now, for a reader that shows them
 // somewhere else, as a link's preview does, and `until` stops at an element
 // (`textNodesUnder`).
-export const says = (
-  el: Node,
-  options: { format?: "prose" | "lines"; drawn?: boolean; until?: Element | null } = {},
-) => {
-  // A widget's reactive reading of words follows the settlements, as `settledAway` does;
-  // the walk below reads them untracked.
-  settlements();
+type SaysOptions = {
+  format?: "prose" | "lines";
+  drawn?: boolean;
+  until?: Element | null;
+};
+const saying = (el: Node, options: SaysOptions) => {
   const segments = textNodesUnder(el, "says", null, options.format, options);
   return options.format === "lines" ? linesFrom(segments) : quoteFrom(segments);
+};
+export const says = (el: Node, options: SaysOptions = {}) => {
+  // A Preact reader of words follows the settlements, as `settledAway` does; the walk
+  // below reads them untracked.
+  settlements();
+  return saying(el, options);
+};
+/** What an element says, as a reader that takes `get` reads it (widget-api.js, `says`):
+ * it follows the page as it is presented (`presentDocument`) and the settlements, which
+ * take words off the page. */
+export const saysWith = (get: AtomRead, el: Node, options: SaysOptions = {}) => {
+  followWords(get);
+  return saying(el, options);
 };
 /** The start of what an element says, as `says` reads it, for a reader that shows no
  * more than that: read no further than `upTo` characters other than whitespace and, in
@@ -1298,8 +1324,11 @@ export function drawsWithin(element: Element, visibility: boolean = true) {
 // as a gloss's explanation. A widget asks it to name one of its own parts, where `says`
 // would hand back the widget's own declared labels along with the words — a picked
 // row's mark is the page speaking, so it is in the reading a user points at and out of
-// the row's name.
-export const named = (el: Node) => quoteFrom(textNodesUnder(el, "named"));
+// the row's name. They are read through `get`, which follows what `saysWith` follows.
+export const named = (get: AtomRead, el: Node) => {
+  followWords(get);
+  return quoteFrom(textNodesUnder(el, "named"));
+};
 
 // The reading is a function of the document and the user's settlements, so those are
 // what say when it may change. Everything it is built out of is here: the page's words
@@ -2271,12 +2300,20 @@ const wordsRead = Object.fromEntries(
     }),
   ]),
 ) as Record<Reading, (element: Element) => string>;
-// Leaf's own surfaces, which no document reads, are read afresh without a kept reading
-// to make and drop on every pass.
-export const elementReading = (element: Element, reading: Reading = "says") =>
-  inChrome(element)
+/** One element's words in `reading`, read through `get`, which follows what they are read
+ * from besides the element's nodes (`followWords`); code that reads once passes
+ * `readAtom`. Leaf's own surfaces, which no document reads, are read afresh without a
+ * kept reading to make and drop on every pass. */
+export const elementReading = (
+  get: AtomRead,
+  element: Element,
+  reading: Reading = "says",
+) => {
+  followWords(get);
+  return inChrome(element)
     ? quoteFrom(textNodesUnder(element, reading))
     : wordsRead[reading](element);
+};
 // The walk itself, over the page's words under `root`, by the page's rules for any root
 // the page reading reaches (`walk`, `frame`): each word's segment, with its cell chain and
 // whether a break stood before it, and the outline the walk records. A root outside the

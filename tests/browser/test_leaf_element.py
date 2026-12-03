@@ -15,7 +15,7 @@ def test_a_host_updates_and_reconnects_a_portable_element(browser):
 </head><body><div id="host"><host-reading id="reading"></host-reading></div>
 <script type="module">
 try {{
-  const {{ shadowStage, whileConnected }} = await import("/runtime/portable-api.js");
+  const {{ readAtom, shadowStage, whileConnected }} = await import("/runtime/portable-api.js");
   const {{ readThreads }} = await import("/runtime/threads.js");
   const {{ keepsText }} = await import("/runtime/lib/keeps.js");
   window.reading = document.querySelector("#reading");
@@ -49,7 +49,7 @@ try {{
     }}
   }});
   // Reading threads off Leaf returns an empty offline reading without failing.
-  window.offlineThreads = readThreads(reading);
+  window.offlineThreads = readThreads(readAtom, reading);
   window.drawings = [];
   reading.addEventListener("drawn", event => drawings.push({{
     value: event.detail.value, words: reading.querySelector("p").textContent,

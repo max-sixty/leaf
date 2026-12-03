@@ -116,7 +116,7 @@ def served_layer_identity(context: PageRead, view_revision: int | None) -> dict:
     the layer serves, and a reader of the page's state such as `leaf page state` has
     no use for it."""
     active = context.active
-    if active is None:
+    if active is None or view_revision in (None, active["revision"]):
         return context.layer
-    shown = context.revision(view_revision or active["revision"]).registry
+    shown = context.revision(view_revision).registry
     return context.serve_layer(shown["$layer"])

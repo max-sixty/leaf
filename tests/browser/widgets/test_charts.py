@@ -2332,6 +2332,98 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(engine, request, serve):
     ]
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_alt_off_a_chart_s_marks_takes_the_whole_chart(engine, request, serve):
+    """Alt aims at a dot's point while the pointer stands on the dot, and at the whole
+    chart once the pointer moves off it, though the dot's reading still stands there,
+    so Alt and a click a little way from any mark comment on the chart."""
+    page = open_page(clocked(request.getfixturevalue(engine)), serve(POINTS_PAGE))
+    expect(page.locator("#p-dots svg[role=img]")).to_be_visible()
+    chart = page.locator("#p-dots")
+    aimed = page.locator("[data-lf-aimed]")
+    x, y = _shape_middle(page, "p-dots", 2)
+    page.mouse.move(x - 2, y - 2)
+    page.mouse.move(x, y)
+    waited_out(page)
+    page.keyboard.down("Alt")
+    expect(chart.locator(".lf-chart-aim[data-lf-aimed]")).to_have_count(1)
+    # Within the 40px a dot's reading reaches, and clear of its mark.
+    page.mouse.move(x, y + 25)
+    waited_out(page)
+    expect(aimed).to_have_count(1)
+    assert aimed.evaluate("(node, chart) => node === chart", chart.element_handle())
+    assert said(page) == ["week 3", "sessions 8,412"]
+    page.mouse.click(x, y + 25)
+    page.keyboard.up("Alt")
+    expect(page.locator("#lf-composer-quote")).not_to_have_text(re.compile("week"))
+    page.keyboard.type("Why does it rise?")
+    with sending(page, "the chart's comment"):
+        page.keyboard.press("Enter")
+    anchors = [
+        event["anchor"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    assert anchors == [{"section": "p-dots"}]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_alt_inside_a_stacked_bar_takes_that_bar(engine, request, serve):
+    """Alt inside a tall stacked segment aims at that segment, though the thin one on
+    top of it stands nearer by Plot's pointer and its reading shows."""
+    stack = """{
+  ariaLabel: "Requests by region, mostly from the low tier",
+  y: {label: "requests"},
+  marks: [Plot.barY(
+    [{k: "a", s: "low", v: 20}, {k: "a", s: "high", v: 1},
+     {k: "b", s: "low", v: 5}, {k: "b", s: "high", v: 10}],
+    {x: "k", y: "v", fill: "s"},
+  )],
+}"""
+    page = open_page(
+        clocked(request.getfixturevalue(engine)),
+        serve(leaf_page("stacked", chart_markup("p-stack", stack))),
+    )
+    bars = page.locator("#p-stack [data-lf-plot=bar] rect")
+    expect(bars).to_have_count(4)
+    tall = max(bars.all(), key=lambda bar: bar.bounding_box()["height"])
+    box = tall.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 15)
+    waited_out(page)
+    page.keyboard.down("Alt")
+    aimed = page.locator("[data-lf-aimed]")
+    expect(aimed).to_have_count(1)
+    assert aimed.evaluate("(node, tall) => node === tall", tall.element_handle())
+    page.keyboard.up("Alt")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_c_after_escape_takes_the_whole_chart_under_a_resting_pointer(
+    engine, request, serve
+):
+    """With the pointer resting on one dot, `c` takes the whole chart once Escape has
+    put away the reading of the point the keys reached, rather than the dot."""
+    page = open_page(clocked(request.getfixturevalue(engine)), serve(POINTS_PAGE))
+    expect(page.locator("#p-bins svg[role=img]")).to_be_visible()
+    chart = page.locator("#p-dots")
+    quote = page.locator("#lf-composer-quote")
+    page.mouse.move(*_shape_middle(page, "p-dots", 0))
+    waited_out(page)
+    page.locator("#before").focus()
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    expect(chart).to_be_focused()
+    for _ in range(2):
+        page.keyboard.press("ArrowRight")
+    assert said(page) == ["week 3", "sessions 8,412"]
+    page.keyboard.press("Escape")
+    expect(page.locator(PREVIEW)).to_be_hidden()
+    expect(chart.locator(".lf-chart-at")).to_be_hidden()
+    page.keyboard.press("c")
+    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(quote).not_to_have_text(re.compile("week"))
+
+
 def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):
     """A comment on a point is marked on its datum when the page opens, though Leaf
     lists no other point, and again when a narrower window draws the chart afresh, and

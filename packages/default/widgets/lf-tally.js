@@ -2,7 +2,7 @@
  * way to the next one waiting on the user.
  *
  * The region is the element `for` names, and which obligations it holds is
- * `readObligations(region)`, the rule a side list's rows read too, so the total
+ * `readObligations(get, region)`, the rule a side list's rows read too, so the total
  * counts the obligations whose marks the queue shows. An obligation stays open until the
  * page adopts the reading that admits its answer, never on a guess. The count splits the
  * open ones by the server's next actor, in the words `tally` and `tallyWords`
@@ -82,12 +82,12 @@ export const Tally = Html.component({
 });
 
 defineWidget("lf-tally", Tally, {
-  inputs: (element) => {
-    const region = elementById(element.getAttribute("for"), element) ?? undefined;
+  inputs: (element, { get }) => {
+    const region = elementById(get, element.getAttribute("for"), element) ?? undefined;
     // The page's reading is read with no region yet too, so the reading that brings
     // the region draws the tally again.
-    const ready = readObligations().phase === "ready" && Boolean(region);
-    const regional = ready && region ? readObligations(region) : null;
+    const ready = readObligations(get).phase === "ready" && Boolean(region);
+    const regional = ready && region ? readObligations(get, region) : null;
     const held = regional?.all ?? [];
     const user = regional?.user ?? [];
     const count = tally(held, user);
@@ -108,8 +108,8 @@ defineWidget("lf-tally", Tally, {
       ready,
       done: Boolean(held.length && !count.open && !count.onUser),
       generic: tallyWords(widest, "the agent"),
-      named: tallyWords(widest, agentName()),
-      words: ready ? tallyWords(count, agentName()) : "",
+      named: tallyWords(widest, agentName(get)),
+      words: ready ? tallyWords(count, agentName(get)) : "",
       onUser: count.onUser,
     };
   },

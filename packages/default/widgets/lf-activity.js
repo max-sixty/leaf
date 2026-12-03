@@ -52,7 +52,13 @@ import {
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { anchorLabel, elementById, nameOf, readHistory } from "/runtime/widget-api.js";
+import {
+  anchorLabel,
+  elementById,
+  nameOf,
+  readHistory,
+
+} from "/runtime/widget-api.js";
 import { defineWidget, HoldReading, widgetProps } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
@@ -68,15 +74,16 @@ import { excerptWords } from "/runtime/lib/words.js";
 const NAME = 60;
 
 // Where something happened, as the chrome names it, else its word.
-function nameById(id                           ) {
-  const element = id ? elementById(id) : null;
+function nameById(get                 , id                           ) {
+  const element = id ? elementById(get, id) : null;
   if (!element) return id || "the page";
-  return excerptWords(nameOf(element), NAME) || `the ${addressableWord(element)}`;
+  return excerptWords(nameOf(get, element), NAME) || `the ${addressableWord(element)}`;
 }
 
 // A comment's place: a passage, a drawing's part, a datum, or a design subject as
 // Threads names it; a whole element by where it is.
 function placeName(
+  get                 ,
   anchor                                                                           ,
   about                           ,
 ) {
@@ -84,8 +91,8 @@ function placeName(
   if (anchor?.quote && !anchor.datum && about !== "design")
     return quoted(excerptWords(anchor.quote, NAME));
   if (anchor?.visual || anchor?.datum || about === "design")
-    return excerptWords(anchorLabel(anchor, about), NAME);
-  return nameById(anchor?.section ?? null);
+    return excerptWords(anchorLabel(get, anchor, about), NAME);
+  return nameById(get, anchor?.section ?? null);
 }
 
 const actorOf = (row                  ) =>
@@ -100,9 +107,9 @@ const named = (words        ) => quoted(excerptWords(words, NAME));
 
 // The thread's name in words (`nameOf`), read from the thread as
 // it stands now, as every way there is.
-const topicOf = (served                            ) => {
-  const thread = served && readThreads().threads.find(({ id }) => id === served.id);
-  return thread ? excerptWords(nameOf(thread), 48) : "a thread";
+const topicOf = (get                 , served                            ) => {
+  const thread = served && readThreads(get).threads.find(({ id }) => id === served.id);
+  return thread ? excerptWords(nameOf(get, thread), 48) : "a thread";
 };
 
 // What a widget gesture did, as the words before its widget and any after it.
@@ -141,7 +148,10 @@ function gesturePhrase(gesture               )
 }
 
 // One served row as the words and the way there it is drawn with.
-function describe(row                  )
+function describe(
+  get                 ,
+  row                  ,
+)
 
 
 
@@ -151,16 +161,16 @@ function describe(row                  )
   const thread = (what        , label                     = undefined) => ({
     what,
     thread: row.thread?.id,
-    label: label ?? quoted(topicOf(row.thread)),
+    label: label ?? quoted(topicOf(get, row.thread)),
   });
   switch (row.kind) {
     case "comment":
       if (row.emoji)
-        return thread(`reacted ${row.emoji} on`, placeName(row.anchor, row.about));
-      if (row.holds) return thread("paused", nameById(row.holds));
+        return thread(`reacted ${row.emoji} on`, placeName(get, row.anchor, row.about));
+      if (row.holds) return thread("paused", nameById(get, row.holds));
       return thread(
         row.drawing && !row.excerpt ? "drew on" : "commented on",
-        placeName(row.anchor, row.about),
+        placeName(get, row.anchor, row.about),
       );
     case "reply":
       return thread(row.emoji ? `reacted ${row.emoji} in` : "replied in");
@@ -436,8 +446,8 @@ export const Activity = Html.component({
 
 defineWidget("lf-activity", Activity, {
   members: { presentation: { get: presentationOf, kept: true } },
-  inputs: (_element, reread, signal) => {
-    const history = readHistory();
+  inputs: (_element, { get, reread, signal }) => {
+    const history = readHistory(get);
     const ready = history.phase === "ready";
     // A failed parser import can retry on the next reading, including a return.
     if (!markdownReady())
@@ -445,11 +455,11 @@ defineWidget("lf-activity", Activity, {
         if (loaded && !signal.aborted) reread();
       });
     const current                = history.events.map((served) => {
-      const row = describe(served);
+      const row = describe(get, served);
       return {
         ...row,
         ...((row.widget || row.label) && {
-          label: row.label ?? nameById(row.widget),
+          label: row.label ?? nameById(get, row.widget),
         }),
         excerpt: served.excerpt
           ? excerptWords(markdownWords(served.excerpt), 140)
@@ -464,7 +474,7 @@ defineWidget("lf-activity", Activity, {
     const targets = current
       .map(({ widget }) => (widget ? `#${encodeURIComponent(widget)}` : null))
       .filter((fragment)                     => fragment !== null)
-      .filter((fragment) => elementById(fragment));
+      .filter((fragment) => elementById(get, fragment));
     return {
       ready,
       current,

@@ -805,7 +805,7 @@ class _Artifacts:
 
     A bundle is a couple of hundred files and several megabytes. A server answers
     each resource request from the revision a tab shows, which is the active one and
-    a few others at most, while a snapshot or a live shell walks every revision
+    a few others at most, while publishing a page to leaf.page walks every revision
     once."""
 
     LIMIT = 4
@@ -842,7 +842,7 @@ class RevisionReading(SourceReading):
     document holds its own (`SourceDocument.data`).
 
     The complete bundle is not held here. It is a couple of hundred files, several
-    megabytes, and a snapshot or a live shell asks for every revision's, so
+    megabytes, and publishing a page to leaf.page asks for every revision's, so
     `read_artifact` holds its manifest and immutable resource paths under its own
     small bound. What the bundle's
     identity answers, its `digest`, is the manifest's and needs none of it.

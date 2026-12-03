@@ -280,7 +280,11 @@ def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, se
     expect(page_comment(page)).not_to_have_attribute("placeholder", re.compile(r" c$"))
     expect(badge).to_have_count(0)
     thread = page.evaluate(
-        "async () => (await window.__lfThreadsApi()).readThreads().threads[0].id"
+        """async () => {
+          const {readThreads} = await window.__lfThreadsApi();
+          const {readAtom} = await window.__lfWidgetApi();
+          return readThreads(readAtom).threads[0].id;
+        }"""
     )
     open_panel_thread(page, thread)
     reply = panel_field(page)
@@ -416,7 +420,11 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     # Open panel thread reply box keeps its "Reply…" prompt on blur without `[c]`,
     # and restores `[c]` when focus returns.
     thread_id = leaf.evaluate(
-        "async () => (await window.__lfThreadsApi()).readThreads().threads[0].id"
+        """async () => {
+          const {readThreads} = await window.__lfThreadsApi();
+          const {readAtom} = await window.__lfWidgetApi();
+          return readThreads(readAtom).threads[0].id;
+        }"""
     )
     open_panel_thread(leaf, thread_id)
     page.keyboard.press("Escape")
@@ -640,7 +648,11 @@ def test_a_key_on_screen_is_a_key_that_works(browser, serve):
     # With every thread resolved and a resolved one open, the reference still names
     # only what runs.
     threads = page.evaluate(
-        "async () => (await window.__lfThreadsApi()).readThreads().threads.map(t => t.id)"
+        """async () => {
+          const {readThreads} = await window.__lfThreadsApi();
+          const {readAtom} = await window.__lfWidgetApi();
+          return readThreads(readAtom).threads.map(t => t.id);
+        }"""
     )
     for n, thread in enumerate(threads, start=1):
         open_panel_thread(page, thread)

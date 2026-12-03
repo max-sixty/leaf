@@ -15,8 +15,8 @@ opening, such as the agent's answer arriving or a scroll, the windows it opens i
 uses, the reading column unless it names another. Every case opens on
 `fixture(layout)`, whose blocks span the subjects pages hold: a one-line, a three-line
 and a sixteen-line paragraph, a heading, a list, a block of code wider than the
-column, a choice widget, a chart of dots, a section holding a table wider than the
-column, and the paragraphs at the page's top and foot. Add a case for a shape someone
+column, a section holding a table wider than the column, a chart of dots, a choice
+widget, and the paragraphs at the page's top and foot. Add a case for a shape someone
 meets: a line in `CASES`, and a block in `fixture()` and `SUBJECTS` if its subject
 isn't there yet. A quote is the first run of its words in its block's text
 (`browser.QUOTE_RANGE`).
@@ -295,7 +295,9 @@ CASES = (
     Case("list-item", "A question on words in a list item", "step-1", STEP, (MEDIUM,)),
     # The choice's own question waits on the reader, and On Me lists a thread about a
     # decision on the decision's row (served_state/queues.py). So `m` arrives at the
-    # choice's controls without opening the card, and its marker opens it instead.
+    # choice's controls without opening the card, and its marker opens it instead. For
+    # the same reason the fixture holds the choice below every subject `m` walks to from
+    # the page's top, whose walk would otherwise stop at the choice first.
     Case(
         "widget",
         "A question on a choice widget",
@@ -433,14 +435,6 @@ needed.</p>
 </ul>
 <pre id="wide-code" data-width="wide">migrate --regions=all --mirror-reads --compare-for=1d --writes=10% --then=all --{CODE}
 rollback --region=9 --to=old-cluster --if=answers-differ --notify=support,on-call</pre>
-<lf-group id="choice-q" label="How long should the old cluster stay warm?">
-<lf-options id="choice">
-<lf-option id="choice-week" label="Keep the old cluster for a week" selected><strong>Keep the old cluster for a week</strong> Covers the
-Sunday batch jobs.</lf-option>
-<lf-option id="choice-days" label="Keep it for three days"><strong>Keep it for three days</strong> Saves most of the
-cost.</lf-option>
-</lf-options>
-</lf-group>
 <section id="wide">
 <h2>Where each region stands</h2>
 <p id="wide-lede">Every region's state, its traffic and its error budget.</p>
@@ -463,6 +457,14 @@ cost.</lf-option>
   ],
 }}
 </pre></lf-chart>
+<lf-group id="choice-q" label="How long should the old cluster stay warm?">
+<lf-options id="choice">
+<lf-option id="choice-week" label="Keep the old cluster for a week" selected><strong>Keep the old cluster for a week</strong> Covers the
+Sunday batch jobs.</lf-option>
+<lf-option id="choice-days" label="Keep it for three days"><strong>Keep it for three days</strong> Saves most of the
+cost.</lf-option>
+</lf-options>
+</lf-group>
 {after}""",
     )
     return gallery.page(
@@ -522,9 +524,10 @@ READ = (
   const script = document.querySelector('script[data-lf-entry]');
   const entry = new URL(script.dataset.lfEntry, location.href);
   const runtime = (path) => import(new URL(`runtime/${path}`, entry));
-  const [api, anchors, placement] = await Promise.all([runtime('threads.js'),
-    runtime('readings/anchor-resolution.js'), runtime('annotations/annotation-overlay/comment-placement.js')]);
-  const [thread] = api.readThreads().threads;
+  const [api, {readAtom}, anchors, placement] = await Promise.all([runtime('threads.js'),
+    runtime('widget-api.js'), runtime('readings/anchor-resolution.js'),
+    runtime('annotations/annotation-overlay/comment-placement.js')]);
+  const [thread] = api.readThreads(readAtom).threads;
   const target = thread && anchors.resolveAnchor(thread.anchor);
   const aimed = target ? null : ("""
     + AIM

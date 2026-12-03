@@ -966,10 +966,10 @@ defineWidget("lf-repo-feed", RepoFeed, {
     distance: { get: ({ distance }) => distance, kept: true },
     topic: { get: ({ topic }) => topic, kept: true },
   },
-  inputs: (host) => {
+  inputs: (host, { get }) => {
     const threads = new Map();
     const id = host.id;
-    for (const { anchor, key, resolved } of readThreads().threads)
+    for (const { anchor, key, resolved } of readThreads(get).threads)
       if (
         anchor?.section === id &&
         anchor.datum &&

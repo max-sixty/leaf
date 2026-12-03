@@ -19,6 +19,7 @@ import {
   partTrail,
 } from "/runtime/records/thread/placement.js";
 import { addressableLabel } from "/runtime/readings/addressable-names.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { registry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
@@ -348,7 +349,7 @@ test("a node's trail names every part over it, outermost first", () => {
   const trail = (markup) => {
     document.querySelector(".lf-chrome")?.remove();
     document.body.innerHTML = `<main>${markup}</main>`;
-    return partTrail(document.getElementById("it")).map(addressableLabel);
+    return partTrail(readAtom, document.getElementById("it")).map(addressableLabel);
   };
   // A title in a header heads what holds the header, the header's own words included.
   assert.deepEqual(
@@ -368,10 +369,10 @@ test("a node's trail names every part over it, outermost first", () => {
   const later = document.createElement("h3");
   later.textContent = "Later";
   document.getElementById("it").before(later);
-  assert.deepEqual(partTrail(document.getElementById("it")).map(addressableLabel), [
-    "First",
-    "Later",
-  ]);
+  assert.deepEqual(
+    partTrail(readAtom, document.getElementById("it")).map(addressableLabel),
+    ["First", "Later"],
+  );
 });
 
 test("a place with no name of its own is named by the part it stands in, as On Me groups it", () => {

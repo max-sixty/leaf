@@ -407,13 +407,14 @@ export const ConversationWorkspace = Html.component({
 
 const QUEUE_LABELS = { "on-user": "On Me", "on-agent": "On Claude", done: "Done" };
 
-function indexReading() {
-  const { threads } = readThreads();
-  const { all, user } = readObligations();
+/** @param {typeof import("/runtime/widget-api.js").readAtom} get */
+function indexReading(get) {
+  const { threads } = readThreads(get);
+  const { all, user } = readObligations(get);
   const answered = all.filter((item) => item.answered);
   const labels = answered
     .filter((item) => item.source.kind === "widget")
-    .map(answerWords)
+    .map((item) => answerWords(get, item))
     .filter(Boolean);
   const counts = [
     `${user.length} waiting on me`,
@@ -423,9 +424,9 @@ function indexReading() {
 
   /** @param {ReadonlyArray<{ id: string }>} items */
   const queueRows = (items) =>
-    items.map((item) => ({ key: item.id, label: `Open ${nameOf(item)}` }));
+    items.map((item) => ({ key: item.id, label: `Open ${nameOf(get, item)}` }));
   return {
-    threads: threads.map((thread) => ({ key: thread.key, label: nameOf(thread) })),
+    threads: threads.map((thread) => ({ key: thread.key, label: nameOf(get, thread) })),
     queues: {
       "on-user": queueRows(all.filter((item) => item.next_actor === "user")),
       "on-agent": queueRows(all.filter((item) => item.next_actor === "agent")),
@@ -438,5 +439,5 @@ function indexReading() {
 defineWidget("lf-conversation-workspace", ConversationWorkspace, {
   shadow: true,
   styles,
-  inputs: () => indexReading(),
+  inputs: (_host, { get }) => indexReading(get),
 });

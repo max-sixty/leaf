@@ -273,9 +273,9 @@ export function createAnnotationInventory({
     return excerpt ? `“${excerpt}”` : null;
   };
   // A part of a picture threads are about is named by the label its visual registers,
-  // as the comment box names it (records/thread/messages.js, `anchorPlace`), which its anchor
-  // resolved with it, and stands by the part where the picture draws it, at the
-  // picture's top where it draws none yet.
+  // as the comment box names it (records/thread/messages.js, `anchorPlaceWith`), which
+  // its anchor resolved with it, and stands by the part where the picture draws it, at
+  // the picture's top where it draws none yet.
   const partRow = (target: Element, placement: Placement, id: string): Pointed => {
     const element = targetElement(placement);
     const drawn = element && element !== target ? element : null;

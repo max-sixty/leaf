@@ -765,8 +765,8 @@ def test_a_completed_obligation_stays_reachable_through_on_me(browser, serve, wi
     holding(page, held, 1, "the option answer")
     pending = page.evaluate(
         """async () => {
-          const {readObligations} = await window.__lfWidgetApi();
-          const reading = readObligations();
+          const {readAtom, readObligations} = await window.__lfWidgetApi();
+          const reading = readObligations(readAtom);
           const item = reading.all.find(q => q.id === 'widget:only');
           return {
             value: item.answer.value,
@@ -795,8 +795,8 @@ def test_a_completed_obligation_stays_reachable_through_on_me(browser, serve, wi
 
     reading = page.evaluate(
         """async () => {
-          const {readObligations} = await window.__lfWidgetApi();
-          const item = readObligations().all.find(q => q.id === 'widget:only');
+          const {readAtom, readObligations} = await window.__lfWidgetApi();
+          const item = readObligations(readAtom).all.find(q => q.id === 'widget:only');
           return {
             id: item.id,
             source: item.source,

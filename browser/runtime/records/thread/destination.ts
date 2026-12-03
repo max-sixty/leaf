@@ -153,7 +153,7 @@ export type ThreadPart = "thread" | "reply" | "message" | null;
  * A route carries it from the composer to the card. */
 export type CapturedPlacement = {
   side: Side | null;
-  boundary: readonly [number, number, number, number] | null;
+  boundary: readonly number[] | null;
   moved: boolean;
   holds: "left" | "right" | null;
 };

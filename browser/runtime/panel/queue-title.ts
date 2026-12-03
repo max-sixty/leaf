@@ -1,8 +1,8 @@
 /* An obligation's subject, shared by On Me and package lists.
    Membership remains with the publisher. A title reads the current conversation
    or the rendered obligation or widget it names, without interpreting events. */
-import { mirrored, type AtomRead } from "../base/state-atom.js";
-import { addressableLabel } from "../readings/addressable-names.js";
+import type { AtomRead } from "../base/state-atom.js";
+import { addressableLabelWith } from "../readings/addressable-names.js";
 import { elementById } from "../readings/passages.js";
 import { obligationHolding } from "../records/current-target.js";
 import { obligationPlace, obligationsAtom } from "../records/obligations/place.js";
@@ -37,8 +37,8 @@ function titleOf(get: AtomRead, record: ObligationRecord) {
     const all = get(obligationsAtom).all;
     const held = own && obligationHolding(all, own);
     return (
-      (held && addressableLabel(obligationPlace(held, all).context)) ||
-      addressableLabel(own) ||
+      (held && addressableLabelWith(get, obligationPlace(held, all).context)) ||
+      addressableLabelWith(get, own) ||
       topic ||
       record.id
     );
@@ -47,12 +47,10 @@ function titleOf(get: AtomRead, record: ObligationRecord) {
 }
 /** The title On Me and On <agent> give an obligation record, whichever list it is on, as
  *  a view reads it through `get`: a widget's is read from the page, so the view follows
- *  the page as it is presented (`presentDocument`), as well as the threads and the
+ *  the page as it is presented (`presentDocument`) and the settlements that take its
+ *  words off the page (readings/addressable-names.js), as well as the threads and the
  *  obligations. */
 export const queueTitleWith = (get: AtomRead, record: ObligationRecord) => {
   get(documentChangesAtom);
   return titleOf(get, record);
 };
-/** The same title for a Preact reader, through the mirrors, which doesn't follow the
- *  presentation. */
-export const queueTitle = (record: ObligationRecord) => titleOf(mirrored, record);

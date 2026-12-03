@@ -71,6 +71,8 @@ export const readPart = <T>(derive: (root: ReturnType<typeof readApplication>) =
 const agentPart = selectPart((root) => root.authoritative?.agent || "the agent");
 export const agentAtom = agentPart.atom;
 export const agentName = agentPart.read;
+/** The agent's name as a reader that takes `get` reads it (widget-api.js, `agentName`). */
+export const agentNameWith = (get: AtomRead) => get(agentAtom);
 // Whether a session holds the page's claim, by the server's reading: false before one
 // has arrived.
 const pageClaimedPart = selectPart((root) => root.authoritative?.claim_session != null);
@@ -79,11 +81,12 @@ export const pageClaimedAtom = pageClaimedPart.atom;
 // server's newest logged events, newest first, each already carrying its thread,
 // whether it was undone, and a gesture's words as its own document had them, and the
 // application's `phase`, so a widget never replaces a reading it retained with the
-// empty one a page shows before it is `ready`.
-export const readHistory = readPart((root) => ({
+// empty one a page shows before it is `ready`. A reader follows it through `get`.
+const history = selectPart((root) => ({
   phase: root.phase,
   events: root.authoritative?.browser.history ?? [],
 }));
+export const readHistory = (get: AtomRead) => get(history.atom);
 export const projectDocument = applicationState.projectDocument;
 export const selectWidgets = applicationState.selectWidgets;
 export const attachApplicationPresentation = (region: string) =>

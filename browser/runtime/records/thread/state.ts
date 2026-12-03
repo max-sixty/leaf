@@ -1,10 +1,12 @@
 /* Thread readers select the application root, independent of panel rendering. */
-import { applicationState, readPart, selectPart } from "../../state/semantic-state.js";
+import { applicationState, selectPart } from "../../state/semantic-state.js";
 
 const threadPart = selectPart((root) => root.effective.thread);
 export const threadStateAtom = threadPart.atom;
 export const threadState = threadPart.read;
-export const readThreads = readPart((root) => root.effective.thread.collection);
+const collectionPart = selectPart((root) => root.effective.thread.collection);
+export const threadCollectionAtom = collectionPart.atom;
+export const readThreads = collectionPart.read;
 export const threadList = () => readThreads().threads;
 // The threads whose anchor names each section, filed from the threads alone, so a
 // reader asking for a section's threads reads no placement and nothing of the page,

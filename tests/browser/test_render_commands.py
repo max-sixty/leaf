@@ -249,11 +249,11 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
 
     def assert_source_words():
         reading = shot.evaluate("""async node => {
-          const {says} = await import('/runtime/widget-api.js');
+          const {readAtom, says} = await import('/runtime/widget-api.js');
           const labels = [...node.querySelectorAll('.lf-shotcap')]
             .filter(label => label.checkVisibility());
-          return {whole: says(node), visible: labels.map(label =>
-            ({text: label.textContent, said: says(label)}))};
+          return {whole: says(readAtom, node), visible: labels.map(label =>
+            ({text: label.textContent, said: says(readAtom, label)}))};
         }""")
         assert len(reading["visible"]) == 2
         assert reading["whole"] == " ".join(

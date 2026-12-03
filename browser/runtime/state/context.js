@@ -6,6 +6,7 @@ import { readPart, selectPart } from "./semantic-state.js";
 
 
 
+
 // ---------- which address this document is ----------
 // Which version a document is comes from its served `lf-version` marker
 // (`document-identity.js`), and where another version is from that version's `url` in
@@ -145,11 +146,13 @@ const seenPart = selectPart((root) => root.authoritative?.seen ?? null);
 const viewPart = selectPart((root) => root.effective.view);
 const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
 const unresolvedPart = selectPart((root) => root.unresolved);
+const livePart = selectPart((root) => root.document.live);
 
 export const runtimeAtoms = Object.freeze({
   active: activePart.atom,
   browser: browserPart.atom,
   revision: revisionPart.atom,
+  live: livePart.atom,
   currentStamp: currentStampPart.atom,
   currentLabel: currentLabelPart.atom,
   state: statePart.atom,
@@ -165,7 +168,7 @@ const part = {
   active: activePart.read,
   browser: browserPart.read,
   revision: revisionPart.read,
-  live: readPart((root) => root.document.live),
+  live: livePart.read,
   currentStamp: currentStampPart.read,
   currentLabel: currentLabelPart.read,
   data: readPart((root) => root.data),
@@ -184,6 +187,8 @@ const part = {
 // Whether a host capability, such as a bound file, a connection or the model, can
 // reach the page's server: a live page's, not an export's or a capture's.
 export const serverReachable = () => !offlineInteractive && Boolean(part.live());
+export const serverReachableWith = (get          ) =>
+  !offlineInteractive && Boolean(get(runtimeAtoms.live));
 
 // Capture the active reading together with the revision that qualifies it.
 const shownActive = () => {

@@ -61,7 +61,11 @@ def message_check(page_dir: Path, kind: str, markup: str) -> None:
 
     A caller runs it before it takes the page lease to admit the message, since a
     browser run takes about a second. The run's capture holds the lease only while
-    it reads the log (`page_snapshot.capture_page_snapshot`)."""
+    it reads the log (`page_snapshot.capture_page_snapshot`), and it serves the
+    message page with none of the log's events. No event names a widget the message
+    places, and the message page holds none of the sections the page's threads are
+    about, so a run over the log would read the version that placed each of those
+    threads, to quote the element the thread is about (`thread.gone_element`)."""
     if repair_errors(SourceDocument(markup, fragment=True)):
         # Markup the HTML parser repairs, such as a widget a `<pre>` closed along
         # with the paragraph Markdown drew around it, is the markup gate's to
@@ -91,7 +95,7 @@ def message_check(page_dir: Path, kind: str, markup: str) -> None:
 
     revision = (latest_revision(page_dir) or 0) + 1
     snapshot = capture_page_snapshot(
-        page_dir, document, revision, url="/", artifact=artifact
+        page_dir, document, revision, url="/", artifact=artifact, log=[]
     )
     ran = browser_check(page_dir, snapshot, page_code=True, render=False)
     # What explains a failure without deciding one, such as a request that failed,

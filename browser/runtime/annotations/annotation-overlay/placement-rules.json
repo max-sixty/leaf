@@ -58,7 +58,7 @@
         },
         {
           "id": "side-held",
-          "says": "Chosen when the card opens, and again only when the room's size or the commented text's width changes: a window resize, a pane narrowing, a reflow. A scroll never changes the side.",
+          "says": "Chosen when the card opens, and again only when the room's size or the commented text's width changes: a window resize, a pane narrowing, the panel changing under the card, a reflow. A scroll never changes the side.",
           "swept": ["side-changed"]
         }
       ]

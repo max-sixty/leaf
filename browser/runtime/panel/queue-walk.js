@@ -61,7 +61,7 @@
 
    The walk can also step within one region of the page (`Navigate`, as an
    `lf-tally`'s Next On Me presses it): its stops are then the obligations waiting on the user
-   that the region holds (`readObligations(region)`, records/obligations/place.js), stepped by the same current location and
+   that the region holds (`readObligations(get, region)`, records/obligations/place.js), stepped by the same current location and
    page order, and its position counts them alone. A press from outside the region, such as
    one on the tally's own control above it, counts from the obligation the user last went to, if
    it is in the region: Tab and Shift+Tab pass over what they cross on the way to the
@@ -117,7 +117,7 @@ import {
 import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { threadIn } from "../records/thread/focus.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
-import { partOver, resolveThreadPlaceWith } from "../records/thread/placement.js";
+import { partOverWith, resolveThreadPlaceWith } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { userChoice } from "../state/storage.js";
@@ -249,11 +249,11 @@ export function createQueueWalk({
   };
 
   // An item's seat: its stop, the element the stop stands at (`pagePlace`) and the
-  // heading over that element (`partOver`).
+  // heading over that element (`partOverWith`).
   const seatFor = (get          , item           )       => {
     const stop = queueStop(item);
     const place = pagePlace(get, stop);
-    return { stop, place, heading: place ? partOver(place) : null };
+    return { stop, place, heading: place ? partOverWith(get, place) : null };
   };
   // The walk's reading of the page: each item's seat, made when the item is first asked
   // about (`seats`), and the walk's stops in On Me's order and in page order (`stops`,
@@ -443,10 +443,10 @@ export function createQueueWalk({
   const pageStops = kept(() => stopsAmong(inWalkOrder(readQueues().on_user, seats)));
 
   // The stops of a walk within `region`: every On Me stop whose queue item `region`
-  // holds (`readObligations(region).user`), in page order whatever On Me's grouping, as
-  // the region is read on the page.
+  // holds (`readObligations(get, region).user`), in page order whatever On Me's grouping,
+  // as the region is read on the page.
   function stopsWithin(region         ) {
-    const held = new Set(readObligations(region).user.map((item) => item.id));
+    const held = new Set(readObligations(mirrored, region).user.map((item) => item.id));
     return stopsAmong(
       inWalkOrder(
         readQueues().on_user.filter((item) => held.has(item.id)),

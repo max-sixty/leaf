@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import json
 import time
 from collections.abc import Generator
 from contextlib import contextmanager, nullcontext
@@ -15,7 +14,7 @@ from leaf.agents.presence import presence, presence_fingerprint
 from leaf.base.files import (
     document_descriptor,
     list_revisions,
-    revision_path,
+    revision_names,
     version_descriptors,
 )
 from leaf.base.state import now_iso
@@ -45,13 +44,21 @@ from leaf.source.vocabulary import read_page_registry
 class PageSnapshot:
     """The exact page facts an ephemeral browser server may expose.
 
-    Everything it serves is read at capture: each revision's reading has its
-    document and registry in hand, so a later request reads nothing from the page
-    directory for them. Declared data media is frozen beside its current value;
-    it never changes an immutable authored revision's artifact."""
+    The log, the stored data, the page's presence and the list of its revisions are
+    frozen at capture, beside the candidate the snapshot shows and the layer it is
+    served under. A stored revision on that list is read only when a request asks
+    for it, so a snapshot costs the revisions its server is asked for rather than
+    the page's whole history. It is read through the page's held readings, as the
+    live page reads it (`LivePage`): its own files never change once it is listed
+    (`revision_artifact`), and it is read under the layer the page's package copies
+    hold then. Declared data media is frozen beside its current value; it never
+    changes an immutable authored revision's artifact."""
 
     context: PageRead
-    artifacts: dict[int, RevisionArtifact]
+    page_dir: Path
+    # The candidate as it executes (`runtime_selection.executing`), so replacing a
+    # package copy changes none of the bytes the snapshot serves for it.
+    candidate: RevisionArtifact
     data_resources: dict[str, Resource]
     revision_names: dict[int, str]
     reading: str
@@ -75,7 +82,9 @@ class PageSnapshot:
         return self.context.active["revision"]
 
     def artifact(self, revision: int) -> RevisionArtifact:
-        return self.artifacts[revision]
+        if revision == self.active_revision():
+            return self.candidate
+        return read_artifact(self.page_dir, revision)
 
     def revision(self, revision: int) -> SourceReading:
         return self.context.revision(revision)
@@ -89,10 +98,10 @@ class PageSnapshot:
     def served_document(self) -> tuple[RevisionArtifact, int, int | None]:
         active = self.context.active
         assert active is not None
-        return self.artifacts[active["revision"]], active["revision"], active["version"]
+        return self.candidate, active["revision"], active["version"]
 
     def sample_inputs(self, revision: int) -> tuple[RevisionArtifact, list, dict]:
-        return self.artifacts[revision], list(self.context.events), self.context.data
+        return self.artifact(revision), list(self.context.events), self.context.data
 
     def news(self) -> str:
         return self.reading
@@ -129,18 +138,18 @@ def capture_page_snapshot(
 ) -> PageSnapshot:
     """Freeze a candidate and every page authority it is projected against.
 
-    The log, the revisions it can name, the stored data and the page's presence are
-    read together under the page's append lease, which every gesture waits for. A
-    host publishing from an existing transition lends its held transaction. Other
-    callers take the lease for those reads alone, so a capture holds up a gesture
-    only while it reads them (root `AGENTS.md`, "Responsiveness"). The capture
-    executes the candidate before it takes the lease, since that reads nothing of
-    the log, and each listed revision after it releases the lease, since a revision
-    never changes once its marker is listed (`revision_artifact`).
+    The log, the list of revisions it can name, the stored data and the page's
+    presence are read together under the page's append lease, which every gesture
+    waits for. A host publishing from an existing transition lends its held
+    transaction. Other callers take the lease for those reads alone, so a capture
+    holds up a gesture only while it reads them (root `AGENTS.md`,
+    "Responsiveness"). The capture executes the candidate before it takes the lease,
+    since that reads nothing of the log. It reads no other revision: the snapshot
+    reads each one its server is asked for (`PageSnapshot`).
 
     `log` and `data` are the part of the page's log and stored data to freeze in
     place of all of them, which every reading of the capture folds from
-    (`exporting`).
+    (`exporting`, `render_gate.messages`).
     """
     if artifact is not None and artifact.html != document.data:
         raise ValueError("preview artifact does not contain the checked document")
@@ -155,16 +164,12 @@ def capture_page_snapshot(
         else PageTransaction(page_dir) as page
     ):
         events = tuple(copy.deepcopy(page.events if log is None else log))
-        revisions = list_revisions(page_dir)
-        versions = tuple(copy.deepcopy(version_descriptors(list(events), revisions)))
+        names = revision_names(page_dir)
+        versions = tuple(copy.deepcopy(version_descriptors(list(events), names)))
         data = read_data(page_dir, registry) if data is None else data
         present = presence(page_dir, list(events), process=process)
         observed_at = now_iso()
         taken = time.time()
-    artifacts: dict[int, RevisionArtifact] = {
-        number: executing(read_artifact(page_dir, number)) for number in revisions
-    }
-    artifacts[revision] = selected
     # External data remains current even in a historical document. Its media
     # belongs to this frozen reading, not the immutable authored revision.
     data_urls = {
@@ -180,39 +185,19 @@ def capture_page_snapshot(
         url: capture_local_resource(page_dir, url) for url in sorted(data_urls)
     }
     layer = served_layer(registry["$layer"], page_dir)
-    # Stored revisions take their held readings; a candidate the snapshot
-    # captured is the checked document under its capture's vocabulary.
-    stored_readings = {
-        revision: read_revision(page_dir, revision) for revision in revisions
-    }
-    shown = stored_readings.get(revision)
-    readings: dict[int, SourceReading] = dict(stored_readings)
-    if shown is None or shown.digest != selected.digest:
-        readings[revision] = SourceReading(document, selected.registry)
-    # Read at capture, so a snapshot serves what it froze even if the page
-    # directory later moves or goes away.
-    for reading in readings.values():
-        _ = (reading.document, reading.registry)
-    # So does the layer each one is served under, which names the page's own
-    # package copies (`vendoring`).
-    layers = {
-        _layer_key(metadata): served_layer(metadata, page_dir)
-        for metadata in (reading.registry["$layer"] for reading in readings.values())
-    }
-    revision_names = {
-        revision: revision_path(page_dir, revision).name for revision in revisions
-    }
-    revision_names[revision] = artifact_name(revision, selected) + ".html"
+    # The candidate is its stored revision's held reading where that holds it, and
+    # otherwise the checked document under its capture's vocabulary.
+    stored = read_revision(page_dir, revision) if revision in names else None
+    if stored is not None and stored.digest == selected.digest:
+        shown, activated_at = stored, stored.activated_at
+    else:
+        shown, activated_at = SourceReading(document, selected.registry), observed_at
     snapshot_active = document_descriptor(
         revision,
         list(events),
         url=url,
         executable=selected.executable,
-        activated_at=(
-            shown.activated_at
-            if shown is not None and shown.digest == selected.digest
-            else observed_at
-        ),
+        activated_at=activated_at,
     )
     files_reading = hashlib.sha256(
         repr(
@@ -225,16 +210,17 @@ def capture_page_snapshot(
             )
         ).encode()
     ).hexdigest()[:16]
-    reading = join_reading(files_reading, presence_fingerprint(present))
     return PageSnapshot(
         context=PageRead(
             active=snapshot_active,
             events=list(events),
-            revisions=frozenset(readings),
-            revision=readings.__getitem__,
+            revisions=frozenset({*names, revision}),
+            revision=lambda number: (
+                shown if number == revision else read_revision(page_dir, number)
+            ),
             registry=registry,
             stored_layer=lambda: layer,
-            serve_layer=lambda metadata: layers[_layer_key(metadata)],
+            serve_layer=lambda metadata: served_layer(metadata, page_dir),
             stored_data=lambda: data,
             bound_files=dict,
             versions=versions,
@@ -242,10 +228,11 @@ def capture_page_snapshot(
             now=observed_at,
             taken=taken,
         ),
-        artifacts=artifacts,
+        page_dir=page_dir,
+        candidate=selected,
         data_resources=data_resources,
-        revision_names=revision_names,
-        reading=reading,
+        revision_names={**names, revision: artifact_name(revision, selected) + ".html"},
+        reading=join_reading(files_reading, presence_fingerprint(present)),
     )
 
 
@@ -268,7 +255,3 @@ def _artifact_of(
         declaration_sources=page_registry.declaration_sources,
         widget_sources=page_registry.widget_sources,
     )
-
-
-def _layer_key(metadata: dict) -> str:
-    return json.dumps(metadata, sort_keys=True)

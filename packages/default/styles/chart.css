@@ -62,3 +62,22 @@ lf-chart .lf-chart-marks {
   stroke: none;
   pointer-events: none;
 }
+/* The reach of the reader's point, round its ring and along its line
+   (chart-drawing.js), as wide as the smallest box a user aims at: a press within it
+   comments on the point, and a press elsewhere on the drawing on the whole chart
+   (lf-chart.js). It draws nothing and takes no pointer; the chart asks the browser
+   whether the pointer falls within it. */
+lf-chart .lf-chart-reach {
+  fill: transparent;
+  stroke: transparent;
+  pointer-events: none;
+}
+lf-chart .lf-chart-reach circle {
+  r: calc(var(--lf-aim-floor) / 2);
+}
+lf-chart .lf-chart-reach path {
+  fill: none;
+  stroke-width: var(--lf-aim-floor);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

@@ -39,7 +39,7 @@ def test_a_package_reads_the_public_api_and_nothing_behind_it(browser, serve, su
         assert "setRuntimeRootStyle" in problem["message"]
     with subtests.test("formatted words"):
         readings = page.evaluate("""async () => {
-          const {says} = await import('/runtime/widget-api.js');
+          const {readAtom, says} = await import('/runtime/widget-api.js');
           return lfUnwatched(() => {
             const cases = {
               divs: '<div>Step one</div><div>Step two</div>',
@@ -61,7 +61,7 @@ def test_a_package_reads_the_public_api_and_nothing_behind_it(browser, serve, su
               const root = document.createElement('section');
               root.innerHTML = html;
               document.body.append(root);
-              const lines = says(root, {format: 'lines'});
+              const lines = says(readAtom, root, {format: 'lines'});
               root.querySelectorAll('.lf-ui').forEach(node => node.remove());
               const shown = root.innerText;
               root.remove();

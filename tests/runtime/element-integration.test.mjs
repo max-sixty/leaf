@@ -840,13 +840,58 @@ const PICK = {
 const connectEvent = () =>
   new Event(CONNECT, { bubbles: true, composed: true, cancelable: true });
 
-// A widget's inputs and its `state` are both read from the application's reading, so a
-// publication can move both: the inputs' atom hears it as the publication commits, and
-// the element's pass sets its state in the same commit (`owed`), and the widget draws
-// the two together, once.
-test("a publication that moves a widget's inputs and its state draws it once", async () => {
+// An Effect UI widget of `tag` whose view shows `show(props)`. It counts its views and
+// records what each set of props it is given shows, since its `subscriptions` read
+// each set. `fields` are the props it takes besides `state`.
+async function shownWidget(tag, fields, show, options = {}) {
   const { Html, Schema, UiSchema } = await import("/vendor/effect-ui.js");
   const { defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
+  const seen = { views: 0, given: /** @type {string[]} */ ([]) };
+  const Shown = Html.component({
+    name: "Shown",
+    props: Schema.Struct({
+      ...widgetProps,
+      ...Object.fromEntries(
+        fields.map((name) => [name, Schema.optional(Schema.Unknown)]),
+      ),
+    }),
+    model: Schema.Struct({}),
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => {
+      seen.views++;
+      return h.output.children(show(h.props));
+    },
+    subscriptions: ({ props }) => {
+      seen.given.push(show(props));
+      return [];
+    },
+  });
+  defineWidget(tag, Shown, options);
+  return seen;
+}
+// What a widget's `state` says its `pick` is.
+const picked = (props) => String(props.state?.pick?.value ?? "none");
+// The application's reading again, with the authored states the body now holds.
+const recapture = () =>
+  applicationState.captureDocument({
+    ...readApplication().document,
+    authored: stageAuthoredStates(document.body),
+  });
+// The `pending-task`s `element` dispatches on itself from now on.
+const pendingTasks = (element) => {
+  const counted = { count: 0 };
+  element.addEventListener("pending-task", (event) => {
+    if (event.composedPath()[0] === element) counted.count++;
+  });
+  return counted;
+};
+
+// A widget's inputs and its `state` are both read from the application's reading, so a
+// publication can move both, and the widget draws the two together, once.
+test("a publication that moves a widget's inputs and its state draws it once", async () => {
   const tag = `lf-both-${++tags}`;
   const element = document.createElement(tag);
   element.id = `both-${tags}`;
@@ -856,125 +901,316 @@ test("a publication that moves a widget's inputs and its state draws it once", a
   const authoredPick = applicationState.select(
     (root) => root.document.authored.get(element.id)?.state?.pick?.value ?? null,
   );
-  let views = 0;
-  /** @type {string[]} */
-  const given = [];
-  const Both = Html.component({
-    name: "Both",
-    props: Schema.Struct({ ...widgetProps, authored: Schema.NullOr(Schema.Unknown) }),
-    model: Schema.Struct({}),
-    message: UiSchema.TaggedEnum({}),
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) => {
-      views++;
-      return h.output.children(
-        `${String(h.props.authored)}/${String(h.props.state?.pick?.value ?? "none")}`,
-      );
-    },
-    // Read with each set of props the root is given, so each records the props it saw.
-    subscriptions: ({ props }) => {
-      given.push(
-        `${String(props.authored)}/${String(props.state?.pick?.value ?? "none")}`,
-      );
-      return [];
-    },
-  });
-  defineWidget(tag, Both, {
-    inputs: (_host, { get }) => ({ authored: get(authoredPick.atom) }),
-  });
+  const seen = await shownWidget(
+    tag,
+    ["authored"],
+    (props) => `${String(props.authored)}/${picked(props)}`,
+    { inputs: (_host, { get }) => ({ authored: get(authoredPick.atom) }) },
+  );
   try {
     await settled();
     assert.equal(element.querySelector("output")?.textContent, "a/a");
-    const before = views;
-    given.length = 0;
-    let pending = 0;
-    element.addEventListener("pending-task", () => pending++);
+    const views = seen.views;
+    seen.given.length = 0;
+    const pending = pendingTasks(element);
     element.setAttribute("pick", "b");
-    applicationState.captureDocument({
-      ...readApplication().document,
-      authored: stageAuthoredStates(document.body),
-    });
+    recapture();
     await settled();
     assert.equal(element.querySelector("output")?.textContent, "b/b");
-    assert.equal(views - before, 1);
+    assert.equal(seen.views - views, 1);
     // One set of props, holding both, and one task its draw announces.
-    assert.deepEqual(given, ["b/b"]);
-    assert.equal(pending, 1);
+    assert.deepEqual(seen.given, ["b/b"]);
+    assert.equal(pending.count, 1);
   } finally {
     element.remove();
   }
 });
 
-// A bound property and `state` are both the host's sets, made in one pass, so a
-// publication that moves both gives the widget both in one set of props.
-test("a publication that moves a widget's bound property and its state draws it once", async () => {
-  const { Atom, Html, Schema, UiSchema } = await import("/vendor/effect-ui.js");
-  const { defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
-  const producer = rowsProducer("r1");
-  const tag = `lf-bound-${tags}`;
+// A widget bound to `producer`'s rows that records a pick.
+function boundWidget(producer) {
+  const tag = `lf-bound-${++tags}`;
   const element = document.createElement(tag);
   element.id = `bound-${tags}`;
   element.setAttribute("pick", "a");
   element.setAttribute("for", producer.id);
-  captureWidgets(
-    tag,
-    {
-      ...PICK,
-      inputs: { rows: { reference: "for", contract: "rows", property: "rows" } },
-    },
-    element,
-  );
-  let views = 0;
-  /** @type {string[]} */
-  const given = [];
-  /** @param {{ rows?: unknown, state?: { pick?: { value?: unknown } } }} props */
-  const pair = (props) =>
-    `${String(props.rows)}/${String(props.state?.pick?.value ?? "none")}`;
-  const Bound = Html.component({
-    name: "Bound",
-    props: Schema.Struct({ ...widgetProps, rows: Schema.optional(Schema.Unknown) }),
-    model: Schema.Struct({}),
-    message: UiSchema.TaggedEnum({}),
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) => {
-      views++;
-      return h.output.children(pair(h.props));
-    },
-    // Read with each set of props the root is given, so each records the props it saw.
-    subscriptions: ({ props }) => {
-      given.push(pair(props));
-      return [];
-    },
-  });
-  defineWidget(tag, Bound, { properties: ["rows"] });
+  const declaration = {
+    ...PICK,
+    inputs: { rows: { reference: "for", contract: "rows", property: "rows" } },
+  };
+  return { tag, element, declaration };
+}
+const rowsAndPick = (props) => `${String(props.rows)}/${picked(props)}`;
+
+test("a publication that moves a widget's bound property and its state draws it once", async () => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const producer = rowsProducer("r1");
+  const { tag, element, declaration } = boundWidget(producer);
+  captureWidgets(tag, declaration, element);
+  const seen = await shownWidget(tag, ["rows"], rowsAndPick, { properties: ["rows"] });
   try {
     await settled();
     assert.equal(element.querySelector("output")?.textContent, "r1/a");
-    const before = views;
-    given.length = 0;
-    let pending = 0;
-    element.addEventListener("pending-task", () => pending++);
+    const views = seen.views;
+    seen.given.length = 0;
+    const pending = pendingTasks(element);
     Atom.batch(() => {
       producer.rows = "r2";
       producer.dispatchEvent(new Event("change"));
       element.setAttribute("pick", "b");
-      applicationState.captureDocument({
-        ...readApplication().document,
-        authored: stageAuthoredStates(document.body),
-      });
+      recapture();
     });
     await settled();
     assert.equal(element.querySelector("output")?.textContent, "r2/b");
-    assert.equal(views - before, 1);
-    assert.deepEqual(given, ["r2/b"]);
-    assert.equal(pending, 1);
+    assert.equal(seen.views - views, 1);
+    assert.deepEqual(seen.given, ["r2/b"]);
+    assert.equal(pending.count, 1);
   } finally {
     element.remove();
     producer.remove();
+  }
+});
+
+// The widget stands before its producer, so its pass reads the producer's old value,
+// and the producer's own pass then moves the value. The widget draws the value the
+// publication ends with, once.
+test("a widget whose bound input reads a value its producer's pass moves draws once", async () => {
+  const producerTag = `lf-plain-picker-${++tags}`;
+  const producer = document.createElement(producerTag);
+  producer.id = `picker-${tags}`;
+  producer.setAttribute("pick", "v1");
+  const { tag, element, declaration } = boundWidget(producer);
+  adoptRegistry({
+    [producerTag]: {
+      verbs: {
+        pick: {
+          unit: "widget",
+          record: { kind: "value", attr: "pick", property: "pick" },
+        },
+      },
+      outputs: { pick: { contract: "rows" } },
+    },
+  });
+  declaration.inputs = {
+    rows: { reference: "for", contract: "rows", property: "rows" },
+  };
+  captureWidgets(tag, declaration, element, producer);
+  customElements.define(producerTag, class extends HTMLElement {});
+  const seen = await shownWidget(tag, ["rows"], rowsAndPick, { properties: ["rows"] });
+  try {
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "v1/a");
+    seen.given.length = 0;
+    const pending = pendingTasks(element);
+    element.setAttribute("pick", "b");
+    producer.setAttribute("pick", "v2");
+    recapture();
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "v2/b");
+    assert.deepEqual(seen.given, ["v2/b"]);
+    assert.equal(pending.count, 1);
+  } finally {
+    element.remove();
+    producer.remove();
+  }
+});
+
+// A sibling's `state` setter moves what the widget's inputs read, in the publication
+// that moves the widget's own `state`.
+test("a widget whose inputs a sibling's pass moves draws once", async () => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const note = Atom.make("n1");
+  const tag = `lf-noted-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `noted-${tags}`;
+  element.setAttribute("pick", "a");
+  const siblingTag = `lf-plain-noter-${tags}`;
+  const sibling = document.createElement(siblingTag);
+  sibling.id = `noter-${tags}`;
+  sibling.setAttribute("pick", "a");
+  adoptRegistry({ [siblingTag]: PICK });
+  captureWidgets(tag, PICK, element, sibling);
+  customElements.define(
+    siblingTag,
+    class extends HTMLElement {
+      set state(next) {
+        if (next.pick.value === "b") documentRuntime.registry.set(note, "n2");
+      }
+    },
+  );
+  const seen = await shownWidget(
+    tag,
+    ["note"],
+    (props) => `${String(props.note)}/${picked(props)}`,
+    { inputs: (_host, { get }) => ({ note: get(note) }) },
+  );
+  try {
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "n1/a");
+    seen.given.length = 0;
+    const pending = pendingTasks(element);
+    element.setAttribute("pick", "b");
+    sibling.setAttribute("pick", "b");
+    recapture();
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "n2/b");
+    assert.deepEqual(seen.given, ["n2/b"]);
+    assert.equal(pending.count, 1);
+  } finally {
+    element.remove();
+    sibling.remove();
+  }
+});
+
+test("a widget whose bound input fails as its state moves shows the failure", async () => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const producer = rowsProducer("r1");
+  let failing = false;
+  Object.defineProperty(producer, "rows", {
+    get: () => {
+      if (failing) throw new Error("rows unreadable");
+      return "r1";
+    },
+  });
+  const { tag, element, declaration } = boundWidget(producer);
+  captureWidgets(tag, declaration, element);
+  await shownWidget(tag, ["rows"], rowsAndPick, { properties: ["rows"] });
+  try {
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "r1/a");
+    const failures = await reported(async () => {
+      Atom.batch(() => {
+        failing = true;
+        producer.dispatchEvent(new Event("change"));
+        element.setAttribute("pick", "b");
+        recapture();
+      });
+      await settled();
+      await settled();
+    });
+    assert.deepEqual(failures, [[element, "rows unreadable"]]);
+    assert.equal(element.querySelector("output")?.textContent, "r1/b");
+    assert.ok(element.querySelector(".lf-error"), "the failure box stands");
+  } finally {
+    element.remove();
+    producer.remove();
+  }
+});
+
+test("a visual widget says its layout again once a later state has drawn", async () => {
+  const tag = `lf-visual-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `visual-${tags}`;
+  element.setAttribute("pick", "a");
+  captureWidgets(tag, { ...PICK, visual: { prefixes: ["item:"] } }, element);
+  await shownWidget(tag, [], picked);
+  /** @type {(string | undefined)[]} */
+  const layouts = [];
+  element.addEventListener("lf-layout", () =>
+    layouts.push(element.querySelector("output")?.textContent),
+  );
+  try {
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "a");
+    layouts.length = 0;
+    element.setAttribute("pick", "b");
+    recapture();
+    await settled();
+    assert.equal(layouts.at(-1), "b", "the last layout said is of the drawn state");
+  } finally {
+    element.remove();
+  }
+});
+
+// Its tag declares nothing as it connects, so it mounts with no state, and Leaf drives
+// it from the pass that first sets its state.
+test("a widget Leaf starts driving once it has mounted is announced as mounted once its state has drawn", async () => {
+  const tag = `lf-early-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `early-${tags}`;
+  element.setAttribute("pick", "a");
+  await shownWidget(tag, [], picked);
+  /** @type {(string | undefined)[]} */
+  const mounts = [];
+  setMounted(
+    /** @type {import("/runtime/host/mounted.js").MountedApplication} */ (
+      /** @type {unknown} */ ({
+        invalidateDom: () => mounts.push(element.querySelector("output")?.textContent),
+      })
+    ),
+  );
+  try {
+    document.body.append(element);
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "none");
+    captureWidgets(tag, PICK, element);
+    await settled();
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "a");
+    assert.deepEqual(mounts, ["a"]);
+  } finally {
+    element.remove();
+    setMounted(/** @type {any} */ (null));
+  }
+});
+
+// The child is hosted first, as its class is defined first, so its draw subscribes
+// first. Both wait for a reading that holds their verbs, and once it comes the parent
+// is set its state first.
+test("widgets waiting for their verbs are set their state in rendered order", async () => {
+  const parentTag = `lf-plain-outer-${++tags}`;
+  const childTag = `lf-plain-inner-${tags}`;
+  const parent = document.createElement(parentTag);
+  parent.id = `outer-${tags}`;
+  const child = document.createElement(childTag);
+  child.id = `inner-${tags}`;
+  for (const element of [parent, child]) element.setAttribute("pick", "a");
+  parent.append(child);
+  const $states = Object.fromEntries(
+    [parentTag, childTag].map((tag) => [
+      tag,
+      { pick: { writer: "user", definition: PICK.verbs.pick } },
+    ]),
+  );
+  adoptRegistry({
+    $layer: { generation: `capture-${++captures}` },
+    [parentTag]: PICK,
+    [childTag]: PICK,
+    $states,
+  });
+  document.body.append(parent);
+  // Captured with no authored states, the reading holds neither widget's verbs.
+  const { document: captured } = readApplication();
+  applicationState.identify(1);
+  applicationState.captureDocument({
+    ...captured,
+    authored: new Map(),
+    descriptors: stageWidgetDescriptors(document.body).descriptors,
+    registry: { ...captured.registry, $states },
+  });
+  applicationState.setPhase("ready");
+  applicationState.setHostAvailable(true);
+  hostDeclaredElements();
+  /** @type {string[]} */
+  const order = [];
+  const define = (tag, name) =>
+    customElements.define(
+      tag,
+      class extends HTMLElement {
+        set state(_next) {
+          order.push(name);
+        }
+      },
+    );
+  try {
+    define(childTag, "child");
+    await settled();
+    define(parentTag, "parent");
+    await settled();
+    assert.deepEqual(order, []);
+    recapture();
+    assert.deepEqual(order, ["parent", "child"]);
+  } finally {
+    parent.remove();
   }
 });
 

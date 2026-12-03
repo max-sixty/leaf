@@ -317,23 +317,26 @@
    host made its sets inside it, and otherwise at the end of the host's pass that sets
    `state`, a microtask later, which the pass waits on through the `pending-task` the
    element dispatches for the mount. A property set earlier, as a sibling connecting
-   first may set one, waits for that mount. A later set of `state` or a property, and a
-   new reading of the inputs, reach the root once the publication under way has moved
-   all it moves (host/owed.js), so the root is given them in one set of props. That set
-   draws in Effect UI's flush, a microtask later and before the next frame, where it
-   gives the root props that differ, field by field by `Equal.equals`, from those the
-   root holds. The adapter gives the root only props with a field whose value is a new
-   one (`Object.is`), and starts a draw for each of those and each member's message, but
-   none on a failed root; where Effect UI finds the new field equal, as a fresh but
-   equal array an inputs reading returns, it draws nothing, and the adapter's work after
-   that draw runs for nothing. Each set that starts a draw dispatches a `pending-task`
-   whose promise settles after the flush. Effect UI draws every set made before its
-   flush in that one flush, and a later one in the next, so the adapter's work for its
-   draws runs once, after the latest of them has committed: it puts the user back where
-   they stood at the latest of those draws that found them in the widget (Focus, typed
-   words and moves, below), and says the draws (Declarations, above). A set or an input
-   a Mount of the first draw moves, as a declaration that registers the widget's thread
-   surface moves the opener its inputs read, reaches the root once it stands.
+   first may set one, waits for that mount. A later set of `state` or a property, or a
+   new reading of the inputs, that gives the props a field with a new value
+   (`Object.is`) starts a draw, which it announces with a `pending-task` as it is made,
+   so the host's pass that made the set waits for the draw. The root is given its props
+   once the script that made the set has made all it makes (base/rendering.js,
+   `afterScript`), however many passes of sets and readings that script ran, so it is
+   given what that script moved in one set of props, and the `pending-task` settles once
+   that set has drawn. No draw starts on a failed root. Effect UI draws the set in its
+   flush, a microtask later and before the next frame, where the props differ, field by
+   field by `Equal.equals`, from those the root holds; where it finds the new field
+   equal, as a fresh but equal array an inputs reading returns, it draws nothing, and
+   the adapter's work after that draw runs for nothing. A member's message starts a draw
+   of its own. Effect UI draws every set made before its flush in that one flush, and a
+   later one in the next, so the adapter's work for its draws runs once, after the
+   latest of them has committed, a draw that sets owe by then started first: it puts the
+   user back where they stood at the latest of those draws that found them in the widget
+   (Focus, typed words and moves, below), and says the draws (Declarations, above). A
+   set or an input a Mount of the first draw moves, as a declaration that registers the
+   widget's thread surface moves the opener its inputs read, reaches the root once it
+   stands.
 
    Focus, typed words and moves. A draw patches the nodes it keeps, so focus, a field's
    words and its caret stay where they are, and a keyed node moved among its parent's
@@ -481,7 +484,7 @@ import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices,                   } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
-import { owe } from "./host/owed.js";
+import { afterScript } from "./base/rendering.js";
 import {
   claimViewExit,
   ensurePrepaintReveal,
@@ -1351,6 +1354,9 @@ export function defineWidget                                  (
       for (const [name, { get, set }] of named)
         Object.defineProperty(this.prototype, name, {
           get(                                 ) {
+            // The root is given what its sets have moved first, so the member reads the
+            // props as they stand.
+            this.#giveOwed();
             const phase = this.#phase;
             const was = this.#values.get(name);
             const mounted = phase.tag === "live" ? phase.mounted : undefined;
@@ -1694,8 +1700,9 @@ export function defineWidget                                  (
             owns: (item) => drawerOf(item.parentNode) === this,
             standIns: [this],
           },
+          // A draw owed by then starts first, so the pass ends after it instead.
           () => {
-            if (this.#phase !== live) return;
+            if (this.#phase !== live || this.#giveOwed()) return;
             if (this.isConnected) this.#drawn(live);
             else live.announced = false;
           },
@@ -1850,14 +1857,33 @@ export function defineWidget                                  (
       return true;
     }
 
-    // Gives the root its props once the publication under way has moved everything
-    // it moves, so one that moves the element's inputs, `state` and bound properties
-    // together gives the root them all in one set of props (host/owed.js).
+    // The draw the sets made since the root was last given its props start, which the
+    // first of them announced.
+    #owed                                    = null;
+
+    // A set of `state` or a property, or a new reading of the inputs, that moves the
+    // props announces the draw it starts as it is made, inside the pass that made it,
+    // and the root is given its props once the script that made the set has made all
+    // it makes (Drawing, above).
     #owe(phase           ) {
-      owe(this, "props", () => {
-        if (this.#phase === phase && this.#give(phase)) this.#redraws(phase);
-      });
+      const { mounted } = phase;
+      if (this.#owed || !mounted || phase.failed) return;
+      if (sameFields(this.#props(phase.inputs), mounted.props)) return;
+      this.#owed = Promise.withResolvers();
+      this.dispatchEvent(new PendingTaskEvent(this.#owed.promise));
+      afterScript(this.#giveOwed);
     }
+
+    // Gives the root what the sets owe it, and says whether that started a draw.
+    #giveOwed = () => {
+      const owed = this.#owed;
+      if (!owed) return false;
+      this.#owed = null;
+      const phase = this.#phase;
+      const given = phase.tag === "live" && this.#give(phase);
+      owed.resolve(given ? this.#started(phase) : undefined);
+      return given;
+    };
 
     // Reads the members once the updates of this task have been applied. The log
     // records an update from inside it, and a microtask queued there runs after that
@@ -1918,11 +1944,17 @@ export function defineWidget                                  (
     // with a stop lent, as where a removal empties the list (Focus, typed words and
     // moves, above; readings/effect-root.js, `keepAcross`).
     #redraws(phase           ) {
+      this.dispatchEvent(new PendingTaskEvent(this.#started(phase)));
+    }
+
+    // The work after a draw the adapter has just started, called in the task that
+    // started it.
+    #started(phase           ) {
       // A draw the adapter starts is the widget's next attempt, so a failure its drawing
       // reported goes, and one this draw meets stands again (Failure, above).
       if (!phase.failed && !phase.unread) this.#mended();
       // The latest draw's work says the widget's commands (`#drawn`, given the keeper).
-      this.dispatchEvent(new PendingTaskEvent(phase.keeper.drawn()));
+      return phase.keeper.drawn();
     }
 
     // Said on the element, which Leaf reads off the event's path, and which holds

@@ -79,8 +79,9 @@
    setter changes, is drawn in a pass of its own once this one returns, still before
    the stack that moved it returns, so the later pass's sets are the ones that stand,
    and each bound input is set to what it reads at its turn, not to what the pass read
-   as it began. A connection's first pass, and the pass an `lf-connect` asks for, are
-   drawn at once wherever they start.
+   as it began. The pass a connection draws as it connects, and the one an `lf-connect`
+   asks for, are drawn at once wherever they start; a first pass that waited for the
+   element's verbs or its data waits its turn as a later pass does.
 
    A draw owns the element from its start until it settles, while the element's
    connection stands and no later draw of the element has begun (`owns`), so each draw
@@ -377,17 +378,15 @@ function host(element         ) {
   // header says).
   let draws = 0;
   // A draw claims the element's region at once, and makes its sets in one pass: the
-  // bound inputs, then `state`. The first pass of each connection, or an explicit
-  // `lf-connect`, runs at once so the element reads it as it builds; a later one
-  // waits its turn among the passes its publication owes (host/owed.js). A pass runs
-  // in one batch, so what its own setters move draws the next pass only once this one
-  // returns.
-  const draw = (current            , frame           , reconnecting = false) =>
+  // bound inputs, then `state`. The pass a connection or an `lf-connect` draws runs
+  // `now`, so the element reads it as it builds; every other waits its turn among the
+  // passes its publication owes (host/owed.js). A pass runs in one batch, so what its
+  // own setters move draws the next pass only once this one returns.
+  const draw = (current            , frame           , now = false) =>
     Atom.batch(() => {
       if (connection !== current) return;
       const drawn = ++draws;
       const owns = () => connection === current && draws === drawn;
-      if (reconnecting) current.needsState = true;
       claim(current);
       const { reading, awaiting } = frame;
       // A revision's replacement lacks its verbs until its document is adopted.
@@ -410,14 +409,15 @@ function host(element         ) {
           void (connection === current && element.isConnected && widgetMounted());
         void drawingOf(element).then(read, read);
       };
-      if (current.firstPass || reconnecting) untrackedRead(pass);
-      else owe(element, "host", pass);
+      if (now) untrackedRead(pass);
+      else owe(element, pass);
     });
   hosted.set(element, () => {
     const before = connection;
     connectOwner(element);
-    if (before && connection === before && element.isConnected)
-      untrackedRead(() => draw(before, frameOf(readAtom), true));
+    if (!before || connection !== before || !element.isConnected) return;
+    before.needsState = true;
+    untrackedRead(() => draw(before, frameOf(readAtom), true));
   });
   watchOwner(element, {
     // A paint that mounts the element connects it inside that paint, and what the
@@ -454,7 +454,7 @@ function host(element         ) {
           return;
         }
         stop = dispose;
-        draw(current, readAtom(drawAtom));
+        draw(current, readAtom(drawAtom), true);
       }),
     disconnect() {
       const previous = connection;

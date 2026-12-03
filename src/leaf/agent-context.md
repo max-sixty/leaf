@@ -9,7 +9,7 @@ reviewable snapshot rather than here (`tests/model/test_agent_context.py`).
 
 For claim ownership, watcher mechanics, and turn lifecycles, see
 `src/leaf/session-lifetime.md`. For the delivery envelope schema and thread
-digest pruning rules, see `skills/leaf/references/event-batches.md`.
+digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 
 ## Delivery paths
 
@@ -25,7 +25,7 @@ digest pruning rules, see `skills/leaf/references/event-batches.md`.
   for already-acknowledged owed updates.
 - **Bounds and unbounded edges**: When a delivery batch is present,
   `Harness.hook_context_bytes` and `CONFIRM_WITHIN` trigger pointer fallback
-  (see `## Harness hook limits` and `## Bounds`; `skills/leaf/references/event-batches.md`
+  (see `## Harness hook limits` and `## Bounds`; `skills/leaf/references/conversation-loop.md`
   owns digest pruning, `SHOWN`, `SECTION_EXCERPT_CHARS`, and stripping internal
   `meaning.state` from delivered actions). `STATUS_RENEWAL` paces tool-boundary
   reminders. Unbounded today: single-message user text (one long message forces

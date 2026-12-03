@@ -1301,20 +1301,6 @@ def test_successful_replies_require_an_exact_agent_answer():
         assert successful_replies(events, "input") == expected
 
 
-def test_the_reference_names_each_field_a_delivered_event_adds():
-    """`references/event-batches.md` lists what a delivery adds to each logged event;
-    `DELIVERY` declares the same fields."""
-    import re
-
-    text = (SKILL_ROOT / "references" / "event-batches.md").read_text()
-    listed = text.split("Events keep their stored fields", 1)[1].split("\n\n", 2)[1]
-    named = set(re.findall(r"`([a-z_]+)\b", listed))
-    items = delivery_model.DELIVERY.schema["properties"]["batches"]["items"]
-    declared = items["properties"]["events"]["items"]["properties"]
-    assert set(declared) <= named
-    assert set(re.findall(r"^- `([a-z_]+)`", listed, re.MULTILINE)) <= set(declared)
-
-
 def test_every_delivery_an_eval_pastes_is_the_envelope_leaf_writes():
     """An eval case that pastes a delivery as the block a hook writes
     (`json_block`) scores the shipped instructions against that envelope, so a

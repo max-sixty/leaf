@@ -213,7 +213,7 @@ Every answer declares whose move it leaves:
   started to-do later with `leaf task status <page> <todo> later` or
   `leaf task status <page> <todo> on-hold --text "<what>"`).
   Each delivery from the page lists `on_hold` to-dos under `held`, so you meet them
-  again when input that may end their wait arrives ([event batches](event-batches.md)).
+  again when input that may end their wait arrives ([conversation loop](conversation-loop.md#delivered-event-batches)).
 
 - `--done`: nobody's. It delivers what the message asked for and leaves the user
   nothing to decide.

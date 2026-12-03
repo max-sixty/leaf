@@ -25,6 +25,42 @@ overflow. They are context, not a substitute for `leaf page check --render`
 (`page-checkpoints.md`, "Pre-handover review"). An empty list means no browser has
 reported, and a region on screen does not mean the user read it.
 
+## Delivered event batches
+
+If input arrives as a `<leaf-delivery id="<id>" operation="delivery read" />` pointer,
+read it with `leaf delivery read <id>`, following each `next` command until every part
+is in context, then run the `acknowledge` command on the last part (`acknowledge: null`
+means your harness already confirmed it; rereading does not confirm it). Confirming
+marks updates **Delivered**; it does not answer them.
+
+Process every event in every batch in order, following the `handling` clauses it names
+(clause ids apply within the batch only). Reread current state when later input could
+change the work. Input you already handled is a retry: do not repeat its repository
+edits or external actions. `DELIVERY` in `src/leaf/agents/delivery.py` declares every
+envelope field; key semantics:
+
+- `says` / `names`: `says` holds the words of what the user pressed as written on that
+  page (unchanged by later rewording; Done on an `lf-options` lists picked options, or
+  nothing if none). `names` maps those elements (and visible elements in `viewing`) by
+  id to their declared `label` or heading, else full words.
+- `was` / `unsent`: `was` holds replaced words on a message edit (empty `text` means
+  deletion; `suggestion: true` means `text` is the exact proposed replacement). `unsent`
+  on a thread message or edit anchored in or sent by a widget holds the user's
+  unsubmitted widget work (such as playground settings) as it stood when they wrote;
+  page state may already hold later work.
+- `answer` / `elided` / `held`: `answer` names the owed response (`kind: "reply"` via
+  `leaf thread reply <answer.ref>`, or `kind: "markup"` via the stamped revision
+  `handling` names — a reply does not replace a markup answer; events without `answer`
+  owe nothing). Long or `resolve`-only thread digests omit middle or settled messages
+  and report `elided`; read the full thread with `leaf page state <page> <message>`
+  (paginated with `--after`). `held` lists your `on_hold` to-dos; when a batch ends what
+  one waits on, start it with `leaf task status <page> <id> running --text "<work>"`
+  even if the event owes no answer. `leaf page state` prints these event fields except
+  `waiting`, `settled`, `answer`, and `handling` after compaction.
+
+Manual `leaf wait` waits only on pages this session holds (`serving-pages.md`, "Resuming
+a persistent or foreign page"), exiting `0` with input or `2` with a diagnostic.
+
 ## When to write
 
 When a comment asks for work, post one line in its thread saying what you are about

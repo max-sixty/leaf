@@ -65,7 +65,7 @@ lane, which its hooks module offers, on 31 October against 2.1.316.
 | Leaf's tools without a process per call | No                                                                  | No                        | Dynamic tools                         | `registerTool`, in Node                   | In-process MCP server, in Python     |
 
 The desktop Codex app's own App Server exposes no endpoint Leaf can use
-([harness-codex.md](../skills/leaf/references/harness-codex.md#delivery)), so Leaf
+([harnesses.md](../skills/leaf/references/harnesses.md#codex)), so Leaf
 reaches it as it reaches Claude Code. Apart from Claude Code's forks, the surfaces
 most users run, Claude Code and the Codex app, expose none of these controls to a
 companion; reaching them means Leaf driving the agent itself.

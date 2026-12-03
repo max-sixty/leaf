@@ -48,21 +48,10 @@ type PreparationHandle = ReturnType<typeof attachWidgetPresentation>;
 // A widget Leaf drives has drawn the first sets of an arrival (element-integration.js).
 // It can first appear when thread presentation mounts message markup after the global
 // projection pass, so coordinate and provenance work runs again now that it and its
-// units exist. A presentation also reruns the inputs of every widget that reads the
-// page through them, as a widget naming itself does (`documentChangesAtom`). So the
-// mounts announced together share one presentation, queued a microtask after the first
-// announcement. With one presentation per mount, a page of n such widgets reads their
-// inputs n² times as it loads. State application coalesces the request too. Pre-mount
-// calls are harmless: no document-wide presenter exists yet, and each presents once
-// boot mounts it.
-let presentQueued = false;
+// units exist; state application coalesces the request. Pre-mount calls are harmless:
+// no document-wide presenter exists yet, and each presents once boot mounts it.
 export function widgetMounted() {
-  if (presentQueued) return;
-  presentQueued = true;
-  queueMicrotask(() => {
-    presentQueued = false;
-    mounted()?.invalidateDom();
-  });
+  mounted()?.invalidateDom();
 }
 
 const unavailable = (reading: WidgetReading) =>

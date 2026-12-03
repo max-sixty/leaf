@@ -1603,3 +1603,114 @@ test("a page of widgets naming themselves reads each one's inputs as often howev
     setMounted(/** @type {any} */ (null));
   }
 });
+
+// A test presenter, counting the claims it reads and the paints it makes, until `end`.
+async function countingPresenter(region) {
+  const { applicationPresenter } = await import("/runtime/state/semantic-state.js");
+  const counts = { claims: 0, paints: 0 };
+  let active = true;
+  const presenter = applicationPresenter({
+    region,
+    reading: () => {
+      if (!active) return null;
+      counts.claims++;
+      return true;
+    },
+    paint: () => void counts.paints++,
+  });
+  const end = () => {
+    active = false;
+    presenter.disconnect();
+  };
+  return { counts, end };
+}
+
+test("whoever waits for the page to be presented after a widget mounts waits for the mount's presentation", async () => {
+  const { presentDocument, whenDocumentPresented } =
+    await import("/runtime/state/semantic-state.js");
+  const { widgetMounted } = await import("/runtime/host/widget-controller.js");
+  const { counts, end } = await countingPresenter(`test:mounted-${++tags}`);
+  setMounted(
+    /** @type {import("/runtime/host/mounted.js").MountedApplication} */ (
+      /** @type {unknown} */ ({ invalidateDom: presentDocument })
+    ),
+  );
+  try {
+    await whenDocumentPresented();
+    const before = counts.paints;
+    widgetMounted();
+    await whenDocumentPresented();
+    assert.equal(counts.paints, before + 1);
+  } finally {
+    end();
+    setMounted(/** @type {any} */ (null));
+  }
+});
+
+// A widget's drawing that settles in a later task completes its render region, and its
+// mount's presentation is owed from the same moment, so no reading between the two sees
+// the page presented.
+test("a widget whose drawing settles in a later task never leaves the page reading presented before its mount's presentation", async () => {
+  const { applicationPresented, presentDocument, watchPresentation } =
+    await import("/runtime/state/semantic-state.js");
+  const { counts, end } = await countingPresenter(`test:late-drawing-${++tags}`);
+  const tag = `lf-plain-late-${tags}`;
+  const element = document.createElement(tag);
+  element.id = `late-${tags}`;
+  element.setAttribute("pick", "a");
+  captureWidgets(tag, PICK, element);
+  setMounted(
+    /** @type {import("/runtime/host/mounted.js").MountedApplication} */ (
+      /** @type {unknown} */ ({ invalidateDom: presentDocument })
+    ),
+  );
+  const drawn = Promise.withResolvers();
+  // Each reading of the page's presentation once the drawing has settled, with how many
+  // times the page had claimed the presenter by then.
+  const seen = [];
+  let claimsAtSettle = null;
+  const stop = watchPresentation(() => {
+    if (claimsAtSettle !== null)
+      seen.push({ presented: applicationPresented(), claims: counts.claims });
+  });
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      connectedCallback() {
+        this.dispatchEvent(connectEvent());
+      }
+      set state(_next) {
+        if (this.announced) return;
+        this.announced = true;
+        const complete = new Promise((resolve) =>
+          setTimeout(() => {
+            claimsAtSettle = counts.claims;
+            resolve(undefined);
+            drawn.resolve(undefined);
+          }),
+        );
+        this.dispatchEvent(
+          Object.assign(new Event("pending-task", { bubbles: true, composed: true }), {
+            complete,
+          }),
+        );
+      }
+    },
+  );
+  try {
+    await drawn.promise;
+    await settled();
+    await settled();
+    assert.ok(
+      seen.every(({ presented, claims }) => !presented || claims > claimsAtSettle),
+      JSON.stringify({ claimsAtSettle, seen }),
+    );
+    assert.ok(counts.claims > claimsAtSettle, "the mount presents the page");
+    assert.ok(seen.at(-1)?.presented, "the page reads presented once that is painted");
+  } finally {
+    stop();
+    end();
+    element.remove();
+    setMounted(/** @type {any} */ (null));
+  }
+});

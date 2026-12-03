@@ -3,7 +3,6 @@ formatting shared by browser and server reads, plus browser page reporting (`rep
 """
 
 import math
-import statistics
 from collections.abc import Container, Hashable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
@@ -107,26 +106,29 @@ def exponent(
     sizes: list[int], counts: list[float], floor: float, fitted: int = FITTED
 ) -> float | None:
     """The exponent k of a count's growth over the `fitted` largest `sizes`, as
-    a + b n^k grows: one more than the least-squares slope of the log of each step's
-    growth per size, (c' - c) / (n' - n), on the log of the step's middle,
-    (n + n') / 2. A constant part cancels in each step's growth, so the exponent is
-    the growing part's however large the fixed part, and exact for k of 1 and 2.
+    a + b n^k grows, or None where it doesn't grow over all of them. Each step from
+    one size to the next grows by (c' - c) / (n' - n) per size, a rate taken at the
+    step's middle, (n + n') / 2, and the rates of two steps in a row stand at the
+    ratio of their middles to the power k - 1. A constant part cancels in each step's
+    growth, so k is the growing part's however large the fixed part, and exact for k
+    of 1 and 2.
 
-    The steps fitted are the run of steps up to the largest size that each grow by
-    at least `floor`; a smaller growth is what the page does on its own clock
-    (`COUNT_FLOORS`). With fewer than two, the count doesn't grow at the largest
-    sizes, whatever it did at smaller ones, and there is no exponent."""
+    k is the lowest that any two steps in a row give, so a count grows superlinearly
+    only where it does so across every size fitted, as a walk inside a walk does at
+    each size; a burst at one size, as when a run's timing adds a pass, raises one
+    step's rate alone. A step that grows by less than `floor` is what the page does
+    on its own clock (`COUNT_FLOORS`), so a count with such a step doesn't grow."""
     steps = list(pairwise(list(zip(sizes, counts, strict=True))[-fitted:]))
-    points = []
-    for (n, count), (after, grown) in reversed(steps):
-        if grown - count < floor:
-            break
-        points.append(
-            (math.log((n + after) / 2), math.log((grown - count) / (after - n)))
-        )
-    if len(points) < 2:
+    if len(steps) < 2 or any(grown - count < floor for (_, count), (_, grown) in steps):
         return None
-    return 1 + statistics.linear_regression(*zip(*points, strict=True)).slope
+    rates = [
+        (math.log((n + after) / 2), math.log((grown - count) / (after - n)))
+        for (n, count), (after, grown) in steps
+    ]
+    return min(
+        1 + (rate - earlier) / (middle - before)
+        for (before, earlier), (middle, rate) in pairwise(rates)
+    )
 
 
 def interleaved[K](rounds: int, keys: Sequence[K]) -> Iterator[tuple[int, K]]:
@@ -212,7 +214,7 @@ def steepest(slopes: dict, fits: dict, measure: str) -> None:
     in `fits` (`function_fits`), where that is steeper. A span's work grows as fast
     as its steepest function's hottest block once the page is large enough for that
     function to outweigh the rest: 49,000 blocks per section plus 175 per section
-    squared, which at 256 sections adds as much again, fits 1.4 over 32-256, and its
+    squared, which at 256 sections adds as much again, fits 1.3 over 32-256, and its
     quadratic part 2.0."""
     for span, rows in fits.items():
         reading = f"{span} {measure}"

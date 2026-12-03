@@ -55,23 +55,22 @@ to attribute every request in the window to its starter, and which names the POS
 attempt.
 
 Each reading is a row of its page's table, with a column for each size and arm. With
-three sizes or more, each count's exponent is fitted over the largest sizes from the
-growth between each size and the next (`exponent`), so the work every page does
-alike, which doesn't grow, can't hide the work that does, and an exponent above the
-count's `limit` is marked `!`. A count is the same on a busy host as on an idle one,
-so one run marks what any run would, and a time is a level for the reader, with no
-exponent. A span's script grows as fast as its steepest function once the page is
-large enough, so its `blocks` take that function's exponent where it is steeper
-(`steepest`), and the report names each function over the limit, by its hottest
-block's runs at each size: a walk of one collection for each member of another, which
-the rest of a span's script hides at these sizes. The work of an input the browser
-answers alone, such as a keystroke or a wheel step, and the requests and bytes an
-input causes shouldn't grow at all (`held`), so above GROWING it marks a walk of the
-page on each input, or the page sent whole for a change to part of it. Any other
-count, and any of an input whose result is the whole page (`Input`), may grow with the
-page, so above SUPERLINEAR it marks a step nesting one walk of the page inside
-another, as a layout pass forced for each element does. A mark is for the reader to
-weigh; nothing passes or fails on it.
+three sizes or more, each count has an exponent, fitted from its growth between each
+size and the next (`exponent`), and an exponent above the count's `limit` is marked
+`!`. A count is the same on a busy host as on an idle one, so a second run makes the
+same marks, and a time is a level for the reader, with no exponent. A span's script
+grows as fast as its steepest function once the page is large enough, so its
+`blocks` take that function's exponent where it is steeper (`steepest`), and the
+report names each function over the limit by its hottest block's runs at each size:
+a walk of one collection for each member of another, which the rest of the span's
+script hides at these sizes. The work of an input the browser answers alone, such as
+a keystroke or a wheel step, and the requests and bytes an input causes shouldn't
+grow at all (`held`), so above GROWING a count marks a walk of the page on each
+input, or the page sent whole for a change to part of it, and so do layout passes in
+any span, since each pass can reach the whole page. Any other count, and any of an
+input whose result is the whole page (`Input`), may grow with the page, so above
+SUPERLINEAR it marks a step nesting one walk of the page inside another. A mark is for
+the reader to weigh; nothing passes or fails on it.
 
 Each pass reads a page built afresh, so no input meets what another pass or round made
 on the page, and a pass takes the inputs on the page's own content before those that

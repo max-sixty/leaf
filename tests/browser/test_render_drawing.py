@@ -477,6 +477,10 @@ def test_a_drawing_says_the_words_it_stands_over_and_the_box_it_was_drawn_in(
         expect(field).to_be_focused()
         with sending(page, what):
             field.press("ControlOrMeta+Enter")
+        # The sent card opens under its whole element from the element's left edge, over
+        # the start of the next stroke; Escape puts it away and keeps Draw mode.
+        page.keyboard.press("Escape")
+        expect(page.locator(".lf-margin-preview")).to_be_hidden()
         return events_model.read_events(serve.page_dir)[-1]
 
     # Two strokes are one drawing, which says everything between its first word and last.

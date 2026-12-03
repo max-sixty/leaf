@@ -15,7 +15,16 @@
     "noFallthroughCasesInSwitch": true,
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
-    "noUncheckedSideEffectImports": true
+    "noUncheckedSideEffectImports": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnosticSeverity": {
+          "unknownInEffectCatch": "off",
+          "preferSucceedSomeOrNone": "off"
+        }
+      }
+    ]
   },
   "include": ["src/**/*.ts", "test/**/*.ts"],
   "exclude": ["test/runtime-preloads.test.ts", "test/bundle-runtime.test.ts"]

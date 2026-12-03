@@ -58,9 +58,9 @@ a `later` or `on_hold` to-do moves it to `started` (`lane="active"`) and clears
 `waiting_on`; `todo_status` moves any non-closed to-do to `active`, `later`, or `on_hold`
 and clears any active start lease.
 
-`holds` on a `todo`, `todo_status`, or `reply` carrying `todo` lists widget
-obligation ids (`widget:<id>`) that wait on the to-do (`obligations.apply_todo_holds`).
-Omitting `holds` on `todo_status` keeps the to-do's existing holds intact.
+`gates` on a `todo`, `todo_status`, or `reply` carrying `todo` lists widget
+obligation ids (`widget:<id>`) that wait on the to-do (`obligations.apply_todo_gates`).
+Omitting `gates` on `todo_status` keeps the to-do's existing gates intact.
 
 A `todo_status` or `todo_end` names only a to-do. A question the agent asked in a thread,
 which the user answered elsewhere or which no longer applies, ends when the agent
@@ -301,7 +301,7 @@ def _reduce_todos(
                 **on("agent"),
                 "lane": lane,
                 "waiting_on": waiting_on if lane == "on_hold" else None,
-                "holds": list(opened.get("holds") or []),
+                "gates": list(opened.get("gates") or []),
                 "line": None,
                 "seq": opened["seq"],
                 "ts": opened["ts"],
@@ -326,8 +326,8 @@ def _reduce_todos(
                 todos[identity]["waiting_on"] = (
                     event["waiting_on"] if lane == "on_hold" else None
                 )
-                if "holds" in event:
-                    todos[identity]["holds"] = list(event["holds"])
+                if "gates" in event:
+                    todos[identity]["gates"] = list(event["gates"])
                 todos[identity]["line"] = None
                 progress_seqs[identity] = max(progress_seqs[identity], event["seq"])
         elif kind == "status":
@@ -363,27 +363,27 @@ def _reduce_todos(
     return list(todos.values()), states, progress_seqs
 
 
-def normalize_holds(holds: Sequence[str] | None) -> list[str] | None:
-    """Normalize widget hold targets from CLI or caller input into deduplicated
+def normalize_gates(gates: Sequence[str] | None) -> list[str] | None:
+    """Normalize widget gate targets from CLI or caller input into deduplicated
     `widget:<id>` ids."""
-    if not holds:
+    if not gates:
         return None
     return list(
         dict.fromkeys(
             target if target.startswith("widget:") else f"widget:{target}"
-            for target in holds
+            for target in gates
         )
     )
 
 
-def _holds_error(holds: list[str] | None, items) -> Finding | None:
-    """Every id in `holds` must name a widget obligation on the page or in a thread."""
-    if not holds:
+def _gates_error(gates: list[str] | None, items) -> Finding | None:
+    """Every id in `gates` must name a widget obligation on the page or in a thread."""
+    if not gates:
         return None
     widgets = {item["id"] for item in items() if item["source"]["kind"] == "widget"}
-    for target in holds:
+    for target in gates:
         if target not in widgets:
-            return Finding("unknown-hold-target", values={"target": target})
+            return Finding("unknown-gate-target", values={"target": target})
     return None
 
 
@@ -398,16 +398,16 @@ def todo_error(
 ) -> Finding | None:
     """Why the append door refuses a to-do, start, status change, or completion, or None.
 
-    A to-do stands on an admitted thread, widget, page element or page, and any `holds`
-    on it or on a reply opening one must name widget obligations (`widget:<id>`).
-    Replies can also open work on their own thread (`todo_reading`). A start names an
-    open to-do or an owed update. `todo_status` and `todo_end` name a non-closed to-do
-    (`TODO_TRANSITIONS`), and naming a user obligation or owed update is refused with
-    how that item settles.
+    A to-do stands on an admitted thread, widget, page element or page, and any `gates`
+    on it, on `todo_status`, or on a reply opening one must name widget obligations
+    (`widget:<id>`). Replies can also open work on their own thread (`todo_reading`). A
+    start names an open to-do or an owed update. `todo_status` and `todo_end` name a
+    non-closed to-do (`TODO_TRANSITIONS`), and naming a user obligation or owed update is
+    refused with how that item settles.
     """
     kind = event["kind"]
     if kind == "reply":
-        return _holds_error(event.get("holds"), items)
+        return _gates_error(event.get("gates"), items)
     if kind == "todo":
         subject = event["subject"]
         if subject["kind"] == "thread":
@@ -421,7 +421,7 @@ def todo_error(
         elif subject["kind"] == "element":
             if error := element_error(subject["id"]):
                 return error
-        return _holds_error(event.get("holds"), items)
+        return _gates_error(event.get("gates"), items)
     if kind == "start":
         item = event["item"]
         if item in owed or (
@@ -459,5 +459,5 @@ def todo_error(
     if (state, action) not in TODO_TRANSITIONS:
         return Finding("ended-todo", values={**named, "state": todo["outcome"]})
     if kind == "todo_status":
-        return _holds_error(event.get("holds"), items)
+        return _gates_error(event.get("gates"), items)
     return None

@@ -783,13 +783,13 @@ def _plan_error(event: dict, readings) -> Finding | None:
 
 def _todo_error(view, event: dict, readings) -> Finding | None:
     """A `todo` event stands on a thread, a declared widget, an element, or the page;
-    `holds` on a `todo` or `reply` names widget obligations; `todo_status` and
-    `todo_end` name an open to-do; and a start names explicit agent work or an owed
-    update (`todos.todo_error`)."""
+    `gates` on a `todo`, `todo_status`, or `reply` names widget obligations;
+    `todo_status` and `todo_end` name an open to-do; and a start names explicit agent
+    work or an owed update (`todos.todo_error`)."""
     if start := start_reading(event):
         event = start
     elif event["kind"] not in {"todo", "todo_status", "todo_end"} and not (
-        event["kind"] == "reply" and "holds" in event
+        event["kind"] == "reply" and "gates" in event
     ):
         return None
 

@@ -2274,7 +2274,7 @@ _TEXT = {
         _ENDED, lambda at, v: f"to-do {v['todo']!r} has already ended ({v['state']})"
     ),
     "unknown-todo": _refuses(_NAMES, lambda at, v: f"unknown to-do {v['todo']!r}"),
-    "unknown-hold-target": _refuses(
+    "unknown-gate-target": _refuses(
         _NAMES,
         lambda at, v: (
             f"{v['target']!r} is not a widget obligation on this page; "
@@ -2564,10 +2564,10 @@ _TEXT = {
     ),
     "decision-returned-to-on-me": lambda at, v: (
         f"{v['decisions']} returned to On Me; if that decision waits on to-do"
-        f" {v['todo']!r}, `{v['command']}` holds it off On Me until the to-do ends"
+        f" {v['todo']!r}, `{v['command']}` gates it off On Me until the to-do ends"
         if v["count"] == 1
         else f"{v['decisions']} returned to On Me; if any wait on to-do"
-        f" {v['todo']!r}, `{v['command']}` holds them off On Me until the to-do ends"
+        f" {v['todo']!r}, `{v['command']}` gates them off On Me until the to-do ends"
     ),
     "untitled-thread": _refuses(
         _TITLED,

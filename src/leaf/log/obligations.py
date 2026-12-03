@@ -227,8 +227,8 @@ def anchors_with_agent(threads: dict) -> list[tuple[dict, str]]:
     the user has said something about it and waits on the answer, so it leaves
     their list until the agent answers, through the user's resolve, which takes the
     thread off their list and settles nothing the agent owes. Once the agent replies,
-    the obligation returns to On Me unless an open to-do names it in `holds`
-    (`apply_todo_holds`).
+    the obligation returns to On Me unless an open to-do names it in `gates`
+    (`apply_todo_gates`).
     The comment is not an answer, since the widget's state is untouched, and the
     obligation stays open, its controls live. The browser receives the lists this
     leaves rather than deciding again, so On Me's count and `page state` cannot
@@ -338,13 +338,13 @@ def waiting_about(
     return about
 
 
-def _add_hold(record: dict, holder: str) -> None:
-    """Record an open holder (`update:<id>` or to-do id) on an open widget obligation
+def _add_gate(record: dict, gate: str) -> None:
+    """Record an open gater (`update:<id>` or to-do id) on an open widget obligation
     and hand its turn to the agent."""
     if not is_open(record) or record["next_actor"] is None:
         return
-    if holder not in record["held_by"]:
-        record["held_by"].append(holder)
+    if gate not in record["gated_by"]:
+        record["gated_by"].append(gate)
     if record["next_actor"] == "user":
         record["next_actor"] = "agent"
 
@@ -353,27 +353,27 @@ def discussed(
     records: list[dict], anchors: list[tuple[dict, str]], within: dict
 ) -> None:
     """Hand each open obligation discussed by `anchors` (`discussed_by`) to the agent,
-    recording each thread's owed update id in `held_by`."""
+    recording each thread's owed update id in `gated_by`."""
     about = discussed_by(records, within)
-    for anchor, holder in anchors:
+    for anchor, gate in anchors:
         for record in about(anchor):
-            _add_hold(record, holder)
+            _add_gate(record, gate)
 
 
-def apply_todo_holds(records: list[dict], owed_todos: Sequence[dict]) -> None:
-    """Hand each open widget obligation explicitly named in an open to-do's `holds`
-    to the agent, recording each holding to-do id in `held_by`."""
-    holders: dict[str, list[str]] = {}
+def apply_todo_gates(records: list[dict], owed_todos: Sequence[dict]) -> None:
+    """Hand each open widget obligation explicitly named in an open to-do's `gates`
+    to the agent, recording each gating to-do id in `gated_by`."""
+    gaters: dict[str, list[str]] = {}
     for todo in owed_todos:
-        for target in todo.get("holds") or ():
-            holders.setdefault(target, []).append(todo["id"])
-    if not holders:
+        for target in todo.get("gates") or ():
+            gaters.setdefault(target, []).append(todo["id"])
+    if not gaters:
         return
     for record in records:
         if record["source"]["kind"] != "widget":
             continue
-        for todo_id in holders.get(record["id"], ()):
-            _add_hold(record, todo_id)
+        for todo_id in gaters.get(record["id"], ()):
+            _add_gate(record, todo_id)
 
 
 class _ObligationReducer:
@@ -494,7 +494,7 @@ class _ObligationReducer:
                     if has_content
                     else None,
                     "end": None,
-                    "held_by": [],
+                    "gated_by": [],
                     **stands,
                 }
             )
@@ -516,16 +516,16 @@ def page_obligation_readings(
     events: list | None = None,
     owed_todos: Sequence[dict],
 ) -> dict:
-    """Obligations in one document basis; a discussion or explicit to-do hold changes
+    """Obligations in one document basis; a discussion or explicit to-do gate changes
     attention, not answer: an obligation a thread with the agent is about
-    (`anchors_with_agent`), or that an open to-do names in `holds` (`apply_todo_holds`),
-    is the agent's with those holder ids in `held_by`."""
+    (`anchors_with_agent`), or that an open to-do names in `gates` (`apply_todo_gates`),
+    is the agent's with those gater ids in `gated_by`."""
     reducer = _ObligationReducer(
         sources, projection, byid, spk, registry, dropped, revision, events
     )
     records = reducer.inventory(settled_away or set())
     discussed(records, anchors_with_agent(threads), within)
-    apply_todo_holds(records, owed_todos)
+    apply_todo_gates(records, owed_todos)
     return collection(records)
 
 
@@ -539,9 +539,9 @@ def thread_obligation_readings(
 ) -> dict:
     """Message and thread widget obligations retain inventory when their thread closes,
     with no next actor. While the thread is open, a user turn after the message
-    that asks, or an open to-do naming the widget in `holds`, hands the obligation to
+    that asks, or an open to-do naming the widget in `gates`, hands the obligation to
     the agent until the agent answers that turn or closes the to-do, as on a page
-    obligation (`anchors_with_agent`, `apply_todo_holds`). That turn instead answers a
+    obligation (`anchors_with_agent`, `apply_todo_gates`). That turn instead answers a
     message obligation, whether it says words or an emoji."""
     reducer = _ObligationReducer(
         obligation_sources(reading.structure, registry),
@@ -613,8 +613,8 @@ def thread_obligation_readings(
         # agent owes after it, such as one a user's edit up the thread opens, leaves it
         # theirs.
         elif not in_words and turn is not None and turn["seq"] > asked:
-            _add_hold(record, f"update:{turn['id']}")
-    apply_todo_holds(records, owed_todos)
+            _add_gate(record, f"update:{turn['id']}")
+    apply_todo_gates(records, owed_todos)
     return collection(records)
 
 

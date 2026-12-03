@@ -1152,13 +1152,13 @@
           "description": "On a to-do: what its work waits on, in the agent's words, while in `on_hold` (`todos`), or null.",
           "type": ["string", "null"]
         },
-        "holds": {
-          "description": "On a to-do: the widget obligation ids this to-do explicitly holds off On Me while open (`todos`).",
+        "gates": {
+          "description": "On a to-do: the widget obligation ids this to-do explicitly gates off On Me while open (`todos`).",
           "type": "array",
           "items": { "type": "string" }
         },
-        "held_by": {
-          "description": "On a widget obligation: the ids of open updates or to-dos currently holding this obligation off On Me (`obligations`).",
+        "gated_by": {
+          "description": "On a widget obligation: the ids of open updates or to-dos currently gating this obligation off On Me (`obligations`).",
           "type": "array",
           "items": { "type": "string" }
         },
@@ -1216,7 +1216,7 @@
               ]
             }
           },
-          "required": ["held_by"]
+          "required": ["gated_by"]
         },
         {
           "properties": {
@@ -1269,7 +1269,7 @@
           "required": [
             "lane",
             "waiting_on",
-            "holds",
+            "gates",
             "line",
             "seq",
             "ts",

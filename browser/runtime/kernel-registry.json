@@ -942,7 +942,7 @@
               "pattern": "\\S",
               "not": { "pattern": "[\\r\\n]" }
             },
-            "holds": {
+            "gates": {
               "type": "array",
               "items": { "type": "string", "minLength": 1 },
               "minItems": 1,
@@ -1032,7 +1032,7 @@
                   { "required": ["todo"] },
                   { "required": ["lane"] },
                   { "required": ["waiting_on"] },
-                  { "required": ["holds"] },
+                  { "required": ["gates"] },
                   { "required": ["obligation"] },
                   { "required": ["anchor"] }
                 ]
@@ -1053,7 +1053,7 @@
               "required": ["todo", "lane"],
               "properties": { "lane": { "const": "on_hold" } }
             },
-            "holds": {
+            "gates": {
               "required": ["todo"]
             },
             "failure": {
@@ -1092,7 +1092,7 @@
                 "required": ["waiting_on"]
               },
               {
-                "required": ["holds"]
+                "required": ["gates"]
               },
               {
                 "required": ["anchor"]
@@ -1350,7 +1350,7 @@
               "pattern": "\\S",
               "not": { "pattern": "[\\r\\n]" }
             },
-            "holds": {
+            "gates": {
               "type": "array",
               "items": { "type": "string", "minLength": 1 },
               "minItems": 1,
@@ -1501,7 +1501,7 @@
               "pattern": "\\S",
               "not": { "pattern": "[\\r\\n]" }
             },
-            "holds": {
+            "gates": {
               "type": "array",
               "items": { "type": "string", "minLength": 1 },
               "uniqueItems": true

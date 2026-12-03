@@ -1628,10 +1628,10 @@ def thread_create(
     "control, in a few words); stays on hold until you change its status or end it",
 )
 @click.option(
-    "--holds",
+    "--gates",
     metavar="WIDGET",
     multiple=True,
-    help="with --todo: hold this widget decision (<id> or widget:<id>) off On Me "
+    help="with --todo: keep this widget decision (<id> or widget:<id>) off On Me "
     "until the to-do ends; repeatable",
 )
 @click.option("--ephemeral", is_flag=True, help="one-line progress, without answering")
@@ -1684,7 +1684,7 @@ def thread_reply(
     text, body_file = options.pop("text"), options.pop("body_file")
     later = options.pop("later")
     on_hold = options.pop("on_hold")
-    holds = options.pop("holds")
+    gates = options.pop("gates")
     if no_reply:
         if text is not None or body_file is not None or options["emoji"] is not None:
             raise click.UsageError(
@@ -1700,15 +1700,15 @@ def thread_reply(
             )
     if later and on_hold is not None:
         raise click.UsageError("--later and --on-hold cannot be used together")
-    if (later or on_hold is not None or holds) and options["todo"] is None:
-        raise click.UsageError("--later, --on-hold and --holds require --todo")
+    if (later or on_hold is not None or gates) and options["todo"] is None:
+        raise click.UsageError("--later, --on-hold and --gates require --todo")
     if later:
         options["lane"] = "later"
     elif on_hold is not None:
         options["lane"] = "on_hold"
         options["waiting_on"] = on_hold
-    if holds:
-        options["holds"] = holds
+    if gates:
+        options["gates"] = gates
     if options["emoji"] is not None and (text is not None or body_file is not None):
         raise click.UsageError("give the reply as --text, --file or --emoji, not two")
     text = (
@@ -1846,10 +1846,10 @@ def task() -> None:
     "few words); stays on hold until you change its status or end it",
 )
 @click.option(
-    "--holds",
+    "--gates",
     metavar="WIDGET",
     multiple=True,
-    help="hold this widget decision (<id> or widget:<id>) off On Me until this to-do "
+    help="keep this widget decision (<id> or widget:<id>) off On Me until this to-do "
     "ends; repeatable",
 )
 def task_create(
@@ -1858,7 +1858,7 @@ def task_create(
     title: str,
     later: bool,
     on_hold: str | None,
-    holds: tuple[str, ...],
+    gates: tuple[str, ...],
 ) -> dict:
     """Create a to-do titled --title on SUBJECT and print it; its `id` names it later.
 
@@ -1878,7 +1878,7 @@ def task_create(
         title,
         on_hold,
         lane=lane,
-        holds=holds or None,
+        gates=gates or None,
     )
 
 
@@ -1901,18 +1901,18 @@ def task_create(
     ),
 )
 @click.option(
-    "--holds",
+    "--gates",
     metavar="WIDGET",
     multiple=True,
     help="with active, later, or on-hold: set the widget decisions (<id> or "
-    "widget:<id>) held off On Me while this to-do is open; repeatable",
+    "widget:<id>) gated off On Me while this to-do is open; repeatable",
 )
 def task_status(
     page_dir: Path,
     item: str,
     status: str,
     detail: str | None,
-    holds: tuple[str, ...],
+    gates: tuple[str, ...],
 ) -> dict:
     """Set the status of ID (an owed update's event id or an open to-do's id).
 
@@ -1937,11 +1937,11 @@ def task_status(
         raise click.UsageError(f"{status} requires --text")
     if status in {"active", "later"} and detail is not None:
         raise click.UsageError(f"{status} does not take --text")
-    if holds and status not in {"active", "later", "on-hold"}:
+    if gates and status not in {"active", "later", "on-hold"}:
         raise click.UsageError(
-            f"--holds is only used with active, later, or on-hold, not {status}"
+            f"--gates is only used with active, later, or on-hold, not {status}"
         )
-    return cmd_status(page_dir, item, status, detail, holds=holds or None)
+    return cmd_status(page_dir, item, status, detail, gates=gates or None)
 
 
 @task.command("plan", short_help="Write your plan for the page's work as one outline.")

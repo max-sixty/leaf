@@ -212,7 +212,7 @@ even after the user resolves the thread or your session ends. A turn's own messa
 open one. Handing the work to another session, a background job, or a later turn is
 such a promise too; a `--done` reply would tell the user nothing more is coming. When a
 decision of the user's waits on that work, or the user puts a decision off until other
-work lands, name its widget with `--holds <id>` (repeatable; `<id>` or `widget:<id>`)
+work lands, name its widget with `--gates <id>` (repeatable; `<id>` or `widget:<id>`)
 beside `--todo`, on `leaf task create`, or on `leaf task status`. The decision leaves
 On Me while the to-do is open and returns when you end it. Add `--on-hold "<what>"`
 (`threads.md`) when the work waits on something you don't control, or `--later` when it

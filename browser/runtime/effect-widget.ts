@@ -17,9 +17,10 @@
      `update` what the user and the browser did to them. A view that shows all the
      author's children in one place among what it draws, as a shadow root's `<slot>`
      would, places `authored(h)` there (below), as lf-options.js places its options
-     between its settled row and its add cell. One that places chosen nodes in several
-     places, as lf-playground.js places the author's fields in the regions of the
-     `<form>` it draws, places each set in an `Outlet` (below). Either way they stay the
+     between its settled row and its add cell. One that places chosen children in
+     several places, as lf-playground.js places the author's fields in the regions of
+     the `<form>` it draws, names each set by their places among the author's children
+     in an `Outlet` (below). Either way they stay the
      author's words for every reading though the box is generated.
    - With `shadow: true` it draws in an open shadow root of its own, mounted inside an
      unmarked `display: contents` `div` appended beside `<style data-lf-gen="1">` (so
@@ -879,10 +880,12 @@ const authoredOrders = new WeakMap<
 
 const placeIn = (places: Map<Node, number>, node: Node) => places.get(node) ?? Infinity;
 
-/** An element a view drew for the author's `nodes`: `h.div.onMount(Outlet({ nodes }))`.
- *  It makes them the outlet's only children, follows them as each draw changes them,
- *  and gives them back to the widget's element as it leaves, each where the author
- *  wrote it among the children standing there. The view draws nothing inside an
+/** An element a view drew for some of the author's children:
+ *  `h.div.onMount(Outlet({ children }))`, where `children` are their places among the
+ *  children the author wrote, in the order `authoredChildren` gives them, which
+ *  `inputs` reads. It makes them the outlet's only children, follows them as each draw
+ *  changes which, and gives them back to the widget's element as it leaves, each where
+ *  the author wrote it among the children standing there. The view draws nothing inside an
  *  outlet, and an outlet that starts with children throws: Effect UI empties an
  *  element whose drawn children all go, which would drop the author's nodes and the
  *  words typed in them. The outlet marks itself the author's, so what it holds, bare
@@ -891,7 +894,7 @@ const placeIn = (places: Map<Node, number>, node: Node) => places.get(node) ?? I
  *  as Leaf's chrome adopts a retained node (readings/effect-root.ts, `adoptNodes`). */
 export const Outlet = Mount.make(
   "Outlet",
-  { args: { nodes: Schema.Array(SameNode) } },
+  { args: { children: Schema.Array(Schema.Number) } },
   (outlet: Element, _args, changes) =>
     Effect.gen(function* () {
       const element = drawerOf(outlet.parentNode);
@@ -915,7 +918,12 @@ export const Outlet = Mount.make(
             if (!order.outlets) authoredOrders.delete(element);
           }),
       );
-      return yield* adoptNodes(outlet, changes, {
+      // The nodes at the places each draw names, read as it names them.
+      const nodes = Stream.map(changes, ({ children }) => {
+        const authored = authoredChildren(element);
+        return { nodes: children.flatMap((place) => authored[place] ?? []) };
+      });
+      return yield* adoptNodes(outlet, nodes, {
         // The order the author wrote the element's children in, recorded before the
         // outlet takes any.
         placing: () => {

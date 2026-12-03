@@ -1005,9 +1005,7 @@ def test_the_agents_reply_places_a_thread_a_revision_moved(page_dir):
     in a thread a revision moved to its section is refused until it says where the
     thread stands, whether the server's activation already moved it or the revision
     the reply publishes would. Progress and reactions, which can't move a thread,
-    owe nothing, and a refusal names every choice the reply owes. Wherever the reply
-    places the thread, the thread keeps the words it was about until a move puts it
-    back on them."""
+    owe nothing, and a refusal names every choice the reply owes."""
     original = PAGE.replace(
         "<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha and Gamma</p>'
     )
@@ -1060,21 +1058,15 @@ def test_the_agents_reply_places_a_thread_a_revision_moved(page_dir):
     placed = reply(roots[1], "--quote", "Delta", "--title", "Gamma", "--text", "Done.")
     assert command_findings(*placed) == []
     threads = build_threads(events_model.read_events(page_dir), {})
-    # Wherever the reply put each thread, it keeps the words the user commented on,
-    # which the page no longer shows, for its head to name.
     assert threads[roots[1]["id"]]["anchor"]["quote"] == "Delta"
-    assert threads[roots[1]["id"]]["rewritten_from"]["quote"] == "Gamma"
     assert threads[roots[0]["id"]]["anchor"] == {"section": "wording"}
-    assert threads[roots[0]["id"]]["rewritten_from"]["quote"] == "Alpha"
 
-    # A version that says the words again, and a reply that puts the thread back on
-    # them, leaves nothing changed to name.
+    # A version that says the words again lets a reply put the thread back on them.
     (page_dir / "index.html").write_text(original)
     back = reply(roots[0], "--quote", "Alpha", "--text", "Restored it.")
     assert command_findings(*back) == []
     thread = build_threads(events_model.read_events(page_dir), {})[roots[0]["id"]]
     assert thread["anchor"]["quote"] == "Alpha"
-    assert thread["rewritten_from"] is None
 
 
 def test_page_check_names_no_move_of_a_withdrawn_reaction(page_dir):
@@ -1168,14 +1160,10 @@ def test_quote_preservation_reads_restated_body_at_the_candidate_revision(page_d
     (page_dir / "index.html").write_text(revised)
     result = stamp(page_dir, "Restated the draft")
     assert result.exit_code == 0, result.output
-    thread = next(
-        thread
-        for thread in state_json(page_dir)["threads"]
-        if thread["id"] == root["id"]
-    )
-    assert thread["anchor"] == {"section": "note"}
+    read = state_json(page_dir, root["id"])
+    assert read["thread"]["anchor"] == {"section": "note"}
     # The words the thread is about stay readable once the page no longer shows them.
-    assert thread["rewritten_from"]["quote"] == "Alpha"
+    assert read["content"][0]["anchor"]["quote"] == "Alpha"
 
 
 def test_a_stamp_detaches_a_reopened_quote_without_a_surviving_section(page_dir):
@@ -1211,7 +1199,6 @@ def test_a_stamp_detaches_a_reopened_quote_without_a_surviving_section(page_dir)
     thread = build_threads(events, {})[root["id"]]
     assert not thread["resolved"]
     assert thread["anchor"] is None
-    assert thread["detached_from"] == root["anchor"]
     assert events[-1]["kind"] == "reanchor" and events[-1]["revision"] == 3
 
 
@@ -1260,11 +1247,7 @@ def test_a_thread_on_a_removed_element_names_it_as_its_version_did(page_dir, res
 
     [thread] = served_thread(page_state(page_dir)["browser"])["threads"]
     assert thread["id"] == root["id"]
-    assert (thread["anchor"], thread["detached_from"]) == (
-        ({"section": "flag-first"}, None)
-        if resolved
-        else (None, {"section": "flag-first"})
-    )
+    assert thread["anchor"] == ({"section": "flag-first"} if resolved else None)
     assert thread["gone_element"] == FLAG_FIRST
 
 
@@ -1410,28 +1393,6 @@ def test_an_earlier_version_does_not_call_a_later_element_gone(page_dir):
     view = read_served_page(context, view_revision=1).state["browser"]["views"]["1"]
     [thread] = view["thread"]["threads"]
     assert thread["gone_element"] is None
-
-
-def test_a_detached_thread_keeps_the_words_a_rewrite_moved_it_off(page_dir):
-    """A version that rewrites a thread's quoted words moves the thread to their
-    section, and a later one that removes the section detaches it. The thread is
-    still about the quoted words, so it keeps them."""
-    original = PAGE.replace(
-        "<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha is the word.</p>'
-    )
-    (page_dir / "index.html").write_text(original)
-    publish(page_dir)
-    root = json.loads(
-        comment(page_dir, "--quote", "Alpha", "--text", "Why this word?").output
-    )
-    (page_dir / "index.html").write_text(original.replace("Alpha", "Beta"))
-    assert activate_source(page_dir).created
-    (page_dir / "index.html").write_text(PAGE)
-    assert activate_source(page_dir).created
-
-    thread = build_threads(events_model.read_events(page_dir), {})[root["id"]]
-    assert thread["anchor"] is None
-    assert thread["detached_from"] == root["anchor"]
 
 
 def test_a_refused_stamp_does_not_publish_quote_fallbacks(page_dir):
@@ -1748,8 +1709,7 @@ def test_a_reply_refuses_to_change_a_held_command_goal_anchor(page_dir):
 def test_detach_after_a_reader_already_activated_the_removal(page_dir):
     """An open tab activates saved source when it polls, and that activation detaches
     a thread whose passage the edit removed. The agent's `--detach` reply that follows
-    finds the thread as it asked, so it lands, and the thread keeps the anchor it
-    was detached from."""
+    finds the thread as it asked, so it lands."""
     original = PAGE.replace("<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha</p>')
     (page_dir / "index.html").write_text(original)
     publish(page_dir)
@@ -1793,7 +1753,6 @@ def test_detach_after_a_reader_already_activated_the_removal(page_dir):
     assert detached.exit_code == 0, detached.output
     thread = build_threads(events_model.read_events(page_dir), {})[root["id"]]
     assert thread["anchor"] is None
-    assert thread["detached_from"] == root["anchor"]
 
 
 def test_a_quote_may_not_run_across_a_widgets_parts(page_dir):

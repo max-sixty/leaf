@@ -2917,15 +2917,7 @@ SHADOW_PRIMARY_READER = """async () => {
           ),
         ),
   });
-  defineWidget('lf-shadow-reader', ShadowReader, {
-    shadow: true,
-    members: {
-      mode: {
-        get: (model) => model.mode,
-        set: (mode) => Message.SetMode({ mode }),
-      },
-    },
-  });
+  defineWidget('lf-shadow-reader', ShadowReader, { shadow: true });
   const host = document.createElement('lf-shadow-reader');
   host.id = 'reader';
   host.style = 'position: fixed; inset: 0 0 auto auto; width: 320px';

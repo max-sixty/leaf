@@ -96,8 +96,8 @@ a shadow root.
   `admitted`, `refused`, and `unrecorded` results.
 - **`record.property`.** A widget that holds a string value in a property records without
   `RecordAction`. Declare `{ "attr": "value", "property": "value" }` (plus `"event"` if
-  not `change`) on the verb's `record`, and expose the property in `options.members`
-  (`get` reads the Model and props; `set` returns the message updating it). Leaf writes the
+  not `change`) on the verb's `record`, and expose the property as a member ("Members")
+  whose `set` returns the message updating it. Leaf writes the
   recorded string (or `""` when unset) to the property, records `{value}` when the
   component emits the event, ignores events fired during its own set or with no value
   change, and restores the recorded value when unavailable or refused. Leaf does not
@@ -116,19 +116,34 @@ a shadow root.
   `control` selector or send a `message` to `update`) and margin entries (`margin`;
   `module-annotations.md`, "Margin contributions"; actions send a `message`) with
   `Contribute` on drawn nodes in `view`.
-- **Members (`options.members`).** A member is a property of the element that reads
-  the component's Model and props: `{ get(model, props), set?, kept? }` under its name.
-  Use one for an output another widget binds (`package-data.md`, "Widget outputs"), a
-  value a page script reads or sets, and what the tab keeps (`module-state.md`, "State
-  only this tab keeps"). Leaf reads the members after every update the component takes,
-  so the widget lists no Subscription and issues no Command for them. A member with
-  neither `set` nor `kept` is an output: the element says `change` when it gives another
-  value, which may be before the draw that shows the value commits. A member a script
-  sets says nothing as it moves, so tell the page what the user did to it with an event
-  of the component's own, and a kept member says nothing either. Where a reader should
-  hear less often than the Model moves, have `get` give the coarser value. A member can't take the name of a property every element has, such as
+- **Members (`options.members`).** A member is a property of the element that gives a
+  value of the component's: `{ set?, kept? }` under its name. Use one for an output
+  another widget binds (`package-data.md`, "Widget outputs"), a value a page script
+  reads or sets, and what the tab keeps (`module-state.md`, "State only this tab
+  keeps"). The component reports the members' values, as one record by name, to
+  `Members`, an owner `defineWidget` puts over it:
+  `reads: { members: { owner: Members, optional: true, report: (model, props) => ({ text: model.draft }) } }`.
+  - Read `Members` with `optional: true`, so the component still runs where no owner
+    stands over it, as in a Story test.
+  - Name each member in the report and again in `options.members`, which holds its
+    options. Leaf reads only the names `options.members` lists.
+  - Where a member has a `set`, list `MemberSets()` in the component's
+    `subscriptions`; a set reaches the component through it, and waits while it
+    doesn't stand.
+  - Effect UI runs the report in the flush that draws a change, a microtask later, so
+    code that reads a member in the task whose message changed it, as a script reading
+    back its own set does, gets the value from before. An event the component emits
+    reaches the element after that flush, so its listener reads the new value.
+
+  A member with neither `set` nor `kept` is an output: the element says `change` when
+  it gives another value, which may be before the draw that shows the value commits. A
+  member a script sets says nothing as it moves, so tell the page what the user did to
+  it with an event of the component's own, and a kept member says nothing either. Where
+  a reader should hear less often than the Model moves, have the report give the
+  coarser value. A member can't take the name of a property every element has, such as
   `id`. [`effect-widget.js`](../../../browser/runtime/effect-widget.js), "Members", has
   the rest.
+
 - **Element and node declarations (`declare`, `.prop`, `options.statics`).** Set
   element-level hooks Leaf reads (such as `lfParts` in a `shadow: true`
   widget) with `declare(node, {…})` from a Mount on a drawn node; `declare` returns a
@@ -221,7 +236,7 @@ a shadow root.
   one Mount.
 - **Mount timing**: a Mount starts after its draw commits (or before with `beforeCommit`).
   On a connection's first draw, it can start before `defineWidget` stores the root, so a
-  member read then sees the previous root's Model or nothing. Later `changes` run as the
+  member read then may give the previous root's value or nothing. Later `changes` run as the
   Mount's node is patched (before the rest of the view commits, and may skip superseded
   draws), so `changes` work that reads outside the Mount's node or notifies another
   reader first waits for the commit with `afterCommit` from

@@ -14,7 +14,7 @@ page still shows where the reading finds none, as after an edit that splits a wo
 across two inline elements, move with the rest. The move makes the fallback durable,
 so neither a later version that says the words again nor a copy the reading doesn't
 hold, such as a code block's, takes the thread, and it tells the agent
-(`relocated-anchor`, `rewritten_from`). A quote the reading never found gets no move,
+(`relocated-anchor`). A quote the reading never found gets no move,
 and follows its words to the one copy a later version shows.
 """
 

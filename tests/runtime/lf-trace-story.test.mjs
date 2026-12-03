@@ -141,7 +141,7 @@ test("a step moves the playhead to the next capture, and the tab keeps where it 
 test("playback runs while the Model plays, waits on the image on screen, and ends at the last capture", () =>
   story((s) => {
     s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
-    assert.deepEqual(s.subscriptions, []);
+    assert.deepEqual(s.subscriptions, ["MemberSets"]);
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     assert.equal(s.model.playing, true);
     assert.ok(s.subscriptions.includes("effect/ui/html/animationFrame"));
@@ -164,7 +164,7 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     assert.equal(here(s.model).cursorTime, 1110);
     assert.equal(here(s.model).selected, phase("goto", "after"));
     assert.equal(s.model.playing, false);
-    assert.deepEqual(s.subscriptions, []);
+    assert.deepEqual(s.subscriptions, ["MemberSets"]);
     // Where playback stopped is the user's place, which the tab keeps.
     assert.equal(here(kept(s)).cursorTime, 1110);
   }));

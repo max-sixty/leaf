@@ -478,10 +478,15 @@ def anchored_element(anchor: dict | None) -> str | None:
     return anchor.get("section") or None
 
 
+def _standing(thread: dict) -> dict | None:
+    """Where `thread` stands, or, while it is detached, the anchor it opened on."""
+    return thread["anchor"] or thread["root"].get("anchor")
+
+
 def about_element(thread: dict) -> str | None:
-    """The id of the element `thread` is about (`anchor`, or `detached_from` when
-    detached), or None (`anchored_element`)."""
-    return anchored_element(thread["detached_from"] or thread["anchor"])
+    """The id of the element `thread` is about (`_standing`), or None
+    (`anchored_element`)."""
+    return anchored_element(_standing(thread))
 
 
 def thread_element(thread: dict) -> dict | None:
@@ -497,9 +502,9 @@ def thread_element(thread: dict) -> dict | None:
 
 def anchor_context(thread: dict) -> dict[str, str] | None:
     """The heading and bounded excerpt of the section a whole-section thread points
-    at (`anchor`, or `detached_from` when detached), or None where the thread already
-    carries words or targets a narrower anchor."""
-    about = thread["detached_from"] or thread["anchor"]
+    at (`_standing`), or None where the thread already carries words or targets a
+    narrower anchor."""
+    about = _standing(thread)
     if not about or any(key in about for key in ("quote", "datum", "visual", "part")):
         return None
     section = about.get("section")

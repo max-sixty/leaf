@@ -58,7 +58,12 @@ import {
 import { PRESS, plainPress } from "/runtime/lib/keys.js";
 import { COMMANDS } from "/runtime/lib/widget-events.js";
 import { keeps } from "/runtime/lib/keeps.js";
-import { defineWidget, Navigate, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  Members,
+  Navigate,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const Status = Schema.Literals(["added", "modified", "deleted", "renamed"]);
 const Files = Schema.Array(
@@ -351,6 +356,10 @@ export const FileTree = Html.component({
   props: FileTreeProps,
   model: FileTreeModel,
   message: FileTreeMessage,
+  // The folders the reader closed, which the tab keeps.
+  reads: {
+    members: { owner: Members, optional: true, report: ({ closed }) => ({ closed }) },
+  },
 }).make({
   init: ({ props }) => ({ rows: -1, closed: keptClosed(props) }),
   update: {
@@ -402,8 +411,7 @@ export const FileTree = Html.component({
 defineWidget("lf-file-tree", FileTree, {
   shadow: true,
   properties: ["value"],
-  // The folders the reader closed, which the tab keeps.
-  members: { closed: { get: ({ closed }) => closed, kept: true } },
+  members: { closed: { kept: true } },
   inputs: (element) => ({
     label: element.getAttribute("aria-label") ?? "",
     linked: element.hasAttribute("for"),

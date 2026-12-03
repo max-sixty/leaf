@@ -30,7 +30,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/68",
+     "format": "leaf-delivery/71",
      "id": "3710e4d1",
      "created_at": 1794814489.3594618,
      "acknowledge": null,
@@ -49,8 +49,6 @@ vars:
           "prefix": "ell authors not to write",
           "suffix": ", and I'm leaving them a"
          },
-         "detached_from": null,
-         "rewritten_from": null,
          "resolved": null,
          "elided": {
           "messages": 0,
@@ -208,7 +206,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/68",
+         "format": "leaf-delivery/71",
          "id": "a81f2c07",
          "created_at": 1794814489.3594618,
          "acknowledge": null,
@@ -224,8 +222,6 @@ variants:
              "anchor": {
               "section": "sample-clipboard-decision"
              },
-             "detached_from": null,
-             "rewritten_from": null,
              "resolved": null,
              "elided": {
               "messages": 0,
@@ -430,7 +426,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/68",
+         "format": "leaf-delivery/71",
          "id": "4be02c19",
          "created_at": 1794814489.3594618,
          "acknowledge": null,
@@ -449,8 +445,6 @@ variants:
               "prefix": "s that have row headings, ",
               "suffix": ", and the mark left none."
              },
-             "detached_from": null,
-             "rewritten_from": null,
              "resolved": null,
              "elided": {
               "messages": 0,

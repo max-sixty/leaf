@@ -34,6 +34,9 @@ export type PassageTarget = Resolution & {
   place: Element | null;
   segments: Segment[];
   ranges?: readonly Range[];
+  // The passage is all the words of its place, a block its widget marks
+  // (anchor-resolution.js, `wholePassage`), so it stands as that block does.
+  whole?: boolean;
 };
 type MessageTarget = Resolution & {
   kind: "message";
@@ -66,9 +69,11 @@ export const resolvedElement = ({
 export const resolvedPassage = ({
   place,
   segments,
+  whole = false,
 }: {
   place: Element | null;
   segments: Segment[];
+  whole?: boolean;
 }): PassageTarget => ({
   exact: true,
   status: "exact",
@@ -76,6 +81,7 @@ export const resolvedPassage = ({
   kind: "passage",
   place,
   segments,
+  whole,
 });
 
 export const resolvedInMessage = ({ message }: { message: string }): MessageTarget => ({
@@ -209,6 +215,11 @@ export function passageGeometry(resolved: ResolvedTarget | null | undefined) {
     attachment: lines.find((rect) => rect.width > 0 && rect.height > 0) ?? null,
   };
 }
+
+// The block a passage is all the words of, which a comment on it keeps clear of and
+// is held in beside while any of it shows, pictures included, as beside an element.
+export const passageBlock = (resolved: ResolvedTarget | null | undefined) =>
+  resolved?.kind === "passage" && resolved.whole ? resolved.place : null;
 
 export const targetSurface = (resolved: ResolvedTarget | null | undefined) =>
   resolved?.kind === "element" ? resolved.surface : null;

@@ -3,19 +3,19 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 3452
+      total_bytes: 3395
       handling_bytes: 1899
-      threads_bytes: 505
+      threads_bytes: 454
       events_bytes: 529
     reply_with_dead_progress_and_summary:
-      total_bytes: 4200
+      total_bytes: 4143
       handling_bytes: 2018
-      threads_bytes: 1084
+      threads_bytes: 1033
       events_bytes: 498
     resolve_only:
-      total_bytes: 1761
+      total_bytes: 1704
       handling_bytes: 489
-      threads_bytes: 507
+      threads_bytes: 456
       events_bytes: 287
     action_page_obligation:
       total_bytes: 1499

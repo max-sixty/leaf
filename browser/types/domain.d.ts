@@ -140,8 +140,6 @@ export interface Thread {
   msgs: readonly Message[];
   title: string | null;
   anchor: Anchor | null;
-  detached_from: Anchor | null;
-  rewritten_from: Anchor | null;
   /** The element the thread is about, where the latest version doesn't hold it, as the
    * version that placed the thread on it read it (`served_state.thread.gone_element`). */
   gone_element: ServedThread["gone_element"];

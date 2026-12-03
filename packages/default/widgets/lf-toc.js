@@ -108,7 +108,7 @@ import {
 
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, Members, widgetProps } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { closestAcross, isElement } from "/runtime/lib/shadow-tree.js";
@@ -1066,6 +1066,7 @@ export const Toc = Html.component({
       owner: TocSearch,
       select: (_model, props) => props.outline,
     },
+    members: { owner: Members, optional: true, report: ({ fold }) => ({ fold }) },
   },
 }).make({
   init: ($) => {
@@ -1256,7 +1257,7 @@ function stableOutline(
 }
 
 defineWidget("lf-toc", Toc, {
-  members: { fold: { get: ({ fold }) => fold, kept: true } },
+  members: { fold: { kept: true } },
   inputs: (element, { get, reread, signal }) => {
     const { main, sections } = readOutline(get, element, (heading) =>
       named(get, heading),

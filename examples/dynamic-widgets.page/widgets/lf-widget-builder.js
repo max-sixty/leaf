@@ -24,7 +24,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { dressCode } from "/runtime/widget-api.js";
-import { SameNode, strictRef } from "/runtime/lib/effect-helpers.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { keepsText } from "/runtime/lib/keeps.js";
 import { stagePreview, stageLeafPreview } from "../preview.js";
@@ -59,26 +59,28 @@ const approaches = {
 /** @type {("leaf" | "html")[]} */
 const names = ["leaf", "html"];
 const Name = Schema.Literals(names);
+// An authored part the builder writes into, which the page must hold.
+const Part = strictRef(isHTML);
 const Form = Schema.Struct({
   form: strictRef((node) => isHTML(node, "form")),
   field: strictRef((node) => isHTML(node, "textarea")),
   button: strictRef((node) => isHTML(node, "button")),
-  status: SameNode,
+  status: Part,
 });
 const Region = Schema.Struct({
-  section: SameNode,
-  status: SameNode,
-  clock: SameNode,
-  metrics: SameNode,
-  error: SameNode,
-  preview: SameNode,
-  empty: SameNode,
-  request: SameNode,
-  instructions: SameNode,
-  code: SameNode,
-  compiled: Schema.NullOr(SameNode),
-  css: Schema.NullOr(SameNode),
-  js: Schema.NullOr(SameNode),
+  section: Part,
+  status: Part,
+  clock: Part,
+  metrics: Part,
+  error: Part,
+  preview: Part,
+  empty: Part,
+  request: Part,
+  instructions: Part,
+  code: Part,
+  compiled: Schema.NullOr(Part),
+  css: Schema.NullOr(Part),
+  js: Schema.NullOr(Part),
 });
 const Regions = Schema.Struct({ leaf: Region, html: Region });
 const Output = Schema.Struct({

@@ -611,9 +611,10 @@ const drawerOf = (at             ) => {
  *  reads one (dom/keyboard/bindings.js), whose press the view names as data, since it
  *  holds no node to close over. `message` is a message of the component's own, which
  *  a press sends to the instance whose view drew the row, as a click's message
- *  reaches it; `control` may be a selector, read as the first element at or under the node
- *  `Contribute` stands on (`controlAt`); and `when` may be the boolean the Model gives.
- *  A row names one of `message`, `run` and `runKey` at most. */
+ *  reaches it; `control` and `bindingBadge` may each be a selector, read as the first
+ *  element at or under the node `Contribute` stands on (`controlAt`); and `when` may be
+ *  the boolean the Model gives. A row names one of `message`, `run` and `runKey` at
+ *  most. */
 
 
 
@@ -628,9 +629,13 @@ const drawerOf = (at             ) => {
 
 
 
-// A row's control, the first element at or under `node` that `selector` matches. Leaf
-// reads every row's control on each reading of the scope, so a query per read would
-// cost a scope of n rows n searches of its n controls. The element found answers again
+
+
+
+
+// A row's control or badge, the first element at or under `node` that `selector`
+// matches. Leaf reads every row's control on each reading of the scope, so a query per
+// read would cost a scope of n rows n searches of its n controls. The element found answers again
 // while it still stands under `node` and still matches; one that left or changed is
 // searched for afresh.
 const controlAt = (node         , selector        ) => {
@@ -651,13 +656,14 @@ const bound = (
 ) => ({
   ...keys,
   rows: keys.rows.map((written) => {
-    const { message, control, when, ...row } = written;
+    const { message, control, bindingBadge, when, ...row } = written;
     if ([message !== undefined, row.run, row.runKey].filter(Boolean).length > 1)
       throw new TypeError(
         `leaf: ${row.id} names more than one of message, run and runKey`,
       );
     // A malformed selector is refused here, with the scope, not at a press.
-    if (typeof control === "string") node.matches(control);
+    for (const selector of [control, bindingBadge])
+      if (typeof selector === "string") node.matches(selector);
     return {
       ...row,
       ...(message !== undefined && { run: () => send(message) }),
@@ -666,6 +672,12 @@ const bound = (
       }),
       ...(control !== undefined && {
         control: typeof control === "string" ? controlAt(node, control) : control,
+      }),
+      ...(bindingBadge !== undefined && {
+        bindingBadge:
+          typeof bindingBadge === "string"
+            ? controlAt(node, bindingBadge)
+            : bindingBadge,
       }),
     };
   }),

@@ -309,7 +309,7 @@ export function watchHeadingLinks() {
   pageScope("heading", {
     title: "On a section heading",
     root: () => focused(readAtom),
-    at: () => Boolean(headingOn(focused(readAtom))),
+    at: (get) => Boolean(headingOn(focused(get))),
     when: () => pageQueryAll(HEADING).some((heading) => headingOn(heading)),
     rows: [
       {

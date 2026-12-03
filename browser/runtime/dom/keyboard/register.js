@@ -23,7 +23,7 @@ import {
   descriptionOf,
 } from "./bindings.js";
 import { focused } from "../focus.js";
-import { readAtom } from "../../base/state-atom.js";
+import { readAtom,               } from "../../base/state-atom.js";
 import { paintKeys, watchCommandScopes } from "./scopes.js";
 
 // Native activation reads declarations without assembling or validating the keyboard
@@ -144,7 +144,7 @@ const PAGE_COMMANDS = [
 
 const scopes = new Map                 ();
 const commands = new Map                 ();
-const rungs                                     = new Map();
+const rungs                                                  = new Map();
 let resolved                                     = null;
 let validated = false;
 
@@ -190,8 +190,10 @@ export function pageCommand                   (row   )    {
 
 /** Declare one instance's step of Escape's fallback ladder: a function answering what the press would
  * take off right now, as `{title, description?, out}` plus an optional `root` for the surface the
- * step is inside, or null where this step has nothing to take. `RUNG_LADDER` orders the steps. */
-export function pageRung(name        , reading                   ) {
+ * step is inside, or null where this step has nothing to take. It reads its state through
+ * the `get` Escape's `when` passes it, so the key's availability follows that state.
+ * `RUNG_LADDER` orders the steps. */
+export function pageRung(name        , reading                                ) {
   place(RUNG_LADDER, name);
   const readings = rungs.get(name) ?? [];
   readings.push(reading);
@@ -205,15 +207,15 @@ export function pageRung(name        , reading                   ) {
 
 // Resolve from current focus and state. The innermost containing surface takes priority;
 // RUNG_LADDER breaks ties within it and orders steps when focus is outside every surface.
-function rung() {
+function rung(get          ) {
   const steps = [];
   for (const name of RUNG_LADDER) {
     for (const reading of rungs.get(name) ?? []) {
-      const step = reading();
+      const step = reading(get);
       if (step) steps.push({ ...step, name });
     }
   }
-  const here = focused(readAtom);
+  const here = focused(get);
   let surface = null;
   for (const { root } of steps) {
     if (!root || root === document || !renderedUnder(here, root)) continue;
@@ -231,17 +233,17 @@ export const BACK_OUT = {
   id: "navigation.back",
   keys: ["Escape"],
   title: () => {
-    const step = rung();
+    const step = rung(readAtom);
     return step ? titleOf(step) : "Back";
   },
   description: () => {
-    const step = rung();
+    const step = rung(readAtom);
     return step ? descriptionOf(step) : undefined;
   },
-  when: () => Boolean(rung()),
+  when: (get          ) => Boolean(rung(get)),
   // A step may wait for the page's listeners, as letting go of a control does (panel/page-keys/page.js).
-  waits: () => Boolean(rung()?.waits),
-  run: () => rung()?.out(),
+  waits: () => Boolean(rung(readAtom)?.waits),
+  run: () => rung(readAtom)?.out(),
 };
 
 function assemble() {
@@ -268,7 +270,7 @@ function assemble() {
     if (name === PAGE) return [{ rows }];
     // Rooted at the surface the live step is inside.
     if (name === RUNGS)
-      return [{ root: () => rung()?.root ?? document, rows: [BACK_OUT] }];
+      return [{ root: () => rung(readAtom)?.root ?? document, rows: [BACK_OUT] }];
     if (typeof name !== "string") return [name];
     return scopes.get(name) ?? [];
   });

@@ -458,7 +458,7 @@ function wireReply(
     enters: () => box().enters(),
     accessibleName: () => read(box().accessibleName) ?? "",
     busy: () => box().busy(),
-    closed: () => box().closed(),
+    closed: (get) => box().closed(get),
     cornerAtRest: () => box().cornerAtRest(),
     sends: "send",
     sendClass: "lf-thread-send",
@@ -489,8 +489,8 @@ function wireReply(
         id: "message.edit.last",
         keys: ["ArrowUp"],
         title: "edit last message",
-        when: () =>
-          !sync.value() && Boolean(composition?.binding?.editLast?.available()),
+        when: (get) =>
+          !sync.value() && Boolean(composition?.binding?.editLast?.available(get)),
         run: () => composition?.binding?.editLast?.open(),
       },
     ],

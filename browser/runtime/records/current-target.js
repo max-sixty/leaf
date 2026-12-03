@@ -67,7 +67,7 @@ import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { scrollChoices, scrollsFor } from "../dom/scrolling.js";
 import { userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { mirrored, readAtom,               } from "../base/state-atom.js";
 import { onLetGo } from "../dom/focus-layers.js";
 import { onUserInput } from "../dom/focus-targets.js";
 import { announce } from "../transport/notifications.js";
@@ -196,14 +196,14 @@ export const arrivalOf = (node                         ) =>
 // inventory the state publishes, which keeps its identity between readings, so the
 // lookup costs the node's depth (`obligationHolding`). DOM containment says where the
 // node is; it never decides whether the obligation belongs to that inventory.
-export const obligationAt = (node                         ) =>
-  obligationHolding(readObligations().all, placeOf(node));
+export const obligationAt = (get          , node                         ) =>
+  obligationHolding(readObligations(get).all, placeOf(node));
 
 // The obligation, answered or not, the user at `node` is in: the question a thread's view
 // asks them (`questionAsked`), else the one holding the place the node stands for
 // (`obligationAt`). The location ring and the digits read it.
 export const obligationIn = (node                         ) =>
-  questionAsked(node) ?? obligationAt(node);
+  questionAsked(node) ?? obligationAt(mirrored, node);
 
 // The question a thread asks the user at `node`, where `node` is in a view of the thread
 // outside any obligation drawn there: the first still open of those drawn in the agent's
@@ -221,7 +221,7 @@ export function questionAsked(node                         ) {
   const view = closestAcross(node ?? null, THREAD);
   if (!view) return null;
   const whole = wholeThread(view);
-  const all = readObligations().all;
+  const all = readObligations(mirrored).all;
   const held = obligationHolding(all, node ?? null);
   if (held && under(obligationPlace(held, all).source, whole)) return null;
   const thread = threadNamed(drawnThreadId(view) ?? "");
@@ -245,12 +245,12 @@ function placeFrom(
   visited.add(at);
   // An obligation is the user's current action wherever it is rendered. A source-linked
   // presentation may otherwise stand in authored flow as well as fixed chrome.
-  if (obligationHolding(readObligations().all, at)) return at;
+  if (obligationHolding(readObligations(mirrored).all, at)) return at;
   for (const [side, beside] of sides) {
     const place = side(at);
     if (place && beside && !countBeside) return null;
     if (place)
-      return inChrome(place) && !obligationHolding(readObligations().all, place)
+      return inChrome(place) && !obligationHolding(readObligations(mirrored).all, place)
         ? placeFrom(place, visited, countBeside)
         : place;
   }
@@ -600,6 +600,7 @@ export function stepFrom   (
 
 // The obligation holding the user's place, answered or not: where letting go lands, and
 // the extent of what `c` counts as the element they are at.
-export function heldObligation(node = focused(readAtom)) {
-  return obligationPlace(obligationAt(node)).node;
+export function heldObligation(get          , node = focused(get)) {
+  const all = readObligations(get).all;
+  return obligationPlace(obligationHolding(all, placeOf(node)), all).node;
 }

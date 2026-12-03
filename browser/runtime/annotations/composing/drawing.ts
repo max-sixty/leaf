@@ -79,6 +79,7 @@ import {
   MAX_DRAWING_SAYS_LENGTH,
 } from "./drawing-record.js";
 import { raiseError } from "../../transport/errors.js";
+import { type AtomRead, mirrored, readAtom } from "../../base/state-atom.js";
 import { announce } from "../../transport/notifications.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import type { DraftDrawing } from "../../../types/domain.js";
@@ -195,7 +196,7 @@ type DrawingOptions = {
     rect: Box & { width: number; height: number };
   })[];
   anchoredDrawing: (anchor: Anchor) => Drawing | null;
-  heldDrawings: () => readonly HeldDrawing[];
+  heldDrawings: (get: AtomRead) => readonly HeldDrawing[];
   openAnchoredDrawing: (anchor: Anchor, drawing: Drawing) => unknown;
   replaceDrawing: (anchor: Anchor, drawing: Drawing | null) => unknown;
   paintDrawings: () => unknown;
@@ -536,10 +537,10 @@ export function createDrawingController({
   // The draft Draw mode's undo takes a stroke from: the one the latest stroke went to,
   // while its ink stands on the page, or else the drawing an open composer carries. A
   // composer's own undo takes from its own draft.
-  function undoTarget() {
+  function undoTarget(get: AtomRead) {
     const held = lastDrawn && heldDrawing(lastDrawn.anchor);
     if (lastDrawn && held && inkFrame(lastDrawn.anchor, held)) return lastDrawn;
-    const open = heldDrawings().find((held) => held.open);
+    const open = heldDrawings(get).find((held) => held.open);
     return open ? { anchor: open.anchor } : null;
   }
 
@@ -549,7 +550,7 @@ export function createDrawingController({
   // shown, the remaining strokes keep their coordinates and are read again for the
   // words they stand over; where it is not, the words go, since they spoke for strokes
   // that are no longer all there. The last stroke taken back takes the drawing with it.
-  function undoStroke(anchor: Anchor | undefined = undoTarget()?.anchor) {
+  function undoStroke(anchor: Anchor | undefined = undoTarget(readAtom)?.anchor) {
     const held = anchor && heldDrawing(anchor);
     if (!held) {
       announce("No stroke to undo.");
@@ -654,7 +655,7 @@ export function createDrawingController({
   // Every unsent drawing but the one `drawing` is adding to, which that stroke draws.
   function draftDrawings(drawing: Stroke | null) {
     const drawings = [];
-    for (const { anchor, drawing: held, open } of heldDrawings()) {
+    for (const { anchor, drawing: held, open } of heldDrawings(mirrored)) {
       if (drawing && sameDraft(anchor, drawing.anchor)) continue;
       const frame = inkFrame(anchor, held);
       if (frame)
@@ -720,7 +721,7 @@ export function createDrawingController({
         title: "undo stroke",
         // A finger undoes a stroke with the undo button on its drawing's composer.
         touch: false,
-        when: () => Boolean(undoTarget()),
+        when: (get) => Boolean(undoTarget(get)),
         run: () => undoStroke(),
       },
       {

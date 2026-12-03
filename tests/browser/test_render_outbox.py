@@ -90,7 +90,7 @@ from leaf.source.registry.contract import RANK
 from leaf.source.render_checks import rendered
 from leaf_dev.browser import PANEL_THREAD, panel_view, threads_tab
 
-DRAG_HELD = "async () => (await window.__lfCheckApi()).dragHeld()"
+DRAG_HELD = "async () => { const api = await window.__lfCheckApi(); return api.dragHeld(api.readAtom); }"
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -2103,7 +2103,7 @@ def test_a_refused_action_waits_for_a_live_gesture_before_reconciling(browser, s
 
     baffle.focus()
     page.keyboard.press("Enter")
-    wait_for_check_api(page, "(api) => api.dragHeld()")
+    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
     attempt = held[0].request.post_data_json["attempt"]
     with page.expect_response(lambda response: "/api/event" in response.url):
         held[0].fulfill(
@@ -2930,7 +2930,7 @@ def test_a_pointer_drag_stops_the_line_offering_the_press_it_refuses(browser, se
     page.mouse.down()
     page.mouse.move(start[0], start[1] + 24, steps=8)  # past fallbackTolerance
     wait_for_check_api(
-        page, "(api) => api.dragHeld()"
+        page, "(api) => api.dragHeld(api.readAtom)"
     )  # the gesture is live in the page
     # Read once, on the frame the paint coalesces to, rather than through `expect`:
     # a heartbeat two seconds out repaints the line whatever this drag did, so an

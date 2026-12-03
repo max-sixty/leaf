@@ -1,7 +1,7 @@
 /* Compiled from drafts.ts by build/typescript.mjs; edit that file. */ /* The user's unsent words: one copy of each draft, which the page's server keeps for
    every tab and device, plus context naming, server sync, conflict adoption,
    unload/reload persistence, writing-place state, held-keystroke ingestion, the news
-   of each draft its views hear (`tellDraft`), and the reactive `draftsReading` list.
+   of each draft its views hear (`tellDraft`), and the reactive `draftsAtom` list.
 
    Every unsent composition persists:
 
@@ -105,7 +105,7 @@ import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
 import { readNavigationKind } from "./document-arrival.js";
 import { notice } from "../transport/notifications.js";
-import { createStateAtom } from "../base/state-atom.js";
+import { createStateAtom, readAtom } from "../base/state-atom.js";
 
 
 
@@ -223,7 +223,7 @@ const replaces = (ctx        , copy           , attempt        ) =>
 // Who hears a draft's news: each view of the draft, by its context. News of a draft
 // reaches its own views alone, so an edit wakes as many listeners as its draft has
 // views, however many drafts the page holds. A view of every draft, such as the page's
-// ink or the drafts list, follows the drafts list (`draftsReading`) instead. The views
+// ink or the drafts list, follows the drafts list (`draftsAtom`) instead. The views
 // standing as news is told hear it, so one that comes meanwhile hears the next news and
 // one that leaves before its turn hears none; one that throws is reported and keeps
 // the news from none of the others.
@@ -613,7 +613,7 @@ function heardWrite(
 
 // A message draft is kept under what it is written about, and it stays there until it
 // is sent or put away. The contexts below, named only here, say which subject each
-// draft is about. Threads lists the drafts under Drafts (`draftsReading`;
+// draft is about. Threads lists the drafts under Drafts (`draftsAtom`;
 // panel/threads-controller.ts, `draftsListing`), and a press on a row or Resume writing brings the
 // user back to one (`createWritingResume`). Opening another box opens that box's own
 // draft and moves no words into it. Rejected: an explicit Comment on
@@ -859,7 +859,6 @@ export const draftContexts = () => [...draftCache.keys()];
 const listing = new Map                     ();
 const listed = createStateAtom                        (Object.freeze([]));
 export const draftsAtom = listed.atom;
-export const draftsReading = listed.read;
 // What a listing shows of a draft's payload: where it is, whether it suggests, what it
 // is about and its drawing.
 const LISTED = ["anchor", "suggest", "about", "drawing"];
@@ -971,6 +970,7 @@ let [writingPlace, earlierPlaces] = savedWritingPlaces();
 // Reactive presence alone — every keystroke and caret move updates `writingPlace`'s
 // selection, while `RESUME_WRITING` only cares whether a writing place stands.
 const hasWritingPlace = createStateAtom(writingPlace !== null);
+export const hasWritingPlaceAtom = hasWritingPlace.atom;
 export const currentWritingPlace = () => writingPlace;
 export const findWritingPlace = (ctx        ) =>
   [writingPlace, ...earlierPlaces].find((place) => place?.context === ctx) ?? null;
@@ -982,7 +982,7 @@ export function latestSavedPageDraft()                {
       activeDraftRecord(place.context)?.text.trim()
     )
       return place.context;
-  const list = draftsReading();
+  const list = readAtom(draftsAtom);
   for (let i = list.length - 1; i >= 0; i -= 1) {
     const entry = list[i];
     if (entry && entry.part === "page" && activeDraftRecord(entry.context)?.text.trim())

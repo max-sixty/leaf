@@ -237,9 +237,9 @@ function declaredStack(origin: Element | null) {
   // their words can name the particular thing in front of the user; active contributors
   // therefore get the last word in their section.
   const activeScopes = scopesFor(origin);
-  const named = (section: ReferenceSection) =>
+  const named = (get: AtomRead, section: ReferenceSection) =>
     activeScopes.some(
-      (scope) => scope.title === section.title && (!scope.when || scope.when(readAtom)),
+      (scope) => scope.title === section.title && (!scope.when || scope.when(get)),
     );
   // Carry a scope's sequence down to each row before same-title sections merge. The prefix
   // belongs only to the rows that scope contributed.
@@ -295,7 +295,7 @@ function declaredStack(origin: Element | null) {
     for (const section of activeScopes.toReversed())
       if (section.title) merge(declared, { ...section, rows: referenceRows(section) });
     for (const section of declared.values())
-      merge(sections, { ...section, at: () => named(section) });
+      merge(sections, { ...section, at: (get) => named(get, section) });
   }
   // A way out reads after the interaction it exits.
   const exit = (row: Command) => (bindings(row).includes("Escape") ? 1 : 0);
@@ -864,8 +864,8 @@ export const PlaceWalk = Mount.make(
 );
 
 // The command focus stands on, by its id.
-const focusedCommand = () => {
-  const at = focused(readAtom);
+const focusedCommand = (get: AtomRead) => {
+  const at = focused(get);
   return at instanceof HTMLButtonElement ? (at.dataset.lfCommand ?? null) : null;
 };
 
@@ -1292,10 +1292,10 @@ const closeCommandReference = (restoreFocus = true) =>
 // the reference: on one of its commands, or in its search while its words show one,
 // which the catalog is ranked against once for each change of the words.
 let ranked: { catalog: ReferenceCatalog; words: string; shows: boolean } | null = null;
-const inReference = () => {
+const inReference = (get: AtomRead) => {
   if (!commandReferenceDialog.open) return false;
-  if (focusedCommand() !== null) return true;
-  const at = focused(readAtom);
+  if (focusedCommand(get) !== null) return true;
+  const at = focused(get);
   if (
     !(
       at instanceof HTMLInputElement && at.matches(".lf-command-reference-search input")
@@ -1313,7 +1313,7 @@ const inReference = () => {
 // ↑ or ↓ chooses the command after the one the user stands on (`PlaceWalk`).
 const step = (by: -1 | 1) =>
   reference?.send(
-    CommandReferenceMessage.Stepped({ step: by, from: focusedCommand() }),
+    CommandReferenceMessage.Stepped({ step: by, from: focusedCommand(readAtom) }),
   );
 
 // The dialog's own keys. It is a modal search context and claims the whole keyboard while
@@ -1368,7 +1368,7 @@ pageScope("command reference", {
       when: inReference,
       run: () =>
         reference?.send(
-          CommandReferenceMessage.PressedCommand({ id: focusedCommand() }),
+          CommandReferenceMessage.PressedCommand({ id: focusedCommand(readAtom) }),
         ),
     },
     {

@@ -34,7 +34,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { keepFieldKeys } from "../base/field-keys.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom,               } from "../base/state-atom.js";
 import { cycledRow } from "../dom/keyboard/bindings.js";
 import {
   DeclareKeys,
@@ -376,8 +376,8 @@ export function panelWalkModel(stage                        ) {
 // Whether focus stands in the open view's list: on any roving row/column stop, or on the
 // list view itself when it holds at least one stop. Shared by `PANEL_KEYS` and
 // `floating-panel.ts` (`threads-controller.ts`).
-export function isInPanelList(host         )          {
-  const at = focused(readAtom);
+export function isInPanelList(get          , host         )          {
+  const at = focused(get);
   if (!isHTML(at) || !host.contains(at)) return false;
   if (at.dataset.lfWalkKey !== undefined) return true;
   return (
@@ -427,18 +427,18 @@ export const EDITOR_LEAVE_KEYS                                     = (
 export const PANEL_KEYS                                     = (shell, send) => {
   const host = shell.parentElement ?? shell;
   const viewElement = () => host.querySelector             (".lf-fp-view");
-  const atView = () => {
-    const at = focused(readAtom);
+  const atView = (get          ) => {
+    const at = focused(get);
     return isHTML(at) && host.contains(at) && at.classList.contains("lf-fp-view");
   };
-  const inList = () => isInPanelList(host);
-  const tabAt = ()                                        => {
-    const el = focused(readAtom)?.closest             ("[data-lf-tab]") ?? null;
+  const inList = (get          ) => isInPanelList(get, host);
+  const tabAt = (get          )                                        => {
+    const el = focused(get)?.closest             ("[data-lf-tab]") ?? null;
     const id = el && host.contains(el) ? (el.dataset.lfTab         ) : null;
     return id !== null ? { el: el , id } : null;
   };
-  const atTabs = () => {
-    if (tabAt() === null && !inList() && !atView()) return false;
+  const atTabs = (get          ) => {
+    if (tabAt(get) === null && !inList(get) && !atView(get)) return false;
     return shell.querySelector(".lf-fp-controls [data-lf-tab]") !== null;
   };
 
@@ -461,7 +461,7 @@ export const PANEL_KEYS                                     = (shell, send) => {
         travels: true,
         when: atTabs,
         runKey: (binding) => {
-          const strip = tabAt();
+          const strip = tabAt(readAtom);
           const goBack = binding === rowArrows(strip?.el ?? host)[0];
           send(
             FloatingPanelMessage.SteppedTab({
@@ -477,8 +477,8 @@ export const PANEL_KEYS                                     = (shell, send) => {
         title: "switch between version and Compare",
         touch: false,
         travels: true,
-        when: () => {
-          const at = focused(readAtom);
+        when: (get) => {
+          const at = focused(get);
           return (
             isHTML(at) && host.contains(at) && at.hasAttribute("data-lf-comparable")
           );
@@ -505,8 +505,8 @@ export const PANEL_KEYS                                     = (shell, send) => {
 export const MENU_STAGE_KEYS                                     = (stage, send) => ({
   at: stage,
   title: "In the menu",
-  when: () => {
-    const at = focused(readAtom);
+  when: (get) => {
+    const at = focused(get);
     return (
       isHTML(at) &&
       at.dataset.lfWalkKey !== undefined &&

@@ -1245,7 +1245,7 @@ def all_pages_offered(page):
     read the list of them. It reads that list apart from its own state, once a news
     look names it (host/live-leaves.js, `hearPages`), so a page that has taken in all its
     own state may not hold it yet."""
-    wait_for_check_api(page, "(api) => api.leavesOffered()")
+    wait_for_check_api(page, "(api) => api.leavesOffered(api.readAtom)")
 
 
 def nudge(page_dir):

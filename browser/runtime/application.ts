@@ -7,7 +7,7 @@
    and the public widget facade reach the mounted application through host/mounted.js. */
 import { effect, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "./base/effect-runtime.js";
-import { mirrored, type AtomRead } from "./base/state-atom.js";
+import { mirrored, readAtom, type AtomRead } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive } from "./state/context.js";
 import {
   applicationState,
@@ -84,7 +84,7 @@ import { createAnchorTravel } from "./features/anchor-travel.js";
 import {
   createVersionController,
   openedChange,
-  selectedBase,
+  selectedBaseAtom,
   type takeInitialDocument,
 } from "./features/version.js";
 import { createEngagement } from "./annotations/composing/engagement.js";
@@ -314,7 +314,7 @@ function createApplication({
     captureActive: () => regionCapture.active(),
     designMode,
     targetPicker: {
-      active: () => targets.choosing(),
+      active: (get) => targets.choosing(get),
       choose: (...args) => targets.chooseTarget(...args),
     },
   });
@@ -324,7 +324,7 @@ function createApplication({
     shiftDrawings: drawingPaint.shifted,
     queueLegend: designMode.queueLegend,
     legendScrolled: designMode.legendScrolled,
-    activeActionAnchor: () => responseSurface.fabAnchorAt(),
+    activeActionAnchor: () => responseSurface.fabAnchorAt(mirrored),
     refreshActionBar: () => responseSurface.refreshFab(),
     scheduleThreadPreviewPosition: () => overlay?.scheduleThreadPreviewPosition(),
     syncReactLayout: () => reactions.syncReactLayout(),
@@ -343,7 +343,7 @@ function createApplication({
     clearFor: (destination, landed) =>
       floatingPanel.clearFor(destination, landed) ?? null,
   });
-  declareThreadKeys(() => threadDestinations.threadHere() ?? null);
+  declareThreadKeys((get) => threadDestinations.threadHere(get) ?? null);
   const anchorControls = createAnchorControls({
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
     openThread: openPageThread,
@@ -392,7 +392,7 @@ function createApplication({
       items.restoreCurrentLocation(currentLocation),
     versions: {
       press: () => floatingPanel.doors.versions.press(),
-      shows: () => floatingPanel.doors.versions.shows(),
+      shows: (get) => floatingPanel.doors.versions.shows(get),
       get scope() {
         return floatingPanel.doors.versions.scope;
       },
@@ -401,8 +401,8 @@ function createApplication({
 
   engagement = createEngagement({
     hasPending,
-    fabAnchorAt: () => responseSurface.fabAnchorAt(),
-    targetPickerOpen: () => targets.targetPickerOpen(),
+    fabAnchorAt: () => responseSurface.fabAnchorAt(readAtom),
+    targetPickerOpen: () => targets.targetPickerOpen(readAtom),
   });
 
   function afterEnqueue(entry: DeliveryHandle) {
@@ -674,7 +674,7 @@ function createApplication({
     drawingPaint,
     pageGeometry,
     readDraft: composerDraft,
-    activeActionAnchor: () => responseSurface.fabAnchorAt(),
+    activeActionAnchor: () => responseSurface.fabAnchorAt(mirrored),
     // Where a thread stands now, put up for a user carried there from a box a surface
     // stopped drawing: the surface drawing it, its margin card, or the floating panel.
     openThread: (id, options) =>
@@ -899,7 +899,7 @@ function createApplication({
   // update's or a to-do's at its row's arrival, a question asked in words at its
   // message, and any other where the walk would.
   const openObligation = (id: string) => {
-    const item = readObligations().byId.get(id);
+    const item = readObligations(readAtom).byId.get(id);
     if (!item) return Promise.resolve(false);
     if (hasObligationSource(item, "update") || hasObligationSource(item, "todo"))
       return queueActions.open(id);
@@ -944,7 +944,7 @@ function createApplication({
   });
 
   floatingPanel = createFloatingPanel({
-    pageSearchOpen: () => targets?.pageSearchOpen() ?? false,
+    pageSearchOpen: () => targets?.pageSearchOpen(readAtom) ?? false,
     searchPageText: (value) => targets.search(value),
     read,
     threadActions,
@@ -967,7 +967,7 @@ function createApplication({
   responseSurface = createResponseSurface({
     rememberSelection: passageSelection.remember,
     createPlacement: annotationRenderer?.createFloatingResponsePlacement,
-    threadHere: () => threadDestinations.threadHere(),
+    threadHere: (get) => threadDestinations.threadHere(get),
     threadAtCurrentLocation: () => threadDestinations.threadAtCurrentLocation(),
     threadTarget: (id) => threadDestinations.threadTarget(id),
     currentTarget,
@@ -1078,13 +1078,13 @@ function createApplication({
     reflectKeys,
   ];
 
-  const hasPageState = () =>
+  const hasPageState = (get: AtomRead) =>
     Boolean(
-      responseSurface.fabAnchorAt() ||
+      responseSurface.fabAnchorAt(get) ||
       designMode.active() ||
       drawing.drawModeActive() ||
-      openedChange() ||
-      selectedBase() ||
+      openedChange(get) ||
+      get(selectedBaseAtom) ||
       overlay?.optionsRung(),
     );
 

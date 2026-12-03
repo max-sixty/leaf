@@ -9,7 +9,7 @@ import { counted } from "../../lib/words.js";
 import { el } from "../../lib/elements.js";
 import { holdWords } from "../../lib/keeps.js";
 import { LAYOUT } from "../../lib/widget-events.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 
 import {
   pageReadingVersion,
@@ -143,8 +143,8 @@ export function createTargetPicker({
   // Mode predicates feed tracked keyboard controls and the shared panel, so mode
   // changes publish themselves even when accepting a match retains its list.
   const pickerMode = createStateAtom("closed");
-  const targetPickerOpen = () => pickerMode.read() !== "closed";
-  const pageSearchOpen = () => pickerMode.read() === "search";
+  const targetPickerOpen = (get: AtomRead) => get(pickerMode.atom) !== "closed";
+  const pageSearchOpen = (get: AtomRead) => get(pickerMode.atom) === "search";
   // The search's matches are a state atom because the walk's rows read them for the arrows'
   // availability, which follows what it reads (dom/keyboard/scopes.js): a query
   // that arrives with no key, as a paste does, offers the arrows all the same.
@@ -164,7 +164,8 @@ export function createTargetPicker({
   // Whether a step or a choice has a search to answer it: one with matches in, or one
   // still finding them, which `settle` finishes. A change to the page starts the search
   // again with none in (`restart`), so the matches alone don't say.
-  const searchStands = () => matches.read().length > 0 || pending.read() !== null;
+  const searchStands = (get: AtomRead) =>
+    get(matches.atom).length > 0 || get(pending.atom) !== null;
   // Where the search lands once it can tell: the match the search stood on before the
   // page changed, found again, else the match at its index; for a new query, the first
   // match at or below the top of the window, else the first. `show` brings it into view.
@@ -300,7 +301,7 @@ export function createTargetPicker({
     }
     leavePageMode("target-picker");
     // An opener of nowhere hands back nothing, and `handBack` lets the user go.
-    const landing = restore && targetPickerOpen();
+    const landing = restore && targetPickerOpen(readAtom);
     const opener = openerOf(pickerMode);
     closeLayer(() => paintTargetPicker(on, mode), landing && (() => handBack(opener)));
   }
@@ -363,7 +364,7 @@ export function createTargetPicker({
   }
 
   function openPageSearch() {
-    const fromHints = targetPickerOpen();
+    const fromHints = targetPickerOpen(readAtom);
     if (fromHints) setPageSearch(true);
     else setTargetPicker(true, false, "search");
     searchReturnsToHints = fromHints;
@@ -426,7 +427,7 @@ export function createTargetPicker({
     if (!query || !selected || !matchIsRangeable(selected)) return null;
     // An open search owns its highlighted match. An accepted search owns a native
     // selection instead; leaving that selection retires both its readout and refresh.
-    if (!pageSearchOpen() && !selectionIs(selected)) return null;
+    if (!pageSearchOpen(readAtom) && !selectionIs(selected)) return null;
     return {
       target: matchIdentity(query, selected),
       position: active + 1,
@@ -471,7 +472,7 @@ export function createTargetPicker({
     if (search && pageReadingVersion() !== matchesIn) {
       // A search the field no longer shows, as after Enter, stops where the page
       // changed; `n` searches again (`repeatSearch`).
-      if (!pageSearchOpen()) {
+      if (!pageSearchOpen(readAtom)) {
         pending.set(null);
         return;
       }
@@ -509,7 +510,7 @@ export function createTargetPicker({
     if (active < 0 && pending.peek()) return false;
     const { show } = landing;
     landing = null;
-    if (repeatedSearch && !pageSearchOpen() && active >= 0)
+    if (repeatedSearch && !pageSearchOpen(readAtom) && active >= 0)
       repeatedSearch.index = active;
     if (show) showMatch();
     return true;
@@ -541,7 +542,8 @@ export function createTargetPicker({
   // agent keeps revising runs no search the user has finished with.
   function refreshMatches() {
     const query = matchesFor;
-    if (!pageSearchOpen() || !query || pageReadingVersion() === matchesIn) return;
+    if (!pageSearchOpen(readAtom) || !query || pageReadingVersion() === matchesIn)
+      return;
     const current = matches.peek()[active] ?? null;
     find(query, { was: current, index: Math.max(active, 0), show: false });
   }
@@ -551,7 +553,11 @@ export function createTargetPicker({
     refreshScheduled = true;
     setTimeout(() => {
       refreshScheduled = false;
-      if (pageSearchOpen() && !pending.peek() && pageReadingVersion() !== matchesIn)
+      if (
+        pageSearchOpen(readAtom) &&
+        !pending.peek() &&
+        pageReadingVersion() !== matchesIn
+      )
         refreshMatches();
     });
   }
@@ -681,7 +687,7 @@ export function createTargetPicker({
   }
 
   function back() {
-    if (pageSearchOpen()) {
+    if (pageSearchOpen(readAtom)) {
       if (searchReturnsToHints) return setPageSearch(false);
       closeTargetPicker(true);
       announce("Page search closed.");
@@ -732,7 +738,7 @@ export function createTargetPicker({
   }
 
   function publishSearch() {
-    if (!pageSearchOpen()) {
+    if (!pageSearchOpen(readAtom)) {
       publishedRun = -1;
       publishedRanges = [];
       publishedSnapshot = EMPTY_SEARCH_MATCHES;
@@ -831,7 +837,7 @@ export function createTargetPicker({
   }
 
   function paintTargetPickerHints() {
-    if (pageSearchOpen()) return paintSearchMatches();
+    if (pageSearchOpen(readAtom)) return paintSearchMatches();
     clearSearchPaint();
     hints.paint();
   }
@@ -843,7 +849,7 @@ export function createTargetPicker({
     menu: "navigate",
     keys: ["/"],
     title: "search page",
-    when: () => anchoringIsReady() && !pageSearchOpen(),
+    when: (get) => anchoringIsReady() && !pageSearchOpen(get),
     run: openPageSearch,
   };
 
@@ -878,7 +884,8 @@ export function createTargetPicker({
   // Escape takes back a typed hint letter, one at a time, before it closes the picker,
   // as a step of its own (`TARGETING_LETTER`), so the way out's words, key and press
   // always end what they name.
-  const lettersTyped = () => !pageSearchOpen() && Boolean(hints.prefix());
+  const lettersTyped = (get: AtomRead) =>
+    !pageSearchOpen(get) && Boolean(hints.prefix());
   const TARGETING_LETTER: Command = {
     id: "targeting.letter.back",
     keys: ["Escape"],
@@ -889,9 +896,9 @@ export function createTargetPicker({
   };
   const TARGETING_BACK: Command = {
     id: "targeting.back",
-    keys: () => (lettersTyped() ? [] : ["Escape"]),
+    keys: () => (lettersTyped(readAtom) ? [] : ["Escape"]),
     title: () =>
-      pageSearchOpen()
+      pageSearchOpen(readAtom)
         ? searchReturnsToHints
           ? "back to hints"
           : "close search"
@@ -920,7 +927,7 @@ export function createTargetPicker({
     title: "In the target picker",
     says: "Select",
     escape: "inner",
-    at: () => pickerMode.read() === "hints",
+    at: (get) => get(pickerMode.atom) === "hints",
     // The page owns search, even when target hints are standing over it. Exempt the
     // binding read from that row so one declaration drives both entry routes and every
     // keyboard projection.
@@ -955,7 +962,7 @@ export function createTargetPicker({
   const PAGE_SEARCH_SCOPE: Scope = {
     title: "In page search",
     escape: "inner",
-    at: () => pageSearchOpen(),
+    at: pageSearchOpen,
     claims: targetingClaims,
     rows: [
       {
@@ -1012,7 +1019,7 @@ export function createTargetPicker({
   // keeps its own.
   let pressOnMatch = false;
   function onMarkedMatch(ev: MouseEvent) {
-    if (!pageSearchOpen() || ev.button !== 0) return false;
+    if (!pageSearchOpen(readAtom) || ev.button !== 0) return false;
     refreshMatches();
     const segments = matches.peek()[active];
     if (!segments) return false;
@@ -1073,7 +1080,7 @@ export function createTargetPicker({
     visibleTargets,
     chooseTarget,
     // The map, not the mode: a direct slash opens the mode for search alone.
-    choosing: () => hints.armed() && !pageSearchOpen(),
+    choosing: (get: AtomRead) => hints.armed() && !pageSearchOpen(get),
     paintTargetPickerHints,
     targetPickerOpen,
     pageSearchOpen,

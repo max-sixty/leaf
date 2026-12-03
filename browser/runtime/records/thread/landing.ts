@@ -38,7 +38,7 @@ import { beginReplyAt, dismissReplyAt, replyDraftContext } from "./replies.js";
 import { notice } from "../../transport/notifications.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { userCaret } from "../../dom/native-selection.js";
-import { threadList, threadStateAtom } from "./state.js";
+import { threadCollectionAtom, threadStateAtom } from "./state.js";
 import {
   focusedThreadTarget,
   focusThread,
@@ -54,8 +54,8 @@ export const threadInput = (node: Element | null) => threadReplyInput(threadIn(n
 
 // The thread the user writes in from where they are, whole where it is drawn in
 // pieces (selectors.js, `wholeThread`), and its box.
-export const currentLocationThread = () => {
-  const held = heldThread();
+export const currentLocationThread = (get: AtomRead) => {
+  const held = heldThread(get);
   const box = threadReplyInput(held);
   return held && box ? { held: wholeThread(held), box } : null;
 };
@@ -67,7 +67,7 @@ function backFrom(box: Element | null): ReturnRoute | null {
   const held = threadIn(box);
   return held ? { target: wholeThread(held), line: "back to thread" } : null;
 }
-const backFromBox = () => backFrom(focused(readAtom));
+const backFromBox = (get: AtomRead) => backFrom(focused(get));
 // Put the user where a box hands them back: its thread, or the element a reader
 // declares as its whole (selectors.js, `wholeThread`).
 function goBack({ target }: ReturnRoute) {
@@ -80,14 +80,14 @@ function goBack({ target }: ReturnRoute) {
 }
 // Whether the box the user is typing in has somewhere to hand them back: the
 // thread it belongs to.
-const boxHandsBack = () => Boolean(backFromBox());
+const boxHandsBack = (get: AtomRead) => Boolean(backFromBox(get));
 // The box, or the reply's composition row around it, which takes its Send control too.
-const inBox = () =>
-  takesLetters(focused(readAtom)) || replyDraftContext(focused(readAtom)) !== null;
+const inBox = (get: AtomRead) =>
+  takesLetters(focused(get)) || replyDraftContext(focused(get)) !== null;
 // Whether Escape here leaves a box for the place it hands back to. The page's let-go
 // defers to it from the box and from every control in its row; a box with nowhere to
 // hand back to is a control the user is on, theirs to let go of.
-export const leavesBox = () => inBox() && boxHandsBack();
+export const leavesBox = (get: AtomRead) => inBox(get) && boxHandsBack(get);
 
 // A box words are typed into takes character keys and the keys that edit it: Enter,
 // deletion, caret movement, Home/End, and page movement, including their modified forms.
@@ -110,13 +110,13 @@ pageScope("text entry", {
       touch: false,
       keys: ["Escape"],
       description: "Keeps what is typed",
-      title: () => backFromBox()?.line ?? "back",
+      title: () => backFromBox(readAtom)?.line ?? "back",
       // The thread the box belongs to. A page text box that is not in one leaves the
       // row dead and the page's rung in place, which is the honest answer: nothing
       // there to go back to.
       when: leavesBox,
       run: () => {
-        const back = backFromBox();
+        const back = backFromBox(readAtom);
         dismissReplyAt(focused(readAtom));
         blurFocused();
         if (back) goBack(back);
@@ -152,7 +152,7 @@ export function landSent(node: Element) {
 }
 
 // The thread whose card the user is on.
-const cardThread = () => focusedThreadTarget();
+const cardThread = (get: AtomRead) => focusedThreadTarget(get);
 // Settlement belongs to the thread, wherever its view places that control.
 const resolutionControl = (thread: Element | null) =>
   thread ? threadPart(thread, "settlement") : null;
@@ -244,14 +244,14 @@ export function landInThread(box: Element | null) {
  * user is in, else on the thread's opening message, so on the thread it copies the
  * thread's link. Absent a thread, the reference describes the open state users first
  * meet. */
-export function declareThreadKeys(threadHere: () => Element | null) {
+export function declareThreadKeys(threadHere: (get: AtomRead) => Element | null) {
   // On a resolved thread, `r` runs ahead of the main thread scope so it never silently
   // fails or reopens; its notice offers Reopen (`R`) while the thread stays resolved.
   pageScope("thread", {
     title: "In a thread",
     root: () => focused(readAtom),
-    when: () => Boolean(reopenControl(threadHere())),
-    at: () => Boolean(reopenControl(threadHere())),
+    when: (get) => Boolean(reopenControl(threadHere(get))),
+    at: (get) => Boolean(reopenControl(threadHere(get))),
     rows: [
       {
         id: "thread.resolution.already-resolved",
@@ -261,14 +261,13 @@ export function declareThreadKeys(threadHere: () => Element | null) {
         runFromCommandReference: false,
         commandReferenceWhen: () => false,
         run: () => {
-          const thread = threadHere();
+          const thread = threadHere(readAtom);
           const reopen = reopenControl(thread);
           if (!reopen) return;
           const stands = (get: AtomRead) => {
             get(threadStateAtom);
-            focused(get);
             return Boolean(
-              reopen.isConnected && reopenControl(threadHere()) === reopen,
+              reopen.isConnected && reopenControl(threadHere(get)) === reopen,
             );
           };
           notice("Already resolved", {
@@ -286,28 +285,28 @@ export function declareThreadKeys(threadHere: () => Element | null) {
   pageScope("thread", {
     title: "In a thread",
     root: () => focused(readAtom),
-    when: () => threadList().length > 0,
-    at: () => Boolean(threadHere()),
+    when: (get) => get(threadCollectionAtom).threads.length > 0,
+    at: (get) => Boolean(threadHere(get)),
     rows: [
       {
         id: "thread.primary",
         touch: false,
         keys: ["Enter"],
         title: () =>
-          !threadInput(cardThread()) &&
-          resolutionControl(cardThread())?.matches(".lf-reopen")
+          !threadInput(cardThread(readAtom)) &&
+          resolutionControl(cardThread(readAtom))?.matches(".lf-reopen")
             ? "reopen"
             : "reply",
-        when: () =>
-          Boolean(threadInput(cardThread())) ||
+        when: (get) =>
+          Boolean(threadInput(cardThread(get))) ||
           Boolean(
-            resolutionControl(cardThread())?.matches(
+            resolutionControl(cardThread(get))?.matches(
               '.lf-reopen:not(:disabled, [aria-disabled="true"])',
             ),
           ),
         // Find the thread's own compose row rather than a widget editor inside it.
         run: () => {
-          const thread = cardThread();
+          const thread = cardThread(readAtom);
           const box = threadInput(thread);
           if (box) landInThread(box);
           else resolutionControl(thread)?.click();
@@ -321,14 +320,14 @@ export function declareThreadKeys(threadHere: () => Element | null) {
         touch: false,
         keys: ["r"],
         title: "resolve",
-        control: () => resolveControl(threadHere()),
+        control: () => resolveControl(threadHere(readAtom)),
       },
       {
         id: "thread.resolution.reopen",
         touch: false,
         keys: ["Shift+r"],
         title: "reopen",
-        control: () => reopenControl(threadHere()),
+        control: () => reopenControl(threadHere(readAtom)),
       },
       // `p` presses the thread's press that moves it to Leaf's other place for it, a
       // card's Open in panel or the panel's Show on page, each of which also chooses
@@ -341,9 +340,10 @@ export function declareThreadKeys(threadHere: () => Element | null) {
         travels: true,
         title: () =>
           (
-            movingControl(threadHere())?.getAttribute("aria-label") ?? "Open in panel"
+            movingControl(threadHere(readAtom))?.getAttribute("aria-label") ??
+            "Open in panel"
           ).toLowerCase(),
-        control: () => movingControl(threadHere()),
+        control: () => movingControl(threadHere(readAtom)),
       },
       {
         id: "message.copy",
@@ -351,14 +351,14 @@ export function declareThreadKeys(threadHere: () => Element | null) {
         keys: ["Mod+c"],
         title: "copy message as Markdown",
         when: () => Boolean(getSelection()?.isCollapsed),
-        control: () => messageCopy(threadHere()),
+        control: () => messageCopy(threadHere(readAtom)),
       },
       {
         id: "message.link",
         touch: false,
         keys: ["y"],
         title: "copy link",
-        control: () => messageLinkCopy(threadHere()),
+        control: () => messageLinkCopy(threadHere(readAtom)),
       },
     ],
   });

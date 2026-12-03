@@ -18,7 +18,7 @@
 
 import { randomId } from "../base/ids.js";
 import { focusDestination, focused } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom,               } from "../base/state-atom.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { nameIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";

@@ -52,7 +52,7 @@ import {
   type WalkOrigin,
 } from "../records/current-target.js";
 import { focused } from "../dom/focus.js";
-import { draftAnchor, draftsReading } from "../records/drafts.js";
+import { draftAnchor, draftsAtom } from "../records/drafts.js";
 import { closeDraft, standsOnDraft } from "../records/draft-editors.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { pageSelection } from "../annotations/composing/capture.js";
@@ -112,7 +112,7 @@ function walkStops(): Stops {
   const places = new Map<string, Element | null>();
   const drafts: Stops["drafts"] = new Map();
   const drafted = new Set<string>();
-  for (const draft of draftsReading()) {
+  for (const draft of readAtom(draftsAtom)) {
     const anchor = draftAnchor(draft);
     const thread = anchor ? null : threadNamed(draft.name);
     if (thread) drafted.add(thread.id);
@@ -451,7 +451,7 @@ export function createNavigation({
     // The place the floating panel holds while the user is in it is the same current location,
     // read without moving focus merely to paint whether its row is available.
     const at = heldPagePlace() ?? focused(readAtom);
-    const item = heldObligation(at);
+    const item = heldObligation(readAtom, at);
     if (item && under(at, item)) return item;
     const thread = closestAcross(at, THREAD);
     if (thread) return thread;
@@ -503,7 +503,8 @@ export function createNavigation({
     // A walk needs a visible destination, not the complete saved inventory: local
     // sends, and the drafts the document was served with, are usable destinations while
     // the first reading is still loading.
-    ready: () => savedReadingSettled() || anyOpenThread() || draftsReading().length > 0,
+    ready: (get) =>
+      savedReadingSettled(get) || anyOpenThread(get) || get(draftsAtom).length > 0,
     touch: false,
     // A walk's letter names its category; Shift reverses it. The page's walks therefore
     // share one compact, repeatable grammar.

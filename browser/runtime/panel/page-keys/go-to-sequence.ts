@@ -273,7 +273,7 @@ export function createGoToSequence({
     field instanceof HTMLElement &&
     typesText(field) &&
     !(field.isContentEditable && field.parentElement?.isContentEditable) &&
-    (!("readOnly" in field && field.readOnly) || takesNoWords(field)) &&
+    (!("readOnly" in field && field.readOnly) || takesNoWords(readAtom, field)) &&
     !field.hasAttribute("readonly") &&
     field.getAttribute("aria-readonly") !== "true";
   const fields = (): HTMLElement[] =>
@@ -312,7 +312,7 @@ export function createGoToSequence({
     {
       id: "navigation.panel.threads",
       keys: ["Shift+t"],
-      title: () => (doors.threads.shows() ? "close Threads" : "Threads"),
+      title: () => (doors.threads.shows(readAtom) ? "close Threads" : "Threads"),
       run: () => doors.threads.press(),
       opens: () => doors.threads.scope,
       when: () => true,
@@ -322,7 +322,7 @@ export function createGoToSequence({
       keys: ["Shift+m"],
       // Its door is On Me's, so where the On view shows the agent's list it turns to
       // the user's rather than closing.
-      title: () => (doors.queue.shows() ? "close On Me" : "On Me"),
+      title: () => (doors.queue.shows(readAtom) ? "close On Me" : "On Me"),
       run: () => doors.queue.press(),
       opens: () => doors.queue.scope,
       when: () => true,
@@ -332,7 +332,9 @@ export function createGoToSequence({
       keys: ["Shift+a"],
       // On Me's door turned the other way: A for the agent, whatever its name.
       title: () =>
-        doors.agent.shows() ? `close ${doors.agent.name()}` : doors.agent.name(),
+        doors.agent.shows(readAtom)
+          ? `close ${doors.agent.name()}`
+          : doors.agent.name(),
       run: () => doors.agent.press(),
       opens: () => doors.agent.scope,
       when: () => true,
@@ -340,10 +342,10 @@ export function createGoToSequence({
     {
       id: "navigation.panel.leaves",
       keys: ["Shift+l"],
-      title: () => (doors.leaves.shows() ? "close All pages" : "All pages"),
+      title: () => (doors.leaves.shows(readAtom) ? "close All pages" : "All pages"),
       run: () => doors.leaves.press(),
       opens: () => doors.leaves.scope,
-      when: () => doors.leaves.shows() || leavesOffered(),
+      when: (get) => doors.leaves.shows(get) || leavesOffered(get),
     },
     {
       id: "navigation.page-map",
@@ -991,9 +993,9 @@ export function createGoToSequence({
         ],
         title: "thread top / bottom",
         travels: true,
-        when: () => atGoToTargets() && Boolean(focusedThreadTarget()),
+        when: (get) => atGoToTargets() && Boolean(focusedThreadTarget(get)),
         runKey: (binding) => {
-          const thread = focusedThreadTarget();
+          const thread = focusedThreadTarget(readAtom);
           setGoToSequence(false);
           placeThreadEdge(thread, binding === "k" ? "start" : "end");
         },

@@ -82,7 +82,7 @@
 
 import { releaseFocus, closeLayer, handBack } from "../focus-layers.js";
 import { focused, focusDestination } from "../focus.js";
-import { readAtom } from "../../base/state-atom.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { canPlaceFocus } from "../focus-targets.js";
 import { move } from "../dom-move.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
@@ -431,8 +431,8 @@ export function nativeLayers() {
 // stack). The platform closes auto popovers on Escape and never a manual one, so a
 // manual popover the user is not in, such as a hover card, holds no step of its own and
 // covers none beneath it.
-export function nativeModes() {
-  const active = focused(readAtom);
+export function nativeModes(get: AtomRead) {
+  const active = focused(get);
   return nativeLayers().filter(
     (entry) =>
       entry.kind !== "popover" ||

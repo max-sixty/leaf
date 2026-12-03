@@ -130,12 +130,7 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { connectOwner, whileConnected } from "../../dom/arrivals.js";
 import { move } from "../../dom/dom-move.js";
 import { applicationState } from "../../state/semantic-state.js";
-import {
-  errorOver,
-  errorOverAtom,
-  passErrorsAt,
-  raiseError,
-} from "../../transport/errors.js";
+import { errorOver, passErrorsAt, raiseError } from "../../transport/errors.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { coarsePointer } from "../../base/pointer.js";
@@ -186,8 +181,9 @@ export const writesInWith = (
 // stance stands. It asks `closed` rather than `readOnly`, which an upload in flight
 // also sets on a box that `c` may still move to another passage.
 export const takesNoWords = (
+  get          ,
   ta                                                              ,
-) => Boolean(ta?.[INPUT_DRAFT]?.closed());
+) => Boolean(ta?.[INPUT_DRAFT]?.closed(get));
 // A box shows the key that enters it: in its placeholder while it is empty, and once its words cover the placeholder, as a draft's
 // do, in its own corner before Send, over the words as Send stands (`.lf-compose-key`,
 // response.css). So a box the user isn't in says how to get back into its words, as a
@@ -328,7 +324,7 @@ export function wireInput(
   const enteringHintAtom = Atom.make((get) =>
     get(hintedBox.atom) === ta ? get(hintLabel.atom) : "",
   );
-  const inputErrorAtom = errorOverAtom(ta);
+  const inputErrorAtom = Atom.make((get) => errorOver(get, ta));
   // A one-line field, such as an option's title, has no line for Return to break, so
   // Return sends it from every keyboard, a phone's included.
   const oneLine = ta.hasAttribute("one-line");
@@ -381,7 +377,7 @@ export function wireInput(
     const end = ta.value.length;
     focusDestination(ta, "move", { caret: [end, end] });
   };
-  const held = () => busy() || errorOver(ta) !== null;
+  const held = (get          ) => busy() || get(inputErrorAtom) !== null;
   let attachedMedia           = [];
   const draftValue = () => writeAttachedMedia(ta.value, attachedMedia);
   const removeMedia = (index        ) => {
@@ -474,7 +470,8 @@ export function wireInput(
   const sendLabel = () => capitalized(sendWord());
   let sending = false;
   let uploading = false;
-  const canSend = () => !sending && !uploading && !held() && hasContent(draftValue());
+  const canSend = () =>
+    !sending && !uploading && !held(readAtom) && hasContent(draftValue());
   // These are values of native editor state, rather than generated DOM. The
   // placeholder's rich words are `BoxHint`'s, and every control's attributes the
   // frame's.
@@ -678,7 +675,7 @@ export function wireInput(
     if (ta.placeholder !== placeholder) ta.placeholder = placeholder;
     // The paint is the one writer of `readOnly`: a box that takes no words, and one
     // whose image is still uploading (`addMedia`), which keeps its Send and microphone.
-    const shut = closed();
+    const shut = closed(readAtom);
     const locked = shut || uploading;
     if (ta.readOnly !== locked) ta.readOnly = locked;
     const ariaLabel = name();
@@ -738,7 +735,7 @@ export function wireInput(
             failure: loadingFailure ? "start" : (dictation?.failure?.error ?? null),
             status,
             hidden: !micShown,
-            disabled: dictationHeld(),
+            disabled: dictationHeld(readAtom),
             keys: dictateKeys,
           }
         : null,
@@ -889,7 +886,7 @@ export function wireInput(
           title: "write",
           control: box,
           bindingBadge: key,
-          when: () => focused(readAtom) === box,
+          when: (get) => focused(get) === box,
           run: () => {
             const end = ta.value.length;
             focusDestination(ta, "move", { caret: [end, end] });
@@ -900,10 +897,10 @@ export function wireInput(
   };
   // While a dictation finishes, a send or an upload runs or the box is held, a press
   // of the microphone does nothing, which it says (`aria-disabled`) and its key reads.
-  const dictationHeld = () =>
-    dictationPhase() === "stopping" || sending || uploading || held();
+  const dictationHeld = (get          ) =>
+    dictationPhase() === "stopping" || sending || uploading || held(get);
   const activateDictation = async () => {
-    if (!Recognition || dictationHeld()) return;
+    if (!Recognition || dictationHeld(readAtom)) return;
     if (loadingDictation) {
       cancelDictation();
       return;
@@ -958,13 +955,13 @@ export function wireInput(
       id: "text.dictate",
       keys: PRESS,
       title: () => (dictationPhase() === "idle" ? "dictate" : "stop dictation"),
-      when: () => !mic.hidden && !dictationHeld(),
+      when: (get) => !mic.hidden && !dictationHeld(get),
       run: () => void activateDictation(),
     };
     return { at: mic, title: "Dictation", rows: [dictateRow] };
   };
   const submit = async (alternate = false) => {
-    if (sending || uploading || held()) return;
+    if (sending || uploading || held(readAtom)) return;
     cancelDictation();
     // A send key on an empty box answered with silence reads as a send that
     // happened — the blind drive believed exactly that. Say the nothing out loud; the
@@ -1000,7 +997,7 @@ export function wireInput(
   // and goes on to whatever the box's owner does with it, such as commenting on words
   // selected on the page.
   ta.addEventListener("pointerdown", (event) => {
-    if (closed()) event.preventDefault();
+    if (closed(readAtom)) event.preventDefault();
   });
   ta.addEventListener(
     "lf-before-edit",
@@ -1032,7 +1029,7 @@ export function wireInput(
   // user's own change rather than for news.
   sync.addMedia = async (images                 ) => {
     if (images.length) passErrorsAt(ta);
-    if (!images.length || sending || uploading || held()) return false;
+    if (!images.length || sending || uploading || held(readAtom)) return false;
     cancelDictation();
     const allowed = allowsMedia();
     if (allowed !== true) {
@@ -1152,7 +1149,7 @@ export function wireInput(
   // A send key, or Send reached by the keyboard, in a covered box lifts the cover and
   // sends nothing (`uncover`).
   const pressed = (alternate = false) => {
-    if (errorOver(ta)) return uncover();
+    if (errorOver(readAtom, ta)) return uncover();
     const from = focused(readAtom);
     void submit(alternate);
     if (from !== ta && focused(readAtom) === from) focusDestination(ta, "return");

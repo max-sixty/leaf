@@ -176,7 +176,12 @@ import {
   scrollToEnd,
   scrollLimit,
 } from "../../dom/scrolling.js";
-import { createStateAtom, readAtom } from "../../base/state-atom.js";
+import {
+  type AtomRead,
+  createStateAtom,
+  mirrored,
+  readAtom,
+} from "../../base/state-atom.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { createHeightTransition } from "../../dom/motion.js";
 import { spokenSubject } from "../../base/contribution-model.js";
@@ -501,10 +506,10 @@ export function createThreadPreview({
   // Whether the user is on the entry the card hangs from, which the margin's keys ask
   // (`openerKeys`). Reading `cardRevision` keeps their reflection current as the card
   // opens, closes or moves while focus stays where it is.
-  const onOpener = () => {
-    cardRevision.read();
+  const onOpener = (get: AtomRead) => {
+    get(cardRevision.atom);
     const target = opener();
-    return Boolean(target) && focused(readAtom) === target;
+    return Boolean(target) && focused(get) === target;
   };
   // The stops in `root` before (-1) or after (1) `at`, in the browser's order.
   const stopsBeside = (root: Element, at: Element, side: number) =>
@@ -514,8 +519,8 @@ export function createThreadPreview({
         !renderedUnder(at, stop) &&
         Math.sign(renderedOrder(stop, at)) === side,
     );
-  const atCardEdge = (side: number) => {
-    const at = focused(readAtom);
+  const atCardEdge = (get: AtomRead, side: number) => {
+    const at = focused(get);
     return (
       at !== null && Boolean(opener()) && stopsBeside(preview, at, side).length === 0
     );
@@ -527,7 +532,7 @@ export function createThreadPreview({
       title: "back to the margin entry",
       repeat: true,
       runFromCommandReference: false,
-      when: () => atCardEdge(-1),
+      when: (get) => atCardEdge(get, -1),
       run: () => {
         const target = opener();
         if (target) focusDestination(target, "step");
@@ -540,7 +545,7 @@ export function createThreadPreview({
       native: true,
       repeat: true,
       runFromCommandReference: false,
-      when: () => atCardEdge(1),
+      when: (get) => atCardEdge(get, 1),
       run: () => {
         const target = opener();
         if (target) focusDestination(target, "return");
@@ -555,7 +560,7 @@ export function createThreadPreview({
       title: "into the thread card",
       repeat: true,
       runFromCommandReference: false,
-      when: () => onOpener() && tabStops(preview).length > 0,
+      when: (get: AtomRead) => onOpener(get) && tabStops(preview).length > 0,
       run: () => {
         const [target] = tabStops(preview);
         if (target) focusDestination(target, "step");
@@ -568,8 +573,8 @@ export function createThreadPreview({
       native: true,
       repeat: true,
       runFromCommandReference: false,
-      when: () => {
-        const target = onOpener() ? opener() : null;
+      when: (get: AtomRead) => {
+        const target = onOpener(get) ? opener() : null;
         return (
           target !== null && under(stopsBeside(chromeRoot, target, -1).at(-1), preview)
         );
@@ -739,7 +744,9 @@ export function createThreadPreview({
     const typing = typesText(at);
     const words = closestAcross(at, ".lf-thread-reply")?.querySelector(TEXT_FIELD);
     const writing =
-      typing && Boolean(words && "value" in words && words.value) && !errorOver(words);
+      typing &&
+      Boolean(words && "value" in words && words.value) &&
+      !errorOver(mirrored, words);
     const beside = side === "left" || side === "right";
     const line: "top" | "foot" | "line" =
       writing && beside ? "line" : attachedEdge(side);

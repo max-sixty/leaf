@@ -1,7 +1,7 @@
 /* Compiled from focus.ts by build/typescript.mjs; edit that file. */ /* Focus readings shared by thread paint and commands. */
 import { drawn } from "../../dom/focus-targets.js";
 import { focusDestination, focused, pressLed } from "../../dom/focus.js";
-import { readAtom } from "../../base/state-atom.js";
+import { readAtom,               } from "../../base/state-atom.js";
 import { holdCurrentLocation } from "../../dom/focus-holds.js";
 import { onPress } from "../../dom/press.js";
 import { coarsePointer } from "../../base/pointer.js";
@@ -80,8 +80,8 @@ export function threadFocusDestination(
 }
 
 // The thread whose root holds focus. A control inside it keeps its own command scope.
-export function focusedThreadTarget() {
-  const active = focused(readAtom);
+export function focusedThreadTarget(get          ) {
+  const active = focused(get);
   return active?.matches(THREAD) ? active : null;
 }
 
@@ -91,10 +91,10 @@ export function focusedThreadTarget() {
 // the node its origin was read from (`threadIn`).
 export const threadIn = (node                         ) =>
   closestAcross(node ?? null, THREAD);
-export const heldThread = () => threadIn(focused(readAtom));
+export const heldThread = (get          ) => threadIn(focused(get));
 
 // Its logged id.
-const heldThreadId = () => drawnThreadId(heldThread());
+const heldThreadId = () => drawnThreadId(heldThread(readAtom));
 
 // The thread every painter of current location draws — the page's contour and wash, the margin
 // entry's selection — which is the held thread except across a pointer press. A press

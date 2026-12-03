@@ -34,7 +34,8 @@ import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { quotedWords } from "../../lib/words.js";
 import { threadName } from "./messages.js";
-import { anyOpenThread, threadNamed, threadStateAtom } from "./state.js";
+import { anyOpenThread, threadNamed } from "./state.js";
+import { readAtom } from "../../base/state-atom.js";
 
 
 
@@ -49,11 +50,11 @@ const NAMED = 48;
 // open thread after a Resolve while one stands open, standing no longer than the
 // Resolve does, else the settlement's undo.
 const nextStep = (resolving         , undo             )              =>
-  resolving && anyOpenThread()
+  resolving && anyOpenThread(readAtom)
     ? {
         action: "next-thread",
         command: "thread.next",
-        stands: (get) => undo.stands(get) && anyOpenThread(get(threadStateAtom)),
+        stands: (get) => undo.stands(get) && anyOpenThread(get),
       }
     : undo;
 
@@ -88,7 +89,7 @@ export async function settleThread({
   undo.retainGesture(attempt, { settled: true });
   const said = resolved
     ? `Reopened ${named}`
-    : anyOpenThread()
+    : anyOpenThread(readAtom)
       ? `Resolved ${named}`
       : "All threads resolved";
   notice(said, { press: nextStep(!resolved, undo.offerUndo(attempt)) });

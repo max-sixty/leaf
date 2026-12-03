@@ -19,7 +19,7 @@ import {
   focused,
   onCurrentLocation,
 } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom,               } from "../base/state-atom.js";
 import { focusElement } from "../dom/focus-targets.js";
 import { letGo } from "../dom/focus-layers.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
@@ -32,7 +32,7 @@ import {
   offeredVersion,
   versionPicker,
   versionsAtom,
-  versionsReading,
+
 } from "../features/version-picker.js";
 import { renderedUnder, under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
@@ -58,7 +58,7 @@ import { tabLabel } from "./queue-controller.js";
 
 const prefs = () => window.lfChrome;
 
-export function isLatestVersionOffered(reading = versionsReading())          {
+export function isLatestVersionOffered(reading                 )          {
   const { latest } = reading;
   return latest.shown !== null && !latest.disabled;
 }
@@ -76,8 +76,8 @@ const standingVersionIn = (view                    ) => {
 const standingCompareIn = (view                    ) =>
   standingVersionIn(view)?.querySelector(":scope > .lf-fp-compare") ?? null;
 
-const numberedVersions = () =>
-  versionsReading()
+const numberedVersions = (get          ) =>
+  get(versionsAtom)
     .rows.flatMap((entry) =>
       entry.version !== null && entry.version <= 9
         ? [{ entry, version: entry.version }]
@@ -130,23 +130,23 @@ export function createVersionsCommands({
     title: "compare",
     touch: false,
     control: () => standingCompareIn(shownView()),
-    when: () => {
-      if (versionsShown()) return true;
-      const offered = offeredVersion();
-      return offered !== null && comparable(offered);
+    when: (get) => {
+      if (versionsShown(get)) return true;
+      const offered = offeredVersion(get);
+      return offered !== null && comparable(get, offered);
     },
   };
   const pickRow          = {
     id: "panel.floating.versions.pick",
-    keys: () => numberedVersions().map(({ version }) => String(version)),
+    keys: () => numberedVersions(readAtom).map(({ version }) => String(version)),
     label: () => {
-      const top = numberedVersions().at(-1)?.version;
+      const top = numberedVersions(readAtom).at(-1)?.version;
       return top !== undefined && top > 1 ? `1–${top}` : "1";
     },
     title: "show version",
-    when: () => numberedVersions().length > 0,
+    when: (get) => numberedVersions(get).length > 0,
     runKey: (binding) => {
-      const chosen = numberedVersions().find(
+      const chosen = numberedVersions(readAtom).find(
         ({ version }) => String(version) === binding,
       );
       if (!chosen) throw new Error(`Version ${binding} is unavailable in the panel`);
@@ -202,27 +202,29 @@ export function createPanelKeyboardController({
   leafOpensNow,
   refit,
 }                                ) {
-  const menuSearching = () => getTrail().at(-1)?.view === "menu";
-  const versionsShown = () => getTrail().at(-1)?.view === "versions";
-  const threadsShown = () => getTrail().at(-1)?.view === "threads";
-  const onMeShown = () =>
-    getTrail().at(-1)?.view === "queue" && getQueueTab() === "you";
-  const agentShown = () =>
-    getTrail().at(-1)?.view === "queue" && getQueueTab() === "agent";
-  const leavesShown = () => getTrail().at(-1)?.view === "leaves";
-  const onViewStands = () => getTrail().some((level) => ON_VIEW.has(level.view));
+  const shownView = (get          ) => getTrail(get).at(-1)?.view;
+  const menuSearching = (get          ) => shownView(get) === "menu";
+  const versionsShown = (get          ) => shownView(get) === "versions";
+  const threadsShown = (get          ) => shownView(get) === "threads";
+  const onMeShown = (get          ) =>
+    shownView(get) === "queue" && getQueueTab(get) === "you";
+  const agentShown = (get          ) =>
+    shownView(get) === "queue" && getQueueTab(get) === "agent";
+  const leavesShown = (get          ) => shownView(get) === "leaves";
+  const onViewStands = (get          ) =>
+    getTrail(get).some((level) => ON_VIEW.has(level.view));
   const titleOf = (route            ) => viewOf(route).title(route);
 
   // What stands open above the row, the menu as any view, is a step of the page's Escape,
   // taken wherever focus has fallen once the field has been left
   // (`panel.floating.leave`); with nothing open, the page's own foot of the ladder takes
   // the user from the panel back onto the page.
-  pageRung("floating panel", () => {
+  pageRung("floating panel", (get) => {
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
     // to its panel (dom/keyboard/AGENTS.md, "Escape").
-    if (focused(readAtom)?.matches(".lf-fp-search"))
-      return getQuery()
+    if (focused(get)?.matches(".lf-fp-search"))
+      return getQuery(get)
         ? {
             root: host,
             title: "clear search",
@@ -231,7 +233,7 @@ export function createPanelKeyboardController({
               refit();
             },
           }
-        : menuSearching()
+        : menuSearching(get)
           ? {
               root: host,
               title: "close menu",
@@ -245,7 +247,7 @@ export function createPanelKeyboardController({
               title: "close search",
               out: closeThreadSearch,
             };
-    const trail = getTrail();
+    const trail = getTrail(get);
     const top = trail.at(-1);
     if (!top) return null;
     if (trail.at(-2)?.view === "menu")
@@ -262,8 +264,8 @@ export function createPanelKeyboardController({
     // An On item standing open folds back to its line before the view goes, where the
     // user is in the panel; from the page, where `m` took them, Escape puts the view
     // away as it always has.
-    const openItem = getOpenItem();
-    if (top.view === "queue" && currentLocationIn(readAtom, host) && openItem)
+    const openItem = getOpenItem(get);
+    if (top.view === "queue" && currentLocationIn(get, host) && openItem)
       return { root: host, title: "collapse card", out: () => foldItem(openItem) };
     return {
       root: host,
@@ -285,8 +287,8 @@ export function createPanelKeyboardController({
   // controls together, so the filters find too; the search box's own `/` is a
   // character. An element holds one declaration (dom/keyboard/scopes.js), so every view's
   // keys are this one, each standing while its view does.
-  const shownViewDef = () => {
-    const top = getTrail().at(-1);
+  const shownViewDef = (get          ) => {
+    const top = getTrail(get).at(-1);
     return top ? viewOf(top) : null;
   };
   keys(
@@ -295,12 +297,12 @@ export function createPanelKeyboardController({
     Object.values(views).flatMap((view) =>
       (view.keys ?? []).map((row) => ({
         ...row,
-        when: (get) => shownViewDef() === view && (row.when?.(get) ?? true),
+        when: (get) => shownViewDef(get) === view && (row.when?.(get) ?? true),
       })),
     ),
     {
-      when: () => Boolean(shownViewDef()?.keys),
-      claims: (binding) => shownViewDef()?.claims?.(binding) ?? false,
+      when: (get) => Boolean(shownViewDef(get)?.keys),
+      claims: (binding) => shownViewDef(readAtom)?.claims?.(binding) ?? false,
     },
   );
 
@@ -328,7 +330,7 @@ export function createPanelKeyboardController({
   pageCommand({
     id: LEAF,
     keys: ["o"],
-    title: () => (onViewStands() ? "close" : LEAF_PRESSES[leafOpensNow()]),
+    title: () => (onViewStands(readAtom) ? "close" : LEAF_PRESSES[leafOpensNow()]),
     description: "Press the leaf: the list its marks point at, or the menu",
     control: leaf,
     touch: false,
@@ -348,8 +350,10 @@ export function createPanelKeyboardController({
     close();
     if (inside) focusDestination(leaf, "return");
   }
-  const doorScope = (view                               , shows               ) =>
-    Object.freeze({ rows: view.keys ?? [], at: shows });
+  const doorScope = (
+    view                               ,
+    shows                            ,
+  ) => Object.freeze({ rows: view.keys ?? [], at: shows });
   const doors = Object.freeze({
     threads: {
       shows: threadsShown,
@@ -378,7 +382,8 @@ export function createPanelKeyboardController({
     },
     versions: {
       shows: versionsShown,
-      press: () => (versionsShown() ? putVersionsAway() : open({ view: "versions" })),
+      press: () =>
+        versionsShown(readAtom) ? putVersionsAway() : open({ view: "versions" }),
       scope: doorScope(views.versions, versionsShown),
     },
   });
@@ -404,7 +409,7 @@ export function createPanelKeyboardController({
     const holder = placeHolder(where);
     const box = landed ?? placeBox(where);
     return Boolean(
-      getTrail().length &&
+      getTrail(readAtom).length &&
       holder &&
       covered(box, holder) &&
       overlaps(box, opened.getBoundingClientRect()),
@@ -412,12 +417,13 @@ export function createPanelKeyboardController({
   };
   // Whether `where` stands in the place of the thread the view shows.
   const ownPassage = (where                 ) => {
-    const thread = threadOf(getTrail().at(-1));
+    const thread = threadOf(getTrail(readAtom).at(-1));
     const place = thread ? placedThread(thread.id)?.place : null;
     const holder = placeHolder(where);
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };
-  const onMeHolds = (node                ) => doors.queue.shows() && onMeLists(node);
+  const onMeHolds = (node                ) =>
+    doors.queue.shows(readAtom) && onMeLists(node);
   function clearFor(
     { where: target, focus }                                  ,
     landed                ,

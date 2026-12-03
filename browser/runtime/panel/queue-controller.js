@@ -524,13 +524,13 @@ export function createQueueController({
         return;
       }
       case "PressedUndo": {
-        const record = readObligations().byId.get(event.key);
+        const record = readObligations(readAtom).byId.get(event.key);
         const gesture = record ? answerGesture(record) : null;
         if (gesture) withdraw(gesture);
         return;
       }
       case "PressedChoice": {
-        const record = readObligations().byId.get(event.key);
+        const record = readObligations(readAtom).byId.get(event.key);
         const choice = record
           ? obligationView
               .choicesOf(readAtom, record)

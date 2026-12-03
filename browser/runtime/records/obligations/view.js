@@ -35,7 +35,12 @@ import { landingRoom } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
-import {                createStateAtom, readAtom } from "../../base/state-atom.js";
+import {
+
+  createStateAtom,
+  mirrored,
+  readAtom,
+} from "../../base/state-atom.js";
 import { decisionControls, nativePress } from "../../dom/keyboard/bindings.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
@@ -96,7 +101,8 @@ export function createObligationView({
   const obligationNode = (item                   ) => obligationPlace(item).node;
   const hasObligation = (items                       , candidate                   ) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
-  const unansweredIds = () => new Set(readObligations().unanswered.map(({ id }) => id));
+  const unansweredIds = () =>
+    new Set(readObligations(readAtom).unanswered.map(({ id }) => id));
 
   // A thread obligation is part of the application reading before its message's markup
   // has a live reader node. Navigation and activation are the two boundaries that need
@@ -144,7 +150,7 @@ export function createObligationView({
     try {
       // Resolve the current open inventory at activation. A control can survive several
       // publications and toolbar moves; it never captures an earlier obligation or DOM node.
-      for (const item of readObligations().user) {
+      for (const item of readObligations(readAtom).user) {
         if (
           !hasObligationSource(item, "widget") ||
           obligationEntry(item)?.all !== outcome
@@ -178,7 +184,7 @@ export function createObligationView({
     region: "obligations",
     reading: () => (mounted ? true : null),
     paint: () => {
-      readObligations();
+      readObligations(mirrored);
       repaint();
     },
   });
@@ -254,7 +260,7 @@ export function createObligationView({
     if (!held || held === document.body) return null;
     const record = obligationIn(held);
     if (!record) return null;
-    if (readObligations().unanswered.some((item) => item.id === record.id))
+    if (readObligations(mirrored).unanswered.some((item) => item.id === record.id))
       return record;
     // An answered obligation is the current location only on an explicit review route: the obligation element,
     // or chrome that stands for it from outside it, as an On card, a margin entry, a thread's view
@@ -415,7 +421,7 @@ export function createObligationView({
   // each of those returns and `body` keeps the focus the replacement gave it.
   function restoreCurrentLocation(item               ) {
     if (!item || currentLocationObligation()?.id === item) return;
-    const record = readObligations().byId.get(item);
+    const record = readObligations(readAtom).byId.get(item);
     const target = record && arrivalFocus(record);
     if (target) focusForNavigation(target, "return");
   }
@@ -503,7 +509,7 @@ export function createObligationView({
   // since it is the one that knows which list it walked.
   async function arriveAtRecordNow(next                      ) {
     const mayArrive = retainUserIntent({
-      available: () => hasObligation(readObligations().all, next),
+      available: () => hasObligation(readObligations(readAtom).all, next),
     });
     // Materializing an obligation can yield before its destination opens a narrowed thread.
     // The arrival is this walk's deferred invocation; its returned tail is separate.

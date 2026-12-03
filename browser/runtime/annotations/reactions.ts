@@ -42,7 +42,7 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { registerContribution } from "../features/contributions.js";
 import { runtime } from "../state/context.js";
 import { reactionEmoji } from "../state/registry.js";
-import { composerOpen, fabBar, fabOptions } from "./composing/selection.js";
+import { composerOpenAtom, fabBar, fabOptions } from "./composing/selection.js";
 import { pageSelection } from "./composing/capture.js";
 import { responseAction } from "../dom/widget-elements.js";
 import { el } from "../lib/elements.js";
@@ -64,7 +64,7 @@ import { claimsEsc, keys } from "../dom/keyboard/scopes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { type AtomRead, mirrored, readAtom } from "../base/state-atom.js";
 import { drawn } from "../dom/focus-targets.js";
 import { repaint } from "../dom/repaint.js";
 
@@ -123,7 +123,7 @@ const standsOn = (anchor: Anchor) => {
 };
 // The choices on one anchor, from the threads' current reading.
 const anchorChoices = (anchor: Anchor | null) =>
-  reactionAvailable()
+  reactionAvailable(mirrored)
     ? emojiChoices(
         reactionEmoji(),
         anchor ? reactionsAt(threadList(), standsOn(anchor)) : [],
@@ -254,7 +254,7 @@ export function createReactionController({
   async function reactHere(
     emoji: string,
     commands: ReactionCommands,
-    anchor: Anchor | null = fabAnchorAt(),
+    anchor: Anchor | null = fabAnchorAt(readAtom),
   ) {
     const choice = anchorChoices(anchor).find((choice) => choice.emoji === emoji);
     if (!choice) return;
@@ -314,23 +314,25 @@ export function createReactionController({
   const pickerFor = (surface: Element | typeof marginSurface | null) =>
     surface instanceof Element ? surfaces.get(surface) : undefined;
 
-  function reactionTarget():
+  function reactionTarget(
+    get: AtomRead,
+  ):
     | { kind: "surface"; surface: Element }
     | { kind: "anchor" | "selection" }
     | { kind: "target"; target: NonNullable<ReturnType<typeof currentTarget>> }
     | null {
-    const said = currentLocationThread();
+    const said = currentLocationThread(get);
     const strip = said && latestAgentStrip(said.held);
     if (strip) return { kind: "surface", surface: strip };
-    if (fabAnchorAt()) return { kind: "anchor" };
+    if (fabAnchorAt(get)) return { kind: "anchor" };
     if (hasPageSelectionTarget()) return { kind: "selection" };
-    const target = currentTarget();
+    const target = currentTarget(get);
     return target ? { kind: "target", target } : null;
   }
-  const hasReactionTarget = () => Boolean(reactionTarget());
+  const hasReactionTarget = (get: AtomRead) => Boolean(reactionTarget(get));
 
   function raiseMarginSurface() {
-    const anchor = fabAnchorAt();
+    const anchor = fabAnchorAt(readAtom);
     const target = anchor && fabTargetAt();
     const commands = pageCommands;
     if (!commands || !target || !openMarginEntryOptions) return false;
@@ -400,7 +402,7 @@ export function createReactionController({
     on: boolean,
     { surface = null }: { surface?: Element | null } = {},
   ) {
-    if (on && !reactionAvailable()) return;
+    if (on && !reactionAvailable(readAtom)) return;
     if (!on && !reactArmed) {
       const residue = marginOffer || fabBar.hasAttribute("data-lf-margin-raised");
       if (!residue) return;
@@ -428,7 +430,7 @@ export function createReactionController({
     openLayer(reactLayer);
     if (surface) reactSurface = surface;
     else {
-      const target = reactionTarget();
+      const target = reactionTarget(readAtom);
       if (target?.kind === "surface") reactSurface = target.surface;
       else if (target?.kind === "anchor" || target?.kind === "target") {
         if (target.kind === "target") {
@@ -517,7 +519,7 @@ export function createReactionController({
         if (reactRaised) showFab(null);
         reactRaised = false;
         lowerMarginSurface();
-        if (fabAnchorAt()) showFab(fabAnchorAt());
+        if (fabAnchorAt(readAtom)) showFab(fabAnchorAt(readAtom));
       },
       owed && (() => handBack(...candidates.filter(drawn))),
     );
@@ -603,8 +605,8 @@ export function createReactionController({
         runFromCommandReference: false,
         keys: PRESS,
         title: "choose",
-        when: () =>
-          responseChoices(reactSurface).some((choice) => choice === focused(readAtom)),
+        when: (get) =>
+          responseChoices(reactSurface).some((choice) => choice === focused(get)),
         run: () => nativePress(focused(readAtom))?.(),
       },
       {
@@ -644,7 +646,7 @@ export function createReactionController({
       )
         setReact(false);
       else if (reactArmed && reactSurface === marginSurface) marginOffer?.update();
-      if (fabAnchorAt()) paintBarReactions(fabAnchorAt());
+      if (fabAnchorAt(readAtom)) paintBarReactions(fabAnchorAt(readAtom));
     });
   }
   pageScope("reactions", REACT);
@@ -660,18 +662,19 @@ export function createReactionController({
     keys: ["e"],
     description: "On the selection, the focused item or the open reply",
     title: "reactions",
-    when: () =>
-      reactionAvailable() &&
+    when: (get) =>
+      reactionAvailable(get) &&
       reactionEmoji().length > 0 &&
-      hasReactionTarget() &&
+      hasReactionTarget(get) &&
       (anchoringIsReady() || !pageSelection()),
     run: () => {
       // Selection capture normally follows the pointer gesture in its queued turn. A fast
       // `e` may arrive before that turn even though the native Selection is already
       // complete. Capture it now so the command cannot advertise reaction digits while
       // opening no corresponding choices.
-      if (pageSelection() && !fabAnchorAt()) updateFab();
-      if (composerOpen() && fabAnchorAt()) showFabOptions({ reaction: true });
+      if (pageSelection() && !fabAnchorAt(readAtom)) updateFab();
+      if (readAtom(composerOpenAtom) && fabAnchorAt(readAtom))
+        showFabOptions({ reaction: true });
       else setReact(true);
     },
   });

@@ -4,6 +4,7 @@
    from below the composer, so the contract is named here. */
 
 import type { Cell } from "../base/command-declaration.js";
+import type { AtomRead } from "../base/state-atom.js";
 import type { Command } from "../dom/keyboard/bindings.js";
 import type { Atom, Html } from "/vendor/effect-ui.js";
 import type { DraftDrawing } from "../../types/domain.js";
@@ -42,7 +43,7 @@ export type InputOptions = {
   hintLead?: () => HintWords | null;
   enters?: () => string | BoxPress | null;
   accessibleName?: Cell<string> | null;
-  closed?: () => boolean;
+  closed?: (get: AtomRead) => boolean;
   cornerAtRest?: () => boolean;
   save: (value: string) => unknown;
   send: Sender;
@@ -70,7 +71,7 @@ export type InputSync = {
   (): void;
   cancelDictation: () => void;
   value: () => string;
-  closed: () => boolean;
+  closed: (get: AtomRead) => boolean;
   hasMedia: () => boolean;
   arrive: () => void;
   load: (value: string) => void;

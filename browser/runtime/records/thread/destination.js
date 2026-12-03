@@ -256,7 +256,7 @@ export function createThreadDestinations({
   // is at none. Returning to the page can leave a margin card open with focus on the
   // body, and its visible conversation remains the current one in that state. A walk
   // asks the same of the node its origin was read from (records/current-target.js).
-  const threadHere = (active = focused(readAtom)) => {
+  const threadAt = (active                ) => {
     const held = threadIn(active);
     if (held) return held;
     const shown = preview?.accompanied() ?? null;
@@ -277,8 +277,9 @@ export function createThreadDestinations({
   onCurrentLocation((node) => {
     lastIn = drawnThreadId(threadIn(node)) ?? lastIn;
   });
+  const threadHere = (get          ) => threadAt(focused(get));
   const threadAtCurrentLocation = (active = focused(readAtom)) => {
-    const here = drawnThreadId(threadHere(active));
+    const here = drawnThreadId(threadAt(active));
     if (here) return here;
     const ids = active ? threadIdsAt(active) : [];
     return (ids.some((id) => id === lastIn) ? lastIn : ids[0]) ?? null;
@@ -739,7 +740,7 @@ export function createThreadDestinations({
             part: "thread",
             focus:
               replyThreadKey(focused(readAtom)) !== key &&
-              drawnThreadId(heldThread()) === thread.id,
+              drawnThreadId(heldThread(readAtom)) === thread.id,
             travel: false,
             scroll: false,
             reader: "page",

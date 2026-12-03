@@ -175,7 +175,7 @@ export function createVersionContinuity({
     const draftEditing = captureDraftEditing();
     return {
       draftEditing,
-      replyThread: draftEditing?.mirrored ? drawnThreadId(heldThread()) : null,
+      replyThread: draftEditing?.mirrored ? drawnThreadId(heldThread(readAtom)) : null,
       // A replaced reply box takes focus back either way, but is brought into view only
       // where it was where the user is (readings/user-place.js, `focusPlace`).
       replyInView: focusPlace() !== null,

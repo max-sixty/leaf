@@ -9,6 +9,7 @@ const { threadAttention } = await import("/runtime/records/thread/workflow.js");
 const { authoredSettled, threadName, prepareAuthoredMessage, messageReading } =
   await import("/runtime/records/thread/messages.js");
 const { loadMarkdown } = await import("/runtime/lib/markdown.js");
+const { readAtom } = await import("/runtime/base/state-atom.js");
 const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
 
@@ -28,7 +29,7 @@ test("Thread destinations without a page preview retain canonical targets and sh
       id === thread.dataset.lfThread ? { place: owner } : null,
   });
   control.focus();
-  assert.equal(destinations.threadHere(), thread);
+  assert.equal(destinations.threadHere(readAtom), thread);
   assert.equal(destinations.threadAtCurrentLocation(), thread.dataset.lfThread);
   assert.equal(destinations.threadTarget(thread.dataset.lfThread), owner);
   assert.equal(destinations.threadTarget("detached"), null);

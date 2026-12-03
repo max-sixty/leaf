@@ -76,7 +76,7 @@ def test_a_revision_waits_for_a_held_card(engine, hand, request, serve):
         grip.focus()
         page.keyboard.press("Enter")
         page.keyboard.press("ArrowRight")
-    wait_for_check_api(page, "(api) => api.dragHeld()")
+    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
 
     stamp_page(
         serve.page_dir,
@@ -116,14 +116,14 @@ def test_a_detached_board_lets_go_of_a_held_card_and_drags_again_once_back(
     page.locator("#card-heater .lf-grip").focus()
     page.keyboard.press("Enter")
     page.keyboard.press("ArrowRight")
-    wait_for_check_api(page, "(api) => api.dragHeld()")
+    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
     page.evaluate(
         """() => {
           window.__lfDetachedBoard = document.querySelector('lf-board');
           window.__lfDetachedBoard.remove();
         }"""
     )
-    wait_for_check_api(page, "(api) => !api.dragHeld()")
+    wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
     page.evaluate(
         "() => document.querySelector('main').append(window.__lfDetachedBoard)"
     )

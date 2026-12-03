@@ -655,8 +655,8 @@ def test_obligations_sharing_context_keep_their_source_identity(browser, serve):
     rendered(page)
     assert (
         page.evaluate("""async () => {
-      const {heldObligation} = await window.__lfCheckApi();
-      return heldObligation()?.id;
+      const {heldObligation, readAtom} = await window.__lfCheckApi();
+      return heldObligation(readAtom)?.id;
     }""")
         == "second"
     )
@@ -1473,7 +1473,9 @@ def test_walking_to_an_obligation_opens_its_discussion(browser, serve, family):
     else:
         suggestion_control(page, "work", "accept").focus()
     assert (
-        page.evaluate("async () => (await window.__lfCheckApi()).heldObligation()?.id")
+        page.evaluate(
+            "async () => { const api = await window.__lfCheckApi(); return api.heldObligation(api.readAtom)?.id; }"
+        )
         == "work"
     )
     rendered(page)

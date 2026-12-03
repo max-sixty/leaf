@@ -10,7 +10,7 @@
    entered a retained context; explicit navigation reveals a hidden pin until focus
    moves off its host and target. */
 
-import { createStateAtom, readAtom } from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { paintedBox, standsWithheld } from "./margin-layout.js";
 import { standsFolded } from "./pin-seating.js";
@@ -385,9 +385,9 @@ export function createMarginRoving({
       keys: ["ArrowLeft", "ArrowRight"],
       title: "move through margin entries",
       repeat: true,
-      when: () => {
-        drawnMargin.read();
-        const active = focused(readAtom);
+      when: (get: AtomRead) => {
+        get(drawnMargin.atom);
+        const active = focused(get);
         return (
           active !== null &&
           active.matches(".lf-margin-entry") &&
@@ -408,10 +408,10 @@ export function createMarginRoving({
       scroll: false,
     }).map((row) => ({
       ...row,
-      when: () => {
-        drawnMargin.read();
+      when: (get: AtomRead) => {
+        get(drawnMargin.atom);
         return (
-          Boolean(focused(readAtom)?.matches(".lf-margin-marker")) &&
+          Boolean(focused(get)?.matches(".lf-margin-marker")) &&
           visibleRows().length > 0
         );
       },

@@ -129,7 +129,7 @@ import { sizeObserver } from "../../lib/frame-pass.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { offer, offerAction } from "../../lib/controls.js";
 import { raiseError } from "../../transport/errors.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
 import type { MessageHandle } from "./messages.js";
 import type { createThreadActions } from "./actions.js";
 import type { WireInput } from "../composition-input.js";
@@ -322,8 +322,8 @@ export function threadRewrites({
         revealEditor(message, caretLine),
     },
     editLast: {
-      available: () => {
-        drawn.read();
+      available: (get: AtomRead) => {
+        get(drawn.atom);
         return Boolean(lastEditable());
       },
       open: () => lastEditable()?.openEdit({ walked: true }),

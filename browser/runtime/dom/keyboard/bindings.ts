@@ -145,7 +145,7 @@
    and the visible surfaces change together. */
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeys } from "../focus-targets.js";
-import { runtime } from "../../state/context.js";
+import { runtimeAtoms } from "../../state/context.js";
 import type { AtomRead } from "../../base/state-atom.js";
 
 import type {
@@ -450,7 +450,8 @@ export const declaredCommandAvailable = (
 const scopeReadiness: WeakMap<object, (get: AtomRead) => boolean> = new WeakMap();
 // Terminal absence is known input too. Availability still comes from the owner's
 // `when` (widget actions require a complete reading); only unfinished input queues.
-export const savedReadingSettled = () => runtime.statePhase !== "waiting";
+export const savedReadingSettled = (get: AtomRead) =>
+  get(runtimeAtoms.phase) !== "waiting";
 // A scope supplies a shared input contract without replacing its rows or their identity.
 export function declareCommandReadiness(
   rows: readonly Command[],
@@ -465,7 +466,7 @@ export const commandReady = (
   row: Pick<Command, "ready" | "when" | "decision">,
   route: CommandRoute | null = null,
 ): boolean => {
-  const saved = savedReadingSettled();
+  const saved = savedReadingSettled(get);
   if ((row.decision || route?.decision) && !saved) return false;
   const reference = routedCommand(route);
   if (reference) {

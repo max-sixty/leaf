@@ -265,7 +265,8 @@ export function createFieldController({
   // Whether the field takes no words now (`closed`), read from the dispatcher as the
   // repaint frame reads it, so a command in the task that ends a stance, as a Go-to
   // destination's after `g i`, finds the field open before that frame paints it.
-  const stanceHolds = () => stanceWords(innermostStance()?.scope) !== null;
+  const stanceHolds = (get          ) =>
+    stanceWords(innermostStance(get)?.scope) !== null;
 
   // The newest error the field can say, which it says where nothing newer claims it
   // (field-readings.js, "error").
@@ -344,7 +345,7 @@ export function createFieldController({
   // out, so Close stands only where the page shows keys. It asks the dispatcher whether
   // a stance stands now (`innermostStance`), as `fieldExit` does.
   function stanceClose(get          )                  {
-    const held = innermostStance();
+    const held = innermostStance(get);
     const exit = held
       ? readPageControls(get, { exitOnly: true }).find((entry) => entry.exit)
       : null;
@@ -616,9 +617,9 @@ export function createFieldController({
           touch: false,
           keys: ["Mod+s"],
           title: () => (sync.value().trim() ? "save draft" : "restore draft"),
-          when: () => !stanceHolds(),
+          when: (get) => !stanceHolds(get),
           run: () => {
-            if (errorOver(input)) {
+            if (errorOver(readAtom, input)) {
               passErrorsAt(input);
               return;
             }

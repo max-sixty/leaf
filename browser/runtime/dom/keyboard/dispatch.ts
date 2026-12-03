@@ -173,11 +173,11 @@ export const userIn = (
 // was the one place it was not true. The sequence is what made it bite: its `when` reaches the
 // decisions fold and then every link on the page, once per keydown, from the first keystroke of
 // the first comment.
-const currentLocation = (scope: Scope) =>
-  userIn(readAtom, scope) && pageHas(readAtom, scope);
+const currentLocation = (get: AtomRead, scope: Scope) =>
+  userIn(get, scope) && pageHas(get, scope);
 /** The stance the user is in, innermost, with its way out, or null. */
-export const innermostStance = () =>
-  stances().find(({ scope }) => currentLocation(scope)) ?? null;
+export const innermostStance = (get: AtomRead) =>
+  stances().find(({ scope }) => currentLocation(get, scope)) ?? null;
 const nativeBoundary = (claims: (binding: string) => boolean): Scope => ({
   get rows() {
     const reference = universalCommandReference();
@@ -285,12 +285,12 @@ export function stack(binding: string | null = null): Scope[] {
     return scope;
   });
   const ordered = (scopes: Scope[]) => {
-    const activeScopes = scopes.filter(currentLocation);
+    const activeScopes = scopes.filter((scope) => currentLocation(readAtom, scope));
     return binding === "Escape" ? escapeOrder(activeScopes, active) : activeScopes;
   };
   // One tier per layer the browser holds, newest first. Everything below the newest modal
   // is inert, so those layers are the only ones a scope can still be active in.
-  const layers = nativeModes();
+  const layers = nativeModes(readAtom);
   const modal = layers.findLast((layer) => layer.kind === "modal");
   const visible = modal ? layers.slice(layers.indexOf(modal)) : layers;
   // The newest native modal is the one boundary the browser makes inert behind it.

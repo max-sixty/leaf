@@ -18,7 +18,7 @@ import { pageQueryAll } from "../../readings/passages.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
 import { heldThread } from "../../records/thread/focus.js";
-import { readAtom } from "../../base/state-atom.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { heldObligation } from "../../records/current-target.js";
 import { leavesBox } from "../../records/thread/landing.js";
 import { claimsEsc } from "../../dom/keyboard/scopes.js";
@@ -50,8 +50,8 @@ function currentLocationOn(
   sel: string,
   rows: readonly Command[],
 ) {
-  const at = () => {
-    const el = focused(readAtom);
+  const at = (get: AtomRead) => {
+    const el = focused(get);
     return Boolean(el?.matches(sel)) && !inChrome(el);
   };
   pageScope(name, {
@@ -62,7 +62,7 @@ function currentLocationOn(
     // a staged disclosure names a key the browser does not answer, so a scope that could
     // not see one would leave the reference promising a press nothing makes. It is asked
     // on every key, so the user standing on one answers it before any walk of the page.
-    when: () => at() || pageQueryAll(sel).some((el) => !inChrome(el)),
+    when: (get) => at(get) || pageQueryAll(sel).some((el) => !inChrome(el)),
     rows,
   });
 }
@@ -142,23 +142,25 @@ pageCommand({
 // Inner controls, reply boxes, and native layers answer first. Page-side state waits
 // while focus is in the panel. On the page, a selection or mode unwinds before the
 // destination does. Chrome controls belong to the surface's own Escape ladder.
-const holding = () => {
-  const active = focused(readAtom, document);
+const holding = (get: AtomRead) => {
+  const active = focused(get, document);
   return Boolean(active) && active !== document.body;
 };
-let currentLocationFloor: () => HTMLElement | null = () => null;
-export function declareCurrentLocation({ pageState }: { pageState: () => unknown }) {
-  currentLocationFloor = () => {
-    if (!holding()) return null;
-    if (nativeModes().length) return null;
-    if (leavesBox()) return null;
-    if (claimsEsc(readAtom, focused(readAtom))) return null;
-    if (inChrome(focused(readAtom, document))) return null;
-    const thread = heldThread();
-    if (pageSelection() || pageState()) return null;
-    return thread || heldObligation() || !inUi(focused(readAtom))
-      ? document.body
-      : null;
+let currentLocationFloor: (get: AtomRead) => HTMLElement | null = () => null;
+export function declareCurrentLocation({
+  pageState,
+}: {
+  pageState: (get: AtomRead) => unknown;
+}) {
+  currentLocationFloor = (get) => {
+    if (!holding(get)) return null;
+    if (nativeModes(get).length) return null;
+    if (leavesBox(get)) return null;
+    if (claimsEsc(get, focused(get))) return null;
+    if (inChrome(focused(get, document))) return null;
+    const thread = heldThread(get);
+    if (pageSelection() || pageState(get)) return null;
+    return thread || heldObligation(get) || !inUi(focused(get)) ? document.body : null;
   };
   pageScope("current-location", {
     title: "Current location",
@@ -175,7 +177,7 @@ export function declareCurrentLocation({ pageState }: { pageState: () => unknown
         // A popup of the page's may answer the same Escape from a listener on the
         // document, and keeps focus on its trigger, so this waits for it.
         waits: true,
-        when: () => Boolean(currentLocationFloor()),
+        when: (get) => Boolean(currentLocationFloor(get)),
         run: release,
       },
     ],
@@ -191,16 +193,16 @@ export function declareCurrentLocation({ pageState }: { pageState: () => unknown
 // popover or a modal is the browser's own mode, its own scope is the way out of it, and the page
 // beneath is not somewhere a press can reach from inside it.
 // dom/keyboard/AGENTS.md's "Escape" holds the rest.
-pageRung("page", () => {
-  if (nativeModes().length) return null;
-  if (holding())
-    return currentLocationFloor()
+pageRung("page", (get) => {
+  if (nativeModes(get).length) return null;
+  if (holding(get))
+    return currentLocationFloor(get)
       ? null
       : {
           title: "back to the page",
           out: letGo,
           // From a control in the page, as the let-go above; the chrome is Leaf's own.
-          waits: !inChrome(focused(readAtom, document)),
+          waits: !inChrome(focused(get, document)),
         };
   // A sample has one more containing page. Its own controls and current location unwind
   // first; the frame's owner takes the focus back, not another keyboard listener

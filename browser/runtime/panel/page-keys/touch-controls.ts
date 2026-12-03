@@ -124,7 +124,7 @@ const same = (a: Face | undefined, b: Face | undefined) =>
 export function paintTouchControls() {
   const shown = new Set(touchPresses().map(place));
   let changed = false;
-  const held = innermostStance();
+  const held = innermostStance(readAtom);
   if (held) placeStanceExit();
   const title = held ? titleOf(held.exit) : "";
   const nextStance: StanceFace | null = held

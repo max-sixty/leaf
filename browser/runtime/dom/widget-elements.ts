@@ -54,7 +54,7 @@ import {
 } from "../lib/shadow-tree.js";
 
 import { keeps, keepsText } from "../lib/keeps.js";
-import { createStateAtom } from "../base/state-atom.js";
+import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import type { PressRecords } from "./press.js";
 
@@ -126,13 +126,13 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
 // hands as a signal, so a pointer's would drop its chip at every press.
 //
 // Held is half of annotations/composing/engagement.js's `unaccountedGesture`, so taking it up or
-// putting it down moves core's ⌘Z row — a row no widget declares. The hands are a
-// signal, so that row's reflection, which reads them, hears them move (keyboard/scopes.js,
-// `reflectKeys`). A widget's own rows that change with the grab are the widget's to
+// putting it down moves core's ⌘Z row — a row no widget declares. The hands are an
+// atom that row's `when` reads through its `get`, so its reflection hears them move
+// (keyboard/scopes.js, `reflectKeys`). A widget's own rows that change with the grab are the widget's to
 // state, as `Contribute` does on the draw that changes them.
 const hands = createStateAtom<ReadonlySet<Event>>(new Set());
 
-export const dragHeld = () => hands.read().size > 0;
+export const dragHeld = (get: AtomRead) => get(hands.atom).size > 0;
 
 document.addEventListener(HOLD, (event) => {
   const move = (on: boolean) => {

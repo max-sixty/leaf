@@ -166,12 +166,12 @@ import { outlineChange } from "../../features/margin-bars.js";
 import { threadNamed } from "../../records/thread/state.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { draftPreview, threadPreview } from "../../records/thread/messages.js";
-import { draftsReading } from "../../records/drafts.js";
+import { draftsAtom } from "../../records/drafts.js";
 import {
   carryingThreadPlace,
   currentLocationThreadId,
 } from "../../records/thread/focus.js";
-import { readAtom } from "../../base/state-atom.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 
 import { claimed } from "../../records/thread/surfaces.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
@@ -791,7 +791,7 @@ export function createMarginProjection({
               ? () => {
                   const contexts = new Set(choice.items.map(({ draft }) => draft));
                   return draftPreview(
-                    draftsReading().filter(({ context }) => contexts.has(context)),
+                    readAtom(draftsAtom).filter(({ context }) => contexts.has(context)),
                   );
                 }
               : null,
@@ -1485,8 +1485,8 @@ export function createMarginProjection({
       ? target
       : undefined;
   };
-  function keyboardRung({ atFocus = true } = {}) {
-    const active = focused(readAtom);
+  function keyboardRung(get: AtomRead, { atFocus = true } = {}) {
+    const active = focused(get);
     const host = closestAcross(active, "[data-lf-margin-for]");
     const selectedControl = card.selection()?.control;
     // A press on the target leaves the card up and the user holding nothing, which
@@ -1562,21 +1562,22 @@ export function createMarginProjection({
 
   // The card's way out stands ahead of the reaction and navigation modes, without
   // another keydown listener of its own.
-  const pageMapRung = (atFocus = true) => keyboardRung({ atFocus }) ?? null;
+  const pageMapRung = (get: AtomRead, atFocus = true) =>
+    keyboardRung(get, { atFocus }) ?? null;
   pageScope("page map", {
     title: "In the margin",
-    root: () => pageMapRung()?.root ?? document,
-    when: () => Boolean(pageMapRung(false)),
-    at: () => Boolean(pageMapRung()),
+    root: () => pageMapRung(readAtom)?.root ?? document,
+    when: (get) => Boolean(pageMapRung(get, false)),
+    at: (get) => Boolean(pageMapRung(get)),
     rows: [
       {
         id: "margin.back",
         touch: false,
         keys: ["Escape"],
         title: "dismiss thread",
-        commandReferenceWhen: () => Boolean(pageMapRung(false)),
-        when: () => Boolean(pageMapRung()),
-        run: () => pageMapRung()?.out(),
+        commandReferenceWhen: () => Boolean(pageMapRung(readAtom, false)),
+        when: (get) => Boolean(pageMapRung(get)),
+        run: () => pageMapRung(readAtom)?.out(),
       },
     ],
   });

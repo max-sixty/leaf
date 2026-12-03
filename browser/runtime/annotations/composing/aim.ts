@@ -20,6 +20,7 @@ import { WORKS } from "../../dom/control-selectors.js";
 import { keepsOnOne, keepsText } from "../../lib/keeps.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { createDesignMode } from "../design.js";
 import type { Command } from "../../dom/keyboard/bindings.js";
 
@@ -58,20 +59,23 @@ export function createAim({
   drawModeActive: () => boolean;
   captureActive: () => boolean;
   designMode: ReturnType<typeof createDesignMode>;
-  targetPicker: { active: () => boolean; choose: (target: AimTarget) => unknown };
+  targetPicker: {
+    active: (get: AtomRead) => boolean;
+    choose: (target: AimTarget) => unknown;
+  };
 }) {
   let aiming = false;
   const pointerModeActive = () => drawModeActive() || captureActive();
   // The explicit target picker selects inside Design mode too: its shared target map
   // owns the pointer until a choice opens a comment in the current mode. Without that
   // map, Design owns its own presses. Draw keeps the page for ink in either case.
-  const aimIsAvailable = () =>
-    !drawModeActive() && (!designMode.active() || targetPicker.active());
+  const aimIsAvailable = (get: AtomRead) =>
+    !drawModeActive() && (!designMode.active() || targetPicker.active(get));
   // Whether the page is armed, given whether the modifier is held: the one reading the
   // box and the press claim both derive from, so the box cannot promise what the press
   // does not do.
   const armedBy = (held: boolean) =>
-    aimIsAvailable() && (held || targetPicker.active());
+    aimIsAvailable(readAtom) && (held || targetPicker.active(readAtom));
   // The picker's promise under the pointer waits for a pointer that hovers: a finger's
   // last tap, on the menu entry that opened the picker, is not where it stands.
   const aimIsOn = () => armedBy(aiming) && (aiming || !coarsePointer.matches);
@@ -178,7 +182,7 @@ export function createAim({
     // the legend's tags step aside (chrome.css). The mark stands on the legend, which
     // holds every box and tag, since a custom property changing on the root restyles
     // every element of the page (state/root-state.js).
-    legendRoot.classList.toggle("lf-picking", targetPicker.active());
+    legendRoot.classList.toggle("lf-picking", targetPicker.active(readAtom));
     refreshAim();
   }
   function setAiming(on: boolean) {
@@ -278,7 +282,7 @@ export function createAim({
       // The node pressed, not the widget host a shadow tree retargets it to: a Leaf
       // surface a widget seats in its own shadow tree is only visible from inside.
       const pressed = eventSource(ev);
-      const designTarget = !targetPicker.active() && designMode.press(pressed);
+      const designTarget = !targetPicker.active(readAtom) && designMode.press(pressed);
       const armed =
         armedBy(ev.getModifierState(AIM.modifier)) &&
         (designMode.active()
@@ -298,7 +302,7 @@ export function createAim({
       claimedPress = designTarget
         ? { designMode: captured(designMode.target(pressed)) }
         : armed
-          ? { aim: captured(aimedTarget()), choosing: targetPicker.active() }
+          ? { aim: captured(aimedTarget()), choosing: targetPicker.active(readAtom) }
           : null;
     }
     if (!claimedPress && ev.type === "mousedown" && ev.detail > 1 && previousPress)

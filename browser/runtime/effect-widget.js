@@ -614,7 +614,8 @@ const drawerOf = (at             ) => {
  *  holds no node to close over. `message` is a message of the component's own, which
  *  a press sends to the instance whose view drew the row, as a click's message
  *  reaches it; `control` may be a selector, read as the first element at or under the node
- *  `Contribute` stands on (`controlAt`); and `when` may be the boolean the Model gives.
+ *  `Contribute` stands on (`controlAt`); and `when` may be the boolean the Model gives,
+ *  or a predicate that reads what it depends on through `get`.
  *  A row names one of `message`, `run` and `runKey` at most. */
 
 

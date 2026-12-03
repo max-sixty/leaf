@@ -2209,8 +2209,9 @@ test("a disappearing projected command refuses instead of becoming a generic act
   owner.remove();
 });
 
-// The hints stand in a fixed layer, which another box's scroll leaves where it was.
-test("a scroll's end paints the hints at rest after a paint made while it moved, and a scroll asks once whether it moves them", async () => {
+// The hints stand in a fixed layer, which a script may place by what another box's
+// scroll moved, as the margin's pins follow the page.
+test("a scroll's end paints the hints at rest after a paint made while it moved, whatever box it scrolled", async () => {
   const { createCommandHints } =
     await import("../../browser/runtime/readings/key-badges/command-hints.js");
   const layer = document.createElement("div");
@@ -2252,23 +2253,10 @@ test("a scroll's end paints the hints at rest after a paint made while it moved,
     },
   ]);
   hints.mount();
-  const styleOf = window.getComputedStyle;
-  let styles = 0;
-  window.getComputedStyle = (...args) => {
-    if ([badge, control, layer].includes(args[0])) styles += 1;
-    return styleOf.apply(window, args);
-  };
   try {
     repaint();
     await frame();
-    styles = 0;
     box.dispatchEvent(new window.Event("scroll"));
-    const asked = styles;
-    box.dispatchEvent(new window.Event("scroll"));
-    box.dispatchEvent(new window.Event("scroll"));
-    assert.equal(styles, asked);
-    // A paint the box's scroll didn't ask for, while it scrolls, wears every face.
-    repaint();
     await frame();
     const moving = paints;
     while (scrolling()) await frame();
@@ -2277,7 +2265,6 @@ test("a scroll's end paints the hints at rest after a paint made while it moved,
     assert.ok(paints > moving, "the scroll's end painted the hints at rest");
   } finally {
     while (scrolling()) await frame();
-    window.getComputedStyle = styleOf;
     mountRepaint([]);
     hints.destroy();
     delete document.elementFromPoint;

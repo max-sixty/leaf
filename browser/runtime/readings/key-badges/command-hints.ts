@@ -39,7 +39,7 @@ import {
 } from "../../dom/keyboard/key-sequence.js";
 import { keyBadgePlacement } from "./key-badge-placement.js";
 import { chipSeats } from "./chip-seats.js";
-import { isElement, renderedParent, renderedUnder } from "../../lib/shadow-tree.js";
+import { renderedUnder } from "../../lib/shadow-tree.js";
 import { elementFromPointAcross } from "../passages.js";
 import { inlineStyle, keepsText } from "../../lib/keeps.js";
 import { repaint } from "../../dom/repaint.js";
@@ -170,10 +170,6 @@ export function createCommandHints({
 }) {
   let mounted = false;
   let hasRoutes = false;
-  // The controls and faces the last paint's routes wear, and whether a scroll of each
-  // box asked about moves them (`moves`).
-  let wearers: Element[] = [];
-  let movedBy = new Map<Element, boolean>();
   // Whether the last paint ran while a scroll moved, and so wore every face.
   let paintedMoving = false;
   const wornBindingBadges = new Map<BindingBadge, LentFace>();
@@ -253,10 +249,6 @@ export function createCommandHints({
     // user has no keyboard names a press they cannot make (`advertisesKeys`).
     const visualRoutes = advertisesKeys(readAtom) ? hintRoutes(available) : [];
     hasRoutes = visualRoutes.length > 0;
-    movedBy = new Map();
-    wearers = visualRoutes.flatMap(({ control, bindingBadge }) =>
-      bindingBadge ? [control, bindingBadge] : [control],
-    );
     if (!visualRoutes.length) {
       restoreBindingBadges();
       seats.place([]);
@@ -401,32 +393,14 @@ export function createCommandHints({
   }
 
   // A scroll's first event repaints with every face worn; its end measures the faces
-  // and seats the chips again. Only a scroll that moves a control or face the hints
-  // wear asks: one of a box that doesn't hold them, or that holds them in a layer
-  // standing fixed, as the floating panel does over the page, leaves each where it was.
-  // Each box is asked once until the next paint, since every event of its scroll asks.
-  // A paint made while any box scrolled wore every face, so the end of the last scroll
-  // paints at rest whichever box it moved.
-  const moves = (box: Element | null) => {
-    if (!box) return false;
-    let known = movedBy.get(box);
-    if (known === undefined) {
-      known = wearers.some((node) => {
-        for (let at: Node | null = node; at; at = renderedParent(at)) {
-          if (at === box) return true;
-          if (isElement(at) && getComputedStyle(at).position === "fixed") return false;
-        }
-        return false;
-      });
-      movedBy.set(box, known);
-    }
-    return known;
-  };
-  const scrolled = (box: Element | null) => {
-    if (!paintedMoving && hasRoutes && moves(box)) repaint();
-  };
-  const scrollEnded = (box: Element | null) => {
-    if (hasRoutes && (paintedMoving ? !scrolling() : moves(box))) repaint();
+  // and seats the chips again. Any scroll may move what the hints wear, whether it carries
+  // a control or a script places one by what the scroll moved, as the margin's pins
+  // follow the page from a fixed layer. So does each pass of the margin's layout, which
+  // says so as it ends (annotation-overlay/margin-layout.js, `writeLayout`), as a pin
+  // that opens its options as a walk reaches it moves its controls.
+  const paintAgain = () => hasRoutes && repaint();
+  const scrolled = () => {
+    if (!paintedMoving) paintAgain();
   };
   let stopScrolls = () => {};
   let stopScrollEnds = () => {};
@@ -434,18 +408,18 @@ export function createCommandHints({
     if (mounted) return;
     mounted = true;
     stopScrolls = watchScrolls(scrolled);
-    stopScrollEnds = watchScrollEnds(scrollEnded);
+    stopScrollEnds = watchScrollEnds(paintAgain);
+    document.addEventListener("lf-margin-layout", paintAgain);
   }
   function destroy() {
     if (mounted) {
       stopScrolls();
       stopScrollEnds();
+      document.removeEventListener("lf-margin-layout", paintAgain);
     }
     paintedMoving = false;
     mounted = false;
     hasRoutes = false;
-    wearers = [];
-    movedBy = new Map();
     restoreBindingBadges();
     seats.clear();
   }

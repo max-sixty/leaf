@@ -726,19 +726,16 @@ def test_check_advises_where_a_users_aim_has_nothing_to_land_on(page_dir):
 def test_a_state_read_never_materializes_a_revision_bundle(page_dir, monkeypatch):
     """One request must not re-read the whole page history to answer.
 
-    `GET /api/state` activates the source under the page's exclusive lock and then
-    asks every revision in the history what its own document and registry said, for
-    the ids, obligations and data bindings it declared. A revision bundle holds a
-    couple of hundred resource files, so answering through whole bundles would make
-    one request cost the revision count times the bundle, with every other reader
-    queued behind the lock.
+    `GET /api/state` activates the source under the page's exclusive lock. What
+    current state needs of an earlier version the log already records, so no earlier
+    revision is opened at all. A revision bundle holds a couple of hundred resource
+    files, so answering through whole bundles would make one request cost the
+    revision count times the bundle, with every other reader queued behind the lock.
 
-    The active revision is no exception: whether the source is that revision is a
-    question for its manifest's digest, not its bundle. So each revision opens the
-    files its reading asks for and no more: the document and registry, plus the
-    active revision's manifest for its executable identity. The bounded metadata
-    budget and filenames rule out materializing resource bodies, including after
-    the bundle descriptor cache has evicted them.
+    The active revision opens only its document and its manifest: whether the source
+    is that revision is a question for its manifest's digest, not its bundle. The
+    filenames rule out materializing resource bodies, including after the bundle
+    descriptor cache has evicted them.
     """
     for edit in range(12):
         (page_dir / "index.html").write_text(
@@ -765,15 +762,8 @@ def test_a_state_read_never_materializes_a_revision_bundle(page_dir, monkeypatch
     assert state["source"]["error"] is None, state["source"]
     assert state["active"]["revision"] == revisions[-1]
 
-    *history, active = revisions
-    for revision in history:
-        metadata = {
-            name: count for (order, name), count in opens.items() if order == revision
-        }
-        marker = files_model.revision_path(page_dir, revision).name
-        # Its document, and its manifest for the vocabulary it selects.
-        assert set(metadata) == {marker, "manifest.json"}
-        assert metadata[marker] == metadata["manifest.json"] == 1
+    active = revisions[-1]
+    assert {order for order, _ in opens} == {active}, opens
     active_metadata = {
         name: count for (order, name), count in opens.items() if order == active
     }

@@ -127,7 +127,8 @@ function typecheck() {
   execFileSync(
     process.execPath,
     [
-      path.join(root, "node_modules/typescript/bin/tsc"),
+      path.join(root, "node_modules/@effect/tsgo/dist/effect-tsgo.cjs"),
+      "tsc",
       "--project",
       `${typeRoot}/tsconfig.json`,
       "--pretty",

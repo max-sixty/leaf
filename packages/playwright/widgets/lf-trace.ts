@@ -1841,7 +1841,7 @@ const ReviewGestures = Mount.makeStream(
           }),
           (stop) => Effect.sync(stop),
         );
-        yield* Effect.never;
+        return yield* Effect.never;
       }),
     ),
 );

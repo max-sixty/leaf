@@ -317,7 +317,7 @@ const flushOnce = (destination        )                        =>
       queue.splice(0, count);
       return 250;
     }).pipe(
-      Effect.catch(() => Effect.succeed(2000)),
+      Effect.orElseSucceed(() => 2000),
       Effect.ensuring(
         Effect.sync(() => {
           inFlightCount = 0;

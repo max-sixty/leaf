@@ -191,6 +191,14 @@ export const selectionAtom = selectionMoves.atom;
 document.addEventListener("selectionchange", () =>
   selectionMoves.set(selectionMoves.peek() + 1),
 );
+// Where the words and caret of Leaf's text fields stand, as a fact a reading follows
+// through `get`. A field's closed root keeps its caret from the page's selection, which
+// stands at the field's edge (`userCaret`), so no `selectionchange` reaches the page as
+// the caret moves inside it; the field says so itself whenever its words or selection
+// change (annotations/composing/text-field.js).
+const fieldMoves = createStateAtom(0);
+export const fieldCaretAtom = fieldMoves.atom;
+export const fieldCaretMoved = () => void fieldMoves.set(fieldMoves.peek() + 1);
 // Whether the page holds a selection that selects nothing, a caret. An atom's reading
 // follows it through `get`, and it moves only as that flips, so a caret stepping through
 // typed words reads nothing that reads it again; a reading made now asks the selection.

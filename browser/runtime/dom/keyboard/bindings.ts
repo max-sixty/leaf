@@ -148,7 +148,7 @@
    that frame at once by calling `paintKeys` or `paintKeysWithin`, or saying
    `lf-commands` (scopes.js). */
 import { coarsePointer } from "../../base/pointer.js";
-import { documentHoldsKeysAtom } from "../focus-targets.js";
+import { documentHoldsKeysAtom, readsAtKey } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
 import {
   createStateAtom,
@@ -300,18 +300,19 @@ export const word = <
 // route's `when` or `ready`, is asked in two ways (`holds`). A reading made now, as a
 // press, a frame's paint, the reference or Go-to make with `readAtom`, asks the predicate
 // itself, so it answers from what stands at that moment, the document and a package's
-// own state included, as message editing's ↑ reads the caret as the key goes down. A
-// reading through an atom's `get`, as an element's reflection (scopes.js), reads the
-// predicate's answer, an atom of its own: it moves only as something the predicate read
-// through `get` moves, so a caret or focus move that changes no answer reads no
-// reflection again. An answer can lag what the predicate reads outside `get`; a reading
-// made now puts what it found into the answer, so the reflections reading it follow at
-// that press or frame, and a writer's mark reads the answers of the scopes it names
-// again (scopes.js, `paintKeys`, `paintKeysWithin`, `lf-commands`). A reading made now
-// makes no answer, and an answer goes once no reading through `get` holds it, so a
-// declaration that leaves takes its answers with it. Keyed by the predicate, so
-// declarations that share one, as a widget's scope and its contextual aliases do, share
-// its answer.
+// own state included. A reading through an atom's `get`, as an element's reflection
+// (scopes.js), reads the predicate's answer, an atom of its own: it moves only as
+// something the predicate read through `get` moves, so a caret or focus move that changes
+// no answer reads no reflection again. An answer can lag what the predicate reads outside
+// `get`; a reading made now puts what it found into the answer, so the reflections
+// reading it follow at that press or frame, and a writer's mark reads the answers of the
+// scopes it names again (scopes.js, `paintKeys`, `paintKeysWithin`, `lf-commands`). A
+// key's own reading, which sees the caret as the key went down (focus-targets.js,
+// `readingKey`), as message editing's ↑ does, answers for that moment and leaves the
+// answer be. A reading made now makes no answer, and an answer goes once no reading
+// through `get` holds it, so a declaration that leaves takes its answers with it. Keyed
+// by the predicate, so declarations that share one, as a widget's scope and its
+// contextual aliases do, share its answer.
 type Predicate = (get: AtomRead) => boolean;
 const answerAtomOf: WeakMap<Predicate, Atom.Atom<boolean>> = new WeakMap();
 const answerAtoms: WeakSet<Atom.Atom<boolean>> = new WeakSet();
@@ -330,7 +331,8 @@ export const holds = (get: AtomRead, predicate: Predicate) => {
   if (!readsNow(get)) return get(answerOf(predicate));
   const answer = answerAtomOf.get(predicate);
   const { registry } = documentRuntime;
-  if (!answer || !registry.getNodes().has(answer)) return Boolean(predicate(readAtom));
+  if (!answer || !registry.getNodes().has(answer) || readsAtKey())
+    return Boolean(predicate(readAtom));
   registry.refresh(answer);
   return registry.get(answer);
 };

@@ -311,9 +311,11 @@ export function touchPresses() {
     return command ? pressesOf(command) : [];
   });
 }
-// The stances, innermost first: each scope with a row marked `exit`, its way out.
-export function stances() {
-  pageScopes();
+// The stances, innermost first: each scope with a row marked `exit`, its way out. A
+// reading through `get` follows the stances declared, as a capture's scope arriving
+// after its module loads.
+export function stances(get           = readAtom) {
+  pageScopes(get);
   return namedScopes().flatMap((scope) => {
     const exit = exitOf(scope);
     return exit ? [{ scope, exit }] : [];

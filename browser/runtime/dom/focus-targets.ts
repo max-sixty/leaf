@@ -273,9 +273,23 @@ export const onUserInput: typeof inputs.observe = (read) => inputs.observe(read)
 // Where the caret was, as a key went down, in each box the key went down in, before
 // the box's own handling moved it. A command whose meaning hangs on the caret's place,
 // as ↑ from the start of a box walks out of it, reads this rather than the caret the
-// field has already moved by the time the command's row is asked. It holds until the
-// task after the key's, so a row read outside a key falls back to the live caret.
+// field has already moved by the time the command's row is asked. Only the key's own
+// reading sees it (`readingKey`), which the dispatcher makes before and after the
+// page's listeners; any other reading of the row, as a reflection that follows the
+// field's caret through `get`, or a frame, reads the live caret, even in the key's
+// task after the box has moved it.
 let keyCarets: Map<Element, Caret> | null = null;
+let readingAKey = 0;
+/** Read `read` as a key's own reading, which sees the caret as the key went down
+ * (`caretAtKey`). */
+export function readingKey<T>(read: () => T): T {
+  readingAKey += 1;
+  try {
+    return read();
+  } finally {
+    readingAKey -= 1;
+  }
+}
 onUserInput((event) => {
   if (event.type !== "keydown") return;
   const carets = new Map<Element, Caret>();
@@ -288,7 +302,10 @@ onUserInput((event) => {
     if (keyCarets === carets) keyCarets = null;
   });
 });
-export const caretAtKey = (node: Element) => keyCarets?.get(node) ?? null;
+/** Whether a key's own reading is under way (`readingKey`). */
+export const readsAtKey = () => readingAKey > 0;
+export const caretAtKey = (node: Element) =>
+  (readsAtKey() ? keyCarets?.get(node) : null) ?? null;
 
 // Where a printed key becomes text in the box.
 export const typesText = inputs.typesText;

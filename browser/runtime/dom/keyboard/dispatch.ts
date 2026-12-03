@@ -111,7 +111,7 @@ import {
   universalCommandReference,
 } from "./register.js";
 import { EVERYTHING, nativeActivationAt, nativeClaimAt } from "./text-entry.js";
-import { takesLetters } from "../focus-targets.js";
+import { readingKey, takesLetters } from "../focus-targets.js";
 import { focused, recoveredLabelFocus } from "../focus.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { invoke, scopesAt, scopesFor, scopeIdentity, settleKeys } from "./scopes.js";
@@ -184,7 +184,7 @@ const currentLocation = (get: AtomRead, scope: Scope, rootOf?: Roots) =>
   userIn(get, scope, rootOf) && pageHas(get, scope);
 /** The stance the user is in, innermost, with its way out, or null. */
 export const innermostStance = (get: AtomRead) =>
-  stances().find(({ scope }) => currentLocation(get, scope)) ?? null;
+  stances(get).find(({ scope }) => currentLocation(get, scope)) ?? null;
 const nativeBoundary = (claims: (binding: string) => boolean): Scope => ({
   get rows() {
     const reference = universalCommandReference();
@@ -606,7 +606,7 @@ export function answerCloseRequest() {
 export function dispatchKey(ev: KeyboardEvent, waiting: boolean = false) {
   settleKeys();
   const all = stacks(readAtom);
-  const matched = resolveKey(readAtom, ev, all);
+  const matched = readingKey(() => resolveKey(readAtom, ev, all));
   if (matched === INPUT_PENDING) return false;
   if (!matched) {
     if (waiting || !quickShortcuts()) return false;

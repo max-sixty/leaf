@@ -186,6 +186,30 @@ test("a refused scope's predicates stop reading what they read", async () => {
   }
 });
 
+test("a key's own reading answers for its moment and leaves the kept answer be", async () => {
+  const { holds } = await import("/runtime/dom/keyboard/bindings.js");
+  const { readingKey } = await import("/runtime/dom/focus-targets.js");
+  const { readAtom } = await import("/runtime/base/state-atom.js");
+  // A caret's place, as the key went down and as it stands now.
+  let atStart = true;
+  const predicate = () => atStart;
+  const view = Atom.make((get) => holds(get, predicate));
+  const stop = registry.mount(view);
+  try {
+    assert.equal(registry.get(view), true);
+    atStart = false;
+    assert.equal(
+      readingKey(() => holds(readAtom, predicate)),
+      false,
+    );
+    assert.equal(registry.get(view), true);
+    assert.equal(holds(readAtom, predicate), false);
+    assert.equal(registry.get(view), false);
+  } finally {
+    stop();
+  }
+});
+
 test("a valid scope that says what the one it replaced said stands validated", () => {
   reported.length = 0;
   const conflict = createStateAtom(false);

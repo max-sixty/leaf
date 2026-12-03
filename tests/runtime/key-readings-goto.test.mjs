@@ -26,8 +26,8 @@ import { createTargetPicker } from "/runtime/annotations/composing/target-picker
 applicationState.setPhase("ready");
 const { registry } = documentRuntime;
 
-// `read` as a reading the register keeps follows it, and its value after a pass that
-// reads what moved.
+// `read` as a mounted atom follows it, as an element's reflection does, and its value
+// after a pass that reads what moved.
 function follow(t, read) {
   const atom = Atom.make(read);
   t.after(registry.mount(atom));
@@ -39,6 +39,29 @@ function follow(t, read) {
 
 const press = (key) =>
   dispatchKey(new window.KeyboardEvent("keydown", { key, cancelable: true }));
+
+test("the stance a reading follows includes one declared after it began", async (t) => {
+  const { pageScope } = await import("/runtime/dom/keyboard/register.js");
+  const stance = follow(t, (get) => innermostStance(get)?.scope.title ?? null);
+  assert.equal(stance(), null);
+  // As a capture declares its scope once its module loads.
+  const remove = pageScope("region capture", {
+    title: "Probe stance",
+    at: () => true,
+    rows: [
+      {
+        id: "probe.stance.leave",
+        title: "leave",
+        keys: ["Escape"],
+        exit: true,
+        touch: false,
+        run: () => {},
+      },
+    ],
+  });
+  t.after(remove);
+  assert.equal(stance(), "Probe stance");
+});
 
 test("the reactions' scope stands on the list while it is open", (t) => {
   const trigger = document.createElement("button");

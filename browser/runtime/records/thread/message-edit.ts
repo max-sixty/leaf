@@ -117,6 +117,7 @@ import { discardDraft, sendDraft } from "../draft-delivery.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { messageWithId } from "./selectors.js";
 import { caretAtKey } from "../../dom/focus-targets.js";
+import { fieldCaretAtom } from "../../dom/native-selection.js";
 import { focusDestination } from "../../dom/focus.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
@@ -565,8 +566,10 @@ export class MessageEditor {
           // A walk passes over words as they stand: words the user changed hold ↑ for
           // the caret, as a reply box holding words does, until Save or Escape. It
           // starts where the caret stood as the key went down, before the field's own ↑
-          // took it to the start of a first line; a held ↑'s repeats run no row.
-          when: () => {
+          // took it to the start of a first line; a held ↑'s repeats run no row. A
+          // reading through `get` follows the field's words and caret.
+          when: (get) => {
+            get(fieldCaretAtom);
             const [start, end] = caretAtKey(this.input) ?? [
               this.input.selectionStart,
               this.input.selectionEnd,

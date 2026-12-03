@@ -1500,3 +1500,45 @@ test("a failed pass that a later pass in the same stack replaces leaves no failu
     producer.remove();
   }
 });
+
+// The reconnection's delivery sets the new rows inside the throwing setter, so the
+// failed delivery no longer owns the element and leaves what that delivery recorded.
+test("a setter that moves its producer, reconnects and then throws is set the new value once", async () => {
+  const producer = rowsProducer("old");
+  const tag = `lf-plain-throws-${tags}`;
+  adoptRegistry({
+    [tag]: {
+      inputs: { rows: { reference: "for", contract: "rows", property: "rows" } },
+    },
+  });
+  hostDeclaredElements();
+  const values = [];
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      connectedCallback() {
+        this.dispatchEvent(connectEvent());
+      }
+      set rows(value) {
+        values.push(value);
+        if (value !== "old") return;
+        producer.rows = "new";
+        producer.dispatchEvent(new Event("change"));
+        this.dispatchEvent(connectEvent());
+        throw new Error("rows refused");
+      }
+    },
+  );
+  const element = document.createElement(tag);
+  element.setAttribute("for", producer.id);
+  try {
+    await reported(async () => {
+      document.body.append(element);
+      await settled();
+    });
+    assert.deepEqual(values, ["old", "new"]);
+  } finally {
+    element.remove();
+    producer.remove();
+  }
+});

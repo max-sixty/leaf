@@ -1,13 +1,14 @@
 /* Compiled from lf-motion.ts by build/typescript.mjs; edit that file. */ /* lf-motion: one transport for page-authored illustrations and compared video
- * recordings, drawn by an Effect UI component (runtime/effect-widget.js) into the
- * element's shadow root, with a slot that shows the authored previews in place.
+ * recordings, drawn by an Effect UI component (runtime/effect-widget.js) in the page's
+ * own tree: a transport above the authored previews, which the view holds in place
+ * beneath it (`authored`).
  *
  * The Model is what the user does with the study: the clock's time, its speed and
  * whether it plays, and what it was told by the page around it (reduced motion, whether
  * any recording stands in the study, a failed playback or frame). The author's frame
  * function is a prop, `renderFrame`, which the page module assigns; `currentTime` reads
  * the Model's time and seeks it (`members`, effect-widget.js). Recordings and the
- * author's drawing are DOM work after each commit, done by one mount on the slot
+ * author's drawing are DOM work after each commit, done by one mount on the transport
  * (`DriveStudy`): it draws the frame at the clock's time, seeks, plays and pauses the
  * recordings, and reports what the page tells it back as messages.
  *
@@ -19,10 +20,10 @@
  * either module may load first; assigning a new one draws again, which is how a page
  * redraws after its own layout changed.
  *
- * The transport stands in the shadow root and reads nothing from the authored previews
- * but which videos they hold, so a revision edits inside the study in place (`lfPatch`):
- * the clock, its playback and the page's `renderFrame` carry on, and the browser's
- * scroll anchoring keeps the reader's place among the previews. A recording a revision
+ * The transport reads nothing from the authored previews but which videos they hold,
+ * so a revision edits inside the study in place (`lfPatch`): the clock, its playback
+ * and the page's `renderFrame` carry on, and the browser's scroll anchoring keeps the
+ * reader's place among the previews. A recording a revision
  * adds joins the clock once its metadata loads. A renderer holding nodes the revision
  * replaced is the page module's to assign again when `lf-page-interface` fires.
  *
@@ -53,7 +54,13 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Contribute, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Contribute,
+  authored,
+  authoredChildren,
+  defineWidget,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -123,9 +130,11 @@ const motionKeys = (word        ) => ({
 
 
 
-// What the slot shows, after each commit: the author's frame at the clock's time, and
-// the recordings, which it seeks while the clock stands, plays while it runs and reads
-// on every animation frame meanwhile. It reports what it read and what failed.
+// What the previews show, after each commit: the author's frame at the clock's time,
+// and the recordings, which it seeks while the clock stands, plays while it runs and
+// reads on every animation frame meanwhile. It reports what it read and what failed.
+// It stands on the transport, and hears the previews where the view holds them, the
+// transport's sibling (`authored`).
 const DriveStudy = Mount.makeStream(
   "DriveStudy",
   {
@@ -136,18 +145,22 @@ const DriveStudy = Mount.makeStream(
       draw: Schema.Any,
     },
   },
-  (slot                 , _args, changes) =>
+  (controls         , _args, changes) =>
     Stream.callback               ((queue) =>
       Effect.gen(function* () {
         const send = (message               ) => Queue.offerUnsafe(queue, message);
-        const host = (slot.getRootNode()              ).host;
+        const host = controls.closest("lf-motion") ;
+        const previews = controls.parentElement .querySelector(
+          ":scope > [data-lf-authored]",
+        ) ;
         const videos = ()                     =>
-          slot
-            .assignedElements({ flatten: true })
-            .flatMap((element) =>
-              element instanceof HTMLVideoElement
-                ? [element]
-                : [...element.querySelectorAll("video")],
+          authoredChildren(host)
+            .flatMap((node) =>
+              node instanceof HTMLVideoElement
+                ? [node]
+                : node instanceof Element
+                  ? [...node.querySelectorAll("video")]
+                  : [],
             )
             .filter((video) => video.closest("lf-motion") === host);
         let last                       ;
@@ -252,16 +265,24 @@ const DriveStudy = Mount.makeStream(
           if (last?.playing) send(MotionMessage.Interrupted());
         };
         for (const type of INPUTS)
-          yield* listen(slot, type, interrupt, {
+          yield* listen(previews, type, interrupt, {
             capture: true,
             passive: true,
           });
         yield* listen(host, "lf-inspect", interrupt);
-        yield* listen(slot, "slotchange", report);
-        // Media events don't bubble but do pass the slot on capture, so a recording a
-        // revision adds joins the clock, and gives Play something to play.
+        // A revision that adds or removes a preview says whether any recording stands.
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const changed = new MutationObserver(report);
+            changed.observe(previews, { childList: true });
+            return changed;
+          }),
+          (changed) => Effect.sync(() => changed.disconnect()),
+        );
+        // Media events don't bubble but do pass the previews on capture, so a recording
+        // a revision adds joins the clock, and gives Play something to play.
         yield* listen(
-          slot,
+          previews,
           "loadedmetadata",
           () => {
             if (last) seek(last.time);
@@ -351,6 +372,14 @@ export const Motion = Html.component({
           .attr("part", "controls")
           .attr("role", "group")
           .attr("aria-label", label)
+          .onMount(
+            DriveStudy({
+              time: model.time,
+              rate: model.rate,
+              playing: model.playing,
+              draw: h.props.renderFrame,
+            }),
+          )
           .children(
             // The play button wears the symbol role's face and names its action, which
             // its state turns.
@@ -404,14 +433,8 @@ export const Motion = Html.component({
               .attr("part", "error")
               .children(`<lf-motion> failed: ${model.broken}`)
           : null,
-        h.slot.onMount(
-          DriveStudy({
-            time: model.time,
-            rate: model.rate,
-            playing: model.playing,
-            draw: h.props.renderFrame,
-          }),
-        ),
+        // Keyed, so the failure box drawn before it never takes its place.
+        authored(h).key("previews"),
       );
   },
   subscriptions: ({ model }) => [
@@ -432,7 +455,6 @@ export const Motion = Html.component({
 });
 
 defineWidget("lf-motion", Motion, {
-  shadow: true,
   statics: { lfPatch: "members" },
   properties: ["renderFrame"],
   members: {

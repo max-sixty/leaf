@@ -316,8 +316,8 @@ def _fold(
         revisions=frozenset(parsed),
         revision=readings.__getitem__,
         registry=registry,
-        stored_layer=lambda: registry["$layer"],
         # The fixture selects no package, so no page directory resolves one.
+        stored_layer=lambda: served_layer(registry["$layer"], Path()),
         serve_layer=lambda metadata: served_layer(metadata, Path()),
         stored_data=lambda: data,
         bound_files=dict,

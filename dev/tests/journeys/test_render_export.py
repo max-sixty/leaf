@@ -979,11 +979,13 @@ def test_preview_resumes_loaded_code_changes_without_losing_feedback(
     assert b"Keep this feedback through the update" in feedback
     status, body = fetch(state_url, token=None)
     assert status == 200, body
-    old_grace = json.loads(body)["working_grace_ms"]
+    old_labels = json.loads(body)["revision_labels"]
 
     edited = runtime / "src/leaf/serving/served_state/page.py"
     original = edited.read_text()
-    updated = original.replace("WORKING_GRACE // timedelta(milliseconds=1)", "12345")
+    updated = original.replace(
+        "str(revision): label\n", 'str(revision): f"{label} (edited)"\n'
+    )
     assert updated != original
     edited.write_text(updated)
 
@@ -1000,7 +1002,7 @@ def test_preview_resumes_loaded_code_changes_without_losing_feedback(
     assert _reachable(url)
     status, body = fetch(state_url, token=None)
     assert status == 200, body
-    assert json.loads(body)["working_grace_ms"] == old_grace
+    assert json.loads(body)["revision_labels"] == old_labels
 
     # The same command resumes a user preview; no process identity is a contract.
     result = CliRunner().invoke(cli_model.cli, ["server", "stop", str(directory)])
@@ -1012,7 +1014,9 @@ def test_preview_resumes_loaded_code_changes_without_losing_feedback(
     assert restarted_url == url
     status, body = fetch(state_url, token=None)
     assert status == 200, body
-    assert json.loads(body)["working_grace_ms"] == 12345
+    assert json.loads(body)["revision_labels"] == {
+        revision: f"{label} (edited)" for revision, label in old_labels.items()
+    }
     assert (directory / "events.jsonl").read_bytes().startswith(feedback)
 
     source.write_text(source.read_text().replace("Rollout", "Updated rollout"))

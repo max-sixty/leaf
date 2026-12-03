@@ -75,6 +75,15 @@ export const agentName = agentPart.read;
 // has arrived.
 const pageClaimedPart = selectPart((root) => root.authoritative?.claim_session != null);
 export const pageClaimedAtom = pageClaimedPart.atom;
+// The page's history as widgets read it (`readHistory`, widget-api.js): `events`, the
+// server's newest logged events, newest first, each already carrying its thread,
+// whether it was undone, and a gesture's words as its own document had them, and the
+// application's `phase`, so a widget never replaces a reading it retained with the
+// empty one a page shows before it is `ready`.
+export const readHistory = readPart((root) => ({
+  phase: root.phase,
+  events: root.authoritative?.browser.history ?? [],
+}));
 export const projectDocument = applicationState.projectDocument;
 export const selectWidgets = applicationState.selectWidgets;
 export const attachApplicationPresentation = (region        ) =>
@@ -107,9 +116,9 @@ const documentPresenters                             = [];
 // (`claim` in `createSemanticApplication`), and claims a paint where the reading
 // changed. A subscriber would claim too late: inside another Atom batch, as in an
 // atom's listener or an outer `Atom.batch`, it hears the publication only as that batch
-// drains, after the seal, so a synchronous reader of the coordinator, as a widget's
-// report is (host/reports.js), would see the page presented while the region still
-// owes its paint. Inside such a batch the reading's node still holds what it built
+// drains, after the seal, so a synchronous reader of the coordinator would see the
+// page presented while the region still owes its paint, and `whenDocumentPresented()`
+// would resolve before the paint. Inside such a batch the reading's node still holds what it built
 // before the root moved, so the read rebuilds it first (`refresh`), and the selections
 // it reads rebuild as it reads them. That reaches one level: a reading must `get`
 // selections of the root itself (`selectPart`), since a selection of another selection

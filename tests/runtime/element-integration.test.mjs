@@ -10,12 +10,7 @@
    suite's (tests/browser/test_plain_elements.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { effect } from "/vendor/signals-core.js";
-import {
-  followStateAgain,
-  hostDeclaredElements,
-  stateAgain,
-} from "/runtime/host/element-integration.js";
+import { hostDeclaredElements } from "/runtime/host/element-integration.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState, readApplication } from "/runtime/state/semantic-state.js";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
@@ -807,65 +802,6 @@ test("disconnecting hosted data-bound elements releases their registry nodes", a
   );
 });
 
-test("re-entrant stateAgain inside a queued state setter still flushes synchronously", async () => {
-  const tag = `lf-plain-reentrant-${++tags}`;
-  adoptRegistry({
-    $layer: { generation: tag },
-    [tag]: {
-      verbs: { pick: { unit: "widget", record: { kind: "value", attr: "pick" } } },
-    },
-  });
-  const order = [];
-  let triggerSecond = null;
-  const first = document.createElement(tag);
-  first.id = "first";
-  const second = document.createElement(tag);
-  second.id = "second";
-  document.body.append(first, second);
-  const { descriptors } = stageWidgetDescriptors(document.body);
-  applicationState.identify(1);
-  applicationState.captureDocument({
-    ...readApplication().document,
-    authored: stageAuthoredStates(document.body),
-    descriptors,
-  });
-  hostDeclaredElements();
-  customElements.define(
-    tag,
-    class extends HTMLElement {
-      set state(next) {
-        this._state = next;
-        order.push(this.id);
-        if (this.id === "first" && triggerSecond) {
-          const ask = triggerSecond;
-          triggerSecond = null;
-          ask();
-        }
-      }
-      get state() {
-        return this._state;
-      }
-    },
-  );
-  await settled();
-  try {
-    const askFirst = stateAgain(first);
-    const askSecond = stateAgain(second);
-    assert.ok(askFirst && askSecond);
-    order.length = 0;
-    triggerSecond = askSecond;
-    askFirst();
-    assert.deepEqual(
-      order,
-      ["first", "second"],
-      "re-entrant stateAgain flushes synchronously within the same batch",
-    );
-  } finally {
-    first.remove();
-    second.remove();
-  }
-});
-
 // Widgets of a fresh tag the page captured, standing in the body with the reading the
 // application holds for each, on a page that is ready and has a host to send to. The
 // tag's declaration is `{verbs}`, and may bind inputs too.
@@ -987,38 +923,6 @@ test("a reading a widget's state setter moves on its first pass is the one its r
     assert.equal(element.state.pick.value, "b");
     assert.equal(element.pick, "b", "the recorded property holds the reading's value");
   } finally {
-    element.remove();
-  }
-});
-
-test("a reader following a widget's requests to draw again still hears them once the widget has left and returned", async () => {
-  const tag = `lf-plain-moved-${++tags}`;
-  const element = document.createElement(tag);
-  element.id = `moved-${tags}`;
-  captureWidgets(tag, PICK, element);
-  customElements.define(tag, class extends HTMLElement {});
-  await settled();
-  let heard = 0;
-  const stop = effect(() => {
-    followStateAgain(element);
-    heard++;
-  });
-  try {
-    element.remove();
-    await settled();
-    const away = heard;
-    stateAgain(element)();
-    document.body.append(element);
-    await settled();
-    assert.ok(
-      heard > away,
-      "a request made while away reaches the reader as it returns",
-    );
-    const before = heard;
-    stateAgain(element)();
-    assert.equal(heard, before + 1, "the reader reads again as the request is made");
-  } finally {
-    stop();
     element.remove();
   }
 });

@@ -63,7 +63,6 @@ const compareProjected = (a                 , b                 ) => {
 export function foldProjection({
   entries = [],
   actionIds = [],
-  reportIds = [],
   desiredIds = [],
   coverage = [],
   pendingEntries = [],
@@ -83,10 +82,6 @@ export function foldProjection({
     const entry = byId.get(id);
     if (entry && !entry.terminal) actions.set(entry.coordinate, entry);
   }
-  const reports = Map.groupBy(
-    reportIds.flatMap((id) => byId.get(id) ?? []).filter((entry) => !entry.terminal),
-    (entry) => entry.coordinate,
-  );
   for (const id of desiredIds) {
     const entry = byId.get(id);
     if (entry && !entry.terminal) desired.set(entry.coordinate, entry);
@@ -133,7 +128,7 @@ export function foldProjection({
     recompute(entry.coordinate);
   }
 
-  return { actions, reports, classified, desired, pendingWithdrawals };
+  return { actions, classified, desired, pendingWithdrawals };
 }
 
 const authoredValue = (

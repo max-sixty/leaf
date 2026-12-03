@@ -865,6 +865,11 @@ class RevisionReading(SourceReading):
             # the check already read, rather than parsing and walking them again.
             vars(self).update(vars(adopted))
 
+    @property
+    def page_dir(self) -> Path:
+        """The page this revision belongs to, whose memory holds its readings."""
+        return self.marker.parent.parent
+
     @cached_property
     def activated_at(self) -> str:
         """The immutable marker's publication date, shared by every delivery."""
@@ -880,7 +885,7 @@ class RevisionReading(SourceReading):
         document = vars(self)["document"] = SourceDocument(
             self.marker.read_bytes().decode("utf-8")
         )
-        memo(self.marker.parent.parent, _Readings).hold(self.marker, self.stamp, self)
+        memo(self.page_dir, _Readings).hold(self.marker, self.stamp, self)
         return document
 
     @cached_property
@@ -902,7 +907,7 @@ class RevisionReading(SourceReading):
         """`SourceReading.kept`, kept in the page's memory beside the marker's stamp
         (`_Facts`) rather than on this reading, so it outlives the eviction of the
         parse it was read from."""
-        held = memo(self.marker.parent.parent, _Facts).of(self.marker, (self.stamp,))
+        held = memo(self.page_dir, _Facts).of(self.marker, (self.stamp,))
         return once(held, key, read)
 
     def under(self, registry: dict) -> SourceReading:

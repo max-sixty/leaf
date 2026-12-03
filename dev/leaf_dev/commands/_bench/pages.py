@@ -686,12 +686,11 @@ def exchange(m: int) -> list[dict]:
 
 
 def atlas_sections(n: int) -> str:
-    # Independent scopes keep the amount of work one plan reads fixed.
+    # Independent plans keep the amount of work one plan's Show latest reaches fixed.
     scopes = (
         f'<section id="plan-{i}"><h2>Importer plan {i}</h2>'
-        f'<div id="overview-{i}"><output data-atlas-count="progress"></output>'
-        '<button type="button" class="atlas-refresh" disabled>Show latest</button>'
-        '<details class="atlas-stopped" open><summary>Stopped work</summary><ul></ul></details></div>'
+        f'<div id="overview-{i}">'
+        '<button type="button" class="atlas-refresh" disabled>Show latest</button></div>'
         f'<lf-atlas-plan id="scope-{i}" overview="overview-{i}">'
         f'<lf-atlas-task id="task-{i}" status="blocked"><strong>Parser review</strong>'
         f'<lf-atlas-worker id="worker-{i}" state="working" on="task-{i}">'

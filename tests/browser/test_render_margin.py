@@ -22,6 +22,7 @@ from render_harness import (
     RELEASE_FOCUS,
     margins_laid_out,
     open_page,
+    panel_settled,
     resized,
     sending,
     write,
@@ -250,6 +251,103 @@ def test_margin_target_hover_requires_pointer_movement(browser, serve):
 
     page.mouse.move(pointer["x"] + 1, pointer["y"])
     expect(target).to_have_attribute("data-lf-traced", "")
+
+
+# A thread card's box and its transcript's scroll, and the floating panel's box.
+CARD_BESIDE_PANEL = """() => {
+  const box = (node) => {
+    const {left, top, right, bottom} = node.getBoundingClientRect();
+    return {left, top, right, bottom};
+  };
+  const card = document.querySelector('.lf-margin-preview');
+  return {
+    card: box(card),
+    scroll: card.querySelector('.lf-thread-transcript').scrollTop,
+    panel: box(document.querySelector('.lf-fp-card')),
+  };
+}"""
+
+
+def test_a_thread_card_makes_room_for_the_panel_as_it_folds_not_at_the_next_key(
+    browser, serve
+):
+    """The panel folds its row, under the page's column, into the leaf in the window's
+    corner, under a card in the margin as tall as the window. The card makes room for
+    the leaf as the fold starts, and takes it back as the unfold starts, so neither the
+    panel's motion landing nor `c` to the card's reply afterwards moves the card or its
+    transcript."""
+    url = serve(LONG_PAGE)
+    question = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "revision": 1,
+            "author": "agent",
+            "text": "Should the second paragraph come first?",
+            "anchor": {"section": "p2"},
+        },
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "revision": 1,
+            "author": "agent",
+            "parent": question["id"],
+            "text": "The queue holds each edit until the server confirms it. " * 40,
+        },
+    )
+    page = open_page(browser, url)
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1728, 999)
+    page.evaluate(RELEASE_FOCUS)
+    page.keyboard.press("t")
+    thread = page.locator(".lf-margin-preview .lf-page-thread")
+    expect(thread).to_be_focused()
+    rendered(page)
+    unfolded = page.evaluate(CARD_BESIDE_PANEL)
+    panel = page.locator(".lf-floating-panel")
+    # The panel's motion is slowed and then held where it stands, so the card is read
+    # while the panel is still on its way, and again once `panel_settled` has finished
+    # the motion.
+    panel.evaluate(
+        """panel => {
+          panel.style.setProperty('--lf-motion-panel-fold', '60s');
+          panel.style.setProperty('--lf-motion-box-resize', '60s');
+        }"""
+    )
+    stood = unfolded
+    for rest in ("mark", "row"):
+        page.keyboard.press(".")
+        expect(panel).to_have_attribute("data-lf-rest", rest)
+        panel.evaluate(
+            """panel => {
+              for (const motion of panel.getAnimations({subtree: true})) motion.pause();
+            }"""
+        )
+        rendered(page)
+        moving = page.evaluate(CARD_BESIDE_PANEL)
+        assert moving["card"] != stood["card"], (stood, moving)
+        panel_settled(page, open=False)
+        rendered(page)
+        landed = page.evaluate(CARD_BESIDE_PANEL)
+        assert moving["panel"] != landed["panel"], (moving, landed)
+        assert moving["card"] == landed["card"], (moving, landed)
+        stood = landed
+        card, cover = landed["card"], landed["panel"]
+        if rest == "mark":
+            assert cover["left"] < card["right"], landed
+            assert card["bottom"] <= cover["top"], landed
+        else:
+            assert landed["card"] == unfolded["card"], (unfolded, landed)
+        page.keyboard.press("c")
+        expect(
+            text_field(page.locator(".lf-margin-preview"), name="Reply", exact=True)
+        ).to_be_focused()
+        rendered(page)
+        assert page.evaluate(CARD_BESIDE_PANEL) == landed, rest
+        page.keyboard.press("Escape")
+        expect(thread).to_be_focused()
 
 
 def test_a_forced_inline_thread_keeps_its_control_reachable_on_a_crowded_cluster(

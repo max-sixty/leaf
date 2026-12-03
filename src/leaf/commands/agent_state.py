@@ -43,6 +43,7 @@ from leaf.log.projection import (
     AuthoredOrders,
     StateProjection,
     ThreadMarkupReading,
+    canonical_reports,
     folded_positions,
     retirement_outcomes,
 )
@@ -541,9 +542,10 @@ def page_state(
         browser = served["browser"]
         view = browser["views"][str(active["revision"])]
         facts = EventFacts(page_dir, events, registry, browser["thread_memberships"])
+        document = reading.documents[active["revision"]]
         _apply_document_state(
             state,
-            reading.documents[active["revision"]],
+            document,
             stored_data,
             registry,
             facts,
@@ -553,7 +555,7 @@ def page_state(
                 stored_data["version"],
             ),
         )
-        state["reports"] = view["reports"]
+        state["reports"] = canonical_reports(document.projection)
         _apply_thread_state(state, reading.thread, registry, facts)
         served_threads = {thread["id"]: thread for thread in view["thread"]["threads"]}
         # The user's side between their updates: which of your messages they have not

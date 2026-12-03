@@ -6,7 +6,7 @@ from leaf.base.standing import answered, is_open, leading
 from leaf.log.events import UndoReading, is_reaction_chip, owed_turns
 from leaf.log.gesture_words import GestureWords, RevisionReader
 from leaf.log.history import history
-from leaf.log.projection import ThreadMarkupReading, canonical_reports, page_reading
+from leaf.log.projection import ThreadMarkupReading, page_reading
 from leaf.log.thread_context import thread_memberships
 from leaf.records.activity import turn_runs
 from leaf.records.document_reading import DocumentReading
@@ -86,7 +86,6 @@ def browser_state(
     events: list,
     active_revision: int,
     present: dict,
-    active: dict,
     view_revisions: set[int],
     now: str,
     revisions: RevisionReader | None = None,
@@ -157,21 +156,11 @@ def browser_state(
         ]
         _apply_thread_attention(items, thread["threads"], threads, workflows)
         documents[revision] = reading
-        projection = reading.projection
-        published_at = next(
-            (
-                event["ts"]
-                for event in reversed(events)
-                if event["kind"] == "note" and event["revision"] == revision
-            ),
-            active.get("activated_at") if active_revision == revision else None,
-        )
         views[str(revision)] = {
             "basis": {"revision": revision, "through_seq": through_seq},
             "document": browser_document(page),
             "thread": thread,
             "obligations": items,
-            "reports": canonical_reports(projection),
             "undo": browser_undo_candidates(
                 events,
                 reading,
@@ -179,7 +168,6 @@ def browser_state(
                 undo_reading=undo_reading,
                 words=words,
             ),
-            "published_at": published_at,
             "queues": queues(workflows, items, threads, reading.within),
         }
     wire = {
@@ -231,7 +219,6 @@ def project_browser_state(
         context.events,
         active_revision,
         context.presence,
-        active,
         wanted,
         context.now,
         context.revision,

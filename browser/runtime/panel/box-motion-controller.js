@@ -307,9 +307,10 @@ export function createBoxMotionController({
     if (reach === reachStated) return;
     reachStated = reach;
     // This runs in the box's size delivery, which may write only what no one observes
-    // (page-geometry.js). The margin hears the news of the room, and its pass places an
-    // open thread card in the same delivery, resizing a box shallower than any the
-    // delivery can still reach: a ResizeObserver loop. So the news waits for the frame.
+    // (page-geometry.js). A box placed in the room, such as an open thread card, places
+    // itself again on the news (dom/geometry.js, `watchCovers`), and could resize a box
+    // shallower than any the delivery can still reach: a ResizeObserver loop. So the
+    // news waits for the frame.
     roomFrame ||= nextRender(() => {
       roomFrame = 0;
       announceRoom();

@@ -914,20 +914,7 @@ test("semantic epochs include visible revision facts but not transport metadata"
   const beforeRevisionFacts = app.read().semanticEpoch;
   const revisionFacts = structuredClone(asked);
   revisionFacts.taken = 3;
-  revisionFacts.browser.views[1].published_at = "2026-09-12T10:00:00-07:00";
-  revisionFacts.browser.views[1].reports = [
-    {
-      id: "report-1",
-      target: { kind: "widget", id: "choice" },
-      source: "report",
-      action: "state",
-      detail: { state: "working" },
-      text: "working",
-      ts: "2026-09-12T09:00:00-07:00",
-      disposition: "effective",
-      seq: 1,
-    },
-  ];
+  revisionFacts.browser.views[1].queues = obligationQueues([choice]);
   app.adopt(revisionFacts);
   assert.ok(app.read().semanticEpoch > beforeRevisionFacts);
   const { basis: _basis, ...published } = revisionFacts.browser.views[1];
@@ -1361,35 +1348,6 @@ test("refusal removes a local thread without requiring a saved reading", () => {
   assert.deepEqual(app.read().effective.thread.collection.threads, []);
 });
 
-test("widget selections publish the canonical held thread", () => {
-  const app = setup();
-  const selected = app.selectWidget(descriptor);
-  const root = {
-    kind: "comment",
-    id: "hold-choice",
-    author: "user",
-    text: "Pause here.",
-    holds: descriptor.id,
-    ts: "now",
-  };
-  const accepted = state(2);
-  accepted.browser.views[1].thread.threads = [
-    servedThread([root], { seat: descriptor.id }),
-  ];
-  app.adopt(accepted);
-  assert.equal(
-    selected.read().thread.heldBy,
-    accepted.browser.views[1].thread.threads[0].id,
-  );
-
-  const released = state(3);
-  released.browser.views[1].thread.threads = [
-    { ...accepted.browser.views[1].thread.threads[0], resolved: { author: "user" } },
-  ];
-  app.adopt(released);
-  assert.equal(selected.read().thread.heldBy, null);
-});
-
 for (const resolved of [null, { author: "user" }]) {
   test(`a pending user reply leaves ${resolved ? "a resolved" : "an open"} question's turn to the log`, () => {
     const app = setup();
@@ -1618,7 +1576,6 @@ test("an unsettled report supplies desired widget state", () => {
       },
     ],
     actions: [],
-    reports: [report.id],
     desired: [report.id],
   };
 

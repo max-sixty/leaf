@@ -330,7 +330,6 @@ def test_a_view_reads_what_earlier_versions_asked_from_the_log():
         events,
         4,
         model.UNCLAIMED,
-        {"revision": 4, "version": 4},
         {3, 4},
         model.NOW,
     )
@@ -399,7 +398,6 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
         events,
         2,
         model.UNCLAIMED,
-        {"revision": 2, "version": 2},
         {1, 2},
         model.NOW,
     )

@@ -2,17 +2,19 @@
 
 Some readings of a page are dear to repeat: a revision's parse, a candidate's capture
 and check, the page's vocabulary, the activation answer, the presence token, the
-events its log holds. Others are what a later answer is built from, such as the
-readings the page's server last sent. Each is kept in the page's `PageMemory` under
-one of these rules, so a kept reading is never stale, only dropped, but for the
-activation answer the last rule names:
+events its log holds and the fold of them. Others are what a later answer is built
+from, such as the readings the page's server last sent. Each is kept in the page's
+`PageMemory` under one of these rules, so a kept reading is never stale, only
+dropped, but for the activation answer the last rule names:
 
 - A reading of files is kept beside their stamps and made again once one moves
   (`revision_artifact.read_revision`). A reading made over the page's layer is kept
   beside the layer's vocabulary and made again once another replaces it
   (`revision_artifact._Revisions`). A reading of the log, which only grows, is kept
   beside the place in the log it read to, and reads on from there
-  (`event_log.read_events`).
+  (`event_log.read_events`). The newest fold of the log beside a stored revision is
+  kept beside that revision, its vocabulary and the place in the log it read to,
+  and made again once any of them moves (`work_reading.page_work`).
 - A reading keyed by a name that never changes meaning is kept as it was made: a
   revision's marker names one bundle for good (`revision_artifact.read_artifact`).
 - A fact no file carries, such as whether another page's server is still running, is

@@ -2212,7 +2212,7 @@ def screenshot_slider_before(page: Page) -> None:
     shot = page.locator("#bg-shot")
     shot.locator(".lf-shotstage[aria-description]").wait_for()
     shot.locator(".lf-shot-views").get_by_text("Slider", exact=True).click()
-    divider = shot.get_by_role("scrollbar")
+    divider = shot.get_by_role("slider")
     divider.focus()
     page.keyboard.press("End")
     shot.get_by_role("button", name="Image options").click()

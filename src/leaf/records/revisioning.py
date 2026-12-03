@@ -8,13 +8,12 @@ is not a candidate, and `check_source` checks no transition for it (see its gate
 `PredecessorReading.unchanged`). How it publishes the revision, with the events and
 anchor moves the revision causes, is `revision_publication`'s.
 
-Every read of a live page activates the source first. A state read calls
-`activate_source`, and the news a visible tab asks for calls it only when
-`held_activation` doesn't cover the page as it stands. So `page_memory` keeps the
-last answer, keyed on the two readings `page_inputs.source_readings`
-returns: the source, and the history (the log and the revisions). That is how a
-saved `index.html` reaches an open tab: the next read sees the source change and
-makes the revision. A cached "no
+Every state read of a live page activates the source first, and `page_memory`
+keeps the last answer (`held_activation`), keyed on the two readings
+`page_inputs.source_readings` returns: the source, and the history (the log and the
+revisions). That is how a saved `index.html` reaches an open tab: the save moves the
+news, and the state read the news prompts sees the source change and makes the
+revision. A cached "no
 new revision" stays valid while only the log grows, because admission checked each
 event against the revision it names. A refusal is checked again when the source or
 the history changes. A stamp leaves the answer for the source it published
@@ -62,9 +61,7 @@ def activate_source(page_dir: Path, *, transaction=None) -> Activation:
 
 def held_activation(page_dir: Path, source: str, history: str) -> Activation | None:
     """The answer `activate_source` would give without checking anything, while the
-    one it holds still covers these `source_readings`, else None. A reader that
-    asks often, such as the news a tab polls, asks this first and takes the page's
-    transaction only to activate (`LivePage._activated`)."""
+    one it holds still covers these `source_readings`, else None."""
     answer = memo(page_dir, _Held).answer
     if (
         answer

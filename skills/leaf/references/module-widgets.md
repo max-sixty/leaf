@@ -257,9 +257,10 @@ as `lf-hold`, `drawn`, or `lf-walk`, it dispatches from a Mount as described her
   bound properties), as `connectedCallback` returns or when Leaf sets `state`; widgets
   waiting on bound data draw nothing until it arrives. Later sets draw in Effect UI's
   microtask flush before the next frame, with the element dispatching a `pending-task`
-  event the page waits for. Async Mount drawing dispatches its own `pending-task` carrying
-  its promise. When one update changes nested widgets, Leaf sets outer `state` before
-  inner `state`. Component-initiated draws (from clicks, timers, or Subscriptions) land
+  event the page waits for; the `state`, bound properties and `inputs` one update moves
+  reach the component as one set of props. Async Mount drawing dispatches its own
+  `pending-task` carrying its promise. When one update changes nested widgets, Leaf sets
+  outer `state` before inner `state`. Component-initiated draws (from clicks, timers, or Subscriptions) land
   in the same flush without automatic `pending-task`, `lf-commands`, or `lf-layout`
   events; if Leaf must reread declarations after one, dispatch them from a Mount (or
   report `drawn`; `module-state.md`, "Marking drawn data").

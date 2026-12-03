@@ -34,7 +34,7 @@
    resolve, or that had none, stands at the target's top; a reload keeps none. */
 import { resolveAnchor } from "./anchor-resolution.js";
 import { pageReadingVersion } from "./passages.js";
-import { clamp } from "../dom/rect.js";
+import { clamp } from "../lib/rect.js";
 import { targetSegments } from "./resolved-target.js";
 import { isElement, isText, upFrom, under } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";

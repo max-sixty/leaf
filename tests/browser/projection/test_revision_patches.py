@@ -600,7 +600,8 @@ def test_a_revision_reaches_markup_wherever_its_source_holds_it(browser, serve):
     assert page.evaluate(template) == "The first account."
     quoted = (
         "async () => { const api = await window.__lfCheckApi();"
-        " const reading = api.controllerOf(document.getElementById('qt-opts')).read();"
+        " const reading = api.controllerOf(document.getElementById('qt-opts'))"
+        " .readWith(api.readAtom);"
         " return { choose: reading.actions.choose.available,"
         " label: document.getElementById('qt-b').textContent.trim() }; }"
     )

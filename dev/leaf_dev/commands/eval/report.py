@@ -116,7 +116,7 @@ main > lf-tabs, #report-views { border-radius: 0; }
 .output-status { color: var(--lf-muted); font-size: .875rem; }
 .capture-actions + .output-status { display: block; }
 .report-meta { color: var(--lf-muted); font-size: .875rem; }
-main > lf-tabs:not(#report-views) > lf-tab:not(#all-results) :is(p, ul, ol, dl) { max-width: 82ch; }
+main > lf-tabs:not(#report-views) > lf-tab:not(#all-results) :is(p, ul, ol) { max-width: 82ch; }
 """
 
 
@@ -617,7 +617,12 @@ def exported_output(
         return f"Saved-page export unavailable · {detail}"
     if output_url:
         href = output_url.rstrip("/") + "/" + slot + "/index.html"
-        return f'<a href="{escape(href)}" target="_blank" rel="noopener">Open saved page</a>'
+        label = (
+            "Open saved HTML page"
+            if sample["diagnostics"]["condition"] == "html"
+            else "Open Leaf snapshot (recording disabled)"
+        )
+        return f'<a href="{escape(href)}" target="_blank" rel="noopener">{label}</a>'
     return f"Output not served: <code>{escape(str(target))}</code>"
 
 

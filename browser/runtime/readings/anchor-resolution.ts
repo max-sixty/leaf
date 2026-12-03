@@ -22,7 +22,7 @@ import {
   targetElement,
   passageGeometry,
 } from "./resolved-target.js";
-import { overlaps } from "../dom/rect.js";
+import { overlaps } from "../lib/rect.js";
 import { clippedContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
 import { shadowHost, under, upFrom, closestAcross } from "../lib/shadow-tree.js";

@@ -381,14 +381,33 @@ export function excludedByInert(node             ) {
 export const drawn = (box         ) =>
   box.checkVisibility({ contentVisibilityAuto: true });
 // The summary a closed disclosure draws: the first `<summary>` among its children.
-const ownSummary = (element         ) => {
-  const disclosure = element.parentElement;
+const ownSummary = (node      ) => {
+  const disclosure = node.parentElement;
   return (
-    element.localName === "summary" &&
-    disclosure instanceof HTMLDetailsElement &&
-    disclosure.querySelector(":scope > summary") === element
+    isElement(node) &&
+    node.localName === "summary" &&
+    isHTML(disclosure, "details") &&
+    disclosure.querySelector(":scope > summary") === node
   );
 };
+// Whether `holder` leaves `child`, a node it draws as its child, undrawn: a closed
+// disclosure draws its summary alone, and a box `content-visibility` sets skips all it
+// holds. An `auto` box skips it only off screen, and on screen draws it within its own
+// box, so the answer holds where the holder has no area (`eachShownPart`) or the browser
+// reports the child undrawn (`skipper`), and not for each child of a box on screen. One
+// case reads wrong: the browser reports a `display: contents` child of an `auto` box on
+// screen undrawn, though it draws what it holds. An element with no box of its own skips
+// nothing that way, whatever it computes. The values that skip are named, so an engine that computes no value for the
+// property, as WebKit before 18 does, reads as skipping nothing. `style` is the
+// holder's computed style, for a caller that has it already.
+export const leavesUndrawn = (
+  holder         ,
+  child      ,
+  style                      = getComputedStyle(holder),
+) =>
+  isHTML(holder, "details")
+    ? !holder.open && !ownSummary(child)
+    : style.display !== "contents" && /^(auto|hidden)$/.test(style.contentVisibility);
 export const skipper = (element         )                 => {
   if (drawn(element)) return null;
   let child = element;
@@ -397,10 +416,7 @@ export const skipper = (element         )                 => {
     child = box;
     box = renderedParent(box);
   }
-  if (!box) return null;
-  if (box.localName === "details")
-    return !box.hasAttribute("open") && !ownSummary(child) ? box : null;
-  return getComputedStyle(box).contentVisibility !== "visible" ? box : null;
+  return box && leavesUndrawn(box, child) ? box : null;
 };
 export const skipped = (element         ) => Boolean(skipper(element));
 

@@ -6,7 +6,7 @@ run, so the packages the page selects, its theme among them, are the author's
 choice and a case can score it. The agent may edit,
 run commands and check rendering; this executor independently checks the final
 page, plain and with `--render`, without repairing it. Existing assertions read
-the authored HTML, not a claim in the reply. Authors' render checks follow the
+the authored Leaf markup or the loaded plain HTML document. Authors' render checks follow the
 viewed window as in normal use; evaluator-owned checks keep the fixed viewport.
 Page files, prompts, native traces
 and both checks' output survive in the sample's evidence directory. The final
@@ -229,6 +229,8 @@ def execute(
                 viewports=viewports,
             )
             if leaf:
+                document = page / "index.html"
+                output = document.read_text() if document.is_file() else ""
                 plain = run_leaf(payload, state, "page", "check", str(page))
                 check = run_leaf(payload, state, "page", "check", str(page), "--render")
                 plain_output = plain.stdout + plain.stderr
@@ -247,6 +249,7 @@ def execute(
                 ):
                     view.on("pageerror", lambda error: errors.append(str(error)))
                     load(view, url)
+                    output = view.content()
                     rendered = view.locator("body > *").count() > 0
                 plain_output = "Plain HTML has no source check\n"
                 render_output = (
@@ -260,8 +263,6 @@ def execute(
             (evidence / "check-plain.txt").write_text(plain_output)
             (evidence / "check.txt").write_text(render_output)
 
-            document = page / "index.html"
-            output = document.read_text() if document.is_file() else ""
             # What each widget bound to a `source` draws, which the HTML names but
             # doesn't hold, so a rubric can read a patch or a code view as the
             # reader sees it.

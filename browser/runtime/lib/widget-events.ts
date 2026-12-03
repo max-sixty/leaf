@@ -37,6 +37,17 @@ export const CONNECT = "lf-connect";
 // nothing replaces the nodes under the user's hand.
 export const HOLD = "lf-hold";
 
+// Starts a hold on `host` (`HOLD`) and returns what ends it.
+export function hold(host: EventTarget): () => void {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  host.dispatchEvent(
+    Object.assign(new Event(HOLD, { bubbles: true, composed: true }), {
+      complete: promise,
+    }),
+  );
+  return () => resolve();
+}
+
 // ResizeObserver covers size changes. A view swap can instead keep its outer box while
 // rearranging descendants, so the widget states that geometry change explicitly, with a
 // bubbling, composed event on the element whose parts moved, and geometry readers

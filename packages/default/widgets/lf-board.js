@@ -116,7 +116,7 @@
  * (`AnnounceGrab`). The page's own
  * keys still work mid-grab, and
  * that is not an oversight: any of them that takes focus off the grip (c into the
- * composer, d to the next Decision) moves the user's current location off it, and that
+ * composer, m to the next item On Me) moves the user's current location off it, and that
  * cancels the grab and puts the card back where it was. A held card therefore cannot be
  * stranded by a press that moves the user elsewhere, which is what suspending the page
  * would have been for. */
@@ -156,7 +156,7 @@ import { motionTime } from "/runtime/lib/motion-timing.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
-import { ANNOUNCE, HOLD } from "/runtime/lib/widget-events.js";
+import { ANNOUNCE, hold } from "/runtime/lib/widget-events.js";
 import { CardFace, cardHolding, gripOf, ownerOf } from "./lf-card.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { isHTML } from "/runtime/lib/shadow-tree.js";
@@ -1254,13 +1254,7 @@ const ShowBoard = Mount.makeStream(
 const HoldBoard = (host         )                                   =>
   Subscription.direct("HoldBoard", undefined, undefined, () => {
     if (!(host instanceof Element)) return () => {};
-    const hold = Promise.withResolvers      ();
-    host.dispatchEvent(
-      Object.assign(new Event(HOLD, { bubbles: true, composed: true }), {
-        complete: hold.promise,
-      }),
-    );
-    return () => hold.resolve();
+    return hold(host);
   });
 
 // How near an edge of a scroller the pointer brings it to scroll, and how far it

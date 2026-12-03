@@ -13,12 +13,18 @@ import {
   intersect,
   overlapsAcross,
   union,
-} from "./rect.js";
+} from "../lib/rect.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { watchScrolls } from "./arrivals.js";
 import { reachable } from "./scrolling.js";
-import { holdingElement, isHTML, isElement, isSVG } from "../lib/shadow-tree.js";
-import { contentsRects, draws, elementBox } from "../lib/shown-box.js";
+import {
+  holdingElement,
+  isHTML,
+  isElement,
+  isSVG,
+  upFrom,
+} from "../lib/shadow-tree.js";
+import { contentsRects, draws, eachShownPart, elementBox } from "../lib/shown-box.js";
 import {
   carriedBox,
   elementAxes,
@@ -58,9 +64,10 @@ export const visualViewport = nativeViewport;
 
 /* Shared readings of the boxes the page actually shows.
 
-   `shownBox` returns an element's own box or the union of the boxes its
-   `display: contents` descendants paint. `shownParts` returns the visible elements on
-   which an outline can be drawn, and `shownExtent` the box they cover together.
+   `shownBox` returns an element's own box, or for one with no box of its own the
+   union of the parts it shows as (`eachShownPart`, lib/shown-box.js). `shownParts`
+   returns the visible elements on which an outline can be drawn, and `shownExtent` the
+   box they cover together.
    `shownRect` clips an element's `shownBox` through scrolling ancestors' visible bands
    (less the sticky headers stuck over their tops) and the viewport, following native
    positioned containing blocks past intermediate overflow clips. It is what a box may
@@ -887,21 +894,20 @@ export function shownBox(el         )          {
 // agent sent stands inside the panel, and asked about the page instead it would have no
 // child of its own left to fall back to.
 //
-// A box with no area may hold content the browser skips, as a closed tab's panel does.
-// A reading of what is drawn now leaves that content out (`leaveSkipped`) rather than
-// read its boxes, which lays it out to answer: Firefox can take hundreds of milliseconds
-// to lay out a closed tab's panel holding a text document of several megabytes.
-// A mark that must stand once the content is drawn reads it, and pays (lib/shadow-tree.js,
-// `skipped`).
-export function shownParts(
-  el         ,
-  { leaveSkipped = false }                             = {},
-)            {
-  const r = el.getBoundingClientRect();
-  if (r.width && r.height) return [el];
-  return [...el.children]
-    .filter((child) => !uiInside(child, el) && !(leaveSkipped && skipped(child)))
-    .flatMap((child) => shownParts(child, { leaveSkipped }));
+// The parts are the elements among the parts `el` shows as (`eachShownPart`,
+// lib/shown-box.js), so a shut tab's panel beneath `el` adds none of the words it holds.
+// Each child is asked whether it is chrome bounded at the element holding it, which for
+// a node slotted into a widget is its own parent rather than the slot it draws in.
+export function shownParts(el         )            {
+  const parts            = [];
+  eachShownPart(
+    el,
+    (part) => {
+      if (isElement(part)) parts.push(part);
+    },
+    (child) => uiInside(child, upFrom(child)),
+  );
+  return parts;
 }
 // The elements the marks Leaf draws round `el` stand on: each part `el` shows through
 // (`shownParts`), or the frame that part is drawn in (`drawnFrame`). Where `el` stands
@@ -948,7 +954,7 @@ export const shownExtent = (el         ) =>
 // (`--lf-list-inset`) on the item's start side. Every other box reaches 0, such as an
 // item's second paragraph, which no marker stands beside, or a link that opens an item,
 // which keeps to its own edge. What a target draws (`inkedBox`), where its marks stand
-// (`markedBox`) and the marks a box draws round itself (surfaces.css,
+// (`markedBox`) and the marks a box draws round itself (element-marks.css,
 // `[data-lf-beside-marker]`) all reach by this.
 function markerReach(box         )                                  {
   const none = { left: 0, right: 0 };
@@ -1143,7 +1149,7 @@ function markedOf(
     bottom: ink.bottom + room * scale.y,
   };
 }
-// Where the marks Leaf draws round `target` stand (surfaces.css): round each shown
+// Where the marks Leaf draws round `target` stand (element-marks.css): round each shown
 // part, the room its band takes outside what the part draws (`inkedBox`), together;
 // or null where no part shows. Every box states its room whether or not a mark shows,
 // so a surface that stands clear of the marks, such as a thread's card or a preview,

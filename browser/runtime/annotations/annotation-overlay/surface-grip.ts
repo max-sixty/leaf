@@ -21,7 +21,7 @@
    move is presentation, not a decision, so nothing reaches the log. */
 import { el } from "../../lib/elements.js";
 import { translateAxes } from "../../dom/element-axes.js";
-import { clamp } from "../../dom/rect.js";
+import { clamp } from "../../lib/rect.js";
 import { cancelAnimation, nextAnimation } from "../../base/rendering.js";
 import { layoutPx } from "../../lib/keeps.js";
 import type { Box } from "../../base/box.js";

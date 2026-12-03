@@ -1,21 +1,11 @@
 /* Leaf's values for Web Awesome's tokens. Upstream's document-root theme
    (vendor/webawesome-theme.css, its custom properties only) supplies defaults through
    inheritance, including declared shadow stages. Map Leaf tokens at that same root so
-   upstream's derived tokens resolve against them, and on each of the chrome's parts and
-   on controls so local Leaf palettes still apply (tokens.css, at --lf-r-s). A page without Leaf takes both at its root
-   (`leaf.source.layer.portable_sheet`), as it takes tokens.css, so the faces Leaf takes from
-   the library (controls.css) look the same in its widgets. Public parts carry Leaf's
-   logical focus, rather than a second native focus ring (components/webawesome.css). */
+   upstream's derived tokens resolve against them, and on each of the chrome's parts so
+   local Leaf palettes still apply (tokens.css, at --lf-r-s). A page without Leaf takes
+   both at its root (`leaf.source.layer.portable_sheet`), as it takes tokens.css, so the
+   faces Leaf takes from the library (controls.css) look the same in its widgets. */
 :where(:root),
-wa-copy-button,
-wa-comparison,
-wa-radio-group,
-wa-radio,
-wa-slider,
-wa-tooltip,
-wa-select,
-wa-option,
-wa-input,
 .lf-chrome [part] {
   --wa-font-family-body: var(--lf-sans);
   --wa-color-surface-raised: var(--lf-card);
@@ -25,9 +15,8 @@ wa-input,
   --wa-color-text-normal: var(--lf-ink);
   --wa-color-text-quiet: var(--lf-muted);
   --wa-color-neutral-fill-quiet: var(--lf-field);
-  /* The vendor's hover and track fill. It stands on --lf-card (a listbox, a slider's
-     panel), so --lf-card here drew an option's hover and a slider's unfilled track in the
-     colour of the ground they sit on; --lf-chip is the fill Leaf's own chips wear. */
+  /* The vendor's hover fill. It stands on --lf-card, so --lf-card here drew hover in
+     the colour of the ground it sits on; --lf-chip is the fill Leaf's own chips wear. */
   --wa-color-neutral-fill-normal: var(--lf-chip);
   --wa-color-neutral-border-normal: var(--lf-border);
   /* A control's outline, an unchosen radio's or checkbox's (controls.css, `.lf-choice`):
@@ -58,38 +47,13 @@ wa-input,
   --wa-border-radius-m: var(--lf-r);
   --wa-border-radius-l: var(--lf-r-l);
   --wa-form-control-border-radius: var(--lf-r);
-  /* Leaf's logical focus owner paints the band. The vendor's native focus and open
-     states must not paint another, including during a held label press. */
+  /* Leaf's logical focus owner paints the band; suppress upstream's focus ring on
+     projected native controls. */
   --wa-focus-ring-style: none;
   --wa-form-control-background-color: var(--lf-field);
   --wa-form-control-border-color: var(--lf-border);
   --wa-form-control-value-color: var(--lf-ink);
   --wa-form-control-placeholder-color: var(--lf-quiet);
-  /* A line tall (`--lf-line`) whatever its type would make it, restated on each
-     control so a place that sets the line sets it here too. */
+  /* A line tall (`--lf-line`) whatever its type would make it. */
   --wa-form-control-height: var(--lf-line);
-}
-/* Controls inherit typography through their hosts. Reset the surrounding prose's
-   face without overriding the component's size, weight, line height or state ink.
-   `:not(:root)` holds the weight of a class over a control's own rules
-   (webawesome.css); each host is named alone (browser/AGENTS.md, "A rule costs only
-   the elements it could style"). */
-wa-copy-button:not(:root),
-wa-comparison:not(:root),
-wa-radio-group:not(:root),
-wa-radio:not(:root),
-wa-slider:not(:root),
-wa-tooltip:not(:root),
-wa-select:not(:root),
-wa-option:not(:root),
-wa-input:not(:root) {
-  font-family: var(--wa-font-family-body);
-  font-style: normal;
-  font-variant: normal;
-  font-stretch: normal;
-  font-feature-settings: normal;
-  font-variation-settings: normal;
-  letter-spacing: normal;
-  word-spacing: normal;
-  text-transform: none;
 }

@@ -24,7 +24,8 @@ test("Thread destinations without a page preview retain canonical targets and sh
   document.body.append(owner);
   const destinations = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAt: (id) => (id === thread.dataset.lfThread ? { place: owner } : null),
+    placedAtWith: (_get, id) =>
+      id === thread.dataset.lfThread ? { place: owner } : null,
   });
   control.focus();
   assert.equal(destinations.threadHere(), thread);
@@ -416,7 +417,7 @@ test("superseding a blocked primary destination completes its prior navigation",
         },
       };
       const router = createThreadDestinations({
-        placedAt: () => null,
+        placedAtWith: () => null,
         primaryPresentation: () => primary,
       });
       const firstNavigation = router.openPageThread(id, { focus: false });
@@ -458,7 +459,7 @@ test("a thread the primary declines and nothing on the page shows is asked of it
   };
   const router = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAt: () => null,
+    placedAtWith: () => null,
     primaryPresentation: () => primary,
   });
   const landed = await router.openPageThread(id, { focus: false });
@@ -493,7 +494,7 @@ test("a primary reader receives request.page only once the page commits to showi
   };
   const fallbackRouter = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAt: () => null,
+    placedAtWith: () => null,
     primaryPresentation: () => fallbackPrimary,
     preview: {
       open: () => null,
@@ -528,7 +529,7 @@ test("a primary reader receives request.page only once the page commits to showi
   };
   const previewRouter = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAt: () => null,
+    placedAtWith: () => null,
     primaryPresentation: () => previewPrimary,
     preview: {
       open: () => ({ presented: presented.promise }),
@@ -586,7 +587,7 @@ test("a declining returnToPage does not abort an in-flight primary route", async
   };
   const router = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAt: () => null,
+    placedAtWith: () => null,
     primaryPresentation: () => primary,
     preview: {
       open: () => null,
@@ -640,7 +641,7 @@ test("a primary reader returning a thenable waits for layout before update and d
   };
   const router = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAt: () => null,
+    placedAtWith: () => null,
     primaryPresentation: () => primary,
   });
 
@@ -678,7 +679,7 @@ test("cancelOpen aborts an in-flight primary thread navigation", async () => {
   };
   const router = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAt: () => null,
+    placedAtWith: () => null,
     primaryPresentation: () => primary,
   });
 

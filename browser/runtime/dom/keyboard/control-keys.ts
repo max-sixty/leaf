@@ -61,6 +61,8 @@ import { projectControlShortcuts, reflectElementShortcuts } from "./scopes.js";
 import { nativeActivationAt } from "./text-entry.js";
 import { focused, focusRevision } from "../focus.js";
 import { untracked } from "/vendor/signals-core.js";
+import type { AtomRead } from "../../base/state-atom.js";
+import { documentChangesAtom } from "../../state/semantic-state.js";
 import type { Command, Scope } from "./bindings.js";
 
 /** The page's commands that open a scope (`opens`, bindings.js), each with that scope:
@@ -134,6 +136,13 @@ export function commandBindingsNow(id: string) {
 }
 /** Those bindings, each spelled as a key chip spells it. */
 export const commandKeysNow = (id: string) => commandBindingsNow(id).map(spell);
+/** Those keys as a view reads them through `get`: the `when` each command's owner wrote
+ * may read the page, so the view follows the page as it is presented
+ * (`presentDocument`). */
+export const commandKeysNowWith = (get: AtomRead, id: string) => {
+  get(documentChangesAtom);
+  return commandKeysNow(id);
+};
 
 /** The dispatcher's reachable bindings from where the user is now, each control they
  * press and the bindings that run each command, by its id, read afresh and kept by no

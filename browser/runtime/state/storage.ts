@@ -1,7 +1,7 @@
 /* Browser state has one backing policy, selected by prepaint and shared
  * by bootstrap and the runtime. Isolated samples keep stores inside their disposable realm; ordinary
  * documents use native scoped storage, whose refusal never prevents reading. */
-import { type AtomRead, createStateAtom } from "../base/state-atom.js";
+import { type AtomRead, createStateAtom, mirrored } from "../base/state-atom.js";
 
 // ---------- which page the stores are scoped to ----------
 // Prepaint declares the page scope once; widget state and chrome use that same prefix.
@@ -52,8 +52,10 @@ export const userStore = window.lfStorage.userStore;
 // Which of a view's arrangements the user chose, such as On Me's grouping, kept for
 // every page as the chrome they arrange is: the stored value while it is one of
 // `values`, else null, as a store that refuses reads, so the caller's default stands.
-// Backed by a state atom updated on writes and `"storage"` events from other tabs, so
-// Effect readers (`readWith`) and legacy readers (`read`) both follow changes.
+// Backed by a state atom that every write brings current: one in this document, which
+// the store announces (`lf-stored`), and one in another, which the browser announces
+// (`"storage"`). So a reader follows it through `get` (`readWith`), and a Preact reader
+// through the mirrors (`read`).
 export const userChoice = <T extends string>(key: string, values: readonly T[]) => {
   const current = (): T | null => {
     const value = userStore.get(key);
@@ -64,15 +66,15 @@ export const userChoice = <T extends string>(key: string, values: readonly T[]) 
     choice.set(current());
   };
   window.addEventListener("storage", catchUp);
+  const kept = userStore.where(key);
+  document.addEventListener("lf-stored", (event) => {
+    const written = (event as CustomEvent<typeof kept>).detail;
+    if (written.store === kept.store && written.key === kept.key) catchUp();
+  });
+  const readWith = (get: AtomRead) => get(choice.atom);
   return Object.freeze({
-    read: () => {
-      catchUp();
-      return choice.read();
-    },
-    readWith: (get: AtomRead) => get(choice.atom),
-    write: (value: T | null) => {
-      userStore.set(key, value);
-      catchUp();
-    },
+    read: () => readWith(mirrored),
+    readWith,
+    write: (value: T | null) => void userStore.set(key, value),
   });
 };

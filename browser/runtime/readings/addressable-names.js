@@ -15,6 +15,8 @@ import { upFrom } from "../lib/shadow-tree.js";
 import { uiInside } from "../base/ui-marks.js";
 import { excerptWords } from "../lib/words.js";
 
+import { documentChangesAtom } from "../state/semantic-state.js";
+
 // The label is rooted at the addressable and reads its authored words. Generated annotation
 // chrome is excluded by the same passage reader used for anchor resolution. Display
 // surfaces constrain these complete words to their available space.
@@ -190,6 +192,16 @@ export function addressableLabel(element                            ) {
   if (registered(element)) return "";
   return excerptWords(addressableSays(element), LABEL_WORDS);
 }
+// The label as a view reads it through `get`: it is read from the page, so the view
+// follows the page as it is presented (`presentDocument`). A reader of the label
+// without `get` doesn't follow the presentation.
+export const addressableLabelWith = (
+  get          ,
+  element                            ,
+) => {
+  get(documentChangesAtom);
+  return addressableLabel(element);
+};
 
 // The name of the nearest element holding `element` that has one, short of the document
 // it stands in (the page's column, or a message's body), or "": a question's options are

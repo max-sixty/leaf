@@ -342,19 +342,12 @@ lf-shot {
   }
 }
 .lf-shotcomparison {
-  display: block;
+  position: relative;
+  display: grid;
   grid-area: 1 / 1;
   inline-size: var(--lf-shot-frame-width);
   block-size: var(--lf-shot-frame-height);
-  --divider-width: 2px;
-  --handle-size: 30px;
-  --wa-color-surface-default: var(--lf-card);
-  --wa-color-neutral-on-quiet: var(--lf-ink-2);
-  --wa-focus-ring: var(--lf-focus-ring);
-  --wa-focus-ring-offset: 1px;
-}
-.lf-shotcomparison::part(divider) {
-  background: var(--lf-ink-2);
+  user-select: none;
 }
 .lf-shotcomparison .lf-shotviewport {
   box-shadow: none;
@@ -370,25 +363,99 @@ lf-shot {
     margin: 1px;
   }
   .lf-shotcomparison .lf-shotframe {
+    grid-area: 1 / 1;
     inline-size: var(--lf-shot-frame-width);
     border: 0;
   }
+  .lf-shotcomparison .lf-shotframe[data-lf-state="before"] {
+    z-index: 1;
+    clip-path: inset(0 calc(100% - var(--lf-shot-position, 50%)) 0 0);
+  }
+  .lf-shotcomparison .lf-shotframe[data-lf-state="after"] {
+    clip-path: inset(0 0 0 var(--lf-shot-position, 50%));
+  }
+  .lf-shotcomparison:dir(rtl) .lf-shotframe[data-lf-state="before"] {
+    clip-path: inset(0 0 0 calc(100% - var(--lf-shot-position, 50%)));
+  }
+  .lf-shotcomparison:dir(rtl) .lf-shotframe[data-lf-state="after"] {
+    clip-path: inset(0 var(--lf-shot-position, 50%) 0 0);
+  }
 }
-.lf-shotcomparison::part(handle) {
+.lf-shot-slider-control {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.lf-shot-divider-track {
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+}
+.lf-shot-divider-line {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--lf-shot-position, 50%);
+  transform: translateX(-50%);
+  inline-size: 10px;
+  padding-inline: 4px;
+  background: var(--lf-ink-2);
+  background-clip: content-box;
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+.lf-shotcomparison:dir(rtl) .lf-shot-divider-line {
+  transform: translateX(50%);
+}
+.lf-shot-divider-handle {
+  position: absolute;
+  left: var(--slider-thumb-position, 50%);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 50%;
   border: 1px solid var(--lf-ink-2);
+  background: var(--lf-card);
+  color: var(--lf-ink-2);
   box-shadow: var(--lf-raise-1);
   opacity: 0.52;
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: pan-y;
+  z-index: 3;
+  --lf-ring-at: var(--lf-focus-ring-gap);
 }
-.lf-shotcomparison:where(
-    :is([position="0"], [position="100"]):not(:hover)
-  )::part(handle) {
+.lf-shot-divider-input {
+  --lf-focus-box: .lf-shot-divider-handle;
+}
+.lf-shot-divider-input[data-lf-focus-visible] {
+  outline: none;
+}
+.lf-shotcomparison:where([data-lf-position="0"]) .lf-shot-divider-handle,
+.lf-shotcomparison:where([data-lf-position="100"]) .lf-shot-divider-handle {
   opacity: 0.18;
 }
 /* Reading an image with the pointer over it keeps the handle faint. Only aiming
  * at the handle, keyboard focus or a drag brings it forward. */
-.lf-shotcomparison::part(handle):hover,
-.lf-shotcomparison::part(handle lf-focus-visible-within),
-.lf-shotcomparison:state(dragging)::part(handle) {
+@media (hover: hover) {
+  .lf-shotcomparison:hover .lf-shot-divider-handle {
+    opacity: 0.52;
+  }
+  .lf-shotcomparison .lf-shot-divider-handle:hover {
+    opacity: 1;
+  }
+}
+.lf-shotcomparison .lf-shot-divider-handle[data-lf-control-focus-visible] {
+  --lf-wears-ring: 1;
+  outline: var(--lf-focus-ring);
+  opacity: 1;
+}
+.lf-shotcomparison .lf-shot-divider-handle[data-dragging] {
   opacity: 1;
 }
 .lf-shot-handle {
@@ -504,29 +571,9 @@ lf-shot {
     visibility: visible;
     overflow: visible;
   }
-  /* The pixel view is an image too, and the one paper leaves out. */
-  .lf-shotpixels {
-    display: none;
-  }
-  .lf-shotcomparison::part(after),
-  .lf-shotcomparison::part(before) {
-    position: static;
-    display: block;
-    clip-path: none;
-  }
-  .lf-shotcomparison::part(base) {
-    display: flex;
-    flex-direction: column;
-  }
-  /* Slider slots are reversed so Before occupies its left-hand reveal. Paper
-     restores source order rather than printing that implementation order. */
-  .lf-shotcomparison::part(before) {
-    order: 2;
-  }
-  .lf-shotcomparison::part(after) {
-    order: 1;
-  }
-  .lf-shotcomparison::part(divider) {
+  /* The pixel view and interactive slider chrome stay off paper. */
+  .lf-shotpixels,
+  .lf-shot-slider-control {
     display: none;
   }
   .lf-shotimage {

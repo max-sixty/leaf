@@ -24,8 +24,34 @@ function readContents<T>(node: Node, read: (range: Range) => T): T {
 // The boxes of the lines `node`'s contents are drawn in, and the box around them all.
 export const contentsRects = (node: Node) =>
   readContents(node, (range) => [...range.getClientRects()]);
-const contentsBox = (node: Node) =>
-  readContents(node, (range) => range.getBoundingClientRect());
+// The box round what a boxless element's contents draw: each child element's box as
+// `elementBox` reads it, and each text child's lines. A child the page skips, such as a
+// shut tab's panel, adds no box: it draws none. A range over all the contents would
+// make the browser lay out every skipped box it holds and answer with words nobody
+// sees, which beside a tab list holding fifty shut panels took a third of a second.
+// A box without area adds nothing, as in the platform's own union.
+function contentsBox(node: Element) {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const child of node.childNodes) {
+    const box =
+      child instanceof Element
+        ? elementBox(child)
+        : child.nodeType === Node.TEXT_NODE
+          ? readContents(child, (range) => range.getBoundingClientRect())
+          : null;
+    if (!box?.width || !box.height) continue;
+    left = Math.min(left, box.left);
+    top = Math.min(top, box.top);
+    right = Math.max(right, box.right);
+    bottom = Math.max(bottom, box.bottom);
+  }
+  return left === Infinity
+    ? new DOMRect()
+    : new DOMRect(left, top, right - left, bottom - top);
+}
 
 // What draws something to see without words: a replaced element, or a widget, which is
 // a custom element. Empty boxes and spacers draw nothing, so no place stands on them.
@@ -35,7 +61,7 @@ export const draws = (element: Element) =>
 
 // The box an element shows as. An element that generates none of its own — a
 // display: contents wrapper — shows as what its contents paint, so its bounds are
-// theirs, and a range asks the platform for that union in one read. Its own rect is
+// theirs (`contentsBox`). Its own rect is
 // (0,0) at the document's origin, which is not a degenerate box but a wrong one: it
 // reads as a real place at the top of the page, so whatever measured it travelled there.
 //

@@ -26,13 +26,15 @@ def test_hidden_boxes_keep_native_bounds_until_tabs_reveal(browser, serve):
 </lf-tabs>
 <div id="contents" style="display: contents"><p>Visible boxless evidence.</p></div>
 <div id="zero" style="width: 0; height: 0; white-space: nowrap">Overflowing words.</div>
+<div id="holder" style="display: contents"><p id="held">Shown beside a shut panel.</p>
+  <div hidden="until-found"><p style="height: 900px">Words nobody sees yet.</p></div></div>
 """,
             )
         ),
     )
     boxes = """async () => {
       const {shownBox} = await window.__lfCheckApi();
-      return Object.fromEntries(['outer', 'inner', 'destination', 'contents', 'zero'].map(id => {
+      return Object.fromEntries(['outer', 'inner', 'destination', 'contents', 'zero', 'holder', 'held'].map(id => {
         const el = document.getElementById(id);
         const box = shownBox(el);
         const native = el.getBoundingClientRect();
@@ -52,6 +54,8 @@ def test_hidden_boxes_keep_native_bounds_until_tabs_reveal(browser, serve):
     assert before["contents"]["width"] > 0 and before["contents"]["height"] > 0
     assert before["zero"]["width"] == before["zero"]["nativeWidth"] == 0
     assert before["zero"]["height"] == before["zero"]["nativeHeight"] == 0
+    # A boxless wrapper shows as what its contents draw, and a shut panel draws nothing.
+    assert before["holder"]["height"] == before["held"]["height"] > 0, before
 
     page.get_by_role("tab", name="Evidence", exact=True).click()
     page.get_by_role("tab", name="Saved", exact=True).click()

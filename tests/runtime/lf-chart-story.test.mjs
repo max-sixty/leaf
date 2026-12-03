@@ -5,10 +5,7 @@ import { Component, Effect } from "/vendor/effect-ui.js";
 import { Chart } from "../../packages/default/widgets/lf-chart.js";
 
 const setup = Effect.gen(function* () {
-  const story = yield* Story.make(Chart, {
-    host: document.createElement("lf-chart"),
-    source: "",
-  });
+  const story = yield* Story.make(Chart, { source: "" });
   story.send({
     _tag: "Drawn",
     info: { axis: "x", lengths: [4, 2], height: 220 },

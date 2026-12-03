@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Component, Effect, Equal } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
 import {
@@ -32,16 +32,13 @@ const patch = (path, lines = 1) =>
   `@@ -1,${lines} +1,${lines} @@\n` +
   Array.from({ length: lines }, (_, line) => `-old ${line}\n+new ${line}\n`).join("");
 
-// The element stands in as a node compared as itself, as `inputs` marks the nodes it
-// reads.
-const host = Equal.byReferenceUnsafe(document.createElement("lf-diff"));
 const props = {
-  host,
   refusal: null,
   singleFile: false,
   collapsed: false,
   overflow: null,
   pinned: true,
+  host: document.createElement("lf-diff"),
   commentable: true,
   notes: [],
   value: patch("a.py") + patch("b.py"),
@@ -60,6 +57,23 @@ const rendering = (s) =>
       (/** @type {string} */ key) => key.startsWith("render:") && key.includes(path),
     ),
   );
+
+test("a root the element starts again draws from the parse its last root read", () => {
+  /** @type {string[]} */
+  const drawn = [];
+  const draw = () =>
+    story((s) =>
+      drawn.push(
+        s.subscriptions
+          .filter((/** @type {string} */ key) => key.startsWith("render:"))
+          .join(),
+      ),
+    );
+  draw();
+  draw();
+  assert.ok(drawn[0]);
+  assert.equal(drawn[1], drawn[0]);
+});
 
 test("each open file is rendered as it arrives, and a closed one as it opens", () => {
   story((s) => assert.deepEqual(rendering(s), ["a.py", "b.py"]));
@@ -101,16 +115,9 @@ test("file view renders the file it shows, and the one a reveal selects", () =>
   ));
 
 /** Resolve the return of focus the story's last message asked for, after checking
- *  where it goes. Its args hold the element, which `expectExact` would walk, so it is
- *  checked as itself. @param {any} s @param {boolean} toSearch */
-const returned = (s, toSearch) => {
-  const { command } = s.pending.find(
-    (/** @type {any} */ { command }) => command.name === "ReturnDiffFocus",
-  );
-  assert.equal(command.args.host, host);
-  assert.equal(command.args.toSearch, toSearch);
-  s.resolve(ReturnFocus, Component.noop);
-};
+ *  where it goes. @param {any} s @param {boolean} toSearch */
+const returned = (s, toSearch) =>
+  s.expectExact(ReturnFocus.make({ toSearch })).resolve(ReturnFocus, Component.noop);
 
 test("Escape clears a live query and returns to the filter, then leaves it", () =>
   story((s) => {

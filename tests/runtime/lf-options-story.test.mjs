@@ -27,6 +27,7 @@ const reading = (picked, more = {}) => ({
 });
 
 const props = {
+  id: "ship-or-hold",
   multiple: false,
   settled: false,
   choosable: true,
@@ -184,6 +185,6 @@ test("a digit names an option for good: one added later takes the next, and keep
 test("the key for another option puts the user in the add field", () =>
   tell({}, (s) => {
     s.send({ _tag: "ReachedAnother" })
-      .expectExact(ReachAnother.make({ host: undefined }))
+      .expectExact(ReachAnother.make())
       .resolve(ReachAnother, Component.noop);
   }));

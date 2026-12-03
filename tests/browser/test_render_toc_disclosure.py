@@ -150,6 +150,35 @@ def test_contents_disclosure_keeps_its_links_focus_and_open_state(
     expect(toc.get_by_role("link")).to_have_count(0)
 
 
+def test_the_contents_follow_a_section_a_revision_recreates_unchanged(browser, serve):
+    """A revision can replace a section with another element of the same id, heading
+    and level, which leaves every row of the outline as it was. The reader's place
+    follows the new section, not the one the revision took away."""
+    tall = '<div style="height: 1200px"></div>'
+    source = leaf_page(
+        "recreated contents",
+        '<h1>Report</h1><lf-toc id="contents"></lf-toc>'
+        f'<section id="evidence"><h2>Evidence</h2>{tall}</section>'
+        f'<section id="decision"><h2>Decision</h2>{tall}</section>',
+    )
+    page = open_page(browser, live_url(serve(source)))
+    resized(page, 1440, 900)
+    decision = page.locator('#contents a[href="#decision"]')
+    expect(decision).not_to_have_attribute("aria-current", "location")
+    (serve.page_dir / "index.html").write_text(
+        source.replace(
+            f'<section id="decision"><h2>Decision</h2>{tall}</section>',
+            f'<article id="decision"><h2>Decision</h2>{tall}</article>',
+        ),
+        encoding="utf-8",
+    )
+    told(page)
+    rendered(page)
+    expect(page.locator("article#decision")).to_have_count(1)
+    page.locator("article#decision").evaluate("(node) => node.scrollIntoView()")
+    expect(decision).to_have_attribute("aria-current", "location")
+
+
 def test_a_sidebar_page_track_beside_the_body_stands_its_outline_open(browser, serve):
     """The room a sidebar page gives its track is for navigation. Folded there, the
     outline left a third of the window empty beside a long review; stacked above the

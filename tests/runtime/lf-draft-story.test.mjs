@@ -9,10 +9,7 @@ import { RecordAction } from "/runtime/effect-widget.js";
 import { Draft, FocusDraft } from "../../packages/default/widgets/lf-draft.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
-// The draft's element stands in as a plain object, which a story compares by its
-// fields: a node would be compared by every property it reaches.
-const host = { id: "plan" };
-const props = { host, exhibit: false, named: "the draft", draft: "edit:plan" };
+const props = { id: "plan", exhibit: false, named: "the draft", draft: "edit:plan" };
 const rest = {
   editing: false,
   held: null,
@@ -42,7 +39,7 @@ const save = (/** @type {any} */ s) =>
     .send({ _tag: "StartedSave", text: "New words" })
     .keepPending(RecordAction)
     .send({ _tag: "ClosedEditor", focused: true })
-    .expectExact(saving, FocusDraft.make({ host }))
+    .expectExact(saving, FocusDraft.make())
     .resolve(FocusDraft, Component.noop);
 
 const opened = { ...rest, editing: true, held: "Old words" };

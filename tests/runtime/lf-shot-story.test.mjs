@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { AsyncResult, Component, Effect, Equal } from "/vendor/effect-ui.js";
+import { AsyncResult, Component, Effect } from "/vendor/effect-ui.js";
 import {
   evidenceOf,
   inspectionOf,
@@ -14,11 +14,8 @@ const attrs = (after = "/after.png", facts = metadata) => ({
   sources: { before: "/before.png", after },
   metadata: facts,
 });
-const host = Equal.byReferenceUnsafe(document.createElement("lf-shot"));
-host.id = "pair";
 /** @param {unknown} [inspection] What the tab kept of the reader's inspection. */
 const props = (inspection, opening = "slider", attributes = attrs()) => ({
-  host,
   attributes,
   opening,
   kept: { inspection },

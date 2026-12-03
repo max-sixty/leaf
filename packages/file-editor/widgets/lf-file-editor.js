@@ -118,8 +118,7 @@ import {
   offerAttributes,
   pressAttributes,
 } from "/runtime/lib/controls.js";
-import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
-import { isHTML } from "/runtime/lib/shadow-tree.js";
+import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { createEditor, followKept, mergeFileText,               } from "./editor.js";
@@ -177,7 +176,6 @@ const Adoption = Schema.Struct({
 
 
 const Props = Schema.Struct({
-  host: strictRef(isHTML),
   id: Schema.String,
   bindings: Schema.NonEmptyArray(Schema.String),
   labels: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
@@ -356,9 +354,16 @@ export const WaitForFile = Command.make(
   (args) => Effect.as(Effect.sleep(SECOND), Msg.Waited(args)),
 );
 
-// Read focus in the file Command's reply, before its message can hide the control.
-const focusOnStatus = (host             , from            ) =>
-  from !== null && host.querySelector(`.lf-file-editor-${from}:focus`) !== null;
+// Whether focus stands on the editor's `from` control, read in the file Command's
+// reply, before its message can hide the control. The editor is the one its id names.
+const focusOnStatus = (id        , from            ) => {
+  if (from === null) return false;
+  let at = document.activeElement;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  return Boolean(
+    at?.matches(`.lf-file-editor-${from}`) && at.closest("lf-file-editor")?.id === id,
+  );
+};
 
 const failed = (binding        , returnFocus               ) => (error       ) =>
   Msg.RequestFailed({
@@ -434,7 +439,7 @@ function begin(
     returnFrom,
   };
   const next = { ...file, request, owed: false, sent: saving ? file.text : file.sent };
-  const returnFocus = () => focusOnStatus(props.host, returnFrom);
+  const returnFocus = () => focusOnStatus(props.id, returnFrom);
   const commands                =
     saving && against
       ? [saveFile(binding, against.revision, file.text, returnFocus)]
@@ -911,7 +916,6 @@ const BindEditor = Mount.makeStream(
   "BindFileEditor",
   {
     args: {
-      host: Props.fields.host,
       labels: Props.fields.labels,
       closed: Model.fields.closed,
       binding: Schema.String,
@@ -927,7 +931,7 @@ const BindEditor = Mount.makeStream(
   (node             , args, changes) =>
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
-        const { host } = args;
+        const host = node.closest             ("lf-file-editor") ;
         const send = (message     ) => Queue.offerUnsafe(queue, message);
         const kept = new Map                  ();
         let current = args;
@@ -1070,7 +1074,7 @@ const MENU_CHOICES = [
 
 function draw(h             , model       , props       ) {
   const { open, menuOpen, choice } = model;
-  const { host, id, labels, writable } = props;
+  const { id, labels, writable } = props;
   // The ids its controls name the menu and the comparison by, one pair per editor.
   const choicesId = `${id}--choices`;
   const comparedId = `${id}--compared`;
@@ -1196,7 +1200,6 @@ function draw(h             , model       , props       ) {
         .attr("data-lf-said", "")
         .onMount(
           BindEditor({
-            host,
             binding: open.binding,
             name,
             labels,
@@ -1246,7 +1249,6 @@ defineWidget("lf-file-editor", FileEditor, {
     const bindings                    = [first, ...rest];
     const writable = boundFile(get, first).writable;
     return {
-      host,
       id: host.id,
       bindings,
       writable,

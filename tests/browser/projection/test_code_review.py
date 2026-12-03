@@ -965,6 +965,22 @@ def test_call_diff_roots_the_reader_closed_stay_closed_after_a_reload(browser, s
         group.locator(":scope > summary").click()
         page.evaluate("() => window.folded")
 
+    # A mutation observer the page registers before Leaf's styles each root as it
+    # arrives, as any earlier reader can, and the first frame that draws the call diff
+    # records its height: the restored fold is already closed there, not closing.
+    page.add_init_script("""
+      new MutationObserver(() => {
+        for (const group of document.querySelectorAll('.lf-call-group'))
+          getComputedStyle(group).display;
+      }).observe(document, {childList: true, subtree: true});
+      const firstFrame = () => {
+        const calls = document.getElementById('kept-calls');
+        if (calls?.querySelector('.lf-call-group'))
+          window.firstCallsHeight = calls.getBoundingClientRect().height;
+        else requestAnimationFrame(firstFrame);
+      };
+      requestAnimationFrame(firstFrame);
+    """)
     fold(groups.first)
     expect(groups.first).not_to_have_attribute("open", "")
     page.reload()
@@ -972,6 +988,11 @@ def test_call_diff_roots_the_reader_closed_stay_closed_after_a_reload(browser, s
     expect(groups).to_have_count(2)
     expect(groups.first).not_to_have_attribute("open", "")
     expect(groups.nth(1)).to_have_attribute("open", "")
+    assert page.evaluate("window.firstCallsHeight") == page.locator(
+        "#kept-calls"
+    ).evaluate("calls => calls.getBoundingClientRect().height"), (
+        "the restored fold closed after the call diff first painted"
+    )
     fold(groups.first)
     expect(groups.first).to_have_attribute("open", "")
     page.reload()

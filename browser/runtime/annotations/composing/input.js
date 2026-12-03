@@ -848,6 +848,10 @@ export function wireInput(
     if (!value) ownWords = false;
     refresh();
   };
+  sync.own = () => {
+    ownWords = hasContent(draftValue());
+    refresh();
+  };
   // The frame's nodes as its latest draw left them, read when asked, since the frame
   // draws them again as the box comes back, and one that failed to draw has none. The
   // frame is the seat, which stands where the editor stood.

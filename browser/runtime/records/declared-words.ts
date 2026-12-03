@@ -41,6 +41,7 @@ import { watchArrivals } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
 import { dressCode } from "../readings/code-dressing.js";
 import { keeps } from "../lib/keeps.js";
+import { nextFrame, nextRender } from "../lib/frame-pass.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { tabStore, widgetKey } from "../state/tab-store.js";
 import { move } from "../dom/dom-move.js";
@@ -144,6 +145,12 @@ export const opensElsewhere = (href: string | null) =>
 // a kept member is, apart from those members (state/tab-store.js,
 // `widgetKey`), restored as it arrives and kept at each toggle against its first
 // `open` (module-state.md, "State only this tab keeps", owns the rules).
+// Arrival is no gesture, so the restored fold shows at rest. A reading that styled the
+// disclosure open before this arrival watch ran, as any mutation observer heard first
+// can, would otherwise start its fold transition, and the fold would close after it
+// first paints, moving everything below it. So the disclosure takes no transition
+// (`restoring`, base.css) until the frame after the one that first draws the restored
+// fold, which leaves that fold as the style later transitions start from.
 const keptFolds = new WeakSet<HTMLDetailsElement>();
 function keepFold(tree: HTMLDetailsElement) {
   const name = tree.dataset.lfOpenKey;
@@ -158,9 +165,15 @@ function keepFold(tree: HTMLDetailsElement) {
   const kept = tabStore.get(key);
   const open = kept === "open";
   if (kept !== null && tree.open !== open)
-    if (open || !hidesFocus(tree)) tree.open = open;
+    if (open || !hidesFocus(tree)) restore(tree, open);
     else keep();
   tree.addEventListener("toggle", keep);
+}
+function restore(tree: HTMLDetailsElement, open: boolean) {
+  const { restoring } = PAGE_PAINT_ATTRIBUTE;
+  tree.setAttribute(restoring, "");
+  tree.open = open;
+  nextRender(() => nextFrame(() => tree.removeAttribute(restoring)));
 }
 // Whether closing `tree` would hide focus: it is rendered inside the disclosure, outside
 // its summary, and not on the disclosure itself, which stays shown as it closes.

@@ -410,19 +410,19 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   const otherEl = /** @type {HTMLElement} */ (main.querySelector("#other-tabs"));
 
   const { registry } = documentRuntimeFor(document);
-  const partsAtom = TabSearch.family(
+  const partsAtom = TabSearch(
     Equal.byReferenceUnsafe({
       host: partsEl,
       panels: [...partsEl.querySelectorAll(":scope > lf-part")],
     }),
   );
-  const innerAtom = TabSearch.family(
+  const innerAtom = TabSearch(
     Equal.byReferenceUnsafe({
       host: innerEl,
       panels: [...innerEl.querySelectorAll(":scope > lf-tab")],
     }),
   );
-  const otherAtom = TabSearch.family(
+  const otherAtom = TabSearch(
     Equal.byReferenceUnsafe({
       host: otherEl,
       panels: [...otherEl.querySelectorAll(":scope > lf-tab")],

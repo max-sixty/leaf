@@ -69,10 +69,10 @@
  * Marks. Each row also marks where the page's On Me items, its other open threads, its
  * page search matches (`PageSearch`, effect-widget.js) and, while the changes view is
  * on, its changes stand (toc-marks.js), and its link previews how many of each its
- * section holds. `inputs` reads threads, obligations and changes, while `TocSearch`
- * derives each section's search counts and active-match section from `PageSearch.atom`
- * so stepping through matches (`Tab` / `Shift+Tab`) re-renders only when the active
- * match enters a different section. A row wears one mark, `data-lf-toc-mark`: `on-me`
+ * section holds. `inputs` reads threads, obligations and changes, and each section's
+ * search counts and active-match section, which `TocSearch` derives from
+ * `PageSearch.atom`, so stepping through matches (`Tab` / `Shift+Tab`) re-renders only
+ * when the active match enters a different section. A row wears one mark, `data-lf-toc-mark`: `on-me`
  * where its section holds an On Me item (a widget question or an anchored thread waiting
  * on the user), else `thread`. While the changes view is on, `data-lf-toc-changed` marks
  * a changed section; while page search is open (mutually exclusive with changes),
@@ -102,23 +102,22 @@ import {
   landingInsets,
   named,
   nameOf,
+  readAtom,
   readObligations,
   scrollerFor,
   titledElement,
-
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
-import { closestAcross, isElement } from "/runtime/lib/shadow-tree.js";
+import { closestAcross } from "/runtime/lib/shadow-tree.js";
 import {
   createSearchCountsFamily,
   EMPTY_SEARCH_COUNTS,
 
 } from "./search-counts.js";
 import { createSectionSearchMatcher, marksWords, sectionMarks } from "./toc-marks.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
 
 
 
@@ -279,6 +278,13 @@ export function readOutline(
   ];
   return { main, sections };
 }
+
+// The outline the contents whose view drew `node` reads, as `inputs` reads it, whose
+// nodes a Mount follows.
+const outlineAt = (node         ) =>
+  readOutline(readAtom, node.closest             ("lf-toc") , (heading) =>
+    named(readAtom, heading),
+  );
 
 // ---------------------------------------------------------------------------
 // The map: where each row stands on the document's scale
@@ -857,35 +863,26 @@ const MarksSchema = Schema.Struct({
   onMe: Schema.Number,
   changes: Schema.Number,
 });
-// The nodes `inputs` reads, which compare as themselves (effect-widget.js), in the
-// props and in the Mounts' args alike.
-const Main = Schema.NullOr(strictRef(isElement));
-const Heading = Schema.NullOr(strictRef(isElement));
-const Destination = strictRef(isElement);
-const OutlineSchema = Schema.declare(
-  (value)                      =>
-    value !== null &&
-    typeof value === "object" &&
-    "main" in value &&
-    "sections" in value,
-);
-
 
 export const EMPTY_TOC_SEARCH                 = EMPTY_SEARCH_COUNTS;
 
 /** Per-outline derived page search state: match count per section and which section
- *  holds the active match, kept outside `view` so `Toc` stays pure and `Tab` only
- *  re-renders `Toc` when the active match enters another section. */
+ *  holds the active match, which `inputs` reads, so `Tab` moves the props only when
+ *  the active match enters another section. */
 export const TocSearch = createSearchCountsFamily({
-  name: "TocSearch",
   ready: (outline            ) => Boolean(outline.main && outline.sections.length),
   build: (outline            ) =>
     createSectionSearchMatcher(outline.main , outline.sections),
 });
 
 const TocProps = Schema.Struct({
-  main: Main,
-  outline: OutlineSchema,
+  // The page search's matches in each row's section, and the row holding the active
+  // match (`TocSearch`).
+  search: Schema.Struct({
+    open: Schema.Boolean,
+    counts: Schema.Array(Schema.Number),
+    active: Schema.Number,
+  }),
   // The author's `open`.
   open: Schema.Boolean,
   kept: widgetProps.kept,
@@ -895,8 +892,6 @@ const TocProps = Schema.Struct({
       label: Schema.String,
       href: Schema.String,
       depth: Schema.Number,
-      heading: Heading,
-      destination: Destination,
       marks: MarksSchema,
     }),
   ),
@@ -983,12 +978,12 @@ export const FollowPosture = Mount.makeStream(
 export const FitMap = Mount.makeStream(
   "FitMap",
   {
-    // The rows' keys too, though the fit reads none: a revision that replaces a label
-    // while its destination, depth and size stand fits the map again, which marks the
-    // new label as it marked the one it replaces (`MapFit`, `#write`).
+    // The rows by their links and keys, whose destinations it reads from the outline
+    // (`outlineAt`). A revision that replaces a label while its destination, depth and
+    // size stand moves its key, so the map fits again and marks the new label as it
+    // marked the one it replaces (`MapFit`, `#write`).
     args: {
-      main: Main,
-      destinations: Schema.Array(Destination),
+      hrefs: Schema.Array(Schema.String),
       depths: Schema.Array(Schema.Number),
       keys: Schema.Array(Schema.String),
     },
@@ -1004,23 +999,35 @@ export const FitMap = Mount.makeStream(
           Queue.offerUnsafe(queue, offMap),
         );
         yield* Effect.addFinalizer(() => Effect.sync(() => map.close()));
-        yield* Stream.runForEach(changes, (args) =>
-          Effect.sync(() => map.follow(args)),
+        yield* Stream.runForEach(changes, ({ depths }) =>
+          Effect.sync(() => {
+            const { main, sections } = outlineAt(rows);
+            map.follow({
+              main,
+              destinations: sections.map(({ destination }) => destination),
+              depths,
+            });
+          }),
         );
       }),
     ),
 );
 
+// The rows by their links and keys, whose headings it reads from the outline
+// (`outlineAt`).
 export const FollowReading = Mount.makeStream(
   "FollowReading",
-  { args: { main: Main, headings: Schema.Array(Heading) } },
-  (_nav             , _args, changes) =>
+  { args: { hrefs: Schema.Array(Schema.String), keys: Schema.Array(Schema.String) } },
+  (nav             , _args, changes) =>
     Stream.callback        ((queue) =>
       Effect.gen(function* () {
         const reading = new Reading((current) => Queue.offerUnsafe(queue, current));
         yield* Effect.addFinalizer(() => Effect.sync(() => reading.close()));
-        yield* Stream.runForEach(changes, (args) =>
-          Effect.sync(() => reading.follow(args)),
+        yield* Stream.runForEach(changes, () =>
+          Effect.sync(() => {
+            const { main, sections } = outlineAt(nav);
+            reading.follow({ main, headings: sections.map(({ heading }) => heading) });
+          }),
         );
       }),
     ),
@@ -1061,12 +1068,6 @@ export const Toc = Html.component({
   props: TocProps,
   model: TocModel,
   message: TocMessage,
-  reads: {
-    search: {
-      owner: TocSearch,
-      select: (_model, props) => props.outline,
-    },
-  },
 }).make({
   init: ($) => {
     const kept = $.props.kept?.fold;
@@ -1088,7 +1089,7 @@ export const Toc = Html.component({
   view: (h, model) => {
     const rows = h.props.sections;
     const offMap = new Set(model.offMap);
-    const marks = standingMarks(rows, h.reads.search, offMap);
+    const marks = standingMarks(rows, h.props.search, offMap);
     let current = rows.length ? Math.min(model.current, rows.length - 1) : -1;
     while (current > 0 && offMap.has(current)) current--;
     const first = marks[0] ?? NO_STANDING_MARKS;
@@ -1140,8 +1141,8 @@ export const Toc = Html.component({
       .attr("data-lf-toc-empty", rows.length ? undefined : "")
       .onMount(
         FollowReading({
-          main: h.props.main,
-          headings: rows.map((row) => row.heading),
+          hrefs: rows.map((row) => row.href),
+          keys: rows.map((row) => row.key),
         }).pipe(Mount.map((current        ) => TocMessage.Read({ current }))),
       )
       .children(
@@ -1169,8 +1170,7 @@ export const Toc = Html.component({
               .class("lf-toc-rows")
               .onMount(
                 FitMap({
-                  main: h.props.main,
-                  destinations: rows.map((row) => row.destination),
+                  hrefs: rows.map((row) => row.href),
                   depths: rows.map((row) => row.depth),
                   keys: rows.map((row) => row.key),
                 }).pipe(
@@ -1277,12 +1277,14 @@ defineWidget("lf-toc", Toc, {
           })
         : new Map();
     return {
-      main,
-      outline: stableOutline(element, main, sections),
+      search: get(TocSearch(stableOutline(element, main, sections))),
       open: element.hasAttribute("open"),
-      sections: sections.map((section) => ({
-        ...section,
-        marks: marks.get(section.heading) ?? NO_MARKS,
+      sections: sections.map(({ key, label, href, depth, heading }) => ({
+        key,
+        label,
+        href,
+        depth,
+        marks: marks.get(heading) ?? NO_MARKS,
       })),
     };
   },

@@ -1,7 +1,19 @@
 /* The chart's Plot drawing and the geometry it presents to Leaf. Point rings are
  * SVG marks in Plot's viewport, so they inherit its transform, clipping and paint
  * order. Effect UI has no portal into this externally built SVG. The chart's Mount
- * places the drawing and applies the component's selection to these marks. */
+ * places the drawing and applies the component's selection to these marks.
+ *
+ * Besides its points, a chart's parts are what Plot draws to say what the points
+ * mean: each axis, each entry of a legend, and each other text, such as a line's
+ * label or a note beside a rule. An axis is the groups Plot draws it in, its ticks,
+ * their labels and its title, and is outlined by a box round its ticks and their
+ * labels and another round its title, since one box round the lot would take in the
+ * plot beside a title Plot sets at its top. An entry or a text is outlined round its
+ * own words. A text is named by its words, so a comment on it stays while its place
+ * changes; of two that say the same, the second is named by its words and `;2`. A
+ * pointer on a text or an axis's own ticks and words takes that part before a point
+ * whose reach it is in, and a point before the box round an axis. Rules, ticks and
+ * the frame say no words of their own and stay the whole chart's. */
 import type { PlotOptions } from "@observablehq/plot";
 import { keeps } from "/runtime/lib/keeps.js";
 import {
@@ -15,11 +27,35 @@ import {
   runOf,
   sayPoint,
   shapeOf,
+  written,
 } from "./chart-points.js";
 import type { Point, PlotBundle, Reading } from "./chart-points.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 export const POINT = "point:";
+export const AXIS = "axis:";
+export const LEGEND = "legend:";
+export const TEXT = "text:";
+
+// Plot's names for the groups it draws an axis in, for each of x, y, fx and fy.
+const AXIS_GROUP = /^(f?[xy])-axis (tick|tick label|label)$/;
+const axisGroup = (node: Element) => {
+  const group = node.closest<SVGGElement>("g[data-lf-plot]");
+  const [, scale, kind] = AXIS_GROUP.exec(group?.dataset.lfPlot ?? "") ?? [];
+  return group && scale && kind ? { group, scale, kind } : null;
+};
+
+// What an element says, each of an SVG drawing's texts apart.
+const said = (node: Element) =>
+  (node instanceof SVGElement && !(node instanceof SVGTextElement)
+    ? [...node.querySelectorAll("text")].map((text) => text.textContent).join(" ")
+    : (node.textContent ?? "")
+  )
+    .replace(/\s+/g, " ")
+    .trim();
+
+// How far an axis's outline stands from what Plot drew for it, in the drawing's units.
+const PAD = 2;
 
 export type PointKey = { readonly series: number; readonly n: number };
 
@@ -195,8 +231,18 @@ function drawPlot(bundle: PlotBundle, body: Function, width: number, height: num
   return { built, svg: drawing, reading, marks, aim, ring, dot, rule, around, copies };
 }
 
+type Furniture = {
+  // The parts besides points, in the order a reader meets them: legend entries, axes,
+  // then texts.
+  listed: Part[];
+  axes: Map<string, Part>;
+  // Each axis outline's box, with the groups it goes round.
+  boxes: Array<{ box: SVGRectElement; groups: Element[]; axis: Part }>;
+};
+
 export class ChartDrawing {
   readonly #found = new Map<string, { point: Point; part: Part } | null>();
+  #furniture: Furniture | undefined;
   readonly nodes: Drawing;
   readonly plotHeight: number;
 
@@ -274,6 +320,131 @@ export class ChartDrawing {
       element: shapeOf(this.reading, point) ?? this.nodes.aim,
       label: pointWords(point),
     };
+  }
+
+  // The parts besides points, their axes' outlines placed round the drawing as it
+  // stands.
+  parts() {
+    const { listed, boxes } = this.#furnish();
+    this.#frame(boxes);
+    return listed;
+  }
+
+  named(id: string) {
+    return this.parts().find((part) => part.id === id) ?? null;
+  }
+
+  // The part a pointer at `at` in the window, over `node`, is on: the legend entry or
+  // text it is over, the axis whose ticks or words it is over, the point it is on
+  // (`pointAt`), or else the axis whose outline holds it.
+  partUnder(node: Element, at: { x: number; y: number } | null, near: Point | null) {
+    const { listed, axes, boxes } = this.#furnish();
+    const held = listed.find((part) => part.element.contains(node));
+    if (held) return held;
+    if (!this.nodes.svg.contains(node)) return null;
+    const axis = axisGroup(node);
+    if (axis) return axes.get(axis.scale) ?? null;
+    if (!at) return null;
+    const point = this.pointAt(node, at.x, at.y, near);
+    if (point) return this.partAt(point);
+    this.#frame(boxes);
+    const framed = boxes.find(({ box }) => {
+      const { left, right, top, bottom } = box.getBoundingClientRect();
+      return at.x >= left && at.x <= right && at.y >= top && at.y <= bottom;
+    });
+    return framed?.axis ?? null;
+  }
+
+  #furnish() {
+    if (this.#furniture) return this.#furniture;
+    const { built, svg, marks } = this.nodes;
+    const furniture: Furniture = { listed: [], axes: new Map(), boxes: [] };
+    // Of two that say the same, the second takes `;2` after its name.
+    const add = (name: string, element: Element, label: string) => {
+      if (!label) return null;
+      let id = name;
+      for (let n = 2; furniture.listed.some((part) => part.id === id); n++)
+        id = `${name};${n}`;
+      const part = { id, element, label };
+      furniture.listed.push(part);
+      return part;
+    };
+    // Plot sets its legends, and the title and caption an author gives it, beside the
+    // drawing.
+    for (const beside of built === svg ? [] : built.children) {
+      if (beside === svg || beside.matches("style")) continue;
+      const swatches = beside.matches('[class*="-swatches"]');
+      const legend = swatches || beside instanceof SVGSVGElement;
+      const entries = swatches
+        ? beside.querySelectorAll('[class$="-swatch"]')
+        : [beside];
+      for (const entry of entries) {
+        const words = said(entry);
+        if (legend) add(LEGEND + written(words), entry, words && `legend, ${words}`);
+        else add(TEXT + written(words), entry, words);
+      }
+    }
+    const axes = new Map<string, Map<Element, Element[]>>();
+    for (const group of svg.querySelectorAll("g[data-lf-plot]")) {
+      const axis = axisGroup(group);
+      if (axis?.group !== group) continue;
+      const boxes = axes.get(axis.scale) ?? new Map<Element, Element[]>();
+      axes.set(axis.scale, boxes);
+      // Ticks and their labels share a box in each facet; a title takes its own.
+      const by = axis.kind === "label" ? group : (group.parentElement ?? group);
+      boxes.set(by, [...(boxes.get(by) ?? []), group]);
+    }
+    for (const [scale, boxes] of axes) {
+      const element = document.createElementNS(SVG, "g");
+      const title = [...boxes.values()]
+        .flat()
+        .filter((group) => axisGroup(group)?.kind === "label")
+        .map(said)
+        .join(" ")
+        .replace(/[←↑→↓]/g, "")
+        .trim();
+      const axis = add(AXIS + scale, element, `${scale} axis${title && `, ${title}`}`);
+      if (!axis) continue;
+      furniture.axes.set(scale, axis);
+      for (const groups of boxes.values()) {
+        const box = document.createElementNS(SVG, "rect");
+        element.append(box);
+        furniture.boxes.push({ box, groups, axis });
+      }
+      marks.append(element);
+    }
+    for (const text of svg.querySelectorAll("text")) {
+      if (axisGroup(text)) continue;
+      const words = said(text);
+      add(TEXT + written(words), text, words);
+    }
+    return (this.#furniture = furniture);
+  }
+
+  // Each axis outline's box round its groups as they stand in the window, in the
+  // drawing's units.
+  #frame(boxes: Furniture["boxes"]) {
+    const screen = this.nodes.svg.getScreenCTM();
+    if (!screen) return;
+    const into = screen.inverse();
+    for (const { box, groups } of boxes) {
+      const shown = groups
+        .map((group) => group.getBoundingClientRect())
+        .filter((rect) => rect.width || rect.height);
+      if (!shown.length) continue;
+      const from = new DOMPoint(
+        Math.min(...shown.map((rect) => rect.left)),
+        Math.min(...shown.map((rect) => rect.top)),
+      ).matrixTransform(into);
+      const to = new DOMPoint(
+        Math.max(...shown.map((rect) => rect.right)),
+        Math.max(...shown.map((rect) => rect.bottom)),
+      ).matrixTransform(into);
+      keeps(box, "x", String(from.x - PAD));
+      keeps(box, "y", String(from.y - PAD));
+      keeps(box, "width", String(to.x - from.x + 2 * PAD));
+      keeps(box, "height", String(to.y - from.y + 2 * PAD));
+    }
   }
 
   #mark(point: Point) {

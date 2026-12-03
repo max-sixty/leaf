@@ -2240,7 +2240,7 @@ DATUM_AT = """([chart, shapes, index]) => {
     const [, frontend] = svg.querySelectorAll('[data-lf-plot=line] path');
     at = frontend.getAttribute('d').match(/-?[\\d.]+,-?[\\d.]+/g)[1].split(',').map(Number);
   }
-  const marks = [...el.querySelectorAll('.lf-chart-marks > :not(.lf-chart-aim)')];
+  const marks = [...el.querySelectorAll('.lf-chart-marks > circle:not(.lf-chart-aim)')];
   return {at, size, marks: marks.map((mark) => {
     const box = mark.getBBox();
     return {at: middle(box), size: [box.width, box.height]};
@@ -2310,9 +2310,23 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(engine, request, serve):
         page.keyboard.press(key)
     assert said(page) == ["week May 11, 2026", "team frontend", "hours 21"]
     # The points the keys reached join no list a reader picks from: each chart offers a
-    # screen reader one response, to the whole chart.
+    # screen reader a response to the whole chart and to each of its axes.
     render_checks_model.rendered(page)
-    expect(page.locator(".lf-visual-action")).to_have_text(["Respond to chart"] * 3)
+    expect(page.locator(".lf-visual-action")).to_have_text(
+        [
+            *("Respond to chart", "Respond to y axis, hours", "Respond to x axis"),
+            *(
+                "Respond to chart",
+                "Respond to y axis, sessions",
+                "Respond to x axis, week",
+            ),
+            *(
+                "Respond to chart",
+                "Respond to y axis, requests",
+                "Respond to x axis, ms",
+            ),
+        ]
+    )
     page.keyboard.press("c")
     expect(quote).to_have_text(
         "\u00a7 chart \u00b7 week May 11, 2026, team frontend, hours 21"
@@ -2398,6 +2412,92 @@ def test_alt_inside_a_stacked_bar_takes_that_bar(engine, request, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_alt_takes_a_chart_s_axis_legend_entry_or_text(engine, request, serve):
+    """Alt over an axis's tick labels or its title aims at the axis, over a legend
+    entry at that entry, and over a text the chart draws at that text, the second of
+    two that say the same included, and Alt and a click comment on each, named by the
+    axis or by its words. A screen reader reaches each through the chart's responses."""
+    body = """{
+  ariaLabel: "Hours by week for two teams, both peaking in week 2",
+  color: {legend: true},
+  x: {label: "week"},
+  y: {label: "hours"},
+  marks: [
+    Plot.lineY(
+      [
+        {week: 1, team: "backend", hours: 12}, {week: 2, team: "backend", hours: 31},
+        {week: 1, team: "frontend", hours: 8}, {week: 2, team: "frontend", hours: 21},
+      ],
+      {x: "week", y: "hours", stroke: "team"},
+    ),
+    Plot.text([[1, 30], [1, 20]], {text: ["peak", "peak"]}),
+  ],
+}"""
+    page = open_page(
+        clocked(request.getfixturevalue(engine)),
+        serve(leaf_page("chart parts", chart_markup("p-parts", body))),
+    )
+    chart = page.locator("#p-parts")
+    expect(chart.locator("svg[role=img]")).to_be_visible()
+    render_checks_model.rendered(page)
+    expect(page.locator(".lf-visual-action")).to_have_text(
+        [
+            "Respond to chart",
+            "Respond to legend, backend",
+            "Respond to legend, frontend",
+            "Respond to y axis, hours",
+            "Respond to x axis, week",
+            "Respond to peak",
+            "Respond to peak",
+        ]
+    )
+    quote = page.locator("#lf-composer-quote")
+    aimed = page.locator("[data-lf-aimed]")
+    for shown, words, visual in (
+        (
+            chart.locator("[data-lf-plot='x-axis tick label'] text").first,
+            "x axis, week",
+            "axis:x",
+        ),
+        (chart.locator("[data-lf-plot=text] text").nth(1), "peak", "text:peak;2"),
+        (
+            chart.locator("[data-lf-plot='y-axis label'] text"),
+            "y axis, hours",
+            "axis:y",
+        ),
+        (
+            chart.locator('[class$="-swatch"]').nth(1),
+            "legend, frontend",
+            "legend:frontend",
+        ),
+    ):
+        box = shown.bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        page.mouse.move(x, y)
+        waited_out(page)
+        page.keyboard.down("Alt")
+        expect(aimed, visual).to_have_count(1)
+        page.mouse.click(x, y)
+        page.keyboard.up("Alt")
+        expect(quote).to_have_text(f"§ chart · {words}")
+        page.keyboard.type("Why?")
+        with sending(page, visual):
+            page.keyboard.press("Enter")
+        # The thread's card stands beside its part, over the next one.
+        page.keyboard.press("Escape")
+        expect(page.locator(".lf-margin-preview")).to_be_hidden()
+    anchors = [
+        event["anchor"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    assert anchors == [
+        {"section": "p-parts", "visual": visual}
+        for visual in ("axis:x", "text:peak;2", "axis:y", "legend:frontend")
+    ]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_c_after_escape_takes_the_whole_chart_under_a_resting_pointer(
     engine, request, serve
 ):
@@ -2478,7 +2578,7 @@ def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):
         '[data-lf-margin-for="p-dots"] .lf-margin-marker[aria-label$="week 3, sessions 8,412"]'
     ).click()
     expect(
-        page.locator("#p-dots .lf-chart-marks > :not(.lf-chart-aim)")
+        page.locator("#p-dots .lf-chart-marks > circle:not(.lf-chart-aim)")
     ).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     page.locator('[data-lf-margin-for="p-bins"] .lf-margin-marker').click()
     expect(
@@ -2516,7 +2616,7 @@ def test_a_comment_on_a_point_in_a_shut_tab_stands_on_its_chart_until_it_draws(
     expect(page.locator('[data-lf-margin-for="p-dots"]')).to_be_attached()
     expect(page.locator("#p-dots svg[role=img]")).to_have_count(0)
     page.keyboard.press("t")
-    mark = page.locator("#p-dots .lf-chart-marks > :not(.lf-chart-aim)")
+    mark = page.locator("#p-dots .lf-chart-marks > circle:not(.lf-chart-aim)")
     expect(mark).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     drawn = page.evaluate(DATUM_AT, ["p-dots", POINT_SHAPES["p-dots"], 2])
     assert [mark["at"] for mark in drawn["marks"]] == [

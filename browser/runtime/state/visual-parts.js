@@ -28,9 +28,9 @@
  * comment ask, or the visual itself, which focus on it asks (`focusedVisualPart`),
  * where the visual holds focus on one of its parts. A chart answers with the point its
  * own aim is on, so Leaf's aim and comment land on what the chart shows the reader
- * rather than on whichever shape lies under the pointer, and with no part where the
- * pointer is away from that point's mark, so a press between the chart's marks
- * comments on the whole chart.
+ * rather than on whichever shape lies under the pointer, or with the axis the pointer
+ * is over, and with no part where the pointer is on none of these, so a press between
+ * the chart's marks comments on the whole chart.
  *
  * A visual that draws its parts over time (a timeline, an animation, a stepper) does not
  * hold every declared part at every moment. Its `lfParts` names `reveal(id)`, which

@@ -357,9 +357,10 @@ export function mountChrome                           (
  *  reference equality with `Equal.byReferenceUnsafe`. Effect UI compares props and Mount
  *  args that differ by reference with `Equal.equals`, which walks arrays and records into
  *  what they hold and would compare two DOM nodes by every property they reach — covering
- *  the document and throwing on getters such as an SVG length's. Both `defineWidget` and
- *  `mountChrome` call this before handing props to Effect UI. */
-export function markInputNodes(value         )       {
+ *  the document and throwing on getters such as an SVG length's. `mountChrome` calls this
+ *  before handing props to Effect UI, since chrome adopts nodes its owner keeps, such as
+ *  an editor holding the user's words; a widget's props hold data. */
+function markInputNodes(value         )       {
   const seen = new WeakSet        ();
   function visit(current         )       {
     if (current === null || typeof current !== "object" || seen.has(current)) return;

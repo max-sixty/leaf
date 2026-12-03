@@ -49,7 +49,7 @@ import { move } from "../dom/dom-move.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
 import { generatedElement } from "../dom/widget-elements.js";
-import { drawingWidget } from "../base/widget-roots.js";
+import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 
 type Scope = Document | DocumentFragment | Element;
@@ -63,12 +63,14 @@ export const isPagePaint = (name: string) =>
   Object.values(marks).some((mark) => mark.attribute === name);
 
 // A word for a user listening, silent on screen: real text — the one thing every
-// screen reader announces in every mode — placed at the element's start, wearing .lf-ui
-// (an invisible word is apparatus the anchor pass must not offer), .lf-quiet (the
-// shared clip), and data-lf-gen (no author wrote it). One writer per element, and the
-// empty word removes what stands: a fact the page has stopped painting must stop being
-// said too, so a caller states the whole of what this element says quietly and never
-// appends to it.
+// screen reader announces in every mode — placed before the element's authored
+// children, in the outlet its widget's view holds them in where it has one
+// (`authoredHolder`), so it is read after the controls the view draws before them. It
+// wears .lf-ui (an invisible word is apparatus the anchor pass must not offer),
+// .lf-quiet (the shared clip), and data-lf-gen (no author wrote it). One writer per
+// element, and the empty word removes what stands: a fact the page has stopped painting
+// must stop being said too, so a caller states the whole of what this element says
+// quietly and never appends to it.
 //
 // Which writer an element gets follows from what paints it, and the two sets do not
 // meet: renderQuiet has the elements the runtime paints a provenance on, and a module
@@ -76,8 +78,9 @@ export const isPagePaint = (name: string) =>
 // one element would each remove the other's word on every state application, which the
 // user would hear as the element re-reading itself.
 function quietWord(el: Element, word: string | null) {
-  const seat = el.firstChild;
-  const existing = el.querySelector(":scope > .lf-quiet");
+  const holder = authoredHolder(el);
+  const seat = holder.firstChild;
+  const existing = holder.querySelector(":scope > .lf-quiet");
   if (existing) {
     // Nothing to say that isn't already said, in the place it belongs: a screen
     // reader rebuilds its buffer from the mutations, so a pass that finds the page
@@ -94,7 +97,7 @@ function quietWord(el: Element, word: string | null) {
     textContent: word,
   });
   generatedElement(span);
-  move(el, span, el.firstChild);
+  move(holder, span, holder.firstChild);
 }
 
 // The quiet word a module declares on a part it builds, as `data-lf-quiet`, such as a

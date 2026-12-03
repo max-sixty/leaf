@@ -3926,7 +3926,7 @@ STATES = (
         "plan-option-card-picked",
         "review-a-plan",
         option_picked,
-        region="lf-options:has(> #plan-admin)",
+        region="lf-options:has(#plan-admin)",
     ),
     State(
         "ship-option-references",

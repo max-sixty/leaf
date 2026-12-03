@@ -913,6 +913,53 @@ def test_a_revision_replaces_the_widget_it_rewrote_and_keeps_the_one_it_did_not(
     expect(page.locator("#wd-never")).to_have_attribute("selected", "")
 
 
+def test_a_revision_inside_a_widgets_own_children_keeps_the_users_words_and_focus(
+    browser, serve
+):
+    """A group draws its options inside its own view (effect-widget.js, `authored`), so
+    a revision that rewrites one option replaces it where the group holds it. The group
+    and the option the revision left alone stay the same nodes, and the words the user
+    is typing in the group's own field keep their place and the focus."""
+    first = leaf_page(
+        "Held first",
+        """
+<lf-group id="ask" label="Which store?"><h2 id="ask-h">Which store?</h2>
+<lf-options id="store">
+  <lf-option id="keep" label="Keep"><strong>Keep</strong> the store as it is.</lf-option>
+  <lf-option id="drop" label="Drop"><strong>Drop</strong> the store.</lf-option>
+</lf-options></lf-group>
+<p id="after">After.</p>
+""",
+    )
+    second = (
+        first.replace("Held first", "Held second")
+        .replace("the store as it is.", "the store as it is, rewritten.")
+        .replace("After.", "After, rewritten.")
+    )
+    page = open_page(browser, live_url(serve(first)))
+    field = page.locator("#store .lf-another leaf-text")
+    field.click()
+    page.keyboard.type("A third way")
+    expect(field).to_have_js_property("value", "A third way")
+    page.evaluate(
+        "() => { window.__group = document.getElementById('store');"
+        " window.__untouched = document.getElementById('drop'); }"
+    )
+
+    (serve.page_dir / "index.html").write_text(second)
+    told(page)
+    expect(page.locator("#keep")).to_contain_text("rewritten")
+    kept = page.evaluate(
+        "() => ({ group: window.__group === document.getElementById('store'),"
+        " untouched: window.__untouched === document.getElementById('drop') })"
+    )
+    assert kept == {"group": True, "untouched": True}, kept
+    expect(field).to_be_focused()
+    expect(field).to_have_js_property("value", "A third way")
+    page.locator("#drop .lf-pick").click()
+    expect(page.locator("#drop")).to_have_attribute("selected", "")
+
+
 def test_a_revision_inside_one_tab_keeps_the_tab_set_and_every_other_tab(
     browser, serve
 ):

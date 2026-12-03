@@ -29,6 +29,17 @@
  * authored markup: its fields show the values it quotes and take no input, and its own
  * submission and Reset are gone.
  *
+ * The props hold the author's form as data (`readForm`): each field by its name, kind
+ * and the values its controls can hold, the author's children each outlet places by
+ * their places among them (`authoredChildren`), and whether the page writes its own
+ * buttons. Each Mount and Command that reads or writes the author's nodes finds the
+ * playground from a node the view drew (`closest`), and from there each node by what
+ * it is, as `inputs` does: a field's controls by its name (`fieldControls`), a preset,
+ * an aside or the output by its tag, and the page's own buttons by their type
+ * (`pageButtons`), which `Show` marks for the keys that name them. A place would name
+ * another child once a script moved one out of the author's children, as the page
+ * may move its buttons, until `inputs` read them again.
+ *
  * The working configuration is page state: the `tune` verb records it, and declares
  * `unsent`, since it is what the user hasn't sent. So a reload, every tab, another
  * browser and the agent's page state all read the same settings, and a comment on the
@@ -144,7 +155,9 @@ import {
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   Subscription,
@@ -179,9 +192,8 @@ import { actionPress, offerAction, pressAttributes } from "/runtime/lib/controls
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
-import { isHTML, under } from "/runtime/lib/shadow-tree.js";
+import { under } from "/runtime/lib/shadow-tree.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { SameNode, strictRef } from "/runtime/lib/effect-helpers.js";
 import "./lf-playground-output.js";
 
 
@@ -261,7 +273,6 @@ const words = (value                  , between = " ") =>
 
 // ---------- fields ----------
 
-const Control = strictRef(isHTML);
 const FieldKind = Schema.Literals([
   "radios",
   "checkbox",
@@ -270,32 +281,38 @@ const FieldKind = Schema.Literals([
   "select",
   "text",
 ]);
-/** One field: the controls that share a name, and what they held as authored, as a
- *  form's reset restores them. */
+/** One field, as data: the controls that share `name`, which `fieldControls` finds by
+ *  that name. `options` are the values its radios or options hold, in their order;
+ *  `input` the attributes of the input that holds its number or words, from which a
+ *  detached copy sanitizes a value as the input does (`probe`), or null where no input
+ *  does; and `initial` what it held as authored, as a form's reset restores it. */
 const Field = Schema.Struct({
   name: Schema.String,
   kind: FieldKind,
   quoted: Schema.Boolean,
-  controls: Schema.Array(Control),
+  options: Schema.Array(Schema.String),
+  input: Schema.NullOr(Schema.Record(Schema.String, Schema.String)),
   initial: Schema.Json,
 });
 
 
-const inputsOf = (field       ) =>
-  field.controls.filter(
-    (each)                           => each instanceof HTMLInputElement,
-  );
-const optionsOf = (field       ) => {
-  const [select] = field.controls;
+
+
+const inputsOf = (controls                         ) =>
+  controls.filter((each)                           => each instanceof HTMLInputElement);
+const optionsOf = (controls                         ) => {
+  const [select] = controls;
   return select instanceof HTMLSelectElement ? [...select.options] : [];
 };
 const number = (input                  ) =>
   Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : null;
-/** A detached copy that sanitizes a value as its control does, leaving the control be. */
-function probe(control                  , value        ) {
-  const copy = control.cloneNode();
-  if (!(copy instanceof HTMLInputElement))
-    throw new TypeError("an input clones as one");
+const attributesOf = (control         )             =>
+  Object.fromEntries([...control.attributes].map(({ name, value }) => [name, value]));
+/** A detached input with `attributes` that sanitizes a value as an input written with
+ *  them does. */
+function probe(attributes            , value        ) {
+  const copy = document.createElement("input");
+  for (const [name, item] of Object.entries(attributes)) copy.setAttribute(name, item);
   copy.value = value;
   return copy;
 }
@@ -304,94 +321,76 @@ const selection = (
   picked                                        ,
 ) => Object.freeze(options.filter(picked).map((option) => option.value));
 
-/** What the field shows now, or undefined while a number field holds no number. */
-function read(field       )                   {
-  const [control] = field.controls;
+/** What the field's `controls` show now, or undefined while a number field holds no
+ *  number. */
+function read(field       , controls                         )                   {
   switch (field.kind) {
     case "radios":
-      return inputsOf(field).find((radio) => radio.checked)?.value ?? null;
+      return inputsOf(controls).find((radio) => radio.checked)?.value ?? null;
     case "checkbox":
-      return inputsOf(field)[0]?.checked ?? false;
+      return inputsOf(controls)[0]?.checked ?? false;
     case "number": {
-      const [input] = inputsOf(field);
+      const [input] = inputsOf(controls);
       return input ? (number(input) ?? undefined) : undefined;
     }
     case "multiple":
-      return selection(optionsOf(field), (option) => option.selected);
+      return selection(optionsOf(controls), (option) => option.selected);
     default:
-      return control instanceof HTMLInputElement ||
-        control instanceof HTMLSelectElement ||
-        control instanceof HTMLTextAreaElement
-        ? control.value
-        : "";
+      return controls[0]?.value ?? "";
   }
 }
 
 /** Whether the field can hold `value`, as the browser sanitizes its controls' values. */
 function holds(field       , value         ) {
-  const [control] = field.controls;
+  const listed = () => field.options.some((option) => option === value);
   switch (field.kind) {
     case "radios":
-      return value === null || inputsOf(field).some((radio) => radio.value === value);
+      return value === null || listed();
     case "checkbox":
       return typeof value === "boolean";
     case "number": {
-      const [input] = inputsOf(field);
-      if (typeof value !== "number" || !input) return false;
-      const copy = probe(input, String(value));
+      if (typeof value !== "number" || !field.input) return false;
+      const copy = probe(field.input, String(value));
       return number(copy) === value && copy.validity.valid;
     }
-    case "multiple": {
-      const order = optionsOf(field).map((option) => option.value);
+    case "multiple":
       return (
         Array.isArray(value) &&
-        value.every((item) => typeof item === "string" && order.includes(item))
+        value.every((item) => typeof item === "string" && field.options.includes(item))
       );
-    }
     case "select":
-      return (
-        typeof value === "string" &&
-        optionsOf(field).some((option) => option.value === value)
-      );
+      return typeof value === "string" && listed();
     default:
       return (
         typeof value === "string" &&
-        (!(control instanceof HTMLInputElement) ||
-          probe(control, value).value === value)
+        (!field.input || probe(field.input, value).value === value)
       );
   }
 }
 
-function write(field       , value      ) {
-  const [control] = field.controls;
+function write(field       , controls                         , value      ) {
   switch (field.kind) {
     case "radios":
-      for (const radio of inputsOf(field)) radio.checked = radio.value === value;
+      for (const radio of inputsOf(controls)) radio.checked = radio.value === value;
       return;
     case "checkbox":
-      for (const box of inputsOf(field)) box.checked = value === true;
+      for (const box of inputsOf(controls)) box.checked = value === true;
       return;
     case "multiple": {
       const picked = Array.isArray(value) ? value : [];
-      for (const option of optionsOf(field)) {
+      for (const option of optionsOf(controls)) {
         const selected = picked.includes(option.value);
         if (option.selected !== selected) option.selected = selected;
       }
       return;
     }
     default:
-      if (
-        control instanceof HTMLInputElement ||
-        control instanceof HTMLSelectElement ||
-        control instanceof HTMLTextAreaElement
-      )
-        control.value = words(value);
+      if (controls[0]) controls[0].value = words(value);
   }
 }
 
 /** A preset setting's raw value as the field holds it. */
-function parse(field       , raw        )       {
-  const [control] = field.controls;
+function parse(field       , controls                         , raw        )       {
   switch (field.kind) {
     case "checkbox":
       if (raw !== "true" && raw !== "false")
@@ -399,76 +398,78 @@ function parse(field       , raw        )       {
       return raw === "true";
     case "number":
       return Number(raw.trim() || NaN);
-    case "multiple": {
+    case "multiple":
       // A setting names the options it selects in any order, and the field holds them
       // in the options' order, as a press on them reads.
-      const order = optionsOf(field).map((option) => option.value);
       return Object.freeze(
         [...new Set(raw.split(/\s+/).filter(Boolean))].sort(
-          (left, right) => order.indexOf(left) - order.indexOf(right),
+          (left, right) => field.options.indexOf(left) - field.options.indexOf(right),
         ),
       );
-    }
-    default:
+    default: {
       // A colour reads the same in either case, and its field holds it lowercase.
+      const [control] = controls;
       return control instanceof HTMLInputElement && control.type === "color"
         ? raw.toLowerCase()
         : raw;
+    }
   }
 }
 
-function fieldOf(name        , controls               )        {
+function fieldOf(name        , controls                         )        {
   const [control, ...others] = controls;
   if (!control) throw new Error(`field ${name} has no control`);
-  const radios = controls.filter(
-    (each)                           =>
-      each instanceof HTMLInputElement && each.type === "radio",
-  );
-  const base = { name, controls, quoted: false };
+  const radios = inputsOf(controls).filter((each) => each.type === "radio");
+  const base = { name, quoted: false, options: [], input: null };
   if (radios.length === controls.length)
     return {
       ...base,
       kind: "radios",
+      options: radios.map((radio) => radio.value),
       initial: radios.findLast((radio) => radio.defaultChecked)?.value ?? null,
     };
   if (others.length)
     throw new Error(`field ${name} names more than one control that isn't a radio`);
   if (control instanceof HTMLInputElement && control.type === "checkbox")
     return { ...base, kind: "checkbox", initial: control.defaultChecked };
-  if (control instanceof HTMLInputElement && ["range", "number"].includes(control.type))
+  if (
+    control instanceof HTMLInputElement &&
+    ["range", "number"].includes(control.type)
+  ) {
+    const input = attributesOf(control);
     return {
       ...base,
       kind: "number",
-      initial: number(probe(control, control.defaultValue)),
+      input,
+      initial: number(probe(input, control.defaultValue)),
     };
+  }
   if (control instanceof HTMLSelectElement) {
     const options = [...control.options];
+    const values = options.map((option) => option.value);
     return control.multiple
       ? {
           ...base,
           kind: "multiple",
+          options: values,
           initial: selection(options, (o) => o.defaultSelected),
         }
       : {
           ...base,
           kind: "select",
+          options: values,
           initial:
             (options.findLast((option) => option.defaultSelected) ?? options[0])
               ?.value ?? "",
         };
   }
+  const input = control instanceof HTMLInputElement ? attributesOf(control) : null;
   return {
     ...base,
     kind: "text",
-    quoted:
-      control instanceof HTMLTextAreaElement ||
-      (control instanceof HTMLInputElement && TYPED.has(control.type)),
-    initial:
-      control instanceof HTMLInputElement
-        ? probe(control, control.defaultValue).value
-        : control instanceof HTMLTextAreaElement
-          ? control.defaultValue
-          : "",
+    quoted: !input || TYPED.has(control.type),
+    input,
+    initial: input ? probe(input, control.defaultValue).value : control.defaultValue,
   };
 }
 
@@ -489,23 +490,28 @@ function tuneValues(state                         ) {
 
 // ---------- the component ----------
 
+// Places among the author's children, in the order `authoredChildren` gives them,
+// where an outlet finds them.
+const Places = Schema.Array(Schema.Number);
 const Preset = Schema.Struct({
-  node: Control,
+  place: Schema.Number,
   label: Schema.String,
   settings: Schema.Record(Schema.String, Schema.Json),
 });
 const Props = Schema.Struct({
   ...widgetProps,
-  host: Control,
+  // The playground's id, which the ids the view draws extend.
+  id: Schema.String,
   interactive: Schema.Boolean,
   fields: Schema.Array(Field),
   presets: Schema.Array(Preset),
-  asides: Schema.Array(Control),
-  stage: Schema.Array(SameNode),
-  output: Control,
-  slots: Schema.Array(Schema.Struct({ node: Control, name: Schema.String })),
-  pageSubmit: Schema.NullOr(Control),
-  pageReset: Schema.NullOr(Control),
+  // The asides, the preview's nodes and the instruction, by their places.
+  asides: Places,
+  stage: Places,
+  output: Schema.Number,
+  // Whether the page writes its own submission, and its own Reset.
+  pageSubmit: Schema.Boolean,
+  pageReset: Schema.Boolean,
   initialEdited: Schema.Record(Schema.String, Schema.Json),
   initialSubmitLabel: Schema.String,
   initialInstruction: Schema.String,
@@ -561,12 +567,26 @@ export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
   Effect.as(Effect.sleep(PAUSE_MS), Message.Paused()),
 );
 
+// The node each view draws first: the form around the regions, or a quoted
+// playground's empty span.
+const SplitRef = Html.ref("Playground.split", "form");
+const QuotedRef = Html.ref("Playground.quoted", "span");
+
+// The playground whose view drew `node`.
+const playgroundOf = (node         ) => node.closest             ("lf-playground") ;
+
+/** A value a script set that the playground won't take, which it reports as its
+ *  failure, on the playground it finds from the node its view drew first. */
 export const Refuse = Command.make(
   "PlaygroundRefusal",
-  { args: { host: Control, words: Schema.String } },
-  ({ host, words }) =>
-    Effect.sync(() => {
-      reportFailure(host, new TypeError(words));
+  { args: { words: Schema.String } },
+  ({ words }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const drawn =
+        Option.getOrNull(yield* refs.lookup(SplitRef)) ??
+        Option.getOrNull(yield* refs.lookup(QuotedRef));
+      if (drawn) reportFailure(playgroundOf(drawn), new TypeError(words));
       return Component.noop;
     }),
 );
@@ -682,6 +702,7 @@ const isTag =
  *  there: their place, unless they stand on a field, in a slice's editor or outside
  *  the preview (the header says why). */
 function previewLocation(
+  host             ,
   stage         ,
   fields                  ,
   editors                   ,
@@ -694,9 +715,7 @@ function previewLocation(
   if (
     !focused ||
     !under(focused, stage) ||
-    fields.some(
-      (field) => focused instanceof HTMLElement && field.controls.includes(focused),
-    ) ||
+    fieldOfControl(host, fields, focused) ||
     editing.some((editor) => under(focused, editor))
   )
     return null;
@@ -732,22 +751,26 @@ const Controls = Mount.makeStream("PlaygroundControls", {}, (pane             ) 
 
 /** The presets, which the bar's outlet places, each a group of its words and a press
  *  the playground builds inside it, since the preset is the addressable member a
- *  comment outlines. A press tells `update` which preset; each press says
- *  whether the configuration holds its settings. */
+ *  comment outlines. Each draw names the presets in their order, and the Mount finds
+ *  them among the author's children by their tag, as `inputs` does. A press tells
+ *  `update` which preset; each press says whether the configuration holds its
+ *  settings. */
 const Presets = Mount.makeStream(
   "PlaygroundPresets",
   {
     args: {
       presets: Schema.Array(
-        Schema.Struct({ node: Control, label: Schema.String, pressed: Schema.Boolean }),
+        Schema.Struct({ label: Schema.String, pressed: Schema.Boolean }),
       ),
     },
   },
-  (_bar             , args, changes) =>
+  (bar             , _args, changes) =>
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
+        const host = playgroundOf(bar);
         const presses = new Map                                ();
-        let placed = args.presets;
+        // Each preset's index among those the latest draw names.
+        let indexes = new Map                     ();
         // A preset is a group of its words and its press, named by its label, and a
         // screen reader and Leaf's chrome both call it a preset unless its author
         // named its kind.
@@ -758,7 +781,7 @@ const Presets = Mount.makeStream(
             node.setAttribute("aria-roledescription", "preset");
           const made = offerAction("word", "lf-playground-preset", label);
           made.addEventListener("click", () => {
-            const index = placed.findIndex((preset) => preset.node === node);
+            const index = indexes.get(node) ?? -1;
             Queue.offerUnsafe(queue, Message.PressedPreset({ index }));
           });
           node.append(made);
@@ -771,14 +794,18 @@ const Presets = Mount.makeStream(
         );
         yield* Stream.runForEach(changes, ({ presets }) =>
           Effect.sync(() => {
-            placed = presets;
-            const current = new Set(presets.map(({ node }) => node));
+            const nodes = authoredChildren(host).filter(isTag("lf-playground-preset"));
+            const placed = presets.flatMap((preset, index) => {
+              const node = nodes[index];
+              return node ? [{ ...preset, node, index }] : [];
+            });
+            indexes = new Map(placed.map(({ node, index }) => [node, index]));
             for (const [node, made] of presses)
-              if (!current.has(node)) {
+              if (!indexes.has(node)) {
                 made.remove();
                 presses.delete(node);
               }
-            for (const { node, label, pressed } of presets) {
+            for (const { node, label, pressed } of placed) {
               const made = presses.get(node) ?? press(node, label);
               presses.set(node, made);
               keeps(made, "aria-pressed", pressed);
@@ -794,12 +821,12 @@ const Presets = Mount.makeStream(
  *  hear a payload without its target, so neither which field changed nor which
  *  candidate a press landed on reaches them. It acts on the author's nodes itself where
  *  `update` has nothing to decide: a press on a candidate's body, and a press that
- *  keeps the user's place in the preview. */
+ *  keeps the user's place in the preview. It finds the playground from the region it
+ *  stands on, and a field's controls by the field's name as it hears them. */
 const Hear = Mount.makeStream(
   "PlaygroundHear",
   {
     args: {
-      host: Control,
       fields: Schema.Array(Field),
       editors: Schema.Array(Schema.String),
     },
@@ -807,7 +834,7 @@ const Hear = Mount.makeStream(
   (region             , args, changes) =>
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
-        const { host } = args;
+        const host = playgroundOf(region);
         const stage =
           region.querySelector             (".lf-playground-stage") ?? region;
         let { fields, editors } = args;
@@ -821,12 +848,11 @@ const Hear = Mount.makeStream(
               "input",
               (event) => {
                 const { target } = event;
-                const field = fields.find(
-                  (each) =>
-                    target instanceof HTMLElement && each.controls.includes(target),
-                );
-                if (!field) return;
-                const value = read(field);
+                if (!(target instanceof Element)) return;
+                const found = fieldOfControl(host, fields, target);
+                if (!found) return;
+                const { field, controls } = found;
+                const value = read(field, controls);
                 send(
                   value === undefined
                     ? Message.Blanked({ name: field.name })
@@ -881,7 +907,7 @@ const Hear = Mount.makeStream(
                   stage.contains(pressed)
                 )
                   return;
-                if (!previewLocation(stage, fields, editors)) return;
+                if (!previewLocation(host, stage, fields, editors)) return;
                 const selection = getSelection();
                 if (selection && !stage.contains(selection.focusNode))
                   selection.removeAllRanges();
@@ -930,11 +956,12 @@ function boxOf(
 }
 
 /** The radio a press on `target` selects: one whose box holds it, outside a label. */
-function candidate(target         , host         , fields                  ) {
+function candidate(target         , host             , fields                  ) {
   const boxes = new Map                           ();
+  const controls = fieldControls(host);
   for (const field of fields) {
     if (field.kind !== "radios") continue;
-    const group = inputsOf(field);
+    const group = inputsOf(controls.get(field.name) ?? []);
     for (const radio of group) {
       const box = boxOf(radio, group, host);
       if (box) boxes.set(box, radio);
@@ -955,7 +982,7 @@ function candidate(target         , host         , fields                  ) {
 function holdRangePreview(
   start              ,
   connected             ,
-  host         ,
+  host             ,
   stage         ,
   fields                  ,
   editors                         ,
@@ -967,7 +994,7 @@ function holdRangePreview(
   const pressed = target.closest(ONE_PRESS);
   if (!range || pressed?.closest("lf-playground") !== host || stage.contains(pressed))
     return;
-  const currentLocation = previewLocation(stage, fields, editors());
+  const currentLocation = previewLocation(host, stage, fields, editors());
   if (!currentLocation) return;
   const hold = new AbortController();
   const signal = AbortSignal.any([connected, hold.signal]);
@@ -1016,18 +1043,17 @@ const unsentOf = new WeakMap                               ();
  *  have moved, after each draw that changes it, and reads the authored instruction's
  *  words once their slots show the values, telling `update` where they changed. It
  *  keeps the edits not yet recorded beside the element (`unsentOf`). A quoted
- *  playground's fields take no input and its own buttons are gone. */
+ *  playground's fields take no input and the page's own buttons are gone; a live one's
+ *  carry the mark the keys name them by (`ACTION`). It finds the playground from the
+ *  node it stands on, and on each draw the controls of the fields, the slots and the
+ *  output, each by what it is, so a script that moves the author's nodes moves
+ *  nothing the draw writes to. */
 const Show = Mount.makeStream(
   "PlaygroundShow",
   {
     args: {
-      host: Control,
       interactive: Schema.Boolean,
       fields: Schema.Array(Field),
-      slots: Schema.Array(Schema.Struct({ node: Control, name: Schema.String })),
-      output: Control,
-      buttons: Schema.Array(Control),
-      pageSubmit: Schema.NullOr(Control),
       submitWords: Schema.String,
       submitRoom: Schema.String,
       values: Configuration,
@@ -1037,17 +1063,21 @@ const Show = Mount.makeStream(
       authoredInstruction: Schema.String,
     },
   },
-  (_node             , args, changes) =>
+  (node             , args, changes) =>
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
-        const { host, interactive, fields, slots, output, buttons } = args;
+        const host = playgroundOf(node);
+        const { interactive } = args;
+        // The words of the page's own submission, which say what pressing it does.
+        const face = document.createElement("span");
+        face.setAttribute("data-lf-gen", "1");
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             // Each value is generated separately from the authored words around it,
             // and remains quotable as the configuration's words.
-            for (const { node } of slots) {
-              keeps(node, "data-lf-gen", "1");
-              node.toggleAttribute("data-lf-said", true);
+            for (const { node: slot } of slotsOf(host)) {
+              keeps(slot, "data-lf-gen", "1");
+              slot.toggleAttribute("data-lf-said", true);
             }
             host.classList.toggle("lf-rendered", true);
             // Edits from before this root, a closed root's or the fields' own as the
@@ -1055,37 +1085,43 @@ const Show = Mount.makeStream(
             // where the page can record them, and otherwise once it can.
             if (Object.keys(args.unsent).length)
               Queue.offerUnsafe(queue, Message.Paused());
+            const { submit, reset } = pageButtons(host);
+            const controls = fieldControls(host);
+            const disabled = interactive
+              ? []
+              : args.fields.flatMap(({ name }) => controls.get(name) ?? []);
+            const hidden = interactive ? [] : [submit, reset];
             // The submission the page wrote says what pressing it does, in the words
             // the view's own submission says.
-            const submit = args.pageSubmit;
-            const authored = submit ? [...submit.childNodes] : [];
-            const words = document.createElement("span");
-            words.setAttribute("data-lf-gen", "1");
-            if (submit) {
-              submit.replaceChildren(words);
-              submit.dataset.lfRoom = args.submitRoom;
+            const decorated = interactive ? submit : null;
+            const authored = decorated ? [...decorated.childNodes] : [];
+            if (decorated) {
+              decorated.replaceChildren(face);
+              decorated.dataset.lfRoom = args.submitRoom;
             }
-            if (!interactive) {
-              for (const field of fields)
-                for (const control of field.controls)
-                  control.toggleAttribute("disabled", true);
-              for (const button of buttons) button.hidden = true;
-            }
+            const marks = interactive
+              ? ([
+                  [submit, "submit"],
+                  [reset, "reset"],
+                ]         )
+              : [];
+            for (const [button, action] of marks) keeps(button, ACTION, action);
+            for (const control of disabled) control.toggleAttribute("disabled", true);
+            for (const button of hidden) if (button) button.hidden = true;
             return () => {
-              if (!submit) return;
-              submit.replaceChildren(...authored);
-              delete submit.dataset.lfRoom;
+              for (const [button] of marks) keeps(button, ACTION, null);
+              for (const control of disabled)
+                control.toggleAttribute("disabled", false);
+              for (const button of hidden) if (button) button.hidden = false;
+              if (!decorated) return;
+              decorated.replaceChildren(...authored);
+              delete decorated.dataset.lfRoom;
             };
           }),
           (restore) =>
             Effect.sync(() => {
               restore();
               host.classList.toggle("lf-rendered", false);
-              if (interactive) return;
-              for (const field of fields)
-                for (const control of field.controls)
-                  control.toggleAttribute("disabled", false);
-              for (const button of buttons) button.hidden = false;
             }),
         );
         let said                = null;
@@ -1094,28 +1130,34 @@ const Show = Mount.makeStream(
             host,
             host.isConnected ? next.unsent : { ...unsentOf.get(host), ...next.unsent },
           );
-          keepsText(next.pageSubmit?.firstElementChild, next.submitWords);
+          keepsText(face, next.submitWords);
+          const controls = fieldControls(host);
           for (const field of next.fields) {
             const value = next.values[field.name] ?? null;
-            if (next.blank.includes(field.name) || same(read(field), value)) continue;
-            write(field, value);
+            const held = controls.get(field.name) ?? [];
+            if (next.blank.includes(field.name) || same(read(field, held), value))
+              continue;
+            write(field, held, value);
           }
-          for (const { node, name } of next.slots)
-            keepsText(node, words(next.values[name] ?? null, ", "));
+          for (const { node: slot, name } of slotsOf(host))
+            keepsText(slot, words(next.values[name] ?? null, ", "));
           // A script's instruction takes the place of the output's words, readings
           // included; a reading anywhere else in the playground stays and follows its
           // field.
-          if (next.instruction !== null) {
-            if (!output.hasAttribute("data-lf-gen")) {
-              output.replaceChildren();
-              keeps(output, "data-lf-gen", "1");
-              output.toggleAttribute("data-lf-said", true);
+          const output = authoredChildren(host).find(isTag("lf-playground-output"));
+          if (output) {
+            if (next.instruction !== null) {
+              if (!output.hasAttribute("data-lf-gen")) {
+                output.replaceChildren();
+                keeps(output, "data-lf-gen", "1");
+                output.toggleAttribute("data-lf-said", true);
+              }
+              keepsText(output, next.instruction);
+            } else {
+              const text = says(readAtom, output, { format: "lines" }).trim();
+              if (text !== next.authoredInstruction)
+                Queue.offerUnsafe(queue, Message.ReadInstruction({ text }));
             }
-            keepsText(output, next.instruction);
-          } else {
-            const text = says(readAtom, output, { format: "lines" }).trim();
-            if (text !== next.authoredInstruction)
-              Queue.offerUnsafe(queue, Message.ReadInstruction({ text }));
           }
           const attributes                         = {};
           const properties                         = {};
@@ -1146,9 +1188,10 @@ const Show = Mount.makeStream(
  *  header says why), and whose opening and closing changes which keys apply. */
 const Popover = Mount.make(
   "PlaygroundPopover",
-  { args: { host: Control } },
-  (popover             , { host }, changes) =>
+  {},
+  (popover             , _args, changes) =>
     Effect.gen(function* () {
+      const host = playgroundOf(popover);
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           const controller = new AbortController();
@@ -1203,20 +1246,18 @@ function detailTitle(owner             )         {
 /** Expansive detail popovers authored inside `<label>` or `<legend>` elements in
  *  `<aside>`. Leaf's preview runtime (`lfPreview` `surface`) owns hover, focus, touch
  *  hold, sibling sweeps across `<aside>`, linger, and Escape; pressing the inline info
- *  button pins the card open with a title and Close button. */
+ *  button pins the card open with a title and Close button. It finds the asides as it
+ *  starts, among the author's children of the playground it stands in, by their tag,
+ *  as `inputs` does. */
 const Details = Mount.make(
   "PlaygroundDetails",
-  {
-    args: {
-      host: Control,
-      asides: Schema.Array(Control),
-    },
-  },
-  (_node             , args, changes) =>
+  {},
+  (node             , _args, changes) =>
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
         Effect.sync(() => {
-          const { host, asides } = args;
+          const host = playgroundOf(node);
+          const asides = authoredChildren(host).filter(isTag("aside"));
           const controller = new AbortController();
           const { signal } = controller;
           const restore                 = [];
@@ -1423,7 +1464,9 @@ const Details = Mount.make(
     }),
 );
 
-// The keys' controls, under the view's own node.
+// The keys' controls, under the view's own node: the view's own Reset and submission,
+// and the page's own, which `Show` marks.
+const ACTION = "data-lf-playground-action";
 const ACTIONS =
   ":scope > .lf-playground-rail > .lf-playground-instruction-region > .lf-playground-actions";
 
@@ -1572,7 +1615,7 @@ export const Playground = Html.component({
         editors[name] = editor;
       }
       return $.set({ ...model, values, defaults, pending, editors }).run(
-        ...refused.map((words) => Refuse.make({ host: props.host, words })),
+        ...refused.map((words) => Refuse.make({ words })),
       );
     },
     // A script sets the fields and slices it names, as the user's edit; a value equal to
@@ -1598,7 +1641,7 @@ export const Playground = Html.component({
         unsent = adding(unsent, name);
         changed = true;
       }
-      const refusals = refused.map((words) => Refuse.make({ host: props.host, words }));
+      const refusals = refused.map((words) => Refuse.make({ words }));
       return !changed
         ? refusals.length
           ? $.run(...refusals)
@@ -1627,16 +1670,8 @@ export const Playground = Html.component({
   ],
   view: (h, model) => {
     const { props } = h;
-    const {
-      host,
-      interactive,
-      fields,
-      presets,
-      asides,
-      output,
-      pageSubmit,
-      pageReset,
-    } = props;
+    const { id, interactive, fields, presets, asides, output, pageSubmit, pageReset } =
+      props;
     const { instruction } = model;
     const text = instruction ?? model.authoredInstruction;
     const choose = verbOf(props.state, "choose");
@@ -1649,13 +1684,8 @@ export const Playground = Html.component({
     const choosable = chosen ? Boolean(choose?.undoable) : Boolean(choose?.available);
     const submitRoom = `${model.submitLabel}\n${UNDO_WORDS}`;
     const show = Show({
-      host,
       interactive,
       fields,
-      slots: props.slots,
-      output,
-      buttons: [pageSubmit, pageReset].filter((button) => button !== null),
-      pageSubmit: interactive ? pageSubmit : null,
       submitWords,
       submitRoom,
       values: model.values,
@@ -1669,9 +1699,8 @@ export const Playground = Html.component({
       instruction,
       authoredInstruction: model.authoredInstruction,
     });
-    if (!interactive) return h.span.attr("hidden", "").onMount(show);
-    const pageActions = pageSubmit !== null;
-    const presetsLabelId = `${host.id}-presets-label`;
+    if (!interactive) return h.span.ref(QuotedRef).attr("hidden", "").onMount(show);
+    const presetsLabelId = `${id}-presets-label`;
     const presetsBar = !presets.length
       ? null
       : (asides.length ? h.header : h.div)
@@ -1683,8 +1712,7 @@ export const Playground = Html.component({
           })
           .onMount(
             Presets({
-              presets: presets.map(({ node, label, settings }) => ({
-                node,
+              presets: presets.map(({ label, settings }) => ({
                 label,
                 pressed: Object.entries(settings).every(([name, value]) =>
                   same(model.values[name], value),
@@ -1704,7 +1732,7 @@ export const Playground = Html.component({
               .children(
                 h.span
                   .class("lf-playground-presets-outlet")
-                  .onMount(Outlet({ nodes: presets.map(({ node }) => node) })),
+                  .onMount(Outlet({ children: presets.map(({ place }) => place) })),
               ),
           );
     const controlsPane = h.div
@@ -1723,10 +1751,10 @@ export const Playground = Html.component({
           ? h.div
               .class("lf-playground-asides")
               .attr("data-lf-scroll", "controls")
-              .onMount(Outlet({ nodes: asides }))
+              .onMount(Outlet({ children: asides }))
           : null,
       );
-    const instructionId = `${host.id}-instruction`;
+    const instructionId = `${id}-instruction`;
     const unavailable = choose?.unavailable ?? null;
     const instructionPane = h.div
       .class("lf-playground-instruction-region")
@@ -1768,7 +1796,7 @@ export const Playground = Html.component({
                 role: "dialog",
                 "aria-labelledby": `${instructionId}-title`,
               })
-              .onMount(Popover({ host }))
+              .onMount(Popover())
               .children(
                 h.div.class("lf-playground-instruction-head").children(
                   h.p
@@ -1787,7 +1815,7 @@ export const Playground = Html.component({
                 ),
                 h.div
                   .class("lf-playground-instruction-body")
-                  .onMount(Outlet({ nodes: [output] })),
+                  .onMount(Outlet({ children: [output] })),
               ),
             unavailable
               ? h.span
@@ -1811,20 +1839,21 @@ export const Playground = Html.component({
       pageSubmit
         ? {
             ...choice,
-            control: pageSubmit,
+            control: `[${ACTION}="submit"]`,
             when: choosable,
             message: Message.Chose(),
           }
         : { ...choice, control: `${ACTIONS} > .lf-playground-submit` },
-      !pageActions
+      !pageSubmit
         ? { ...reset, control: `${ACTIONS} > .lf-playground-reset` }
         : {
             ...reset,
             message: Message.Reset(),
-            ...(pageReset ? { control: pageReset } : {}),
+            ...(pageReset ? { control: `[${ACTION}="reset"]` } : {}),
           },
     ];
     return h.form
+      .ref(SplitRef)
       .class("lf-playground-split")
       .attr(
         "style",
@@ -1834,9 +1863,7 @@ export const Playground = Html.component({
       )
       .onMount(Contribute     ({ keys: { title: "In a playground", rows } }))
       .children(
-        asides.length
-          ? h.span.attr("hidden", "").onMount(Details({ host, asides }))
-          : null,
+        asides.length ? h.span.attr("hidden", "").onMount(Details()) : null,
         !asides.length && presets.length ? controlsPane : null,
         h.div
           .class("lf-playground-preview-region")
@@ -1847,7 +1874,7 @@ export const Playground = Html.component({
             role: "region",
             "aria-label": "Preview",
           })
-          .onMount(Hear({ host, fields, editors: Object.values(model.editors) }))
+          .onMount(Hear({ fields, editors: Object.values(model.editors) }))
           .children(
             h.div
               .class("lf-playground-preview-body")
@@ -1856,18 +1883,18 @@ export const Playground = Html.component({
               .children(
                 h.div
                   .class("lf-playground-stage")
-                  .onMount(Outlet({ nodes: props.stage })),
+                  .onMount(Outlet({ children: props.stage })),
               ),
           ),
         // The rail holds the aside and the bar of actions; a page that draws its own
         // actions and writes no aside leaves it out.
-        asides.length || !pageActions
+        asides.length || !pageSubmit
           ? h.div
               .class("lf-playground-rail")
               .attr("data-lf-scroll", "rail")
               .children(
                 asides.length ? controlsPane : null,
-                pageActions ? null : instructionPane,
+                pageSubmit ? null : instructionPane,
               )
           : null,
       );
@@ -1902,28 +1929,17 @@ const leaving = Subscription.make(
 const belongsTo = (host         , member         ) =>
   member.parentElement?.closest("lf-playground, [data-lf-exhibit]") === host;
 
-function requiredAttribute(element         , name        ) {
-  const value = element.getAttribute(name);
-  if (value === null) throw new Error(`${element.localName} needs ${name}`);
-  return value;
-}
+// The form the view draws, once it stands.
+const ownFormOf = (host             ) =>
+  host.querySelector(":scope > * > form.lf-playground-split");
 
-function readForm(get                 , host             ) {
-  const nodes = authoredChildren(host);
-  const presetNodes = nodes.filter(isTag("lf-playground-preset"));
-  const outputs = nodes.filter(isTag("lf-playground-output"));
-  const [output, extraOutput] = outputs;
-  if (!output || extraOutput)
-    throw new Error("playground needs one lf-playground-output");
-  const asides = nodes.filter(isTag("aside"));
-  const kept = new Set      ([...presetNodes, ...outputs, ...asides]);
-  const stage = nodes.filter((node) => !kept.has(node));
-  const ownForm = host.querySelector(":scope > * > form.lf-playground-split");
-  const box = ownForm?.parentElement ?? null;
-  // A control that belongs to a form of its own, one inside the playground or one its
-  // `form` attribute names, is that form's; one in no form, or in a form around the
-  // whole playground, joins the playground's form.
-  const member = (control         ) => {
+/** Whether `node` is the playground's own: not another playground's or exhibit's, and
+ *  in no form but the playground's. A control that belongs to a form of its own, one
+ *  inside the playground or one its `form` attribute names, is that form's; one in no
+ *  form, or in a form around the whole playground, joins the playground's form. */
+function memberOf(host             ) {
+  const ownForm = ownFormOf(host);
+  return (control         ) => {
     const form = control.closest("form");
     return (
       belongsTo(host, control) &&
@@ -1931,10 +1947,18 @@ function readForm(get                 , host             ) {
       !(form && form !== ownForm && host.contains(form))
     );
   };
-  const named = new Map                       ();
-  for (const control of host.querySelectorAll
+}
 
-   ("input[name], select[name], textarea[name]")) {
+/** Each field's controls, by its name: every named input, select and textarea that is
+ *  the playground's own and holds a value. `inputs` reads the fields from them, and
+ *  each Mount that reads or writes a field finds its controls here by its name. */
+function fieldControls(host             ) {
+  const member = memberOf(host);
+  const box = ownFormOf(host)?.parentElement ?? null;
+  const named = new Map                        ();
+  for (const control of host.querySelectorAll              (
+    "input[name], select[name], textarea[name]",
+  )) {
     // A field control a widget in the preview generated, such as a motion study's
     // scrubber, is that widget's inspection and no field, though it stands in the
     // playground's form. A page's own submit or reset button, or an output, stays the
@@ -1952,13 +1976,64 @@ function readForm(get                 , host             ) {
       continue;
     if (!member(control)) continue;
     if (control instanceof HTMLInputElement && UNHELD.has(control.type)) continue;
-    if (!NAME.test(control.name))
-      throw new Error(
-        `field name ${control.name} needs lowercase letters, digits and hyphens`,
-      );
     named.set(control.name, [...(named.get(control.name) ?? []), control]);
   }
-  const fields = [...named].map(([name, controls]) => fieldOf(name, controls));
+  return named;
+}
+
+/** The field among `fields` that `node` is a control of, with its controls. */
+function fieldOfControl(host             , fields                  , node         ) {
+  const name = node.getAttribute("name");
+  const field = name === null ? undefined : fields.find((each) => each.name === name);
+  if (!field) return null;
+  const controls = fieldControls(host).get(field.name) ?? [];
+  return controls.some((control) => control === node) ? { field, controls } : null;
+}
+
+/** The page's own submission and Reset: the first `<button type="submit">` and
+ *  `<button type="reset">` that are the playground's own. */
+function pageButtons(host             ) {
+  const member = memberOf(host);
+  const first = (type        ) =>
+    [...host.querySelectorAll                   (`button[type="${type}"]`)].find(
+      member,
+    ) ?? null;
+  return { submit: first("submit"), reset: first("reset") };
+}
+
+/** The playground's own `<output for>` slots, each with the field it shows. */
+const slotsOf = (host             ) =>
+  [...host.querySelectorAll("output[for]")]
+    .filter(isTag("output"))
+    .filter(memberOf(host))
+    .map((node) => ({ node, name: (node.getAttribute("for") ?? "").trim() }));
+
+function requiredAttribute(element         , name        ) {
+  const value = element.getAttribute(name);
+  if (value === null) throw new Error(`${element.localName} needs ${name}`);
+  return value;
+}
+
+function readForm(get                 , host             ) {
+  const nodes = authoredChildren(host);
+  // Each child of a tag, with its place among the author's children.
+  const placed = (tag        ) =>
+    nodes.flatMap((node, place) => (isTag(tag)(node) ? [{ node, place }] : []));
+  const presetNodes = placed("lf-playground-preset");
+  const outputs = placed("lf-playground-output");
+  const [output, extraOutput] = outputs;
+  if (!output || extraOutput)
+    throw new Error("playground needs one lf-playground-output");
+  const asides = placed("aside");
+  const kept = new Set(
+    [...presetNodes, ...outputs, ...asides].map(({ place }) => place),
+  );
+  const stage = nodes.flatMap((_node, place) => (kept.has(place) ? [] : [place]));
+  const controls = fieldControls(host);
+  for (const name of controls.keys())
+    if (!NAME.test(name))
+      throw new Error(`field name ${name} needs lowercase letters, digits and hyphens`);
+  const fields = [...controls].map(([name, each]) => fieldOf(name, each));
   // The fields are live from the first paint, before this view is built, so what each
   // shows now may differ from its authored value: the user's edit before the upgrade,
   // or the browser's restoration of their last one. The drawing leaves those in place,
@@ -1970,27 +2045,22 @@ function readForm(get                 , host             ) {
   // and a field's value in its controls stands over the one kept for it.
   const initialEdited                       = { ...unsentOf.get(host) };
   for (const field of fields) {
-    const value = read(field);
+    const value = read(field, controls.get(field.name) ?? []);
     if (value === undefined || (field.kind === "radios" && value === null)) continue;
     if (!same(value, field.initial)) initialEdited[field.name] = value;
     else delete initialEdited[field.name];
   }
-  const pageButton = (type        ) =>
-    [...host.querySelectorAll                   (`button[type="${type}"]`)].find(
-      member,
-    ) ?? null;
-  const pageSubmit = pageButton("submit");
-  const pageReset = pageButton("reset");
+  const { submit: pageSubmit, reset: pageReset } = pageButtons(host);
   if (pageReset && !pageSubmit)
     throw new Error(
       "a playground whose page writes its reset button needs its submit button",
     );
-  const presets = presetNodes.map((node) => {
+  const presets = presetNodes.map(({ node, place }) => {
     const label = requiredAttribute(node, "label");
     const settings = [...node.children].filter(isTag("lf-playground-setting"));
     if (!settings.length) throw new Error(`preset ${label} is empty`);
     return {
-      node,
+      place,
       label,
       settings: Object.fromEntries(
         settings.map((setting) => {
@@ -1998,7 +2068,7 @@ function readForm(get                 , host             ) {
           const target = fields.find((field) => field.name === name);
           if (!target) throw new Error(`preset ${label} names no field ${name}`);
           const raw = requiredAttribute(setting, "value");
-          const value = parse(target, raw);
+          const value = parse(target, controls.get(name) ?? [], raw);
           if (!holds(target, value))
             throw new Error(
               `preset ${label} sets ${name} to ${raw}, which it can't hold`,
@@ -2008,32 +2078,25 @@ function readForm(get                 , host             ) {
       ),
     };
   });
-  const slots = [...host.querySelectorAll("output[for]")]
-    .filter(isTag("output"))
-    .filter(member)
-    .map((node) => {
-      const name = requiredAttribute(node, "for").trim();
-      if (!fields.some((field) => field.name === name))
-        throw new Error(`<output for="${name}"> names no field`);
-      return { node, name };
-    });
+  for (const { name } of slotsOf(host))
+    if (!fields.some((field) => field.name === name))
+      throw new Error(`<output for="${name}"> names no field`);
   return {
-    host,
+    id: host.id,
     interactive: !host.closest("[data-lf-exhibit]"),
     fields,
     presets,
-    asides,
+    asides: asides.map(({ place }) => place),
     stage,
-    output,
-    slots,
-    pageSubmit,
-    pageReset,
+    output: output.place,
+    pageSubmit: pageSubmit !== null,
+    pageReset: pageReset !== null,
     initialEdited,
     initialSubmitLabel:
       pageSubmit?.textContent.trim() ||
       host.getAttribute("submit-label") ||
       "Use these settings",
-    initialInstruction: says(get, output, { format: "lines" }).trim(),
+    initialInstruction: says(get, output.node, { format: "lines" }).trim(),
   };
 }
 

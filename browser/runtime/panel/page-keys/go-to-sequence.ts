@@ -135,7 +135,7 @@ import { letGo } from "../../dom/focus-layers.js";
 import { typesText } from "../../dom/focus-targets.js";
 import { addressableSays } from "../../readings/addressable-names.js";
 import { announce } from "../../transport/notifications.js";
-import { GENERATED, inPage, pageQueryAll } from "../../readings/passages.js";
+import { generatedOver, inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 
 import { claimsEsc, invoke } from "../../dom/keyboard/scopes.js";
@@ -238,7 +238,7 @@ export function createGoToSequence({
     pageQueryAll<HTMLElement>("details > summary");
   // The ages an author wrote in the page's own content: the `lf-age` elements in the
   // page outside what a widget wrote, which is words a module marks as its own
-  // (`GENERATED`) and the body of a widget that draws all its content
+  // (`generatedOver`) and the body of a widget that draws all its content
   // (dom/widget-elements.js, `drawnByWidget`). An age takes no focus, so in Safari, which
   // has no caret browsing, this is the keyboard's way to when it was. A row the panel
   // or an activity list draws says its age's time in its own preview instead
@@ -247,7 +247,7 @@ export function createGoToSequence({
   // time at once, which is what the user went there for.
   const pageAges = (): Element[] =>
     pageQueryAll("lf-age").filter(
-      (age) => inPage(age) && !age.closest(GENERATED) && !drawnByWidget(age),
+      (age) => inPage(age) && !generatedOver(age, null) && !drawnByWidget(age),
     );
   // Controls across the page, widgets and Leaf chrome share the canonical native/ARIA
   // press vocabulary (`DIRECT_PRESSES`) beside declared `PRESSABLE` hosts, excluding text

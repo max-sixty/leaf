@@ -60,6 +60,9 @@
  * whole until the new pair's reading and mask had loaded took a second set of queries,
  * a Model field naming the pair on screen and a rule for moving it, on a path only a
  * script restating a pair in place reaches, so that path redraws instead.
+ * The props are data: the pair's facts as its attributes state them. Each Mount finds
+ * the shot from its own node, and a refusal's report (`ReportRefusal`) from the node
+ * the view draws (`ShotView`).
  * Pair's images are original-image links using the shared viewer; dragging or
  * scrolling them never opens the viewer. Image options holds scale, outlines and the
  * pixel key, so the row holds only the views and nothing there reads as a fourth one.
@@ -95,13 +98,7 @@ import {
   pressAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
-import {
-  afterCommit,
-  listenEvents,
-  noop,
-  strictRef,
-} from "/runtime/lib/effect-helpers.js";
-import { isHTML } from "/runtime/lib/shadow-tree.js";
+import { afterCommit, listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
@@ -116,7 +113,8 @@ import {
 import { fitShotGeometry } from "./shot-geometry.js";
 import type { ShotGeometry } from "./shot-geometry.js";
 
-const NodeRef = strictRef(isHTML);
+// The shot whose view drew `node`.
+const shotOf = (node: Element) => node.closest<HTMLElement>("lf-shot")!;
 const View = Schema.Literals(["slider", "pair", "pixels"]);
 const Side = Schema.Literals(["before", "after"]);
 const Scale = Schema.Literals(["fit", "actual"]);
@@ -398,12 +396,17 @@ export const shotQueries = Layer.suspend(() => {
   );
 });
 
+// The view's own node, from which a Command finds the shot.
+const ShotView = Html.ref("shot-view", "div");
+
 const ReportRefusal = Command.make(
   "ReportShotRefusal",
-  { args: { host: NodeRef, reason: Schema.String } },
-  ({ host, reason }) =>
-    Effect.sync(() => {
-      reportFailure(host, new Error(reason));
+  { args: { reason: Schema.String } },
+  ({ reason }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const view = Option.getOrNull(yield* refs.lookup(ShotView));
+      if (view) reportFailure(shotOf(view), new Error(reason));
       return Component.noop;
     }),
 );
@@ -440,7 +443,6 @@ const WatchLayout = Mount.make(
   "WatchShotLayout",
   {
     args: {
-      host: NodeRef,
       source: SourceGeometry,
       view: View,
       scale: Scale,
@@ -448,8 +450,9 @@ const WatchLayout = Mount.make(
       rendered: Schema.Boolean,
     },
   },
-  (_root: HTMLElement, { host, rendered }, changes) =>
+  (root: HTMLElement, { rendered }, changes) =>
     Effect.gen(function* () {
+      const host = shotOf(root);
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           host.classList.toggle("lf-rendered", rendered);
@@ -475,33 +478,31 @@ const WatchLayout = Mount.make(
     }),
 );
 
-const ShotSurface = Mount.makeStream(
-  "WatchShotSurface",
-  { args: { host: NodeRef } },
-  (stage: HTMLElement, { host }) =>
-    listenEvents<Msg>((send, signal) => {
-      // Leaf measures the authored scroll host's box. The generated wrappers
-      // are display: contents and have no box to measure.
-      keeps(host, "data-lf-scroll-host", "capture");
-      const toolbar = host.querySelector<HTMLElement>(".lf-shot-toolbar");
-      const caption =
-        stage.querySelector<HTMLElement>(".lf-shot-frame-label") ??
-        toolbar?.querySelector<HTMLElement>(".lf-shotcap");
-      const measure = frameFor(stage, () => {
-        if (toolbar && caption)
-          send(
-            Message.RoomMeasured({
-              room: measureRoom(host, stage, toolbar, caption),
-            }),
-          );
-      });
-      const size = sizeObserver(measure);
-      size.observe(stage);
-      if (toolbar) size.observe(toolbar);
-      window.addEventListener("resize", measure, { passive: true, signal });
-      measure();
-      return () => size.disconnect();
-    }),
+const ShotSurface = Mount.makeStream("WatchShotSurface", {}, (stage: HTMLElement) =>
+  listenEvents<Msg>((send, signal) => {
+    const host = shotOf(stage);
+    // Leaf measures the authored scroll host's box. The generated wrappers
+    // are display: contents and have no box to measure.
+    keeps(host, "data-lf-scroll-host", "capture");
+    const toolbar = host.querySelector<HTMLElement>(".lf-shot-toolbar");
+    const caption =
+      stage.querySelector<HTMLElement>(".lf-shot-frame-label") ??
+      toolbar?.querySelector<HTMLElement>(".lf-shotcap");
+    const measure = frameFor(stage, () => {
+      if (toolbar && caption)
+        send(
+          Message.RoomMeasured({
+            room: measureRoom(host, stage, toolbar, caption),
+          }),
+        );
+    });
+    const size = sizeObserver(measure);
+    size.observe(stage);
+    if (toolbar) size.observe(toolbar);
+    window.addEventListener("resize", measure, { passive: true, signal });
+    measure();
+    return () => size.disconnect();
+  }),
 );
 const Viewport = Html.ref("shot-viewport", "div");
 // A second finger must not start a drag or steal focus from the primary contact's
@@ -586,7 +587,6 @@ const decodeInspection = Schema.decodeUnknownOption(Inspection);
 
 const ShotProps = Schema.Struct({
   ...widgetProps,
-  host: NodeRef,
   attributes: ShotAttributes,
   opening: View,
   optionsId: Schema.String,
@@ -737,8 +737,7 @@ export const Shot = Html.component({
     };
   },
   update: {
-    EvidenceRefused: ($, { reason }) =>
-      $.run(ReportRefusal.make({ host: $.props.host, reason })),
+    EvidenceRefused: ($, { reason }) => $.run(ReportRefusal.make({ reason })),
     RoomMeasured: ($, { room }) =>
       room.available <= 0 || ($.model.room && sameRoom(room, $.model.room))
         ? $
@@ -764,7 +763,7 @@ export const Shot = Html.component({
     (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(),
   ],
   view: (h, model) => {
-    const { host, optionsId } = h.props;
+    const { optionsId } = h.props;
     const { alt } = h.props.attributes;
     const { queries } = h;
     const { error, ...shown } = evidenceOf(queries);
@@ -866,6 +865,7 @@ export const Shot = Html.component({
       layoutPx(value),
     ]);
     return h.div
+      .ref(ShotView)
       .class("lf-shotview")
       .attrs({
         "data-lf-shot-mode": model.view,
@@ -878,7 +878,6 @@ export const Shot = Html.component({
       .style({ display: "contents", ...Object.fromEntries(lengths) })
       .onMount(
         WatchLayout({
-          host,
           source,
           view: model.view,
           scale: model.scale,
@@ -898,7 +897,7 @@ export const Shot = Html.component({
             "aria-label": `Screenshot comparison — ${alt}`,
             "aria-description": shown.reading?.description,
           })
-          .onMount(ShotSurface({ host }))
+          .onMount(ShotSurface())
           .children(
             h.div
               .class("lf-shotcanvas")

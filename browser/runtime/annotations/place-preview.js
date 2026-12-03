@@ -61,6 +61,7 @@
    shows only its name and words, since copying its drawing would carry its controls.
    Rejected: a clone of the place made inert, which repeats every id it holds and
    upgrades every widget in it. */
+import { authoredHolder } from "../base/widget-roots.js";
 import { fragmentTarget } from "../readings/anchor-resolution.js";
 import { leadingTitle, ownNaming } from "../readings/addressable-names.js";
 import { addressableWord } from "../lib/element-word.js";
@@ -314,9 +315,10 @@ function drawn(element         , parts        ) {
   } else if (!membersPart(element, parts)) readChildren(element, parts, null);
 }
 
+// A widget's children are the author's, which its drawing may hold (`authoredHolder`).
 function readChildren(element         , parts        , title                ) {
   let still = title;
-  for (const child of readingChildren(element)) {
+  for (const child of readingChildren(authoredHolder(element))) {
     if (full(parts)) break;
     still = read(child, parts, still);
   }
@@ -329,7 +331,7 @@ function part(parts        , kind                    , text        ) {
 
 // Words standing in an element of their own, as an option's do, make it a block of text.
 const holdsText = (element         ) =>
-  [...element.childNodes].some(
+  [...authoredHolder(element).childNodes].some(
     (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
   );
 
@@ -353,11 +355,11 @@ function listPart(list         , parts        ) {
 function membersPart(element         , parts        ) {
   // Each member is named, shown or not, as a set of tabs names each of its panels and
   // a settled question its folded options. The members are the widget's own children,
-  // which its answer names, whether it draws them in place or through a slot of a
-  // root its controls stand in.
+  // which its answer names, whether it draws them in place, through a slot of a root
+  // its controls stand in or in its own drawing (`authoredHolder`).
   const members            = [];
   for (
-    let member = element.firstElementChild;
+    let member = authoredHolder(element).firstElementChild;
     member;
     member = member.nextElementSibling
   )

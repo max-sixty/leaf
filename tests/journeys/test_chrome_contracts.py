@@ -397,7 +397,7 @@ def test_resolving_a_thread_restyles_what_focus_marks(browser, serve):
             rendered(page)
 
         counts = restyle_counts(page, resolve_and_return)
-        expect(page.locator("#o1-1")).to_be_focused()
+        expect(page.locator("#o1-1 .lf-pick")).to_be_focused()
         expect(page.locator("main")).to_have_attribute("data-lf-focus-within", "")
         page.close()
         return counts

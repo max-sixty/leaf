@@ -238,7 +238,8 @@ a cancel function). Checks wait on started work, and `page check --render` trigg
 - Draw the complete widget in one place (its component's `view`) for fresh mounts,
   thread messages, and updates alike—never add a second initial renderer.
 - Reserve the widget's initial box in `defaults.css` (`packages.md`, "Seeing it"). A
-  shadow template uses native `<slot>`s so authored children stay in light DOM.
+  view places authored children with `authored` (`module-widgets.md`, "Words it
+  writes"), or a shadow template with native `<slot>`s, so they stay in light DOM.
 - When markup cannot determine height, declare `height` in `registry.json`. Any widget
   declaring `height` or drawing from a data body has a Mount add `.lf-rendered` once its
   drawing stands; Leaf then releases the reserved height, hides non-verbatim data-body

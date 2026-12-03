@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
-import { Effect, Equal } from "/vendor/effect-ui.js";
+import { Effect } from "/vendor/effect-ui.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
 import {
   EMPTY_TOC_SEARCH,
@@ -49,22 +49,10 @@ test("the contents the reader opened stay open when the element leaves and comes
 
 test("Toc marks matching and active-match sections and rolls off-map matches up in a Scene", () =>
   Effect.gen(function* () {
-    const main = Equal.byReferenceUnsafe(document.createElement("main"));
-    const h1 = Equal.byReferenceUnsafe(document.createElement("h1"));
-    const h2 = Equal.byReferenceUnsafe(document.createElement("h2"));
-    const h3 = Equal.byReferenceUnsafe(document.createElement("h3"));
-    const outline = Equal.byReferenceUnsafe({
-      main,
-      sections: [
-        { heading: h1, destination: h1 },
-        { heading: h2, destination: h2 },
-        { heading: h3, destination: h3 },
-      ],
-    });
     const noMarks = { threads: 0, onMe: 0, changes: 0 };
     const props = {
-      main,
-      outline,
+      element: document.createElement("lf-toc"),
+      outline: 1,
       open: true,
       sections: [
         {
@@ -72,8 +60,6 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
           label: "Report",
           href: "#title",
           depth: 0,
-          heading: h1,
-          destination: h1,
           marks: noMarks,
         },
         {
@@ -81,8 +67,6 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
           label: "Overview",
           href: "#s1",
           depth: 0,
-          heading: h2,
-          destination: h2,
           marks: { threads: 0, onMe: 1, changes: 0 },
         },
         {
@@ -90,8 +74,6 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
           label: "Detail",
           href: "#s2",
           depth: 1,
-          heading: h3,
-          destination: h3,
           marks: noMarks,
         },
       ],
@@ -99,16 +81,11 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
 
     const scene = yield* HtmlScene.make(Toc, props);
     scene.shared(TocSearch, EMPTY_TOC_SEARCH);
-    scene.expectMount(FollowReading({ main, headings: [h1, h2, h3] }));
+    const hrefs = ["#title", "#s1", "#s2"];
+    const keys = ["start", "#s1", "#s2"];
+    scene.expectMount(FollowReading({ hrefs, keys }));
     scene.expectMount(FollowPosture());
-    scene.expectMount(
-      FitMap({
-        main,
-        destinations: [h1, h2, h3],
-        depths: [0, 0, 1],
-        keys: ["start", "#s1", "#s2"],
-      }),
-    );
+    scene.expectMount(FitMap({ hrefs, depths: [0, 0, 1], keys }));
 
     const markerStates = () =>
       scene
@@ -255,6 +232,34 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
   document.dispatchEvent(new CustomEvent("lf-page-interface"));
   await task();
   assert.deepEqual(rowStates(), ["match", null, "active", null]);
+
+  // A revision that recreates a section unchanged leaves the rows as they were, and
+  // the counts place matches by the new section, on either side of its start.
+  const third = /** @type {Element} */ (main.querySelector("#s3"));
+  const recreated = /** @type {Element} */ (third.cloneNode(true));
+  third.replaceWith(recreated);
+  document.dispatchEvent(new CustomEvent("lf-page-interface"));
+  await task();
+  /** @param {Node | null | undefined} text @param {number} start @param {number} end */
+  const range = (text, start, end) => ({
+    startContainer: text,
+    startOffset: start,
+    endContainer: text,
+    endOffset: end,
+    collapsed: false,
+  });
+  publishPageSearch({
+    open: true,
+    query: "e",
+    finding: false,
+    active: 0,
+    matches: /** @type {any} */ ([
+      range(main.querySelector("#p2")?.firstChild, 1, 2),
+      range(recreated.querySelector("p")?.firstChild, 6, 7),
+    ]),
+  });
+  await task();
+  assert.deepEqual(rowStates(), [null, "active", "match", null]);
 
   // Closing search clears every match mark.
   publishPageSearch(EMPTY_PAGE_SEARCH);

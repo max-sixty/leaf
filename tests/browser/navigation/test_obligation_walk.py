@@ -296,7 +296,7 @@ def test_keys_answer_an_obligation_from_its_marks(browser, serve):
     Moving focus does not replace the obligation's numeric action context with a widget copy.
     """
     page = open_page(browser, serve_obligations(serve))
-    nums = page.locator("#live-question > lf-option .lf-key-badge")
+    nums = page.locator("#live-question lf-option .lf-key-badge")
     expect(nums.first).to_be_hidden()
 
     page.keyboard.press("m")
@@ -305,7 +305,7 @@ def test_keys_answer_an_obligation_from_its_marks(browser, serve):
     # The arrival stands on the obligation, which wears its options' digits; the marks
     # are the next Tab stops.
     expect(
-        page.locator("#live-question > lf-option .lf-key-badge[data-lf-binding-badge]")
+        page.locator("#live-question lf-option .lf-key-badge[data-lf-binding-badge]")
     ).to_have_text(["1", "2"])
     page.evaluate(
         """async () => {
@@ -318,13 +318,13 @@ def test_keys_answer_an_obligation_from_its_marks(browser, serve):
         "data-lf-says", "notice"
     )
     expect(
-        page.locator("#live-question > lf-option .lf-key-badge[data-lf-binding-badge]")
+        page.locator("#live-question lf-option .lf-key-badge[data-lf-binding-badge]")
     ).to_have_text(["1", "2"])
     page.keyboard.press("Tab")
     expect(marks.first).to_be_focused()
     expect_walk_position(page, "1 of 4 waiting on me")
     expect(
-        page.locator("#live-question > lf-option .lf-key-badge[data-lf-binding-badge]")
+        page.locator("#live-question lf-option .lf-key-badge[data-lf-binding-badge]")
     ).to_have_text(["1", "2"])
     expect(nums.first).to_be_visible()
     expect(nums.nth(1)).to_have_text("2")
@@ -782,7 +782,7 @@ def test_a_digit_shows_on_its_choice_as_a_scroll_brings_the_choice_into_view(
         -1200,
         sample="""() => {
           const choice = document.getElementById('right');
-          const digit = choice.shadowRoot.querySelector('.lf-key-badge');
+          const digit = choice.querySelector('.lf-key-badge');
           const top = choice.getBoundingClientRect().top;
           return {
             seen: top >= 0 && top < innerHeight / 2,

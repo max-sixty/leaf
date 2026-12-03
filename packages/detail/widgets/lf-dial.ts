@@ -3,8 +3,4 @@ import { Dial } from "./dial.js";
 
 defineWidget("lf-dial", Dial, {
   members: { depth: { kept: true } },
-  inputs: (host) => ({
-    host,
-    scope: host.parentElement ?? host,
-  }),
 });

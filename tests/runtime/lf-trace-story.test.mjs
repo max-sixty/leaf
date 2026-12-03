@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Effect, Equal } from "/vendor/effect-ui.js";
+import { Effect } from "/vendor/effect-ui.js";
 import { keepMember, keptMembers } from "/runtime/state/tab-store.js";
 import { Trace, keptOf } from "../../packages/playwright/widgets/lf-trace.js";
 
@@ -95,9 +95,7 @@ const recording = {
 const phase = (/** @type {string} */ action, /** @type {string} */ name) =>
   `trace-${sha}-phase-${action}-${name}`;
 
-const host = Equal.byReferenceUnsafe(document.createElement("lf-trace"));
 const props = {
-  host,
   id: "walk",
   value: recording,
   bookmarks: [],

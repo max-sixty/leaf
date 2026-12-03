@@ -22,8 +22,8 @@ export const strictRef =    (guard                                ) =>
 
 /** A node an arg or a prop holds, made in this window or another, compared as itself:
  *  Effect UI compares args that differ by reference by their Schema's equivalence, and
- *  the default one would walk the node. Both `defineWidget` and `mountChrome` mark DOM
- *  nodes in props with `Equal.byReferenceUnsafe` (`markInputNodes`). */
+ *  the default one would walk the node. `mountChrome` marks DOM nodes in props with
+ *  `Equal.byReferenceUnsafe` (`markInputNodes`). */
 export const SameNode = strictRef(isNode);
 
 /** Wait until the current Effect UI patch commits to the DOM. Effect UI starts a

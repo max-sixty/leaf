@@ -7,7 +7,6 @@ import { SampleComponent } from "../../packages/default/widgets/lf-sample.js";
 test("sample Reset replaces the frame once and can retry after failure", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(SampleComponent, {
-      host: document.createElement("lf-sample"),
       template: "practice",
       label: "Practice",
       window: false,

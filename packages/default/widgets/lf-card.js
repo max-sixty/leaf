@@ -1,12 +1,10 @@
 /* Compiled from lf-card.ts by build/typescript.mjs; edit that file. */ /* lf-card: one card on a board, and the controls Leaf draws inside it: its grip and,
    where a phone shows them, the buttons that move it to another column. The card's
-   words are the author's and stay where the author wrote them. The card draws on both
-   sides of them, so in a shadow root of its own (browser/AGENTS.md, "Renderers"): the
-   grip before them, as it stands in the card's top corner, and the buttons after them,
-   below its prose; the root's slot shows the words in place. The board tells each card
-   its face (the `face` property) as a
-   host sets `state`, and makes every move (lf-board.js); a card draws what it is told
-   and records nothing itself.
+   words are the author's. The card draws on both sides of them, so its view holds them
+   in the place it gives them (`authored`): the grip before them, as it stands in the
+   card's top corner, and the buttons after them, below its prose. The board tells each
+   card its face (the `face` property) as a host sets `state`, and makes every move
+   (lf-board.js); a card draws what it is told and records nothing itself.
 
    The grip is a symbol (controls.js) whose keys are the board's: the face carries the
    grip's rows, available as the board's drawing says, and the card's view states them
@@ -23,13 +21,12 @@
    script rewrites `shows` (`ownerOf`). A card whose binding finds no widget shows no
    choice and can't be moved. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { Contribute, defineWidget } from "/runtime/effect-widget.js";
+import { Contribute, authored, defineWidget } from "/runtime/effect-widget.js";
 import {
   actionPress,
   offerAttributes,
   pressAttributes,
 } from "/runtime/lib/controls.js";
-import { shadowHost } from "/runtime/lib/shadow-tree.js";
 import { PRESS } from "/runtime/lib/keys.js";
 
 /** What a card shows of its board: its name and the column it stands in, which name
@@ -60,15 +57,16 @@ const owners = new WeakMap                        ();
 export const ownerOf = (card         ) =>
   owners.has(card) ? (owners.get(card) ?? null) : card.getAttribute("shows") || null;
 
-/** The card whose root holds `control`, one of the controls a card draws, or null. */
-export const cardHolding = (control         ) => {
-  const host = shadowHost(control.getRootNode());
-  return host?.localName === "lf-card" ? (host               ) : null;
-};
+/** The card that drew `control`, one of the controls a card draws, or null. */
+export const cardHolding = (control         ) =>
+  control.closest             ("lf-card");
 
-/** The grip `card` draws, once its board has given it a face. */
+/** The grip `card` draws, once its board has given it a face: in the box its view
+ *  draws, short of the author's words it holds (`authored`). */
 export const gripOf = (card         ) =>
-  card.shadowRoot?.querySelector             (".lf-grip") ?? null;
+  card.querySelector             (
+    ":scope > [data-lf-gen] .lf-grip:not(:scope [data-lf-authored] *)",
+  );
 
 // The grip says the drag, as its description and under its name in its preview; the
 // keys that grab it are its rows' own, its activation, which a control's preview leaves
@@ -134,7 +132,7 @@ export const Card = Html.component({
               },
             )
               .key("grip")
-              // A page styles it as `lf-card::part(grip)`.
+              // A page styles it as `lf-card [part~="grip"]`.
               .attr("part", "grip")
               // A revision that rewrites any card replaces the board, and a user on
               // this grip is on the same card's grip in the replacement
@@ -148,7 +146,7 @@ export const Card = Html.component({
                 Contribute({ keys: { title: "On a card grip", rows: face.rows } }),
               )
           : null,
-        h.slot.key("words"),
+        authored(h).key("words"),
         // A button for every column, hidden where the card can't go now, so a move
         // changes only which buttons show and the page's words stay as they were.
         face?.destinations.length
@@ -179,4 +177,4 @@ export const Card = Html.component({
   },
 });
 
-defineWidget("lf-card", Card, { shadow: true, properties: ["face", "choice"] });
+defineWidget("lf-card", Card, { properties: ["face", "choice"] });

@@ -118,8 +118,7 @@ import {
   offerAttributes,
   pressAttributes,
 } from "/runtime/lib/controls.js";
-import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
-import { isHTML } from "/runtime/lib/shadow-tree.js";
+import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { createEditor, followKept, mergeFileText,               } from "./editor.js";
@@ -177,7 +176,7 @@ const Adoption = Schema.Struct({
 
 
 const Props = Schema.Struct({
-  host: strictRef(isHTML),
+  id: Schema.String,
   bindings: Schema.NonEmptyArray(Schema.String),
   labels: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   writable: Schema.Boolean,
@@ -355,11 +354,16 @@ export const WaitForFile = Command.make(
   (args) => Effect.as(Effect.sleep(SECOND), Msg.Waited(args)),
 );
 
-// Read focus in the file Command's reply, before its message can hide the control.
-const focusOnStatus = (host             , from            ) =>
-  from !== null &&
-  (host.shadowRoot?.activeElement?.classList.contains(`lf-file-editor-${from}`) ??
-    false);
+// Whether focus stands on the editor's `from` control, read in the file Command's
+// reply, before its message can hide the control. The editor is the one its id names.
+const focusOnStatus = (id        , from            ) => {
+  if (from === null) return false;
+  let at = document.activeElement;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  return Boolean(
+    at?.matches(`.lf-file-editor-${from}`) && at.closest("lf-file-editor")?.id === id,
+  );
+};
 
 const failed = (binding        , returnFocus               ) => (error       ) =>
   Msg.RequestFailed({
@@ -435,7 +439,7 @@ function begin(
     returnFrom,
   };
   const next = { ...file, request, owed: false, sent: saving ? file.text : file.sent };
-  const returnFocus = () => focusOnStatus(props.host, returnFrom);
+  const returnFocus = () => focusOnStatus(props.id, returnFrom);
   const commands                =
     saving && against
       ? [saveFile(binding, against.revision, file.text, returnFocus)]
@@ -912,7 +916,6 @@ const BindEditor = Mount.makeStream(
   "BindFileEditor",
   {
     args: {
-      host: Props.fields.host,
       labels: Props.fields.labels,
       closed: Model.fields.closed,
       binding: Schema.String,
@@ -928,7 +931,7 @@ const BindEditor = Mount.makeStream(
   (node             , args, changes) =>
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
-        const { host } = args;
+        const host = node.closest             ("lf-file-editor") ;
         const send = (message     ) => Queue.offerUnsafe(queue, message);
         const kept = new Map                  ();
         let current = args;
@@ -1071,7 +1074,10 @@ const MENU_CHOICES = [
 
 function draw(h             , model       , props       ) {
   const { open, menuOpen, choice } = model;
-  const { host, labels, writable } = props;
+  const { id, labels, writable } = props;
+  // The ids its controls name the menu and the comparison by, one pair per editor.
+  const choicesId = `${id}--choices`;
+  const comparedId = `${id}--compared`;
   const { latest, failure, base, comparing } = open;
   const busy = open.request !== null && writable;
   const name = label(props, open);
@@ -1085,11 +1091,17 @@ function draw(h             , model       , props       ) {
       : open.slow
         ? "Saving changes…"
         : "";
+  // The file's name, its lines and the comparison are words a comment can quote
+  // (`data-lf-said`); the status and the menu are controls.
   return h.div
     .class(`lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}`)
     .children(
       h.div.class("lf-file-editor-head").children(
-        h.span.class("lf-file-editor-name").attr("data-lf-scroll", "").children(name),
+        h.span
+          .class("lf-file-editor-name")
+          .attr("data-lf-scroll", "")
+          .attr("data-lf-said", "")
+          .children(name),
         h.span
           .ref(Status)
           .attrs(offerAttributes("span", "lf-file-editor-status"))
@@ -1110,7 +1122,7 @@ function draw(h             , model       , props       ) {
               .attr("data-lf-tone", "warn")
               .attr("hidden", latest ? undefined : "")
               .attr("aria-description", failure?.message)
-              .attr("popovertarget", "lf-file-editor-choices")
+              .attr("popovertarget", choicesId)
               .attr("aria-haspopup", "menu")
               // Leaf's native layer stack updates this attribute with the popover.
               .attr("aria-expanded", "false")
@@ -1124,7 +1136,7 @@ function draw(h             , model       , props       ) {
       h.div
         .attrs(offerAttributes("div", "lf-file-editor-choices lf-popover"))
         .ref(MenuRef)
-        .attr("id", "lf-file-editor-choices")
+        .attr("id", choicesId)
         .attr("popover", "auto")
         .attr("role", "menu")
         .attr("aria-label", "The file changed on disk")
@@ -1176,36 +1188,36 @@ function draw(h             , model       , props       ) {
                 "aria-checked",
                 index === 0 ? (comparing ? "true" : "false") : undefined,
               )
-              .attr(
-                "aria-controls",
-                index === 0 ? "lf-file-editor-compared" : undefined,
-              )
+              .attr("aria-controls", index === 0 ? comparedId : undefined)
               .attr("aria-disabled", index && busy ? "true" : undefined)
               .on("focus", Msg.ChoiceFocused({ index }))
               .on("click", message)
               .children(label),
           ),
         ),
-      h.div.class("lf-file-editor-edit").onMount(
-        BindEditor({
-          host,
-          binding: open.binding,
-          name,
-          labels,
-          closed: model.closed,
-          adoptions: model.adoptions,
-          readOnly: !base || !writable,
-          placeholder: base
-            ? ""
-            : (failure?.message ?? (open.loading ? "Loading file…" : "")),
-          jump: model.opening ? null : model.jump,
-          ready: base !== null,
-          returned: model.returned,
-        }),
-      ),
+      h.div
+        .class("lf-file-editor-edit")
+        .attr("data-lf-said", "")
+        .onMount(
+          BindEditor({
+            binding: open.binding,
+            name,
+            labels,
+            closed: model.closed,
+            adoptions: model.adoptions,
+            readOnly: !base || !writable,
+            placeholder: base
+              ? ""
+              : (failure?.message ?? (open.loading ? "Loading file…" : "")),
+            jump: model.opening ? null : model.jump,
+            ready: base !== null,
+            returned: model.returned,
+          }),
+        ),
       h.div
         .class("lf-file-editor-compared")
-        .attr("id", "lf-file-editor-compared")
+        .attr("data-lf-said", "")
+        .attr("id", comparedId)
         .attr("hidden", comparing ? undefined : "")
         .children(
           h.p
@@ -1228,7 +1240,6 @@ function draw(h             , model       , props       ) {
 }
 
 defineWidget("lf-file-editor", FileEditor, {
-  shadow: true,
   members: { files: {}, text: {}, drafts: { kept: true } },
   inputs: (host, { get }) => {
     const [first, ...rest] = new Set(
@@ -1238,7 +1249,7 @@ defineWidget("lf-file-editor", FileEditor, {
     const bindings                    = [first, ...rest];
     const writable = boundFile(get, first).writable;
     return {
-      host,
+      id: host.id,
       bindings,
       writable,
       labels: Object.fromEntries(

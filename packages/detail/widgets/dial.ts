@@ -114,7 +114,8 @@
  *
  * The Mount indexes the authored nodes a preview can mark, so moving between sheets
  * touches only what stands near the reader. A turn or a gap press reads the page it
- * changes and keeps the reader's place in that same Command. */
+ * changes and keeps the reader's place in that same Command. The Mount and each
+ * Command find the dial, and the element it folds, from the view's own node. */
 import {
   Command,
   Component,
@@ -151,8 +152,6 @@ import { nextRender } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsOnEach } from "/runtime/lib/keeps.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { plainPress } from "/runtime/lib/keys.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
-import { isElement, isHTML } from "/runtime/lib/shadow-tree.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
 type Depth = typeof Depth.Type;
@@ -300,8 +299,6 @@ const Bar = Schema.Struct({ kind: BlockKind, rows: Schema.Number });
 type Bar = typeof Bar.Type;
 
 type FoldRun = { after: Element | null; blocks: Element[] };
-const ElementNode = strictRef(isElement);
-const Host = strictRef(isHTML);
 const Bars = Schema.Array(Bar);
 const SizesRead = Schema.Struct({
   skim: Schema.Number,
@@ -630,7 +627,20 @@ function glide(blocks: readonly Element[], before: Map<Element, number>) {
   }
 }
 
-const Nodes = { host: Host, scope: ElementNode };
+// The dial whose view drew `node`, and the element it stands in, whose blocks it folds.
+const dialOf = (node: Element) => {
+  const host = node.closest<HTMLElement>("lf-dial")!;
+  return { host, scope: host.parentElement ?? host };
+};
+
+// The view's own node, from which a Command finds its dial (`dialOf`).
+const RootRef = Html.ref("Dial.root", "div");
+const findDial = Effect.gen(function* () {
+  const refs = yield* Renderer.Refs;
+  const root = Option.getOrNull(yield* refs.lookup(RootRef));
+  return root && dialOf(root);
+});
+
 const gapMarkers = (host: HTMLElement, scope: Element) => [
   ...scope.querySelectorAll(`${MORE}[${FOLDED}^="${CSS.escape(gapPrefix(host))}"]`),
 ];
@@ -704,22 +714,27 @@ const Message = UiSchema.TaggedEnum({
 });
 type Msg = typeof Message.Type;
 
-const ReadPage = Command.make("MeasureDialPage", { args: Nodes }, ({ host, scope }) =>
-  Effect.sync(() => Message.Measured({ sizes: new Reading(host, scope).measure() })),
+const ReadPage = Command.make("MeasureDialPage", {}, () =>
+  Effect.gen(function* () {
+    const dial = yield* findDial;
+    if (!dial) return Component.noop;
+    return Message.Measured({ sizes: new Reading(dial.host, dial.scope).measure() });
+  }),
 );
 
 const DepthRadioRef = Html.ref("Dial.depth-radio", "button");
 
 const AimPreview = Command.make(
   "AimDialPreview",
-  { args: { host: Host, depth: Schema.NullOr(Depth) } },
-  ({ host, depth }) =>
+  { args: { depth: Schema.NullOr(Depth) } },
+  ({ depth }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const target = depth
+      const radio = depth
         ? Option.getOrNull(yield* refs.lookup(DepthRadioRef.at(depth)))
         : null;
-      (target ?? host).dispatchEvent(
+      const target = radio ?? (yield* findDial)?.host;
+      target?.dispatchEvent(
         new CustomEvent("lf-preview", {
           bubbles: true,
           composed: true,
@@ -730,49 +745,55 @@ const AimPreview = Command.make(
     }),
 );
 
-const TurnPage = Command.make(
-  "TurnDialPage",
-  { args: { ...Nodes, depth: Depth } },
-  ({ host, scope, depth }) =>
-    Effect.sync(() => {
-      const read = new Reading(host, scope);
-      const blocks = [...read.blocks(scope)];
-      const before = positions(blocks);
-      const runs = read.runs(blocks);
-      const standIns = new Map<Element, Element>();
-      for (const run of runs)
-        for (const block of run.blocks) standIns.set(block, run.after ?? scope);
-      // A departing gap stands for the same heading or gist as its folded words.
-      for (const marker of gapMarkers(host, scope)) {
-        const block = marker.previousElementSibling;
-        const substitute = block && standIns.get(block);
-        if (substitute) standIns.set(marker, substitute);
-      }
-      const hold = holdPlace(scope, (node) => {
-        const folded = node.closest(`[${FOLDED}]`);
-        return folded && standIns.get(folded);
-      });
-      applyDepth(host, scope, depth, runs);
-      hold();
-      glide(blocks, before);
-      return Message.Turned({ depth });
-    }),
+const TurnPage = Command.make("TurnDialPage", { args: { depth: Depth } }, ({ depth }) =>
+  Effect.gen(function* () {
+    const dial = yield* findDial;
+    if (!dial) return Component.noop;
+    const { host, scope } = dial;
+    const read = new Reading(host, scope);
+    const blocks = [...read.blocks(scope)];
+    const before = positions(blocks);
+    const runs = read.runs(blocks);
+    const standIns = new Map<Element, Element>();
+    for (const run of runs)
+      for (const block of run.blocks) standIns.set(block, run.after ?? scope);
+    // A departing gap stands for the same heading or gist as its folded words.
+    for (const marker of gapMarkers(host, scope)) {
+      const block = marker.previousElementSibling;
+      const substitute = block && standIns.get(block);
+      if (substitute) standIns.set(marker, substitute);
+    }
+    const hold = holdPlace(scope, (node) => {
+      const folded = node.closest(`[${FOLDED}]`);
+      return folded && standIns.get(folded);
+    });
+    applyDepth(host, scope, depth, runs);
+    hold();
+    glide(blocks, before);
+    return Message.Turned({ depth });
+  }),
 );
 
 const FoundGap = Command.make(
   "RevealDialGap",
-  { args: { scope: ElementNode, gap: Schema.String } },
-  ({ scope, gap }) =>
-    Effect.sync(() =>
-      revealGap(scope, gap) ? Message.GapOpened({ gap }) : Component.noop,
-    ),
+  { args: { gap: Schema.String } },
+  ({ gap }) =>
+    Effect.gen(function* () {
+      const dial = yield* findDial;
+      return dial && revealGap(dial.scope, gap)
+        ? Message.GapOpened({ gap })
+        : Component.noop;
+    }),
 );
 
 const PressedGap = Command.make(
   "OpenDialGap",
-  { args: { ...Nodes, gap: Schema.String } },
-  ({ host, scope, gap }) =>
-    Effect.sync(() => {
+  { args: { gap: Schema.String } },
+  ({ gap }) =>
+    Effect.gen(function* () {
+      const dial = yield* findDial;
+      if (!dial) return Component.noop;
+      const { host, scope } = dial;
       const blocks = [...new Reading(host, scope).blocks(scope)];
       const before = positions(blocks);
       const first = revealGap(scope, gap);
@@ -794,17 +815,16 @@ const DialPage = Mount.makeStream(
   "PresentDialPage",
   {
     args: {
-      ...Nodes,
       depth: Depth,
       pointed: Schema.NullOr(Depth),
       lastGap: Schema.NullOr(Schema.String),
       revision: Schema.Number,
     },
   },
-  (root: HTMLElement, args, changes) =>
+  (root: HTMLElement, first, changes) =>
     Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
-        const { host } = args;
+        const { host } = dialOf(root);
         const refs = yield* Renderer.Refs;
         const radios: [Depth, HTMLButtonElement][] = [];
         for (const depth of DEPTHS) {
@@ -865,20 +885,23 @@ const DialPage = Mount.makeStream(
         // The dial sticks to the top, so landings arrive below it.
         host.toggleAttribute("data-lf-root-header", true);
         const writeGhosts = keepsOnEach(GHOST);
-        let previous: typeof args | undefined;
+        // The latest args, with the element the dial stood in as they arrived.
+        let previous: (typeof first & { scope: Element }) | undefined;
         let targets: ReturnType<typeof previewTargets> | undefined;
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             controller.abort();
             host.removeAttribute("data-lf-root-header");
             writeGhosts(new Map());
-            applyDepth(host, previous?.scope ?? args.scope, "read", []);
+            applyDepth(host, previous?.scope ?? dialOf(root).scope, "read", []);
           }),
         );
         yield* Effect.forkScoped(
-          Stream.runForEach(changes, (next) =>
+          Stream.runForEach(changes, (args) =>
             Effect.sync(() => {
-              const { scope, depth, pointed, lastGap, revision } = next;
+              const { scope } = dialOf(root);
+              const next = { ...args, scope };
+              const { depth, pointed, lastGap, revision } = next;
               const revised =
                 scope !== previous?.scope || revision !== previous?.revision;
               if (previous && previous.scope !== scope)
@@ -963,11 +986,7 @@ const sizeHang = (
     );
 };
 
-const Props = Schema.Struct({
-  ...Nodes,
-  kept: widgetProps.kept,
-});
-const measure = ({ host, scope }: typeof Props.Type) => ReadPage.make({ host, scope });
+const Props = Schema.Struct({ kept: widgetProps.kept });
 
 const Dial = Html.component({
   name: "Dial",
@@ -996,32 +1015,26 @@ const Dial = Html.component({
       preview: null,
       pressing: false,
       ending: false,
-    }).run(measure($.props)),
+    }).run(ReadPage.make()),
   subscriptions: () => [
     HtmlSubscription.onCustomEvent("lf-page-interface", () => Message.Revised()),
   ],
   update: {
     Revised: ($) =>
-      $.evolve({ lastGap: null, revision: $.model.revision + 1 }).run(measure($.props)),
+      $.evolve({ lastGap: null, revision: $.model.revision + 1 }).run(ReadPage.make()),
     Measured: ($, { sizes }) => $.evolve({ sizes }),
     Chosen: ($, { depth }) => {
-      const { host, scope } = $.props;
       if (depth === $.model.depth && !$.model.lastGap)
-        return $.model.preview ? $.run(AimPreview.make({ host, depth })) : $;
-      return $.run(TurnPage.make({ host, scope, depth }));
+        return $.model.preview ? $.run(AimPreview.make({ depth })) : $;
+      return $.run(TurnPage.make({ depth }));
     },
     Turned: ($, { depth }) => {
-      const { host } = $.props;
       const turn = $.evolve({ depth, lastGap: null });
-      return $.model.preview ? turn.run(AimPreview.make({ host, depth })) : turn;
+      return $.model.preview ? turn.run(AimPreview.make({ depth })) : turn;
     },
-    Reaimed: ($) =>
-      $.model.preview ? $.run(AimPreview.make({ host: $.props.host, depth: null })) : $,
-    GapPressed: ($, { gap }) => {
-      const { host, scope } = $.props;
-      return $.run(PressedGap.make({ host, scope, gap }));
-    },
-    GapFound: ($, { gap }) => $.run(FoundGap.make({ scope: $.props.scope, gap })),
+    Reaimed: ($) => ($.model.preview ? $.run(AimPreview.make({ depth: null })) : $),
+    GapPressed: ($, { gap }) => $.run(PressedGap.make({ gap })),
+    GapFound: ($, { gap }) => $.run(FoundGap.make({ gap })),
     GapOpened: ($, { gap }) => $.evolve({ lastGap: gap }),
     PreviewRead: ($, { preview }) => $.evolve({ preview, ending: false }),
     Pointed: ($, { depth }) => {
@@ -1043,11 +1056,10 @@ const Dial = Html.component({
   },
   view: (h, { depth, sizes, lastGap, revision, preview }) =>
     h.div
+      .ref(RootRef)
       .style({ display: "contents" })
       .onMount(
         DialPage({
-          host: h.props.host,
-          scope: h.props.scope,
           depth,
           pointed: preview?.depth ?? null,
           lastGap,

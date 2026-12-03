@@ -150,10 +150,9 @@ OVER_WORDS = """(el, id) => {
 # The option's width and the opening of its prose come back with the chip, because where
 # the chip belongs is a relation rather than a pinned number. A compact row keeps its
 # binding badge before that opening; a titled card puts it after the opening in the trailing
-# header-state slot. Both keep it inside the cell and off the authored words. The option is
-# the host of the shadow root its badge stands in.
+# header-state slot. Both keep it inside the cell and off the authored words.
 INSIDE_ITS_OPTION = """el => {
-    const option = el.getRootNode().host;
+    const option = el.closest('lf-option');
     const chip = el.getBoundingClientRect();
     const opt = option.getBoundingClientRect();
     const s = getComputedStyle(option);

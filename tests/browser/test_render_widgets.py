@@ -81,8 +81,7 @@ def test_board_moves_preserve_live_sample_and_control_state(browser, serve, rout
           window.boardDragInput = [];
           // Keep the actual hit and moving geometry: a later snapshot cannot tell
           // whether a coordinate press reached the grip or the drag was cancelled.
-          const grip = document.querySelector('#card-heater').shadowRoot
-            .querySelector('.lf-grip');
+          const grip = document.querySelector('#card-heater .lf-grip');
           for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
             document.addEventListener(type, event => {
               window.boardDragInput.push({
@@ -124,7 +123,7 @@ def test_board_moves_preserve_live_sample_and_control_state(browser, serve, rout
         expect(preview.locator("*")).to_have_count(0)
         expect(preview).to_have_attribute("inert", "")
         # It repeats the card's title in the title's face, not in the page's prose.
-        title_font = page.locator("#card-heater > strong").evaluate(
+        title_font = page.locator("#card-heater strong").first.evaluate(
             "title => getComputedStyle(title).font"
         )
         assert preview.evaluate("label => getComputedStyle(label).font") == title_font
@@ -171,7 +170,7 @@ def test_a_moved_card_keeps_its_title_beside_its_grip(browser, serve):
     title, and the title still stands where it stood, level with the grip, rather than
     dropping below the grip's room and pushing every card under it down."""
     page = open_page(browser, serve(BOARD_PAGE))
-    title_top = """card => card.querySelector(':scope > strong').getBoundingClientRect().top
+    title_top = """card => card.querySelector('strong').getBoundingClientRect().top
       - card.getBoundingClientRect().top"""
     card = page.locator("#card-heater")
     before = card.evaluate(title_top)
@@ -180,7 +179,7 @@ def test_a_moved_card_keeps_its_title_beside_its_grip(browser, serve):
     page.keyboard.press("ArrowRight")
     page.keyboard.press("Enter")
     round_trip(page)
-    expect(card.locator(":scope > .lf-quiet")).to_have_text("my change")
+    expect(card.locator(".lf-quiet")).to_have_text("my change")
     assert card.evaluate(title_top) == before
 
 
@@ -191,9 +190,9 @@ def test_suggestion_emphasis_skips_generated_interface_between_changed_words(
     page = open_page(browser, serve(NESTED_PROPOSAL_PAGE))
     page.locator('[data-lf-margin-for="route-ask"] .lf-margin-marker').click()
     page.locator("#route .lf-pick").first.focus()
-    badges = page.locator("#route > lf-option .lf-key-badge")
+    badges = page.locator("#route lf-option .lf-key-badge")
     expect(
-        page.locator("#route > lf-option .lf-key-badge[data-lf-binding-badge]")
+        page.locator("#route lf-option .lf-key-badge[data-lf-binding-badge]")
     ).to_have_count(2)
     expect(badges).to_have_text(["1", "2"])
 

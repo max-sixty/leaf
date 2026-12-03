@@ -145,11 +145,15 @@ a shadow root.
 - **Words it writes.** Words a widget writes into the page take comments and never appear
   as diffs across versions. By default `defineWidget` draws in a `data-lf-gen="1"` box so
   `named()` skips those words and quotes don't cross into authored text; with
-  `shadow: true`, mark generated elements `data-lf-gen="1"` yourself. To interleave
-  authored children inside drawn markup (such as a playground's form fields), place them
-  in `h.div.onMount(Outlet({ nodes }))` from `/runtime/effect-widget.js` with no other
-  children, and read authored children in `options.inputs` via `authoredChildren` so
-  those nodes stay the author's words and return on unmount. Words in generated controls
+  `shadow: true`, mark generated elements `data-lf-gen="1"` yourself. To show all the
+  authored children in one place among drawn markup, as a `<slot>` would (such as a
+  group's options between the cells it draws), place `authored(h)` from
+  `/runtime/effect-widget.js` in the view; `authored(h, { attrs, props })` also states
+  attributes and properties on them by id, and a revision edits them where they stand.
+  To interleave chosen authored children inside drawn markup (such as a playground's
+  form fields), place them in `h.div.onMount(Outlet({ nodes }))` with no other
+  children. Either way, read authored children in `options.inputs` via
+  `authoredChildren` so those nodes stay the author's words and return on unmount. Words in generated controls
   (`module-controls.md`) are apparatus (uncommentable, dropped in print). Mark
   page-speaking generated words (like a `"selected"` pick mark) `data-lf-said` (commentable
   and printed), and repeated copies of text said elsewhere `data-lf-echo` (printed,

@@ -16,14 +16,22 @@ export const SettledRow =      (
     open,
     names,
     changes,
+    controls,
     toggled,
-  }                                                                            ,
+  }
+
+
+
+
+
+   ,
 ) =>
   h.span
     .attrs(selectableAttributes("button", "lf-settled lf-disclosure-marker", "fold"))
     .attr("tabindex", "0")
     .attr("part", open ? "cell settled open" : "cell settled")
     .attr("aria-expanded", open ? "true" : "false")
+    .attr("aria-controls", controls.join(" ") || undefined)
     .on("click", toggled)
     .children(
       h.span

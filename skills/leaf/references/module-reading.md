@@ -293,7 +293,8 @@ holding its first word, comparing positions with `compareDocumentPosition`.
 To take the user to an obligation, a component issues `Navigate` with
 `to: {obligation: id}`, which arrives where On Me's row for it does. To take them to the
 next obligation waiting on them inside an element, it uses `to: {nextOnMeIn: region}`,
-as `m` steps through On Me. A control that steps through On Me prevents `mousedown`'s
+where `region` is the element's address as `elementById` reads it from the widget, as
+`m` steps through On Me. A control that steps through On Me prevents `mousedown`'s
 default, so focus stays put and a second press steps on. `nameOf(get, obligation)` names an
 obligation as On Me does ("Naming"). The user answers an obligation only through its
 widget's own command or its thread. Act on a collection only when its `phase` is

@@ -76,6 +76,15 @@ export const agentName = agentPart.read;
 export const pageClaimed = readPart(
   (root) => root.authoritative?.claim_session != null,
 );
+// The page's history as widgets read it (`readHistory`, widget-api.js): `events`, the
+// server's newest logged events, newest first, each already carrying its thread,
+// whether it was undone, and a gesture's words as its own document had them, and the
+// application's `phase`, so a widget never replaces a reading it retained with the
+// empty one a page shows before it is `ready`.
+export const readHistory = readPart((root) => ({
+  phase: root.phase,
+  events: root.authoritative?.browser.history ?? [],
+}));
 export const projectDocument = applicationState.projectDocument;
 export const selectWidgets = applicationState.selectWidgets;
 export const attachApplicationPresentation = (region        ) =>

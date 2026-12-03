@@ -1014,10 +1014,9 @@
           }
         },
         "actions": { "type": "array", "items": { "type": "string" } },
-        "reports": { "type": "array", "items": { "type": "string" } },
         "desired": { "type": "array", "items": { "type": "string" } }
       },
-      "required": ["entries", "actions", "reports", "desired"],
+      "required": ["entries", "actions", "desired"],
       "additionalProperties": false
     },
     "ObligationAnswer": {

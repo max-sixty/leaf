@@ -287,16 +287,14 @@ function normalizedProjection(
 ) {
   const entries = [];
   const actionIds = [];
-  const reportIds = [];
   const desiredIds = [];
   for (const projection of projections) {
     if (!projection) continue;
     for (const wire of projection.entries) entries.push(admittedEntry(wire));
     actionIds.push(...projection.actions);
-    reportIds.push(...projection.reports);
     desiredIds.push(...projection.desired);
   }
-  return { entries, actionIds, reportIds, desiredIds };
+  return { entries, actionIds, desiredIds };
 }
 
 // Each widget event and undo in the log, with the coordinate the view's projections
@@ -734,13 +732,12 @@ type WidgetEntries = {
 };
 type WidgetIndex = {
   readonly byWidget: ReadonlyMap<string, WidgetEntries>;
-  readonly heldBy: ReadonlyMap<string, string>;
 };
 type WidgetGroup = {
   -readonly [K in keyof WidgetEntries]: WidgetEntries[K][number][];
 };
 
-// Every widget's share of the root's action entries and threads, grouped once per
+// Every widget's share of the root's action entries, grouped once per
 // publication rather than filtered from the whole projection by each widget. The
 // publisher shares each widget's group across publications, so a widget whose entries
 // did not move reads the group it read before. Entries group by widget id alone: the
@@ -761,16 +758,7 @@ function widgetIndex(root: SemanticRoot): WidgetIndex {
   for (const { event } of root.effective.view?.undo ?? [])
     if (event.kind === "action" && !projection.pendingWithdrawals.has(event.id))
       group(event.widget).undo.push(event);
-  const heldBy: Map<string, string> = new Map();
-  for (const thread of root.effective.thread.collection.threads)
-    if (
-      !thread.resolved &&
-      !thread.root.pending &&
-      thread.root.holds &&
-      !heldBy.has(thread.root.holds)
-    )
-      heldBy.set(thread.root.holds, thread.id);
-  return { byWidget, heldBy };
+  return { byWidget };
 }
 
 const NO_ENTRIES: WidgetEntries = { desired: [], undo: [] };
@@ -799,7 +787,6 @@ function widgetInputs(
     hostAvailable: parts.hostAvailable,
     ready: parts.ready,
     entries: parts.index.byWidget.get(id) ?? NO_ENTRIES,
-    heldBy: parts.index.heldBy.get(id) ?? null,
   };
 }
 
@@ -846,7 +833,6 @@ function widgetReading(
   return {
     state: current?.state ?? {},
     memberships: currentDescriptor ? (inputs.memberships ?? {}) : {},
-    thread: { heldBy: inputs.heldBy },
     actions,
   };
 }

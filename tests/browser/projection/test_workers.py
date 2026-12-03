@@ -385,6 +385,30 @@ def test_worktree_identity_does_not_follow_the_missing_evidence_placeholder(
     assert status() == "exact"
 
 
+def test_an_atlas_worker_shows_a_report_logged_before_the_page_opened(browser, serve):
+    """A report the log already holds as the page opens is the worker's reading, not
+    news to hold back: the opened worker shows its note, and Show latest has nothing
+    to release."""
+    url = serve(COMMAND_HUB_EXAMPLE)
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "report",
+            "author": "agent",
+            "revision": 1,
+            "widget": "w-1",
+            "action": "state",
+            "detail": {"value": "working", "text": "Parsing entity declarations."},
+        },
+    )
+    page = open_page(browser, url)
+    page.locator("#w-1 .atlas-worker-state").click()
+    expect(page.locator("#w-1 .atlas-worker-report")).to_have_text(
+        "Parsing entity declarations."
+    )
+    expect(page.get_by_role("button", name="Show latest", exact=True)).to_be_disabled()
+
+
 def test_command_goal_can_pause_after_an_ordinary_thread_started(browser, serve):
     """A normal note does not consume the goal's stronger pause door. The user
     can start a later held thread, whose root remains the one atomic hold fact."""

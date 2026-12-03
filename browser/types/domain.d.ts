@@ -203,7 +203,6 @@ export interface Coverage {
 export interface ProjectionInput {
   entries?: readonly ProjectionEntry[];
   actionIds?: string[];
-  reportIds?: string[];
   desiredIds?: string[];
   coverage?: readonly Coverage[];
   pendingEntries?: readonly PendingProjection[];
@@ -279,7 +278,6 @@ export type ClassifiedEntry =
     };
 export interface Projection {
   actions: ReadonlyMap<string, ProjectionEntry>;
-  reports: ReadonlyMap<string, readonly ProjectionEntry[]>;
   desired: ReadonlyMap<string, ProjectionEntry>;
   classified: ReadonlyMap<string, ClassifiedEntry>;
   pendingWithdrawals: ReadonlyMap<string, ClassifiedEntry>;

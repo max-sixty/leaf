@@ -18,11 +18,12 @@ const Message = UiSchema.TaggedEnum({
   NoteRead: { note: Schema.String, pending: Schema.Boolean },
 });
 
+// The mount keeps the note it last showed, so the note the page's first answer holds
+// draws whole and only a later one waits.
 const HoldNote = HoldReading(
-  { note: Schema.String, shown: Schema.String },
+  { note: Schema.String },
   {
     current: ({ note }) => note,
-    shown: ({ shown }) => shown,
     regions: (mount) => [...mount.querySelectorAll(":scope > .atlas-worker-body")],
   },
 );
@@ -85,7 +86,7 @@ export const AtlasWorker = Html.component({
     const { stateWord, note: current } = reading(h.props.state);
     const disclosure = h.details
       .onMount(
-        HoldNote({ note: current, shown: note }).pipe(
+        HoldNote({ note: current }).pipe(
           Mount.map(({ shown, pending: nextPending }) =>
             Message.NoteRead({ note: shown, pending: nextPending }),
           ),

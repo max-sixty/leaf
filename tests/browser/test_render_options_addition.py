@@ -269,7 +269,7 @@ def test_the_add_field_hands_its_words_to_the_option_it_drew(held_events, serve)
     )
     holding(page, held, 1, "the added option")
 
-    added = page.locator("#jobs > lf-option[data-lf-added]")
+    added = page.locator("#jobs lf-option[data-lf-added]")
     expect(added).to_have_count(1)
     expect(added).to_contain_text(words)
     expect(field).to_have_js_property("value", "")
@@ -330,7 +330,7 @@ def test_a_pick_made_while_an_option_is_in_flight_cannot_strand_it(held_events, 
     round_trip(page)
     expect(field).to_have_js_property("value", "")
     assert stored_draft_text(page, "option:jobs") is None
-    expect(page.locator("#jobs > lf-option[data-lf-added]")).to_have_count(1)
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(1)
 
 
 @pytest.mark.parametrize("group", ["jobs", "bracket"])
@@ -390,7 +390,7 @@ def test_a_keyboard_press_on_add_leaves_the_user_in_the_field(browser, serve):
     send.focus()
     with sending(page, "the keyboard-pressed add"):
         page.keyboard.press("Space")
-    expect(page.locator("#jobs > lf-option[data-lf-added]")).to_have_count(1)
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(1)
     expect(field).to_be_focused()
 
 
@@ -480,7 +480,7 @@ def test_an_arrival_cannot_hide_an_obligation_draft(browser, serve):
         "button", name="Add and select option", exact=True
     ).click()
     round_trip(page)
-    added = page.locator("#jobs > lf-option[data-lf-added]")
+    added = page.locator("#jobs lf-option[data-lf-added]")
     expect(added).to_contain_text(draft)
     expect(added).to_have_attribute("selected", "")
     roots = [e for e in events_model.read_events(d) if e["kind"] == "comment"]
@@ -566,12 +566,12 @@ def test_a_closed_group_answers_only_from_its_options(browser, serve):
         browser, serve(OBLIGATION_PAGE.replace('id="jobs"', 'id="jobs" closed'))
     )
 
-    expect(page.locator("#jobs > lf-option").first).to_be_visible()
+    expect(page.locator("#jobs lf-option").first).to_be_visible()
     expect(page.locator("#jobs .lf-another")).to_have_count(0)
     expect(page.locator("#jobs lf-options-done")).to_be_visible()
     below_last_cell = page.locator("#jobs").evaluate(
         """group => group.getBoundingClientRect().bottom - Math.max(
-          ...[...group.children, ...group.shadowRoot.querySelectorAll('[part~=cell]')]
+          ...[...group.querySelectorAll('lf-option, [part~=cell]')]
             .map((cell) => cell.getBoundingClientRect().bottom))"""
     )
     assert below_last_cell <= 2, below_last_cell
@@ -661,7 +661,7 @@ def test_another_option_becomes_a_real_option_without_starting_a_thread(browser,
     )
     expect_obligations_answered(page, "0/3")
 
-    new_option = page.locator("#jobs > lf-option[data-lf-added]")
+    new_option = page.locator("#jobs lf-option[data-lf-added]")
     assert new_option.count() == 1, (
         f"the added option did not stand: {shown(page.lf_errors)}; events={events_model.read_events(d)}; "
         f"group={page.locator('#jobs').inner_html()}"
@@ -691,15 +691,15 @@ def test_another_option_becomes_a_real_option_without_starting_a_thread(browser,
     page.wait_for_function(
         "() => document.body.getAttribute('data-lf-presented') === '1'"
     )
-    expect(page.locator("#jobs > lf-option[data-lf-added]")).to_have_count(1)
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(1)
     expect(page.locator("#job-heater")).to_have_attribute("selected", "")
 
     undo(page)
-    expect(page.locator("#jobs > lf-option[data-lf-added]")).to_have_attribute(
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_attribute(
         "selected", ""
     )
     undo(page)
-    expect(page.locator("#jobs > lf-option[data-lf-added]")).to_have_count(1)
-    expect(page.locator("#jobs > lf-option[selected]")).to_have_count(0)
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(1)
+    expect(page.locator("#jobs lf-option[selected]")).to_have_count(0)
     undo(page)
-    expect(page.locator("#jobs > lf-option[data-lf-added]")).to_have_count(0)
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(0)

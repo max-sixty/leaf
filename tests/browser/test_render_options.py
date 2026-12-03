@@ -472,12 +472,12 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
           const control = option.querySelector('.lf-pick');
           window.optionGroup = holder;
           window.authoredOption = option;
-          window.authoredTitle = option.querySelector(':scope > strong');
+          window.authoredTitle = option.querySelector('strong');
           window.optionControl = control;
           window.authoredHeld = () =>
             document.querySelector('#transport') === optionGroup &&
             optionGroup.querySelector('#opt-strict') === authoredOption &&
-            authoredOption.querySelector(':scope > strong') === authoredTitle;
+            authoredOption.querySelector('strong') === authoredTitle;
           window.optionIdentityHeld = () =>
             authoredHeld() &&
             authoredOption.querySelector('.lf-pick') === optionControl;
@@ -686,7 +686,7 @@ def test_a_card_group_taking_a_pick_reads_as_one_control(browser, serve):
     assert option.bounding_box() == before, "the selected header state resized its card"
 
     state = mark.bounding_box()
-    title_end = option.locator(":scope > strong").evaluate(
+    title_end = option.locator("strong").evaluate(
         """el => { const range = document.createRange();
                     range.selectNodeContents(el);
                     return Math.max(...[...range.getClientRects()].map(r => r.right)); }"""
@@ -3127,7 +3127,7 @@ def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
     gaps = page.evaluate(
         """() => Object.fromEntries(['sentence', 'element', 'paragraph'].map((id) => {
           const option = document.getElementById(id);
-          const title = option.querySelector(':scope > strong');
+          const title = option.querySelector('strong');
           const walk = document.createTreeWalker(option, NodeFilter.SHOW_TEXT);
           walk.currentNode = title.lastChild;
           let text = walk.nextNode();

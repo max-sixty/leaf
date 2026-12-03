@@ -238,13 +238,17 @@ export function addedOptions(
     const fragment = inlineMarkdownFragment(text, pageLinks);
     const typed = !fragment.firstElementChild && fragment.textContent === text;
     const key = `${typed}:${text}`;
-    if (wordsDrawn.get(option) !== key) {
-      wordsDrawn.set(option, key);
+    const before = wordsDrawn.get(option);
+    if (before?.key !== key) {
       const words = document.createElement("span");
       words.className = "lf-option-words";
       words.setAttribute("data-lf-markdown-words", "");
       words.append(fragment);
-      option.replaceChildren(words);
+      // The words stand where the option's view holds its children (`authored`), so
+      // they are swapped where they stand rather than set as the option's children.
+      if (before) before.words.replaceWith(words);
+      else option.append(words);
+      wordsDrawn.set(option, { key, words });
     }
     next.set(id, option);
   }
@@ -257,5 +261,5 @@ export function addedOptions(
   return next;
 }
 
-/** The words each added option was last drawn with. */
-const wordsDrawn = new WeakMap<Element, string>();
+/** The words each added option was last drawn with, and the node that shows them. */
+const wordsDrawn = new WeakMap<Element, { key: string; words: HTMLElement }>();

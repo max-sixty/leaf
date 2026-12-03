@@ -782,7 +782,7 @@ def test_a_digit_shows_on_its_choice_as_a_scroll_brings_the_choice_into_view(
         -1200,
         sample="""() => {
           const choice = document.getElementById('right');
-          const digit = choice.shadowRoot.querySelector('.lf-key-badge');
+          const digit = choice.querySelector('.lf-key-badge');
           const top = choice.getBoundingClientRect().top;
           return {
             seen: top >= 0 && top < innerHeight / 2,

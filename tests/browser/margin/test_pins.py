@@ -876,8 +876,7 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
     page.evaluate(
         """() => {
           const body = document.getElementById('ask-body');
-          const control = document.getElementById('body-choice').shadowRoot
-            .querySelector('.lf-compose-submit').getBoundingClientRect();
+          const control = document.querySelector('#body-choice .lf-compose-submit').getBoundingClientRect();
           const heading = document.querySelector('#foot-ask > h3').getBoundingClientRect();
           body.scrollTop += control.top - heading.top - 2;
         }"""
@@ -890,8 +889,7 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
     expect(marker).to_be_visible()
     tops = page.evaluate(
         """() => {
-          const hidden = document.getElementById('body-choice').shadowRoot
-            .querySelector('.lf-compose-submit').getBoundingClientRect();
+          const hidden = document.querySelector('#body-choice .lf-compose-submit').getBoundingClientRect();
           const foot = document.querySelector('#ask-pane > footer').getBoundingClientRect();
           return {
             hiddenTop: hidden.top, footTop: foot.top,

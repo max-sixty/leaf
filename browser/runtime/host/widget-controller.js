@@ -20,12 +20,7 @@
 
    It records with `lf-action` and `lf-undo`, which Leaf hears on the element itself
    (`hearRecords`) and which reach `dispatch`. */
-import {
-  mirrored,
-  readAtom,
-  untrackedRead,
-
-} from "../base/state-atom.js";
+import { readAtom, untrackedRead,               } from "../base/state-atom.js";
 import {
   applicationState,
   attachApplicationPresentation,
@@ -94,9 +89,6 @@ function createWidgetController(owner         ) {
   const standing = (reading               ) =>
     descriptorStillMatches(owner, descriptor) ? reading : unavailable(reading);
   const readWith = (get          ) => standing(get(selected.atom));
-  // The same reading for a Preact reader, through the mirrors; only readWork
-  // (host/work.js) still reads it so, and it goes with that reader.
-  const read = () => readWith(mirrored);
 
   const prepared = () =>
     (preparationHandle ??= attachWidgetPresentation(descriptor.id, "preparation"));
@@ -145,7 +137,6 @@ function createWidgetController(owner         ) {
   watchOwner(owner, { connect, disconnect });
 
   return Object.freeze({
-    read,
     readWith,
     dispatch(command               ) {
       if (!descriptorStillMatches(owner, descriptor)) return null;

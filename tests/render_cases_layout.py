@@ -907,8 +907,9 @@ FOCUS_IN_PAGE = """() => {
 # had no class of its own: DOMTokenList leaves `class=""` behind, and that is a residue of
 # the runtime's paint rather than anything the page says.
 # Generated text is blanked before the compare, because a widget may render a clock and
-# a clock is not a press: lf-test-worker's elapsed line re-renders on every poll, so the
-# minute turning during a long sweep would read as a press that had reached a widget.
+# a clock is not a press: a generated line saying how long ago something happened
+# re-renders as the minute turns, so the minute turning during a long sweep would read
+# as a press that had reached a widget.
 # What the check is for survives untouched — a stray pick writes `selected` on the option
 # and a stray tab switch moves the panels' attributes, both of them authored rather than
 # generated, and structure is compared either way.

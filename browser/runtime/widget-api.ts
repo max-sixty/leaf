@@ -72,7 +72,6 @@ export { onPress, onPressAway } from "./dom/press.js";
 export { readObligations } from "./records/obligations/place.js";
 export { comparisonChangesWith as comparisonChanges } from "./features/version.js";
 export { answerWordsWith as answerWords } from "./records/obligations/answer.js";
-export { readWork } from "./host/work.js";
 export const wireInput: MountedApplication["wireInput"] = (...args) =>
   requireMounted().wireInput(...args);
 export { rowWalk } from "./records/walk-position.js";
@@ -109,7 +108,7 @@ export function PresentCopy({
   return presentCopy({ value, success, error });
 }
 export { dressCode } from "./readings/code-dressing.js";
-export { readHistory, readReports } from "./host/reports.js";
+export { readHistory } from "./state/semantic-state.js";
 export { aimedAt } from "./dom/widget-elements.js";
 
 // The CodeMirror view class Leaf's own editors use, built over the CodeMirror module

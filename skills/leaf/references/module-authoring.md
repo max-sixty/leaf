@@ -72,8 +72,7 @@ In [module-reading.md](module-reading.md):
 - "Code": `langForPath`, `dressCode`, `PresentCopy`.
 - "Media URLs": `scopedMediaUrl`.
 - "Reading and opening obligations": `readObligations`, `answerWords`.
-- "Work hierarchies": `readWork`.
-- "Page history and reports": `readHistory`, `readReports`.
+- "Page history": `readHistory`.
 - "Reading version changes": `comparisonChanges`.
 
 In [module-input.md](module-input.md):

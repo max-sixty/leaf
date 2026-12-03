@@ -299,41 +299,13 @@ obligation as On Me does ("Naming"). The user answers an obligation only through
 widget's own command or its thread. Act on a collection only when its `phase` is
 `ready`.
 
-### Work hierarchies
-
-`readWork(element)` reads a work hierarchy, such as its goals and the workers on them,
-so a widget that counts its children's work reads it here rather than from their
-reports. A goal reads its own work, itself and the work inside it, and a worker reads
-only itself. Any other element reads the work of the scope it is or stands in, so a
-widget that needs the whole scope passes the scope's element. An element outside every
-scope reads the work on its page, or in its message, that stands in no scope. Leaf owns
-the work roles, and a package maps its tags onto them in `$work.widgets`
-([package-data.md, "Work roles"](package-data.md#work-roles)), which composition
-checks. The result lists `goals`, `workers`, `leaves`, `stopped` goals, `liveWorkers`,
-and `running` and `quiet` workers, each with its authored `element`, and `done` counts
-finished leaves; a goal or worker finds its own row there by that `element`. Atlas in
-`examples/command-hub.page/` is the worked example.
-
-### Page history and reports
+### Page history
 
 A widget that shows the page's history reads `readHistory(get)`: `{phase, events}`, the
 server's newest 50 rows, newest first, each carrying its
 thread, whether it was undone, the agent's name as `agent`, and a gesture's words. A
 widget restoring something the tab kept (its `kept` prop) compares it with the history once `phase` is
 `ready`.
-
-A widget an agent reports on reads `readReports(element)` in its `options.inputs`:
-`{phase, reports}`. `phase` turns `ready` once the server's reading has arrived and the
-state the reports describe is drawn. Until then the widget draws no report. Leaf sets
-the widget's `state` again as `phase` turns `ready`, and `options.inputs`, which read
-the reports, runs again then, so the component draws its reports. Each
-report has `id`, `target`, `source`, `action`, `detail`, `text`, `ts` and `disposition`:
-`effective`, `outranked` by a newer report on the same unit and verb, or `settled` by a
-stamped version. The element form is for the widget's own drawing: its `phase` waits on
-that element's drawing, and Leaf sets only that element's `state` again. Pass `{kind:
-"widget", id}` for another widget's reports, `{kind: "thread", id}` for a Thread's, or
-nothing for all of them. Their `phase` is the page's, and the component's
-`options.inputs` follows them as a page reading.
 
 ### Reading version changes
 

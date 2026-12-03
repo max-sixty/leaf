@@ -158,7 +158,8 @@ Verb modifiers and constraints:
   `content: "markup"`, and may have presentation-only modules/shadow roots—never its own
   state, obligations, history, data, or visual parts.
 - **`writer: "agent"`**: requires an `attribute` or `value` record; workers write it via
-  `leaf page report` (optional `text: true` requires a short human-readable `detail.text`).
+  `leaf page report` (optional `text: true` requires a short human-readable `detail.text`),
+  and the widget draws the report in force from that verb's `state`, as any verb's.
   Each verb has one writer. Composition automatically injects `overruled` on widgets with
   agent verbs (letting a version keep authored state over reports) and `restated` on
   single-state user widgets—omit both from package declarations, except on elements targeted
@@ -207,44 +208,6 @@ earlier actions that satisfy the new schema while the log retains the original a
 Declare attributes that hold another element's `id` in `refers: {"attr": {}}` (inputs using
 `reference` don't need a `refers` entry; `$keys.inputs`). `page check` rejects dangling
 ids; semantic range/value checks belong in the widget and `page check --render`.
-
-## Work roles
-
-Map tags onto Leaf's four work roles in `$work.widgets`
-([module-reading.md, "Work hierarchies"](module-reading.md#work-hierarchies)):
-
-- `scope`: bounds a hierarchy (reading stops at nested scopes).
-- `goal`: unit of work with `state` (attribute of exactly one `value` verb), `done` and
-  `stopped` value lists, and optional `stoppedAt` attribute.
-- `worker`: agent with `state`, `running` and `retired` value lists, and optional `on`
-  (`refers` attribute pointing to a `goal`).
-- `evidence`: observed data element.
-
-```json
-{
-  "$work": {
-    "widgets": {
-      "lf-atlas-task": {
-        "role": "goal",
-        "state": "status",
-        "done": ["done"],
-        "stopped": ["blocked"]
-      },
-      "lf-atlas-worker": {
-        "role": "worker",
-        "state": "state",
-        "running": ["working"],
-        "retired": ["done"],
-        "on": "on"
-      }
-    }
-  }
-}
-```
-
-`page init`, `page check`, and `package check` validate `$work.widgets` against tag
-declarations, and `page check` refuses a worker whose `on` names anything but a goal
-(`examples/command-hub.page/` is the worked example).
 
 ## External or derived data
 

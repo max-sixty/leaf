@@ -1,7 +1,6 @@
 """Shared interaction browser-integration cases and readings."""
 
 import json
-from datetime import datetime, timedelta
 from typing import Any
 
 from browser_sources import browser_source
@@ -938,8 +937,7 @@ LOCATION_RING = """(el) => { if (!el.hasAttribute('data-lf-projected-location'))
       return ['none'];
     const s = getComputedStyle(el);
     return [s.outlineStyle, s.outlineWidth, s.outlineColor]; }"""
-# One parent over two leaves, so a status report has to move both the marker and
-# the parent's computed done-fraction — the state a stylesheet cannot recount.
+# Tasks whose status the agent reports, one parent over two leaves.
 REPORT_PAGE = leaf_page(
     "reports",
     """
@@ -954,8 +952,7 @@ REPORT_PAGE = leaf_page(
 )
 COMMAND_HUB_EXAMPLE = named_source("command-hub")
 COMMAND_HUB_PAGE = COMMAND_HUB_EXAMPLE.read_text()
-# Two workers, one claiming work and one idle, because silence is only news against a
-# claim: the elapsed line is about what a row said it was doing, not about the clock.
+# Workers whose state the agent reports, each row drawing the report in force on it.
 ROSTER_PAGE = leaf_page(
     "fleet",
     """
@@ -968,48 +965,6 @@ ROSTER_PAGE = leaf_page(
 </lf-test-roster>
 """,
 )
-
-
-def stale_report(page_dir, widget, doing, hours, state="working"):
-    """A report the log took `hours` ago. The grace this is written against is a
-    quarter of an hour, so nothing that waits can reach it and nothing that sleeps
-    should: the fact under test is what the row does with a timestamp, and the log
-    is where a timestamp comes from."""
-    return append_command(
-        page_dir,
-        {
-            "kind": "report",
-            "author": "agent",
-            "agent": "wren",
-            "widget": widget,
-            "action": "state",
-            "detail": {"value": state, "text": doing},
-            "revision": 1,
-            "ts": (datetime.now().astimezone() - timedelta(hours=hours)).isoformat(
-                timespec="seconds"
-            ),
-        },
-    )
-
-
-def backdate_note(page_dir, version, hours):
-    """Age the version's own publish note. The floor under a row's freshness is when
-    the version asserting it landed, and a version minted seconds ago cannot exercise
-    it — so the log, which is a plain file the writer owns, is rewritten rather than
-    waited out."""
-    path = page_dir / "events.jsonl"
-    when = (datetime.now().astimezone() - timedelta(hours=hours)).isoformat(
-        timespec="seconds"
-    )
-    out = []
-    for line in path.read_text(encoding="utf-8").split("\n"):
-        if line:
-            event = json.loads(line)
-            if event["kind"] == "note" and event["version"] == version:
-                event["ts"] = when
-            line = json.dumps(event, ensure_ascii=False)
-        out.append(line)
-    path.write_text("\n".join(out), encoding="utf-8")
 
 
 # One instance for every verb the vocabulary declares an action or a report for, so a

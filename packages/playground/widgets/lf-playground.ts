@@ -92,9 +92,10 @@
  * already joins with that value, which waits until then as restoration input, never as
  * another working model; setting `slices` again states every slice the script
  * declares. Setting `values` sets the fields and slices it names, as the user's edit,
- * so setting it to itself changes nothing. The playground says `change` each time the
- * configuration it draws changes, and as it first draws, so a script that draws the
- * candidates from it listens there and reads `values`. A listener that throws leaves
+ * so setting it to itself changes nothing. The playground says `change` a microtask
+ * after each draw that changes the configuration, and after its first draw, so a
+ * script that draws the candidates from it listens there and reads `values`, which by
+ * then reads the configuration drawn. A listener that throws leaves
  * the preview it draws as it stood, with no failure box on the playground, and the
  * agent hears its error as the page's. A script that writes the instruction sets
  * `instruction` to the task's plain text as it draws, and that text takes the authored
@@ -1122,7 +1123,11 @@ const Show = Mount.makeStream(
           if (key === said) return;
           said = key;
           layoutChanged(host);
-          host.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+          // The first draw runs while the root mounts, before `values` can read its
+          // Model, so `change` waits for a microtask, by which the root stands.
+          queueMicrotask(() =>
+            host.dispatchEvent(new Event("change", { bubbles: true, composed: true })),
+          );
         };
         yield* Stream.runForEach(changes, (next) => Effect.sync(() => draw(next)));
       }),

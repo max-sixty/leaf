@@ -4,7 +4,7 @@
    The user chose this: someone waiting on the
    agent has the terminal in front of them and the page in a tab, and the favicon says
    the agent's state but not whether anything waits on them. The count is On Me's own
-   (`onUserCount`, state/queue-api.js), so the tab and the panel's badge show one number.
+   (`onUserCountAtom`, state/queue-api.js), so the tab and the panel's badge show one number.
 
    The authored `<title>` is never written. A revision replaces the authored head nodes
    when they differ from its source (features/version-patch.js, `activateHead`), so a prefix written

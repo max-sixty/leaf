@@ -9,7 +9,7 @@ from operator import itemgetter
 from typing import NamedTuple
 
 from leaf.base.findings import Finding
-from leaf.source.passages import holds_html, message_markup
+from leaf.source.passages import drawn_markup
 from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.structure import SourceDocument
 
@@ -221,7 +221,7 @@ class ThreadStructure(NamedTuple):
 
 def logged_fragment(event: dict) -> SourceDocument | None:
     """The parse of the markup a logged agent message, or an agent's edit of one, draws
-    where its Markdown holds HTML (`passages.holds_html`, `passages.message_markup`),
+    where its Markdown holds HTML (`passages.drawn_markup`),
     shared read-only; None for any other event.
 
     The log is append-only, so each wording is one immutable fragment for the page's
@@ -241,7 +241,7 @@ def logged_fragment(event: dict) -> SourceDocument | None:
 
 @lru_cache(maxsize=16384)
 def _fragment(text: str) -> SourceDocument | None:
-    return SourceDocument(message_markup(text)) if holds_html(text) else None
+    return SourceDocument(markup) if (markup := drawn_markup(text)) else None
 
 
 def thread_structure(events: list) -> ThreadStructure:

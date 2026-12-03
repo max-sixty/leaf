@@ -1372,7 +1372,8 @@ def _ask_one(
     thread of the question it asks `again` where Leaf can ask it there, and otherwise
     in a thread of its own, on `passage` where it names one. A refusal of its HTML
     reaches the caller from either thread (`_ask`)."""
-    from leaf.agents.thread import ask_again, drawn_markup, markup_asks
+    from leaf.agents.thread import ask_again, markup_asks
+    from leaf.source.passages import drawn_markup
 
     if again and (record := ask_again(page, again, text, identity)):
         return record, []

@@ -54,7 +54,7 @@ from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
 from leaf.source.data import read_data
 from leaf.source.obligation_sources import local_obligation_entry
-from leaf.source.passages import fitted, holds_html, message_markup
+from leaf.source.passages import drawn_markup, fitted
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import matches_when
 from leaf.source.registry.kernel import kinds_declaring, title_limit, wait_limit
@@ -68,12 +68,6 @@ from leaf.source.vocabulary import require_registry
 # gate stands above this module, so each write takes the check from its command, and
 # a write given none posts the markup unrun, as on a host with no browser.
 MessageCheck = Callable[[Path, str, str], None]
-
-
-def drawn_markup(text: str) -> str:
-    """The markup an agent's message draws from `text` where its Markdown holds HTML
-    (`passages.holds_html`); else none, and the message is Markdown alone."""
-    return message_markup(text) if holds_html(text) else ""
 
 
 def _messages(events: list) -> dict[str, dict]:

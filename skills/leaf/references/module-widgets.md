@@ -132,7 +132,8 @@ a shadow root.
     doesn't stand.
   - Effect UI runs the report in the flush that draws a change, a microtask later, so
     code that reads a member in the task whose message changed it, as a script reading
-    back its own set does, gets the value from before.
+    back its own set does, gets the value from before. An event the component emits
+    reaches the element after that flush, so its listener reads the new value.
 
   A member with neither `set` nor `kept` is an output: the element says `change` when
   it gives another value, which may be before the draw that shows the value commits. A

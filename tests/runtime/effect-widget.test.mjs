@@ -415,6 +415,47 @@ test("a set that changes no prop's value, or reaches a failed root, starts no dr
   }
 });
 
+// A dial that says `turned` as its update moves it.
+const Turned = UiSchema.TaggedEnum({ Turned: { at: Schema.Number } });
+const TurnedDial = Html.component({
+  name: "TurnedDial",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ at: Schema.Number }),
+  message: DialMessage,
+  events: Turned,
+  reads: reports(({ at }) => ({ at })),
+}).make({
+  init: () => ({ at: 0 }),
+  update: { Set: ($, { at }) => $.set({ at }).emit(Turned.Turned({ at })) },
+  view: (h, /** @type {{at: number}} */ model) => h.output.children(String(model.at)),
+  subscriptions: () => [MemberSets()],
+});
+
+test("a listener of the component's own event reads each member as the event says", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, TurnedDial, { members: dialMembers });
+  const el = /** @type {HTMLElement & {at: number}} */ (document.createElement(tag));
+  document.body.append(el);
+  /** @type {[unknown, number][]} */
+  const read = [];
+  el.addEventListener("turned", (event) =>
+    read.push([/** @type {any} */ (event).detail.at, el.at]),
+  );
+  try {
+    await settled();
+    el.at = 4;
+    await settled();
+    el.at = 7;
+    await settled();
+    assert.deepEqual(read, [
+      [4, 4],
+      [7, 7],
+    ]);
+  } finally {
+    el.remove();
+  }
+});
+
 test("a member set as the draw of the held ones is said lands after every held one", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Dial, { members: dialMembers });
@@ -469,7 +510,9 @@ test("a member whose update fails the root says that draw, and a set after it sa
   try {
     await settled();
     said.length = 0;
+    // A set in the task whose set failed the root reaches no root, now or later.
     el.at = -1;
+    el.at = 3;
     await settled();
     assert.deepEqual(said, ["pending-task", "lf-commands"]);
     assert.equal(shown(el), undefined);
@@ -477,6 +520,12 @@ test("a member whose update fails the root says that draw, and a set after it sa
     el.at = 2;
     await settled();
     assert.deepEqual(said, []);
+    el.remove();
+    await settled();
+    document.body.append(el);
+    await settled();
+    assert.equal(shown(el), "0");
+    said.length = 0;
     // A held message that fails the root as it mounts says its draw too.
     const early = /** @type {HTMLElement & {at: number}} */ (
       document.createElement(tag)

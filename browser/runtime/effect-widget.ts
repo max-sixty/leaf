@@ -104,7 +104,11 @@
    - Effect UI runs the report in the flush that draws a change to the Model or the
      props, a microtask after the change, so code that reads a member in the task
      that changed it, as a script reading back its own set does, reads the value from
-     before the change.
+     before the change. An event the component emits reaches the element after that
+     flush, a microtask after the update that emitted it, so a listener reads each
+     member as the event says, as Leaf does for a verb that records a property
+     (module-widgets.md, "`record.property`"). Where one task makes several changes,
+     each of their events reads the last.
    - Setting one sends the component the message its `set` returns, through its
      `MemberSets`. A `set` throws a value the widget won't take, which the script
      hears at its assignment; a message the Model ignores would tell it nothing. A
@@ -983,8 +987,10 @@ const reporting = (tag: string, component: Component.Any, shadow: boolean) => {
     options: {
       props: unknown;
       onEmit: (event: { readonly _tag: string }) => undefined;
-      onFailure: (failure: { readonly cause: unknown }) => undefined;
-      fallback: () => unknown;
+      fallback: (result: {
+        readonly _tag: string;
+        readonly cause?: unknown;
+      }) => unknown;
     },
   ) => never;
   return Html.component({
@@ -1003,8 +1009,13 @@ const reporting = (tag: string, component: Component.Any, shadow: boolean) => {
           child(h, {
             props: h.props.props,
             onEmit: (event) => void seat.emitted(event),
-            onFailure: ({ cause }) => void seat.failed(cause),
-            fallback: () => (shadow ? h.slot : h.span),
+            // Effect UI stands the fallback in the task the component fails in, where
+            // its `onFailure` comes a microtask later, so a set made after the failure
+            // in that task finds the root failed.
+            fallback: (result) => {
+              if (result._tag === "Failure") seat.failed(result.cause);
+              return shadow ? h.slot : h.span;
+            },
           }),
       });
     },
@@ -1823,7 +1834,8 @@ export function defineWidget<Props extends object, Model, Msg>(
             this.#take(Object.assign({}, ...reports), live.mounted !== undefined);
             if (live.mounted) this.#sayMoved();
           },
-          emitted: (event) => this.#emit(event),
+          // Said past the flush that reports the members (Members, above).
+          emitted: (event) => queueMicrotask(() => this.#emit(event)),
           failed: (cause) => fell(cause as Cause.Cause<unknown>),
         };
       let props: Props, root: Renderer.Root<Model, Msg, Props>;

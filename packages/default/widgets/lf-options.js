@@ -138,13 +138,19 @@
  *   the options the user added and hears the host's events — a click on an option's
  *   own words, an invoker command, `beforematch` — as messages. The group's `choice`
  *   output is a member of its element (`members`). The add field is an editor Leaf
- *   hosts, so a Mount of its own builds it (lf-options-addition.js). */
+ *   hosts, so a Mount of its own builds it (lf-options-addition.js).
+ * - The props are data, the group and its options named by id. The group's keys name
+ *   each option's mark and badge, the add field and the badges beside it by selector
+ *   under the group's view (`groupKeys`), and the key for another option finds the
+ *   field in the form the view drew (`ReachAnother`). */
 import {
   Command,
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -175,11 +181,8 @@ import { markdownWords } from "/runtime/lib/markdown.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";
 import { AddField, addedOptions } from "./lf-options-addition.js";
 import {
-  DRAWN,
   KeyBadge,
   SECTION,
-  badgeOf,
-  fieldOf,
   groupOf,
   markOf,
   optionsOf,
@@ -256,8 +259,8 @@ const Authored = Schema.Struct({
 
 const OptionsProps = Schema.Struct({
   ...widgetProps,
-  // The element, whose options' marks and key badges the group's keys name.
-  host: Schema.Unknown,
+  // The group's id, under which its keys name the add field and the badges beside it.
+  id: Schema.String,
   multiple: Schema.Boolean,
   settled: Schema.Boolean,
   choosable: Schema.Boolean,
@@ -349,83 +352,39 @@ const identitiesOf = (props              , options                   ) =>
       ]
     : [];
 
-// The readers of each option's mark and key badge, one pair per option, so a draw that
-// changes nothing a row names writes the same rows and states nothing.
-const readersBy = new WeakMap
-
-
- ();
-const readersOf = (host         , id        ) => {
-  let readers = readersBy.get(host);
-  if (!readers) readersBy.set(host, (readers = new Map()));
-  let pair = readers.get(id);
-  if (!pair) {
-    const option = () => optionsOf(host).find((at) => at.id === id) ?? null;
-    pair = {
-      mark: () => {
-        const at = option();
-        return at && markOf(at);
-      },
-      badge: () => {
-        const at = option();
-        return at && badgeOf(at);
-      },
-    };
-    readers.set(id, pair);
-  }
-  return pair;
-};
-// The add field, and the key badges of another option and Done, one reader each per
-// group.
-const groupReaders = new WeakMap
-
-
-
-
-
-
- ();
-const groupReadersOf = (host         ) => {
-  let readers = groupReaders.get(host);
-  if (!readers)
-    groupReaders.set(
-      host,
-      (readers = {
-        field: () => fieldOf(host),
-        another: () => host.querySelector(`${DRAWN} .lf-another > .lf-key-badge`),
-        done: () => host.querySelector(`${DRAWN} lf-options-done .lf-key-badge`),
-      }),
-    );
-  return readers;
-};
-const fieldReader = (host         ) => groupReadersOf(host).field;
-const anotherBadge = (host         ) => groupReadersOf(host).another;
-const doneBadge = (host         ) => groupReadersOf(host).done;
+// The add field's form, which the group's view draws.
+const AnotherForm = Html.ref("Options.another", "form");
 
 // The key for another option puts the user in the add field, which its own mount builds
-// (`AddField`), so Leaf's functions focus and reveal it.
-export const ReachAnother = Command.make(
-  "ReachAnother",
-  { args: { host: Schema.Any } },
-  ({ host }) =>
-    Effect.sync(() => {
-      const field = host && fieldOf(host           );
-      if (!field) return;
-      focusDestination(field, "move");
-      scrollIntoView(field, { block: "nearest" });
-    }),
+// (`AddField`) in the form the view drew, so Leaf's functions focus and reveal it.
+export const ReachAnother = Command.make("ReachAnother", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const form = Option.getOrNull(yield* refs.lookup(AnotherForm));
+    const field = form?.querySelector             ("leaf-text");
+    if (!field) return;
+    focusDestination(field, "move");
+    scrollIntoView(field, { block: "nearest" });
+  }),
 );
+
+// What the view of the widget `id` drew at the top of its box, short of the author's
+// children, as `DRAWN` (lf-option.js) reads it from the widget's element. The group's
+// keys stand on its view, which holds a nested group's too, so each names its group or
+// option.
+const drawnIn = (id        ) => `#${CSS.escape(id)} > [data-lf-gen] > * >`;
 
 // The group's keys (`lfCommands`): a numbered command for each option, another option
 // and Done, which the obligation view forwards. Each mark and key badge stands in its
-// option's own view, so its row reads it there when asked.
+// option's own view, and the add field and the badges of another option and Done in
+// the group's, so each row names its control and badge by selector there.
 const groupKeys = (
   props              ,
   identities                   ,
   faces                                                                ,
 )                            => {
   const { state, offered, multiple } = props;
-  const host = props.host               ;
+  const drawn = drawnIn(props.id);
   const numbers = new Map(identities.map((identity, index) => [identity, index + 1]));
   const digit = (identity        ) => {
     const number = numbers.get(identity) ?? 0;
@@ -440,9 +399,9 @@ const groupKeys = (
       ...faces.map(({ id, title, recommended }) => ({
         id: `option.choose-${id}`,
         contextKeys: digit(`choose:${id}`),
-        control: readersOf(host, id).mark,
+        control: `${drawnIn(id)} .lf-pick[role=checkbox]`,
         decision: true,
-        bindingBadge: readersOf(host, id).badge,
+        bindingBadge: `${drawnIn(id)} .lf-key-badge`,
         title,
         recommended,
         when: choosing,
@@ -453,9 +412,9 @@ const groupKeys = (
             {
               id: "option.write",
               contextKeys: digit("write"),
-              control: fieldReader(host),
+              control: `${drawn} .lf-another leaf-text`,
               decision: true,
-              bindingBadge: anotherBadge(host),
+              bindingBadge: `${drawn} .lf-another > .lf-key-badge`,
               title: "Another option",
               when: choosing,
               message: OptionsMessage.ReachedAnother(),
@@ -471,7 +430,7 @@ const groupKeys = (
               control: ".lf-done",
               decision: true,
               commits: true,
-              bindingBadge: doneBadge(host),
+              bindingBadge: `${drawn} lf-options-done .lf-key-badge`,
               title: "Done",
               description: isAnswered(state)
                 ? "Take back Done and keep choosing"
@@ -523,7 +482,7 @@ export const Options = Html.component({
   update: {
     ReachedAnother: ($) =>
       available($.props.state, "choose")
-        ? $.run(ReachAnother.make({ host: $.props.host }).pipe(Command.asNoop))
+        ? $.run(ReachAnother.make().pipe(Command.asNoop))
         : $.model,
     Numbered: ($, { ids }) => {
       const fresh = ids.filter((id) => !$.model.numbered.includes(id));
@@ -663,6 +622,7 @@ export const Options = Html.component({
           ),
         offered
           ? h.form
+              .ref(AnotherForm)
               .attrs(offerAttributes("form", "lf-another"))
               .attr("part", "cell another")
               .attr("data-lf-form", form)
@@ -901,7 +861,7 @@ defineWidget("lf-options", Options, {
     const named = new Set(authored.map((option) => option.getAttribute("for")));
     const settled = host.hasAttribute("settled");
     return {
-      host,
+      id: host.id,
       multiple: host.hasAttribute("multiple"),
       settled,
       choosable,

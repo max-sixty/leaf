@@ -4,12 +4,22 @@
  * the § reference around the place it gives them (`authored`), since a mark stands
  * inside its option's box. The group tells each option its face (the `face` property)
  * as a host sets `state`, and records every pick; an option draws what it is told and
- * keys its mark's walk, and records nothing itself. */
+ * keys its mark's walk, and records nothing itself.
+ *
+ * The props hold the option's element (`option`) for its mark's keys alone, whose
+ * walk and reply read the group at a press (`markKeys`). They stay so until Leaf's
+ * key engine moves onto atoms, which settles how a drawn scope reads the page; a
+ * scope's rows can't name a walk by selector, and the scope stands on the mark rather
+ * than the group, so the group's own keys can't carry it. The reply's Command finds the
+ * group from the mark the view drew (`MarkRef`), and the § reference's preview reads
+ * the block from the reference itself, as Leaf calls the preview on it. */
 import {
   Command,
   Component,
   Effect,
   Html,
+  Option,
+  Renderer,
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -64,8 +74,6 @@ export const DRAWN = ":scope > [data-lf-gen] > * >";
 // The mark's own scope and a pick's, which read the group as it stands when asked.
 export const markOf = (option: Element): HTMLElement | null =>
   option.querySelector<HTMLElement>(`${DRAWN} .lf-pick[role=checkbox]`);
-export const badgeOf = (option: Element): Element | null =>
-  option.querySelector(`${DRAWN} .lf-key-badge`);
 export const optionsOf = (host: Element): HTMLElement[] =>
   authoredChildren(host).filter(
     (c): c is HTMLElement => c instanceof HTMLElement && c.localName === "lf-option",
@@ -131,17 +139,22 @@ const markKeys = (option: Element): DrawnKeys<OptionMessage> => {
   };
 };
 
+// The option's element, which its mark's keys read the group from until the key
+// engine moves onto atoms (the header says why).
 const ElementNode = strictRef(isElement);
 
-const ReadGroupThread = Command.make(
-  "ReadOptionGroupThread",
-  { args: { option: ElementNode } },
-  ({ option }) =>
-    Effect.sync(() => {
-      const host = groupOf(option);
-      const thread = host && groupThread(host, readAtom);
-      return thread ? OptionMessage.OpenedReply({ thread }) : Component.noop;
-    }),
+// The mark the view drew, from which the reply's Command finds the group.
+const MarkRef = Html.ref("OptionFace.mark", "span");
+
+const ReadGroupThread = Command.make("ReadOptionGroupThread", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const mark = Option.getOrNull(yield* refs.lookup(MarkRef));
+    const option = mark?.closest("lf-option");
+    const host = option && groupOf(option);
+    const thread = host && groupThread(host, readAtom);
+    return thread ? OptionMessage.OpenedReply({ thread }) : Component.noop;
+  }),
 );
 
 const OptionFace = Html.component({
@@ -156,7 +169,7 @@ const OptionFace = Html.component({
 }).make({
   init: () => ({}),
   update: {
-    PressedReply: ($) => $.run(ReadGroupThread.make({ option: $.props.option })),
+    PressedReply: ($) => $.run(ReadGroupThread.make()),
     OpenedReply: ($, { thread }) => $.run(OpenThread.make({ thread, part: "reply" })),
   },
   view: (h) => {
@@ -166,6 +179,7 @@ const OptionFace = Html.component({
       face && face.mark !== "none"
         ? h.span
             .key("mark")
+            .ref(MarkRef)
             .attr("class", pressable ? "lf-pick lf-ui" : "lf-pick")
             .attr("part", pressable ? "mark press" : "mark")
             .attr("data-lf-gen", "1")
@@ -196,7 +210,7 @@ const OptionFace = Html.component({
         pressable ? KeyBadge(h).key("key") : null,
         mark && pressable ? mark.onMount(Contribute({ keys: markKeys(option) })) : mark,
         authored(h).key("words"),
-        face?.ref ? Reference(h, face.ref, option).key("ref") : null,
+        face?.ref ? Reference(h, face.ref).key("ref") : null,
       );
   },
 });
@@ -205,19 +219,19 @@ const OptionFace = Html.component({
 // the chrome gives it (`nameOf`), else by its word, and by the id only where no block in
 // the option's message or on the page answers to it. After § a kind word such as
 // "section" says nothing, so the name stands alone, and pointing at it previews the
-// block, as a link into the page does (`placePreview`). It is chrome throughout — a
-// thing to work and nothing else, so paper drops it.
+// block, as a link into the page does (`placePreview`), read from the message the
+// reference stands in first, on which Leaf calls the preview. It is chrome throughout —
+// a thing to work and nothing else, so paper drops it.
 const Reference = <Msg>(
   h: Html.H<Msg>,
   { target, text }: { target: string; text: string },
-  option: Element,
 ) =>
   h.a
     .attrs(offerAttributes("a", "lf-ref"))
     .attr("part", "ref")
     .attr("href", `#${target}`)
-    .prop("lfPreview", () => {
-      const block = elementById(readAtom, target, option);
+    .prop("lfPreview", function (this: Element) {
+      const block = elementById(readAtom, target, this);
       return block ? placePreview(block) : null;
     })
     .children(text);

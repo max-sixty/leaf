@@ -14,6 +14,6 @@ import { closedOver, skipped } from "../lib/shadow-tree.js";
 
 export function visibleTargetParts(target         ) {
   if (closedOver(target) || skipped(target)) return [];
-  const parts = shownParts(target, { leaveSkipped: true }).filter(drawn);
+  const parts = shownParts(target).filter(drawn);
   return drawn(target) ? [target, ...parts.filter((part) => part !== target)] : parts;
 }

@@ -140,7 +140,7 @@ import { readAtom } from "../base/state-atom.js";
 import { focusPlace, readingAt, readingLine } from "./user-place.js";
 import { scrollIntoView } from "./landing-scroll.js";
 import { heldTravel, seenAhead, seenGlided, seenLanded } from "./scroll-containers.js";
-import { shifted, union } from "../dom/rect.js";
+import { shifted, union } from "../lib/rect.js";
 import { pointerAt } from "../base/pointer.js";
 import { keptEach } from "../state/kept.js";
 import { objectIds } from "../base/ids.js";

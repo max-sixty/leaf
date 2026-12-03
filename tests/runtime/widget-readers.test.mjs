@@ -4,9 +4,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { boundFile, readHistory, readObligations, says } from "/runtime/widget-api.js";
+import {
+  boundFile,
+  nameOf,
+  readHistory,
+  readObligations,
+  says,
+} from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
 import { setMounted } from "/runtime/host/mounted.js";
+import { widgetMounted } from "/runtime/host/widget-controller.js";
 import { readThreads as readPlacedThreads } from "/runtime/records/thread/placement.js";
 import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
@@ -100,6 +107,35 @@ test("a widget reading the page's words follows them as the page is presented", 
     });
   } finally {
     words.remove();
+  }
+});
+
+// Once a widget Leaf drives has drawn, element-integration.js says so (`widgetMounted`),
+// and a name read from the words it drew follows them. The widget drawing here says it
+// as such a widget would.
+test("a widget naming a part of the page follows the words a widget there draws as it mounts", async () => {
+  const part = document.createElement("div");
+  document.body.append(part);
+  setMounted(
+    /** @type {import("/runtime/host/mounted.js").MountedApplication} */ (
+      /** @type {unknown} */ ({ invalidateDom: presentDocument })
+    ),
+  );
+  const drawing = showing(() => "Drawn words");
+  try {
+    await follows({
+      read: (get) => nameOf(get, part),
+      before: "",
+      moved: "Drawn words",
+      move: async () => {
+        part.append(drawing.element);
+        await settled();
+        widgetMounted();
+      },
+    });
+  } finally {
+    part.remove();
+    setMounted(/** @type {any} */ (null));
   }
 });
 

@@ -1323,3 +1323,40 @@ test("unread text assigned over a slot's fallback moves the page's reading", () 
   assert.doesNotMatch(says(document.body), /Fallback words/);
   assert.doesNotMatch(pageText().raw, /Fallback words/);
 });
+
+// Each shadow stage that fills once the page has presented presents it again
+// (`watchPassageRoot`), which every reader of the document hears (`documentChangesAtom`).
+// Stages filling in one script present it once, so those readers read the page once.
+test("shadow stages filled in one script after the page presents tell the document's readers once", async () => {
+  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+  const { documentChangesAtom } = await import("/runtime/state/semantic-state.js");
+  const { PAGE_PAINT_ATTRIBUTE } = await import("/runtime/base/page-paint.js");
+  freshVocabulary();
+  document.body.innerHTML = "<main></main>";
+  document.body.setAttribute(PAGE_PAINT_ATTRIBUTE.presented, "");
+  let heard = 0;
+  const stop = documentRuntime.registry.subscribe(documentChangesAtom, () => heard++);
+  // Fills `count` stages in one script and answers how often the readers heard it.
+  const filling = async (count) => {
+    const hosts = Array.from({ length: count }, () =>
+      document.createElement("lf-staged"),
+    );
+    document.querySelector("main").append(...hosts);
+    const before = heard;
+    for (const host of hosts) {
+      const words = document.createElement("p");
+      words.textContent = "Staged words";
+      shadowStage(host, [words]);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return heard - before;
+  };
+  try {
+    assert.equal(await filling(4), 1);
+    assert.equal(await filling(32), 1);
+  } finally {
+    stop();
+    document.body.removeAttribute(PAGE_PAINT_ATTRIBUTE.presented);
+    document.body.innerHTML = "";
+  }
+});

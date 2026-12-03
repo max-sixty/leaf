@@ -17,9 +17,15 @@
    a press on a control in it, such as a shot's slider, is the user reading the
    question rather than choosing the shot. That holds answered or not and however many
    widgets the group holds, since it is a fact about the markup, not about which
-   obligation is open. */
+   obligation is open.
+
+   The target is the one a comment takes (`captured`), as a press's is. */
 import { focused } from "../../dom/focus.js";
-import { aimTargetAt, focusTargetAt } from "../../readings/anchor-resolution.js";
+import {
+  aimTargetAt,
+  captured,
+  focusTargetAt,
+} from "../../readings/anchor-resolution.js";
 import { placeOf } from "../../records/current-target.js";
 import { heldThread } from "../../records/thread/focus.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -53,7 +59,7 @@ export function createCurrentTarget({
 }: {
   currentLocationIn: () => Element | null;
 }) {
-  return function currentTarget() {
+  function heldTarget() {
     const held = focused(readAtom);
     if (!held || held === document.body) return null;
     if (inChrome(held) && heldThread()) return null;
@@ -67,5 +73,6 @@ export function createCurrentTarget({
       return aim;
     const group = groupHolding(held);
     return group ? aimTargetAt(group) : aim;
-  };
+  }
+  return () => captured(heldTarget());
 }

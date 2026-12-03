@@ -45,7 +45,7 @@ import {
   shownWindow,
   userScrollport,
 } from "../dom/geometry.js";
-import { shifted } from "../dom/rect.js";
+import { shifted } from "../lib/rect.js";
 import type { Anchor } from "../dom/css-anchors.js";
 import type { Box } from "../base/box.js";
 

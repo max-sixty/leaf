@@ -60,7 +60,7 @@ import {
   progressSteps,
 } from "../../dom/keyboard/key-sequence.js";
 import { saying } from "../../dom/keyboard/control-keys.js";
-import { clamp, overlaps, overlapsAcross } from "../../dom/rect.js";
+import { clamp, overlaps, overlapsAcross } from "../../lib/rect.js";
 import { chipSeats } from "./chip-seats.js";
 import { coverBoxes, layoutWindow } from "../../dom/geometry.js";
 import { scrollDrawn, scrolling, watchScrollEnds } from "../../dom/arrivals.js";

@@ -20,7 +20,7 @@ import { canPlaceFocus, deepFocus } from "../dom/focus-targets.js";
 import { under } from "../lib/shadow-tree.js";
 import { scrollContainer } from "../dom/geometry.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { clamp, union } from "../dom/rect.js";
+import { clamp, union } from "../lib/rect.js";
 import type { SelectionRange, EditorState } from "@codemirror/state";
 import type { Box } from "../base/box.js";
 import type { EditorViewConfig, EditorView } from "@codemirror/view";

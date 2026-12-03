@@ -53,7 +53,9 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
 ):
     """Preview and source are two readings of one feed, reachable by press and key.
     The preview reads the file as a Markdown file reads: a line its editor wrapped
-    still stands in one paragraph, which a triple-click selects whole."""
+    still stands in one paragraph, which a triple-click selects whole. A table in it is
+    a target of its own, as a table with an id is on the page: a pointed comment on a
+    cell stands on the whole table, by its words."""
     text = (
         "# A rendered document\r\n\r"
         "Read [the details](https://example.com/details).\n\n"
@@ -102,6 +104,21 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
     preview.press("End")
     expect(source).to_be_focused()
     expect(source).to_have_attribute("aria-selected", "true")
+
+    preview.click()
+    document.get_by_role("cell", name="Outcome").click(modifiers=["Alt"])
+    write(page.locator(".lf-composer leaf-text"), "Is this ready?")
+    with sending(page, "the comment on the table"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    [anchor] = [
+        event["anchor"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    assert (anchor["datum"], anchor["quote"]) == (
+        "preview",
+        "Name Value Outcome Ready",
+    ), anchor
 
 
 def test_a_written_markdown_passage_reads_rendered_over_its_exact_source(

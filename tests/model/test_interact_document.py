@@ -4518,7 +4518,7 @@ def test_message_html_lands_where_the_browser_draws_it(case):
     )
     assert list(elements(rendered)) == case["elements"]
     assert " ".join(words(rendered).split()) == case["words"]
-    assert passages_model.holds_html(case["source"]) is case["html"]
+    assert bool(passages_model.drawn_markup(case["source"])) is case["html"]
 
 
 @pytest.mark.parametrize("source", ["    code", "A ", "A\n", "A  \nB", "\nA"])

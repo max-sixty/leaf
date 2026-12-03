@@ -46,7 +46,7 @@ import {
   shownBand,
   shownParts,
 } from "../../dom/geometry.js";
-import { clippingAxes } from "../../dom/rect.js";
+import { clippingAxes } from "../../lib/rect.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { inlineStyle, layoutPx } from "../../lib/keeps.js";
 import { isText, renderedParent, renderedUnder } from "../../lib/shadow-tree.js";

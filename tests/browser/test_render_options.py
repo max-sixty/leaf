@@ -1116,6 +1116,43 @@ def test_an_element_that_never_renders_does_not_stand_at_a_frames_edge(browser, 
     )
 
 
+def test_an_option_card_trims_the_margins_of_its_first_and_last_blocks(browser, serve):
+    """A card frames the words its author wrote in it, so its first and last paragraphs
+    stand at its padding, as they do in any frame, though its view holds them."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Card edges",
+                """<lf-group id="pick" label="Which first?"><h2 id="pick-h">Which first?</h2>
+<lf-options id="cards">
+  <lf-option id="card" label="Cache"><p id="first">Keep the cache warm.</p><p id="last">One day.</p></lf-option>
+  <lf-option id="other" label="Queue"><p>Drain the queue.</p></lf-option>
+</lf-options>
+</lf-group>""",
+            )
+        ),
+    )
+    expect(page.locator("#card [data-lf-authored] > #last")).to_be_attached()
+    gaps = page.locator("#card").evaluate(
+        """card => {
+            const box = card.getBoundingClientRect();
+            const style = getComputedStyle(card);
+            const inset = (side) =>
+              parseFloat(style[`border${side}Width`]) + parseFloat(style[`padding${side}`]);
+            return {
+              top: document.querySelector('#first').getBoundingClientRect().top
+                - box.top - inset('Top'),
+              bottom: box.bottom - inset('Bottom')
+                - document.querySelector('#last').getBoundingClientRect().bottom,
+            };
+        }"""
+    )
+    assert abs(gaps["top"]) < 1 and abs(gaps["bottom"]) < 1, (
+        f"the card leaves {gaps} beside its first and last paragraphs"
+    )
+
+
 WIDE_PROSE = (
     "Each alternative was measured against the same traffic and the same failover "
     "days, so the figures in the cards below compare directly with one another."

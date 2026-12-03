@@ -959,15 +959,30 @@ const stateChild = (child         , { attrs, props }                ) => {
   }
 };
 
+// A frame's trim asks each block's parent whether it frames it (base.css,
+// `--lf-block-frame`), and the box the view draws in now holds every authored child, so
+// its edges are the widget's. It passes the widget's answer on, and the trim follows the
+// edge down through the view to the outlet, as it follows any wrapper.
+const FRAME_CLAIMS = [
+  "--lf-block-frame",
+  "--lf-frame-start",
+  "--lf-frame-end",
+  "--lf-holds-edge",
+];
+
 // It holds them before the draw commits, so a Mount of the view, and focus the draw
-// places, find them standing in it. As the root closes, its box has already left the
-// element, so they go back after any failure box Leaf placed.
+// places, find them standing in it. As the root closes they go back to the element,
+// before any failure box Leaf placed after them.
 const HoldAuthored = Mount.make(
   "Authored",
   { args: { attrs: Schema.Unknown, props: Schema.Unknown }, beforeCommit: true },
   (outlet         , args, changes) => {
-    const element = drawerOf(outlet.parentNode);
-    if (!element) throw new Error("authored: the outlet stands in no widget's root");
+    let box              = outlet;
+    while (box && !elementOf.has(box)) box = box.parentNode;
+    const element = box && elementOf.get(box);
+    if (!(box instanceof HTMLElement) || !element)
+      throw new Error("authored: the outlet stands in no widget's root");
+    const frame = box.style;
     if (outlet.firstChild)
       throw new Error("authored: the view drew inside the outlet, which holds the author's");
     let states = args                  ;
@@ -975,17 +990,24 @@ const HoldAuthored = Mount.make(
       for (const node of nodes) if (node instanceof Element) stateChild(node, states);
     };
     // A child that arrives in the outlet, as a revision's replacement of one does, is
-    // given what the latest draw states.
+    // given what the latest draw states. One a script adds to the element itself, as
+    // `append` does, joins the others at the outlet's end, as a slot would show it.
     const arrivals = new MutationObserver((records) => {
-      for (const { addedNodes } of records) state(addedNodes);
+      for (const { target, addedNodes } of records)
+        if (target === outlet) state(addedNodes);
+        else
+          for (const node of addedNodes)
+            if (node.parentNode === element && !boxes.has(node)) move(outlet, node);
     });
     return Effect.suspend(() => {
       // Held first, so a widget that reads its children while they move, as a nested
       // widget's arrival asks it to, reads each once (`authoredChildren`).
       holdsAuthored(element, outlet);
+      for (const name of FRAME_CLAIMS) frame.setProperty(name, "inherit");
       for (const node of [...element.childNodes])
         if (!boxes.has(node)) move(outlet, node);
       arrivals.observe(outlet, { childList: true });
+      arrivals.observe(element, { childList: true });
       state(outlet.childNodes);
       return Stream.runForEach(Stream.drop(changes, 1), (next) =>
         Effect.sync(() => {
@@ -998,7 +1020,10 @@ const HoldAuthored = Mount.make(
         Effect.sync(() => {
           arrivals.disconnect();
           holdsAuthored(element, null);
-          const failure = [...element.childNodes].find((node) => boxes.has(node));
+          for (const name of FRAME_CLAIMS) frame.removeProperty(name);
+          const failure = [...element.childNodes].find(
+            (node) => boxes.has(node) && node !== box,
+          );
           for (const node of [...outlet.childNodes]) move(element, node, failure ?? null);
         }),
       ),

@@ -1123,10 +1123,16 @@ def test_preparation_waits_for_all_capable_work(browser, serve, mode):
         expect(page.locator("#page-local")).to_have_attribute("data-late", "committed")
         return
     if mode == "superseded":
+        # The sibling, prepared under the reading Choose made, holds the region's
+        # latest claim, so the first preparation's failure is reported but shows no
+        # box beside the widget's later drawing.
         page.evaluate("rejectPreparation(new Error('deliberate preparation failure'))")
-    expect(page.locator("#page-local .lf-error")).to_contain_text(
-        "deliberate preparation failure"
-    )
+        rendered(page)
+        expect(page.locator("#page-local .lf-error")).to_have_count(0)
+    else:
+        expect(page.locator("#page-local .lf-error")).to_contain_text(
+            "deliberate preparation failure"
+        )
     errors = take_browser_errors(page)
     assert errors and all(
         is_problem(error, "deliberate preparation failure") for error in errors

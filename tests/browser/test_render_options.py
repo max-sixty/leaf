@@ -2157,7 +2157,9 @@ ROW_OPTIONS_PAGE = leaf_page(
 SELECT_ROW_WORDS = """el => {
   const words = document.createRange();
   words.selectNodeContents(
-    [...el.childNodes].find((node) => node.nodeType === 3 && node.data.trim()),
+    [...el.querySelector("[data-lf-authored]").childNodes].find(
+      (node) => node.nodeType === 3 && node.data.trim(),
+    ),
   );
   getSelection().removeAllRanges();
   getSelection().addRange(words);

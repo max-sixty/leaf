@@ -32,7 +32,7 @@ import { mountChrome } from "/runtime/readings/effect-root.js";
 import { keptMembers, tabStore } from "/runtime/state/tab-store.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
-import { SourcePairs, patchTree } from "/runtime/dom/dom-children.js";
+import { SourcePairs, patchTree, tree } from "/runtime/dom/dom-children.js";
 import { move } from "/runtime/dom/dom-move.js";
 import { authored } from "/runtime/readings/passages.js";
 import { under } from "/runtime/lib/shadow-tree.js";
@@ -1248,6 +1248,7 @@ test("a revision that adds or reorders the authored members leaves the drawing b
       touched: () => {},
       generated: (node) => !isAuthored(node),
       arrive: (node) => document.importNode(node, true),
+      holder: tree,
     });
     const [drawing, ...rest] = el.children;
     assert.ok(drawing.querySelector("output"), "the drawing stands first");

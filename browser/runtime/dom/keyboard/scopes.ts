@@ -337,7 +337,11 @@ function reflect(source: ButtonSource, readAgain = true) {
     apply(source, registry.get(reflection.atom));
   } finally {
     ({ reflecting, reflected } = was);
+    // Heard while it stands, and let go once it doesn't, even where its reading threw.
+    if (reflection) follow(source, reflection);
   }
+}
+function follow(source: ButtonSource, reflection: Reflection) {
   if (stands(source)) {
     reflection.stop ??= registry.subscribe(reflection.atom, (reading) => {
       if (reflected === source) return;

@@ -127,22 +127,14 @@ with:
   once and relies on them everywhere, so the maintainer keeps the whole set in
   view. A smaller change within one of these tasks, such as what one press of
   Escape closes, is the change's own to weigh.
-- **Growing the package interface.** Expanding what package authors must learn and
-  follow ("Keep the package interface small"). `uv run leaf-dev interface --base`
-  lists added and removed names, not option, type, or rule changes. Changes that
-  leave authors with no more to learn and follow are the change's own to weigh:
-  shrinking the interface, narrowing a contract to drop an unused case, clarifying
-  existing behavior in prose, renaming, or adding a sibling in an existing family
-  such as a theme token. Modest additions — a new option or field on an existing
-  API, reshaping an existing rule, or a single small addition within an existing
-  kind — land without waiting on the maintainer once an independent review (Tend on
-  a pull request, or an independent reviewer when landing without one) confirms the
-  tradeoff against `packages/AGENTS.md`, "A widget's need of Leaf". Name the
-  addition and why nothing smaller covers it in the commit as a call the maintainer
-  may reverse. Substantial growth waits for the maintainer: a new kind of interface
-  (`module-authoring.md`, "The interface"), a new Leaf element, a new public module,
-  a new data contract, or a broad addition. A modest addition a reviewer declines
-  to approve also waits for the maintainer.
+- **Growing the package interface.** Expanding the package interface's cardinality
+  or complexity ("Keep the package interface small"). Shrinking or clarifying it,
+  renaming, or adding a sibling in an existing family (such as a theme token) is the
+  change's own to weigh. Adding a new interface kind, Leaf element, public module,
+  or data contract waits for the maintainer; other growth waits unless an
+  independent review (Tend on a pull request, or an independent reviewer when
+  landing without one) confirms nothing smaller works (`packages/AGENTS.md`, "A
+  widget's need of Leaf"), named in the commit as a call the maintainer may reverse.
 - **Complicating the core.** Adding to the browser runtime or the server a
   mechanism that later changes there must reason about, such as a mode or state
   several modules read, a special case spread across owners, or a queue with
@@ -613,14 +605,11 @@ that calls nothing of Leaf's (`browser/runtime/AGENTS.md`, "The library of share
 web code"), so a helper there that takes a step several widgets or views repeat adds
 nothing an author has to learn. The interface sprawls through additions that each
 look reasonable alone, and every later change keeps each one working, so Leaf keeps
-it small and coherent. Its size is what an author must learn and decide: its names,
-its rules, and each option, field or mode they carry, since every caller choice
-grows the interface's cardinality. Before adding an option, field or mode, check
-whether Leaf can derive the behavior from context it already holds or fix its
-default rule for every caller. So one name with which Leaf does some work itself
-can leave authors less to learn than a rule that every widget needing the work
-follows. A change meets a widget's need with the smallest interface it can, and
-`packages/AGENTS.md`, "A widget's need of Leaf", says what it weighs.
+it small and coherent. Prioritize parsimony of the interface; keep its cardinality
+low. One name with which Leaf does some work itself can leave authors less to learn
+than a rule that every widget needing the work follows. A change meets a widget's
+need with the smallest interface it can, and `packages/AGENTS.md`, "A widget's need
+of Leaf", says what it weighs.
 
 A smaller interface is worth a small visible difference. Where a name's work is to
 keep a look, a first paint or a behaviour exactly as it was, the name goes, and the

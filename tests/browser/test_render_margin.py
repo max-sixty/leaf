@@ -179,11 +179,14 @@ def test_margin_target_pointer_ownership_ends_with_its_host(browser, serve):
         "node => document.querySelector('#s-crowded').before(node)",
         suggestion,
     )
+    # A new margin row is hidden until layout places it (annotation-theme.css), and
+    # plain checkVisibility() counts a hidden row as shown.
     page.wait_for_function(
         """({x, y}) => {
           const host = document.querySelector('[data-lf-margin-for="s-replace"]');
           const box = host?.getBoundingClientRect();
-          return host?.isConnected && host.checkVisibility() && box &&
+          return host?.isConnected &&
+            host.checkVisibility({visibilityProperty: true}) && box &&
             box.bottom > 0 && box.top < innerHeight &&
             !(box.left < x && x < box.right && box.top < y && y < box.bottom);
         }""",

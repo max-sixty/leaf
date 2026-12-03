@@ -273,8 +273,9 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     wait_until_ready(page)
     assert playground.evaluate("root => root.values") == {"stream": "checkout"}
     assert (
-        playground.evaluate("""root => {
+        playground.evaluate("""async root => {
       root.slices = {grouped: {default: true, editor: 'query-editor'}};
+      await Promise.resolve();
       return root.values.grouped;
     }""")
         is False
@@ -284,7 +285,9 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
       const input = document.querySelector('#region-filter');
       root.slices = {...root.slices, filters: {default: {region: 'eu-west-1'}, editor: 'query-editor'}};
       const draw = () => {
-        if (input.value !== root.values.filters.region) input.value = root.values.filters.region;
+        const {values} = root;
+        if (values.filters && input.value !== values.filters.region)
+          input.value = values.filters.region;
       };
       root.addEventListener('change', draw);
       draw();

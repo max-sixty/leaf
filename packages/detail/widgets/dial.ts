@@ -129,7 +129,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, widgetProps } from "/runtime/effect-widget.js";
+import { declare, Members, widgetProps } from "/runtime/effect-widget.js";
 import {
   focusDestination,
   holdPlace,
@@ -982,6 +982,10 @@ const Dial = Html.component({
     ending: Schema.Boolean,
   }),
   message: Message,
+  // The depth that stands, which the tab keeps.
+  reads: {
+    members: { owner: Members, optional: true, report: ({ depth }) => ({ depth }) },
+  },
 }).make({
   init: ($) =>
     $.set({

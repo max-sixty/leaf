@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from playwright.sync_api import Page, expect
 from render_cases_interaction import live_url
-from render_harness import holding, leaf_page, open_page, press_draft_control
+from render_harness import holding, leaf_page, open_page, press_draft_control, told
 
 from leaf.records import page_data as page_data_model
 from leaf.source.file_bindings import bind_file
@@ -96,3 +96,29 @@ def test_an_editor_s_text_follows_typing_once_it_rests(browser, serve, tmp_path,
         saves[0].continue_()
     else:
         expect(page.locator("#notes leaf-text")).to_be_visible()
+
+
+@pytest.mark.parametrize("kind", EDITORS)
+def test_an_editor_s_text_keeps_the_typing_through_a_live_revision(
+    browser, serve, tmp_path, kind
+):
+    """A revision that redraws the page around an editor leaves the user typing on in
+    it, and the text it holds for the widgets beside it takes in all they typed."""
+    markup, edit = EDITORS[kind]
+
+    def version(note: str) -> str:
+        return leaf_page("Notes", f"<h1>Notes</h1><p id='note'>{note}</p>{markup}")
+
+    url = serve(version("First note."))
+    if kind == "file":
+        file = tmp_path / "notes.md"
+        file.write_text(CURRENT)
+        bind_file(serve.page_dir, "notes", file)
+    page = open_page(browser, live_url(url))
+    edit(page)
+    page.keyboard.type("Typed")
+    (serve.page_dir / "index.html").write_text(version("Second note."))
+    told(page)
+    expect(page.locator("#note")).to_have_text("Second note.")
+    page.keyboard.type(" more")
+    page.wait_for_function(f"() => ({TEXT})()?.text.includes('Typed more')")

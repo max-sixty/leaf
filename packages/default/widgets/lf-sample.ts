@@ -29,7 +29,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+import { defineWidget, Members } from "/runtime/effect-widget.js";
 import {
   focusDestination,
   growthIsSeen,
@@ -282,6 +282,13 @@ export const SampleComponent = Html.component({
     frame: Schema.Number,
   }),
   message: Message,
+  reads: {
+    members: {
+      owner: Members,
+      optional: true,
+      report: ({ loadState, focusedContent }) => ({ loadState, focusedContent }),
+    },
+  },
 }).make({
   init: () => ({
     loadState: "idle",
@@ -395,8 +402,5 @@ defineWidget("lf-sample", SampleComponent, {
     threadTarget: null,
     restoreLocation: null,
   }),
-  members: {
-    loadState: { get: ({ loadState }) => loadState },
-    focusedContent: { get: ({ focusedContent }) => focusedContent },
-  },
+  members: { loadState: {}, focusedContent: {} },
 });

@@ -229,9 +229,8 @@ a shadow root.
   from `/runtime/lib/shadow-tree.js` for a widget that draws in a shadow root. Read the
   authored nodes it works on there as it starts and on each `changes`, and pass as args
   the data that moves when they do, such as their ids, words or places. Keep purely
-  local listeners (like `resize` or scroll
-  cancellation) inside the Mount's scope, messaging `update` only when Model state needs
-  the result.
+  local listeners (like `resize` or scroll cancellation) inside the Mount's scope,
+  messaging `update` only when Model state needs the result.
 - **Mount `changes` and ordering**: `changes` fires when args change under their Schema's
   equivalence. Give large values a field schema unless equal deliveries must be
   distinguished (as `drawn` must;

@@ -71,6 +71,7 @@ import {
   Exit,
   Html,
   Layer,
+  MessageLog,
   Mount,
   Renderer,
   Scheduler,
@@ -131,10 +132,35 @@ function documentContextFor(doc          )                  {
   return context;
 }
 
+const DEVTOOLS_KEY = Symbol.for("effect/ui/devtools");
+
+// Reads the `MessageLog` installed on `doc.defaultView` by `@effect/ui-devtools`'s
+// `DevTools.attach()`, when a developer preview injects it. Shipped pages carry no
+// DevTools code, so this stays `undefined` outside opt-in developer previews.
+function attachedDevToolsLog(doc          )                         {
+  const view = doc.defaultView;
+  if (!view) return undefined;
+  const hook          = Reflect.get(view, DEVTOOLS_KEY);
+  if (typeof hook !== "object" || hook === null) return undefined;
+  const log          = Reflect.get(hook, "messageLog");
+  if (typeof log !== "object" || log === null || Reflect.get(log, "enabled") !== true)
+    return undefined;
+  const record          = Reflect.get(log, "record");
+  if (typeof record !== "function") return undefined;
+  return {
+    enabled: true,
+    record: (entry) => {
+      Reflect.apply(record, log, [entry]);
+    },
+  };
+}
+
 /** The Effect that mounts `component`, an Effect UI HTML component, into `container`
  *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the
  *  root's events and `fallback` draws in the root's place where it fails, as
- *  `Renderer.mount` takes them. */
+ *  `Renderer.mount` takes them. When a developer preview attaches `@effect/ui-devtools`
+ *  to `container.ownerDocument.defaultView`, entries fan out to both any outer
+ *  `MessageLog` (such as `effect-widget.ts`'s member watcher) and the DevTools log. */
 export const mountRoot =                               (
   component
 
@@ -153,17 +179,32 @@ export const mountRoot =                               (
 
    ,
 ) =>
-  Renderer.mount                                                     (
-    component,
-    // Leaf's props are plain values, never an Effect that produces them, which
-    // `PropsInput` can't tell from a generic `Props`.
-    props                               ,
-    container,
-    {
-      head: false,
-      ...options,
-    },
-  ).pipe(Effect.provide(documentContextFor(container.ownerDocument)));
+  Effect.suspend(() => {
+    const devLog = attachedDevToolsLog(container.ownerDocument);
+    const mounted = Renderer.mount                                                     (
+      component,
+      // Leaf's props are plain values, never an Effect that produces them, which
+      // `PropsInput` can't tell from a generic `Props`.
+      props                               ,
+      container,
+      {
+        head: false,
+        ...options,
+      },
+    ).pipe(Effect.provide(documentContextFor(container.ownerDocument)));
+    if (!devLog) return mounted;
+    return Effect.updateService(mounted, MessageLog, (outer) =>
+      outer.enabled
+        ? {
+            enabled: true,
+            record: (entry) => {
+              outer.record(entry);
+              devLog.record(entry);
+            },
+          }
+        : devLog,
+    );
+  });
 
 // Runs `then` once the draw a `setProps` or `send` just started has committed, where
 // no view transition holds the commit back (above).

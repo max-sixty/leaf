@@ -143,14 +143,31 @@ def interleaved[K](rounds: int, keys: Sequence[K]) -> Iterator[tuple[int, K]]:
 
 def lowest[K: Hashable](readings: Iterable[tuple[K, dict[str, float]]]):
     """Each key's lowest reading of each cost, from `readings`, the rounds' readings
-    by key. A busy host adds time to a reading and never takes it away, so the lowest
-    is the nearest the host lets a reading come to the work alone."""
+    by key. A busy host adds time to a reading, and a run's timing can add work to a
+    count, and neither takes any away, so the lowest is the nearest the host lets a
+    reading come to the work alone."""
     least: dict[K, dict[str, float]] = {}
     for key, taken in readings:
         kept = least.setdefault(key, {})
         for cost, value in taken.items():
             kept[cost] = min(kept.get(cost, math.inf), value)
     return least
+
+
+def lowest_runs(records: list[Record]) -> dict[str, dict[str, float]]:
+    """Each span's functions by the lowest runs of their hottest block over
+    `records`, the rounds of one page at one size from one arm, as `lowest` takes a
+    count's. A round that didn't keep a function ran it fewer than `KEPT` times
+    (`counting`), so it counts as none there."""
+    rounds = [r.functions for r in records if r.functions]
+    spans = set.intersection(*(set(each) for each in rounds)) if rounds else set()
+    return {
+        span: {
+            function: min(each[span].get(function, 0) for each in rounds)
+            for function in set().union(*(each[span] for each in rounds))
+        }
+        for span in spans
+    }
 
 
 def label(reading: str) -> str:
@@ -267,7 +284,10 @@ def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool
     seen = {arm: {r for n in sizes for r in least[n, arm]} for arm in arms}
     functions = {
         arm: function_fits(
-            {r.size: r.functions for r in records if r.arm == arm and r.functions},
+            {
+                n: lowest_runs([r for r in records if (r.size, r.arm) == (n, arm)])
+                for n in sizes
+            },
             sizes,
         )
         for arm in arms

@@ -375,10 +375,9 @@ def measure_page(
     page, from each arm. Each pass of each round reads a page of its own, built afresh
     under `run`, so no input meets what another pass or round made on it. The paint
     pass's windows become readings once every round's traffic is in (`Traffic.split`).
-    Counts don't vary from round to round, so only the first round counts. With
-    `profile`, the first round profiles the CPU pass and the paint pass at the largest
-    size, so where there are more rounds, the lowest reading is one the profiler
-    didn't slow."""
+    With `profile`, the first round profiles the CPU pass and the paint pass at the
+    largest size, so where there are more rounds, the lowest reading is one the
+    profiler didn't slow."""
     sized: list[int | None] = [*sorted(sizes)] if name in COLLECTIONS else [None]
     keys = [(n, arm) for n in sized for arm in arms]
     traffic = {key: Traffic() for key in keys}
@@ -394,8 +393,8 @@ def measure_page(
                 record.elements, record.readings, record.missing = cpu_pass(
                     browser, bench, inputs, profiles if last else None
                 )
-        if "count" in reads and number == 0:
-            with build(page_dir / "count") as bench:
+        if "count" in reads:
+            with build(page_dir / f"count-{number}") as bench:
                 counts, record.functions, missing = count_pass(browser, bench, inputs)
             record.readings |= counts
             record.missing = list(dict.fromkeys([*record.missing, *missing]))

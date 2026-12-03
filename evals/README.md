@@ -500,8 +500,9 @@ the same prompt without the Leaf skill prefix, an empty directory and the headle
 Chrome path; its `page-valid` means the page loaded without script errors. A
 case that declares more than one condition gives its judges each page on arrival
 at the run's windows; a Leaf-only case also gives them the render check's screens.
-Assertions grade the saved `index.html`, with additional `completed` and
-`page-valid` checks; the executor independently runs `page check`, plain and with
+Assertions grade the saved `index.html` for Leaf and the document after the browser
+loads it for plain HTML. Both get `completed` and `page-valid` checks. For Leaf,
+the executor independently runs `page check`, plain and with
 `--render`, and keeps the page, native trace, reply, and check output under the
 sample's evidence. A prompt may reuse a complete task's request by naming it, as
 `file://<task>/request.md`. The selected `--viewport` sizes reach the author in its

@@ -10,7 +10,7 @@ import {
 import { createPresentationCoordinator } from "../../browser/runtime/base/presentation.js";
 
 for (const kind of ["semantic", "presentation"]) {
-  test(`${kind} observers own their reads during registration and notification`, () => {
+  test(`${kind} observers own their reads during registration and notification`, async () => {
     const initial = {
       document: {},
       authoritative: null,
@@ -50,8 +50,10 @@ for (const kind of ["semantic", "presentation"]) {
     if (kind === "semantic") {
       app.publish({ ...initial, effective: { count: 1 }, semanticEpoch: 1 });
     } else {
-      // A seal with nothing claimed presents the page, so subscribers hear it.
+      // A seal with nothing claimed presents the page, so subscribers hear it, a
+      // microtask on.
       coordinator.seal(publication);
+      await Promise.resolve();
     }
     assert.equal(
       subscriptions,

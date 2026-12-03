@@ -56,37 +56,39 @@ export function createPresentationCoordinator({
     });
   }
   // Every change wakes the waiters, who each ask whether what they wait for is
-  // presented now. A pass's subscribers hear once as the page is presented: the
+  // presented now. Subscribers hear once for each pass, as the page is presented: the
   // publication sealed and every region claimed in it painted, a renderer's own region
-  // as much as a stage of the pipeline. A region's subscribers hear each change that may
-  // have presented more of the page: a seal, a region painted, a region gone. Neither
-  // hears a publication open or a region joining or being claimed, which leaves less
-  // presented, so a subscriber that read the page then would read it as it stood.
-  const regionSubscribers                  = new Set();
+  // as much as a stage of the pipeline. They hear it a microtask after the page comes
+  // to be presented, and only where it still is then, so a region the same task claims
+  // after the seal, or a batch around the publication claims as it drains, joins the
+  // pass rather than following it.
   let presentedNow = false;
-  function changed(advanced         ) {
+  let telling = false;
+  function changed() {
     const previous = wake;
     wake = Promise.withResolvers();
     previous.resolve();
     const was = presentedNow;
     presentedNow = currentPresented();
-    if (!advanced) return;
-    for (const entry of [...regionSubscribers])
-      if (regionSubscribers.has(entry)) entry();
-    if (presentedNow && !was)
+    if (!presentedNow || was || telling) return;
+    telling = true;
+    queueMicrotask(() => {
+      telling = false;
+      if (!currentPresented()) return;
       for (const entry of [...subscribers]) if (subscribers.has(entry)) entry();
+    });
   }
   function begin() {
     for (const [region, record] of regions) if (!record.active) regions.delete(region);
     publication = Object.freeze({});
     sealed = false;
-    changed(false);
+    changed();
     return publication;
   }
   function seal(value                         ) {
     if (value !== publication) return false;
     sealed = true;
-    changed(true);
+    changed();
     return true;
   }
   function attach(region        )                     {
@@ -100,7 +102,7 @@ export function createPresentationCoordinator({
     };
     regions.set(region, record);
     const active = () => record.active && regions.get(region) === record;
-    changed(false);
+    changed();
     function present(failSoft                               ) {
       const completion                                = Promise.withResolvers();
       const previous = record.release;
@@ -109,7 +111,7 @@ export function createPresentationCoordinator({
       if (active()) {
         record.latest = ticket;
         record.complete = false;
-        changed(false);
+        changed();
       }
       const current = () => active() && record.latest === ticket;
       const ready = (async () => {
@@ -139,7 +141,7 @@ export function createPresentationCoordinator({
         }
         if (current()) {
           record.complete = true;
-          changed(true);
+          changed();
         }
       })();
       void ready.catch(() => {});
@@ -161,7 +163,7 @@ export function createPresentationCoordinator({
       queueMicrotask(() => {
         if (regions.get(region) !== record) return;
         regions.delete(region);
-        changed(true);
+        changed();
       });
     }
     return Object.freeze({ present, disconnect });
@@ -198,23 +200,21 @@ export function createPresentationCoordinator({
     whenCurrentRegionsPresented,
     currentRegionsPresented,
     read,
-    // Each is called once as it subscribes, with the page as it stands.
-    subscribe: (callback            ) => listen(subscribers, callback),
-    subscribeRegions: (callback            ) => listen(regionSubscribers, callback),
+    // Called once as it subscribes, with the page as it stands.
+    subscribe: (callback            ) => {
+      const entry = () => notify(callback);
+      subscribers.add(entry);
+      try {
+        entry();
+      } catch (reason) {
+        subscribers.delete(entry);
+        throw reason;
+      }
+      return () => {
+        subscribers.delete(entry);
+      };
+    },
   });
-  function listen(set                 , callback            ) {
-    const entry = () => notify(callback);
-    set.add(entry);
-    try {
-      entry();
-    } catch (reason) {
-      set.delete(entry);
-      throw reason;
-    }
-    return () => {
-      set.delete(entry);
-    };
-  }
 }
 
 /** Presenters claim semantic completion synchronously and paint at the publication's

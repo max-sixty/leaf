@@ -443,13 +443,15 @@ export const whenApplicationRegionsPresented = (
 ) => presentation.whenCurrentRegionsPresented(regions, current);
 export const applicationRegionsPresented = (regions: readonly string[]) =>
   presentation.currentRegionsPresented(regions);
-export const projectionRegionsPresented = (widgets: readonly string[]) =>
-  applicationRegionsPresented(["projection:chrome", ...widgets.flatMap(widgetRegions)]);
-// Once for each pass, as the page is presented, which a reader of the presented page
-// waits for (annotations/preview.js); and at each region a pass paints, for a reader that
-// needs only some of them (records/projection/presentation.js, `updateCoverage`).
+export const whenProjectionRegionsPresented = (
+  widgets: readonly string[],
+  current?: () => boolean,
+) =>
+  whenApplicationRegionsPresented(
+    ["projection:chrome", ...widgets.flatMap(widgetRegions)],
+    current,
+  );
 export const watchPresentation = presentation.subscribe;
-export const watchRegions = presentation.subscribeRegions;
 export const readApplicationPresentation = presentation.read;
 export function setPresentationFailureReporter(
   report: (reason: unknown, title: string) => unknown,

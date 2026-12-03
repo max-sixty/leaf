@@ -133,6 +133,60 @@ test("unimported browser and package modules are strict without a pragma", async
   assert.equal(typed.status, 0, typed.stdout + typed.stderr);
 });
 
+test("effect-tsgo enforces Effect diagnostics under browser/types/tsconfig.json", async (context) => {
+  const scratch = await mkdtemp(path.join(tmpdir(), "leaf-effect-tsgo-"));
+  context.after(() => rm(scratch, { recursive: true }));
+  const config = JSON.parse(
+    await readFile(
+      new URL("../../browser/types/tsconfig.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  delete config.extends;
+  config.compilerOptions.paths = {
+    "/vendor/effect-ui.js": [path.join(root, "build/entries/effect-ui/entry.mjs")],
+  };
+  config.include = ["probe.ts"];
+  await writeFile(path.join(scratch, "tsconfig.json"), JSON.stringify(config));
+  const check = () =>
+    spawnSync(
+      process.execPath,
+      [
+        path.join(root, "node_modules/@effect/tsgo/dist/effect-tsgo.cjs"),
+        "tsc",
+        "--project",
+        path.join(scratch, "tsconfig.json"),
+        "--pretty",
+        "false",
+      ],
+      { encoding: "utf8" },
+    );
+
+  // `Effect.never` yielded without `return` triggers `effect(missingReturnYieldStar)`.
+  await writeFile(
+    path.join(scratch, "probe.ts"),
+    `import { Effect } from "/vendor/effect-ui.js";
+export const broken = Effect.gen(function* () {
+  yield* Effect.never;
+});
+`,
+  );
+  const broken = check();
+  assert.equal(broken.status, 1, broken.stdout + broken.stderr);
+  assert.match(broken.stdout, /missingReturnYieldStar/);
+
+  await writeFile(
+    path.join(scratch, "probe.ts"),
+    `import { Effect } from "/vendor/effect-ui.js";
+export const fixed = Effect.gen(function* () {
+  return yield* Effect.never;
+});
+`,
+  );
+  const fixed = check();
+  assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
+});
+
 test("locked source reproduces the complete committed output", async () => {
   const rebuilt = await buildOutputs();
   assert.deepEqual(rebuilt, outputs);

@@ -7,7 +7,15 @@
  * - `architecture/kernel-selector-boundaries`: kernel DOM queries name no bundled
  *   package tag and no coined page class.
  * - `architecture/layout-style-isolation`: JS/TS modules read no Layout or theme density
- *   class outside its owner. */
+ *   class outside its owner.
+ * - `architecture/motion-plays`: runtime motion gates on `motionPlays()`.
+ * - `architecture/no-ts-suppression`: no `@ts-ignore`, `@ts-nocheck`, or `@ts-expect-error`.
+ * - `architecture/no-unsafe-cast`: no `as any`, and no `as unknown as` outside documented
+ *   low-level bridges.
+ * - `architecture/effect-component-hardening`: Effect UI components use tag-map `update`
+ *   handlers and neither `throw` nor cast inside pure callbacks.
+ * - `architecture/effect-purity`: keep host I/O and `Effect.run*` escapes out of pure
+ *   Effect UI callbacks and eager boundary arguments. */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -789,10 +797,437 @@ export const motionPlaysRule = {
   },
 };
 
+// --- 6. architecture/no-ts-suppression ---
+
+const TS_SUPPRESSION_RE = /(?:^|\n)\s*\*?\s*@ts-(ignore|nocheck|expect-error)\b/u;
+
+export const noTsSuppressionRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    return {
+      Program() {
+        for (const comment of context.sourceCode.getAllComments()) {
+          const match = TS_SUPPRESSION_RE.exec(comment.value);
+          if (match) {
+            context.report({
+              loc: comment.loc,
+              message: `Do not suppress TypeScript with \`@ts-${match[1]}\`; fix the type instead.`,
+            });
+          }
+        }
+      },
+    };
+  },
+};
+
+// --- 7. architecture/no-unsafe-cast ---
+
+const isAsConst = (node) =>
+  node.typeAnnotation?.type === "TSTypeReference" &&
+  node.typeAnnotation.typeName?.type === "Identifier" &&
+  node.typeAnnotation.typeName.name === "const";
+
+export const noUnsafeCastRule = {
+  meta: {
+    type: "problem",
+    schema: [
+      {
+        type: "object",
+        properties: {
+          allowDoubleCast: { type: "array", items: { type: "string" } },
+        },
+        additionalProperties: false,
+      },
+    ],
+  },
+  create(context) {
+    const file = relPosix(context.filename);
+    const allowDoubleCast = (context.options[0]?.allowDoubleCast ?? []).includes(file);
+    return {
+      TSAsExpression(node) {
+        if (node.typeAnnotation?.type === "TSAnyKeyword") {
+          context.report({
+            node,
+            message:
+              "Do not cast with `as any`; narrow with a type guard or declare the exact type.",
+          });
+          return;
+        }
+        if (
+          !allowDoubleCast &&
+          node.expression?.type === "TSAsExpression" &&
+          node.expression.typeAnnotation?.type === "TSUnknownKeyword"
+        ) {
+          context.report({
+            node,
+            message:
+              "Avoid double assertions (`as unknown as T`); fix the underlying type or allowlist a documented low-level bridge in eslint.config.mjs.",
+          });
+        }
+      },
+    };
+  },
+};
+
+// --- 8. architecture/effect-component-hardening & 9. architecture/effect-purity ---
+
+const isHtmlComponentMake = (node) =>
+  node?.type === "CallExpression" &&
+  node.callee?.type === "MemberExpression" &&
+  !node.callee.computed &&
+  node.callee.property?.name === "make" &&
+  node.callee.object?.type === "CallExpression" &&
+  node.callee.object.callee?.type === "MemberExpression" &&
+  !node.callee.object.callee.computed &&
+  node.callee.object.callee.object?.type === "Identifier" &&
+  node.callee.object.callee.object.name === "Html" &&
+  node.callee.object.callee.property?.name === "component";
+
+const isEmitPassthrough = (node) => {
+  if (node?.type !== "ArrowFunctionExpression" || node.params.length !== 2)
+    return false;
+  const [stepParam, msgParam] = node.params;
+  if (stepParam?.type !== "Identifier" || msgParam?.type !== "Identifier") return false;
+  const body = unwrap(node.body);
+  return (
+    body?.type === "CallExpression" &&
+    body.callee?.type === "MemberExpression" &&
+    !body.callee.computed &&
+    body.callee.object?.type === "Identifier" &&
+    body.callee.object.name === stepParam.name &&
+    body.callee.property?.name === "emit" &&
+    body.arguments.length === 1 &&
+    body.arguments[0]?.type === "Identifier" &&
+    body.arguments[0].name === msgParam.name
+  );
+};
+
+const PURE_COMPONENT_PHASES = new Set(["init", "update", "view", "subscriptions"]);
+
+function walkScoped(node, visitorKeys, visit, skip) {
+  if (!node || typeof node.type !== "string" || skip?.(node)) return;
+  visit(node);
+  const keys = visitorKeys[node.type] ?? Object.keys(node);
+  for (const key of keys) {
+    if (key === "parent" || key === "loc" || key === "range" || key === "tokens")
+      continue;
+    const value = node[key];
+    if (Array.isArray(value)) {
+      for (const child of value) walkScoped(child, visitorKeys, visit, skip);
+    } else if (value && typeof value.type === "string") {
+      walkScoped(value, visitorKeys, visit, skip);
+    }
+  }
+}
+
+const isFunctionNode = (node) =>
+  node?.type === "ArrowFunctionExpression" ||
+  node?.type === "FunctionExpression" ||
+  node?.type === "FunctionDeclaration";
+
+const isEffectBoundaryCall = (node) => {
+  if (node?.type !== "CallExpression") return null;
+  const { callee } = node;
+  if (callee?.type !== "MemberExpression" || callee.computed) return null;
+  const obj = callee.object?.type === "Identifier" ? callee.object.name : null;
+  const prop = callee.property?.name;
+  if (obj === "Command" && prop === "make") return "Command.make";
+  if (obj === "UiCommand" && prop === "make") return "Command.make";
+  if (obj === "Mount" && (prop === "make" || prop === "makeStream"))
+    return `Mount.${prop}`;
+  if (obj === "Subscription" && prop === "make") return "Subscription.make";
+  if (obj === "Layer" && ["succeed", "effect", "scoped"].includes(prop))
+    return `Layer.${prop}`;
+  return null;
+};
+
+export const effectComponentHardeningRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const { visitorKeys } = context.sourceCode;
+    return {
+      CallExpression(node) {
+        if (!isHtmlComponentMake(node)) return;
+        const impl = unwrap(node.arguments[0]);
+        if (impl?.type !== "ObjectExpression") return;
+        for (const prop of impl.properties) {
+          if (prop.type !== "Property" || prop.computed || !prop.key?.name) continue;
+          const phase = prop.key.name;
+          if (phase === "update") {
+            const val = unwrap(prop.value);
+            if (val?.type === "ObjectExpression") {
+              for (const entry of val.properties) {
+                if (entry.type === "SpreadElement") {
+                  context.report({
+                    node: entry,
+                    message:
+                      "List one explicit handler per message tag in `update` without spread fallbacks.",
+                  });
+                }
+              }
+            } else if (!isEmitPassthrough(val)) {
+              context.report({
+                node: prop.value,
+                message:
+                  "Write `update` as an object map with one handler per message tag (no fallbacks or manual `_tag` dispatch).",
+              });
+            }
+          }
+          if (!PURE_COMPONENT_PHASES.has(phase)) continue;
+          // Stop before Subscription.make's 3rd-argument stream builder and lazy `.prop(...)`
+          // browser callbacks (such as `lfPreview`), which run outside pure component evaluation.
+          const skipDeferred = (n) => {
+            const parent = n.parent;
+            if (
+              parent?.type === "CallExpression" &&
+              isEffectBoundaryCall(parent) === "Subscription.make" &&
+              parent.arguments[2] === n
+            ) {
+              return true;
+            }
+            if (
+              parent?.type === "CallExpression" &&
+              methodOf(parent) === "prop" &&
+              parent.arguments[1] === n &&
+              isFunctionNode(n)
+            ) {
+              return true;
+            }
+            return false;
+          };
+          walkScoped(
+            prop.value,
+            visitorKeys,
+            (inner) => {
+              if (inner.type === "ThrowStatement") {
+                context.report({
+                  node: inner,
+                  message: `Do not \`throw\` inside Effect UI \`${phase}\`; model failures as messages or handle them at effect boundaries.`,
+                });
+              }
+              if (inner.type === "TSAsExpression" && !isAsConst(inner)) {
+                context.report({
+                  node: inner,
+                  message: `Avoid \`as\` casts inside Effect UI \`${phase}\`; type the Schema prop or model field instead.`,
+                });
+              }
+            },
+            skipDeferred,
+          );
+        }
+      },
+    };
+  },
+};
+
+const HOST_IO_GLOBALS = new Set([
+  "document",
+  "window",
+  "fetch",
+  "localStorage",
+  "sessionStorage",
+  "navigator",
+  "setTimeout",
+  "setInterval",
+  "console",
+]);
+
+const EFFECT_RUN_ESCAPES = new Set([
+  "runSync",
+  "runSyncExit",
+  "runSyncWith",
+  "runPromise",
+  "runPromiseExit",
+  "runFork",
+  "runCallback",
+]);
+
+function isHostIoNode(node, sourceCode) {
+  if (node.type === "Identifier" && HOST_IO_GLOBALS.has(node.name)) {
+    const parent = node.parent;
+    // Ignore property names (`foo.window`), object keys (`{ document: x }`),
+    // declarations, and type-only positions.
+    if (
+      (parent?.type === "MemberExpression" &&
+        !parent.computed &&
+        parent.property === node) ||
+      (parent?.type === "Property" && !parent.computed && parent.key === node) ||
+      (parent?.type === "VariableDeclarator" && parent.id === node) ||
+      parent?.type?.startsWith("TS")
+    ) {
+      return null;
+    }
+    // Only flag unresolved or configured globals (not shadowed locals or parameters).
+    let scope = sourceCode.getScope(node);
+    while (scope) {
+      const variable = scope.set.get(node.name);
+      if (variable && variable.defs.length > 0) return null;
+      scope = scope.upper;
+    }
+    return node.name;
+  }
+  if (
+    node.type === "CallExpression" &&
+    node.callee?.type === "MemberExpression" &&
+    !node.callee.computed &&
+    node.callee.object?.type === "Identifier"
+  ) {
+    const obj = node.callee.object.name;
+    const prop = node.callee.property?.name;
+    if (
+      (obj === "Date" && prop === "now") ||
+      (obj === "performance" && prop === "now") ||
+      (obj === "Math" && prop === "random")
+    ) {
+      return `${obj}.${prop}()`;
+    }
+  }
+  if (
+    node.type === "NewExpression" &&
+    node.callee?.type === "Identifier" &&
+    node.callee.name === "Date" &&
+    node.arguments.length === 0
+  ) {
+    return "new Date()";
+  }
+  return null;
+}
+
+const isEffectRunCall = (node) =>
+  node?.type === "CallExpression" &&
+  node.callee?.type === "MemberExpression" &&
+  !node.callee.computed &&
+  node.callee.object?.type === "Identifier" &&
+  node.callee.object.name === "Effect" &&
+  EFFECT_RUN_ESCAPES.has(node.callee.property?.name)
+    ? `Effect.${node.callee.property.name}`
+    : null;
+
+export const effectPurityRule = {
+  meta: {
+    type: "problem",
+    schema: [
+      {
+        type: "object",
+        properties: {
+          allowRunEscape: { type: "array", items: { type: "string" } },
+        },
+        additionalProperties: false,
+      },
+    ],
+  },
+  create(context) {
+    const file = relPosix(context.filename);
+    const allowRunEscape = (context.options[0]?.allowRunEscape ?? []).includes(file);
+    const { sourceCode } = context;
+    const { visitorKeys } = sourceCode;
+    return {
+      CallExpression(node) {
+        if (isHtmlComponentMake(node)) {
+          const impl = unwrap(node.arguments[0]);
+          if (impl?.type !== "ObjectExpression") return;
+          for (const prop of impl.properties) {
+            if (
+              prop.type !== "Property" ||
+              prop.computed ||
+              !PURE_COMPONENT_PHASES.has(prop.key?.name)
+            ) {
+              continue;
+            }
+            const phase = prop.key.name;
+            const skipDeferred = (n) => {
+              const parent = n.parent;
+              if (
+                parent?.type === "CallExpression" &&
+                isEffectBoundaryCall(parent) === "Subscription.make" &&
+                parent.arguments[2] === n
+              ) {
+                return true;
+              }
+              if (
+                parent?.type === "CallExpression" &&
+                methodOf(parent) === "prop" &&
+                parent.arguments[1] === n &&
+                isFunctionNode(n)
+              ) {
+                return true;
+              }
+              return false;
+            };
+            walkScoped(
+              prop.value,
+              visitorKeys,
+              (inner) => {
+                const io = isHostIoNode(inner, sourceCode);
+                if (io) {
+                  context.report({
+                    node: inner,
+                    message: `Keep host I/O (\`${io}\`) out of Effect UI \`${phase}\`; move it into a Command, Mount, Subscription, Query, or Layer.`,
+                  });
+                }
+                const escape = !allowRunEscape && isEffectRunCall(inner);
+                if (escape) {
+                  context.report({
+                    node: inner,
+                    message: `Do not call \`${escape}\` inside Effect UI \`${phase}\`; return a Command, Subscription, or Mount instead.`,
+                  });
+                }
+              },
+              skipDeferred,
+            );
+          }
+          return;
+        }
+
+        const boundary = isEffectBoundaryCall(node);
+        if (!boundary) return;
+
+        // 1. No eager host I/O evaluated synchronously while constructing a boundary.
+        for (const arg of node.arguments) {
+          walkScoped(
+            arg,
+            visitorKeys,
+            (inner) => {
+              const io = isHostIoNode(inner, sourceCode);
+              if (io) {
+                context.report({
+                  node: inner,
+                  message: `Do not evaluate host I/O (\`${io}\`) eagerly when constructing \`${boundary}\`; defer it inside the effect callback.`,
+                });
+              }
+            },
+            (inner) => isFunctionNode(inner),
+          );
+        }
+
+        // 2. No Effect.run* escapes inside Command/Mount/Subscription callbacks.
+        if (!allowRunEscape && !boundary.startsWith("Layer.")) {
+          for (const arg of node.arguments) {
+            if (!isFunctionNode(arg)) continue;
+            walkScoped(arg, visitorKeys, (inner) => {
+              const escape = isEffectRunCall(inner);
+              if (escape) {
+                context.report({
+                  node: inner,
+                  message: `Do not escape the Effect runtime with \`${escape}\` inside \`${boundary}\`; compose with Effect directly.`,
+                });
+              }
+            });
+          }
+        }
+      },
+    };
+  },
+};
+
 export const extraArchitectureRules = {
   "press-role": pressRoleRule,
   "controls-by-role": controlsByRoleRule,
   "kernel-selector-boundaries": kernelSelectorBoundariesJsRule,
   "layout-style-isolation": layoutStyleIsolationJsRule,
   "motion-plays": motionPlaysRule,
+  "no-ts-suppression": noTsSuppressionRule,
+  "no-unsafe-cast": noUnsafeCastRule,
+  "effect-component-hardening": effectComponentHardeningRule,
+  "effect-purity": effectPurityRule,
 };

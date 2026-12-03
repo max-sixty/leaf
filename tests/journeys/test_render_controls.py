@@ -329,8 +329,8 @@ RING_CASES = (
             "release-notes": (
                 ("main p.lf-mark-el", "[data-lf-mark]"),
                 (
-                    'lf-shot .lf-shotcomparison [part~="handle"]',
-                    "wa-comparison::part(",
+                    "lf-shot .lf-shotcomparison .lf-shot-divider-input",
+                    ".lf-shot-divider-handle[data-lf-control-focus-visible]",
                 ),
                 ('.lf-shot-views [role="radio"]', FLOOR_RING),
             ),

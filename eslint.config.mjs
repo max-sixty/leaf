@@ -1946,6 +1946,46 @@ export default [
     },
   },
   {
+    // Elm-level hardening for browser and package TypeScript modules: no `@ts-*`
+    // suppressions, no `as any` or undocumented `as unknown as` double assertions,
+    // exhaustive tag-map `update` handlers, and pure Effect UI callbacks with I/O only
+    // at explicit effect boundaries (Commands, Subscriptions, Mounts, Queries, Layers).
+    files: ["browser/**/*.ts", "packages/*/**/*.ts"],
+    plugins: { architecture: architecturePlugin },
+    rules: {
+      "architecture/no-ts-suppression": "error",
+      "architecture/no-unsafe-cast": [
+        "error",
+        {
+          allowDoubleCast: [
+            // `Element.prototype` scroll method interposition table.
+            "browser/runtime/dom/arrivals.js",
+            // Generic `DeclareKeys<Msg>` wrapper over `Mount.makeStream`'s erased args.
+            "browser/runtime/dom/keyboard/scopes.js",
+            // Generic `Contribute<Msg>` wrapper and dynamic custom-element member installs.
+            "browser/runtime/effect-widget.js",
+            // Reads a widget's declared output property by dynamic key.
+            "browser/runtime/host/data.js",
+            // Bridges Observable Plot's undocumented internal mark/tip renderer shape.
+            "packages/default/widgets/chart-points.js",
+            // Strips Effect UI's `FrameworkService` phantom requirement for `OptionAddition`.
+            "packages/default/widgets/lf-options-addition.js",
+          ],
+        },
+      ],
+      "architecture/effect-component-hardening": "error",
+      "architecture/effect-purity": [
+        "error",
+        {
+          allowRunEscape: [
+            // `HoldPresentation` runs synchronously on connect through the mounted root's context.
+            "browser/runtime/effect-widget.js",
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["browser/runtime/**/*.{js,ts}"],
     plugins: { architecture: architecturePlugin },
     rules: {
@@ -2033,9 +2073,6 @@ export default [
           // A held release stands in for the browser's own press, so it focuses the
           // target as that press does, ringless; dom/focus.js reads it as the press's.
           "browser/runtime/annotations/preview.js",
-          // A roving radio group's arrow key stands in for native radio arrow navigation,
-          // moving user focus without scrolling the chooser; `lib/` loads without Leaf.
-          "browser/runtime/lib/roving.js",
         ],
       ],
       "architecture/native-layers": [

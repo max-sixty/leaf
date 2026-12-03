@@ -1603,7 +1603,7 @@ def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, se
     composer = page.locator(".lf-composer")
 
     def comment_after_flipping(shot_id):
-        comparison = page.locator(f"#{shot_id} wa-comparison")
+        comparison = page.locator(f"#{shot_id} .lf-shotcomparison")
         comparison.scroll_into_view_if_needed()
         box = comparison.bounding_box()
         page.mouse.click(box["x"] + box["width"] * 0.3, box["y"] + box["height"] / 2)

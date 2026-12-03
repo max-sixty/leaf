@@ -1,13 +1,14 @@
 """One document read under one vocabulary (`SourceReading`), each reading of the pair
 taken once: its passages and words (`passages`), the widgets in it that ask the user
-(`obligation_sources`), and the compact facts a scan of a page's revision history keeps
-of it (`SourceInventory`)."""
+(`obligation_sources`), and the small facts a walk of a page's revision history asks
+of it (`SourceReading.kept`)."""
 
+from collections.abc import Callable
 from functools import cached_property
-from typing import NamedTuple
 
-from leaf.source.data_contracts import data_document_readings
+from leaf.base.page_memory import once
 from leaf.source.obligation_sources import (
+    ObligationRegistration,
     ObligationSources,
     obligation_registrations,
     obligation_sources,
@@ -24,14 +25,6 @@ def _spoken(p: Passages) -> dict:
     # marks a boundary rather than saying anything.
     said = {wid: p.text[lo:hi].strip() for wid, (lo, hi) in p.spans.items()}
     return {wid: Spoken(said.get(wid, ""), chain) for wid, chain in p.enclosing.items()}
-
-
-class SourceInventory(NamedTuple):
-    """Compact authored facts needed by scans across an entire revision history."""
-
-    ids: tuple[str, ...]
-    items: dict
-    data_documents: list
 
 
 class SourceReading:
@@ -58,19 +51,22 @@ class SourceReading:
         self.document = document
         self.registry = registry or {}
 
-    @property
-    def inventory(self) -> SourceInventory:
-        """Read historical consumers together, without retaining parser records.
-        A stored revision keeps its own in its page's compact memo instead
-        (`revision_artifact.RevisionReading.inventory`)."""
-        return self._inventory
+    def kept[T](self, key, read: Callable[[], T]) -> T:
+        """The value `key` names, made once by `read`. It is a fact derived from
+        this reading, or a cell, such as a `Slot`, that holds an answer beside the
+        key of the events it also rests on. A stored revision keeps these values in
+        its page's memory rather than on the reading
+        (`revision_artifact.RevisionReading.kept`), so a walk of a long history
+        reads them again without parsing the revision again."""
+        return once(vars(self).setdefault("_kept", {}), key, read)
 
-    @cached_property
-    def _inventory(self) -> SourceInventory:
-        return SourceInventory(
-            tuple(self.document.ids),
-            obligation_registrations(self.document, self.registry),
-            data_document_readings(self.document, "", self.registry),
+    @property
+    def registrations(self) -> dict[str, ObligationRegistration]:
+        """How each widget here that can ask the user registers, which a walk of the
+        page's earlier revisions reads (`obligation_sources.obligation_registrations`)."""
+        return self.kept(
+            "registrations",
+            lambda: obligation_registrations(self.document, self.registry),
         )
 
     @cached_property

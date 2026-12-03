@@ -190,14 +190,11 @@ export const TraceComparison = Html.component({
           label: "Recording",
           items: members,
           optionClass: "lf-trace-source",
-          value: (_member, index) => String(index),
+          value: ({ id }) => id,
           checked: (_member, index) => index === selected,
-          render: (button, { id, label }, { index }) =>
-            button
-              .key(id)
-              .disabled(exhibit)
-              .on("click", Message.ChoseSource({ index }))
-              .children(label),
+          disabled: exhibit,
+          onPick: (_member, index) => Message.ChoseSource({ index }),
+          render: (button, { label }) => button.children(label),
         }),
       );
   },

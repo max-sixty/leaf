@@ -2,8 +2,8 @@
 
 Claude Code's sandbox refuses what a `leaf` command needs: writes to the state home,
 a port the user's browser reaches, Chrome for render checks, and on Linux the
-session's process and a server that outlives the command. Its hooks run outside the
-sandbox, so the hook Claude Code runs before a shell command naming `leaf`
+session's process and a server that outlives the command. Leaf's hooks module runs
+outside the sandbox, so the hook it runs before a shell command naming `leaf`
 (`ensure`) starts a bridge there, and `bin/leaf` hands each
 command confined by Claude Code's sandbox (`SANDBOX_RUNTIME`) to it (`run`). The command then runs as an unsandboxed one
 would, with its arguments, working directory and environment. Its output and exit
@@ -24,9 +24,8 @@ browser can drive it. Codex's sandbox has no such road, so Codex's agent runs a
 confined command through Leaf's MCP server instead (`mcp_tool.py`).
 
 A session that runs no `leaf` command starts no bridge and no hook for one: the
-hook's `if` rules (`hooks/hooks.json`) have Claude Code start it only before a
-command it reads as running `leaf` by name or by path, or one whose commands it
-cannot read.
+module (`hooks/claude-code.ts`) starts it only before a command that names `leaf` as
+a word or as the last part of a path.
 
 One bridge serves every copy of Leaf that ships this file (`KEY`), and runs each
 command on the interpreter of the copy whose client sent it. Claude Code installs a

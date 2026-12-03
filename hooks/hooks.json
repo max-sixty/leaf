@@ -1,65 +1,12 @@
 {
   "modules": ["./claude-code.ts"],
   "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "if": "Bash(leaf *)",
-            "command": "gate=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; if [ -r \"$gate\" ]; then set -- sync hook --harness claude-code; . \"$gate\"; fi",
-            "timeout": 20
-          },
-          {
-            "type": "command",
-            "if": "Bash(*/leaf *)",
-            "command": "gate=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; if [ -r \"$gate\" ]; then set -- sync hook --harness claude-code; . \"$gate\"; fi",
-            "timeout": 20
-          },
-          {
-            "type": "command",
-            "if": "Bash(*/leaf)",
-            "command": "gate=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; if [ -r \"$gate\" ]; then set -- sync hook --harness claude-code; . \"$gate\"; fi",
-            "timeout": 20
-          }
-        ]
-      }
-    ],
-    "PostToolBatch": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "gate=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; if [ -r \"$gate\" ]; then set -- sync hook --harness claude-code --if-claimed; . \"$gate\"; fi",
-            "timeout": 20
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "gate=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; if [ -r \"$gate\" ]; then set -- sync hook --harness claude-code --if-claimed; . \"$gate\"; fi",
-            "timeout": 20
-          }
-        ]
-      }
-    ],
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "gate=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; if [ -r \"$gate\" ]; then set -- sync hook --harness claude-code --if-claimed; . \"$gate\"; fi",
-            "timeout": 20
-          },
-          {
-            "type": "command",
-            "command": "gate=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; [ ! -x \"$gate\" ] || exec \"$gate\" watch hook --harness claude-code --if-claimed --watch",
+            "command": "watch=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/background-watch.py\"; [ ! -r \"$watch\" ] || exec python3 \"$watch\" hook --harness claude-code --if-claimed --watch",
             "asyncRewake": true,
             "rewakeMessage": "Leaf:",
             "rewakeSummary": "Leaf: new input",
@@ -73,27 +20,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "gate=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; if [ -r \"$gate\" ]; then set -- sync hook --harness claude-code --if-claimed; . \"$gate\"; fi",
-            "timeout": 20
-          },
-          {
-            "type": "command",
-            "command": "gate=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; [ ! -x \"$gate\" ] || exec \"$gate\" watch hook --harness claude-code --if-claimed --watch",
+            "command": "watch=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/background-watch.py\"; [ ! -r \"$watch\" ] || exec python3 \"$watch\" hook --harness claude-code --if-claimed --watch",
             "asyncRewake": true,
             "rewakeMessage": "Leaf:",
             "rewakeSummary": "Leaf: new input",
             "timeout": 604800
-          }
-        ]
-      }
-    ],
-    "SessionEnd": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "gate=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; if [ -r \"$gate\" ]; then set -- sync session-end; . \"$gate\"; fi",
-            "timeout": 3
           }
         ]
       }

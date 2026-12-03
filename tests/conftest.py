@@ -675,7 +675,6 @@ def isolated_session(tmp_path_factory, monkeypatch):
     # to hook transport and turn activity.
     for session in HOOKED_SESSIONS:
         sessions_model.record_hook_seen(session)
-        sessions_model.mark_module(session, os.getpid())
     return cleanup_model.state_home()
 
 

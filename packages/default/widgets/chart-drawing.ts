@@ -5,20 +5,22 @@
  *
  * Besides its points, a chart's parts are what Plot draws to say what the points
  * mean: each axis, each entry of a legend, and each other text, such as an axis's
- * title, a line's label or a note beside a rule. An axis is its tick labels, over a
- * box drawn beneath them in Plot's own group, so a press on a label or in a gap
- * between two takes the axis, a mark Plot draws over the axis takes the press as it
- * takes the eye, and a press on the axis's ticks takes it too. The chart lists its
- * axes and legend entries, which a reader picks by key or hears among the chart's
- * responses, and finds a text only when the pointer is on it or a comment names it,
- * since a chart may label every bar. An axis is named by its scale, and an entry or a
- * text by its words, so a comment on it stays while its place changes. A name the
- * chart draws twice, as words said twice or an axis Plot draws on both sides, names
- * neither copy, as a passage quoted twice names neither (root AGENTS.md, "Validate
- * once and share readings"), so a press on one takes the whole chart. A pointer on a
- * point's mark takes the point before a text, so a line's label within the line's
- * reach takes the line's point. Rules, tick marks and the frame say no words of their
- * own and stay the whole chart's. */
+ * title, a line's label or a note beside a rule. An axis is its tick labels, over one
+ * box drawn beneath them in Plot's own group, across every facet, so a press on a
+ * label or in a gap between two takes the axis, a mark Plot draws over the axis takes
+ * the press as it takes the eye, and a press on the axis's ticks takes it too. An
+ * axis Plot draws on both sides is one part, which the first side's box outlines. The
+ * chart lists its axes and legend entries, which a reader picks by key or hears among
+ * the chart's responses, and finds a text only when the pointer is on it or a comment
+ * names it, since a chart may label every bar. An axis is named by its scale, and an
+ * entry or a text by its words, so a comment on it stays while its place changes.
+ * Words the chart draws twice name neither copy, as a passage quoted twice names
+ * neither (root AGENTS.md, "Validate once and share readings"), so a press on one
+ * takes the whole chart. A pointer on a point's mark takes the point before a text, so
+ * a line's label within the line's reach takes the line's point; the reach below a
+ * line along the x axis's box goes to the axis, since the box takes the pointer and
+ * the reach doesn't. Rules and Plot's tick marks (`tickX`, `tickY`) say no words of
+ * their own and stay the whole chart's. */
 import type { PlotOptions } from "@observablehq/plot";
 import { keeps } from "/runtime/lib/keeps.js";
 import {
@@ -250,8 +252,11 @@ type Furniture = {
 };
 
 // The parts whose names occur once among `parts`.
-const once = (parts: Part[]) =>
-  parts.filter((part) => parts.filter((other) => other.id === part.id).length === 1);
+function once(parts: Part[]) {
+  const counts = new Map<string, number>();
+  for (const { id } of parts) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return parts.filter((part) => counts.get(part.id) === 1);
+}
 
 export class ChartDrawing {
   readonly #found = new Map<string, { point: Point; part: Part } | null>();
@@ -398,34 +403,28 @@ export class ChartDrawing {
     const titles = [...svg.querySelectorAll("text")].filter(
       (text) => axisGroup(text)?.kind === "label",
     );
-    const drawn: Part[] = [];
+    const axes = new Map<string, Part>();
+    const boxes: Furniture["boxes"] = [];
     for (const group of svg.querySelectorAll("g[data-lf-plot]")) {
       const axis = axisGroup(group);
       if (axis?.group !== group || axis.kind !== "tick label") continue;
-      const title = titles.find((text) => axisGroup(text)?.scale === axis.scale);
-      const label = `${axis.scale} axis${title ? `, ${said(title)}` : ""}`;
-      drawn.push({ id: AXIS + axis.scale, element: group, label });
-    }
-    const axes = once(drawn);
-    const boxes: Furniture["boxes"] = [];
-    for (const { element } of axes) {
-      // Plot draws a faceted chart's tick labels in a group for each facet.
-      const facets = element.querySelectorAll(":scope > g");
-      for (const around of facets.length ? facets : [element]) {
-        const box = document.createElementNS(SVG, "rect");
-        box.setAttribute("class", "lf-chart-axis");
-        around.prepend(box);
-        boxes.push({ box, around });
+      if (!axes.has(axis.scale)) {
+        const title = titles.find((text) => axisGroup(text)?.scale === axis.scale);
+        const label = `${axis.scale} axis${title ? `, ${said(title)}` : ""}`;
+        axes.set(axis.scale, { id: AXIS + axis.scale, element: group, label });
       }
+      const box = document.createElementNS(SVG, "rect");
+      box.setAttribute("class", "lf-chart-axis");
+      group.prepend(box);
+      boxes.push({ box, around: group });
     }
     for (const text of svg.querySelectorAll("text")) {
       if (axisGroup(text)?.kind === "tick label") continue;
       const words = said(text);
       if (words) texts.push({ id: TEXT + written(words), element: text, label: words });
     }
-    const listed = [...once(entries), ...axes];
-    const scales = new Map(axes.map((part) => [part.id.slice(AXIS.length), part]));
-    return (this.#furniture = { listed, texts: once(texts), axes: scales, boxes });
+    const listed = [...once(entries), ...axes.values()];
+    return (this.#furniture = { listed, texts: once(texts), axes, boxes });
   }
 
   // Each axis's box round its tick labels as they stand in the window, inside the
@@ -434,7 +433,7 @@ export class ChartDrawing {
     const edge = this.nodes.svg.getBoundingClientRect();
     for (const { box, around } of boxes) {
       const screen = box.getScreenCTM();
-      const labels = [...around.querySelectorAll(":scope > text")]
+      const labels = [...around.querySelectorAll("text")]
         .map((text) => text.getBoundingClientRect())
         .filter((rect) => rect.width || rect.height);
       if (!screen || !labels.length) continue;

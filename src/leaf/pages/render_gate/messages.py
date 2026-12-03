@@ -65,7 +65,7 @@ def message_check(page_dir: Path, kind: str, markup: str) -> None:
     message page with none of the log's events. No event names a widget the message
     places, and the message page holds none of the sections the page's threads are
     about, so a run over the log would read the version that placed each of those
-    threads, to quote the section it lost (`thread.gone_element`)."""
+    threads, to quote the element the thread is about (`thread.gone_element`)."""
     if repair_errors(SourceDocument(markup, fragment=True)):
         # Markup the HTML parser repairs, such as a widget a `<pre>` closed along
         # with the paragraph Markdown drew around it, is the markup gate's to

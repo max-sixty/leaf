@@ -47,12 +47,12 @@ class PageSnapshot:
     The log, the stored data, the page's presence and the list of its revisions are
     frozen at capture, beside the candidate the snapshot shows and the layer it is
     served under. A stored revision on that list is read only when a request asks
-    for it, through the page's held readings, as the live page reads it
-    (`LivePage`): its own files never change once it is listed
+    for it, so a snapshot costs the revisions its server is asked for rather than
+    the page's whole history. It is read through the page's held readings, as the
+    live page reads it (`LivePage`): its own files never change once it is listed
     (`revision_artifact`), and it is read under the layer the page's package copies
-    hold then. So a snapshot costs the revisions its server is asked for rather than
-    the page's whole history. Declared data media is frozen beside its current
-    value; it never changes an immutable authored revision's artifact."""
+    hold then. Declared data media is frozen beside its current value; it never
+    changes an immutable authored revision's artifact."""
 
     context: PageRead
     page_dir: Path

@@ -452,20 +452,18 @@ export function createFloatingResponsePlacement({
     }
     const found = response.resolved;
     if (!anchor || !found) return null;
-    const words = anchor.quote ? passageGeometry(found) : null;
     // A pointed row stands where the hand named it, in a quoted block as in an element;
     // a selection's words are a row of their own and name none.
-    const point = response.pointIn(targetElement(found) ?? targetPlace(found));
-    if (words && !point) return words;
+    const element = targetElement(found);
+    const place = targetPlace(found);
+    const point = response.pointIn(element ?? place);
+    const words = anchor.quote && !point ? passageGeometry(found) : null;
+    if (words) return words;
     // The full authored box supplies the attachment even when an ancestor clips it.
     // Its visibility is presentation, and cannot make Resume writing reject the target.
-    const box =
-      words?.box ??
-      union(
-        targetParts(found)
-          .map((part         ) => shownBox(part))
-          .filter(Boolean),
-      );
+    // A row pointed into quoted words reads their block's box, not each of their lines.
+    const parts = element ? targetParts(found) : point && place ? [place] : [];
+    const box = union(parts.map((part         ) => shownBox(part)));
     // A pointed row is small enough to stand by whole, so it supplies only the box the
     // shared placement policy reads, as an element does.
     return box
@@ -600,6 +598,7 @@ export function createFloatingResponsePlacement({
           extent: place.extent,
           room: place.room,
           row: place.row,
+          firstRow: place.firstRow,
           lastRow: place.lastRow,
           column: place.column,
           direction: place.direction,

@@ -23,13 +23,6 @@ Stop hook. Unanswered updates return once in a turn of their own and again on th
 prompt; when nothing was watching (e.g., after an interrupted turn), Leaf delivers a notice
 through session messaging naming the page.
 
-At turn end, an experimental check (`turn-end-check.md`) scans the conversation for unlisted
-On Me asks (posting them as your messages or reopening an earlier question under its id),
-swaps small stale passages in place and reports the old and new words (change them back or
-rewrite them if they're wrong, and carry the change into any file you build the page from),
-and flags other drift. Keep registering asks yourself, and resolve any thread it opens that
-is not the user's.
-
 **Session list (`claude agents`)** files a session by the last line of its final chat
 message (`needs input:` under Needs input, `result:` under Completed; prose like "the page
 will pick up comments" reads as in progress). When On Me holds anything, end with
@@ -85,8 +78,11 @@ visible watcher task — follow `codex-watcher.md`.
 When the terminal sandbox blocks `~/.local/state/leaf` and localhost, run `leaf` through the
 `leaf` MCP server's `run` tool (outside the sandbox, carrying this conversation's identity).
 
-In the Antigravity Desktop App, include `[Leaf](sidecar://leaf/leaf/)` alongside the keyed
-URL in chat so the user gets a clickable pill for the sidecar panel; omit it in `agy` CLI.
+In the Antigravity Desktop App, `leaf server start` includes `"sidecar_url": "sidecar://leaf/leaf/"`
+in its JSON output; when handing over a page there (or whenever `sidecar_url` is present),
+include `[Leaf](sidecar://leaf/leaf/)` alongside the keyed URL in chat so the user gets a
+clickable pill for the sidecar panel. Omit `sidecar://` in `agy` CLI sessions (where
+`sidecar_url` is absent).
 
 Pending input or an unstarted obligation at turn end continues the turn. Idle conversations
 wake automatically in the Desktop App; sandboxed `agy` CLI sessions have no idle wakes (new

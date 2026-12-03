@@ -27,11 +27,10 @@ reported, and a region on screen does not mean the user read it.
 
 ## Delivered event batches
 
-If input arrives as a `<leaf-delivery id="<id>" operation="delivery read" />` pointer,
-read it with `leaf delivery read <id>`, following each `next` command until every part
-is in context, then run the `acknowledge` command on the last part (`acknowledge: null`
-means your harness already confirmed it; rereading does not confirm it). Confirming
-marks updates **Delivered**; it does not answer them.
+When a delivery arrives as a pointer, follow its read command and each `next` command
+until every part is in context, then run the `acknowledge` command on the last part when
+non-null (`acknowledge: null` means your harness already confirmed it; rereading does not
+confirm it). Confirming marks updates **Delivered**; it does not answer them.
 
 Process every event in every batch in order, following the `handling` clauses it names
 (clause ids apply within the batch only). Reread current state when later input could

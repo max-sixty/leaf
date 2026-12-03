@@ -106,7 +106,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 - **Triggers**: Claude Code hooks module (`hooks/claude-code.ts`) running
   turn-end `clerk` checks, working-line `line_fork`, `summary_fork`, and the repair
   fork a `clerk` check starts for a stale passage Leaf didn't fix.
-- **Carries**: `clerk` sends `skills/leaf/references/turn-end-check.md`,
+- **Carries**: `clerk` sends `src/leaf/agents/turn-end-check.md`,
   guidance excerpts, the answer schema, page facts, and rendered `page_text` for
   every page the session owns. `line_fork` sends its prompt, active tool
   arguments, and full thread JSON (`whole=True`). `summary_fork` sends its

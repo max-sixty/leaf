@@ -501,12 +501,19 @@ def server_reading(page_dir: Path) -> dict:
     }
 
 
-def started_server(page_dir: Path, url: str) -> dict:
+def started_server(page_dir: Path, url: str, *, harness: Harness | None = None) -> dict:
     """A started server's URL and reading (`server_reading`) as one object, noting
-    an address that stays on this machine (`server.loopback_only`)."""
+    an address that stays on this machine (`server.loopback_only`), and adding the
+    harness's sidecar URL where one embeds the page (`Harness.sidecar_url`)."""
     if loopback_only(page_dir):
         note(Finding("loopback-only"))
-    return {"url": url} | server_reading(page_dir)
+    active = harness if harness is not None else session_harness()
+    sidecar = active.sidecar_url() if active is not None else None
+    return {
+        "url": url,
+        **({"sidecar_url": sidecar} if sidecar else {}),
+        **server_reading(page_dir),
+    }
 
 
 def _serve_claim(
@@ -781,7 +788,7 @@ def cmd_serve(
                 )
             else:
                 commit()
-                write(with_held(started_server(page_dir, url)))
+                write(with_held(started_server(page_dir, url, harness=harness)))
                 announced = True
         if httpd is None or not announced:
             return

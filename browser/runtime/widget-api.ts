@@ -18,7 +18,13 @@
    library's (lib/; browser/runtime/AGENTS.md, "The library of shared web code").
 
    Each export is a name every package author learns, so one joins this file only
-   after the questions in packages/AGENTS.md, "A widget's need of Leaf". */
+   after the questions in packages/AGENTS.md, "A widget's need of Leaf".
+
+   A reader of what Leaf knows takes `get` first, the reader a widget's `inputs` is
+   handed (effect-widget.js), and reads through it what it reads of Leaf's state and, for
+   the page, the page as it is presented, so the widget follows what the reading read.
+   Code that reads once, outside `inputs`, as a press handler or a preview does, passes
+   `readAtom` in `get`'s place. Its owner's form without `get` is the runtime's own. */
 import "./host/element-integration.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
@@ -28,19 +34,21 @@ import { PendingTaskEvent } from "./lib/pending-task.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
 export * from "./portable-api.js";
 
-// `elementById(address, from)`: the element an id, a widget's `id:key` or a fragment
-// names, in the message `from` was written in first, then on the page.
-export { elementNamed as elementById } from "./readings/anchor-resolution.js";
-// `nameOf(thing)`: the name Leaf gives an element, the page, a thread or an
+// `elementById(get, address, from)`: the element an id, a widget's `id:key` or a
+// fragment names, in the message `from` was written in first, then on the page.
+export { elementNamedWith as elementById } from "./readings/anchor-resolution.js";
+// `nameOf(get, thing)`: the name Leaf gives an element, the page, a thread or an
 // obligation, in words.
 export { nameOf } from "./panel/names.js";
-// `titledElement(heading)`: the element a heading titles, its hgroup and the section or
-// article that opens with it, which a count per heading counts under that heading.
-export { titledElement } from "./readings/addressable-names.js";
+// `titledElement(get, heading)`: the element a heading titles, its hgroup and the
+// section or article that opens with it, which a count per heading counts under that
+// heading.
+export { titledElementWith as titledElement } from "./readings/addressable-names.js";
 // What a place on the page previews: its name, first parts, state and conversations.
 export { placePreview } from "./annotations/place-preview.js";
-// The name Threads, the margin, and reactions give a comment's anchor.
-export { anchorLabel } from "./records/thread/messages.js";
+// `anchorLabel(get, anchor, about)`: the name Threads, the margin, and reactions give a
+// comment's anchor.
+export { anchorLabelWith as anchorLabel } from "./records/thread/messages.js";
 // `growthIsSeen(element)`: whether the element changing size now would move what the
 // user sees, as scroll anchoring and the chrome leave it.
 export { growthIsSeen, landingInsets, shownWindow } from "./dom/geometry.js";
@@ -58,11 +66,12 @@ export function holdPlace(
 // a press that lands away from a surface (`onPressAway`).
 export { onCurrentLocation } from "./dom/focus.js";
 export { onPress, onPressAway } from "./dom/press.js";
-// The page's obligations, or those a region of it holds by the rule every count and walk
-// of them reads, with whether the region's markup asks the user something.
+// `readObligations(get, region?)`: the page's obligations, or those a region of it
+// holds by the rule every count and walk of them reads, with whether the region's
+// markup asks the user something.
 export { readObligations } from "./records/obligations/place.js";
-export { comparisonChanges } from "./features/version.js";
-export { answerWords } from "./records/obligations/answer.js";
+export { comparisonChangesWith as comparisonChanges } from "./features/version.js";
+export { answerWordsWith as answerWords } from "./records/obligations/answer.js";
 export { readWork } from "./host/work.js";
 export const wireInput: MountedApplication["wireInput"] = (...args) =>
   requireMounted().wireInput(...args);
@@ -71,7 +80,8 @@ export { presentContributionEntry } from "./features/contribution-controls.js";
 export { pageLinks } from "./records/page-markdown.js";
 export { scopedMediaUrl } from "./records/media.js";
 export { scrollerFor, showReadingSubject } from "./readings/reading-regions.js";
-export { named, phrasing, says } from "./readings/passages.js";
+// `phrasing` reads only an element's tag and the layer's registry, so it takes no `get`.
+export { named, phrasing, saysWith as says } from "./readings/passages.js";
 export { boundFile } from "./host/file-api.js";
 export { draft } from "./records/draft-delivery.js";
 export { backgroundFlash, motion } from "./dom/motion.js";
@@ -133,7 +143,7 @@ export async function mountSample(
 }
 export { wear } from "./dom/dress.js";
 // What the page calls its agent, as On <agent> names it, for `lf-tally`'s words.
-export { agentName } from "./state/semantic-state.js";
+export { agentNameWith as agentName } from "./state/semantic-state.js";
 // The page node the user's current location stands for, through a margin entry or a
 // thread card, as `lf-deck` asks whether the user is on its open card.
 export { placeOf } from "./records/current-target.js";

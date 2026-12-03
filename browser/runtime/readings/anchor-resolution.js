@@ -12,7 +12,8 @@
 
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
-import { documentChanged } from "../state/semantic-state.js";
+import { documentChanged, documentChangesAtom } from "../state/semantic-state.js";
+
 import { keptEach, version } from "../state/kept.js";
 
 import {
@@ -60,6 +61,7 @@ import {
   pageDocument,
   pageQueryAll,
   settledAway,
+  settledAwayWith,
 } from "./passages.js";
 import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
@@ -1184,9 +1186,10 @@ export function fragmentTarget(fragment                           ) {
 // reads it: a widget in a reply Leaf draws, which every count of a region's
 // obligations places where the reply stands (records/obligations/place.js). Content a
 // revision settled away names nothing, as for a fragment.
-export function elementNamed(
+function elementNamedBy(
+  away                               ,
   address                           ,
-  from              = null,
+  from             ,
 ) {
   if (!address) return null;
   // A bare address is read as the fragment that spells it, each `%` kept.
@@ -1195,7 +1198,22 @@ export function elementNamed(
     : `#${address.replaceAll("%", "%25")}`;
   const found = fragmentAddress(fragment, (id) => {
     const element = authoredElement(id, from ?? pageDocument()) ?? elementById(id);
-    return element && !settledAway(element) ? element : null;
+    return element && !away(element) ? element : null;
   });
   return found ? (found.place ?? found.element) : null;
 }
+export const elementNamed = (
+  address                           ,
+  from              = null,
+) => elementNamedBy(settledAway, address, from);
+// The element as a reader that takes `get` reads it: it is read from the page, so the
+// reader follows the page as it is presented (`presentDocument`), and what settled away
+// of each element it finds.
+export const elementNamedWith = (
+  get          ,
+  address                           ,
+  from              = null,
+) => {
+  get(documentChangesAtom);
+  return elementNamedBy((element) => settledAwayWith(get, element), address, from);
+};

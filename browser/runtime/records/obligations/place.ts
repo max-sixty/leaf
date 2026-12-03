@@ -23,7 +23,7 @@
    the user chose to give a to-do on the page no place, over standing it at its first
    heading, which has nothing to do with it.
 
-   A region's reading (`readObligations(region)`) keeps widget answer progress separate from
+   A region's reading (`readObligations(get, region)`) keeps widget answer progress separate from
    actionable On Me items:
    - `all` and `unanswered` hold the region's live widget obligations — those whose widget
      source is the region or stands under it, shadow trees included, less withdrawn ones —
@@ -62,17 +62,14 @@
    Which obligation holds a node the user is in is the converse question, current location rather
    than membership (`obligationHolding`, records/current-target.js). It reads every placed
    obligation, and also falls back to an obligation's unique context. */
-import {
-  elementById,
-  leafSurface,
-  pageReadingVersion,
-} from "../../readings/passages.js";
-import { readQueues, type CurrentQueueItem } from "../../state/queue-api.js";
-import { readPart, selectPart } from "../../state/semantic-state.js";
+import { elementById, leafSurface } from "../../readings/passages.js";
+import { queuesAtom, type CurrentQueueItem } from "../../state/queue-api.js";
+import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
+import { mirrored, type AtomRead } from "../../base/state-atom.js";
 import { under } from "../../lib/shadow-tree.js";
-import { kept, keptEach } from "../../state/kept.js";
-import { filedAbove, resolveThreadPlace } from "../thread/placement.js";
-import { threadNamed } from "../thread/state.js";
+import { keptEach } from "../../state/kept.js";
+import { filedAbove, pageFiling, resolveThreadPlaceWith } from "../thread/placement.js";
+import { threadNamed, threadStateAtom } from "../thread/state.js";
 import type {
   ObligationRecord,
   WidgetDescriptor,
@@ -81,25 +78,36 @@ import type { ServedSubject } from "../../../types/contract.js";
 
 const pageObligationsPart = selectPart((root) => root.effective.obligations);
 export const obligationsAtom = pageObligationsPart.atom;
-const pageObligations = pageObligationsPart.read;
+type PageObligations = ReturnType<typeof pageObligationsPart.read>;
 /** The page's reading less its index, holding what one region holds, each placed
  * obligation's element inside the region, and whether the region's markup asks the user
  * something. */
-type RegionObligations = Omit<ReturnType<typeof pageObligations>, "byId"> & {
+type RegionObligations = Omit<PageObligations, "byId"> & {
   readonly places: ReadonlyMap<string, Element>;
   asks: boolean;
 };
 
-export function readObligations(): ReturnType<typeof pageObligations>;
-export function readObligations(region: Node): RegionObligations;
-/** The page's obligations, or those `region` holds. */
+export function readObligations(get?: AtomRead): PageObligations;
+export function readObligations(get: AtomRead, region: Node): RegionObligations;
+/** The page's obligations, or those `region` holds, read through `get`. A region's are
+ * read from the page as well, so the reader follows the page as it is presented
+ * (`presentDocument`), and the queue, the threads and their placement it files them by.
+ * Its lazy `places` and `asks` read through the same `get`, so a widget's `inputs`
+ * follows only what it reads of them there.
+ *
+ * `get` alone has a default, the Preact mirrors (`mirrored`), so a keyboard command's
+ * `when` that reads the page's obligations, as lf-option.js's `groupThread` does,
+ * follows them through the Preact reflection it is read in, until `when` is given a
+ * `get` of its own. */
 export function readObligations(
+  get: AtomRead = mirrored,
   region?: Node,
-): ReturnType<typeof pageObligations> | RegionObligations {
-  const page = pageObligations();
+): PageObligations | RegionObligations {
+  const page = get(obligationsAtom);
   if (region === undefined) return page;
+  get(documentChangesAtom);
   const all = heldBy(region, page);
-  const { items: user, pagePlaces, livePlaces } = userBy(region);
+  const { items: user, pagePlaces, livePlaces } = userBy(get, region);
   let places: ReadonlyMap<string, Element> | null = null;
   return {
     phase: page.phase,
@@ -128,7 +136,7 @@ export function readObligations(
     // Read when asked, so a widget that doesn't ask doesn't draw again as the captured
     // widgets change.
     get asks() {
-      return asks(region);
+      return asks(get, region);
     },
   };
 }
@@ -200,7 +208,7 @@ const placed = keptEach((all: readonly ObligationRecord[]) => {
 // anchored threads. Message widgets mounted inside a Leaf surface are matched live in
 // `userBy` (just as `heldBy` matches `inMessages` live), so mounting or removing a
 // message surface updates `.user` without stale caching.
-function queueItemPagePlace(item: CurrentQueueItem): Element | null {
+function queueItemPagePlace(get: AtomRead, item: CurrentQueueItem): Element | null {
   const record = item.obligation;
   if (item.thread === null) {
     if (item.kind === "widget") return obligationSource(record);
@@ -214,7 +222,7 @@ function queueItemPagePlace(item: CurrentQueueItem): Element | null {
     const mounted = obligationSource(record);
     if (mounted?.isConnected && !leafSurface(mounted)) return mounted;
   }
-  return resolveThreadPlace(threadNamed(item.thread));
+  return resolveThreadPlaceWith(get, threadNamed(item.thread, get(threadStateAtom)));
 }
 
 // Each region's live page-widget list is handed to every reader of the region, so it is
@@ -228,13 +236,12 @@ const NONE: readonly ObligationRecord[] = Object.freeze([]);
 const NO_PLACES: ReadonlyMap<string, Element> = new Map();
 
 // Each region's authored-page actionable On Me obligations and one page-wide `places`
-// map (O(items) map entries), derived from `readQueues().on_user` once per reading.
-const filedOnUser = kept(() => {
-  pageReadingVersion();
+// map (O(items) map entries), derived from the queue's `on_user` once per reading.
+const fileOnUser = (get: AtomRead) => {
   const places = new Map<string, Element>();
   const placed: ObligationRecord[] = [];
-  for (const item of readQueues().on_user) {
-    const place = queueItemPagePlace(item);
+  for (const item of get(queuesAtom).on_user) {
+    const place = queueItemPagePlace(get, item);
     if (!place) continue;
     places.set(item.obligation.id, place);
     placed.push(item.obligation);
@@ -242,20 +249,24 @@ const filedOnUser = kept(() => {
   const byRegion = filedAbove(placed, (item) => places.get(item.id) ?? null);
   for (const list of byRegion.values()) Object.freeze(list);
   return { byRegion, places };
-});
+};
+const filedOnUser = pageFiling(fileOnUser);
 
-// Actionable On Me obligations held by `region` in `readQueues().on_user` order, with
+// Actionable On Me obligations held by `region` in the queue's `on_user` order, with
 // page-wide authored places plus any live mounted message widgets inside `region`,
 // deduplicated by obligation identity (preferring the authored-page anchor where both sit
 // under `region`).
-function userBy(region: Node): {
+function userBy(
+  get: AtomRead,
+  region: Node,
+): {
   readonly items: readonly ObligationRecord[];
   readonly pagePlaces: ReadonlyMap<string, Element>;
   readonly livePlaces: ReadonlyMap<string, Element> | null;
 } {
-  const { byRegion, places: pagePlaces } = filedOnUser();
+  const { byRegion, places: pagePlaces } = get(filedOnUser);
   const onPage = byRegion.get(region) ?? NONE;
-  const queue = readQueues().on_user;
+  const queue = get(queuesAtom).on_user;
   const inMessages: { obligation: ObligationRecord; place: Element }[] = [];
   for (const item of queue) {
     if (item.kind !== "widget" || item.thread === null) continue;
@@ -280,7 +291,7 @@ function userBy(region: Node): {
 }
 
 // The live widget obligations of `page.all` that `region` holds, in its order.
-function heldBy(region: Node, page: ReturnType<typeof pageObligations>) {
+function heldBy(region: Node, page: PageObligations) {
   const { all } = page;
   const onPage = filedOnPage(all).get(region) ?? NONE;
   const inMessages = placed(all).inMessages.filter((item) =>
@@ -294,7 +305,7 @@ function heldBy(region: Node, page: ReturnType<typeof pageObligations>) {
 // The ids of the captured widgets declaring `awaits`, of the page's markup and of
 // messages' (records/widget-descriptors.js), which change with each revision and each message
 // whose markup is captured.
-const captured = readPart((root) => root.document.descriptors);
+const captured = selectPart((root) => root.document.descriptors).atom;
 const asking = keptEach((widgets: ReadonlyMap<string, WidgetDescriptor>) => {
   const declaring = [...widgets.values()].filter(
     ({ declaration }) => declaration.awaits !== undefined,
@@ -308,9 +319,11 @@ const asking = keptEach((widgets: ReadonlyMap<string, WidgetDescriptor>) => {
       .map(({ id }) => id),
   };
 });
-const askingOnPage = kept(() => filedAbove(asking(captured()).onPage, elementById));
+const askingOnPage = pageFiling((get) =>
+  filedAbove(asking(get(captured)).onPage, elementById),
+);
 
 // Whether `region`'s markup holds a widget that asks the user something.
-const asks = (region: Node) =>
-  askingOnPage().has(region) ||
-  asking(captured()).inMessages.some((id) => under(elementById(id), region));
+const asks = (get: AtomRead, region: Node) =>
+  get(askingOnPage).has(region) ||
+  asking(get(captured)).inMessages.some((id) => under(elementById(id), region));

@@ -61,7 +61,7 @@
 
    The walk can also step within one region of the page (`Navigate`, as an
    `lf-tally`'s Next On Me presses it): its stops are then the obligations waiting on the user
-   that the region holds (`readObligations(region)`, records/obligations/place.js), stepped by the same current location and
+   that the region holds (`readObligations(get, region)`, records/obligations/place.js), stepped by the same current location and
    page order, and its position counts them alone. A press from outside the region, such as
    one on the tally's own control above it, counts from the obligation the user last went to, if
    it is in the region: Tab and Shift+Tab pass over what they cross on the way to the
@@ -443,10 +443,10 @@ export function createQueueWalk({
   const pageStops = kept(() => stopsAmong(inWalkOrder(readQueues().on_user, seats)));
 
   // The stops of a walk within `region`: every On Me stop whose queue item `region`
-  // holds (`readObligations(region).user`), in page order whatever On Me's grouping, as
-  // the region is read on the page.
+  // holds (`readObligations(get, region).user`), in page order whatever On Me's grouping,
+  // as the region is read on the page.
   function stopsWithin(region         ) {
-    const held = new Set(readObligations(region).user.map((item) => item.id));
+    const held = new Set(readObligations(mirrored, region).user.map((item) => item.id));
     return stopsAmong(
       inWalkOrder(
         readQueues().on_user.filter((item) => held.has(item.id)),

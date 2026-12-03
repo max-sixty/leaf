@@ -190,8 +190,8 @@ export const AtlasPlan = Html.component({
 });
 
 defineWidget("lf-atlas-plan", AtlasPlan, {
-  inputs: (host) => {
-    const region = elementById(host.getAttribute("overview"), host);
+  inputs: (host, { get }) => {
+    const region = elementById(get, host.getAttribute("overview"), host);
     const list = region?.querySelector(".atlas-stopped > ul");
     const button = region?.querySelector(".atlas-refresh");
     const label = host.getAttribute("label") ?? "Plan";

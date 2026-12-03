@@ -162,6 +162,7 @@ import {
   focusDestination,
   named,
   nameOf,
+  readAtom,
   scrollIntoView,
 } from "/runtime/widget-api.js";
 import {
@@ -195,8 +196,8 @@ import { SettledRow } from "./lf-options-settled.js";
 // mark is the page speaking and belongs to what the user can point at — not to the
 // option's name, which is what every caller here wants. A settled title's answer to an
 // option with neither is to say "Settled" rather than name an id nobody wrote.
-const label = (option         ) =>
-  option.getAttribute("label")?.trim() || named(option);
+const label = (get                 , option         ) =>
+  option.getAttribute("label")?.trim() || named(get, option);
 
 // The value an option answers with in the group's `choice`: its `value`, else its id.
 const optionValue = (option         ) => option.getAttribute("value") || option.id;
@@ -865,11 +866,14 @@ const ShowChoice = Mount.makeStream(
 );
 
 // The block an option names, in the words its reference says.
-const reference = (option         , host         ) => {
+const reference = (get                 , option         , host         ) => {
   const target = option.getAttribute("for");
   if (!target) return null;
-  const block = elementById(target, host);
-  return { target, text: `§ ${nameOf(block) || addressableWord(block) || target}` };
+  const block = elementById(get, target, host);
+  return {
+    target,
+    text: `§ ${nameOf(get, block) || addressableWord(block) || target}`,
+  };
 };
 
 defineWidget("lf-options", Options, {
@@ -892,7 +896,7 @@ defineWidget("lf-options", Options, {
       if (authored.length + words.length < picked.size) return "";
       return (
         [
-          ...authored.map((option) => label(option) || option.id),
+          ...authored.map((option) => label(readAtom, option) || option.id),
           ...words.map(({ text }) => markdownWords(text)),
         ].join(", ") || "No options selected"
       );
@@ -921,7 +925,7 @@ defineWidget("lf-options", Options, {
     },
     settledOpen: { get: ({ open }) => open, kept: true },
   },
-  inputs: (host) => {
+  inputs: (host, { get }) => {
     // Quoted material is exhibited, not offered: a sample shows what a decision looks
     // like without taking one. Every other group takes the user's pick.
     const choosable = !host.matches("[data-lf-exhibit] *");
@@ -941,13 +945,13 @@ defineWidget("lf-options", Options, {
       card: authored.some((option) => option.hasAttribute("label")),
       options: authored.map((option) => ({
         id: option.id,
-        label: label(option),
+        label: label(get, option),
         value: optionValue(option),
         recommended: option.hasAttribute("recommended"),
         selected: option.hasAttribute("selected"),
-        ref: named.size > 1 ? reference(option, host) : null,
+        ref: named.size > 1 ? reference(get, option, host) : null,
       })),
-      changes: settled ? comparisonChanges(host).length : 0,
+      changes: settled ? comparisonChanges(get, host).length : 0,
     };
   },
 });

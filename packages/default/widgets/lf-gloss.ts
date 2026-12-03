@@ -33,7 +33,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { declare, defineWidget } from "/runtime/effect-widget.js";
-import { aimedAt, named, says } from "/runtime/widget-api.js";
+import { aimedAt, named, readAtom, says } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { isHTML } from "/runtime/lib/shadow-tree.js";
@@ -86,7 +86,9 @@ const Card = Mount.makeStream(
           // `lfPreview` never drops across a popover swap.
           undeclare = declare(mark, {
             lfPreview: () =>
-              openCard(card) ? false : { name: named(host), detail: [says(card)] },
+              openCard(card)
+                ? false
+                : { name: named(readAtom, host), detail: [says(readAtom, card)] },
           });
           previousController?.abort();
           previousUndeclare?.();
@@ -169,8 +171,8 @@ export const Gloss = Html.component({
 });
 
 defineWidget("lf-gloss", Gloss, {
-  inputs: (host) => {
+  inputs: (host, { get }) => {
     const card = host.querySelector<HTMLElement>(":scope > [popover]");
-    return { host, card, phrase: card ? named(host) : "" };
+    return { host, card, phrase: card ? named(get, host) : "" };
   },
 });

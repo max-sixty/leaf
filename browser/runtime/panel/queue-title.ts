@@ -1,7 +1,7 @@
 /* An obligation's subject, shared by On Me and package lists.
    Membership remains with the publisher. A title reads the current conversation
    or the rendered obligation or widget it names, without interpreting events. */
-import { mirrored, type AtomRead } from "../base/state-atom.js";
+import type { AtomRead } from "../base/state-atom.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import { elementById } from "../readings/passages.js";
 import { obligationHolding } from "../records/current-target.js";
@@ -53,6 +53,3 @@ export const queueTitleWith = (get: AtomRead, record: ObligationRecord) => {
   get(documentChangesAtom);
   return titleOf(get, record);
 };
-/** The same title for a Preact reader, through the mirrors, which doesn't follow the
- *  presentation. */
-export const queueTitle = (record: ObligationRecord) => titleOf(mirrored, record);

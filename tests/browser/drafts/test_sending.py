@@ -62,7 +62,8 @@ def thread_listed(page, attempt):
     return page.evaluate(
         """async (attempt) => {
           const {readThreads} = await window.__lfThreadsApi();
-          return readThreads().threads.some((thread) =>
+          const {readAtom} = await window.__lfWidgetApi();
+          return readThreads(readAtom).threads.some((thread) =>
             [attempt, `pending:${attempt}`].includes(thread.key));
         }""",
         attempt,

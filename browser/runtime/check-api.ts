@@ -6,6 +6,8 @@ export { startNearWork } from "./readings/presentation.js";
 export { declarationFor } from "./state/registry.js";
 export { validationWidgetStates } from "./validation.js";
 export { drawsAbsentParts, visualPartProblems } from "./state/visual-parts.js";
+// The one-shot reader a probe hands a public reader that takes `get` (widget-api.js).
+export { readAtom } from "./base/state-atom.js";
 export {
   readApplication,
   watchSemantic,

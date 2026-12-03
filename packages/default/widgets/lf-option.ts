@@ -20,6 +20,7 @@ import {
 import {
   elementById,
   placePreview,
+  readAtom,
   readObligations,
   rowWalk,
 } from "/runtime/widget-api.js";
@@ -202,7 +203,7 @@ const Reference = <Msg>(
     .attr("part", "ref")
     .attr("href", `#${target}`)
     .prop("lfPreview", () => {
-      const block = elementById(target, option);
+      const block = elementById(readAtom, target, option);
       return block ? placePreview(block) : null;
     })
     .children(text);

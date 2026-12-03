@@ -2292,9 +2292,9 @@ def issue(page, service, args=None):
 # `window.__lfOpenThreads` for a wait to poll.
 OPEN_THREAD_COUNT = """async () => {
   const { readThreads } = await window.__lfThreadsApi();
-  const { threadCounts } = await window.__lfCheckApi();
+  const { readAtom, threadCounts } = await window.__lfCheckApi();
   window.__lfOpenThreads = () => {
-    const reading = readThreads();
+    const reading = readThreads(readAtom);
     return reading.phase === "ready" ? threadCounts(reading.threads).open : null;
   };
   return window.__lfOpenThreads();

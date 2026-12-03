@@ -138,6 +138,7 @@ import {
   nameOf,
   onPress,
   phrasing,
+  readAtom,
   shownWindow,
 } from "/runtime/widget-api.js";
 import {
@@ -556,7 +557,9 @@ function applyDepth(
       const button = marker.firstElementChild;
       if (button instanceof HTMLElement)
         button.lfPreview = () => {
-          const items = outermost(folded).map(nameOf).filter(Boolean);
+          const items = outermost(folded)
+            .map((block) => nameOf(readAtom, block))
+            .filter(Boolean);
           return items.length
             ? { list: { items, more: (count: number) => `and ${count} more` } }
             : null;

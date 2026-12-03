@@ -327,7 +327,7 @@ update: {
   saved `{label, text, revision}`, or `{refused, current}` (`current` is the newer file on
   conflict, else `null`) when the server refuses without writing. Fails when not `writable`
   or on transport/post-write errors (where the write may have landed).
-- `boundFile(binding)` (for `options.inputs`): exposes `label` (path relative to the
+- `boundFile(get, binding)` (for `options.inputs`): exposes `label` (path relative to the
   common ancestor of all bound files, or `null`), `watch(callback)` (fires on disk/label
   changes including own saves), `beside(path)` (URL for files relative to the bound file's
   directory including `../`, or `null` if not `writable`), and `writable` (`false` in

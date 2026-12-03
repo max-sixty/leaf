@@ -650,8 +650,8 @@ const projectThread = (thread) => {
 defineWidget("lf-thread-inbox", ThreadInbox, {
   shadow: true,
   styles,
-  inputs: () => {
-    const reading = readThreads();
+  inputs: (_host, { get }) => {
+    const reading = readThreads(get);
     return {
       threads: reading.threads.map(projectThread),
       commentable: reading.commentable,

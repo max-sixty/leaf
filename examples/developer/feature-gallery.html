@@ -176,10 +176,16 @@
       ]
     </script>
     <script type="module">
-      import { afterPresentation, readObligations } from "/runtime/widget-api.js";
+      import {
+        afterPresentation,
+        readAtom,
+        readObligations,
+      } from "/runtime/widget-api.js";
 
       document.querySelector("#bg-read-question").addEventListener("click", () => {
-        const item = readObligations().all.find((q) => q.id === "widget:bg-choice");
+        const item = readObligations(readAtom).all.find(
+          (q) => q.id === "widget:bg-choice",
+        );
         const output = document.querySelector("#bg-question-reading");
         output.textContent = JSON.stringify(item, null, 2);
         output.hidden = false;
@@ -2389,7 +2395,7 @@ leaf page stamp ./proposal --text "Ready for review"</code></pre>
               <pre
                 id="bg-javascript-code"
               ><code class="language-js">// Ask the widget `for` names to pick the option carrying "ship"; it may refuse.
-const taken = elementById(this.getAttribute("for"), this)?.dispatchEvent(
+const taken = elementById(readAtom, this.getAttribute("for"), this)?.dispatchEvent(
   new CommandEvent("command", {
     command: "--choose",
     source: Object.assign(document.createElement("button"), {

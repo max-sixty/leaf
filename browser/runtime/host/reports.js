@@ -59,8 +59,10 @@
 import {
   applicationRegionsPresented,
   readPart,
+  selectPart,
   watchPresentation,
 } from "../state/semantic-state.js";
+
 import { closestAcross } from "../lib/shadow-tree.js";
 import { runtime } from "../state/context.js";
 import { followStateAgain, stateAgain } from "./element-integration.js";
@@ -120,11 +122,13 @@ export const saidAt = (el         ) => {
 // The server's history reading: `events`, the newest logged events, newest first, each
 // already carrying its thread, whether it was undone, and a gesture's words as its own
 // document had them, and the application's `phase`, so a widget never replaces a
-// reading it retained with the empty one a page shows before it is `ready`.
-export const readHistory = readPart((root) => ({
+// reading it retained with the empty one a page shows before it is `ready`. A reader
+// follows it through `get`.
+const history = selectPart((root) => ({
   phase: root.phase,
   events: root.authoritative?.browser.history ?? [],
 }));
+export const readHistory = (get          ) => get(history.atom);
 
 // A report can speak only once the server's reading has arrived and the renderer of
 // its widget and coordinate chrome have committed, with any required asynchronous

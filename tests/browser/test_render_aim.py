@@ -2726,7 +2726,7 @@ CONTROL_PRESSES = {
 # control's entry in the inventory the picker offers, before and after its capture.
 READ_CONTROL_SHAPES = """async (shapes) => {
   const {aimTargets, aimTargetAt, captured, resolveAnchor} = await window.__lfCheckApi();
-  const {anchorLabel} = await window.__lfWidgetApi();
+  const {anchorLabel, readAtom} = await window.__lfWidgetApi();
   const inventory = aimTargets({design: true});
   const identity = (target) => target.controlElement ?? target.element;
   // A control with no target reads as null, for its own case to report.
@@ -2741,8 +2741,8 @@ READ_CONTROL_SHAPES = """async (shapes) => {
       label: target.label,
       exact: resolved?.exact,
       status: resolved?.status,
-      ordinary: anchorLabel(target.anchor),
-      design: anchorLabel(target.anchor, "design"),
+      ordinary: anchorLabel(readAtom, target.anchor),
+      design: anchorLabel(readAtom, target.anchor, "design"),
       listed: listed?.anchor ?? null,
       offers: inventory.filter(
         (offer) => offer.anchor.section === target.anchor.section

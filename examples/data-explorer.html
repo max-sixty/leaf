@@ -451,7 +451,7 @@
       // The playground's configuration holds the filters as one slice, which this
       // explorer edits; each change draws the rows and results again.
       defineWidget("release-query-explorer", ReleaseQueryExplorer, {
-        inputs: (host, reread, signal) => {
+        inputs: (host, { reread, signal }) => {
           const playground = host.closest("lf-playground");
           if (playground) {
             playground.addEventListener("change", reread, { signal });

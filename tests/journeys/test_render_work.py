@@ -167,12 +167,12 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
         else:
             expect(page.locator("#goal > .lf-quiet")).to_have_count(0)
         captured = line.evaluate("""async el => {
-          const {says} = await window.__lfWidgetApi();
+          const {readAtom, says} = await window.__lfWidgetApi();
           const {anchorForRange, resolveAnchor} = await window.__lfCheckApi();
           const range = document.createRange(); range.selectNodeContents(el);
           const anchor = anchorForRange(range);
           const resolved = resolveAnchor(anchor);
-          return {words: says(el), anchor, kind: resolved?.kind, exact: resolved?.exact};
+          return {words: says(readAtom, el), anchor, kind: resolved?.kind, exact: resolved?.exact};
         }""")
         assert captured == {
             "words": status,

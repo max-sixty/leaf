@@ -27,8 +27,9 @@ import {
   pageReadingVersion,
   settledAwayWith,
 } from "../../readings/passages.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { agentName, documentChangesAtom } from "../../state/semantic-state.js";
-import { mirrored, type AtomRead } from "../../base/state-atom.js";
+import { mirrorAtom, mirrored, type AtomRead } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
 import { focusElement, type FocusDestination } from "../../dom/focus-targets.js";
@@ -41,7 +42,11 @@ import {
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import { livePoint } from "../../readings/pointed-place.js";
 import type { ScrollPlacement } from "../../dom/arrival-plan.js";
-import { readThreads as readPageThreads, threadsBySection } from "./state.js";
+import {
+  readThreads as readPageThreads,
+  threadCollectionAtom,
+  threadsBySection,
+} from "./state.js";
 import { threadAttention } from "./workflow.js";
 import { kept } from "../../state/kept.js";
 import { anchorPlacement, type Thread } from "./anchor-placement.js";
@@ -118,6 +123,7 @@ export const placedThreadWith = anchorPlacement.placedAtWith;
 export const savedDraftPlace = anchorPlacement.savedAt;
 export const savedDraftPlaceWith = anchorPlacement.savedAtWith;
 export const pendingPlacement = anchorPlacement.pendingAt;
+export const pendingPlacementWith = anchorPlacement.pendingAtWith;
 
 // Travel reads the first passage segment or semantic element from canonical placement,
 // independently of whether the selected presentation paints a mark. A thread pointed
@@ -206,19 +212,39 @@ export function filedAbove<T>(items: readonly T[], at: (item: T) => Node | null)
   return filed;
 }
 
-type RegionThreads = ReturnType<typeof readPageThreads> & {
+/** A filing of the page that every region's reading reads through `get`, made once for
+ * all of them by `file`: in an atom for a reader that takes `get`, which follows the
+ * page as it is presented (`presentDocument`) and what `file` reads through it, and in
+ * a kept reading (state/kept.js) for a Preact reader, which reads it through the atom's
+ * mirror (`mirrored`). The kept reading goes with the mirrors (base/state-atom.js). */
+export function pageFiling<T>(file: (get: AtomRead) => T): Atom.Atom<T> {
+  const atom = Atom.make((get) => {
+    get(documentChangesAtom);
+    return file(get);
+  });
+  mirrorAtom(
+    atom,
+    kept(() => {
+      pageReadingVersion();
+      return file(mirrored);
+    }),
+  );
+  return atom;
+}
+
+type PageThreads = ReturnType<typeof readPageThreads>;
+type RegionThreads = PageThreads & {
   readonly places: ReadonlyMap<string, Element>;
 };
 const NO_THREADS: readonly Thread[] = Object.freeze([]);
 
 // Every placed thread filed once under each ancestor of its resolved element, with one
 // page-wide `places` map (O(items) map entries).
-const filedThreads = kept(() => {
-  pageReadingVersion();
+const filedThreads = pageFiling((get) => {
   const places = new Map<string, Element>();
   const placed: Thread[] = [];
-  for (const thread of readPageThreads().threads) {
-    const place = resolveThreadPlace(thread);
+  for (const thread of get(threadCollectionAtom).threads) {
+    const place = resolveThreadPlaceWith(get, thread);
     if (!place) continue;
     places.set(thread.id, place);
     placed.push(thread);
@@ -229,20 +255,20 @@ const filedThreads = kept(() => {
 });
 
 /** Threads whose anchor names `section` (even when currently unplaced, as in a collapsed
- *  diff gap or inside a message surface), as `threadsBySection` files them. */
-export const threadsInSection = (section: string): readonly Thread[] =>
-  section ? (threadsBySection.read().get(section) ?? NO_THREADS) : NO_THREADS;
+ *  diff gap or inside a message surface), as `threadsBySection` files them, read through
+ *  `get`. */
+export const threadsInSection = (get: AtomRead, section: string): readonly Thread[] =>
+  section ? (get(threadsBySection.atom).get(section) ?? NO_THREADS) : NO_THREADS;
 
-export function readThreads(): ReturnType<typeof readPageThreads>;
-export function readThreads(region: Node): RegionThreads;
+export function readThreads(get: AtomRead): PageThreads;
+export function readThreads(get: AtomRead, region: Node): RegionThreads;
 /** The page's threads, or those whose resolved anchor stands inside `region`, with each
- *  thread's resolved element in `places`. */
-export function readThreads(
-  region?: Node,
-): ReturnType<typeof readPageThreads> | RegionThreads {
-  const page = readPageThreads();
+ *  thread's resolved element in `places`, read through `get`. A region's follow the
+ *  threads' placement and the page as it is presented (`presentDocument`). */
+export function readThreads(get: AtomRead, region?: Node): PageThreads | RegionThreads {
+  const page = get(threadCollectionAtom);
   if (region === undefined) return page;
-  const { byRegion, places: pagePlaces } = filedThreads();
+  const { byRegion, places: pagePlaces } = get(filedThreads);
   const threads = byRegion.get(region) ?? NO_THREADS;
   let places: ReadonlyMap<string, Element> | null = null;
   return {

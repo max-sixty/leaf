@@ -1,4 +1,9 @@
-import { USER_VIEW_RESTORE_CASES, mounted, scrolling } from "/runtime/check-api.js";
+import {
+  USER_VIEW_RESTORE_CASES,
+  mounted,
+  readAtom,
+  scrolling,
+} from "/runtime/check-api.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
 import { exceptionText } from "/runtime/lib/exception.js";
 import { readThreads } from "/runtime/threads.js";
@@ -125,7 +130,7 @@ export function sendsAcked() {
 // thread is drawn: in its margin card, or in the floating panel's thread view where
 // nothing on the page shows it. The gate opens each in turn to read them.
 export const threadsHoldingMarkup = () =>
-  readThreads()
+  readThreads(readAtom)
     .threads.filter((thread) =>
       thread.msgs.some((message) => message.body.kind === "authored"),
     )

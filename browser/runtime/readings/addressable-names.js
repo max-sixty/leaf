@@ -102,6 +102,13 @@ export function titledElement(heading         )          {
     else break;
   return titled;
 }
+// The element as a reader that takes `get` reads it (widget-api.js, `titledElement`):
+// it is read from the page, so the reader follows the page as it is presented
+// (`presentDocument`).
+export const titledElementWith = (get          , heading         ) => {
+  get(documentChangesAtom);
+  return titledElement(heading);
+};
 /** The heading that titles `element` (`titledElement`), or null. */
 export function titlingHeading(element         )                 {
   const title = leadingTitle(element);

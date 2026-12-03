@@ -471,6 +471,7 @@ export function createAnchorPlacement() {
     savedAt: (context: string) => savedAtWith(mirrored, context),
     savedAtWith,
     pendingAt: () => pendingAtWith(mirrored),
+    pendingAtWith,
     tracks: (id: string) => byId.has(names.get(id)?.id ?? id),
   });
 }

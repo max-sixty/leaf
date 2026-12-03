@@ -163,7 +163,11 @@ import {
   pageUpgraded,
 } from "../base/page-paint.js";
 import { reportPageError } from "../transport/layer-client.js";
-import { presentDocument, selectPart } from "../state/semantic-state.js";
+import {
+  documentChangesAtom,
+  presentDocument,
+  selectPart,
+} from "../state/semantic-state.js";
 import { CONTEXT, PHRASING, TEXT_BLOCK, marks } from "../state/kernel-facts.js";
 import { DATA_BODY } from "./syntax.js";
 import {
@@ -1217,15 +1221,28 @@ export const readingFrom = (segments: readonly Segment[]) =>
 // `drawn` keeps only the words the page draws now, for a reader that shows them
 // somewhere else, as a link's preview does, and `until` stops at an element
 // (`textNodesUnder`).
-export const says = (
-  el: Node,
-  options: { format?: "prose" | "lines"; drawn?: boolean; until?: Element | null } = {},
-) => {
-  // A widget's reactive reading of words follows the settlements, as `settledAway` does;
-  // the walk below reads them untracked.
-  settlements();
+type SaysOptions = {
+  format?: "prose" | "lines";
+  drawn?: boolean;
+  until?: Element | null;
+};
+const saying = (el: Node, options: SaysOptions) => {
   const segments = textNodesUnder(el, "says", null, options.format, options);
   return options.format === "lines" ? linesFrom(segments) : quoteFrom(segments);
+};
+export const says = (el: Node, options: SaysOptions = {}) => {
+  // A Preact reader of words follows the settlements, as `settledAway` does; the walk
+  // below reads them untracked.
+  settlements();
+  return saying(el, options);
+};
+/** What an element says, as a reader that takes `get` reads it (widget-api.js, `says`):
+ * it follows the page as it is presented (`presentDocument`) and the settlements, which
+ * take words off the page. */
+export const saysWith = (get: AtomRead, el: Node, options: SaysOptions = {}) => {
+  get(documentChangesAtom);
+  settlementsWith(get);
+  return saying(el, options);
 };
 /** The start of what an element says, as `says` reads it, for a reader that shows no
  * more than that: read no further than `upTo` characters other than whitespace and, in
@@ -1299,8 +1316,12 @@ export function drawsWithin(element: Element, visibility: boolean = true) {
 // as a gloss's explanation. A widget asks it to name one of its own parts, where `says`
 // would hand back the widget's own declared labels along with the words — a picked
 // row's mark is the page speaking, so it is in the reading a user points at and out of
-// the row's name.
-export const named = (el: Node) => quoteFrom(textNodesUnder(el, "named"));
+// the row's name. They are read through `get`, which follows what `saysWith` follows.
+export const named = (get: AtomRead, el: Node) => {
+  get(documentChangesAtom);
+  settlementsWith(get);
+  return quoteFrom(textNodesUnder(el, "named"));
+};
 
 // The reading is a function of the document and the user's settlements, so those are
 // what say when it may change. Everything it is built out of is here: the page's words

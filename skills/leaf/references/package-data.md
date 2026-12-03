@@ -67,7 +67,11 @@ For non-button triggers (drags, drops, typed values), dispatch a cancelable `Com
 on the target (found via `elementById`) from an off-DOM `<button>` (don't call `.click()`):
 
 ```js
-const taken = elementById(element.getAttribute("for"), element)?.dispatchEvent(
+const taken = elementById(
+  readAtom,
+  element.getAttribute("for"),
+  element,
+)?.dispatchEvent(
   new CommandEvent("command", {
     command: "--set-amount",
     source: Object.assign(document.createElement("button"), {
@@ -182,7 +186,7 @@ Modules draw and record state via `RecordAction`
 ([module-state.md, "Reading and recording state"](module-state.md#reading-and-recording-state)),
 format answers with `static answerWords`
 ([module-state.md, "Declared widget state"](module-state.md#declared-widget-state)), and
-read obligations with `readObligations()`
+read obligations with `readObligations(get)`
 ([module-reading.md, "Reading and opening obligations"](module-reading.md#reading-and-opening-obligations)).
 
 ## Instance input contracts

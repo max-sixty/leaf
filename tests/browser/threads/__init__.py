@@ -61,7 +61,8 @@ def thread_row(page, key):
     key, resolved = page.evaluate(
         """async (id) => {
           const {readThreads} = await window.__lfThreadsApi();
-          const thread = readThreads().threads.find((t) => t.id === id || t.key === id);
+          const {readAtom} = await window.__lfWidgetApi();
+          const thread = readThreads(readAtom).threads.find((t) => t.id === id || t.key === id);
           return [thread?.key ?? id, Boolean(thread?.resolved)];
         }""",
         key,
@@ -90,7 +91,9 @@ def open_panel_thread(page, thread_id):
     # the trip being over doesn't mean the page holds it yet.
     page.evaluate(
         """async () => {
-          window.__lfReadThreads = (await window.__lfThreadsApi()).readThreads;
+          const {readThreads} = await window.__lfThreadsApi();
+          const {readAtom} = await window.__lfWidgetApi();
+          window.__lfReadThreads = () => readThreads(readAtom);
         }"""
     )
     try:

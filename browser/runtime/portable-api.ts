@@ -21,6 +21,9 @@
    tests/smoke/test_plain_page.py holds the portable widgets to that. A portable widget
    also imports the library's modules (lib/), each of which loads in any document. */
 export { whileConnected, frameFor } from "./dom/arrivals.js";
+// What code outside a widget's `inputs` passes in `get`'s place: it reads once and follows
+// nothing (widget-api.js, the header).
+export { readAtom } from "./base/state-atom.js";
 
 export { shadowStage } from "./dom/shadow-stage.js";
 

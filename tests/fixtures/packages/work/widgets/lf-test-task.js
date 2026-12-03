@@ -96,11 +96,11 @@ const TestTask = Html.component({
 });
 
 defineWidget("lf-test-task", TestTask, {
-  inputs(host) {
+  inputs(host, { get }) {
     const talk = host.hasAttribute("talk");
     const row = readWork(host).goals.find((item) => item.element === host);
     const progress = row ? `${row.finished}/${row.leaves.length} done` : "";
-    const threads = talk ? readThreads(host) : null;
+    const threads = talk ? readThreads(get, host) : null;
     const title = /** @type {HTMLElement | null} */ (
       host.querySelector(":scope > strong")
     );

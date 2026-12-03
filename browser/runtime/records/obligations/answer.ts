@@ -64,7 +64,7 @@ export function widgetStatic<N extends "answerWords" | "answered">(
 }
 
 /** Answer text where the source supplies words or a widget formatter; other sources have none. */
-export function answerWords(item: ObligationRecord) {
+function answerWords(item: ObligationRecord) {
   if (item.answer === null) return "";
   if (answeredInWords(item))
     return item.answer.value.text ?? item.answer.value.emoji ?? "";
@@ -76,6 +76,14 @@ export function answerWords(item: ObligationRecord) {
       : "",
   );
 }
+// The answer text as a reader that takes `get` reads it (widget-api.js, `answerWords`):
+// a widget's answer is said by its element, so the reader follows the page as it is
+// presented (`presentDocument`). The widget's state it is said with is read as it
+// stands (`currentWidgetState`), as `obligationEndingWith` reads it.
+export const answerWordsWith = (get: AtomRead, item: ObligationRecord) => {
+  get(documentChangesAtom);
+  return answerWords(item);
+};
 
 /* How a finished obligation ended, in the words a Done row and the floating panel show:
    its answer, after a colon so the two never read as one phrase, or its withdrawal.

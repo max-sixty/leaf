@@ -103,6 +103,7 @@ test("a script's contract round-trips and refuses a blank instruction to the scr
 
 test("the author's nodes the playground places in its box keep their names", async () => {
   const { authored, named } = await import("/runtime/readings/passages.js");
+  const { readAtom } = await import("/runtime/base/state-atom.js");
   const host = await playground(
     "placed-names",
     `<aside><label id="tone">Tone <input name="tone" value="quiet"></label></aside>
@@ -114,8 +115,8 @@ test("the author's nodes the playground places in its box keep their names", asy
     assert.ok(box?.hasAttribute("data-lf-gen"));
     const stage = host.querySelector(".lf-playground-stage");
     assert.ok(stage?.contains(host.querySelector("#candidate")));
-    assert.equal(named(host.querySelector("#candidate")), "A quiet card");
-    assert.equal(named(host.querySelector("#tone")).startsWith("Tone"), true);
+    assert.equal(named(readAtom, host.querySelector("#candidate")), "A quiet card");
+    assert.equal(named(readAtom, host.querySelector("#tone")).startsWith("Tone"), true);
     const loose = [...stage.childNodes].find((node) =>
       node.textContent?.includes("Loose authored words."),
     );

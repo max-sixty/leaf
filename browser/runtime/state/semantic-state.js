@@ -71,6 +71,8 @@ export const readPart =    (derive                                              
 const agentPart = selectPart((root) => root.authoritative?.agent || "the agent");
 export const agentAtom = agentPart.atom;
 export const agentName = agentPart.read;
+/** The agent's name as a reader that takes `get` reads it (widget-api.js, `agentName`). */
+export const agentNameWith = (get          ) => get(agentAtom);
 // Whether a session holds the page's claim, by the server's reading: false before one
 // has arrived.
 const pageClaimedPart = selectPart((root) => root.authoritative?.claim_session != null);

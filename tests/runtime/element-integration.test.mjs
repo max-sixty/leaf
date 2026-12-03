@@ -904,6 +904,58 @@ const PICK = {
 const connectEvent = () =>
   new Event(CONNECT, { bubbles: true, composed: true, cancelable: true });
 
+// A widget's inputs and its `state` are both read from the application's reading, so a
+// publication can move both: the inputs' atom hears it as the publication commits, and
+// the element's pass sets its state in the same commit (`owed`), and the widget draws
+// the two together, once.
+test("a publication that moves a widget's inputs and its state draws it once", async () => {
+  const { Html, Schema, UiSchema } = await import("/vendor/effect-ui.js");
+  const { defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
+  const tag = `lf-both-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `both-${tags}`;
+  element.setAttribute("pick", "a");
+  captureWidgets(tag, PICK, element);
+  // What the page's markup says the widget picked, as the inputs read it.
+  const authoredPick = applicationState.select(
+    (root) => root.document.authored.get(element.id)?.state?.pick?.value ?? null,
+  );
+  let views = 0;
+  const Both = Html.component({
+    name: "Both",
+    props: Schema.Struct({ ...widgetProps, authored: Schema.NullOr(Schema.Unknown) }),
+    model: Schema.Struct({}),
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => {
+      views++;
+      return h.output.children(
+        `${String(h.props.authored)}/${String(h.props.state?.pick?.value ?? "none")}`,
+      );
+    },
+  });
+  defineWidget(tag, Both, {
+    inputs: (_host, { get }) => ({ authored: get(authoredPick.atom) }),
+  });
+  try {
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "a/a");
+    const before = views;
+    element.setAttribute("pick", "b");
+    applicationState.captureDocument({
+      ...readApplication().document,
+      authored: stageAuthoredStates(document.body),
+    });
+    await settled();
+    assert.equal(element.querySelector("output")?.textContent, "b/b");
+    assert.equal(views - before, 1);
+  } finally {
+    element.remove();
+  }
+});
+
 test("a setter that moves what another of its element's inputs reads leaves that input set to the new value", async () => {
   const producerTag = `lf-plain-producer-${++tags}`;
   const tag = `lf-plain-${tags}`;

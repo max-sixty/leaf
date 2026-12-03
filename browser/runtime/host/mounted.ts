@@ -7,6 +7,7 @@
    of the input that asked rather than after a module load. The render gate and the
    suite read it too (check-api.js), for the routes under those services with every
    option the routes take. */
+import type { AtomRead } from "../base/state-atom.js";
 import type { createAnchorTravel } from "../features/anchor-travel.js";
 import type { registerContribution } from "../features/contributions.js";
 import type { WireInput } from "../records/composition-input.js";
@@ -51,8 +52,8 @@ export type RegionThreadsReading = ReturnType<typeof readPageThreads> & {
 };
 
 export type ReadThreads = {
-  (): PageThreadsReading;
-  (region: Node): RegionThreadsReading;
+  (get: AtomRead): PageThreadsReading;
+  (get: AtomRead, region: Node): RegionThreadsReading;
 };
 
 export type MountedApplication = {

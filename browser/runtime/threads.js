@@ -5,10 +5,10 @@
    `lf-diff` runs on a plain HTML page without Leaf: reads return an empty offline
    reading, Commands return `"unrecorded"` or no-op, and Mounts no-op cleanly.
 
-   - `readThreads(scope?)`: reactive signal reader of the page's (or `scope`'s) threads,
-     with lazy `composing` (active open comment editor + whether it is seated inline) and
-     `commentable` readings so thread-only widgets are not invalidated as the comment box
-     moves.
+   - `readThreads(get, scope?)`: reader of the page's (or `scope`'s) threads through
+     `get`, with lazy `composing` (active open comment editor + whether it is seated
+     inline) and `commentable` readings so thread-only widgets are not invalidated as the
+     comment box moves.
    - `OpenThread`: Command service opening a thread, optionally at `"reply"` or at a
      specific `message` turn.
    - `ComposeThread`: element-bound Command service opening Leaf's comment box on this
@@ -31,6 +31,7 @@ import {
 
   Stream,
 } from "/vendor/effect-ui.js";
+
 import { drawingWidget } from "./base/widget-roots.js";
 import { whileConnected } from "./dom/arrivals.js";
 import { ComposeThread, OpenThread, ThreadAction } from "./host/leaf-services.js";
@@ -72,18 +73,23 @@ const OFFLINE_REGION                       = Object.freeze({
   commentable: false,
 });
 
-/** Reactive reading of the page's threads, or of those whose resolved anchor stands in
- *  `region`. `composing` and `commentable` are lazy getters so moving the comment box
- *  does not invalidate thread-only readers. Off a Leaf page, returns an empty offline
- *  reading. */
+/** The page's threads, or those whose resolved anchor stands in `region`, read through
+ *  `get`. A region's follow the threads' placement and the page as it is presented.
+ *  `composing`, `commentable`, `places` and `outdated` are lazy getters that read
+ *  through the same `get` as they are read, so a widget's `inputs` follows only what it
+ *  reads of them there, and moving the comment box does not invalidate thread-only
+ *  readers. Off a Leaf page, returns an empty offline reading. */
 
 
-export function readThreads(region       )                                            {
+export function readThreads(
+  get          ,
+  region       ,
+)                                            {
   const application = mounted();
   if (!application) return region === undefined ? OFFLINE_PAGE : OFFLINE_REGION;
   return region === undefined
-    ? application.readThreads()
-    : application.readThreads(region);
+    ? application.readThreads(get)
+    : application.readThreads(get, region);
 }
 
 /** Seat Leaf's inline threads and comment box inside an empty element drawn by a widget:

@@ -21,6 +21,7 @@ import test from "node:test";
 import v8 from "node:v8";
 import vm from "node:vm";
 
+import { readAtom } from "/runtime/base/state-atom.js";
 import { registry } from "/runtime/state/registry.js";
 import { kept } from "/runtime/state/kept.js";
 import {
@@ -1200,8 +1201,8 @@ test("an authored label moved into a widget's box keeps its name", () => {
   const moved = document.getElementById("moved");
   const drawn = document.getElementById("drawn");
   const x = document.getElementById("x");
-  assert.equal(named(moved), "Embeddings accelerator");
+  assert.equal(named(readAtom, moved), "Embeddings accelerator");
   assert.equal(generatedOver(moved, x), null);
-  assert.equal(named(drawn), "");
+  assert.equal(named(readAtom, drawn), "");
   assert.equal(generatedOver(drawn, x), x.firstElementChild);
 });

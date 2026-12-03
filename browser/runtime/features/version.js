@@ -46,7 +46,7 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { holdRendering } from "../base/rendering.js";
-import { createStateAtom } from "../base/state-atom.js";
+import { createStateAtom,               } from "../base/state-atom.js";
 import { SourcePairs, patchRetains, patchTree } from "../dom/dom-children.js";
 import { isTyping, whenNotTyping } from "../dom/focus.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
@@ -80,7 +80,7 @@ import {
 } from "../records/widget-loader.js";
 import { LIVE_ROOT, PAGE_ROOT, layerRoot, runtime } from "../state/context.js";
 import { servedExecutable } from "../state/document-identity.js";
-import { readApplication } from "../state/semantic-state.js";
+import { documentChangesAtom, readApplication } from "../state/semantic-state.js";
 import { raiseError } from "../transport/errors.js";
 import { reportPageError } from "../transport/layer-client.js";
 import { gesture, notice } from "../transport/notifications.js";
@@ -473,7 +473,19 @@ bindComparisonSelection({
  * out whose gap stands inside it. */
 export function comparisonChanges(owner                 = null)                    {
   const state = comparisonState.read();
-  const changes = state.on ? state.changes : NO_CHANGES;
+  return changesUnder(state.on ? state.changes : NO_CHANGES, owner);
+}
+/** The same changes as a reader that takes `get` reads them (widget-api.js,
+ * `comparisonChanges`): it follows the comparison's changes and, under `owner`, the page
+ * as it is presented (`presentDocument`), which says where each block stands. */
+export function comparisonChangesWith(
+  get          ,
+  owner                 = null,
+)                    {
+  if (owner) get(documentChangesAtom);
+  return changesUnder(get(comparisonChangesAtom), owner);
+}
+function changesUnder(changes                   , owner                ) {
   if (!owner) return changes;
   const inside = (node         ) => node !== owner && under(node, owner);
   return changes.flatMap((change) => {

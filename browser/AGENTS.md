@@ -237,7 +237,8 @@ reading.
   only the log can supply, such as a message being sent or an upload, waits with
   `aria-busy`; a control a package marks busy fades after a delay, so a fast answer shows
   nothing, and keeps its cursor. Persistent status text is for a state the user must
-  return to, such as a failure.
+  return to, such as a failure, or a quiet resting cue where edits write straight to
+  disk with no Save button (`lf-file-editor`'s "Auto-saves").
 - **The pressed control stays live.** It draws from the same reading, the pending
   gesture included, so it shows no busy or disabled face while the gesture travels, and
   a second press does what the control then says, such as Undo, which names a pending
@@ -746,20 +747,16 @@ leaves the view no harder to work on, and follows this rule:
   the form can be written is a convention every port shares, settled once in
   `defineWidget` and this guidance. Beyond the form, a port adds no state, branch or
   mechanism the old view lacked unless its commit names what that gives the user.
-- **A port writes its view the idiomatic Effect UI way**, and its speed follows from
-  that rather than from tuning. It may leave a page a little slower, but not
-  significantly slower, and the page's costs grow with its size no significantly faster
-  than before. One `leaf-dev bench` run of a page full of its widget, base beside head,
-  checks that, and a port measures further only where that run shows a significant
-  slowdown. Where one widget's input work grows with what it holds, such as a
-  recording's moments, a diff's rows or the threads a chrome view lists, a bench page
-  grows one widget's content, as `cards` grows one board, beside the page that grows how
-  many a page holds where the view repeats, as `boards` does. The run drives the input
-  whose work grows, adding a driver to `dev/leaf_dev/commands/_bench/inputs.py` where
-  none does. Loading
-  Effect UI itself, which a page pays once whichever widget brings it, counts against
-  the move rather than the port. Where no page the bench generates holds the widget, the
-  port adds one to `COLLECTIONS` (`dev/leaf_dev/commands/_bench/pages.py`).
+- **A port writes its view the idiomatic Effect UI way**, and answers for speed as
+  root `AGENTS.md`, "Responsiveness", says. Its one `leaf-dev bench` run, base beside
+  head, reads a page full of its widget. Where one widget's input work grows with what
+  it holds, such as a recording's moments, a diff's rows or the threads a chrome view
+  lists, a bench page grows one widget's content, as `cards` grows one board, beside
+  the page that grows how many a page holds where the view repeats, as `boards` does.
+  The run drives the input whose work grows, adding a driver to
+  `dev/leaf_dev/commands/_bench/inputs.py` where none does. Where no page the bench
+  generates holds the widget, the port adds one to `COLLECTIONS`
+  (`dev/leaf_dev/commands/_bench/pages.py`).
 - **A widget that decorates the author's children draws in its light box**
   (`data-lf-gen`), as `defineWidget` does by default: before them, or on both sides of
   them or around them by placing them in its view with `authored` (the header of

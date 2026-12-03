@@ -9,7 +9,7 @@ Stop:
       - <second-page>: 1 acknowledged user update with no answer (`leaf thread reply <second-delivery>:0:c2`).
 
       `leaf page state <page>` lists what is owed, and `leaf page state <page> <message>` reads a thread's history.
-      Read these unanswered updates and their exact answer references:
+      Read these unanswered updates and their exact answer references (run `leaf delivery read <id>` for each, follow any `next` command, and confirm receipt with its `acknowledge` command):
 
       ```xml
       <leaf-delivery id="<first-delivery>" operation="delivery read" />

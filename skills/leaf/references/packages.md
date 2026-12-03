@@ -192,9 +192,11 @@ order; data contracts hold per-audience `instructions` maps; element entries hol
 leaf page instructions PAGE --contract unified-diff | jq -er '.producer'
 ```
 
-`leaf page instructions` returns `{audience: text}` for shared instructions; each
-`--use ENTRY` merges that entry's `instructions` plus those of elements in its `example` and
-contracts in its `inputs`/`outputs` (`page-authoring.md`, "Read the registry").
+`leaf page vocabulary` exposes the packages' shared `{audience: text}` map under
+`$instructions`. `leaf page instructions` returns `{audience: text}` for the selected
+entries and contracts: each `--use ENTRY` merges that entry's `instructions` plus those
+of elements in its `example` and contracts in its `inputs`/`outputs`
+(`page-authoring.md`, "Read the registry").
 
 ## A widget
 

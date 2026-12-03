@@ -10,6 +10,7 @@ import {
   Motion,
   MotionMessage,
   clockOf,
+  normalizeVideo,
 } from "../../packages/motion/widgets/lf-motion.js";
 
 const props = {
@@ -135,3 +136,26 @@ test("under reduced motion Play shows the end, and asking for less motion ends p
     assert.deepEqual(kept(s), { time: 1000, rate: 1 });
     assert.deepEqual([s.model.time, s.model.playing], [1000, false]);
   }));
+
+test("child video normalization enforces muted playsinline and strips conflicting native attributes", () => {
+  const video = document.createElement("video");
+  video.setAttribute("autoplay", "");
+  video.setAttribute("loop", "");
+  video.setAttribute("controls", "");
+  video.autoplay = true;
+  video.loop = true;
+  video.controls = true;
+  video.muted = false;
+
+  normalizeVideo(video);
+
+  assert.equal(video.muted, true);
+  assert.equal(video.playsInline, true);
+  assert.equal(video.hasAttribute("playsinline"), true);
+  assert.equal(video.autoplay, false);
+  assert.equal(video.hasAttribute("autoplay"), false);
+  assert.equal(video.loop, false);
+  assert.equal(video.hasAttribute("loop"), false);
+  assert.equal(video.controls, false);
+  assert.equal(video.hasAttribute("controls"), false);
+});

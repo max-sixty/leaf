@@ -834,13 +834,15 @@ function insetBand(scroller         , inset                                  ) {
   };
 }
 // How far each edge of `landingBand` stands in from the scroller's shown band: the
-// band the scroller states, else the `scroll-padding` it declares. The root states its
-// top in `--lf-landing-top` (base.css), which a floating editor's override hides from
-// the browser alone, and ends above the chrome at the window's foot (`footCover`),
-// which never reaches the browser: as the root's `scroll-padding-bottom`, a band across
-// the whole window would have the browser's own reveals scroll the page under a box
-// stuck beside the panel. Callers that measure from the scroller's own box take the
-// clearance here rather than reading the style themselves.
+// band the scroller states, else the `scroll-padding` it declares. The root states
+// Leaf's minimum clearance in `--lf-landing-top` (base.css), which a floating editor's
+// override hides from the browser alone; taking the larger of it and the root's
+// `scroll-padding-top` honours a page's own `scroll-padding-top` while still clearing
+// Leaf's head room and root headers. The root's foot ends above the chrome there
+// (`footCover`), which never reaches the browser: as the root's `scroll-padding-bottom`,
+// a band across the whole window would have the browser's own reveals scroll the page
+// under a box stuck beside the panel. Callers that measure from the scroller's own box
+// take the clearance here rather than reading the style themselves.
 export function landingInsets(scroller         ) {
   const style = getComputedStyle(scroller);
   const padding = scrollPadding(style);
@@ -848,7 +850,7 @@ export function landingInsets(scroller         ) {
   const root = scroller === document.documentElement;
   return {
     ...padding,
-    top: Number.isNaN(top) ? padding.top : top,
+    top: Number.isNaN(top) ? padding.top : Math.max(padding.top, top),
     bottom: root
       ? (footCover(style, coverBoxes(null, { rest: true })) ?? padding.bottom)
       : padding.bottom,

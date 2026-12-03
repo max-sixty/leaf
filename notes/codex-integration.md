@@ -6,7 +6,7 @@ turn it asks the app to start, which gives it no more control over a turn than i
 over a Claude Code session. Only on leaf.page does it drive the task's App Server. [Session lifetime,
 “Watchers”](../src/leaf/session-lifetime.md#watchers) owns that delivery and
 connection lifecycle, and
-[harness-codex.md](../skills/leaf/references/harness-codex.md) the agent's side of it.
+[harnesses.md](../skills/leaf/references/harnesses.md#codex) the agent's side of it.
 This note holds open design work.
 
 ## MCP and the CLI

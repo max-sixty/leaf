@@ -150,8 +150,8 @@ def test_the_clerk_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, 
 
     context = hook(capsys, "PostToolBatch")
     assert (
-        f'Leaf asked the user "The retry limit" On Me, in a new thread on {page} as a '
-        "whole," in context
+        f'Leaf\'s turn-end check asked the user "The retry limit" On Me, in a new '
+        f"thread on {page} as a whole," in context
     )
     assert "> The retry limit: which would you like?" in context
     assert f"leaf thread resolve {page} {wrote[1]['id']}" in context
@@ -298,9 +298,9 @@ def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, caps
 
     context = hook(capsys, "PostToolBatch")
     assert (
-        f'Leaf asked the user "LRU or TTL" On Me, in a new thread on {page} as a '
-        f"whole, opened by your message {record['id']}:\n> LRU or TTL: which would "
-        'you like?\n> \n> <lf-options id="cache">\n'
+        f'Leaf\'s turn-end check asked the user "LRU or TTL" On Me, in a new thread '
+        f"on {page} as a whole, opened by your message {record['id']}:\n> LRU or TTL: "
+        'which would you like?\n> \n> <lf-options id="cache">\n'
     ) in context
     assert "the user's answer in its widget reaches you as any answer does" in context
     assert (
@@ -332,7 +332,10 @@ def test_a_choice_leaf_refuses_is_handed_to_the_agent(claimed, capsys):
     answer = reply(page, "The cache's size", choice=caches())
     assert take_answer("s1", answer, basis)["wrote"] == []
     context = hook(capsys, "PostToolBatch")
-    assert 'Leaf would have asked the user "The cache\'s size"' in context
+    assert (
+        "Leaf's turn-end check would have asked the user \"The cache's size\""
+        in context
+    )
     assert '<lf-options id="cache">' in context
     assert "cache" in context.split("It refused the message, so nothing was asked")[1]
 
@@ -722,7 +725,7 @@ def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
     [on_me] = cmd_page_state(claimed)["queues"]["on_user"]
     assert on_me["id"] == f"message:{record['id']}"
     asked_line, found_line = done["told"]
-    assert "Leaf asked the user" in asked_line
+    assert "Leaf's turn-end check asked the user" in asked_line
     assert clerk_model.queued("s1") == [asked_line, found_line]
 
 
@@ -761,7 +764,10 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
         done = clerk_model.written("s1", {"basis": step["basis"], **report})
         assert done["wrote"] == []
         unasked, found = done["told"]
-        assert 'Leaf would have asked the user "LRU or TTL" On Me in' in unasked
+        assert (
+            'Leaf\'s turn-end check would have asked the user "LRU or TTL" On Me in'
+            in unasked
+        )
         assert "from these notes" in unasked and why in unasked
         assert "> LRU or TTL: which would you like?" in unasked
         assert "The benchmark job runs, and no page shows it." in found
@@ -935,8 +941,8 @@ def test_the_fork_fixes_a_few_stale_words_and_tells_the_agent(
     assert clerk_model.waking("s1") == []
     assert shown in _reads(claimed)
     assert (
-        f'Leaf changed "{old}" to "{new}" in {page}/index.html and published it '
-        in hook(capsys, "PostToolBatch")
+        f'Leaf\'s turn-end check changed "{old}" to "{new}" in {page}/index.html '
+        "and published it " in hook(capsys, "PostToolBatch")
     )
 
 
@@ -989,10 +995,10 @@ def test_a_repair_fork_tells_the_agent_the_words_it_changed(claimed, capsys):
     ]
     assert "The cutoff lives in jobs/cutoff.py:12, since #881." in _reads(claimed)
     assert done["told"] == [
-        f'Leaf changed "jobs/backfill.py:88." to "jobs/cutoff.py:12, since #881." in '
-        f"{page}/index.html and published it ({MOVED.rstrip('.')}). Revert or edit "
-        "it if wrong, and carry it into any file you build this page from.\nThe "
-        f"repair left this undone: {undone}"
+        f'Leaf\'s turn-end check changed "jobs/backfill.py:88." to '
+        f'"jobs/cutoff.py:12, since #881." in {page}/index.html and published it '
+        f"({MOVED.rstrip('.')}). Revert or edit it if wrong, and carry it into any "
+        f"file you build this page from.\nThe repair left this undone: {undone}"
     ]
     assert clerk_model.waking("s1") == []
     assert done["told"][0] in hook(capsys, "PostToolBatch")
@@ -1337,7 +1343,7 @@ def test_a_message_naming_missing_media_is_handed_to_the_agent(claimed, capsys):
     [record] = take_answer("s1", json.dumps(answer), asked()["basis"])["wrote"]
     assert record["title"] == "The retry limit"
     context = hook(capsys, "PostToolBatch")
-    assert 'Leaf would have asked the user "The chart"' in context
+    assert 'Leaf\'s turn-end check would have asked the user "The chart"' in context
     assert "0123456789abcdef.png" in context.split("It refused the message")[1]
 
 

@@ -1,8 +1,8 @@
 Use `lf-dial` on a page long enough that a reader might want only a quick pass, such as
-a report, an investigation or a plan. At Skim the reader sees the title, the lede, the
-blocks marked `.gist` and the headings above them, and nothing else. Mark `.gist`
-whatever a reader needs to understand the page at a high level: its argument, and
-anything they must decide or act on. A gist may be any block. Often it is a picture
+a report, an investigation or a plan. At Skim the reader sees the title, the lede, open
+questions, the blocks marked `.gist` and the headings above them, and nothing else.
+Mark `.gist` whatever else a reader needs to understand the page at a high level. A
+gist may be any block. Often it is a picture
 rather than words, such as a figure with its caption, a chart, a diagram, a video or a
 canvas: a skimmer often reads a page by what it shows. One inside a closed `details`
 stays closed.
@@ -24,8 +24,6 @@ Which blocks carry that is your judgment, made for this page and its reader. Wei
 - Early material often carries more weight, so the gists may lean toward the first
   sections, and toward the start of each, without being every section's first
   paragraph.
-- A question the reader owes an answer, such as the `lf-group` holding an `lf-options`,
-  must not be missed: mark it `.gist`.
 - A section can contribute nothing to a quick pass, such as the method or a timeline
   the argument has already summarized. Give it no gist: a heading stays at Skim only
   when a lede or gist follows it before the next heading of its rank or above, so Skim

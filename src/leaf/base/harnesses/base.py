@@ -65,7 +65,7 @@ class Harness:
       the session (for example, Antigravity's `agentapi`, a turn whose prompt
       ran before the session held a page, or a retired background-job worker).
 
-    The envelope states what the transport decides (`../../../../skills/leaf/references/event-batches.md`).
+    The envelope states what the transport decides (`../../../../skills/leaf/references/conversation-loop.md`).
     """
 
     session: str
@@ -287,6 +287,11 @@ class Harness:
         it, or None where it shows none. Read live rather than kept in the claim,
         since a harness names a session after its first prompt and renames it when
         the user asks."""
+        return None
+
+    def sidecar_url(self) -> str | None:
+        """The URL that opens this harness's embedded Leaf sidecar panel, or None
+        where the harness has no live sidecar for this session."""
         return None
 
 

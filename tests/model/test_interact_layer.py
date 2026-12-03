@@ -603,7 +603,12 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert "already stamped as v1" in again.output
 
     waiting = written(["page", "open", str(page_dir)])
-    assert waiting == logged(waiting)
+    assert waiting == {
+        **logged(waiting),
+        "on_user": 0,
+        "on_agent": 0,
+        "source_error": None,
+    }
     assert waiting["state"] == "waiting"
 
     # The comment's id is the thread's; --title names it in the same command.
@@ -911,10 +916,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/codex-watcher.md",
         "skills/leaf/references/conversation-loop.md",
         "skills/leaf/references/threads.md",
-        "skills/leaf/references/event-batches.md",
-        "skills/leaf/references/harness-antigravity.md",
-        "skills/leaf/references/harness-claude-code.md",
-        "skills/leaf/references/harness-codex.md",
+        "skills/leaf/references/harnesses.md",
         "skills/leaf/references/page-checkpoints.md",
         "skills/leaf/references/packages.md",
         "skills/leaf/references/page-authoring.md",
@@ -4160,9 +4162,9 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     assert "Report the result." in layer_instructions(page)["worker.md"].decode()
     assert "Check the contrast." in layer_instructions(page)["reviewer.md"].decode()
 
-    reading = CliRunner().invoke(cli_model.cli, ["page", "instructions", str(page)])
+    reading = CliRunner().invoke(cli_model.cli, ["page", "vocabulary", str(page)])
     assert reading.exit_code == 0, reading.output
-    assert json.loads(reading.output) == {
+    assert json.loads(reading.output)["$instructions"] == {
         "author": instructions,
         "reviewer": "# Package `night`\n\nCheck the contrast.\n",
         "worker": "# Package `solo`\n\nReport the result.\n",
@@ -4647,14 +4649,56 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
 
 def test_every_bundled_package_says_when_to_select_it():
     """`package list` is where an author learns what each package is for, Leaf's
-    `reading` theme among them, so each bundled package's `author.md` opens with that
-    paragraph."""
+    `reading` theme among them, so each selectable bundled package's `author.md`
+    opens with that paragraph. `default` is always composed (`always: true`) and
+    lists its entries and contracts."""
     listed = CliRunner().invoke(cli_model.cli, ["package", "list"])
 
     assert listed.exit_code == 0, listed.output
-    packages = json.loads(listed.output)["packages"]
-    assert "reading" in [each["name"] for each in packages]
-    assert [each["name"] for each in packages if not each["description"]] == []
+    packages = {each["name"]: each for each in json.loads(listed.output)["packages"]}
+    assert "reading" in packages
+    assert packages["default"]["always"] is True
+    assert "lf-options" in packages["default"]["entries"]
+    assert "text-document" in packages["default"]["contracts"]
+    assert [
+        name for name, each in packages.items() if name != "default" and each["always"]
+    ] == []
+    assert [
+        name
+        for name, each in packages.items()
+        if not each["always"] and not each["description"]
+    ] == []
+
+
+def test_page_vocabulary_includes_shared_instructions(instruction_page, tmp_path):
+    """`leaf page vocabulary` is the one home for composed package instructions
+    under `$instructions` (by audience) alongside widget declarations, without
+    adding `$instructions` to the underlying served registry or duplicating them
+    in `leaf page instructions`."""
+    result = CliRunner().invoke(
+        cli_model.cli, ["page", "vocabulary", str(instruction_page)]
+    )
+    assert result.exit_code == 0, result.output
+    vocab = json.loads(result.output)
+    assert set(vocab["$instructions"]) == {"author", "coordinator"}
+    assert "Shared composition instructions." in vocab["$instructions"]["author"]
+    assert "lf-instruction-owner" in vocab
+    # Underlying candidate registry stays free of CLI-only `$instructions`.
+    assert (
+        "$instructions"
+        not in vocabulary_model.require_candidate(instruction_page).registry
+    )
+
+    bare = tmp_path / "bare"
+    assert (
+        CliRunner()
+        .invoke(cli_model.cli, ["page", "init", "--no-packages", str(bare)])
+        .exit_code
+        == 0
+    )
+    bare_vocab = CliRunner().invoke(cli_model.cli, ["page", "vocabulary", str(bare)])
+    assert bare_vocab.exit_code == 0, bare_vocab.output
+    assert json.loads(bare_vocab.output)["$instructions"] == {}
 
 
 def test_package_check_refuses_a_script_that_would_run_in_the_callers_project(
@@ -4824,15 +4868,12 @@ def instruction_page(tmp_path: Path, monkeypatch):
 def test_selected_instructions_cover_dependencies_without_loading_unused_vocabulary(
     instruction_page,
 ):
-    shared = page_instructions(instruction_page)
-    assert set(shared) == {"author", "coordinator"}
-    assert "Vocabulary" not in shared["author"]
-    assert "Data contract" not in shared["author"]
+    assert page_instructions(instruction_page) == {}
 
     selected = page_instructions(instruction_page, entries=("lf-instruction-owner",))
-    assert set(selected) == {"author", "coordinator", "producer"}
+    assert set(selected) == {"author", "producer"}
     author = selected["author"]
-    assert "Shared composition instructions." in author
+    assert "Shared composition instructions." not in author
     assert "Bind a named records source." in author
     assert "Choose the owner's inputs" in author
     assert "Declare each member's kind." in author

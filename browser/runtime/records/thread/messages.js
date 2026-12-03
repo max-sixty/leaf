@@ -82,7 +82,12 @@ import { showsContents } from "../../dom/geometry.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
-import { agentName, pageClaimed } from "../../state/semantic-state.js";
+import {
+  agentName,
+  documentChangesAtom,
+  pageClaimed,
+} from "../../state/semantic-state.js";
+
 
 
 
@@ -1125,7 +1130,7 @@ export function goneLabel(
 // "" for a passage, which its words name alone. A named control part belongs to the
 // place in every reading, not just Design. `gone` names a section the page no longer
 // holds (`coordinatePlace`).
-export const anchorPlace = (
+const anchorPlace = (
   anchor                           ,
   about                            ,
   gone         ,
@@ -1145,3 +1150,20 @@ export const anchorLabel = (
   [anchorPlace(anchor, about), anchor?.quote && `“${anchor.quote}”`]
     .filter(Boolean)
     .join(" · ");
+// Each as a view reads it through `get`: a place is read from the page, so the view
+// follows the page as it is presented (`presentDocument`). A reader of the forms
+// without `get` doesn't follow the presentation.
+export const anchorPlaceWith = (
+  get          ,
+  ...place
+) => {
+  get(documentChangesAtom);
+  return anchorPlace(...place);
+};
+export const anchorLabelWith = (
+  get          ,
+  ...label
+) => {
+  get(documentChangesAtom);
+  return anchorLabel(...label);
+};

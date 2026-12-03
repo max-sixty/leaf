@@ -104,7 +104,7 @@ import { turns, threadKey } from "../../state/thread/model.js";
 import {
   HOLDS,
   LISTED_NAME,
-  anchorPlace,
+  anchorPlaceWith,
   goneLabel,
   messageReading,
   threadName,
@@ -147,8 +147,8 @@ import {
   hasWorkflowLine,
 } from "./workflow.js";
 import { leafSays, REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
-import { agentName, documentChangesAtom } from "../../state/semantic-state.js";
-import { mirrored,               } from "../../base/state-atom.js";
+import { agentName } from "../../state/semantic-state.js";
+import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import { carried, growthIsSeen, shownRect } from "../../dom/geometry.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
@@ -166,10 +166,9 @@ import {
 } from "./thread-head.js";
 import { ThreadCardView } from "./thread-view.js";
 import { partTrail, placedThreadWith } from "./placement.js";
-import { addressableLabel } from "../../readings/addressable-names.js";
+import { addressableLabelWith } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
 import { excerptWords } from "../../lib/words.js";
-
 
 
 
@@ -231,22 +230,15 @@ import { excerptWords } from "../../lib/words.js";
 // Where the words still stand, `trail` names the headings over them (`partTrail`), else
 // the page's title, where no heading stands over them: a label of quoted words with no
 // place of their own, and the head's title for any other.
-// The quote is read from the page, so a view reading it through `get` follows the page
-// as it is presented (`presentDocument`), and where placement puts the thread.
-function quoteReading(
-  get          ,
-  thread              ,
-  anchors                                             ,
-) {
-  get(documentChangesAtom);
+// A view reading it through `get` follows the page as it is presented and where
+// placement puts the thread, through the readers it reads them by.
+function quoteReading(get          , thread              ) {
   const quoted = threadPassage(thread);
   const gone = goneLabel(thread);
-  const place = anchorPlace(quoted, thread.root.about, gone);
+  const place = anchorPlaceWith(get, quoted, thread.root.about, gone);
   const words = quoted?.quote ?? "";
   if (!place && !words) return null;
-  const placement = anchors.placedAt
-    ? anchors.placedAt(thread.id)
-    : placedThreadWith(get, thread.id);
+  const placement = placedThreadWith(get, thread.id);
   const anchored = Boolean(thread.anchor) || Boolean(thread.detached_from);
   const detached = anchored && (Boolean(thread.detached_from) || placement == null);
   // A version that moved the thread off what it was about left it on its section
@@ -291,7 +283,7 @@ function quoteReading(
     trail:
       !detached && placement?.place
         ? partTrail(placement.place)
-            .map(addressableLabel)
+            .map((part) => addressableLabelWith(get, part))
             .filter(Boolean)
             .join(" › ") || authoredTitle()
         : "",
@@ -545,7 +537,6 @@ const lastTurn = (model                 ) =>
 
 
 
-
 /* Where a container stands the thread's parts, and what it asks the thread to draw and
    do (the header), each optional.
    - `drawThreadHead`, which gives the thread's controls to its container to draw on its
@@ -700,10 +691,11 @@ export class ThreadView {
   #outlets              = {};
            replyOutlet = replyBox();
   // The words the thread is about, ahead of its messages, as they last read
-  // (`#followQuote`).
+  // (`#followQuote`), and the thread they are read from, as it was last presented.
   #quoteId = `lf-thread-quote-${++drawnViews}`;
   #quote                                  = null;
   #quoteEffect                      = null;
+  #quoted;
   // The answer to the user's last turn drawn since the container last stood the thread
   // at its size, and how the box that scrolls it stood before (`#fitAnswer`).
   #unfitted
@@ -729,6 +721,7 @@ export class ThreadView {
 
   constructor(commands                , model                 ) {
     this.#latest = model;
+    this.#quoted = createStateAtom(model.source);
     this.#commands = commands;
     // A rewrite of one of the user's messages (`message-edit.js`). Opening or closing
     // it paints at once, and its editor takes or gives back the focus in the same press,
@@ -1040,8 +1033,11 @@ export class ThreadView {
       : null;
     this.#reply ??= this.#createReply(model);
     // The words the thread is about, read with the rest of what this paint draws, and
-    // again as the page changes without one (`#followQuote`).
-    this.#quote = quoteReading(mirrored, model.source, this.#commands);
+    // again as the page changes without one (`#followQuote`). The paint reads them once
+    // and follows nothing (`readAtom`); the follower then reads the thread this paint
+    // drew, so its reading matches the paint's and draws nothing more.
+    this.#quote = quoteReading(readAtom, model.source);
+    this.#quoted.set(model.source);
     this.#quoteEffect ??= this.#followQuote();
     const unread = this.#unreadSeat
       ? (threadNamed(model.key)?.unread.length ?? 0) > 0
@@ -1478,9 +1474,7 @@ export class ThreadView {
   // the quote itself (`#paint`), so a reading that says what the paint drew draws
   // nothing, and a publication draws the view once.
   #followQuote() {
-    const quoteAtom = Atom.make((get) =>
-      quoteReading(get, this.#latest.source, this.#commands),
-    );
+    const quoteAtom = Atom.make((get) => quoteReading(get, get(this.#quoted.atom)));
     return documentRuntime.registry.subscribe(quoteAtom, (quote) => {
       if (JSON.stringify(quote) === JSON.stringify(this.#quote)) return;
       this.#quote = quote;
@@ -1632,6 +1626,7 @@ export class ThreadView {
     this.#releaseHeaderSlot();
     this.#quoteEffect?.();
     this.#quoteEffect = null;
+    this.#quoted.dispose();
     this.#continuity.release();
     this.retire();
     this.#view?.close();

@@ -111,7 +111,6 @@ import { mirrored,               } from "../base/state-atom.js";
 import {
   planAtom,
   queuesAtom,
-  readPlan,
   readQueues,
 
 } from "../state/queue-api.js";
@@ -120,7 +119,7 @@ import { threadIn } from "../records/thread/focus.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
 import { partOver, resolveThreadPlaceWith } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
-import { addressableLabel } from "../readings/addressable-names.js";
+import { addressableLabelWith } from "../readings/addressable-names.js";
 import { userChoice } from "../state/storage.js";
 import { kept, keptEach } from "../state/kept.js";
 import { agentName, documentChangesAtom } from "../state/semantic-state.js";
@@ -241,8 +240,10 @@ export function createQueueWalk({
         ? resolveThreadPlaceWith(get, threadNamed(stop.thread, get(threadStateAtom)))
         : subjectPlace(stop.subject);
 
-  // Where a stop stands on the page, if anywhere.
+  // Where a stop stands on the page, if anywhere: read from the page, so a reader
+  // following it through `get` follows the page as it is presented (`presentDocument`).
   const pagePlace = (get          , stop      ) => {
+    get(documentChangesAtom);
     const at = stopElement(get, stop);
     return at?.isConnected && !inChrome(at) ? at : null;
   };
@@ -263,14 +264,9 @@ export function createQueueWalk({
   // "Responsiveness").
   const seats = keptEach((item           ) => seatFor(mirrored, item));
   // Each item's seat as On Me's views read it, one atom for each item, which its groups
-  // and its rows share. Where an item stands is read from the page, so the seat follows
-  // the page as it is presented (`presentDocument`), as well as the placement and the
-  // records `seatFor` reads through `get`.
+  // and its rows share, and which follows what `seatFor` reads through `get`.
   const seatAtom = Atom.family((item           ) =>
-    Atom.make((get) => {
-      get(documentChangesAtom);
-      return seatFor(get, item);
-    }),
+    Atom.make((get) => seatFor(get, item)),
   );
   const seatsWith = (get          ) => (item           ) => get(seatAtom(item));
 
@@ -286,13 +282,11 @@ export function createQueueWalk({
   const groupingWith = (get          ) =>
     chosenGrouping.readWith(get) ??
     ((get(planAtom)?.steps ?? []).some(givesUser) ? "plan" : "place");
-  const grouping = () =>
-    chosenGrouping.read() ??
-    ((readPlan()?.steps ?? []).some(givesUser) ? "plan" : "place");
+  const grouping = () => groupingWith(mirrored);
   // What the heading of the part of the page an item stands in says.
   const placeWith = (get          , item           ) => {
     const { heading } = seatsWith(get)(item);
-    return heading ? addressableLabel(heading) : "";
+    return heading ? addressableLabelWith(get, heading) : "";
   };
   // Everything On Me has held on this page: what waits on the user and what the user
   // finished. It only grows as they answer, so an order read from it holds still while
@@ -376,7 +370,7 @@ export function createQueueWalk({
       return group(
         heading,
         heading ?? "place",
-        heading ? addressableLabel(heading) : "The whole page",
+        heading ? addressableLabelWith(get, heading) : "The whole page",
       );
     };
     // The basis establishes group order before the visible items select their seats.

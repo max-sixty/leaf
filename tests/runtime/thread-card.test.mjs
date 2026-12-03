@@ -59,6 +59,11 @@ test("a thread card's output updates its commands without invalidating its prese
     assert.equal(view.node.querySelector(".lf-resolve, .lf-reopen"), button);
     assert.equal(document.activeElement, button);
     assert.equal(button.getAttribute("aria-label"), "Reopen");
+    // A paint reads what it draws without following it, so presenting the page again
+    // leaves a reader wrapping the paint alone.
+    const { presentDocument } = await import("/runtime/state/semantic-state.js");
+    await presentDocument();
+    assert.equal(paints, 1);
     // The press declares what it now does; the card's notice, hidden while no news
     // waits, declares its own.
     assert.deepEqual(
@@ -126,6 +131,73 @@ test("a thread card's quote follows a renamed heading once the document is prese
     assert.match(label(), /Second/);
   } finally {
     view.dispose();
+    document.body.replaceChildren();
+  }
+});
+
+// A card first presented with nothing to quote, as a thread whose anchor the reading
+// hasn't given yet, quotes the words once a later presentation names them, and follows
+// where placement puts them from then on.
+test("a thread card's quote follows placement once a later presentation anchors it", async () => {
+  const { presentDocument } = await import("/runtime/state/semantic-state.js");
+  const { applicationState } = await import("/runtime/state/semantic-state.js");
+  const { anchorPlacement } =
+    await import("/runtime/records/thread/anchor-placement.js");
+  const { setAnchoringReady } = await import("/runtime/readings/anchor-resolution.js");
+  const { servedState, servedThread } = await import("../served.mjs");
+  document.body.innerHTML =
+    '<main><section id="quoted-part"><h2>Part</h2><p>Alpha words</p></section></main>';
+  const anchor = { section: "quoted-part", quote: "Alpha" };
+  const said = {
+    id: "card-placement",
+    seq: 1,
+    ts: "2026-12-02T12:00:00+00:00",
+    author: "user",
+    revision: 1,
+    kind: "comment",
+    text: "Why Alpha?",
+    attention: true,
+    content_version: "card-placement",
+  };
+  applicationState.identify(1);
+  applicationState.adopt(
+    servedState({
+      browser: {
+        views: { 1: { thread: { threads: [servedThread([said], { anchor })] } } },
+      },
+    }),
+  );
+  setAnchoringReady(true);
+  const { threadState } = await import("/runtime/records/thread/state.js");
+  anchorPlacement.read({
+    threads: threadState().collection.threads,
+    draft: { open: false, anchor: null },
+    actionAnchor: null,
+    saved: [],
+  });
+  const source = { id: "card-placement", anchor, root: {} };
+  const unanchored = { ...cardModel(), source: { ...source, anchor: null } };
+  const view = new ThreadView({ reply: { wireInput }, reaction: {} }, unanchored);
+  const status = () => view.node.querySelector(".lf-anchor-status")?.textContent ?? "";
+  view.present(unanchored);
+  document.body.append(view.node);
+  try {
+    await presentDocument();
+    await drawn();
+    view.present({ ...cardModel(), source });
+    await drawn();
+    assert.equal(view.node.querySelector(".lf-thread-quote")?.textContent, "Alpha");
+    assert.equal(status(), "");
+    // The quoted words leave the page, and placement settles without the page being
+    // presented again.
+    document.querySelector("#quoted-part p").textContent = "Other words";
+    anchorPlacement.settle(true);
+    await drawn();
+    assert.notEqual(status(), "");
+  } finally {
+    view.dispose();
+    setAnchoringReady(false);
+    applicationState.adopt(servedState());
     document.body.replaceChildren();
   }
 });

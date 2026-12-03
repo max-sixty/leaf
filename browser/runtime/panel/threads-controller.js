@@ -20,7 +20,7 @@ import {
 
 import { newsCount } from "../records/thread/held-news.js";
 import {
-  anchorLabel,
+  anchorLabelWith,
   draftPreview,
   draftWords,
   messageText,
@@ -123,7 +123,7 @@ export function createThreadsController({
       ? list.filter((thread) =>
           [
             threadName(thread),
-            anchorLabel(threadPassage(thread), thread.root.about),
+            anchorLabelWith(get, threadPassage(thread), thread.root.about),
             ...thread.msgs.map(messageText),
             ...thread.summaries.map(messageText),
           ]
@@ -222,7 +222,7 @@ export function createThreadsController({
           ? threadName(thread)
           : inThread
             ? "Thread gone"
-            : anchorLabel(anchor, about) || "The page",
+            : anchorLabelWith(get, anchor, about) || "The page",
         kind: draftSends(draft),
         said: draftWords(draft),
         listed: draft,

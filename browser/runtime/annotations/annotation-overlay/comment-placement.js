@@ -12,7 +12,7 @@
    row a pointing gesture named in it (readings/pointed-place.js). `extent` is that box whole,
    however much of it a scroll has clipped, which is what the room around it is measured
    from. `row` is the first line it stands level with beside `clear`, and `lastRow` the
-   last: a passage's first line for both, else `extent`'s top and foot. Both come from
+   last: a passage's first and last lines, else `extent`'s top and foot. Both come from
    the unclipped box: the top of a clipped box is the window's edge, and a card level
    with it in the page's plane would be carried by each scroll frame and placed back.
    `column` is where a passage's quoted words start: the left edge of their first line,
@@ -80,8 +80,8 @@
    It grows away from what it is about (`size-grows-away`; floating.js, `held`).
    Floating UI's shift keeps it inside the boundary (`scroll-held-in`), and its limiter
    lets it leave beside with `row` or `lastRow`, whichever the scroll carries away, or
-   with `clear` under or over; held in beside an element whose top has scrolled away,
-   it stands in the window's plane. Arrival and departure use this same attachment
+   with `clear` under or over; held in beside an element or passage whose top has
+   scrolled away, it stands in the window's plane. Arrival and departure use this same attachment
    limit, including the first placement: an offscreen target carries its surface into
    view as scrolling approaches it. A surface that outgrows the room on its side slides
    inside the boundary, over its passage or element if it must, and once it fills the
@@ -304,6 +304,7 @@ import { floatingGeometry, positioningScale } from "./floating.js";
 
 
 
+
 // What a surface attached to `target`, or to the row `point` names in it, stands clear
 // of (`clear`) and beside (`extent`), read where the page stands; null where the target
 // isn't drawn. A surface making its room reads this alone (`makeRoom`).
@@ -377,12 +378,13 @@ export function commentAttachment({
       ? "rtl"
       : "ltr";
   const first = passage?.attachment;
+  const last = passage?.last ?? first;
   return {
     ...near,
     contextNode: context,
     geometry: floatingGeometry([element, context]),
     row: (first ?? extent).top,
-    lastRow: first ? first.top : extent.bottom,
+    lastRow: last ? last.top : extent.bottom,
     column: first ? (direction === "rtl" ? first.right : first.left) : null,
     direction,
     margin: marginSpot(target, point, passage?.range),

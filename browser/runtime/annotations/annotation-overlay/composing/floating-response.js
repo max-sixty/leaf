@@ -50,6 +50,7 @@ import {
   rangeGeometry,
   targetElement,
   targetParts,
+  targetPlace,
   targetRange,
   targetSegments,
 } from "../../../readings/resolved-target.js";
@@ -419,8 +420,9 @@ export function createFloatingResponsePlacement({
     return null;
   }
   // The native selected place owns a live response transaction; after replacement,
-  // only the durable coordinate can find it again. A pointed element keeps the row
-  // the hand named and reads its current box (readings/pointed-place.js).
+  // only the durable coordinate can find it again. A pointed target, an element or a
+  // quoted block, keeps the row the hand named and reads its current box
+  // (readings/pointed-place.js).
   function anchorGeometry(anchor               ) {
     if (anchor?.quote) {
       const selection = pageSelection();
@@ -450,21 +452,24 @@ export function createFloatingResponsePlacement({
     const found = response.resolved;
     if (!anchor || !found) return null;
     const words = anchor.quote ? passageGeometry(found) : null;
-    if (words) return words;
+    // A pointed row stands where the hand named it, in a quoted block as in an element;
+    // a selection's words are a row of their own and name none.
+    const point = response.pointIn(targetElement(found) ?? targetPlace(found));
+    if (words && !point) return words;
     // The full authored box supplies the attachment even when an ancestor clips it.
     // Its visibility is presentation, and cannot make Resume writing reject the target.
-    const box = union(
-      targetParts(found)
-        .map((part         ) => shownBox(part))
-        .filter(Boolean),
-    );
-    // A pointed row is small enough to stand by whole. An element has no passage
-    // fragment, so it supplies only the box the shared placement policy reads.
-    const point = box && response.pointIn(targetElement(found));
-    const elementBox = box && point ? pointBand(box, point) : box;
-    return elementBox
+    const box =
+      words?.box ??
+      union(
+        targetParts(found)
+          .map((part         ) => shownBox(part))
+          .filter(Boolean),
+      );
+    // A pointed row is small enough to stand by whole, so it supplies only the box the
+    // shared placement policy reads, as an element does.
+    return box
       ? {
-          box: elementBox,
+          box: point ? pointBand(box, point) : box,
           attachment: null,
           contextNode: point ?? targetElement(found),
         }
@@ -488,7 +493,7 @@ export function createFloatingResponsePlacement({
     const windowBoundary = floatBoundary();
     let place = commentAttachment({
       target: owner,
-      point: response.anchor.quote ? null : response.pointIn(owner),
+      point: response.pointIn(owner),
       passage: geometry,
       boundary: windowBoundary,
     });
@@ -686,13 +691,14 @@ export function createFloatingResponsePlacement({
       bringBack: (behavior                ) => {
         const found = response.resolved;
         const anchor = response.anchor;
+        const target = response.target;
+        const point = response.pointIn(target);
+        if (point) return scrollToElement(point, behavior, "nearest");
         if (anchor?.quote && targetRange(found))
           return scrollToPassage(targetSegments(found), behavior);
         const selected = anchor?.quote && selectedRange(anchor);
         if (selected) return scrollToRange(selected, behavior);
-        const target = response.target;
-        const line = response.pointIn(target) ?? target;
-        if (line) scrollToElement(line, behavior, "nearest");
+        if (target) scrollToElement(target, behavior, "nearest");
       },
     });
   }

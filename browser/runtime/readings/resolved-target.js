@@ -170,18 +170,21 @@ export const rangeContext = (range       ) =>
     ? range.startContainer
     : (range.startContainer.childNodes[range.startOffset] ?? range.startContainer);
 
+// The first and last lines words are drawn in that have an area.
+const lineEnds = (lines                   ) => {
+  const drawn = lines.filter((rect) => rect.width > 0 && rect.height > 0);
+  return { attachment: drawn[0] ?? null, last: drawn.at(-1) ?? null };
+};
+
 // A selection's geometry. It attaches to the first line its words are drawn in, as a
 // passage does (`passageGeometry`), never to the box of an element it starts across,
-// whose padding stands above and before that line.
+// whose padding stands above and before that line, and `last` is the last such line.
 export function rangeGeometry(range       ) {
   return {
     range,
     contextNode: rangeContext(range),
     box: range.getBoundingClientRect(),
-    attachment:
-      segmentLines(segmentsIn(range)).find(
-        (rect) => rect.width > 0 && rect.height > 0,
-      ) ?? null,
+    ...lineEnds(segmentLines(segmentsIn(range))),
   };
 }
 
@@ -201,12 +204,11 @@ export function passageGeometry(resolved                                   ) {
   const segments = targetSegments(resolved);
   const [first] = segments;
   if (!range || !first) return null;
-  const lines = segmentLines(segments);
   return {
     range,
     contextNode: first.node,
     box: segmentsBox(segments),
-    attachment: lines.find((rect) => rect.width > 0 && rect.height > 0) ?? null,
+    ...lineEnds(segmentLines(segments)),
   };
 }
 

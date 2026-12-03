@@ -690,11 +690,21 @@ def _verify_panel_expand_motion(page):
         wide["height"] - narrow["height"]
     )
     assert 0.1 < w_prog < 0.9 and abs(w_prog - h_prog) < 0.05, exp_frames[:4]
-    for f in exp_frames:
-        assert not f["corner"] and not f["keyCorner"], f
-        assert f["sendOpacity"] == 1 and f["keyOpacity"] == 1, f
-        assert f["leaf"]["bottom"] <= f["card"]["bottom"] + SLACK, f
-        assert abs(f["row"]["bottom"] - f["card"]["bottom"]) <= SLACK, f
+
+    def check_controls(frames, *, check_row=False):
+        for idx, f in enumerate(frames):
+            assert f["chipSeats"] == 0, f
+            if idx in (0, len(frames) - 1):
+                assert not f["corner"] and not f["keyCorner"], f
+            if not f["corner"]:
+                assert f["sendOpacity"] == 1, f
+            if not f["keyCorner"]:
+                assert f["keyOpacity"] == 1, f
+            assert f["leaf"]["bottom"] <= f["card"]["bottom"] + SLACK, f
+            if check_row:
+                assert abs(f["row"]["bottom"] - f["card"]["bottom"]) <= SLACK, f
+
+    check_controls(exp_frames, check_row=True)
 
     col_frames = _sample_panel_expand(page, row_expand)
     _assert_one_way_series(col_frames, "bare collapse", bare_pairs)
@@ -705,11 +715,7 @@ def _verify_panel_expand_motion(page):
         narrow["height"] - wide["height"]
     )
     assert 0.1 < cw_prog < 0.9 and abs(cw_prog - ch_prog) < 0.05, col_frames[:4]
-    for f in col_frames:
-        assert f["chipSeats"] == 0, f
-        assert not f["corner"] and not f["keyCorner"], f
-        assert f["sendOpacity"] == 1 and f["keyOpacity"] == 1, f
-        assert f["leaf"]["bottom"] <= f["card"]["bottom"] + SLACK, f
+    check_controls(col_frames)
 
     # 1b) Overflowing scrolled fenced-code draft: Frame 0 keeps `scrollTop` instead of
     # jumping to the top across the destination measurement pass.

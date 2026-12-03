@@ -116,7 +116,7 @@
  * (`AnnounceGrab`). The page's own
  * keys still work mid-grab, and
  * that is not an oversight: any of them that takes focus off the grip (c into the
- * composer, d to the next Decision) moves the user's current location off it, and that
+ * composer, m to the next item On Me) moves the user's current location off it, and that
  * cancels the grab and puts the card back where it was. A held card therefore cannot be
  * stranded by a press that moves the user elsewhere, which is what suspending the page
  * would have been for. */

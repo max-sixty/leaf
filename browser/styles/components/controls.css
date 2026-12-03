@@ -878,7 +878,7 @@ input[data-lf-voice="leaf"]::placeholder {
 /* The mark is Web Awesome's: the radio and checkbox region of its native styles,
  * generated onto the face's input into vendor/webawesome-native.css, so a choice
  * looks like the library's wa-radio and wa-checkbox and follows Leaf's mapping of its
- * tokens (webawesome.css). The mark is 1.25em of the label's own type, as the library
+ * tokens (webawesome-tokens.css). The mark is 1.25em of the label's own type, as the library
  * sizes it beside its value text, and `--lf-choice-gap` spaces it from its words. Its outline is the
  * library's default control border, since Leaf's field border, which the token takes
  * elsewhere, leaves an unchosen mark too faint against a card. A disabled choice

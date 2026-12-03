@@ -776,17 +776,18 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     page.goto(url)
     render_checks_model.wait_until_ready(page)
-    comparison = page.locator("lf-shot wa-comparison")
-    handle = comparison.get_by_role("scrollbar")
-    expect(handle).to_be_visible()
+    comparison = page.locator("lf-shot .lf-shotcomparison")
+    handle = comparison.get_by_role("slider")
+    handle_face = comparison.locator(".lf-shot-divider-handle")
+    expect(handle_face).to_be_visible()
     rail = page.locator("lf-shot .lf-shot-toolbar")
     expect(rail).to_have_count(1)
     expect(rail.locator(".lf-shotcap")).to_have_text(["Before", "After"])
     before_bounds = rail.locator('[data-lf-state="before"]').bounding_box()
     after_bounds = rail.locator('[data-lf-state="after"]').bounding_box()
     assert before_bounds is not None and after_bounds is not None
-    expect(comparison).to_have_attribute("position", "50")
-    glyph = comparison.locator('[slot="handle"].lf-shot-handle')
+    expect(comparison).to_have_attribute("data-lf-position", "50")
+    glyph = comparison.locator(".lf-shot-handle")
     expect(glyph).to_have_count(1)
     assert glyph.evaluate(
         "node => [getComputedStyle(node).borderStyle, "
@@ -795,12 +796,11 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
     expect(handle).to_have_accessible_name("Before and after — the navigation rail")
     expect(handle).to_have_attribute("aria-valuetext", "Before 50%, after 50%")
     # Labels keep source order across the viewport-wide header, while fitted images
-    # can be narrower. Each image half must show that source. Web Awesome's `after`
-    # slot is the inline-start side, so wiring same-named slots reverses the evidence.
+    # can be narrower. Each image half must show that source.
     comparison.scroll_into_view_if_needed()
     visible_halves = page.evaluate(
         """() => {
-          const box = document.querySelector('lf-shot wa-comparison')
+          const box = document.querySelector('lf-shot .lf-shotcomparison')
             .getBoundingClientRect();
           return [...document.querySelectorAll('lf-shot .lf-shot-toolbar .lf-shotcap')].map((cap, index) => {
             const x = box.left + box.width * (index === 0 ? 0.25 : 0.75);
@@ -825,8 +825,8 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
     page.mouse.move(0, 0)
     divider_face = comparison.evaluate(
         """async node => {
-          const divider = node.shadowRoot.querySelector('[part~="divider"]');
-          const handle = node.shadowRoot.querySelector('[part~="handle"]');
+          const divider = node.querySelector('.lf-shot-divider-line');
+          const handle = node.querySelector('.lf-shot-divider-handle');
           await Promise.all(handle.getAnimations().map(animation => animation.finished));
           return {
             divider: getComputedStyle(divider).backgroundColor,
@@ -841,21 +841,19 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
     assert bounds is not None
     image_point = (bounds["x"] + bounds["width"] / 4, bounds["y"] + 80)
     page.mouse.click(*image_point)
-    expect(comparison).to_have_attribute("position", "100")
+    expect(comparison).to_have_attribute("data-lf-position", "100")
     expect(handle).to_have_attribute("aria-valuetext", "Before 100%, after 0%")
     page.mouse.click(*image_point)
-    expect(comparison).to_have_attribute("position", "0")
+    expect(comparison).to_have_attribute("data-lf-position", "0")
     page.keyboard.down("Shift")
     page.mouse.click(*image_point)
     page.keyboard.up("Shift")
-    expect(comparison).to_have_attribute("position", "0")
-    comparison.evaluate("node => { node.position = 50; }")
+    expect(comparison).to_have_attribute("data-lf-position", "0")
+    handle.fill("50")
     view = page.locator("lf-shot").get_by_role("radio", name="Slider", exact=True)
-    # A second finger does not replace the primary contact's input destination. It
-    # lands on the handle, since Web Awesome drags the divider to wherever a press
-    # starts.
+    # A second finger does not replace the primary contact's input destination.
     view.focus()
-    handle.evaluate("""handle => {
+    handle_face.evaluate("""handle => {
       const box = handle.getBoundingClientRect();
       handle.dispatchEvent(new PointerEvent('pointerdown', {
         bubbles: true, composed: true, pointerId: 98, pointerType: 'touch',
@@ -864,30 +862,30 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
       }));
     }""")
     expect(view).to_be_focused()
-    handle.click()
+    handle_face.click()
     expect(handle).to_be_focused()
-    expect(comparison).to_have_attribute("position", "50")
+    expect(comparison).to_have_attribute("data-lf-position", "50")
     page.keyboard.press("ArrowRight")
-    expect(comparison).to_have_attribute("position", "51")
+    expect(comparison).to_have_attribute("data-lf-position", "51")
     page.keyboard.press("End")
-    expect(comparison).to_have_attribute("position", "100")
+    expect(comparison).to_have_attribute("data-lf-position", "100")
 
     handle.focus()
     expect(handle).to_be_focused()
     page.keyboard.press("ArrowLeft")
-    expect(comparison).to_have_attribute("position", "99")
+    expect(comparison).to_have_attribute("data-lf-position", "99")
     expect(handle).to_have_attribute("aria-valuetext", "Before 99%, after 1%")
     page.keyboard.press("Shift+ArrowLeft")
-    expect(comparison).to_have_attribute("position", "89")
+    expect(comparison).to_have_attribute("data-lf-position", "89")
     page.keyboard.press("End")
-    expect(comparison).to_have_attribute("position", "100")
+    expect(comparison).to_have_attribute("data-lf-position", "100")
     page.keyboard.press("Home")
-    expect(comparison).to_have_attribute("position", "0")
+    expect(comparison).to_have_attribute("data-lf-position", "0")
 
-    comparison.evaluate("node => { node.position = 50; }")
-    expect(comparison).to_have_attribute("position", "50")
+    handle.fill("50")
+    expect(comparison).to_have_attribute("data-lf-position", "50")
     bounds = comparison.bounding_box()
-    handle_bounds = handle.bounding_box()
+    handle_bounds = handle_face.bounding_box()
     assert bounds is not None and handle_bounds is not None
     at = (
         handle_bounds["x"] + handle_bounds["width"] / 2,
@@ -897,18 +895,18 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
     page.mouse.down()
     page.mouse.move(at[0] + bounds["width"] / 4, at[1], steps=4)
     page.mouse.up()
-    dragged = float(comparison.get_attribute("position"))
+    dragged = float(comparison.get_attribute("data-lf-position"))
     assert 70 <= dragged <= 80
     expect(handle).to_have_attribute(
         "aria-valuetext", f"Before {dragged:g}%, after {100 - dragged:g}%"
     )
 
-    comparison.evaluate("node => { node.position = 100; }")
-    expect(comparison).to_have_attribute("position", "100")
+    handle.fill("100")
+    expect(comparison).to_have_attribute("data-lf-position", "100")
     handle.focus()
     page.keyboard.press("End")
     expect(handle).to_be_focused()
-    width = handle.evaluate(
+    width = handle_face.evaluate(
         "node => getComputedStyle(node).outlineStyle === 'none' ? 0 :"
         " parseFloat(getComputedStyle(node).outlineWidth)"
     )
@@ -946,7 +944,7 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     slider.click()
     shot.get_by_role("button", name="Image options").click()
     shot.get_by_role("button", name="100%", exact=True).click()
-    divider = shot.get_by_role("scrollbar")
+    divider = shot.get_by_role("slider")
     divider.press("Home")
     divider.press("ArrowRight")
     slider.focus()
@@ -963,10 +961,12 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     expect(slider).to_be_focused()
     assert slider.evaluate("(node, focused) => node === focused", focused)
     expect(slider).to_have_attribute("aria-checked", "true")
-    expect(shot.locator("wa-comparison")).to_have_attribute("position", "1")
+    expect(shot.locator(".lf-shotcomparison")).to_have_attribute(
+        "data-lf-position", "1"
+    )
     expect(actual).to_have_attribute("aria-pressed", "true")
     shot.get_by_role("radio", name="Pair", exact=True).click()
-    expect(shot.locator("wa-comparison")).to_have_count(0)
+    expect(shot.locator(".lf-shotcomparison")).to_have_count(0)
     assert shot.locator(".lf-shotframe").first.evaluate(
         "(node, old) => node === old", first_frame
     )
@@ -974,7 +974,9 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
         "(node, old) => node === old", first_image
     )
     slider.click()
-    expect(shot.locator("wa-comparison")).to_have_attribute("position", "1")
+    expect(shot.locator(".lf-shotcomparison")).to_have_attribute(
+        "data-lf-position", "1"
+    )
 
     restate(shot, {"after": large_src[1]})
     error = "before is 600px wide and after is 1200px — a pair has to be shot at one viewport"

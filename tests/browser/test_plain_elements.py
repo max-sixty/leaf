@@ -398,11 +398,11 @@ PLAN = """
 <lf-group id="plan" label="Which plan?">
   <p id="premise">Seats are billed monthly on every plan.</p>
   <lf-select id="plan-choice">
-    <wa-select placeholder="Choose a plan">
-      <wa-option value="starter">Starter</wa-option>
-      <wa-option value="team">Team</wa-option>
-      <wa-option value="scale">Scale</wa-option>
-    </wa-select>
+    <demo-select placeholder="Choose a plan">
+      <demo-option value="starter">Starter</demo-option>
+      <demo-option value="team">Team</demo-option>
+      <demo-option value="scale">Scale</demo-option>
+    </demo-select>
   </lf-select>
 </lf-group>
 """
@@ -410,10 +410,10 @@ CHOSEN = '<lf-chosen id="plan-chosen" for="plan-choice"></lf-chosen>'
 QUOTED_PLAN = """
 <lf-sample id="quoted-plan" label="A quoted choice">
   <lf-select id="quoted-choice" value="starter">
-    <wa-select>
-      <wa-option value="starter">Starter</wa-option>
-      <wa-option value="team">Team</wa-option>
-    </wa-select>
+    <demo-select>
+      <demo-option value="starter">Starter</demo-option>
+      <demo-option value="team">Team</demo-option>
+    </demo-select>
   </lf-select>
 </lf-sample>
 """
@@ -448,7 +448,7 @@ def pick(page, widget, value):
     `change` once it has drawn the choice, after the press returns."""
     select = page.locator(f"#{widget}")
     select.get_by_role("combobox").click()
-    select.locator(f'wa-option[value="{value}"]').click()
+    select.locator(f'demo-option[value="{value}"]').click()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -472,7 +472,7 @@ def test_a_component_with_no_code_for_leaf_records_what_its_declaration_names(
     assert chosen(serve.page_dir) == [("plan-choice", "team")]
     expect_obligations_answered(page, "1/1")
 
-    select.locator('wa-option[value="team"]').evaluate(
+    select.locator('demo-option[value="team"]').evaluate(
         "node => { node.textContent = 'Team, billed yearly'; }"
     )
     expect(shown).to_have_value("Team, billed yearly")
@@ -487,7 +487,7 @@ def test_a_component_with_no_code_for_leaf_records_what_its_declaration_names(
 
     tab_onto(shown)
     page.keyboard.press("Enter")
-    expect(select.locator("wa-select")).to_have_js_property("open", True)
+    expect(select.locator("demo-select")).to_have_js_property("open", True)
     page.keyboard.press("ArrowDown")
     page.keyboard.press("ArrowDown")
     with sending(page, "the pick"):

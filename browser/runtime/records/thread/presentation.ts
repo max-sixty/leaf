@@ -19,7 +19,7 @@
    may be a margin card, and runs independently: its selected route may itself need
    this renderer to finish. Its caret follows the actual returned editor; its failures
    reach the page's existing asynchronous error channel. */
-import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
+import { Cause, Effect } from "/vendor/effect-ui.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { reportPageError } from "../../transport/layer-client.js";
 import { readThreads, threadList } from "./state.js";
@@ -245,22 +245,20 @@ export function createThreadPresentation({
           .catch((error) => reportPageError(error, `Reply continuation failed`));
       })();
     }).pipe(
-      Effect.onExit((exit) =>
-        Exit.isSuccess(exit)
-          ? Effect.void
-          : Effect.sync(() => {
-              abort.abort();
-              if (Cause.hasInterruptsOnly(exit.cause)) return;
-              if (!current()) return;
-              // Placement and control preparation both read visual coordinates. A
-              // failure in either invalidates the proxies retained from the previous
-              // reading.
-              anchorControls.withholdVisualActions();
-              read.abort();
-              primary?.reader.cancel();
-              if (!current()) return;
-              retainThreadSeats(batch);
-            }),
+      Effect.onError((cause) =>
+        Effect.sync(() => {
+          abort.abort();
+          if (Cause.hasInterruptsOnly(cause)) return;
+          if (!current()) return;
+          // Placement and control preparation both read visual coordinates. A
+          // failure in either invalidates the proxies retained from the previous
+          // reading.
+          anchorControls.withholdVisualActions();
+          read.abort();
+          primary?.reader.cancel();
+          if (!current()) return;
+          retainThreadSeats(batch);
+        }),
       ),
     );
   }

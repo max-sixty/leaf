@@ -1,6 +1,5 @@
 /* Compiled from lf-shot.ts by build/typescript.mjs; edit that file. */ import { Component } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
-import "/vendor/webawesome-views.js";
 import {
   inspectionOf,
   isView,

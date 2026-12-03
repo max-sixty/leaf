@@ -393,21 +393,16 @@ a member needs no prose edit. Where prose must repeat such a list, a test checks
 prose against the code's copy (`tests/AGENTS.md`, "Put each assertion at the boundary
 that owns it").
 
-In shipped text (the references, package instructions and registries, `--help`, UI
-strings, `SKILL.md`) and agent instructions (the `AGENTS.md` files and project skills),
-a review reports these defects:
+In shipped text and agent instructions, a review reports these defects:
 
 - text written for a reader other than the one the text addresses, such as an
   explanation of a mechanism that reader doesn't need. In maintainer guidance, that
   includes a sentence explaining how the diff's code works, which belongs in the
   module's header; the guidance says what other code must rely on;
 - a second copy of a rule another text owns;
-- a rule or boilerplate example that a change to Leaf's own code would make
-  unnecessary, such as one that has each caller repeat a step a shared helper or
-  Layout could take, avoid a trap a different default would remove, or set attributes a
-  widget needs to work. Making a widget's own contract work on the elements inside it
-  keeps a guarantee rather than overriding the author; editorial judgment that depends
-  on the page's content stays in prose. The review names that change ("Fix the
+- a rule or example that a change to Leaf's own code would make unnecessary, such as
+  one that has each caller repeat a step a shared helper or Layout could take, or avoid
+  a trap a different default would remove. The review names that change ("Fix the
   underlying issue");
 - a sentence its reader can parse only on a second read, as with a coined term used
   without its definition, a pronoun whose antecedent sits in another clause or only in

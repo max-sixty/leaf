@@ -14,12 +14,13 @@
 
 /* An option's words ask it whether it shares a row (`--lf-option-in-row`, options.css),
  * a property that doesn't inherit, and a style query asks an element's parent, which
- * for the words is the outlet its view holds them in. So the boxes between the option
- * and its words pass the option's answer down. */
-lf-option > [data-lf-gen],
-lf-option > [data-lf-gen] > span,
-lf-option > [data-lf-gen] > span > [data-lf-authored] {
-  --lf-option-in-row: inherit;
+ * for the words is the outlet its view holds them in. So the outlet, and each node of
+ * the view that holds it, passes the option's answer down. */
+@scope (lf-option) to (:scope > :not([data-lf-gen]), :scope [data-lf-authored] > *) {
+  :scope :has([data-lf-authored]),
+  :scope [data-lf-authored] {
+    --lf-option-in-row: inherit;
+  }
 }
 
 @scope (lf-option) to ([data-lf-authored]) {

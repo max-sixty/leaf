@@ -182,6 +182,7 @@ import { markdownWords } from "/runtime/lib/markdown.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";
 import { AddField, addedOptions } from "./lf-options-addition.js";
 import {
+  drawn,
   KeyBadge,
   SECTION,
   groupOf,
@@ -369,23 +370,19 @@ export const ReachAnother = Command.make("ReachAnother", {}, () =>
   }),
 );
 
-// What the view of the widget `id` drew at the top of its box, short of the author's
-// children, as `DRAWN` (lf-option.js) reads it from the widget's element. The group's
-// keys stand on its view, which holds a nested group's too, so each names its group or
-// option.
-const drawnIn = (id        ) => `#${CSS.escape(id)} > [data-lf-gen] > * >`;
-
 // The group's keys (`lfCommands`): a numbered command for each option, another option
 // and Done, which the obligation view forwards. Each mark and key badge stands in its
-// option's own view, and the add field and the badges of another option and Done in
-// the group's, so each row names its control and badge by selector there.
+// option's own view, and the add field, Done and their badges in the group's, so each
+// row names its control and badge by selector there. The keys stand on the group's
+// view, which holds the options and any group nested in them, so each selector names
+// its widget by id and stops at that widget's outlet (`drawn`).
 const groupKeys = (
   props              ,
   identities                   ,
   faces                                                                ,
 )                            => {
   const { state, offered, multiple } = props;
-  const drawn = drawnIn(props.id);
+  const group = `#${CSS.escape(props.id)}`;
   const numbers = new Map(identities.map((identity, index) => [identity, index + 1]));
   const digit = (identity        ) => {
     const number = numbers.get(identity) ?? 0;
@@ -400,9 +397,9 @@ const groupKeys = (
       ...faces.map(({ id, title, recommended }) => ({
         id: `option.choose-${id}`,
         contextKeys: digit(`choose:${id}`),
-        control: `${drawnIn(id)} .lf-pick[role=checkbox]`,
+        control: drawn(".lf-pick[role=checkbox]", `#${CSS.escape(id)}`),
         decision: true,
-        bindingBadge: `${drawnIn(id)} .lf-key-badge`,
+        bindingBadge: drawn(".lf-key-badge", `#${CSS.escape(id)}`),
         title,
         recommended,
         when: choosing,
@@ -413,9 +410,9 @@ const groupKeys = (
             {
               id: "option.write",
               contextKeys: digit("write"),
-              control: `${drawn} .lf-another leaf-text`,
+              control: drawn(".lf-another leaf-text", group),
               decision: true,
-              bindingBadge: `${drawn} .lf-another > .lf-key-badge`,
+              bindingBadge: drawn(".lf-another > .lf-key-badge", group),
               title: "Another option",
               when: choosing,
               message: OptionsMessage.ReachedAnother(),
@@ -428,10 +425,10 @@ const groupKeys = (
             {
               id: "option.done",
               contextKeys: digit("done"),
-              control: ".lf-done",
+              control: drawn(".lf-done", group),
               decision: true,
               commits: true,
-              bindingBadge: `${drawn} lf-options-done .lf-key-badge`,
+              bindingBadge: drawn("lf-options-done .lf-key-badge", group),
               title: "Done",
               description: isAnswered(state)
                 ? "Take back Done and keep choosing"

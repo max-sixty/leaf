@@ -202,17 +202,17 @@ lf-worktree-diffs > lf-worktree + lf-worktree {
 
 /* The author's evidence, which the view holds in the disclosure's body (`authored`),
    and which stands among the worktree's own children before it draws. */
-lf-worktree {
-  :is(&, & > :where([data-lf-gen]) > * > * > :where([data-lf-authored]))
+@scope (lf-worktree) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
+  :is(:scope, :scope :where([data-lf-authored]))
     > :last-child:where(:not([data-lf-gen])) {
     margin-block-end: 0;
   }
 
-  :is(&, & > :where([data-lf-gen]) > * > * > :where([data-lf-authored])) > p {
+  :is(:scope, :scope :where([data-lf-authored])) > p {
     margin-block: var(--lf-sp-2) var(--lf-sp-3);
   }
 
-  :is(&, & > :where([data-lf-gen]) > * > * > :where([data-lf-authored])) > aside {
+  :is(:scope, :scope :where([data-lf-authored])) > aside {
     margin-block: var(--lf-sp-3);
     padding: var(--lf-sp-2) var(--lf-sp-3);
     border-inline-start: 1px solid var(--lf-accent);
@@ -227,7 +227,7 @@ lf-worktree {
     }
   }
 
-  :is(&, & > :where([data-lf-gen]) > * > * > :where([data-lf-authored])) > details {
+  :is(:scope, :scope :where([data-lf-authored])) > details {
     margin-block: var(--lf-sp-2) var(--lf-sp-3);
     padding: 0;
     color: var(--lf-muted);

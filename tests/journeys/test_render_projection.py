@@ -498,10 +498,10 @@ def test_a_moved_card_identifies_its_user_origin_across_tabs(browser, serve):
     second.keyboard.press("g")
     second.keyboard.press("Shift+p")
     expect(
-        second.get_by_role("button", name=re.compile(r"^Open queued: Queued for "))
+        second.get_by_role("button", name=re.compile(r"^Show Queued for "))
     ).to_be_visible()
     expect(
-        second.get_by_role("button", name=re.compile(r"^Open my change"))
+        second.get_by_role("button", name=re.compile(r"^Show my change"))
     ).to_have_count(0)
     second.keyboard.press("Escape")
     assert (
@@ -821,10 +821,10 @@ def test_a_thread_obligation_waits_until_answered(browser, serve):
     # column, so an 8px margin of the press's own draws a hairline with dead ground
     # under it, on every thread the agent asks a set question in.
     seam = page.locator("#tq-set").evaluate(
-        """el => { const done = el.shadowRoot.querySelector('.lf-done');
+        """el => { const done = el.querySelector('.lf-done');
                    // A thread's group draws no add field, so the cell above Done is
                    // its last option.
-                   const last = el.querySelector(':scope > lf-option:last-of-type');
+                   const last = [...el.querySelectorAll('lf-option')].at(-1);
                    const a = last.getBoundingClientRect();
                    const b = done.getBoundingClientRect();
                    return {gap: Math.round((b.top - a.bottom) * 10) / 10,

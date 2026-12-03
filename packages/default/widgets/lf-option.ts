@@ -67,19 +67,22 @@ const Face = Schema.Struct({
 });
 export type Face = typeof Face.Type;
 
-// What a widget's view drew, at the top of its box, short of the author's children it
-// holds (`authored`), where a nested option's own controls stand.
-export const DRAWN = ":scope > [data-lf-gen] > * >";
+// What the view of a widget drew that `selector` names, short of the author's children
+// it holds (`authored`), where a nested option's own controls stand, however deep the
+// view stands it. `at` names the widget: `:scope` where a query starts from it, or its
+// own selector where the query starts elsewhere, as a drawn row's does.
+export const drawn = (selector: string, at = ":scope") =>
+  `${at} > [data-lf-gen] ${selector}:not(${at} [data-lf-authored] *)`;
 
 // The mark's own scope and a pick's, which read the group as it stands when asked.
 export const markOf = (option: Element): HTMLElement | null =>
-  option.querySelector<HTMLElement>(`${DRAWN} .lf-pick[role=checkbox]`);
+  option.querySelector<HTMLElement>(drawn(".lf-pick[role=checkbox]"));
 export const optionsOf = (host: Element): HTMLElement[] =>
   authoredChildren(host).filter(
     (c): c is HTMLElement => c instanceof HTMLElement && c.localName === "lf-option",
   );
 export const fieldOf = (host: Element): HTMLElement | null =>
-  host.querySelector<HTMLElement>(`${DRAWN} .lf-another leaf-text`);
+  host.querySelector<HTMLElement>(drawn(".lf-another leaf-text"));
 /** The group `option` answers in. */
 export const groupOf = (option: Element): HTMLElement | null =>
   option.parentElement?.closest("lf-options") ?? null;

@@ -2414,10 +2414,11 @@ def test_alt_inside_a_stacked_bar_takes_that_bar(engine, request, serve):
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_alt_takes_a_chart_s_axis_legend_entry_or_text(engine, request, serve):
     """Alt over an axis's tick labels aims at the axis, over a legend entry at that
-    entry, and over a text the chart draws, such as the axis's title or the second of
-    two labels that say the same, at that text, and Alt and a click comment on each,
-    named by the axis or by its words. The target picker and a screen reader's
-    responses offer the axes and the legend's entries."""
+    entry, and over a text the chart draws, such as the axis's title or a label, at
+    that text, and Alt and a click comment on each, named by the axis or by its words.
+    A label whose words the chart says twice names neither copy, so Alt there aims at
+    the whole chart. The target picker and a screen reader's responses offer the axes
+    and the legend's entries."""
     body = """{
   ariaLabel: "Hours by week for two teams, both peaking in week 2",
   color: {legend: true},
@@ -2431,7 +2432,7 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(engine, request, serve):
       ],
       {x: "week", y: "hours", stroke: "team"},
     ),
-    Plot.text([[1, 30], [1, 20]], {text: ["peak", "peak"]}),
+    Plot.text([[1, 30], [1, 25], [1, 20]], {text: ["peak", "dip", "dip"]}),
   ],
 }"""
     page = open_page(
@@ -2477,7 +2478,7 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(engine, request, serve):
             "x axis, week",
             "axis:x",
         ),
-        (chart.locator("[data-lf-plot=text] text").nth(1), "peak", "text:peak;2"),
+        (chart.locator("[data-lf-plot=text] text").first, "peak", "text:peak"),
         (chart.locator("[data-lf-plot='y-axis label'] text"), "hours", "text:hours"),
         (
             chart.locator('[class$="-swatch"]').nth(1),
@@ -2500,6 +2501,13 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(engine, request, serve):
         # The thread's card stands beside its part, over the next one.
         page.keyboard.press("Escape")
         expect(page.locator(".lf-margin-preview")).to_be_hidden()
+    dip = chart.locator("[data-lf-plot=text] text").nth(1).bounding_box()
+    page.mouse.move(dip["x"] + dip["width"] / 2, dip["y"] + dip["height"] / 2)
+    waited_out(page)
+    page.keyboard.down("Alt")
+    expect(aimed).to_have_count(1)
+    assert aimed.evaluate("(node, chart) => node === chart", chart.element_handle())
+    page.keyboard.up("Alt")
     anchors = [
         event["anchor"]
         for event in events_model.read_events(serve.page_dir)
@@ -2507,7 +2515,7 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(engine, request, serve):
     ]
     assert anchors == [
         {"section": "p-parts", "visual": visual}
-        for visual in ("axis:x", "text:peak;2", "text:hours", "legend:frontend")
+        for visual in ("axis:x", "text:peak", "text:hours", "legend:frontend")
     ]
 
 

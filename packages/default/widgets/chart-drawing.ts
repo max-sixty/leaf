@@ -5,17 +5,20 @@
  *
  * Besides its points, a chart's parts are what Plot draws to say what the points
  * mean: each axis, each entry of a legend, and each other text, such as an axis's
- * title, a line's label or a note beside a rule. An axis is its tick labels, framed by
- * a box Leaf draws round them, in which a pointer takes the axis, as a press on its
- * ticks does; Plot draws each side and each facet's axis on its own, and each is a
- * part. The chart lists its axes and legend entries, which a reader picks by key or
- * hears among the chart's responses, and finds a text only when the pointer is on it
- * or a comment names it, since a chart may label every bar. A text is named by its
- * words, so a comment on it stays while its place changes; of two that say the same,
- * the second is named by its words and `;2`. A pointer on a point's mark takes the
- * point before a text, so a line's label within the line's reach takes the line's
- * point. Rules, ticks and the frame say no words of their own and stay the whole
- * chart's. */
+ * title, a line's label or a note beside a rule. An axis is its tick labels, over a
+ * box drawn beneath them in Plot's own group, so a press on a label or in a gap
+ * between two takes the axis, a mark Plot draws over the axis takes the press as it
+ * takes the eye, and a press on the axis's ticks takes it too. The chart lists its
+ * axes and legend entries, which a reader picks by key or hears among the chart's
+ * responses, and finds a text only when the pointer is on it or a comment names it,
+ * since a chart may label every bar. An axis is named by its scale, and an entry or a
+ * text by its words, so a comment on it stays while its place changes. A name the
+ * chart draws twice, as words said twice or an axis Plot draws on both sides, names
+ * neither copy, as a passage quoted twice names neither (root AGENTS.md, "Validate
+ * once and share readings"), so a press on one takes the whole chart. A pointer on a
+ * point's mark takes the point before a text, so a line's label within the line's
+ * reach takes the line's point. Rules, tick marks and the frame say no words of their
+ * own and stay the whole chart's. */
 import type { PlotOptions } from "@observablehq/plot";
 import { keeps } from "/runtime/lib/keeps.js";
 import {
@@ -59,7 +62,7 @@ const said = (text: Element) => {
 };
 
 // How far an axis's box stands from its tick labels, and from the drawing's edge so
-// its outline isn't cut there, in the drawing's units.
+// its outline isn't cut there, in pixels.
 const PAD = 2;
 const EDGE = 1;
 
@@ -241,11 +244,14 @@ type Furniture = {
   // The parts a reader picks from a list: legend entries, then axes.
   listed: Part[];
   texts: Part[];
-  // Each scale's first axis, which a press on its ticks takes.
   axes: Map<string, Part>;
-  // Each axis's box, with the tick labels it frames.
+  // Each box beneath an axis's tick labels, with the group of labels it lies in.
   boxes: Array<{ box: SVGRectElement; around: Element }>;
 };
+
+// The parts whose names occur once among `parts`.
+const once = (parts: Part[]) =>
+  parts.filter((part) => parts.filter((other) => other.id === part.id).length === 1);
 
 export class ChartDrawing {
   readonly #found = new Map<string, { point: Point; part: Part } | null>();
@@ -363,18 +369,9 @@ export class ChartDrawing {
 
   #furnish() {
     if (this.#furniture) return this.#furniture;
-    const { built, svg, marks } = this.nodes;
-    const furniture: Furniture = { listed: [], texts: [], axes: new Map(), boxes: [] };
-    const named = new Set<string>();
-    // Of two that say the same, the second takes `;2` after its name.
-    const add = (parts: Part[], name: string, element: Element, label: string) => {
-      let id = name;
-      for (let n = 2; named.has(id); n++) id = `${name};${n}`;
-      named.add(id);
-      const part = { id, element, label };
-      parts.push(part);
-      return part;
-    };
+    const { built, svg } = this.nodes;
+    const entries: Part[] = [];
+    const texts: Part[] = [];
     // Plot sets its legends, and the title and caption an author gives it, beside the
     // drawing. A colour ramp is one entry, named by its title.
     for (const beside of built === svg ? [] : built.children) {
@@ -382,65 +379,88 @@ export class ChartDrawing {
       const ramp = beside instanceof SVGSVGElement;
       if (!ramp && !beside.matches('[class*="-swatches"]')) {
         const words = beside.textContent?.replace(/\s+/g, " ").trim();
-        if (words) add(furniture.texts, TEXT + written(words), beside, words);
+        if (words)
+          texts.push({ id: TEXT + written(words), element: beside, label: words });
         continue;
       }
-      const entries = ramp ? [beside] : beside.querySelectorAll('[class$="-swatch"]');
-      for (const entry of entries) {
+      for (const entry of ramp
+        ? [beside]
+        : beside.querySelectorAll('[class$="-swatch"]')) {
         const title = ramp ? entry.querySelector(":scope > text") : entry;
         const words = title?.textContent?.replace(/\s+/g, " ").trim() ?? "";
-        const name = LEGEND + written(words || "ramp");
-        add(furniture.listed, name, entry, words ? `legend, ${words}` : "legend");
+        entries.push({
+          id: LEGEND + written(words || "ramp"),
+          element: entry,
+          label: words ? `legend, ${words}` : "legend",
+        });
       }
     }
     const titles = [...svg.querySelectorAll("text")].filter(
       (text) => axisGroup(text)?.kind === "label",
     );
+    const drawn: Part[] = [];
     for (const group of svg.querySelectorAll("g[data-lf-plot]")) {
       const axis = axisGroup(group);
       if (axis?.group !== group || axis.kind !== "tick label") continue;
       const title = titles.find((text) => axisGroup(text)?.scale === axis.scale);
       const label = `${axis.scale} axis${title ? `, ${said(title)}` : ""}`;
+      drawn.push({ id: AXIS + axis.scale, element: group, label });
+    }
+    const axes = once(drawn);
+    const boxes: Furniture["boxes"] = [];
+    for (const { element } of axes) {
       // Plot draws a faceted chart's tick labels in a group for each facet.
-      const facets = group.querySelectorAll(":scope > g");
-      for (const around of facets.length ? facets : [group]) {
+      const facets = element.querySelectorAll(":scope > g");
+      for (const around of facets.length ? facets : [element]) {
         const box = document.createElementNS(SVG, "rect");
         box.setAttribute("class", "lf-chart-axis");
-        marks.append(box);
-        furniture.boxes.push({ box, around });
-        const part = add(furniture.listed, AXIS + axis.scale, box, label);
-        if (!furniture.axes.has(axis.scale)) furniture.axes.set(axis.scale, part);
+        around.prepend(box);
+        boxes.push({ box, around });
       }
     }
     for (const text of svg.querySelectorAll("text")) {
       if (axisGroup(text)?.kind === "tick label") continue;
       const words = said(text);
-      if (words) add(furniture.texts, TEXT + written(words), text, words);
+      if (words) texts.push({ id: TEXT + written(words), element: text, label: words });
     }
-    return (this.#furniture = furniture);
+    const listed = [...once(entries), ...axes];
+    const scales = new Map(axes.map((part) => [part.id.slice(AXIS.length), part]));
+    return (this.#furniture = { listed, texts: once(texts), axes: scales, boxes });
   }
 
-  // Each axis's box round its tick labels as they stand in the window, in the
-  // drawing's units, inside the drawing's edge.
+  // Each axis's box round its tick labels as they stand in the window, inside the
+  // drawing's edge, in the units of the group it lies in.
   #frame(boxes: Furniture["boxes"]) {
-    const { svg } = this.nodes;
-    const screen = svg.getScreenCTM();
-    if (!screen) return;
-    const into = screen.inverse();
-    const { width, height } = svg.viewBox.baseVal;
+    const edge = this.nodes.svg.getBoundingClientRect();
     for (const { box, around } of boxes) {
-      const shown = around.getBoundingClientRect();
-      if (!shown.width && !shown.height) continue;
-      const from = new DOMPoint(shown.left, shown.top).matrixTransform(into);
-      const to = new DOMPoint(shown.right, shown.bottom).matrixTransform(into);
-      const left = Math.max(EDGE, from.x - PAD);
-      const top = Math.max(EDGE, from.y - PAD);
-      const right = Math.min(width - EDGE, to.x + PAD);
-      const bottom = Math.min(height - EDGE, to.y + PAD);
-      keeps(box, "x", String(left));
-      keeps(box, "y", String(top));
-      keeps(box, "width", String(Math.max(0, right - left)));
-      keeps(box, "height", String(Math.max(0, bottom - top)));
+      const screen = box.getScreenCTM();
+      const labels = [...around.querySelectorAll(":scope > text")]
+        .map((text) => text.getBoundingClientRect())
+        .filter((rect) => rect.width || rect.height);
+      if (!screen || !labels.length) continue;
+      const left = Math.max(
+        edge.left + EDGE,
+        Math.min(...labels.map((r) => r.left)) - PAD,
+      );
+      const top = Math.max(
+        edge.top + EDGE,
+        Math.min(...labels.map((r) => r.top)) - PAD,
+      );
+      const right = Math.min(
+        edge.right - EDGE,
+        Math.max(...labels.map((r) => r.right)) + PAD,
+      );
+      const bottom = Math.min(
+        edge.bottom - EDGE,
+        Math.max(...labels.map((r) => r.bottom)) + PAD,
+      );
+      const into = screen.inverse();
+      const from = new DOMPoint(left, top).matrixTransform(into);
+      const to = new DOMPoint(right, bottom).matrixTransform(into);
+      keeps(box, "x", String(from.x));
+      keeps(box, "y", String(from.y));
+      keeps(box, "width", String(Math.max(0, to.x - from.x)));
+      keeps(box, "height", String(Math.max(0, to.y - from.y)));
     }
   }
 

@@ -377,9 +377,9 @@ const ChartSurface = Mount.makeStream(
                 : id.startsWith(AXIS)
                   ? `${id.slice(AXIS.length)} axis`
                   : id.startsWith(LEGEND)
-                    ? `legend, ${unwritten(id.slice(LEGEND.length).split(";")[0] ?? "")}`
+                    ? `legend, ${unwritten(id.slice(LEGEND.length))}`
                     : id.startsWith(TEXT)
-                      ? unwritten(id.slice(TEXT.length).split(";")[0] ?? "")
+                      ? unwritten(id.slice(TEXT.length))
                       : null,
           },
         });

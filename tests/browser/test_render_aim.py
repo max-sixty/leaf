@@ -2081,7 +2081,7 @@ def test_a_key_still_reaches_its_control_after_an_aimed_press(browser, serve):
     page.locator("#opt-shim .lf-pick").focus()
     with sending(page, "the pick"):
         page.keyboard.press(" ")
-    expect(page.locator("#approach > lf-option[selected]")).to_have_count(1)
+    expect(page.locator("#approach lf-option[selected]")).to_have_count(1)
     assert [
         e["action"] for e in events_model.read_events(serve.page_dir) if "action" in e
     ] == ["choose"]
@@ -2205,7 +2205,7 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
     )
     # The press did nothing to the page: not a pick, not a focus, nothing in the markup
     # but the composer's own outline on the element it is about.
-    expect(page.locator("#approach > lf-option[selected]")).to_have_count(0)
+    expect(page.locator("#approach lf-option[selected]")).to_have_count(0)
     assert (
         page.evaluate(PAGE_MARKUP).replace(' class="lf-mark-el lf-pending"', "")
         == before

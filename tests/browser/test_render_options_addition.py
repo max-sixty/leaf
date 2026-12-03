@@ -93,7 +93,7 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     assert same_face(field.evaluate(typography), option.evaluate(typography))
     option_text_x = option.evaluate(
         """el => {
-             const text = [...el.childNodes].find(
+             const text = [...el.querySelector('[data-lf-authored]').childNodes].find(
                n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
              const range = document.createRange();
              range.selectNodeContents(text);
@@ -107,7 +107,7 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
                                  - parseFloat(s.borderBottomWidth); }"""
     assert abs(form.evaluate(inner_height) - option.evaluate(inner_height)) < 0.5
 
-    card_words = page.locator("#br-steel > strong")
+    card_words = page.locator("#br-steel strong")
     card_field = page.locator("#bracket .lf-another leaf-text")
     assert same_face(card_field.evaluate(typography), card_words.evaluate(typography))
     assert abs(card_field.bounding_box()["x"] - card_words.bounding_box()["x"]) < 0.5
@@ -234,7 +234,7 @@ def test_an_option_mark_keeps_addition_and_clarification_as_separate_routes(
     page.keyboard.press("Enter")
     expect(mark).to_be_focused()
     expect(page.locator("#storage-options .lf-another leaf-text")).not_to_be_focused()
-    expect(page.locator("#storage-options > lf-option[selected]")).to_have_count(0)
+    expect(page.locator("#storage-options lf-option[selected]")).to_have_count(0)
 
     # Located on the obligation shows its discussion beside it, so c enters the reply
     # instead of adding an answer or opening another comment box.
@@ -246,7 +246,7 @@ def test_an_option_mark_keeps_addition_and_clarification_as_separate_routes(
     expect(page.locator("#storage-options .lf-another leaf-text")).not_to_be_focused()
     page.keyboard.press("Escape")
     expect(reply).not_to_be_focused()
-    expect(page.locator("#storage-options > lf-option[selected]")).to_have_count(0)
+    expect(page.locator("#storage-options lf-option[selected]")).to_have_count(0)
 
 
 def test_the_add_field_hands_its_words_to_the_option_it_drew(held_events, serve):
@@ -269,7 +269,7 @@ def test_the_add_field_hands_its_words_to_the_option_it_drew(held_events, serve)
     )
     holding(page, held, 1, "the added option")
 
-    added = page.locator("#jobs > lf-option[data-lf-added]")
+    added = page.locator("#jobs lf-option[data-lf-added]")
     expect(added).to_have_count(1)
     expect(added).to_contain_text(words)
     expect(field).to_have_js_property("value", "")
@@ -330,7 +330,7 @@ def test_a_pick_made_while_an_option_is_in_flight_cannot_strand_it(held_events, 
     round_trip(page)
     expect(field).to_have_js_property("value", "")
     assert stored_draft_text(page, "option:jobs") is None
-    expect(page.locator("#jobs > lf-option[data-lf-added]")).to_have_count(1)
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(1)
 
 
 @pytest.mark.parametrize("group", ["jobs", "bracket"])
@@ -354,15 +354,15 @@ def test_an_added_option_keeps_the_row_its_field_held(browser, serve, group):
                        return [r.y, r.height - parseFloat(s.borderBottomWidth)]; }"""
     row = form.evaluate(inner)
     page.keyboard.press("Enter")
-    added = page.locator(f"#{group} > lf-option[data-lf-added]")
+    added = page.locator(f"#{group} lf-option[data-lf-added]")
     expect(added).to_have_attribute("selected", "")
     round_trip(page)
     assert added.evaluate(inner) == pytest.approx(row, abs=0.5)
-    authored = page.locator(f"#{group} > lf-option:not([data-lf-added])").evaluate_all(
+    authored = page.locator(f"#{group} lf-option:not([data-lf-added])").evaluate_all(
         "options => options.map(option => option.id)"
     )
     order = (
-        f"() => [...document.querySelectorAll('#{group} > lf-option')].map(o => o.id)"
+        f"() => [...document.querySelectorAll('#{group} lf-option')].map(o => o.id)"
     )
     added_id = added.get_attribute("id")
     assert page.evaluate(order) == [*authored, added_id]
@@ -390,7 +390,7 @@ def test_a_keyboard_press_on_add_leaves_the_user_in_the_field(browser, serve):
     send.focus()
     with sending(page, "the keyboard-pressed add"):
         page.keyboard.press("Space")
-    expect(page.locator("#jobs > lf-option[data-lf-added]")).to_have_count(1)
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(1)
     expect(field).to_be_focused()
 
 
@@ -480,7 +480,7 @@ def test_an_arrival_cannot_hide_an_obligation_draft(browser, serve):
         "button", name="Add and select option", exact=True
     ).click()
     round_trip(page)
-    added = page.locator("#jobs > lf-option[data-lf-added]")
+    added = page.locator("#jobs lf-option[data-lf-added]")
     expect(added).to_contain_text(draft)
     expect(added).to_have_attribute("selected", "")
     roots = [e for e in events_model.read_events(d) if e["kind"] == "comment"]
@@ -522,7 +522,7 @@ def test_on_a_phone_options_draw_no_keys_and_return_adds_a_written_one(browser, 
     field.tap()
     page.keyboard.type("Ask the neighbours first")
     page.keyboard.press("Enter")
-    added = page.locator("#bracket > lf-option[data-lf-added]")
+    added = page.locator("#bracket lf-option[data-lf-added]")
     expect(added).to_have_attribute("selected", "")
     expect(added).to_contain_text("Ask the neighbours first")
     expect(field).to_have_js_property("value", "")
@@ -566,12 +566,12 @@ def test_a_closed_group_answers_only_from_its_options(browser, serve):
         browser, serve(OBLIGATION_PAGE.replace('id="jobs"', 'id="jobs" closed'))
     )
 
-    expect(page.locator("#jobs > lf-option").first).to_be_visible()
+    expect(page.locator("#jobs lf-option").first).to_be_visible()
     expect(page.locator("#jobs .lf-another")).to_have_count(0)
     expect(page.locator("#jobs lf-options-done")).to_be_visible()
     below_last_cell = page.locator("#jobs").evaluate(
         """group => group.getBoundingClientRect().bottom - Math.max(
-          ...[...group.children, ...group.shadowRoot.querySelectorAll('[part~=cell]')]
+          ...[...group.querySelectorAll('lf-option, [part~=cell]')]
             .map((cell) => cell.getBoundingClientRect().bottom))"""
     )
     assert below_last_cell <= 2, below_last_cell
@@ -614,7 +614,9 @@ def test_firefox_s_copy_of_a_group_builds_no_add_field(firefox_browser, serve):
     # From inside an option's words to over the field, where Firefox has moved the
     # selection into the field's shadow root by the time the drag ends.
     start = page.locator("#br-steel").evaluate("""option => {
-      const text = [...option.childNodes].find((node) => node.data?.includes("drop-in"));
+      const walk = document.createTreeWalker(option, NodeFilter.SHOW_TEXT);
+      let text = walk.nextNode();
+      while (!text.data.includes("drop-in")) text = walk.nextNode();
       const range = document.createRange();
       range.setStart(text, text.data.indexOf("drop-in"));
       range.setEnd(text, text.data.indexOf("drop-in") + 1);
@@ -661,7 +663,7 @@ def test_another_option_becomes_a_real_option_without_starting_a_thread(browser,
     )
     expect_obligations_answered(page, "0/3")
 
-    new_option = page.locator("#jobs > lf-option[data-lf-added]")
+    new_option = page.locator("#jobs lf-option[data-lf-added]")
     assert new_option.count() == 1, (
         f"the added option did not stand: {shown(page.lf_errors)}; events={events_model.read_events(d)}; "
         f"group={page.locator('#jobs').inner_html()}"
@@ -691,15 +693,15 @@ def test_another_option_becomes_a_real_option_without_starting_a_thread(browser,
     page.wait_for_function(
         "() => document.body.getAttribute('data-lf-presented') === '1'"
     )
-    expect(page.locator("#jobs > lf-option[data-lf-added]")).to_have_count(1)
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(1)
     expect(page.locator("#job-heater")).to_have_attribute("selected", "")
 
     undo(page)
-    expect(page.locator("#jobs > lf-option[data-lf-added]")).to_have_attribute(
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_attribute(
         "selected", ""
     )
     undo(page)
-    expect(page.locator("#jobs > lf-option[data-lf-added]")).to_have_count(1)
-    expect(page.locator("#jobs > lf-option[selected]")).to_have_count(0)
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(1)
+    expect(page.locator("#jobs lf-option[selected]")).to_have_count(0)
     undo(page)
-    expect(page.locator("#jobs > lf-option[data-lf-added]")).to_have_count(0)
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(0)

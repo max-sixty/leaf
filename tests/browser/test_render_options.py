@@ -166,7 +166,7 @@ def test_substantial_options_stack_and_align_their_facts(browser, serve):
     )
 
     rails = [
-        page.locator(f"#{i} > dl.lf-facts").bounding_box() for i in ("st-sd", "st-pi")
+        page.locator(f"#{i} dl.lf-facts").bounding_box() for i in ("st-sd", "st-pi")
     ]
     for rail, card in zip(rails, (sd, pi), strict=True):
         assert rail["x"] > card["x"] + card["width"] / 2, "the facts rail docks right"
@@ -2353,7 +2353,9 @@ def test_long_chip_labels_stay_inside_a_narrow_column(browser, serve):
     ):
         expect(page.locator(chip_selector)).to_have_text(label)
         geometry = page.locator(chip_selector).evaluate("""el => {
-            const parent = el.parentElement;
+            // The column the chip stands in: its nearest ancestor that draws a box.
+            let parent = el.parentElement;
+            while (getComputedStyle(parent).display === 'contents') parent = parent.parentElement;
             const parentBox = parent.getBoundingClientRect();
             const contentRight = parentBox.right - parseFloat(getComputedStyle(parent).paddingRight);
             const chipBox = el.getBoundingClientRect();

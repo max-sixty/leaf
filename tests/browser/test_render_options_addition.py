@@ -93,7 +93,7 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     assert same_face(field.evaluate(typography), option.evaluate(typography))
     option_text_x = option.evaluate(
         """el => {
-             const text = [...el.childNodes].find(
+             const text = [...el.querySelector('[data-lf-authored]').childNodes].find(
                n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
              const range = document.createRange();
              range.selectNodeContents(text);
@@ -354,15 +354,15 @@ def test_an_added_option_keeps_the_row_its_field_held(browser, serve, group):
                        return [r.y, r.height - parseFloat(s.borderBottomWidth)]; }"""
     row = form.evaluate(inner)
     page.keyboard.press("Enter")
-    added = page.locator(f"#{group} > lf-option[data-lf-added]")
+    added = page.locator(f"#{group} lf-option[data-lf-added]")
     expect(added).to_have_attribute("selected", "")
     round_trip(page)
     assert added.evaluate(inner) == pytest.approx(row, abs=0.5)
-    authored = page.locator(f"#{group} > lf-option:not([data-lf-added])").evaluate_all(
+    authored = page.locator(f"#{group} lf-option:not([data-lf-added])").evaluate_all(
         "options => options.map(option => option.id)"
     )
     order = (
-        f"() => [...document.querySelectorAll('#{group} > lf-option')].map(o => o.id)"
+        f"() => [...document.querySelectorAll('#{group} lf-option')].map(o => o.id)"
     )
     added_id = added.get_attribute("id")
     assert page.evaluate(order) == [*authored, added_id]

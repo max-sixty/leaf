@@ -2035,11 +2035,52 @@ def test_keys_in_threads_act_on_threads(browser, serve):
     page.wait_for_function("box => box.scrollTop === 0", arg=view.element_handle())
     assert page.evaluate(document) == before
 
+    search = page.locator("input.lf-fp-search")
     page.keyboard.press("/")
-    expect(page.locator("input.lf-fp-search")).to_be_focused()
+    expect(search).to_be_focused()
     expect(page.locator(".lf-page-search")).to_be_hidden()
+    page.keyboard.type("about the room")
+    expect(rows).to_have_count(12)
+    # ArrowDown enters at the first match and walks; ArrowUp from the first returns to
+    # search, and ArrowUp from search enters at the last match, scrolling it into view.
+    page.keyboard.press("ArrowDown")
+    expect(rows.first).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(rows.nth(1)).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(rows.first).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(search).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(rows.last).to_be_focused()
+    expect(rows.last).to_be_in_viewport()
+    page.keyboard.press("ArrowDown")
+    expect(search).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(rows.last).to_be_focused()
+    page.keyboard.press("/")
+    expect(search).to_be_focused()
+    expect(search).to_have_value("about the room")
+    # Clicking the scope chip or empty frame inside the search field keeps focus in the input.
+    page.locator(".lf-fp-mode").click()
+    expect(search).to_be_focused()
+    page.locator(".lf-fp-field").click(position={"x": 4, "y": 4})
+    expect(search).to_be_focused()
+    # Escape from a match row closes Threads' search before closing Threads.
+    page.keyboard.press("ArrowDown")
+    expect(rows.first).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(search).to_be_hidden()
+    expect(view).to_be_focused()
+    expect(rows).to_have_count(15)
+    # Enter in Threads' search opens the first matching thread (here, its card on the
+    # page for an anchored passage).
+    page.keyboard.press("/")
+    expect(search).to_be_focused()
     page.keyboard.type("schedule leaves")
     expect(rows.locator(".lf-fp-label")).to_have_text(["Is lunch provided?"])
+    page.keyboard.press("Enter")
+    expect(page.locator(".lf-margin-preview")).to_contain_text("Is lunch provided?")
 
 
 def test_escape_from_threads_search_returns_to_threads(browser, serve):
@@ -5034,10 +5075,26 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(annotations).to_have_count(0)
     expect(menu.locator(".lf-fp-item").last).to_have_text("Search commands for “draw”")
     page.keyboard.press("ArrowDown")
-    expect(search).not_to_be_focused()
+    expect(draw).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(search).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(menu.locator(".lf-fp-item").last).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(search).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(menu.locator(".lf-fp-item").last).to_be_focused()
     page.keyboard.press("/")
     expect(search).to_be_focused()
     expect(search).to_have_value("draw")
+    # Escape from a filtered menu row clears the search and returns focus to the input
+    # before closing the menu.
+    page.keyboard.press("ArrowDown")
+    expect(draw).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(search).to_be_focused()
+    expect(search).to_have_value("")
+    expect(annotations).to_be_visible()
     search.fill("annotations")
     expect(menu.locator(".lf-fp-item").first).to_have_attribute(
         "data-lf-row", "group:annotate"

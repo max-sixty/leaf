@@ -13,18 +13,18 @@ import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import {
   EDITOR_LEAVE_KEYS,
   FloatingPanelView,
-  MENU_STAGE_KEYS,
+  FocusSearch,
   PANEL_KEYS,
   PanelSearchField,
   PanelWalk,
   PresentView,
   ReturnToLeaf,
+  SEARCH_STAGE_KEYS,
   panelWalkModel,
 } from "/runtime/panel/panel-view.js";
 import { PressNews } from "/runtime/records/thread/held-news.js";
 import { timeOfDay } from "/runtime/state/presence.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
-import { settleHtmlCommands } from "./story-commands.mjs";
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = (overrides = {}) => ({
@@ -53,7 +53,7 @@ const scene = (props, steps) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(FloatingPanelView, props);
     const walkModel = panelWalkModel(props.stage);
-    const menuSearching = props.searchMode === "menu";
+    const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
     s.expectMount(DeclareKeys({ declared: PANEL_KEYS }));
     s.expectMount(
       PanelWalk({
@@ -65,10 +65,10 @@ const scene = (props, steps) =>
         walk: null,
       }),
     );
-    if (menuSearching) {
-      s.expectMount(DeclareKeys({ declared: MENU_STAGE_KEYS }));
+    if (listSearching) {
+      s.expectMount(DeclareKeys({ declared: SEARCH_STAGE_KEYS }));
     }
-    s.expectMount(PanelSearchField({ menuSearching }));
+    s.expectMount(PanelSearchField({ listSearching }));
     if (props.stage !== null) {
       s.expectMount(DeclareKeys({ declared: EDITOR_LEAVE_KEYS }));
     }
@@ -350,7 +350,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       s.emitted({ _tag: "PressedShowOnPage" });
       s.click(HtmlLocator.role("button", { name: "Expand" }));
       s.emitted({ _tag: "ToggledExpand" });
-      s.type(Locator.attr("class", "lf-fp-search"), "beta");
+      s.type(Locator.attr("class", "lf-fp-search lf-search-input"), "beta");
       s.emitted({ _tag: "UpdatedQuery", value: "beta" });
       s.change(HtmlLocator.role("combobox", { name: "Group On Me" }), "kind");
       s.emitted({ _tag: "SelectedArrangement", value: "kind" });
@@ -1140,7 +1140,7 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
   });
 });
 
-test("story: menu search keys and comment-field Escape issue their focus Commands and guard no-ops", () => {
+test("story: list search keys walk into Menu and Threads rows, return to search, and guard no-ops", () => {
   story(
     baseProps({
       searchMode: "menu",
@@ -1175,15 +1175,16 @@ test("story: menu search keys and comment-field Escape issue their focus Command
       },
     }),
     (s) => {
-      s.send({ _tag: "SteppedIntoMenuRows" });
-      assert.deepEqual(settleHtmlCommands(s), [
-        ["HtmlCommand.focus", "FloatingPanel.row[versions]"],
-      ]);
+      s.send({ _tag: "SteppedFromSearch", edge: "first" });
+      assert.deepEqual(s.model.walk, { key: "versions", step: 1, kind: "walk" });
 
-      s.send({ _tag: "SteppedToMenuSearch" });
-      assert.deepEqual(settleHtmlCommands(s), [
-        ["HtmlCommand.focus", "FloatingPanel.search"],
-      ]);
+      s.send({ _tag: "SteppedFromSearch", edge: "last" });
+      assert.deepEqual(s.model.walk, { key: "find-commands", step: 2, kind: "walk" });
+
+      s.send({ _tag: "SteppedToSearch" });
+      const [{ command: searchCmd }] = [...s.pending];
+      assert.equal(searchCmd.name, "FloatingPanel.focusSearch");
+      s.resolve(FocusSearch, undefined);
 
       s.send({ _tag: "LeftField" });
       const [{ command: leaveCmd }] = [...s.pending];
@@ -1192,14 +1193,72 @@ test("story: menu search keys and comment-field Escape issue their focus Command
     },
   );
 
-  // Outside menu search or with empty stops, SteppedIntoMenuRows issues no Command.
+  // Threads search walks to first and last matching rows through the same mechanism.
+  story(
+    baseProps({
+      searchMode: "threads",
+      query: "lean",
+      stage: {
+        openingKey: "t-search",
+        route: "threads",
+        threadId: null,
+        rises: false,
+        body: {
+          kind: "threads",
+          props: {
+            drafts: [],
+            open: [
+              {
+                key: "t-first",
+                heading: { pending: false, name: "First match", titled: true },
+                unread: false,
+                resolved: false,
+                userTurn: false,
+                status: null,
+                resolvedAge: null,
+              },
+              {
+                key: "t-last",
+                heading: { pending: false, name: "Last match", titled: true },
+                unread: false,
+                resolved: false,
+                userTurn: false,
+                status: null,
+                resolvedAge: null,
+              },
+            ],
+            openCount: 2,
+            resolved: [],
+            hasResolved: false,
+            resolvedCount: 0,
+            resolvedOpen: false,
+            searched: true,
+            phase: "ready",
+            callbacks: null,
+          },
+        },
+      },
+    }),
+    (s) => {
+      s.send({ _tag: "SteppedFromSearch", edge: "first" });
+      assert.deepEqual(s.model.walk, { key: "t-first", step: 1, kind: "walk" });
+      s.send({ _tag: "SteppedFromSearch", edge: "last" });
+      assert.deepEqual(s.model.walk, { key: "t-last", step: 2, kind: "walk" });
+    },
+  );
+
+  // Outside list search or with empty stops, SteppedFromSearch is a no-op.
+  story(baseProps({ searchMode: "page", stage: null }), (s) => {
+    s.send({ _tag: "SteppedFromSearch", edge: "first" });
+    assert.equal(s.model.walk, null);
+  });
   story(baseProps({ searchMode: "threads", stage: null }), (s) => {
-    s.send({ _tag: "SteppedIntoMenuRows" });
-    assert.deepEqual([...s.pending], []);
+    s.send({ _tag: "SteppedFromSearch", edge: "first" });
+    assert.equal(s.model.walk, null);
   });
   story(baseProps({ searchMode: "menu", stage: null }), (s) => {
-    s.send({ _tag: "SteppedIntoMenuRows" });
-    assert.deepEqual([...s.pending], []);
+    s.send({ _tag: "SteppedFromSearch", edge: "first" });
+    assert.equal(s.model.walk, null);
   });
 });
 

@@ -9,8 +9,9 @@
    and expanded state, derives one props snapshot per paint, and handles the domain events
    this view emits. This component owns the view-local keyboard scopes (`DeclareKeys` /
    `standKeys` on host, stage, search input and editor seat), list walk over the drawn
-   rows (`PanelRowAnyRef`, `walkTarget`, `landOn`), Versions column stepping, menu-search
-   focus handoffs and comment-field Escape. The panel draws one native search field for every scope.
+   rows (`PanelRowAnyRef`, `walkTarget`, `landOn`), Versions column stepping, list-search
+   focus handoffs (Menu and Threads) and comment-field Escape. The panel draws one native
+   search field for every scope.
    Native comment editors retain their caret, words and undo history in an `Adopt` seat. */
 import {
   settlementView,
@@ -23,7 +24,6 @@ import {
   Component,
   Effect,
   Html,
-  HtmlCommand,
   Mount,
   Option,
   Queue,
@@ -42,7 +42,7 @@ import {
   standKeys,
 } from "../dom/keyboard/scopes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
-import { noop, SameNode, strictRef } from "../lib/effect-helpers.js";
+import { SameNode, strictRef } from "../lib/effect-helpers.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { rowArrows } from "../lib/keys.js";
 import { rove } from "../lib/roving.js";
@@ -314,8 +314,8 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
     direction: Schema.Literals([-1, 1]),
     fromTab: Schema.NullOr(TabId),
   },
-  SteppedIntoMenuRows: {},
-  SteppedToMenuSearch: {},
+  SteppedFromSearch: { edge: Schema.Literals(["first", "last"]) },
+  SteppedToSearch: {},
   LeftField: {},
 });
 type FloatingPanelMessage = (typeof FloatingPanelMessage)["Type"];
@@ -395,6 +395,19 @@ export const ReturnToLeaf = Command.make("FloatingPanel.returnToLeaf", {}, () =>
     return Component.noop;
   }),
 );
+
+// Stepping back into the panel's search box moves focus with cause `"move"` so returning
+// from a row never raises a Tab-style focus preview over the results.
+export const FocusSearch = Command.make("FloatingPanel.focusSearch", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const search = Option.getOrNull(yield* refs.lookup(SearchRef));
+    if (search) focusDestination(search, "move");
+    return Component.noop;
+  }),
+);
+
+const isListSearch = (mode: string) => mode === "menu" || mode === "threads";
 
 const focusedWalkKey = (within: Element): string | null => {
   const at = focused();
@@ -499,27 +512,39 @@ export const PANEL_KEYS: DeclaredKeys<FloatingPanelMessage> = (shell, send) => {
   };
 };
 
-// Stands `"In the menu"` on `.lf-fp-stage` while the menu is open so ArrowUp from the
-// first menu row returns focus to the menu's search input.
-export const MENU_STAGE_KEYS: DeclaredKeys<FloatingPanelMessage> = (stage, send) => ({
+const edgeSearchKeys = (stage: Element) => {
+  const at = focused();
+  if (!isHTML(at) || at.dataset.lfWalkKey === undefined) return [];
+  const rows = stage.querySelectorAll<HTMLElement>("[data-lf-walk-key]");
+  if (!rows.length) return [];
+  const bindings: string[] = [];
+  if (rows[0] === at) bindings.push("ArrowUp");
+  if (rows[rows.length - 1] === at) bindings.push("ArrowDown");
+  return bindings;
+};
+
+// Stands `"In the panel's search"` on `.lf-fp-stage` while Menu or Threads search is
+// active so ArrowUp from the first row and ArrowDown from the last row return focus to
+// the search input. Not repeating, so holding an arrow through a long list stops on its
+// edge instead of overshooting; `keys` names only the edge focus stands on so the
+// opposite arrow stays free for `PANEL_KEYS` to walk the list, falling back to both
+// arrows off-edge for the command reference (`?`).
+export const SEARCH_STAGE_KEYS: DeclaredKeys<FloatingPanelMessage> = (stage, send) => ({
   at: stage,
-  title: "In the menu",
-  when: () => {
-    const at = focused();
-    return (
-      isHTML(at) &&
-      at.dataset.lfWalkKey !== undefined &&
-      stage.querySelector("[data-lf-walk-key]") === at
-    );
-  },
+  title: "In the panel's search",
+  when: () => edgeSearchKeys(stage).length > 0,
   rows: [
     {
-      id: "panel.floating.menu.search",
-      keys: ["ArrowUp"],
+      id: "panel.floating.search.back",
+      keys: () => {
+        const edge = edgeSearchKeys(stage);
+        return edge.length > 0 ? edge : ["ArrowUp", "ArrowDown"];
+      },
       title: "back to the search",
       touch: false,
       travels: true,
-      run: () => send(FloatingPanelMessage.SteppedToMenuSearch()),
+      when: () => edgeSearchKeys(stage).length > 0,
+      run: () => send(FloatingPanelMessage.SteppedToSearch()),
     },
   ],
 });
@@ -672,24 +697,25 @@ export const PanelWalk = Mount.make(
     }),
 );
 
-// Keeps field keys on the panel's native search input and stands `"In the menu's search"`
-// on it while the menu is open: Enter clicks the first matching row synchronously in the
-// key's gesture (so the row's command attributes to Enter), and ArrowDown steps into the
-// menu rows.
+// Keeps field keys on the panel's native search input and stands `"In the panel's search"`
+// on it while Menu or Threads search is active: Enter clicks the first matching row
+// synchronously in the key's gesture (so the row's command attributes to Enter), ArrowDown
+// steps into the first row, and ArrowUp steps into the last row (visually directly above
+// the bottom-docked search box).
 export const PanelSearchField = Mount.makeStream(
   "FloatingPanel.searchField",
-  { args: { menuSearching: Schema.Boolean } },
+  { args: { listSearching: Schema.Boolean } },
   (
     input: HTMLInputElement,
-    args: { menuSearching: boolean },
-    changes: Stream.Stream<{ menuSearching: boolean }>,
+    args: { listSearching: boolean },
+    changes: Stream.Stream<{ listSearching: boolean }>,
   ) =>
     Stream.callback<FloatingPanelMessage>((queue) =>
       Effect.gen(function* () {
         keepFieldKeys(input);
         const send = (message: FloatingPanelMessage) =>
           void Queue.offerUnsafe(queue, message);
-        let menuSearching = args.menuSearching;
+        let listSearching = args.listSearching;
         const firstRow = () =>
           input
             .closest(".lf-fp-shell")
@@ -698,25 +724,30 @@ export const PanelSearchField = Mount.makeStream(
           input,
           () => ({
             at: input,
-            title: "In the menu's search",
-            when: () => menuSearching,
+            title: "In the panel's search",
+            when: () => listSearching,
             rows: [
               {
-                id: "panel.floating.menu.first",
+                id: "panel.floating.search.first",
                 keys: ["Enter"],
-                title: "press the first row found",
+                title: "open first match",
                 touch: false,
                 when: () => input.value.trim() !== "" && firstRow() !== null,
                 run: () => firstRow()?.click(),
               },
               {
-                id: "panel.floating.menu.rows",
-                keys: ["ArrowDown"],
+                id: "panel.floating.search.rows",
+                keys: ["ArrowDown", "ArrowUp"],
                 title: "to the rows",
                 touch: false,
                 travels: true,
                 when: () => firstRow() !== null,
-                run: () => send(FloatingPanelMessage.SteppedIntoMenuRows()),
+                runKey: (binding) =>
+                  send(
+                    FloatingPanelMessage.SteppedFromSearch({
+                      edge: binding === "ArrowUp" ? "last" : "first",
+                    }),
+                  ),
               },
             ],
           }),
@@ -725,8 +756,8 @@ export const PanelSearchField = Mount.makeStream(
         yield* Effect.addFinalizer(() => Effect.sync(() => withdraw()));
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
-            if (next.menuSearching === menuSearching) return;
-            menuSearching = next.menuSearching;
+            if (next.listSearching === listSearching) return;
+            listSearching = next.listSearching;
             paintKeysWithin(input);
           }),
         );
@@ -1041,14 +1072,16 @@ export const FloatingPanelView = Html.component({
         FloatingPanelEvents.TurnedTab({ tab: to, fromStrip: fromTab !== null }),
       );
     },
-    SteppedIntoMenuRows: ($) => {
-      if ($.props.searchMode !== "menu") return $.model;
-      const first = panelWalkModel($.props.stage).stops[0];
-      return first !== undefined
-        ? $.run(HtmlCommand.focus(PanelRowAnyRef.at(first), noop))
-        : $.model;
+    SteppedFromSearch: ($, { edge }) => {
+      if (!isListSearch($.props.searchMode)) return $.model;
+      const { stops } = panelWalkModel($.props.stage);
+      const target = edge === "last" ? stops.at(-1) : stops[0];
+      if (target === undefined) return $.model;
+      return $.evolve({
+        walk: { key: target, step: ($.model.walk?.step ?? 0) + 1, kind: "walk" },
+      });
     },
-    SteppedToMenuSearch: ($) => $.run(HtmlCommand.focus(SearchRef, noop)),
+    SteppedToSearch: ($) => $.run(FocusSearch.make({})),
     LeftField: ($) => $.run(ReturnToLeaf.make({})),
   },
   view: (h, model) => {
@@ -1077,6 +1110,7 @@ export const FloatingPanelView = Html.component({
     const roomLabel = expanded ? "Less room to write" : "More room to write";
     const walkModel = panelWalkModel(stage);
     const menuSearching = searchMode === "menu";
+    const listSearching = isListSearch(searchMode);
     const pageSearching = searchMode === "page";
     const field = h.input
       .ref(SearchRef)
@@ -1084,15 +1118,15 @@ export const FloatingPanelView = Html.component({
       .class(
         pageSearching
           ? "lf-fp-search lf-page-search-box lf-search-input"
-          : "lf-fp-search",
+          : "lf-fp-search lf-search-input",
       )
       .attr("name", pageSearching ? "page-search" : "thread-search")
       .attr("placeholder", searchPrompt)
       .attr("data-lf-voice", "leaf")
       .attr("aria-label", pageSearching ? "Search page text" : searchLabel)
       .attr("maxlength", pageSearching ? "160" : undefined)
-      .attr("autocomplete", pageSearching ? "off" : undefined)
-      .attr("spellcheck", pageSearching ? "false" : undefined)
+      .attr("autocomplete", "off")
+      .attr("spellcheck", "false")
       .attr(
         "data-lf-command",
         menuSearching
@@ -1102,7 +1136,7 @@ export const FloatingPanelView = Html.component({
             : undefined,
       )
       .on("input", ({ value }) => emit(FloatingPanelEvents.UpdatedQuery({ value })))
-      .onMount(PanelSearchField({ menuSearching }));
+      .onMount(PanelSearchField({ listSearching }));
     // The picker takes edits as they are typed. Its published search query is trimmed
     // for matching, so writing it back would erase a space before the next word.
     const searchField = pageSearching ? field : field.value(query);
@@ -1154,8 +1188,8 @@ export const FloatingPanelView = Html.component({
                             .children(headNewsView(h, joinedNotice))
                         : null,
                     ),
-                  menuSearching
-                    ? stageEl.onMount(DeclareKeys({ declared: MENU_STAGE_KEYS }))
+                  listSearching
+                    ? stageEl.onMount(DeclareKeys({ declared: SEARCH_STAGE_KEYS }))
                     : stageEl,
                   h.div
                     .class("lf-fp-controls")

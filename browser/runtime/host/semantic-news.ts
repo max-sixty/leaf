@@ -23,7 +23,7 @@
    On Me emptying is news, in the words its empty view says, whoever emptied it: the
    user's last answer, one from another tab, or a revision that took the last
    obligation away. The list is the one the panel's badge counts (state/queue-api.js,
-   `onUserCount`). The user asked to be told when they finish
+   `onUserCountAtom`). The user asked to be told when they finish
    what waits on them, taking words over a flash of the panel's colour for now. */
 import { announces, moved } from "../state/thread/model.js";
 import { NOT_ANSWERED } from "../records/thread/workflow.js";

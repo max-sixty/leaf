@@ -954,7 +954,7 @@ export const shownExtent = (el: Element) =>
 // (`--lf-list-inset`) on the item's start side. Every other box reaches 0, such as an
 // item's second paragraph, which no marker stands beside, or a link that opens an item,
 // which keeps to its own edge. What a target draws (`inkedBox`), where its marks stand
-// (`markedBox`) and the marks a box draws round itself (surfaces.css,
+// (`markedBox`) and the marks a box draws round itself (element-marks.css,
 // `[data-lf-beside-marker]`) all reach by this.
 function markerReach(box: Element): { left: number; right: number } {
   const none = { left: 0, right: 0 };
@@ -1149,7 +1149,7 @@ function markedOf(
     bottom: ink.bottom + room * scale.y,
   };
 }
-// Where the marks Leaf draws round `target` stand (surfaces.css): round each shown
+// Where the marks Leaf draws round `target` stand (element-marks.css): round each shown
 // part, the room its band takes outside what the part draws (`inkedBox`), together;
 // or null where no part shows. Every box states its room whether or not a mark shows,
 // so a surface that stands clear of the marks, such as a thread's card or a preview,

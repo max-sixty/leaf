@@ -9,18 +9,19 @@ import { cssLanguageOptions } from "../../.config/eslint-css-rules.mjs";
 const linter = new Linter({ cwd: fileURLToPath(new URL("../..", import.meta.url)) });
 
 // The messages `rule` reports on `code` in `filename`, given its `options`.
-export function ruleReports(rule, code, { filename, options = [] }) {
+export function ruleReports(rule, code, { filename, options = [], globals = {} }) {
   const languageOptions = filename.endsWith(".ts")
     ? {
         ecmaVersion: "latest",
         sourceType: "module",
+        globals,
         parser: babelParser,
         parserOptions: {
           requireConfigFile: false,
           babelOptions: { presets: ["@babel/preset-typescript"] },
         },
       }
-    : { ecmaVersion: "latest", sourceType: "module" };
+    : { ecmaVersion: "latest", sourceType: "module", globals };
   const messages = linter.verify(
     code,
     [

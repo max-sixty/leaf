@@ -253,6 +253,13 @@ test("effect-component-hardening enforces tag-map updates and bans throw and cas
 });
 
 test("effect-purity bans host I/O and Effect.run* escapes in pure phases and eager boundary args", () => {
+  // Mirror eslint.config.mjs, where browserGlobals populates the global scope.
+  const globals = {
+    document: "readonly",
+    window: "readonly",
+    fetch: "readonly",
+    localStorage: "readonly",
+  };
   const valid = `
     const Cmd = Command.make("C", { args: {} }, () => Effect.sync(() => document.title));
     const Mnt = Mount.make("M", { args: {} }, (el) => Effect.sync(() => window.scrollY));
@@ -263,18 +270,22 @@ test("effect-purity bans host I/O and Effect.run* escapes in pure phases and eag
       subscriptions: () => [Subscription.make("Sub", [], () => Stream.fromEventListener(window, "resize"))],
     });
   `;
-  assert.deepEqual(ruleReports(effectPurityRule, valid, { filename: pkgTsFile }), []);
+  assert.deepEqual(
+    ruleReports(effectPurityRule, valid, { filename: pkgTsFile, globals }),
+    [],
+  );
 
   for (const impure of [
     `Html.component({ name: "Io" }).make({ init: () => ({ t: Date.now() }), update: {}, view: (h) => h.div });`,
     `Html.component({ name: "Dom" }).make({ init: () => null, update: { A: ($) => { void document.body; return $; } }, view: (h) => h.div });`,
+    `Html.component({ name: "Win" }).make({ init: () => null, update: { A: ($) => { void window.scrollY; return $; } }, view: (h) => h.div });`,
     `Html.component({ name: "Run" }).make({ init: () => null, update: { A: ($) => { Effect.runSync(eff); return $; } }, view: (h) => h.div });`,
     `Command.make("Bad", { args: {} }, () => { Effect.runPromise(eff); return Effect.void; });`,
     `Subscription.make("Eager", [fetch("/api")], () => Stream.empty);`,
     `Layer.succeed(Tag, { now: performance.now() });`,
   ]) {
     assert.equal(
-      ruleReports(effectPurityRule, impure, { filename: pkgTsFile }).length,
+      ruleReports(effectPurityRule, impure, { filename: pkgTsFile, globals }).length,
       1,
       impure,
     );

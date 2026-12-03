@@ -1057,10 +1057,11 @@ function isHostIoNode(node, sourceCode) {
     ) {
       return null;
     }
-    // Only flag unresolved globals (not shadowed locals/parameters named `window` etc.).
+    // Only flag unresolved or configured globals (not shadowed locals or parameters).
     let scope = sourceCode.getScope(node);
     while (scope) {
-      if (scope.set.has(node.name)) return null;
+      const variable = scope.set.get(node.name);
+      if (variable && variable.defs.length > 0) return null;
       scope = scope.upper;
     }
     return node.name;

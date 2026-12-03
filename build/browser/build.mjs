@@ -123,18 +123,6 @@ async function protocolOutputs() {
 // One strict program checks all maintained browser modules, including modules no
 // entry point imports yet. Public bundle paths resolve through their source entries
 // to the installed dependencies' declarations.
-//
-// TODO(2026-12-02): Once the Preact -> Effect Atom transition finishes, enable the
-// remaining strictness flags (kept here because `tsconfig.json` must stay strict JSON
-// for `check-json` and `build/browser/build.test.mjs`) and decode browser storage
-// boundaries (`tab-store.ts`, `version-continuity.ts`, `drafts.ts`, `since-seen.ts`,
-// `views.ts`) through `Schema.decodeUnknownOption`:
-//   browser/types/tsconfig.json:
-//     // "noImplicitReturns": true,
-//     // "noImplicitOverride": true,
-//   worker/tsconfig.json:
-//     // "exactOptionalPropertyTypes": true,
-//     // "noImplicitOverride": true,
 function typecheck() {
   execFileSync(
     process.execPath,

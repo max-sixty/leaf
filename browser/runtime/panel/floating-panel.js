@@ -2129,7 +2129,7 @@ export function createFloatingPanel({
   // click or Enter on the leaf does; Go-to's doors open their view over the fold. A key
   // lands on the tab's first row, as every
   // key that opens a list does (`focusView`), so ← and → go on to the other tabs from
-  // there, and ↑ or `/` reaches the menu's search. A mouse's press on the menu puts
+  // there, and `/` reaches the menu's search. A mouse's press on the menu puts
   // the caret in its search, so the words the user types narrow it; a finger reads the
   // menu first, as it reads a thread before the keyboard rises (`focusView`).
   function pressLeaf() {

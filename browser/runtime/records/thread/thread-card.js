@@ -246,11 +246,11 @@ function quoteReading(get          , thread              ) {
   const placement = placedThreadWith(get, thread.id);
   const anchored = Boolean(thread.anchor) || Boolean(thread.detached_from);
   const detached = anchored && (Boolean(thread.detached_from) || placement == null);
-  // A version that moved the thread off what it was about left it on its section
-  // (`rewritten_from`, events.md), and words the page no longer shows stand on the
-  // element that held them, their section or datum, rather than as a passage; the
-  // head still names those words, marked as changed. Words standing in for a part their
-  // widget hasn't drawn yet haven't.
+  // A version or a reply that moved the thread off what it was about left it on its
+  // section or on other words (`rewritten_from`, events.md), and words the page no
+  // longer shows stand on the element that held them, their section or datum, rather
+  // than as a passage; the head still names those words, marked as changed. Words
+  // standing in for a part their widget hasn't drawn yet haven't.
   const repeated = placement?.kind !== "passage" && quoteRepeats(thread.anchor);
   const changed =
     Boolean(thread.rewritten_from) ||

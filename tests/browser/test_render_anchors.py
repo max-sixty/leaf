@@ -355,6 +355,72 @@ def test_a_quote_of_words_a_script_draws_anchors_where_the_page_draws_them(
     expect(thread_head(page, lost["id"])).to_have_attribute("data-lf-detached", "")
 
 
+# A README a document widget previews, whose second paragraph repeats the first's point.
+CUT_PARAGRAPH = "Without lanterns, the path is dark after sunset."
+README_SOURCE = """<lf-text-document id="readme" label="README.md" preview="markdown"><pre>
+Lanterns light the garden path once the sun goes down.
+
+{cut}
+
+| Lamp | Lights |
+| --- | --- |
+| Lantern | at sunset |
+</pre></lf-text-document>"""
+
+
+def test_a_thread_moved_off_cut_words_stands_on_the_words_now_shown(browser, serve):
+    """An agent's quote of words a document's preview draws from its data, which no
+    file reading holds, marks those words where the preview shows them, though the
+    hidden Source tab holds them too. When a revision cuts the words a thread is on,
+    the reply that moves it onto the words that now carry their point marks those, and
+    the thread's head goes on naming the cut words, marked changed."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "Lanterns README",
+                '<h1 id="title">Lanterns</h1>'
+                + README_SOURCE.format(cut=CUT_PARAGRAPH),
+            )
+        )
+    )
+
+    def thread(*args: str):
+        result = CliRunner().invoke(cli_model.cli, ["thread", *args])
+        assert result.exit_code == 0, result.output
+        return json.loads(result.output)
+
+    def marked():
+        page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
+        return page.evaluate(
+            "() => [...CSS.highlights.get('lf-mark')].map(r => r.toString()).join(' ')"
+        )
+
+    root = thread(
+        "create", str(serve.page_dir), "--title", "Dark path",
+        "--section", "readme", "--quote", CUT_PARAGRAPH, "--text", "Repeats the opening?",
+    )  # fmt: skip
+    assert [found["code"] for found in root["findings"]] == ["unplaced-quote"]
+    page = open_page(browser, url)
+    head = thread_head(page, root["id"])
+    expect(head.locator(".lf-thread-quote")).to_have_text(CUT_PARAGRAPH)
+    expect(head.locator(".lf-anchor-status")).to_have_count(0)
+    assert marked() == CUT_PARAGRAPH
+
+    source = (serve.page_dir / "index.html").read_text()
+    (serve.page_dir / "index.html").write_text(source.replace(CUT_PARAGRAPH, ""))
+    reply = thread(
+        "reply", str(serve.page_dir), root["id"],
+        "--section", "readme", "--quote", "once the sun goes down",
+        "--text", "Cut it; the opening says when the path goes dark.",
+    )  # fmt: skip
+    wait_for_revision(page, reply["revision"])
+    head = thread_head(page, root["id"])
+    expect(head.locator(".lf-thread-quote")).to_have_text(CUT_PARAGRAPH)
+    expect(head.locator(".lf-anchor-status")).to_have_text("Changed")
+    expect(head).not_to_have_attribute("data-lf-detached", "")
+    assert marked() == "once the sun goes down"
+
+
 # A diagram, which shows a thread on a box it didn't draw nowhere, beside a timeline,
 # which shows a thread on an event it didn't draw on the whole timeline.
 DRAWN_PARTS_PAGE = leaf_page(

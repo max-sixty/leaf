@@ -125,13 +125,14 @@ _THREAD_DIGEST = object_schema(
         ),
         "anchor": described("Where the thread stands on the page.", _ANCHOR),
         "detached_from": described(
-            "What a detached thread was about: the anchor whose quote a version's "
-            "rewrite had moved it off, else the anchor it last had; or null.",
+            "What a detached thread was about: the anchor whose `quote` or `visual` "
+            "names the words or part the thread was on before a move; or null.",
             _ANCHOR,
         ),
         "rewritten_from": described(
-            "The anchor a revision's rewrite moved the thread off, whose `quote` "
-            "holds the words the thread was about, or null.",
+            "What the thread was about while a revision or a reply has it stand on "
+            "other words or another element: the anchor whose `quote` or `visual` "
+            "names them; or null.",
             _ANCHOR,
         ),
         "resolved": described(

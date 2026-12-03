@@ -69,6 +69,35 @@ test("a datum's quote is never found outside its datum", () => {
   assert.equal(resolved.segments[0]?.node, datum.querySelector("p").firstChild);
 });
 
+// An agent's quote names words, not the datum that draws them: the one copy the
+// section's data shows open is its passage, as a document's preview shows the words its
+// hidden Source tab holds too, and two open copies leave it on its section.
+test("a quote naming no datum stands in the one datum its section shows open", () => {
+  Object.assign(registry, { $layer: { generation: "datum-quote-unnamed" } });
+  const datum = page("<p>Shared line</p>");
+  const quote = { section: "w", quote: "Shared line" };
+  const found = (copy) => {
+    const resolved = resolveAnchor(quote);
+    assert.equal(resolved?.kind, "passage", copy);
+    assert.equal(resolved.datumElement, datum, copy);
+    assert.equal(resolved.segments[0]?.node, datum.querySelector("p").firstChild, copy);
+  };
+  found("one copy");
+  datum.insertAdjacentHTML(
+    "afterend",
+    '<details><summary>Source</summary><div data-lf-projection="w" ' +
+      'data-lf-datum="source"><p>Shared line</p></div></details>',
+  );
+  found("a hidden copy beside the open one");
+  datum.insertAdjacentHTML(
+    "afterend",
+    '<div data-lf-projection="w" data-lf-datum="again"><p>Shared line</p></div>',
+  );
+  const twice = resolveAnchor(quote);
+  assert.equal(twice?.kind, "element");
+  assert.equal(twice.status, "fallback");
+});
+
 // How many times `read` asks a text node outside `datum` for its words.
 /** @param {Element} datum @param {() => void} read */
 const readsOutside = (datum, read) => {

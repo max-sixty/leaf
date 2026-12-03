@@ -44,16 +44,19 @@ belong to this session. Keep `leaf wait` with the parent (a subagent's wait is r
 Leaf watches, or steals input from every page you hold). Separate Claude Code sessions have
 their own ids.
 
-Route each thread message yourself, so that the user hears back soon while your own work
-goes on. Give a message whose work can run beside yours — touching
-nothing you are editing (files, branch, page source, PRs), settling no question you are
-weighing, and waiting on nothing under way, such as reading, a lookup, or research writing
-only scratch files — to a background `fork` subagent (`Agent` tool, `subagent_type: "fork"`).
-Answer a message yourself when it takes a step or two or you have nothing else under way. The
-fork answers in the thread itself with its `answer.ref`; send later messages in that thread
-to the same fork (`SendMessage`) or a new fork, each with its `answer.ref`. Explicitly start
-every message you give a fork with `leaf task status <page> <message> running --text "<what
-the fork is doing>"` before moving on — Leaf's working line in the thread does not start it.
+Each thread message comes to you, and you decide who does its work, so that the user hears
+back soon while your own work goes on. Give a message whose work can run beside yours to a
+fork of yourself in the background (the Agent tool's `fork` type): work that changes nothing
+you are working on, such as your files and branch, the page's source or your pull requests,
+settles no question you are weighing, and waits on nothing you have under way, such as a
+command you are running or a change you have started. Reading, a lookup, or research that
+writes only its own scratch files is such work, and the fork's answer in the thread carries
+what it found. Answer a message yourself where its work is a step or two, or you have
+nothing else under way. Unlike a worker that reports to you, the fork answers the message
+itself, with its `answer.ref`. A later message in that thread can go to the same fork with
+`SendMessage`, or to a new fork, each with its `answer.ref`. Explicitly start every message
+you give a fork with `leaf task status <page> <message> running --text "<what the fork is
+doing>"` before moving on — Leaf's working line in the thread does not start it.
 
 ## Codex
 

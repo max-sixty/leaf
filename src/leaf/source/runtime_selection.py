@@ -282,9 +282,9 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
     and resources under one identity. An execution passed back is already frozen.
 
     A live artifact follows replacement of a page's package copy; the runtime keeps
-    its execution while that composition is unchanged. A snapshot holds the returned
-    execution itself, so later package replacement changes neither its addresses nor
-    the bytes they serve. The authored manifest and digest remain unchanged."""
+    its execution while that composition is unchanged. A snapshot holds its
+    candidate's execution itself, so later package replacement changes neither its
+    addresses nor the bytes they serve. The authored manifest and digest remain unchanged."""
     if isinstance(artifact, _ExecutingArtifact):
         return artifact
     runtime = serving_runtime()

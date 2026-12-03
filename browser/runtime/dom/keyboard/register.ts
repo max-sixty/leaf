@@ -24,7 +24,7 @@ import {
 } from "./bindings.js";
 import { focused } from "../focus.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import { paintKeys, watchCommandScopes } from "./scopes.js";
+import { paintPageKeys, watchCommandScopes } from "./scopes.js";
 import type { Command, Scope } from "./bindings.js";
 // Native activation reads declarations without assembling or validating the keyboard
 // during feature construction. Both element and page commands share one control owner.
@@ -165,14 +165,14 @@ export function pageScope(name: string, declaration: Scope) {
   scopes.set(name, declarations);
   resolved = null;
   validated = false;
-  paintKeys();
+  paintPageKeys();
   return () => {
     const remaining = scopes.get(name)?.filter((item) => item !== declaration) ?? [];
     if (remaining.length) scopes.set(name, remaining);
     else scopes.delete(name);
     resolved = null;
     validated = false;
-    paintKeys();
+    paintPageKeys();
   };
 }
 
@@ -184,7 +184,7 @@ export function pageCommand<T extends Command>(row: T): T {
   commands.set(row.id, row);
   resolved = null;
   validated = false;
-  paintKeys();
+  paintPageKeys();
   return row;
 }
 

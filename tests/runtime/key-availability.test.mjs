@@ -4,7 +4,15 @@
    else does. Each element's and button's reading is let go of once it leaves. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { keys, reflectFirstScopes, reflectKeys } from "/runtime/dom/keyboard/scopes.js";
+import {
+  commandDeclarationsWithin,
+  keys,
+  projectCommandScope,
+  reflectFirstScopes,
+  reflectKeys,
+  standKeys,
+} from "/runtime/dom/keyboard/scopes.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
 import { focused } from "/runtime/dom/focus.js";
 import { readObligations } from "/runtime/widget-api.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
@@ -128,4 +136,140 @@ test("a scope and a button that leave the page let go of their readings", async 
   await settled();
   await settled();
   assert.equal(registry.getNodes().size, baseline);
+});
+
+test("a predicate's atom moving reads each reading of it once, as its first reading did", () => {
+  const flag = createStateAtom(false);
+  const { owner, counts, offered } = scoped((get) => get(flag.atom));
+  try {
+    const first = counts.reads;
+    flag.set(true);
+    reflectKeys();
+    assert.deepEqual(offered(), { disabled: null, key: "p" });
+    counts.reads = 0;
+    flag.set(false);
+    reflectKeys();
+    assert.deepEqual(offered(), { disabled: "true", key: null });
+    assert.equal(counts.reads, first);
+  } finally {
+    owner.remove();
+    flag.dispose();
+  }
+});
+
+test("a scope whose first reading gives one key two meanings is reported and withdrawn", (t) => {
+  const reported = [];
+  const report = globalThis.reportError;
+  globalThis.reportError = (error) => reported.push(error.message);
+  t.after(() => (globalThis.reportError = report));
+  const owner = document.createElement("section");
+  document.body.append(owner);
+  try {
+    keys(owner, "Ambiguous", [
+      { id: "probe.first", title: "First", keys: ["F2"], run: () => {} },
+      { id: "probe.second", title: "Second", keys: ["F2"], run: () => {} },
+    ]);
+    reflectFirstScopes();
+    assert.equal(reported.length, 1);
+    assert.match(reported[0], /two live meanings for F2/);
+    assert.equal(owner.getAttribute("aria-keyshortcuts"), null);
+    assert.deepEqual(commandDeclarationsWithin(owner), []);
+  } finally {
+    owner.remove();
+  }
+});
+
+test("a withdrawn scope, an emptied projection and a button that leaves its scope let go", async () => {
+  const { registry } = documentRuntime;
+  const warm = scoped(() => true);
+  warm.owner.remove();
+  await settled();
+  reflectKeys();
+  await settled();
+  const baseline = registry.getNodes().size;
+  // What leaves the page is heard a task later, and read at the next pass.
+  const settle = async () => {
+    await settled();
+    reflectKeys();
+    await settled();
+    await settled();
+  };
+  // A scope withdrawn from an element that stays.
+  const kept = document.createElement("section");
+  document.body.append(kept);
+  const withdraw = standKeys(
+    kept,
+    () => ({
+      at: kept,
+      title: "Withdrawn",
+      rows: [{ id: "probe.withdrawn", title: "Go", keys: ["w"], run: () => {} }],
+    }),
+    () => {},
+  );
+  reflectFirstScopes();
+  withdraw();
+  await settle();
+  assert.equal(registry.getNodes().size, baseline, "a withdrawn scope");
+  // Controls that no projector ever gave a scope, as unscoped margin entries are.
+  const controls = Array.from({ length: 3 }, () => document.createElement("button"));
+  for (const control of controls) {
+    document.body.append(control);
+    projectCommandScope(control, Symbol("unscoped"), null);
+  }
+  await settle();
+  assert.equal(registry.getNodes().size, baseline, "an empty projection");
+  // A button removed while the scope that names it stays.
+  const { owner, button } = scoped(() => true);
+  await settle();
+  const standing = registry.getNodes().size;
+  button.remove();
+  await settle();
+  assert.equal(registry.getNodes().size, standing - 1, "a button out of the page");
+  owner.remove();
+  kept.remove();
+  for (const control of controls) control.remove();
+  await settle();
+  assert.equal(registry.getNodes().size, baseline);
+});
+
+test("a contribution updated after it leaves hears nothing", async () => {
+  const { registry } = documentRuntime;
+  const { registerContribution } = await import("/runtime/features/contributions.js");
+  const flag = createStateAtom(true);
+  const target = document.createElement("section");
+  document.body.append(target);
+  const scope = {
+    title: "Contributed",
+    rows: [
+      {
+        id: "probe.contributed",
+        title: "Run",
+        keys: ["r"],
+        when: (get) => get(flag.atom),
+        run: () => {},
+      },
+    ],
+  };
+  const register = () =>
+    registerContribution({
+      key: "probe-contribution",
+      target,
+      read: () => ({
+        entries: [
+          { key: "run", icon: "check", label: "Run", activation: "probe.contributed", scope },
+        ],
+      }),
+    });
+  register().unregister();
+  await settled();
+  const baseline = registry.getNodes().size;
+  const registration = register();
+  assert.ok(registry.getNodes().size > baseline, "a registration hears its entry");
+  registration.unregister();
+  registration.update();
+  await settled();
+  await settled();
+  assert.equal(registry.getNodes().size, baseline);
+  target.remove();
+  flag.dispose();
 });

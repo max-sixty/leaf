@@ -695,11 +695,13 @@ def said(page):
 def record_presses(page, chart):
     """Record, page-side and from now on, what each key press and focus move on the
     page sets going for the chart `chart` names: whether the chart had keys bound as
-    the key arrived and whether a command took it, the chart's preview signals, and
-    each opening and closing of the preview with where it came from. `presses` reads
-    the record into a failing assertion's message."""
+    the key arrived and whether a command took it, each move of where the user is and
+    its cause, the chart's preview signals, and each opening and closing of the
+    preview with where it came from. `presses` reads the record into a failing
+    assertion's message."""
     page.evaluate(
-        """id => {
+        """async id => {
+          const { onCurrentLocation } = await import('/runtime/widget-api.js');
           const chart = document.getElementById(id);
           const tip = document.getElementById('lf-preview');
           const log = (window.__lfPresses = []);
@@ -719,6 +721,14 @@ def record_presses(page, chart):
           document.addEventListener('lf-preview-ended',
             (e) => note(`lf-preview-ended at ${name(e.target)}`), true);
           tip.addEventListener('toggle', (e) => note(`toggle ${e.newState}`));
+          // A chart already listening heard each move before this reader, and checks its
+          // ring in the microtask this one notes from.
+          onCurrentLocation((node, cause) => {
+            note(`location ${name(node)} cause=${cause}`);
+            queueMicrotask(() => note(`after location ${name(node)}` +
+              ` visible=${node?.matches?.(':focus-visible')}` +
+              ` point=${chart.lfPreview?.()?.name ?? null}`));
+          });
           for (const method of ['showPopover', 'hidePopover']) {
             const own = tip[method];
             tip[method] = function (...args) {

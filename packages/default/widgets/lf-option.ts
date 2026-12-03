@@ -9,7 +9,14 @@
  * Its own tag and module, since the registry declares its root (`shadow`) as it does
  * the group's: the page's readings, such as Go-to's list of controls, search the roots
  * the registry declares. */
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Command,
+  Component,
+  Effect,
+  Html,
+  Schema,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import {
   elementById,
   placePreview,
@@ -24,6 +31,8 @@ import {
 } from "/runtime/effect-widget.js";
 import { OpenThread } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { isElement } from "/runtime/lib/shadow-tree.js";
 
 // The title of the keys a mark and its group answer.
 export const SECTION = "In the options";
@@ -66,7 +75,10 @@ export const fieldOf = (host: Element): HTMLElement | null =>
 const groupThread = (host: Element): string | null =>
   (host.id && readObligations().byId.get(`widget:${host.id}`)?.thread) || null;
 
-const OptionMessage = UiSchema.TaggedEnum({ PressedReply: {} });
+const OptionMessage = UiSchema.TaggedEnum({
+  PressedReply: {},
+  OpenedReply: { thread: Schema.String },
+});
 type OptionMessage = typeof OptionMessage.Type;
 
 // Pointing at the mark reads nothing: its round or square corner says whether the group
@@ -104,27 +116,36 @@ const markKeys = (option: Element): DrawnKeys<OptionMessage> => {
   };
 };
 
+const ElementNode = strictRef(isElement);
+
+const ReadGroupThread = Command.make(
+  "ReadOptionGroupThread",
+  { args: { option: ElementNode } },
+  ({ option }) =>
+    Effect.sync(() => {
+      const host = option.parentElement;
+      const thread = host && groupThread(host);
+      return thread ? OptionMessage.OpenedReply({ thread }) : Component.noop;
+    }),
+);
+
 const OptionFace = Html.component({
   name: "OptionFace",
   props: Schema.Struct({
     ...widgetProps,
     face: Schema.optional(Face),
-    option: Schema.Unknown,
+    option: ElementNode,
   }),
   model: Schema.Struct({}),
   message: OptionMessage,
 }).make({
   init: () => ({}),
   update: {
-    PressedReply: ($) => {
-      const host = ($.props.option as Element).parentElement;
-      const thread = host && groupThread(host);
-      return thread ? $.run(OpenThread.make({ thread, part: "reply" })) : $;
-    },
+    PressedReply: ($) => $.run(ReadGroupThread.make({ option: $.props.option })),
+    OpenedReply: ($, { thread }) => $.run(OpenThread.make({ thread, part: "reply" })),
   },
   view: (h) => {
-    const { face } = h.props;
-    const option = h.props.option as Element;
+    const { face, option } = h.props;
     const pressable = face?.mark === "press";
     const mark =
       face && face.mark !== "none"

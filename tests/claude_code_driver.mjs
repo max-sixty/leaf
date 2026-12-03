@@ -18,7 +18,11 @@
 // the driver runs that event's hooks over `e`, the bottom of the chain answering
 // with the input it reached, and prints `{"event", "result"}` once they resolve. A
 // line `{"flush": true}` prints `{"flushed": true}` once the module has done what
-// it does without waiting on anything outside. A line `{"conversation": [<row id>,
+// it does without waiting on anything outside. Each `$.agent.spawn` prints its
+// request as `{"spawned": <request>}` and starts an agent whose id is `agent-<n>`,
+// counting from 1; a line emitting that agent's `turn.complete` ends it. A hook
+// registered with a `.catch` handler answers, where it throws, with that handler's
+// answer over the same input. A line `{"conversation": [<row id>,
 // ...]}` sets the rows of the main conversation, oldest first, which
 // `$.session.messages` reads: `last` the newest of them, `after` those after a row
 // it holds, and a deny for a row it doesn't, as for one a compaction dropped. Each
@@ -31,8 +35,8 @@
 // terminal's band last drawn; what a press copies prints as `{"copied": <text>}`,
 // and a toast as `{"toast": <text>}`.
 import { spawn } from "node:child_process";
+import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { readFile } from "node:fs/promises";
 import * as readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { register } from "../hooks/claude-code.ts";
@@ -47,6 +51,8 @@ let refused = 0;
 let conversation = [];
 // Claude Code's environment as the module has set it.
 const environ = { ...options.env };
+// How many agents the module has spawned.
+let agents = 0;
 
 /** Whether `options.stepFails` picks out the `leaf hook --fork` payload `payload`. */
 const fails = (payload) =>
@@ -134,7 +140,6 @@ function stream(request) {
 
 const $ = {
   plugin: { name: "leaf", root: options.pluginRoot ?? ROOT },
-  fs: { read: (file) => readFile(file, "utf8") },
   session: {
     id: async () => session,
     messages: async ({ last, after }) => {
@@ -232,6 +237,28 @@ const $ = {
           };
     },
   },
+  fs: {
+    read: (file) => fs.readFile(file, "utf8"),
+    // `$.fs.stat` over the real file system, `realPath` as `realpath` answers it.
+    stat: async (target, options) => {
+      const [link, info] = await Promise.all([fs.lstat(target), fs.stat(target)]);
+      const kind = info.isFile() ? "file" : info.isDirectory() ? "dir" : "other";
+      return {
+        kind,
+        size: info.size,
+        mtimeMs: info.mtimeMs,
+        isLink: link.isSymbolicLink(),
+        ...(options?.resolve ? { realPath: await fs.realpath(target) } : {}),
+      };
+    },
+  },
+  agent: {
+    spawn: async (request) => {
+      print({ spawned: request });
+      agents += 1;
+      return { model: "claude-opus-5-5", agentId: `agent-${agents}` };
+    },
+  },
   process: {
     run: (argv, init = {}) =>
       new Promise((resolve, reject) => {
@@ -299,7 +326,17 @@ await register((event, ...rest) => {
   const filed = matcher
     ? ($, e, next) => (matches(matcher, e) ? hook($, e, next) : next(e))
     : hook;
-  hooks.set(key, [...(hooks.get(key) ?? []), filed]);
+  let caught;
+  hooks.set(key, [
+    ...(hooks.get(key) ?? []),
+    ($, e, next) =>
+      caught === undefined
+        ? filed($, e, next)
+        : Promise.resolve()
+            .then(() => filed($, e, next))
+            .catch(() => caught($, e, next)),
+  ]);
+  return { catch: (handler) => (caught = handler) };
 });
 print({ pid: process.pid });
 

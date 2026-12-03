@@ -301,43 +301,42 @@ export const Motion = Html.component({
       broken: null,
     };
   },
-  update: ($, message) => {
-    const { model, props } = $;
-    const { duration } = props;
-    return MotionMessage.match(message, {
-      ClickedPlay: () => {
-        if (!playable(model, props)) return $;
-        if (model.playing) return $.evolve({ playing: false });
-        if (model.reduced) return $.evolve({ time: duration, failure: null });
-        return $.evolve({
-          playing: true,
-          failure: null,
-          time: model.time >= duration ? 0 : model.time,
-        });
-      },
-      Sought: ({ time }) =>
-        $.evolve({ time: clamp(time, duration), playing: false, failure: null }),
-      ChoseRate: ({ rate }) => $.evolve({ rate }),
-      Interrupted: () => $.evolve({ playing: false }),
-      // The illustrations' clock, while no recording keeps the time.
-      TickedFrame: ({ delta }) => {
-        if (!model.playing || model.videos) return $;
-        const time = Math.min(duration, model.time + delta * model.rate);
-        return $.evolve({ time, playing: time < duration });
-      },
-      ReadVideos: ({ time, ended }) => {
-        const at = ended ? duration : Math.min(duration, time);
-        return $.evolve({ time: at, playing: model.playing && at < duration });
-      },
-      FoundVideos: ({ any }) => $.evolve({ videos: any }),
-      FailedPlayback: () => $.evolve({ failure: "Failed", playing: false }),
-      FailedDraw: ({ message: why }) => $.evolve({ broken: why, playing: false }),
-      Drew: () => $.evolve({ broken: null }),
-      ChangedMotion: ({ reduced }) =>
-        reduced && model.playing
-          ? $.evolve({ reduced, time: duration, playing: false })
-          : $.evolve({ reduced }),
-    });
+  update: {
+    ClickedPlay: ($) => {
+      const { model, props } = $;
+      if (!playable(model, props)) return $;
+      if (model.playing) return $.evolve({ playing: false });
+      if (model.reduced) return $.evolve({ time: props.duration, failure: null });
+      return $.evolve({
+        playing: true,
+        failure: null,
+        time: model.time >= props.duration ? 0 : model.time,
+      });
+    },
+    Sought: ($, { time }) =>
+      $.evolve({ time: clamp(time, $.props.duration), playing: false, failure: null }),
+    ChoseRate: ($, { rate }) => $.evolve({ rate }),
+    Interrupted: ($) => $.evolve({ playing: false }),
+    // The illustrations' clock, while no recording keeps the time.
+    TickedFrame: ($, { delta }) => {
+      const { model, props } = $;
+      if (!model.playing || model.videos) return $;
+      const time = Math.min(props.duration, model.time + delta * model.rate);
+      return $.evolve({ time, playing: time < props.duration });
+    },
+    ReadVideos: ($, { time, ended }) => {
+      const { duration } = $.props;
+      const at = ended ? duration : Math.min(duration, time);
+      return $.evolve({ time: at, playing: $.model.playing && at < duration });
+    },
+    FoundVideos: ($, { any }) => $.evolve({ videos: any }),
+    FailedPlayback: ($) => $.evolve({ failure: "Failed", playing: false }),
+    FailedDraw: ($, { message: why }) => $.evolve({ broken: why, playing: false }),
+    Drew: ($) => $.evolve({ broken: null }),
+    ChangedMotion: ($, { reduced }) =>
+      reduced && $.model.playing
+        ? $.evolve({ reduced, time: $.props.duration, playing: false })
+        : $.evolve({ reduced }),
   },
   view: (h, model) => {
     const { duration, label } = h.props;

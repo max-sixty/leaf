@@ -312,7 +312,9 @@ export function readPoints({ Plot, tipSources, tipRows }            , marks     
         ...(py && { py: { ...py, filter: null } }),
       },
       title: null,
-      render: read       ,
+      render: read
+
+       ,
     });
     const tip = reader                       ;
     tip.facet = mark.facet;

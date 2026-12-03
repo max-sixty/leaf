@@ -44,6 +44,7 @@ _OBS_TYPES = (
     "error",
     "offline",
     "turn_end_check",
+    "page_repair",
     "fork_asked",
     "summary_fork",
     "thread_title_generated",
@@ -245,6 +246,7 @@ def _read_page(
     model_rows: dict[str, list[dict]] = {
         "fork_asked": [],
         "turn_end_check": [],
+        "page_repair": [],
         "fork_outcome": [],
         "summary_fork": [],
         "thread_title": [],
@@ -335,10 +337,17 @@ def _read_page(
                 watches.append(row)
             elif (
                 rtype
-                in {"turn_end_check", "fork_asked", "fork_outcome", "summary_fork"}
+                in {
+                    "turn_end_check",
+                    "page_repair",
+                    "fork_asked",
+                    "fork_outcome",
+                    "summary_fork",
+                }
                 and row["source"] == "cli"
             ):
-                # These operations are Claude Code's conversation forks.
+                # These operations are Claude Code's conversation forks, and the
+                # repair agent its hooks module starts for the turn-end check.
                 note_session(row.get("session"), "claude-code")
                 if harness in (None, "claude-code"):
                     model_rows[rtype].append(row)
@@ -889,6 +898,9 @@ def review_sessions(
         "cli": _cli_report(commands),
         "automation": {
             "turn_end_check": _clerk_reading(kept),
+            "page_repair": _fork_reading(
+                [row for item in kept for row in item["page_repair"]]
+            ),
             "fork_outcome": {
                 **_fork_reading(lines),
                 "rounds_asked": len(asked),

@@ -14,5 +14,6 @@
     "html",
     "annotation",
     "collaboration"
-  ]
+  ],
+  "agents": ["./hooks/agents/page-repair.md"]
 }

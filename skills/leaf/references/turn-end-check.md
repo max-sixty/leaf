@@ -50,10 +50,10 @@ agent takes the user's answer or withdraws the ask. For each, give:
 
 ## Findings for the agent
 
-Leaf passes each of these to the agent as a message, for the agent to act on, and
-first makes a stale passage's fix itself where you give one. Leaf's earlier messages
-from this check are in the conversation; leave out a finding one of them already
-passed on. Name:
+Leaf passes each of these to the agent as a message, for the agent to act on at its
+next step, and first repairs a stale passage itself where you say how. Leaf's earlier
+messages from this check are in the conversation; leave out a finding one of them
+already passed on. Name:
 
 - `stale`: anything on a page, not a reply, that no longer fits the work as it now
   stands, wherever it is on the page. That covers words the work or the conversation
@@ -67,9 +67,19 @@ passed on. Name:
   words say it and a few new words fix it, give the fix as `edit`: `words`, the
   page's words exactly as its text below shows them and found nowhere else on it,
   and `replacement`, the words that should stand there now, written as the page
-  writes. Leaf makes the change and tells the agent, which can undo it. Leave `edit`
-  null where the fix needs more than a sentence or a choice the conversation hasn't
-  made; the agent revises the page.
+  writes. Leaf makes the change and tells the agent, which can undo it.
+
+  Where the fix needs more, leave `edit` null and give a `brief` for a page-repair
+  agent that Leaf starts to make it. That agent can grep, read and edit the page's
+  `index.html` and its files under `page/`, and has none of this conversation. The
+  brief says what to change and gives every fact the repair needs that only this
+  conversation holds, stated exactly: numbers, names, ids, links, dates and outcomes.
+  Leave out what the page's files already hold. Where the repair needs a choice only
+  the agent or the user can make, a fact this conversation doesn't hold, or a change
+  to Leaf's records, such as a thread, a to-do or its status line, give no brief and
+  say why in the summary. Leaf tells the agent what the repair changed, or what it
+  left undone, and the agent can undo it.
+
 - `settled`: an On Me item the user has answered elsewhere, such as in chat, or
   that the work has made moot. The agent retires a page question in a new version
   by changing an attribute so its `awaits.when` no longer matches, as setting
@@ -86,5 +96,5 @@ passed on. Name:
 
 For each, give its `kind`, the `page`, a `summary` the agent can act on without
 rereading the conversation, as `quote` the words it rests on, the agent's or the
-user's, so the agent can find the original message, and its `edit`, null except
-for a stale passage's fix.
+user's, so the agent can find the original message, and its `edit` and `brief`,
+each null except for a stale passage's repair.

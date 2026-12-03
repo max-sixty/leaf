@@ -43,7 +43,7 @@ is one to this contract.
 | --- | --- | --- |
 | `report` | nothing | nothing more |
 | `light-fork` | `$.model.fork`, a light fork (`light_fork`) | `answer`, or why there is none (`failed`); `usage`, `elapsed_ms` and what it resent of the main thread's conversation (`resent`) |
-| `spawn-fork` | `$.agent.spawn` with `subagentType: "fork"`, a spawn fork (`spawn_fork`), which the module reports once it ends | `answer`, the fork's final text, or why there is none (`failed`); `usage`, `elapsed_ms` |
+| `spawn-fork` | `$.agent.spawn` with `subagentType: "fork"`, a spawn fork (`spawn_fork`), which the module reports once it ends; it starts none outside the permission modes that keep the fork's calls from asking the user (`UNASKED_MODES` in `hooks/claude-code.ts`) | `answer`, the fork's final text, or why there is none (`failed`); `usage`, `elapsed_ms` |
 | `complete` | `$.model.complete` (Claude Code) or `ctx.modelRegistry.streamSimple` (Pi), on the session's model client | `text` (and `model` on Pi), or `failed` with an API error's `status` and `error`; `usage`, `elapsed_ms` |
 
 A report is `leaf hook --fork` (`hooks.cmd_fork`), whose payload carries `running`,

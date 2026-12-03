@@ -733,18 +733,11 @@ def test_a_stale_passage_starts_a_spawn_fork_that_repairs_the_page(
     of the conversation, with only Leaf's prompt, and its answer goes to Leaf once
     the fork ends, whatever turn has opened meanwhile, which tells the agent the
     words the page now reads differently. The fork's calls are left to the session's
-    own permissions."""
+    own permissions, in a mode that keeps them from asking the user."""
     page = page_dir.resolve()
     summary = "The cutoff now lives in jobs/cutoff.py:12, moved there in #881."
-    finding = {
-        "kind": "stale",
-        "page": str(page),
-        "summary": summary,
-        "quote": "The cutoff is in jobs/cutoff.py now.",
-        "edit": None,
-    }
-    reply = json.dumps({"asks": [], "findings": [finding]})
-    driven = ClaudeCode(spawn, "cc-repair", {"forkAnswer": reply})
+    reply = json.dumps({"asks": [], "findings": [_stale(page, summary)]})
+    driven = ClaudeCode(spawn, "cc-repair", {"forkAnswer": reply, "mode": "auto"})
     holding_page(driven, page_dir, monkeypatch)
     main_thread_request(driven)
     ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
@@ -777,6 +770,41 @@ def test_a_stale_passage_starts_a_spawn_fork_that_repairs_the_page(
         'Leaf changed "jobs/backfill.py:88." to "jobs/cutoff.py:12, since #881." in '
     ), line
     driven.quit()
+
+
+def test_where_the_fork_would_ask_the_user_leaf_passes_the_agent_the_finding(
+    page_dir, monkeypatch, spawn, sessionless
+):
+    """In a permission mode where the repair fork's calls would ask the user, Leaf
+    starts no fork and passes the agent the stale passage, saying why."""
+    summary = "The cutoff now lives in jobs/cutoff.py:12, moved there in #881."
+    reply = json.dumps({"asks": [], "findings": [_stale(page_dir.resolve(), summary)]})
+    driven = ClaudeCode(spawn, "cc-repair-asks", {"forkAnswer": reply})
+    holding_page(driven, page_dir, monkeypatch)
+    main_thread_request(driven)
+    ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
+    driven.emit("turn.complete", {**ended, "reason": "answer"})
+    wait_for(
+        lambda: driven.debug.get(timeout=STATED_TIMEOUT),
+        lambda line: line.startswith("Leaf: the page repair"),
+        failure=lambda: f"no repair reported: {list(driven.diagnostics.queue)}",
+    )
+    assert driven.spawns.empty()
+    [line] = clerk_model.queued(driven.session)
+    assert summary in line, line
+    assert "the session's permission mode, default, would ask the user" in line, line
+    driven.quit()
+
+
+def _stale(page: Path, summary: str) -> dict:
+    """A stale finding on `page` that the check gives no few-word fix for."""
+    return {
+        "kind": "stale",
+        "page": str(page),
+        "summary": summary,
+        "quote": "The cutoff is in jobs/cutoff.py now.",
+        "edit": None,
+    }
 
 
 def test_a_failed_fork_stays_out_of_the_conversation_and_the_next_turn_forks(

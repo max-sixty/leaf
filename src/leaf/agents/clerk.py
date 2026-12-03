@@ -49,9 +49,10 @@ Four principles, the user's, bound what the fork may do:
   agent's session with nothing marking the fork, and it adds no mark, message, status
   or control of its own: the user rejected marking its to-dos "added by Leaf" as a
   second entity on the page. The repair fork is the exception: its row shows under
-  the prompt as any agent's does, and where the session's permission mode asks, it
-  asks the user about the files it reads or edits, as the agent would
-  (`hooks/claude-code.ts`).
+  the prompt as any agent's does. Leaf starts it only in the permission modes that
+  keep its calls from asking the user (`UNASKED_MODES` in `hooks/claude-code.ts`);
+  in any other, Leaf passes the agent each stale passage the fork would have
+  repaired, as the check found it.
 - The agent stays sovereign. The agent hears each record and each repair at its next
   step, with its id or words, as its own, and keeps, withdraws or replaces it as it
   would one it wrote. Leaf shows the fork the questions On Me no longer holds,
@@ -1227,8 +1228,8 @@ def repaired(session_id: str, payload: dict) -> dict:
         queue(session_id, [line])
         return {"changed": [], "told": [line], "log": f"the page repair: {failed}"}
     if (answer := payload.get("answer")) is None:
-        stopped = f"The repair fork gave no answer ({payload['failed']})"
-        why, left = f"{stopped}.", f"\n{stopped}, so check what it left undone."
+        stopped = f"The repair fork gave no answer: {payload['failed']}."
+        why, left = stopped, f"\n{stopped} Check what it left undone."
     else:
         try:
             undone = read_answer(answer, REPAIRED)["undone"]

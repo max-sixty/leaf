@@ -22,14 +22,20 @@
  * interactive session, the repair fork's first request read from the cache all the
  * main thread's last request had sent. In the default permission mode its grep, Read
  * and Edit of a page outside the project each asked the user, in a dialog that took
- * the place of the prompt until answered. In auto mode its grep ran and the
- * classifier allowed its Edit, but its Read asked whether to allow reads outside the
- * working directories, a question that stops once the user keeps allowing them. Its
- * row shows under the prompt, named by `SPAWN_FORK_DESCRIPTION` (measured at
- * 2.1.335). Claude Code neither tells the main thread of an agent a plugin spawned
- * nor wakes it as the agent ends, in an interactive session as under `claude -p`
- * (measured at 2.1.334, and for a spawn fork at 2.1.335), so Leaf tells the agent
- * what its fork did (`carrier.py`). A reload of the module while a spawn fork runs
+ * the place of the prompt until answered and offered only Yes or No. In auto mode its
+ * grep ran and the classifier allowed its Edit, but its Read asked whether to allow
+ * reads outside the working directories, a question that stops once the user keeps
+ * allowing them. Its row shows under the prompt, named by `SPAWN_FORK_DESCRIPTION`
+ * (measured at 2.1.335). So the module starts a spawn fork only in bypass and auto
+ * modes (`UNASKED_MODES`), reading the mode from Claude Code's engine state as the
+ * fork would start, and in any other mode reports at once that it started none. The
+ * user chose that over letting the fork ask, over this module allowing the fork's
+ * calls on the page, and over Leaf writing allow rules into the user's settings;
+ * rules a module supplies through `settings.read` reach no permission decision
+ * (measured at 2.1.335). Claude Code neither tells the main thread of an agent a
+ * plugin spawned nor wakes it as the agent ends, in an interactive session as under
+ * `claude -p` (measured at 2.1.334, and for a spawn fork at 2.1.335), so Leaf tells
+ * the agent what its fork did (`carrier.py`). A reload of the module while a spawn fork runs
  * forgets it: the fork runs on, and its answer reaches no one, as a light fork's in
  * flight doesn't.
  * Claude Code loads the module from the copy of Leaf the session's process loaded,
@@ -765,6 +771,9 @@ async function complete(
 // its prompt's first words. Leaf's one spawn fork repairs a page.
 const SPAWN_FORK_DESCRIPTION = "Leaf: repair stale page text";
 
+// The permission modes a spawn fork starts in, whose dialogs the header describes.
+const UNASKED_MODES = new Set(["bypassPermissions", "auto"]);
+
 // What waits for the end of each spawn fork this instance started and that still
 // runs, by its agent id.
 const spawned = new Map<string, (ran: Record<string, unknown>) => void>();
@@ -773,7 +782,7 @@ const spawned = new Map<string, (ran: Record<string, unknown>) => void>();
  * the session's tools and permissions, on Leaf's `request`, as Leaf wrote it
  * (`carrier.spawn_fork`), and what Leaf notes of it once it ends, at its own
  * `turn.complete`: its `answer`, or why there is none (`failed`), with its usage and
- * time. */
+ * time. In a permission mode outside `UNASKED_MODES` it starts none and says so. */
 async function spawnFork(
   $: EngineInterface,
   request: SpawnForkRequest,
@@ -781,6 +790,12 @@ async function spawnFork(
   const started = await $.clock.now();
   let ran: Record<string, unknown>;
   try {
+    const { value: mode } = await $.state.get({ plugin: "engine", key: "mode" });
+    if (!UNASKED_MODES.has(mode)) {
+      return {
+        failed: `Leaf started none, since the session's permission mode, ${mode}, would ask the user about its calls`,
+      };
+    }
     let ended: (ran: Record<string, unknown>) => void = () => undefined;
     const ending = new Promise<Record<string, unknown>>((resolve) => (ended = resolve));
     const reply = await $.agent.spawn({

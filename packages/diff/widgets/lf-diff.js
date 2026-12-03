@@ -138,7 +138,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { afterCommit, noop, SameNode, strictRef } from "/runtime/lib/effect-helpers.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { ensureSyntaxLanguage } from "/runtime/lib/syntax-tokens.js";
@@ -304,16 +304,12 @@ function comparedFiles({ before, after }            )               {
   return [keyed(name, { ...file, record })];
 }
 
-// The records of the source each set of props holds, so every draw and update of a
-// diff reads one parse, and its files keep their identity for `h.lazy` while the source
-// stands. Props that hold the source the Model was last derived from take that parse
-// (`derivations`), as when a new reading of the inputs moves the props and leaves the
-// source as it was. A comparison is keyed by its current text and the earlier text it
-// was made against.
-const parses = new WeakMap
-
-
- ();
+// The records of the source each diff last read, so every draw and update of it reads
+// one parse, and its files keep their identity for `h.lazy` and their highlighting
+// (`prepared`) while the source stands, across new props, a new Model and a root the
+// element starts again, as a thread view's reopening does. A comparison is keyed by its
+// current text and the earlier text it was made against.
+const parses = new WeakMap                                                           ();
 
 
 
@@ -332,20 +328,12 @@ function sourceOf({ value, beforeText, afterText }             ) {
   return value == null ? null : { key: value, before: undefined, source: value };
 }
 
-/** The files of the source the props hold, or null while there is none. The source
- *  is parsed only where neither these props nor the props `model` was last derived
- *  from hold it. */
-function recordsOf(props           , model            )                 {
+/** The files of the source the props hold, or null while there is none. */
+function recordsOf(props           )                 {
   const held = sourceOf(props);
   if (!held) return null;
-  const earlier = model && derivations.get(model)?.props;
-  const hit = [parses.get(props), earlier && parses.get(earlier)].find(
-    (parse) => parse && parse.key === held.key && parse.before === held.before,
-  );
-  if (hit) {
-    parses.set(props, hit);
-    return hit.records;
-  }
+  const hit = parses.get(props.host);
+  if (hit && hit.key === held.key && hit.before === held.before) return hit.records;
   let records         ;
   try {
     records = { files: sourceFiles(held.source) };
@@ -355,7 +343,7 @@ function recordsOf(props           , model            )                 {
       text: typeof held.source === "string" ? held.source : null,
     };
   }
-  parses.set(props, { key: held.key, before: held.before, records });
+  parses.set(props.host, { key: held.key, before: held.before, records });
   return records;
 }
 
@@ -1127,6 +1115,7 @@ const DiffProps = Schema.Struct({
   collapsed: Schema.Boolean,
   overflow: Schema.NullOr(Schema.Literals(["wrap", "scroll"])),
   pinned: Schema.Boolean,
+  host: SameNode,
   commentable: Schema.Boolean,
   seatDatums: Schema.optional(Schema.Array(Schema.String)),
   unresolvedDatums: Schema.optional(Schema.Array(Schema.String)),
@@ -1372,7 +1361,7 @@ const derivations = new WeakMap                                                 
 function derive(props           , model           )          {
   const last = derivations.get(model);
   if (last?.props === props) return last.derived;
-  const records = recordsOf(props, model);
+  const records = recordsOf(props);
   const files = records && "files" in records ? records.files : [];
   const active = files.some(({ path }) => path === model.active)
     ? model.active
@@ -3398,6 +3387,8 @@ defineWidget("lf-diff", Diff, {
       // which declares no such edge. The theme cannot ask that question from inside a
       // shadow tree, so the view answers it from the chrome's own mark.
       pinned: !closestAcross(host, ".lf-chrome"),
+      // The element, which keys its parse (`recordsOf`).
+      host,
       commentable: Boolean(scopedThreads?.commentable),
       seatDatums: [...seatSet].sort(),
       unresolvedDatums: [...unresolvedSet].sort(),

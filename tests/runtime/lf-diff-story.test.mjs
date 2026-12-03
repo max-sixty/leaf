@@ -38,6 +38,7 @@ const props = {
   collapsed: false,
   overflow: null,
   pinned: true,
+  host: document.createElement("lf-diff"),
   commentable: true,
   notes: [],
   value: patch("a.py") + patch("b.py"),
@@ -56,6 +57,23 @@ const rendering = (s) =>
       (/** @type {string} */ key) => key.startsWith("render:") && key.includes(path),
     ),
   );
+
+test("a root the element starts again draws from the parse its last root read", () => {
+  /** @type {string[]} */
+  const drawn = [];
+  const draw = () =>
+    story((s) =>
+      drawn.push(
+        s.subscriptions
+          .filter((/** @type {string} */ key) => key.startsWith("render:"))
+          .join(),
+      ),
+    );
+  draw();
+  draw();
+  assert.ok(drawn[0]);
+  assert.equal(drawn[1], drawn[0]);
+});
 
 test("each open file is rendered as it arrives, and a closed one as it opens", () => {
   story((s) => assert.deepEqual(rendering(s), ["a.py", "b.py"]));

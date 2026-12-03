@@ -236,10 +236,9 @@ const ConnectCode = Mount.make(
   { args: { playhead: Playhead } },
   (pre                , { playhead }, changes) =>
     Effect.gen(function* () {
-      // The block: the frame, the view's own node, stands in the box defineWidget
-      // draws the view in, directly in the block, whatever tag defines it.
-      const host = pre.closest(".lf-code-frame") .parentElement
-        .parentElement               ;
+      // The block, whatever tag defines it: the element defineWidget's box stands in
+      // (`sourceSelector`).
+      const host = pre.closest("[data-lf-gen]") .parentElement               ;
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           const bar = pre.parentElement?.querySelector             (

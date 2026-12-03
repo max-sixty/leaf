@@ -226,11 +226,7 @@
         Schema,
         Stream,
       } from "/vendor/effect-ui.js";
-      import {
-        authoredChildren,
-        defineWidget,
-        Outlet,
-      } from "/runtime/effect-widget.js";
+      import { authored, defineWidget } from "/runtime/effect-widget.js";
       import { keeps } from "/runtime/lib/keeps.js";
 
       const EVENTS = [
@@ -357,8 +353,6 @@
         name: "NotificationCandidate",
         props: Schema.Struct({
           format: Schema.String,
-          // The places of the author's children, which the caption holds.
-          label: Schema.Array(Schema.Number),
           values: Schema.NullOr(Values),
         }),
         model: Schema.Struct({}),
@@ -367,7 +361,7 @@
         init: () => ({}),
         update: {},
         view: (h) => {
-          const { format, label, values } = h.props;
+          const { format, values } = h.props;
           const formatClass = format.replace(" ", "-");
           const metric = values
             ? format === "banner"
@@ -378,7 +372,7 @@
             h.div
               .class("notification-demo-caption")
               .children(
-                h.span.onMount(Outlet({ children: label })),
+                authored(h),
                 h.span
                   .class("notification-demo-metric")
                   .attrs({ "aria-live": "polite", "data-lf-said": "" })
@@ -415,7 +409,6 @@
           const values = playground?.values;
           return {
             format: host.getAttribute("format") ?? "banner",
-            label: authoredChildren(host).map((_, place) => place),
             values: values
               ? {
                   events: Number(values.events),

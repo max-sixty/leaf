@@ -24,6 +24,7 @@ from leaf_dev.commands._bench.inputs import (
     Tab,
     ended,
     holds,
+    told,
     until,
 )
 from leaf_dev.commands._bench.pages import COLLECTIONS
@@ -152,7 +153,7 @@ def count_pass(
             """`act`'s counts, and the size of the answers to the event POSTs it
             made, where it made any."""
             posted = len(page.evaluate(EVENT_POSTS))
-            counts, each = counted(act)
+            counts, each = counted(lambda: (act(), told(page)))
             hottest.update(each)
             if posts := page.evaluate(EVENT_POSTS)[posted:]:
                 counts["event KB"] = sum(post["kb"] for post in posts)

@@ -40,13 +40,16 @@ from contextlib import contextmanager
 
 from playwright.sync_api import Page
 
+from leaf_dev.commands._bench.report import FUNCTION_FLOOR
+
 # The trace category whose `UpdateLayoutTree` and `Layout` events carry each pass's
 # work.
 CATEGORIES = ["devtools.timeline"]
 # A function whose hottest block runs fewer times than this in a span is left out of
-# the span's functions. It runs too seldom to name a walk, and leaving it out keeps
-# a run's results to the functions that might.
-KEPT = 32
+# the span's functions, which keeps a run's results to the functions that might name
+# a walk. It is a third of the floor of a step's growth in a function, so the runs left
+# out can't make a step look like growth by themselves.
+KEPT = FUNCTION_FLOOR // 3
 
 Counts = tuple[dict[str, float], dict[str, float]]
 

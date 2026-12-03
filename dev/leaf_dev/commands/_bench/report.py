@@ -110,16 +110,20 @@ def exponent(
     a + b n^k grows: one more than the least-squares slope of the log of each step's
     growth per size, (c' - c) / (n' - n), on the log of the step's middle,
     (n + n') / 2. A constant part cancels in each step's growth, so the exponent is
-    the growing part's however large the fixed part, and exact for k of 1 and 2. A
-    step whose growth is under `floor` is left out, its growth what the page does on
-    its own clock (`COUNT_FLOORS`), and with fewer than two steps left there is no
-    exponent."""
-    fitted_sizes = list(zip(sizes, counts, strict=True))[-fitted:]
-    points = [
-        (math.log((n + after) / 2), math.log((grown - count) / (after - n)))
-        for (n, count), (after, grown) in pairwise(fitted_sizes)
-        if grown - count >= floor
-    ]
+    the growing part's however large the fixed part, and exact for k of 1 and 2.
+
+    The steps fitted are the run of steps up to the largest size that each grow by
+    at least `floor`; a smaller growth is what the page does on its own clock
+    (`COUNT_FLOORS`). With fewer than two, the count doesn't grow at the largest
+    sizes, whatever it did at smaller ones, and there is no exponent."""
+    steps = list(pairwise(list(zip(sizes, counts, strict=True))[-fitted:]))
+    points = []
+    for (n, count), (after, grown) in reversed(steps):
+        if grown - count < floor:
+            break
+        points.append(
+            (math.log((n + after) / 2), math.log((grown - count) / (after - n)))
+        )
     if len(points) < 2:
         return None
     return 1 + statistics.linear_regression(*zip(*points, strict=True)).slope
@@ -207,8 +211,9 @@ def steepest(slopes: dict, fits: dict, measure: str) -> None:
     """Raise each span's `measure` exponent in `slopes` to its steepest function's
     in `fits` (`function_fits`), where that is steeper. A span's work grows as fast
     as its steepest function's hottest block once the page is large enough for that
-    function to outweigh the rest: 30 ms per click plus 20/80/320 ms of quadratic
-    work fits 1.4 over 64-256, and its quadratic part fits 2.0."""
+    function to outweigh the rest: 49,000 blocks per section plus 175 per section
+    squared, which at 256 sections adds as much again, fits 1.4 over 32-256, and its
+    quadratic part 2.0."""
     for span, rows in fits.items():
         reading = f"{span} {measure}"
         if rows and reading in slopes:

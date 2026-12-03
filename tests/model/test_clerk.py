@@ -2,13 +2,14 @@
 what Leaf writes from that answer and tells the agent at its next step."""
 
 import json
+from pathlib import Path
 
 import pytest
 from interact_support import DRAFTED, PAGE, append_carried_log_record, edit
 
 from leaf.agents import clerk as clerk_model
 from leaf.base import sessions as sessions_model
-from leaf.base.files import require_revision
+from leaf.base.files import require_revision, revision_path
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
 from leaf.commands import hooks as hooks_model
@@ -694,8 +695,7 @@ def test_each_thread_lands_on_the_ask_it_names(claimed, capsys):
 
 def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
     """An answer with an ask and a finding applies once the ask's thread is written,
-    so the finding's line, which wakes an idle session, can't start a turn that
-    drops the ask; both go out together."""
+    so both lines go out together, as one answer's."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     question = asked()
@@ -711,7 +711,7 @@ def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
     ]
     applied = clerk_model.take_answer("s1", json.dumps(answer), question["basis"])
     [step] = applied["do"]
-    assert (applied["told"], clerk_model.waking("s1")) == ([], [])
+    assert (applied["told"], clerk_model.queued("s1")) == ([], [])
     threads = [{"ask": 1, "title": "LRU or TTL", "text": "LRU or TTL?"}]
     done = clerk_model.written(
         "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
@@ -721,13 +721,13 @@ def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
     assert on_me["id"] == f"message:{record['id']}"
     asked_line, found_line = done["told"]
     assert "Leaf asked the user" in asked_line
-    assert clerk_model.waking("s1") == [found_line]
+    assert clerk_model.queued("s1") == [asked_line, found_line]
 
 
 def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
     """A writer that gives no reply Leaf can read, as from a failed call or a reply
-    with no JSON, asks nothing: the agent hears the fork's notes and why, as a line
-    it owes, so it asks the user itself, and the answer's findings still apply. The
+    with no JSON, asks nothing: the agent hears the fork's notes and why, so it asks
+    the user itself, and the answer's findings still apply. The
     module's report after Leaf's own step failed applies nothing, since that step
     may have applied part of the answer already."""
     page = claimed.resolve()
@@ -764,7 +764,7 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
         assert "> LRU or TTL: which would you like?" in unasked
         assert "The benchmark job runs, and no page shows it." in found
         assert cmd_page_state(claimed)["queues"]["on_user"] == []
-        assert clerk_model.waking("s1")[-2:] == [unasked, found]
+        assert clerk_model.queued("s1")[-2:] == [unasked, found]
 
 
 def test_a_message_written_after_another_turn_opened_asks_nothing(claimed, capsys):
@@ -824,21 +824,17 @@ def test_a_finding_reaches_the_agent_whatever_turn_opened_since(claimed, capsys)
     assert "Pick one?" not in context
 
 
-def test_a_finding_only_the_agent_can_act_on_wakes_the_idle_session(
+def test_nothing_the_check_finds_wakes_the_agent(
     claimed, interactive, capsys, monkeypatch
 ):
-    """A finding Leaf changed nothing for is work the agent owes before the user
-    reads the page again, so its line wakes the session once the turn that left it
-    has closed, and a session no watch follows is nudged for it, once Leaf has queued
-    the line. An ask Leaf wrote itself only tells, so its line waits for the agent's
-    next step; once a hook has printed the lines, nothing wakes."""
+    """Leaf's upkeep of the page waits for the agent's next step: a finding only the
+    agent can act on is queued as an ask Leaf wrote is, and neither wakes an idle
+    session nor nudges one no watch follows."""
     nudged = []
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "nudge",
-        lambda harness, page, quoted, **_kw: (
-            nudged.append(clerk_model.waking("s1")) or True
-        ),
+        lambda harness, page, quoted, **_kw: nudged.append(page) or True,
     )
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
@@ -855,20 +851,11 @@ def test_a_finding_only_the_agent_can_act_on_wakes_the_idle_session(
         }
     ]
     done = take_answer("s1", json.dumps(answer), question["basis"])
-    [owed] = [line for line in done["told"] if "merged cutoff change" in line]
-    assert clerk_model.waking("s1") == [owed]
-    assert len(clerk_model.queued("s1")) == 2
-    assert nudged == [[owed]]
+    assert clerk_model.queued("s1") == done["told"]
+    assert len(done["told"]) == 2
+    assert (clerk_model.waking("s1"), nudged) == ([], [])
     hook(capsys, "UserPromptSubmit", "p2")
     assert clerk_model.queued("s1") == []
-
-    # A fork that read a turn before the latest one still tells the agent, but nudges
-    # nothing: that later turn ended on its own terms, Escape perhaps, and waits for
-    # the user's next prompt.
-    sessions_model.close_session_turn("s1")
-    take_answer("s1", json.dumps(answer), question["basis"])
-    assert len(clerk_model.waking("s1")) == 1
-    assert nudged == [[owed]]
 
 
 def _stale(page, words: str, replacement: str) -> str:
@@ -950,6 +937,167 @@ def test_the_fork_fixes_a_few_stale_words_and_tells_the_agent(
         f'Leaf changed "{old}" to "{new}" in {page}/index.html and published it '
         in hook(capsys, "PostToolBatch")
     )
+
+
+def _briefed(
+    page, brief: str | None = None, summary: str = "The cutoff has moved."
+) -> str:
+    """The fork's answer naming one stale passage it gives no few-word fix for, with
+    a brief for the repair agent, or none and why in its `summary`."""
+    finding = {
+        "kind": "stale",
+        "page": str(page),
+        "summary": summary,
+        "quote": "The cutoff is in jobs/cutoff.py now.",
+        "edit": None,
+        "brief": brief,
+    }
+    return json.dumps({"asks": [], "findings": [finding]})
+
+
+MOVED = "Say the cutoff now lives in jobs/cutoff.py:12, moved there in #881."
+
+
+def test_a_briefed_repair_tells_the_agent_the_words_it_changed(claimed, capsys):
+    """Where a stale passage needs more than a few words, the fork's brief starts the
+    page's repair agent, kept to the page's directory. Once it ends, Leaf publishes
+    what it saved and tells the agent, at its next step and without waking it, the
+    words the page now reads differently, read from the page rather than the repair
+    agent's account, with what the repair agent says it left undone."""
+    page = claimed.resolve()
+    activate_source(claimed)
+    hook(capsys, "UserPromptSubmit")
+    question = asked()
+    applied = clerk_model.take_answer("s1", _briefed(page, MOVED), question["basis"])
+    assert (applied["told"], applied["changed"]) == ([], [])
+    [step] = applied["do"]
+    assert step["do"] == "spawn"
+    assert step["request"]["subagentType"] == "leaf:page-repair"
+    assert step["request"]["cwd"] == str(page)
+    assert MOVED in step["request"]["prompt"]
+
+    source = claimed / "index.html"
+    source.write_text(
+        source.read_text().replace(
+            "jobs/backfill.py:88</code></a>.",
+            "jobs/cutoff.py:12</code></a>, since #881.",
+        )
+    )
+    undone = "The link still points at backfill.py."
+    answer = json.dumps({"undone": undone})
+    report = {"done": step["id"], "basis": step["basis"], "answer": answer}
+    done = clerk_model.repaired("s1", report)
+    assert done["changed"] == [
+        {"old": "jobs/backfill.py:88.", "new": "jobs/cutoff.py:12, since #881."}
+    ]
+    assert "The cutoff lives in jobs/cutoff.py:12, since #881." in _reads(claimed)
+    assert done["told"] == [
+        f'Leaf changed "jobs/backfill.py:88." to "jobs/cutoff.py:12, since #881." in '
+        f"{page}/index.html and published it (The cutoff has moved). Revert or edit "
+        "it if wrong, and carry it into any file you build this page from.\nThe "
+        f"repair left this undone: {undone}"
+    ]
+    assert clerk_model.waking("s1") == []
+    assert done["told"][0] in hook(capsys, "PostToolBatch")
+    [noted] = read_interactions(claimed, types=("page_repair",))
+    assert (noted["run"], noted["outcome"]) == (step["id"], "changed")
+
+
+def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
+    """A repair the fork declines, one that changes none of the page's words, and
+    one a turn opened since the fork read the conversation each reach the agent as
+    the finding, with why, for it to act on at its next step. A repair whose report
+    Leaf fails to apply tells the agent the revision to compare the page with."""
+    page = claimed.resolve()
+    activate_source(claimed)
+    hook(capsys, "UserPromptSubmit")
+    question = asked()
+    users_call = (
+        "The plan the page leads with is stale; which leads is the user's call."
+    )
+    declined = clerk_model.take_answer(
+        "s1", _briefed(page, summary=users_call), question["basis"]
+    )
+    assert "do" not in declined
+    [line] = declined["told"]
+    assert f"{users_call}{_rests()}\nLeaf changed nothing" in line
+
+    [step] = clerk_model.take_answer("s1", _briefed(page, MOVED), question["basis"])[
+        "do"
+    ]
+    built = "The brief gives no commit for the new cutoff."
+    for report, why in [
+        (
+            {"answer": json.dumps({"undone": built})},
+            f"The repair agent changed none of the page's words: {built}",
+        ),
+        (
+            {"answer": "I changed nothing."},
+            "The repair agent changed none of the page's words: I changed nothing.",
+        ),
+        (
+            {"failed": "aborted"},
+            "The repair agent gave no answer (aborted).",
+        ),
+    ]:
+        done = clerk_model.repaired(
+            "s1", {"done": step["id"], "basis": step["basis"], **report}
+        )
+        [line] = done["told"]
+        assert f"The cutoff has moved.{_rests()}\n{why}\nLeaf changed nothing" in line
+    unread = {"failed": "Leaf failed", "step_failed": True}
+    done = clerk_model.repaired(
+        "s1", {"done": step["id"], "basis": step["basis"], **unread}
+    )
+    [line] = done["told"]
+    revision = step["basis"]["revision"]
+    assert f"at revision {revision} and couldn't read what came of it" in line
+    assert str(revision_path(Path(step["basis"]["page"]), revision)) in line
+    assert line in clerk_model.queued("s1")
+    assert clerk_model.waking("s1") == []
+
+    hook(capsys, "UserPromptSubmit", "p2")
+    later = clerk_model.take_answer("s1", _briefed(page, MOVED), question["basis"])
+    assert "do" not in later
+    assert "a turn before the user's latest message" in later["told"][0]
+
+
+def _rests() -> str:
+    return (
+        "\nIt rests on these words in this session's transcript (session s1):\n"
+        "> The cutoff is in jobs/cutoff.py now."
+    )
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "changes"),
+    [
+        # Changes fewer than three words apart are told as one.
+        (
+            "Plan\nThe build runs on main today.",
+            "Plan\nThe build passed on main at 14:05.",
+            [{"old": "runs on main today.", "new": "passed on main at 14:05."}],
+        ),
+        # A word added is told with the word before it.
+        ("Ship it now.", "Ship it right now.", [{"old": "it", "new": "it right"}]),
+        # A block added is told with the last word of the block before it.
+        (
+            "Plan\nShip dark.",
+            "Plan\nShip dark.\nThen flip the flag.",
+            [{"old": "dark.", "new": "dark. Then flip the flag."}],
+        ),
+        # Changes far apart are told apart.
+        (
+            "One two three four five six seven.",
+            "Uno two three four five six siete.",
+            [{"old": "One", "new": "Uno"}, {"old": "seven.", "new": "siete."}],
+        ),
+    ],
+)
+def test_the_repairs_words_are_the_pages_changes(before, after, changes):
+    """The words a repair changed are those the page reads differently, each block a
+    line, with enough of its neighbours that neither side of a change is empty."""
+    assert clerk_model._changes(before, after) == changes
 
 
 def test_the_fork_reads_a_long_page_up_to_the_cap(claimed, capsys, monkeypatch):

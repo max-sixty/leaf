@@ -50,7 +50,7 @@ from leaf.records.authored_checks.admission import logged_id
 from leaf.records.document_reading import DocumentReading
 from leaf.records.event_facts import EventFacts
 from leaf.records.page_data import page_data_binding_inventory
-from leaf.records.publishing import authored_digest, authored_files
+from leaf.records.publishing import authored_digest, authored_files, authored_roots
 from leaf.records.render_reading import drawn_visuals
 from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction, owned_pages, unacknowledged
@@ -160,9 +160,7 @@ def _base_state(
         "versions": versions,
         "source": {
             "file": "index.html",
-            "digest": authored_digest(
-                authored_files(page_dir / "index.html", page_dir / "page")
-            ),
+            "digest": authored_digest(authored_files(*authored_roots(page_dir))),
             "live": source_error is None and active is not None,
             "error": source_error,
         },

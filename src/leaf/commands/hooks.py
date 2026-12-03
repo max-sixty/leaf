@@ -499,10 +499,11 @@ def cmd_fork(payload: dict) -> dict | None:
     with what its fork is shown of each page the session holds
     (`agent_state.turn_end_facts`), and an instruction's result to the step its
     basis's `kind` names: the turn-end check's fork (`check`), the completion
-    writing its asks' threads, whose report applies its answer (`ask`), a
-    completion a page server asked for (`completion`), or a thread's line fork or a
-    fork beside it (`line`, `beside`). A kind no step takes answers with a line for
-    the log, so the caller stops reporting it."""
+    writing its asks' threads, whose report applies its answer (`ask`), the agent
+    repairing a page's stale passages (`repair`), a completion a page server asked
+    for (`completion`), or a thread's line fork or a fork beside it (`line`,
+    `beside`). A kind no step takes answers with a line for the log, so the caller
+    stops reporting it."""
     sid = payload.get("session_id") or ""
     if not sid:
         return None
@@ -516,6 +517,8 @@ def cmd_fork(payload: dict) -> dict | None:
         from leaf.agents.clerk import checked as taken
     elif kind == "ask":
         from leaf.agents.clerk import written as taken
+    elif kind == "repair":
+        from leaf.agents.clerk import repaired as taken
     elif kind == "completion":
         from leaf.agents.completions import replied as taken
     elif kind in ("line", "beside"):

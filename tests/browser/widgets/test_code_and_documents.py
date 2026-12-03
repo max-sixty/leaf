@@ -520,6 +520,10 @@ def test_document_readings_share_one_height_keep_their_scroll_and_fit_their_text
         preview_tab.click()
         page.keyboard.press("Tab")
         expect(preview_panel).to_be_focused()
+        # The press goes once the page has drawn the focus it moved: Chromium on a
+        # starved host can abort a PageDown scroll pressed into a scroller before that
+        # frame, which then never moves.
+        rendered(page)
         page.keyboard.press("PageDown")
         page.wait_for_function(
             "() => document.querySelector('#document [role=tabpanel]:not([hidden])').scrollTop > 0"
@@ -554,6 +558,7 @@ def test_document_readings_share_one_height_keep_their_scroll_and_fit_their_text
     assert page.evaluate(geometry) == before
     page.keyboard.press("Tab")
     expect(source_panel).to_be_focused()
+    rendered(page)
     page.keyboard.press("PageDown")
     page.wait_for_function(
         "() => document.querySelector('#document [role=tabpanel]:not([hidden])').scrollTop > 0"

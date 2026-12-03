@@ -178,6 +178,25 @@ test("Clock updates on server calibration as well as ticks, ignores atClock pins
     });
     assert.equal(seen.at(-1), base + 6 * MINUTE);
 
+    // Skew readings that jitter across a rounding boundary wake no atom reader.
+    const skewed = (ms) =>
+      observeServerNow(new Date(Date.now() + 5 * MINUTE + ms).toISOString());
+    skewed(499);
+    const before = seen.length;
+    skewed(501);
+    skewed(499);
+    skewed(501);
+    assert.equal(seen.length, before);
+
+    // Skew that drifts a little each reading wakes them once it is a second from the
+    // skew they last read.
+    skewed(700);
+    skewed(999);
+    assert.equal(seen.length, before);
+    skewed(1000);
+    assert.equal(seen.length, before + 1);
+    assert.equal(seen.at(-1), Date.now() + 5 * MINUTE + 1000);
+
     // A failing subscriber on calibration is isolated through reportError.
     const reported = [];
     const bad = documentRuntime.registry.subscribe(Clock.atom, () => {

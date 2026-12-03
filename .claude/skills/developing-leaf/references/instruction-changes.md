@@ -35,7 +35,7 @@ eval by what the instruction is for:
 
 Which of a change's cases to keep depends on whom the instruction serves. Leaf's
 development guidance, the root text and the maintainer guidance above, serves its
-maintainer rather than a platform's many contributors, so its kept cases stay few. A
+maintainer rather than many contributors, so its kept cases stay few. A
 change to it keeps a case only for a call whose loss would cost the maintainer or
 Leaf's users a lot and that a later edit could lose without anyone noticing, and most
 such changes keep none. Leaf's suite keeps a case for each distinct failure of a

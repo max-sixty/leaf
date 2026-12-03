@@ -8,9 +8,8 @@ from functools import cached_property
 
 from leaf.base.page_memory import once
 from leaf.source.obligation_sources import (
-    ObligationRegistration,
     ObligationSources,
-    obligation_registrations,
+    asking_ids,
     obligation_sources,
 )
 from leaf.source.passages import Passages, Spoken, page_passages
@@ -60,14 +59,12 @@ class SourceReading:
         reads them again without parsing the revision again."""
         return once(vars(self).setdefault("_kept", {}), key, read)
 
-    @property
-    def registrations(self) -> dict[str, ObligationRegistration]:
-        """How each widget here that can ask the user registers, which a walk of the
-        page's earlier revisions reads (`obligation_sources.obligation_registrations`)."""
-        return self.kept(
-            "registrations",
-            lambda: obligation_registrations(self.document, self.registry),
-        )
+    @cached_property
+    def asks(self) -> frozenset[str]:
+        """The ids of the widgets here that ask the user (`obligation_sources.asking_ids`),
+        which the log records of a version once another replaces it
+        (`replaced_versions`)."""
+        return asking_ids(self.obligation_sources, self.registry)
 
     @cached_property
     def obligation_sources(self) -> ObligationSources:

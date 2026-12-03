@@ -1078,7 +1078,6 @@ def test_a_moves_revision_is_read_under_its_own_vocabulary():
         readings[2],
         [move],
         2,
-        revisions=(1, 2),
         revision_reader=readings.__getitem__,
     )
 
@@ -4226,15 +4225,10 @@ def test_a_cold_source_check_reads_no_revision_history(page_dir, monkeypatch):
     assert parsed == [active.read_text()]
 
 
-def test_a_cold_page_state_reads_only_the_element_index_of_history(
-    page_dir, monkeypatch
-):
-    """A new process scans every revision for the ids, obligations and data bindings it
-    declared, and building each one's authoring indexes, which those inventory
-    scans never read, was most of what a command on a long page cost. A document
-    builds its element index as it is read and the rest on first use, so here only
-    the candidate and the active revision are read whole. The withdrawn obligation is the
-    control: it is known only from the revision that asked."""
+def withdrawn_after_three_versions(page_dir) -> Path:
+    """A page whose first version asks and whose three later ones settle the
+    question, so its obligation is known only from the version that asked; the live
+    revision's file."""
     source = PAGE.replace(PAGE_GROUP, ASKING)
     for edit in range(4):
         (page_dir / "index.html").write_text(
@@ -4244,9 +4238,43 @@ def test_a_cold_page_state_reads_only_the_element_index_of_history(
         )
         activated = revisioning_model.activate_source(page_dir)
         assert activated.error is None, activated.error
-    revision_3 = files_model.latest_revision(page_dir)
-    assert revision_3 is not None
-    active = files_model.revision_path(page_dir, revision_3)
+    revision = files_model.latest_revision(page_dir)
+    assert revision is not None
+    return files_model.revision_path(page_dir, revision)
+
+
+def test_a_cold_work_reading_parses_the_live_version_alone(page_dir, monkeypatch):
+    """What earlier versions asked comes from the log (`replaced_versions`), so a new
+    process reads the page's obligations from the live version alone, however many
+    versions came before. The withdrawn obligation is the control: only the first
+    version asked."""
+    from leaf.agents.presence import read_work
+
+    active = withdrawn_after_three_versions(page_dir)
+    parsed = []
+    native = artifact_model.SourceDocument
+    monkeypatch.setattr(
+        artifact_model,
+        "SourceDocument",
+        lambda source: parsed.append(source) or native(source),
+    )
+    with fresh_process():
+        work = read_work(page_dir, events_model.read_events(page_dir))
+    assert [
+        (item["state"], item["outcome"]) for item in work.durable.all_obligations["all"]
+    ] == [("done", "dropped")]
+    assert parsed == [active.read_text()]
+
+
+def test_a_cold_page_state_reads_only_the_element_index_of_history(
+    page_dir, monkeypatch
+):
+    """A new process scans every revision for the data bindings it declared, and
+    building each one's authoring indexes, which that scan never reads, was most of
+    what a command on a long page cost. A document builds its element index as it is
+    read and the rest on first use, so here only the active revision is read
+    whole."""
+    active = withdrawn_after_three_versions(page_dir)
     authored = []
     native = structure_model.Authoring
     monkeypatch.setattr(
@@ -4260,77 +4288,6 @@ def test_a_cold_page_state_reads_only_the_element_index_of_history(
         ("done", "dropped")
     ]
     assert set(authored) == {active.read_text()}
-
-
-def test_obligation_history_survives_parse_eviction_and_new_revisions(
-    page_dir, monkeypatch
-):
-    """A retry or new version reuses completed historical registration work.
-
-    A history larger than the parse cache doesn't parse every predecessor on every
-    read. Count parses rather than time, so contention cannot change the result.
-    """
-    from leaf.records.work_reading import WorkReading
-
-    source = PAGE.replace(PAGE_GROUP, ASKING)
-    for edit in range(4):
-        (page_dir / "index.html").write_text(
-            (source if edit == 0 else source.replace(ASKING, SETTLED)).replace(
-                "</main>", f"<p>edit {edit}</p></main>"
-            )
-        )
-        activated = revisioning_model.activate_source(page_dir)
-        assert activated.error is None, activated.error
-
-    # Room for one revision's parse.
-    latest = files_model.latest_revision(page_dir)
-    assert latest is not None
-    size = files_model.revision_path(page_dir, latest).stat().st_size
-    monkeypatch.setattr(artifact_model._Readings, "BUDGET", size + size // 2)
-    parsed = []
-    native = artifact_model.SourceDocument
-
-    def counted(data):
-        parsed.append(data)
-        return native(data)
-
-    monkeypatch.setattr(artifact_model, "SourceDocument", counted)
-
-    def read():
-        revisions = files_model.list_revisions(page_dir)
-        events = events_model.read_events(page_dir)
-        reading = artifact_model.read_revision(page_dir, revisions[-1])
-        page = projection_model.page_reading(
-            reading,
-            events,
-            revisions[-1],
-            revisions=revisions,
-            revision_reader=lambda revision: artifact_model.read_revision(
-                page_dir, revision
-            ),
-        )
-        return WorkReading(events, reading.registry, page).document.items
-
-    with fresh_process():
-        initial = read()
-        assert len(parsed) == 4
-        assert initial["all"][0]["outcome"] == "dropped"
-        parsed.clear()
-        assert read() == initial
-        assert len(parsed) <= 1  # the first read's history parses evicted the active
-        # The history asks earlier revisions only for their kept registrations, which
-        # parses none of them, so the active revision's parse stays held.
-        parsed.clear()
-        assert read() == initial
-        assert parsed == []
-        (page_dir / "index.html").write_text(
-            source.replace(ASKING, SETTLED).replace("</main>", "<p>new</p></main>")
-        )
-        activated = revisioning_model.activate_source(page_dir)
-        assert activated.error is None, activated.error
-        parsed.clear()
-        assert read() == initial
-        assert len(parsed) <= 1
 
 
 def test_data_history_survives_parse_eviction_with_captured_scopes_and_contracts(

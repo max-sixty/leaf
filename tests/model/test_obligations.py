@@ -13,8 +13,7 @@ from interact_support import (
 
 from leaf.base import standing as standing_model
 from leaf.log import obligations as obligations_model
-from leaf.log.projection import page_reading
-from leaf.records.work_reading import WorkReading
+from leaf.log.replaced_versions import replaced
 from leaf.serving.served_state.browser import browser_state
 from leaf.source import structure as structure_model
 from leaf.source.passages import element_name
@@ -259,11 +258,32 @@ def test_a_widget_never_asked_is_absent_and_one_that_stops_asking_withdraws_its_
         withdrawn["answer"],
         withdrawn["next_actor"],
     ) == ("done", "dropped", None, None)
+    restating = {
+        "kind": "note",
+        "author": "agent",
+        "version": 1,
+        "revision": 2,
+        "text": "Reworded the question.",
+        "restated": ["choice"],
+    }
     assert (
-        page_obligations(model.reading({1: page(), 2: page("settled restated")}), 2)[
-            "all"
-        ]
+        page_obligations(
+            model.reading({1: page(), 2: page("settled restated")}, [restating]), 2
+        )["all"]
         == []
+    )
+
+
+def test_an_obligation_outlives_a_version_without_its_widget():
+    """A widget that asked keeps its obligation through a version that drops it,
+    so bringing it back settled withdraws the question rather than forgetting it."""
+    gone = model.leaf_page("Questions", "<p>Elsewhere.</p>")
+    state = model.reading({1: page(), 2: gone, 3: page("settled")})
+    [withdrawn] = page_obligations(state, 3)["all"]
+    assert (withdrawn["id"], withdrawn["state"], withdrawn["outcome"]) == (
+        "widget:choice",
+        "done",
+        "dropped",
     )
 
 
@@ -280,7 +300,10 @@ def test_a_widget_an_earlier_version_showed_in_an_exhibit_never_asked():
     )
 
 
-def test_pinned_document_uses_unrequested_intermediate_history_for_registration():
+def test_a_view_reads_what_earlier_versions_asked_from_the_log():
+    """Which widgets once asked is read from what the log records of each replaced
+    version (`replaced_versions`), so serving versions 3 and 4 reads neither 1 nor
+    2, though only version 2 asked."""
     registry = model.model_layer()
     readings = {
         index: SourceReading(
@@ -288,16 +311,28 @@ def test_pinned_document_uses_unrequested_intermediate_history_for_registration(
         )
         for index in range(1, 5)
     }
+    events = [
+        {
+            "id": f"r{index}",
+            "seq": index - 1,
+            "ts": model.NOW,
+            "author": "page",
+            "kind": "activation",
+            "attention": False,
+            "revision": index,
+            "publication": f"r{index}-{'0' * 16}",
+            "replaced": replaced(readings[index - 1], readings[index]),
+        }
+        for index in range(2, 5)
+    ]
     state, _ = browser_state(
         {3: readings[3], 4: readings[4]},
-        [],
+        events,
         4,
         model.UNCLAIMED,
         {"revision": 4, "version": 4},
         {3, 4},
         model.NOW,
-        revisions=readings.__getitem__,
-        revision_ids=set(readings),
     )
     for revision in (3, 4):
         [item] = page_obligations(state, revision)["all"]
@@ -859,258 +894,6 @@ def test_a_reply_after_a_thread_obligation_is_the_agents_turn_until_the_agent_re
         ["p"],
         [],
     )
-
-
-def conditional_registry():
-    """A value write can originate a request between document revisions."""
-    registry = deepcopy(model.model_layer())
-    registry["lf-conditional"] = {
-        "attributes": {
-            "properties": {
-                "phase": {"enum": ["closed", "open"]},
-                "ready": {"type": "boolean"},
-            },
-            "required": ["id", "phase"],
-        },
-        "content": "none",
-        "verbs": {
-            "phase": {
-                "unit": "widget",
-                "record": {"kind": "value", "attr": "phase"},
-            },
-            "answer": {
-                "unit": "widget",
-                "detail": {"type": "object", "additionalProperties": False},
-            },
-        },
-        "awaits": {
-            "when": {"phase": ["open"], "ready": [True]},
-            "value": "answer",
-        },
-    }
-    return registry
-
-
-def test_conditional_request_retains_registration_between_value_actions():
-    registry = conditional_registry()
-    document = model.leaf_page(
-        "Conditional",
-        '<lf-conditional id="conditional" phase="closed" ready></lf-conditional>',
-    )
-    events: list[dict] = [
-        {
-            "kind": "action",
-            "widget": "conditional",
-            "action": "phase",
-            "detail": {"value": phase},
-            # Moving the phase answers nothing; only `answer` does.
-            "answered": False,
-        }
-        for phase in ("open", "closed")
-    ]
-    assert page_obligations(model.reading(document, registry=registry))["all"] == []
-    [opened] = page_obligations(model.reading(document, events[:1], registry=registry))[
-        "user"
-    ]
-    assert opened["state"] == "waiting"
-    closed = page_obligations(model.reading(document, events, registry=registry))
-    [withdrawn] = closed["all"]
-    assert (withdrawn["outcome"], withdrawn["answer"], closed["user"]) == (
-        "dropped",
-        None,
-        [],
-    )
-    not_ready = document.replace(" ready", "")
-    assert (
-        page_obligations(
-            model.reading({1: not_ready, 2: document}, events, registry=registry), 2
-        )["all"]
-        == []
-    )
-    [historical] = page_obligations(
-        model.reading({1: document, 2: not_ready}, events, registry=registry), 2
-    )["all"]
-    assert historical["outcome"] == "dropped"
-    report_registry = deepcopy(registry)
-    report_registry["lf-conditional"]["verbs"]["phase"]["writer"] = "agent"
-    reports = [
-        {**{k: v for k, v in event.items() if k != "answered"}, "kind": "report"}
-        | {"author": "agent"}
-        for event in events
-    ]
-    [reported] = page_obligations(
-        model.reading(document, reports, registry=report_registry)
-    )["all"]
-    assert reported["outcome"] == "dropped"
-    completed = model.reading(
-        document,
-        [
-            events[0],
-            {
-                "kind": "action",
-                "widget": "conditional",
-                "action": "answer",
-                "detail": {},
-                "answered": True,
-            },
-        ],
-        registry=registry,
-    )
-    assert standing_model.answered(page_obligations(completed)["all"][0])
-    assert any(
-        workflow["obligation"] is not None for workflow in completed["workflows"]
-    )
-    # A write to a widget an interactive exhibit shows is a demonstration, which
-    # asks nothing then or once a later version moves the widget out.
-    demonstrated = model.leaf_page(
-        "Conditional",
-        '<lf-sample id="demo" label="Demo" interactive>'
-        '<lf-conditional id="conditional" phase="closed" ready></lf-conditional>'
-        "</lf-sample>",
-    )
-    assert (
-        page_obligations(
-            model.reading({1: demonstrated, 2: not_ready}, events, registry=registry),
-            2,
-        )["all"]
-        == []
-    )
-    events.append({"kind": "undo", "undoes": "e1", "answered": False})
-    assert (
-        page_obligations(model.reading(document, events, registry=registry))["all"]
-        == []
-    )
-
-
-@pytest.mark.parametrize("writer", ["action", "report"])
-def test_historical_conditional_registration_reuses_work_and_tracks_event_changes(
-    monkeypatch, writer
-):
-    """Retries keep completed history work, while changed facts get a fresh fold.
-
-    The same admitted event identities can occur in a regenerated log with changed
-    payloads. Withdrawals and stamped transitions also change historical readings;
-    later comments and a new active document do not.
-    """
-    registry = conditional_registry()
-    if writer == "report":
-        registry["lf-conditional"]["verbs"]["phase"]["writer"] = "agent"
-    document = model.leaf_page(
-        "Conditional",
-        '<lf-conditional id="conditional" phase="closed" ready></lf-conditional>',
-    )
-    readings = {
-        revision: SourceReading(SourceDocument(document), registry)
-        for revision in (1, 2)
-    }
-    events: list[dict] = [
-        {
-            "kind": writer,
-            "author": "agent" if writer == "report" else "user",
-            "widget": "conditional",
-            "action": "phase",
-            "detail": {"value": phase},
-            **({"answered": False} if writer == "action" else {}),
-        }
-        for phase in ("open", "closed")
-    ]
-    historical = []
-    collecting = False
-    native = obligations_model.previously_requested
-
-    def counted(*args, **kwargs):
-        if collecting and args[3] == 1:
-            historical.append(args[3])
-        return native(*args, **kwargs)
-
-    monkeypatch.setattr(obligations_model, "previously_requested", counted)
-
-    def read(commands):
-        """Admit a fresh log, then fold it against the same immutable readings."""
-        nonlocal collecting
-        door = model.ModelPage(
-            documents={
-                revision: reading.document for revision, reading in readings.items()
-            },
-            registry=registry,
-        )
-        log = []
-        for seq, command in enumerate(commands, 1):
-            stamped = {"id": f"e{seq}", "seq": seq, "ts": model.NOW, "author": "user"}
-            if command["kind"] != "undo":
-                stamped["revision"] = 1
-            log.append(model.admitted_event(door, log, {**stamped, **command}))
-        active = max(readings)
-        page = page_reading(
-            readings[active],
-            log,
-            active,
-            revisions=readings,
-            revision_reader=readings.__getitem__,
-        )
-        collecting = True
-        try:
-            return WorkReading(log, registry, page).document.items
-        finally:
-            collecting = False
-
-    initial = read(events)
-    assert [item["outcome"] for item in initial["all"]] == ["dropped"]
-    assert len(historical) == 1
-    assert read(events) == initial
-    assert len(historical) == 1
-    with_comment = [*events, {"kind": "comment", "text": "Keep investigating."}]
-    assert read(with_comment) == initial
-    readings[3] = SourceReading(SourceDocument(document), registry)
-    assert read(with_comment) == initial
-    assert len(historical) == 1
-
-    changed = deepcopy(events)
-    changed[0]["detail"]["value"] = "closed"
-    assert read(changed)["all"] == []
-    assert len(historical) == 2
-    assert read(events) == initial
-    assert len(historical) == 3
-
-    if writer == "action":
-        # Undo removes the gesture; a same-revision note preserves its registration.
-        assert (
-            read([*events, {"kind": "undo", "undoes": "e1", "answered": False}])["all"]
-            == []
-        )
-        assert len(historical) == 4
-        assert (
-            read(
-                [
-                    *events,
-                    {
-                        "kind": "note",
-                        "author": "agent",
-                        "version": 1,
-                        "text": "Reconsidered.",
-                        "restated": ["conditional"],
-                    },
-                ]
-            )
-            == initial
-        )
-        assert len(historical) == 5
-    else:
-        # A settled report still records that its prefix requested an answer.
-        settled = [
-            *events,
-            {
-                "kind": "note",
-                "author": "agent",
-                "version": 1,
-                "text": "Absorbed.",
-                "settles": [{"kind": "report", "id": "e1"}],
-            },
-        ]
-        assert read(settled) == initial
-        assert len(historical) == 4
-        assert read(settled) == initial
-        assert len(historical) == 4
 
 
 def test_settled_request_repicks_keep_the_new_user_gesture_as_provenance():

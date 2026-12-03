@@ -799,30 +799,45 @@ def test_shared_native_page_owner_survives_held_memory_and_closes_on_eviction(
 
 
 @pytest.mark.parametrize(
-    ("code", "limit"),
+    ("refusal", "limit"),
     [
-        (errno.EMFILE, "fs.inotify.max_user_instances or RLIMIT_NOFILE"),
-        (errno.ENOSPC, "fs.inotify.max_user_watches"),
+        (
+            OSError(errno.EMFILE, os.strerror(errno.EMFILE)),
+            "fs.inotify.max_user_instances or RLIMIT_NOFILE",
+        ),
+        (
+            OSError(errno.ENOSPC, os.strerror(errno.ENOSPC)),
+            "fs.inotify.max_user_watches",
+        ),
+        (
+            SystemError(
+                "Cannot start fsevents stream. Use a kqueue or polling observer"
+                " instead."
+            ),
+            "fseventsd's stream limit for this process or the system",
+        ),
     ],
-    ids=["instances", "watches"],
+    ids=["instances", "watches", "fsevents"],
 )
 def test_an_exhausted_native_watcher_polls_instead(
-    tmp_path, monkeypatch, capfd, native, code, limit
+    tmp_path, monkeypatch, capfd, native, refusal, limit
 ):
-    """The kernel's inotify limits are shared with every program the user runs, so a
-    directory it refuses a watch for want of one is polled instead, and a note names
-    the limit, rather than ending the process that asked. watchdog raises the
-    kernel's errno, which only a Linux host with a spent limit gives."""
+    """Native watches are rationed among every program the user runs, so a
+    directory the system refuses a watch for want of one is polled instead, and a
+    note names the limit, rather than ending the process that asked. watchdog raises
+    the kernel's errno for inotify, and for FSEvents the `SystemError` its stream
+    raises when fseventsd won't start it, which only a host with a spent limit
+    gives."""
     from leaf.log import file_changes
 
     schedule = native._schedule
 
-    def kernel(path, recursive, *, polling):
+    def system(path, recursive, *, polling):
         if not polling:
-            raise OSError(code, os.strerror(code))
+            raise refusal
         return schedule(path, recursive, polling=polling)
 
-    monkeypatch.setattr(native, "_schedule", kernel)
+    monkeypatch.setattr(native, "_schedule", system)
     changes = file_changes.FileChanges({tmp_path: False}, lambda _path: True)
     try:
         mark = changes.mark()

@@ -226,8 +226,9 @@ lf-card {
     margin-block-start: calc(var(--lf-grip-inset) - var(--lf-card-inset-block));
   }
   @scope (lf-card) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-    :is(:scope, :scope :where([data-lf-authored]))
-      > :not(:first-child, [data-lf-gen]:first-child + *) {
+    /* Each parent names a tag or an attribute, as worktrees.css says. */
+    lf-card:scope > :not(:first-child, [data-lf-gen]:first-child + *),
+    :scope [data-lf-authored] > :not(:first-child, [data-lf-gen]:first-child + *) {
       clear: right;
     }
   }

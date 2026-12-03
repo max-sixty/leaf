@@ -1091,11 +1091,17 @@ function draw(h             , model       , props       ) {
       : open.slow
         ? "Saving changes…"
         : "";
+  // The file's name, its lines and the comparison are words a comment can quote
+  // (`data-lf-said`); the status and the menu are controls.
   return h.div
     .class(`lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}`)
     .children(
       h.div.class("lf-file-editor-head").children(
-        h.span.class("lf-file-editor-name").attr("data-lf-scroll", "").children(name),
+        h.span
+          .class("lf-file-editor-name")
+          .attr("data-lf-scroll", "")
+          .attr("data-lf-said", "")
+          .children(name),
         h.span
           .ref(Status)
           .attrs(offerAttributes("span", "lf-file-editor-status"))
@@ -1189,24 +1195,28 @@ function draw(h             , model       , props       ) {
               .children(label),
           ),
         ),
-      h.div.class("lf-file-editor-edit").onMount(
-        BindEditor({
-          binding: open.binding,
-          name,
-          labels,
-          closed: model.closed,
-          adoptions: model.adoptions,
-          readOnly: !base || !writable,
-          placeholder: base
-            ? ""
-            : (failure?.message ?? (open.loading ? "Loading file…" : "")),
-          jump: model.opening ? null : model.jump,
-          ready: base !== null,
-          returned: model.returned,
-        }),
-      ),
+      h.div
+        .class("lf-file-editor-edit")
+        .attr("data-lf-said", "")
+        .onMount(
+          BindEditor({
+            binding: open.binding,
+            name,
+            labels,
+            closed: model.closed,
+            adoptions: model.adoptions,
+            readOnly: !base || !writable,
+            placeholder: base
+              ? ""
+              : (failure?.message ?? (open.loading ? "Loading file…" : "")),
+            jump: model.opening ? null : model.jump,
+            ready: base !== null,
+            returned: model.returned,
+          }),
+        ),
       h.div
         .class("lf-file-editor-compared")
+        .attr("data-lf-said", "")
         .attr("id", comparedId)
         .attr("hidden", comparing ? undefined : "")
         .children(

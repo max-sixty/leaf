@@ -148,7 +148,7 @@ import {
   uiInside,
 } from "../base/ui-marks.js";
 import { keptEach, unkept, version } from "../state/kept.js";
-import { untrackedRead, type AtomRead } from "../base/state-atom.js";
+import { mirrored, untrackedRead, type AtomRead } from "../base/state-atom.js";
 import { liveStages } from "../dom/arrivals.js";
 import {
   declaredIn,
@@ -268,7 +268,7 @@ let settledSelection: ReturnType<typeof selectPart<Settlements>> | null = null;
 let settledDecisions: Record<string, Decision> | undefined;
 let settled: Settlements | null = null;
 let settledKey = "[]";
-function settlements(get?: AtomRead) {
+function settlementsWith(get: AtomRead) {
   if (settledDecisions !== registry.$decisions || !settledSelection) {
     const decisions = (settledDecisions = registry.$decisions);
     settledSelection = selectPart((root) => {
@@ -289,13 +289,14 @@ function settlements(get?: AtomRead) {
       return holders;
     });
   }
-  const next = get ? get(settledSelection.atom) : settledSelection.read();
+  const next = get(settledSelection.atom);
   if (next !== settled) {
     settled = next;
     settledKey = JSON.stringify([...settled]);
   }
   return settled;
 }
+const settlements = () => settlementsWith(mirrored);
 // A slot its holder's decision took off the page: a child of the holder, in its light
 // tree or its shadow root, whose tag the outcome in force retires. Only this
 // document's holders are settled; a parsed revision's elements share their ids.
@@ -340,9 +341,13 @@ export function renderRetired(el: Element, outcome: string | null) {
 // surviving half would count as apparatus too: one accepted slot would empty it,
 // detaching the anchor a user put on it and taking the mark out from under a thread
 // still open, where the same suggestion on the page keeps both.
-export function settledAway(el: Element, get?: AtomRead) {
+export const settledAway = (el: Element) => settledAwayWith(mirrored, el);
+// Asked of no element, it reads the settlements and answers false, so a reader that
+// found nothing follows what would let it find something.
+export function settledAwayWith(get: AtomRead, el: Element | null | undefined) {
   // A reader outside the walk follows the settlements it answers from.
-  const holders = settlements(get);
+  const holders = settlementsWith(get);
+  if (!el) return false;
   let at: Element | null = el;
   for (; at; at = upFrom(at)) if (retiredSlot(at, holders)) return true;
   // Only an element a settlement names holds retired slots (`retiredSlot`), so asked of

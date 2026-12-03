@@ -32,6 +32,7 @@
  */
 import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
 import { batch, computed, signal, untracked } from "/vendor/signals-core.js";
+import { mirrorAtom } from "./state-atom.js";
 
 export type Immutable<T> =
   T extends ReadonlyMap<infer K, infer V>
@@ -314,12 +315,14 @@ export function createApplicationPublisher<S extends ApplicationSnapshot>(
   // Temporary Preact version mirror so legacy `effect()` / `computed()` readers keep
   // tracking while selections are migrated onto Effect Atoms.
   const rootMirror = signal(0);
+  const readRoot = (): Immutable<S> => {
+    rootMirror.value;
+    return registry.get(rootAtom);
+  };
+  mirrorAtom(rootAtom, readRoot);
   return Object.freeze({
     atom: rootAtom as Atom.Atom<Immutable<S>>,
-    read: (): Immutable<S> => {
-      rootMirror.value;
-      return registry.get(rootAtom);
-    },
+    read: readRoot,
     // The root without subscribing or collecting, for the owner computing what it
     // publishes next.
     peek: (): Immutable<S> => registry.get(rootAtom),
@@ -374,9 +377,11 @@ export function createApplicationPublisher<S extends ApplicationSnapshot>(
           return value;
         });
       });
+      const read = (): Immutable<T> => selected.value;
+      mirrorAtom(selectedAtom, read);
       const reading: SnapshotReading<Immutable<T>> = Object.freeze({
         atom: selectedAtom,
-        read: (): Immutable<T> => selected.value,
+        read,
         subscribe: (listener: (value: Immutable<T>) => void) =>
           untracked(() =>
             registry.subscribe(

@@ -16,16 +16,15 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { capitalized, excerptWords } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { standsAt } from "../readings/user-place.js";
-import { obligationEnding } from "../records/obligations/answer.js";
+import { obligationEndingWith } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
 import { obligationsAtom, readObligations } from "../records/obligations/place.js";
 
 import {
   messageReading,
-  threadHeadingWords,
+  threadHeadingWordsWith,
   threadName,
 } from "../records/thread/messages.js";
-import { placedVersionAtom } from "../records/thread/placement.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import {
   inHand,
@@ -45,7 +44,7 @@ import {
   onList,
 } from "../state/queues.js";
 
-import { agentAtom, agentName, documentChangesAtom } from "../state/semantic-state.js";
+import { agentAtom, agentName } from "../state/semantic-state.js";
 import { userChoice } from "../state/storage.js";
 import { statusContextAtom } from "./page-keys/status-context.js";
 
@@ -56,7 +55,7 @@ import {
   threadByKey,
 } from "./panel-routes.js";
 
-import { queueTitle } from "./queue-title.js";
+import { queueTitleWith } from "./queue-title.js";
 
 
 
@@ -274,14 +273,12 @@ const walkedStop = (get           = readAtom) => {
 
 
 
-
 export function createQueueController({
   controls,
   stage,
   obligationView,
   queueActions,
   withdraw,
-  arrivesAt,
   onMe,
   getQueueTab,
   selectQueueTab,
@@ -306,7 +303,7 @@ export function createQueueController({
   whenCommitted,
 }                        ) {
   // On Me holds a card per item standing open, its answers on it, under the groups the
-  // `m` walk steps through in the same order (queue-walk.js, `onMeGroups`), with what
+  // `m` walk steps through in the same order (queue-walk.js, `groupsOf`), with what
   // left the list under Done. A card says what the item is and where it stands, then
   // its question and its answers, Discuss, Undo, and Show, which travels where `m`
   // would. An item answered here keeps its seat, saying its answer, until the view
@@ -376,12 +373,9 @@ export function createQueueController({
     });
   }
 
-  // Each list as served: On Me's grouped where it is drawn (`onMe.groups`), On
+  // Each list as served: On Me's grouped where it is drawn (`onMe.groupsWith`), On
   // <agent>'s strongest workflow first, and Done newest first.
   const queueLists = (get           = readAtom) => {
-    // Page placement determines the list's order, including after a revision removes the
-    // element where an obligation stood.
-    get(documentChangesAtom);
     const reading = get(queuesAtom);
     if (reading.phase !== "ready")
       return {
@@ -489,7 +483,7 @@ export function createQueueController({
     if (card) scrollIntoView(card, { block: "nearest", within: view });
   }
 
-  // Stable string keys for On Me groups whose key from `onMe.groups` is a heading Element.
+  // Stable string keys for On Me groups whose key from `onMe.groupsWith` is a heading Element.
   const groupKeyId = objectIds();
   const queueGroupKey = (key                  ) =>
     typeof key === "string" ? key : `el:${groupKeyId(key)}`;
@@ -536,7 +530,7 @@ export function createQueueController({
         const record = readObligations().byId.get(event.key);
         const choice = record
           ? obligationView
-              .choicesOf(record)
+              .choicesOf(readAtom, record)
               ?.find((candidate) => candidate.key === event.choiceKey)
           : null;
         if (choice) {
@@ -613,7 +607,7 @@ export function createQueueController({
             : threadName(message.thread)))
         : asking && thread
           ? threadName(thread)
-          : queueTitle(item.obligation);
+          : queueTitleWith(get, item.obligation);
     const said = message
       ? ""
       : asking
@@ -632,7 +626,7 @@ export function createQueueController({
     const conversation = thread ?? carried[0]?.thread ?? null;
     const waiting = carried.find(({ record: other }) => other.next_actor === "user");
     const threadHeadingProp = (t                            )                   => {
-      const words = threadHeadingWords(t);
+      const words = threadHeadingWordsWith(get, t);
       return { kind: "thread", pending: words.pending, name: words.name };
     };
     const heading                   =
@@ -642,10 +636,10 @@ export function createQueueController({
     const answered = Boolean(record && record.state === "done");
     const choices =
       record && !answered && record.source.kind === "widget"
-        ? obligationView.choicesOf(record)
+        ? obligationView.choicesOf(get, record)
         : null;
     const gesture = answered && record ? answerGesture(record, get) : null;
-    const canShow = Boolean(arrivesAt(item));
+    const canShow = onMe.arrivesAtWith(get, item);
     let answers                            = { kind: "none" };
     let discussHere = true;
     const ending =
@@ -663,7 +657,7 @@ export function createQueueController({
       discussHere = false;
       answers = {
         kind: "answered",
-        ending: runOf(obligationEnding(record)),
+        ending: runOf(obligationEndingWith(get, record)),
         canUndo: Boolean(gesture),
         waitingThreadKey: waiting ? waiting.thread.key : null,
       };
@@ -685,7 +679,7 @@ export function createQueueController({
     }
     const stop = queueStop(item);
     const kind = item.owner === "user" ? "" : agentNoun(item);
-    const where = says === "place" ? "" : onMe.place(item);
+    const where = says === "place" ? "" : onMe.placeWith(get, item);
     const walked = leads && getQueueTab() === "you" && walkedStop(get) === stop.key;
     const seatHeight = opening.seatHeights.get(key) ?? null;
     let end                        = { kind: "none" };
@@ -706,7 +700,11 @@ export function createQueueController({
       };
       if (ending.ended) previewAt = clockTime(ending.ended);
     } else if (!card && answered && record && !opened) {
-      end = { kind: "words", words: runOf(obligationEnding(record)), age: null };
+      end = {
+        kind: "words",
+        words: runOf(obligationEndingWith(get, record)),
+        age: null,
+      };
     } else if (!card && where) {
       end = { kind: "where", text: where };
     }
@@ -715,7 +713,7 @@ export function createQueueController({
         ? heading
         : thread
           ? threadHeadingProp(thread)
-          : { kind: "text", text: queueTitle(item.obligation) };
+          : { kind: "text", text: queueTitleWith(get, item.obligation) };
     return {
       key,
       list,
@@ -813,8 +811,6 @@ export function createQueueController({
     lists                               ,
     get          ,
   )               {
-    get(placedVersionAtom);
-    get(obligationsAtom);
     const { items, carrying: nextCarrying } = computeOnMeSeat(lists, seated, carrying);
     const seatedKeys = new Set(items.map((item) => item.id));
     const drawing = new Set        ();
@@ -838,7 +834,7 @@ export function createQueueController({
     const doneOpen = getUnfolded().has("done:you");
     const activeOpen = visibleOpenItem(doneOpen ? finished : []);
     const groups                    = onMe
-      .groups(items, grouping, held, get)
+      .groupsWith(get, items, grouping, held)
       .map((group) => ({
         key: queueGroupKey(group.key),
         title: group.title,
@@ -956,8 +952,6 @@ export function createQueueController({
         clearOpenItem: getOpenItem() !== null,
       };
     }
-    get(placedVersionAtom);
-    get(obligationsAtom);
     const goals = get(planAtom)?.steps ?? [];
     const named = new Set(goals.flatMap(namedIn));
     const agent = lists.agent.filter((item) => !named.has(item.id));
@@ -1053,7 +1047,7 @@ export function createQueueController({
       progress,
       lastDone: last
         ? {
-            title: excerptWords(queueTitle(last.obligation), 60),
+            title: excerptWords(queueTitleWith(get, last.obligation), 60),
             ended: lastEnded ? ageProps(lastEnded, { long: true }, get) : null,
           }
         : null,

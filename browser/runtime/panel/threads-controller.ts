@@ -20,21 +20,20 @@ import {
 import type { createWritingResume } from "../records/draft-resume.js";
 import { newsCount } from "../records/thread/held-news.js";
 import {
-  anchorLabel,
+  anchorLabelWith,
   draftPreview,
   draftWords,
   messageText,
   PREVIEWED_LINE,
-  threadHeadingWords,
+  threadHeadingWordsWith,
   threadName,
   threadPassage,
   threadPreview,
 } from "../records/thread/messages.js";
 import {
-  placedVersionAtom,
-  resolveThreadPlace,
-  savedDraftPlace,
-  threadPlace,
+  resolveThreadPlaceWith,
+  savedDraftPlaceWith,
+  threadPlaceWith,
 } from "../records/thread/placement.js";
 import { type readThreads, threadStateAtom } from "../records/thread/state.js";
 import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
@@ -124,7 +123,7 @@ export function createThreadsController({
       ? list.filter((thread) =>
           [
             threadName(thread),
-            anchorLabel(threadPassage(thread), thread.root.about),
+            anchorLabelWith(get, threadPassage(thread), thread.root.about),
             ...thread.msgs.map(messageText),
             ...thread.summaries.map(messageText),
           ]
@@ -206,7 +205,6 @@ export function createThreadsController({
     const words = getQuery().trim().toLowerCase();
     const saved = get(draftsAtom);
     const state = saved.length ? get(threadStateAtom) : null;
-    if (saved.length) get(placedVersionAtom);
     const rows = saved.map((draft) => {
       const inThread = draft.part === "reply" || draft.part === "rewrite";
       const thread = inThread && state ? threadByKey(draft.name, state) : null;
@@ -224,7 +222,7 @@ export function createThreadsController({
           ? threadName(thread)
           : inThread
             ? "Thread gone"
-            : anchorLabel(anchor, about) || "The page",
+            : anchorLabelWith(get, anchor, about) || "The page",
         kind: draftSends(draft),
         said: draftWords(draft),
         listed: draft,
@@ -238,8 +236,10 @@ export function createThreadsController({
         : rows,
       (row) =>
         row.thread
-          ? resolveThreadPlace(row.thread)
-          : threadPlace({ id: row.context, anchor: row.anchor }, savedDraftPlace),
+          ? resolveThreadPlaceWith(get, row.thread)
+          : threadPlaceWith(get, { id: row.context, anchor: row.anchor }, (context) =>
+              savedDraftPlaceWith(get, context),
+            ),
     );
     const drawn = getOpening().drawnDrafts;
     return {
@@ -377,7 +377,7 @@ export function createThreadsController({
       const resolvedTs = thread.resolved?.ts ?? null;
       return {
         key: thread.key,
-        heading: threadHeadingWords(thread),
+        heading: threadHeadingWordsWith(get, thread),
         unread: isNews(thread),
         resolved: Boolean(thread.resolved),
         userTurn: attention?.turn === "user",

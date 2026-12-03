@@ -13,6 +13,7 @@
    behavior can replace this code. */
 
 import { LENT_REACH_STOP, TAB_STOP } from "../../dom/control-selectors.js";
+import { focusBox } from "../../dom/focus-paint.js";
 import { blockControlBoxes } from "../../records/block-controls.js";
 import { contentsRects, eachShownPart } from "../../lib/shown-box.js";
 import {
@@ -352,7 +353,34 @@ function coverIn(
         const clipped = clippedRect(box, node, bands, stop);
         const shown = clipped && moved(clipped, at);
         if (shown) cover.push(shown);
-        if (shown && control) controls.push(shown);
+        if (shown && control) {
+          controls.push(shown);
+          // A control whose clickable/visual face is an ancestor box (`--lf-focus-box`,
+          // such as an `lf-option` tile around its checkbox mark) keeps pins off that
+          // whole face, not just the inner tab stop. Skip `<details>` disclosures,
+          // whose `<summary>` lends its focus ring to the whole open body even though
+          // only the summary is clickable.
+          const face = focusBox(node);
+          if (
+            face &&
+            face !== target &&
+            !(face instanceof HTMLDetailsElement) &&
+            !renderedUnder(target, face) &&
+            face.checkVisibility()
+          ) {
+            const faceBox = clippedRect(
+              face.getBoundingClientRect(),
+              face,
+              bands,
+              stop,
+            );
+            if (faceBox) {
+              const movedFace = moved(faceBox, by);
+              cover.push(movedFace);
+              controls.push(movedFace);
+            }
+          }
+        }
         // A widget's own buttons stand in its shadow tree, or are slotted into it, out
         // of the walk's reach.
         for (const inner of node.shadowRoot ? controlsIn(node) : []) {

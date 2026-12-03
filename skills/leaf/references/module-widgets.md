@@ -291,8 +291,8 @@ as `lf-hold`, `drawn`, or `lf-walk`, it dispatches from a Mount as described her
   reach the component as one set of props. Async Mount drawing dispatches its own
   `pending-task` carrying its promise. When one update changes nested widgets, Leaf sets
   outer `state` before inner `state`. Component-initiated draws (from clicks, timers, or Subscriptions) land
-  in the same flush without automatic `pending-task`, `lf-commands`, or `lf-layout`
-  events; if Leaf must reread declarations after one, dispatch them from a Mount (or
+  in the same flush without automatic `pending-task` or `lf-layout` events; if Leaf
+  must reread declarations after one, dispatch them from a Mount (or
   report `drawn`; `module-state.md`, "Marking drawn data").
 - **`lf-connect`.** Dispatched on connect so Leaf can make connect-time sets before
   `dispatchEvent` returns. Leaf cancels the event when it will set `state` (immediately
@@ -307,8 +307,9 @@ as `lf-hold`, `drawn`, or `lf-walk`, it dispatches from a Mount as described her
   active drag, grab, or scrub; settle it on end, cancel, or disconnect. While unsettled,
   Leaf defers revisions and Undo so nodes under the user's hand are not replaced (while
   still setting `state`).
-- **`lf-commands`.** Dispatched with `{ within: true }` after set-driven draws so Leaf
-  rereads `lfCommands` scopes on or inside the element (`page check --render` reports
+- **`lf-commands`.** Says the element set or changed its `lfCommands`, or that
+  something its rows read outside `get` changed, so Leaf reads its scope again;
+  `Contribute` says it when a draw states different keys (`page check --render` reports
   `unread-commands` if never read, and refuses malformed scopes as element failures).
 - **`lf-layout`.** Tells Leaf to re-read element measurements, parts, and thread outlets
   (`module-annotations.md`, "Widget-local Thread placement"). `declare` dispatches it

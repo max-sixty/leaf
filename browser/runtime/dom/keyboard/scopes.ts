@@ -31,7 +31,7 @@
    `shadowStage`). In a closed tree that isn't a stage, a scope still answers its keys,
    but `commandsWithin` doesn't find it, and once the tree's host leaves the page a
    button outside it that the scope names keeps showing that command's availability
-   until a paint or `paintKeys()` reaches it; a press no longer runs it. Nothing in
+   until `paintKeys()` reaches it; a press no longer runs it. Nothing in
    Leaf declares scopes in such a tree.
 
    A press finds a button's commands from what each source named when it was last read,
@@ -68,11 +68,9 @@ import { nativeActivationAt, nativeClaimAt } from "./text-entry.js";
 import {
   eachRenderedElement,
   isElement,
-  composedParentNode,
   renderedParent,
 } from "../../lib/shadow-tree.js";
 import { repaint, repaintPass } from "../repaint.js";
-import { installMoveKeys } from "../dom-move.js";
 import { keeps } from "../../lib/keeps.js";
 import { stageOf, watchOwner } from "../arrivals.js";
 import { COMMANDS } from "../../lib/widget-events.js";
@@ -129,18 +127,18 @@ export function watchCommandScopes(read: (get: AtomRead) => Iterable<Scope>) {
 // its reading (`reflect`, `apply`), so a change to what a predicate or a cell reads
 // through `get` reads that element again, once, and nothing else. A mechanical change
 // marks its source instead (`mark`): a declaration attached, withdrawn, projected or
-// said changed, a paint in or around it, its arrival or departure, and `paintKeys()` for
-// every source. A press, or the frame, reads again the predicates of each marked source's
-// scopes (bindings.js, `rereadPredicates`), and the frame reads the source again, which
-// refreshes its atom, and applies what moved. The reading keeps membership both
+// said changed, its arrival or departure, and `paintKeys()` for every source. The frame
+// reads each marked source again, which refreshes its atom, and applies what moved; a
+// press asks each predicate it reads as it stands (bindings.js). The reading keeps membership both
 // ways (`nameButtons`), and each button reads only its slice (`commandsAt`). Membership
 // is a record of what each source last named, whether or not it stood, held weakly; a
 // source counts only while it stands, which is read when it is asked, so a press reads
 // established state and runs no lifecycle callback. An element that declares or carries
 // a projection is tied to its lifetime (`watchOwner`) when it does: its departure ends
 // its subscription, and its placement, the first or a return, marks it. The page's own
-// scopes stand under `PAGE_SOURCE`, whose naming every paint reads again, since its
-// getters may read anywhere; `paintKeys()` marks it, which reads every predicate again.
+// scopes stand under `PAGE_SOURCE`, whose naming each pass that reads buttons reads
+// again (`reflectButtonsTracked`), since its getters may read anywhere; `paintKeys()`
+// marks it.
 const PAGE_SOURCE = Object.freeze({ page: true });
 type ButtonSource = Element | typeof PAGE_SOURCE;
 type Names = Map<HTMLButtonElement, ButtonCommand[]>;
@@ -274,9 +272,8 @@ function reread(source: ButtonSource) {
   mark(source);
   repaint();
 }
-// Take the marks a full paint and the painted roots owe.
+// Take the marks a full paint owes.
 function takeChanges() {
-  claimPaintedRoots();
   if (keysDirty) {
     keysDirty = false;
     pruneScopedElements();
@@ -956,8 +953,9 @@ function forgetScopedElement(el: Element) {
  *
  * A control whose keys change with its state declares every state's rows at once, each
  * gated by its own row `when`, and holds that state in an atom its rows read through
- * `get`, or calls `paintKeysWithin` where the state is the document's — a grab is Enter
- * on an already-focused grip, so no focus event would repaint its keys.
+ * `get`, or states its rows again on the draw that changes them, as a view's `Contribute`
+ * does — a grab is Enter on an already-focused grip, so no focus event would repaint its
+ * keys.
  *
  * Registering at upgrade rather than at module load is what keeps the reference honest:
  * a module stays loaded after the last element it upgraded leaves — a version activation
@@ -1136,9 +1134,7 @@ export const DeclareKeys = DeclareKeysMount as unknown as <Msg = never>(args: {
 // declaration other than the one standing stands in its
 // place, and none withdraws it; the same one standing means a row's reading moved, so
 // the element reads its rows again (`mark`), and so does every reader of the register's
-// availability. An element that says it drew (`detail.within`) has every scope at or
-// under it read its rows again instead (`paintKeysWithin`), since what they read from
-// the nodes it drew may have changed. A malformed declaration is refused as `keys`
+// availability. A malformed declaration is refused as `keys`
 // refuses one, and since a listener's exception never reaches the element that
 // dispatched, the refusal is reported as that element's failure.
 //
@@ -1164,7 +1160,6 @@ addEventListener(COMMANDS, (event) => {
   const standing = elementScopes.get(element);
   const stated = standing?.stated ? standing : undefined;
   if (declaration === (stated?.stated ?? null)) {
-    if (event.detail?.within) return paintKeysWithin(element);
     if (stated) mark(element);
     availabilityDirty = true;
     repaint();
@@ -1401,12 +1396,12 @@ export function reflectFirstScopes() {
 // `focused(get)` (dom/focus.js), so a move reads again only those, not every element on
 // the page. So a module's own state that a row reads is an atom: a plain variable is
 // read once, and a change to it reaches the element only when something else marks it.
-// What it reads from the document is a mechanical change, and its writer says so:
-// `paintKeys()` marks every element, and `paintKeysWithin(root)` the ones a renderer's
-// paint touched, and a mark reads again both the element's reading and its scopes'
-// predicates, whose answers are otherwise kept (bindings.js, `holds`). A change that
-// moves nothing an element read, and no renderer whose output it reads, leaves its
-// reading as it is.
+// What it reads outside `get` is read again only when something marks the element:
+// `paintKeys()` marks every element, and an element saying `lf-commands` with its
+// declaration standing marks itself. So a row reads what its widget drew through `get`
+// too, as a view's row reads the control it names by selector (effect-widget.js,
+// `drawnControls`). A change that moves nothing an element read leaves its reading as
+// it is.
 //
 // A package's rows ask the browser where focus is, as a tree's `activeElement`, which
 // no atom tracks. So each change in where the user is also marks the scoped elements
@@ -1442,7 +1437,7 @@ onCurrentLocation(markAroundMove);
 // control outside the element declaring it, so which buttons it names comes from the
 // element's reading, not from the buttons. Each button's availability is its own atom
 // (`reflectButton`), which its subscription follows when its slice of a reading or an
-// atom its predicates read moves, and which a key paint reaching it reads again. Every
+// atom its predicates read moves, and which a mark reaching it reads again. Every
 // button is read again on `paintKeys()`, as is each contribution's availability
 // (features/contributions.js), whose readers run on every pass that paints keys.
 const dirtyButtons = new Set<Element>();
@@ -1535,80 +1530,13 @@ export const paintKeys = () => {
   availabilityDirty = true;
   repaint();
 };
-/** Mark for reflection the scoped elements inside `root`, as a renderer that has just
- * rewritten that part of the document does, and repaint the frame whose shared surfaces,
- * the hints among them, read the same rows. */
-export const paintKeysWithin = (root: Node) => {
-  paintedRoots.add(root);
-  repaint();
-};
-// The roots renderers painted since the frame last reflected, resolved to the scoped
-// elements inside them by a walk of each outermost root, so a frame costs what was
-// painted however many renderers painted, where a scan per paint cost every widget's
-// update the whole page's scoped elements. A placed node about to move out of a painted
-// root takes the marks of the scoped elements it holds with it (dom/dom-move.js), so the
-// frame finds them wherever they land.
-const paintedRoots = new Set<Node>();
-installMoveKeys((node) => {
-  if (!paintedRoots.size) return;
-  for (let at = node as Node | null; at; at = composedParentNode(at))
-    if (paintedRoots.has(at)) return markScopedIn(node);
-});
-const markScopedIn = (node: Node) =>
-  eachRendered(node, (element) => {
-    if (scopeRefFor.has(element)) mark(element);
-  });
 // Each element at or under `node` as it renders (`eachRenderedElement`), into a closed
-// stage by its host (`stageOf`) too. `node` may be a painted shadow root, or a text
-// node a move carries. A widget's scopes and a paint's marks are found by the same steps.
+// stage by its host (`stageOf`) too.
 function eachRendered(node: Node, visit: (element: Element) => void) {
   if (isElement(node)) visit(node);
   eachRenderedElement(node, (child) => eachRendered(child, visit), stagedRoot);
 }
 const stagedRoot = (host: Element) => host.shadowRoot ?? stageOf(host);
-function claimPaintedRoots() {
-  if (!paintedRoots.size) return;
-  // Whether a node is a painted root or stands in one, remembered for every node a climb
-  // passes, so roots that share ancestors climb each of them once.
-  const covered = new Map<Node, boolean>();
-  const coveredFrom = (node: Node | null) => {
-    const passed: Node[] = [];
-    let answer = false;
-    for (let at = node; at; at = composedParentNode(at)) {
-      const known = covered.get(at);
-      if (known !== undefined) {
-        answer = known;
-        break;
-      }
-      passed.push(at);
-      if (paintedRoots.has(at)) {
-        answer = true;
-        break;
-      }
-    }
-    for (const at of passed) covered.set(at, answer);
-    return answer;
-  };
-  const around = new Set<Element>();
-  for (const root of paintedRoots) {
-    if (coveredFrom(composedParentNode(root))) continue;
-    markScopedIn(root);
-    // A paint changes what the elements around it hold, so a declaration querying its
-    // own subtree for a control reads again; a shared ancestor is climbed once.
-    for (
-      let at = renderedParent(root);
-      at && !around.has(at);
-      at = renderedParent(at)
-    ) {
-      around.add(at);
-      if (scopeRefFor.has(at)) mark(at);
-    }
-  }
-  paintedRoots.clear();
-  // A page getter may name a button the paint drew. Reading the page's naming again
-  // marks only the buttons it starts or stops naming; its predicates read through `get`.
-  dirtySources.add(PAGE_SOURCE);
-}
 // The element scopes covering a node, innermost first — the climb crosses a shadow
 // boundary the way `closest` climbs inside one, so a widget staging its controls in a
 // shadow tree declares them the same way. Generated margin controls own their visible

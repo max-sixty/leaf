@@ -8,10 +8,8 @@ import {
   projectCommandScope,
   keys,
   paintKeys,
-  paintKeysWithin,
   reflectFirstScopes,
   reflectKeys,
-  watchCommandScopes,
 } from "../../browser/runtime/dom/keyboard/scopes.js";
 import { saying } from "../../browser/runtime/dom/keyboard/control-keys.js";
 import { liveEl } from "../../browser/runtime/transport/notifications.js";
@@ -916,7 +914,6 @@ test("a button outside a removed owner lets the owner's command go", async () =>
     owner.remove();
     // The page reads the departure as it reads any mutation, after the script.
     await new Promise((resolve) => setTimeout(resolve));
-    paintKeysWithin(parent);
     control.focus();
     reflectKeys();
     assert.equal(control.getAttribute("aria-disabled"), null);
@@ -1132,76 +1129,6 @@ test("a replaced declaration naming the same button through a getter reads the n
 
 // A declaration whose control is a query over its own subtree is read again when a
 // renderer inside it repaints, so the button the render put there answers.
-test("a paint inside a declaring element reaches its query for a replaced button", () => {
-  const owner = document.createElement("section");
-  const inner = document.createElement("div");
-  owner.append(inner);
-  inner.append(document.createElement("button"));
-  document.body.append(owner);
-  let count = 0;
-  keys(owner, "Queried", [
-    {
-      id: "probe.queried",
-      title: "Act",
-      keys: ["x"],
-      control: () => owner.querySelector("button"),
-      run: () => count++,
-    },
-  ]);
-  reflectFirstScopes();
-  try {
-    const replacement = document.createElement("button");
-    inner.replaceChildren(replacement);
-    paintKeysWithin(inner);
-    reflectFirstScopes();
-    reflectKeys();
-    replacement.click();
-    assert.equal(count, 1);
-  } finally {
-    owner.remove();
-  }
-});
-test("paints beside each other read the element around them once", () => {
-  /** @param {number} size */
-  const readsFor = (size) => {
-    const owner = document.createElement("section");
-    const parts = Array.from({ length: size }, () => {
-      const part = document.createElement("div");
-      part.append(document.createElement("button"));
-      return part;
-    });
-    owner.append(...parts);
-    document.body.append(owner);
-    let reads = 0;
-    keys(
-      owner,
-      "Parts",
-      parts.map((part, index) => ({
-        id: `probe.part${index}`,
-        title: "Act",
-        control: () => {
-          reads++;
-          return part.querySelector("button");
-        },
-        run: () => {},
-      })),
-    );
-    reflectFirstScopes();
-    reflectKeys();
-    try {
-      reads = 0;
-      for (const part of parts) paintKeysWithin(part);
-      reflectFirstScopes();
-      reflectKeys();
-      return reads;
-    } finally {
-      owner.remove();
-    }
-  };
-  const small = readsFor(16);
-  const large = readsFor(64);
-  assert.ok(large <= 5 * small, `${small} reads at 16 parts, ${large} at 64`);
-});
 test("a press runs a command whose control moved onto it in the same task", () => {
   const owner = document.createElement("section");
   const first = document.createElement("button");
@@ -1263,37 +1190,6 @@ test("a press runs the command of an owner put back in the same task", async () 
   } finally {
     owner.remove();
     control.remove();
-  }
-});
-test("a paint reaches a query inside a closed stage", () => {
-  const host = document.createElement("div");
-  const tree = adoptShadowStage(host.attachShadow({ mode: "closed" }));
-  const owner = document.createElement("section");
-  owner.append(document.createElement("button"));
-  tree.append(owner);
-  document.body.append(host);
-  let count = 0;
-  keys(owner, "Staged", [
-    {
-      id: "probe.staged-query",
-      title: "Act",
-      keys: ["x"],
-      control: () => owner.querySelector("button"),
-      run: () => count++,
-    },
-  ]);
-  reflectFirstScopes();
-  reflectKeys();
-  try {
-    const replacement = document.createElement("button");
-    owner.replaceChildren(replacement);
-    paintKeysWithin(host);
-    reflectFirstScopes();
-    reflectKeys();
-    replacement.click();
-    assert.equal(count, 1);
-  } finally {
-    host.remove();
   }
 });
 test("an owner that has left the page is not held by its keys", async () => {
@@ -1381,36 +1277,7 @@ test("a press costs the same after an insertion however many stages stand", () =
   const large = derefsFor(64);
   assert.ok(large <= small, `${small} derefs beside 8 stages, ${large} beside 64`);
 });
-test("a paint reaches a page command whose control moved", () => {
-  const first = document.createElement("button");
-  const second = document.createElement("button");
-  const around = document.createElement("div");
-  around.append(first, second);
-  document.body.append(around);
-  let target = first;
-  let count = 0;
-  const { scope } = commandScope("Page", [
-    { id: "probe.page-moved", title: "Act", control: () => target, run: () => count++ },
-  ]);
-  const stop = watchCommandScopes(() => [scope]);
-  paintKeys();
-  reflectFirstScopes();
-  reflectKeys();
-  try {
-    target = second;
-    paintKeysWithin(around);
-    reflectFirstScopes();
-    reflectKeys();
-    second.click();
-    assert.equal(count, 1);
-  } finally {
-    stop();
-    paintKeys();
-    reflectKeys();
-    around.remove();
-  }
-});
-test("a press runs no arrival's callback, a paint's included", async () => {
+test("a press runs no arrival's callback", async () => {
   const owner = document.createElement("section");
   const control = document.createElement("button");
   owner.append(control);
@@ -1432,7 +1299,6 @@ test("a press runs no arrival's callback, a paint's included", async () => {
   watchOwner(other, { connect: () => arrived++ });
   try {
     document.body.append(other);
-    paintKeysWithin(owner);
     control.click();
     assert.equal(arrived, 0);
     await new Promise((resolve) => setTimeout(resolve));
@@ -1476,7 +1342,7 @@ test("a painter projecting an equal command every frame asks for no next frame",
   try {
     await frame();
     // One more frame asked for, as any change does.
-    paintKeysWithin(control);
+    paintKeys();
     for (let turn = 0; turn < 3; turn++) await frame();
     const settled = frames;
     for (let turn = 0; turn < 3; turn++) await frame();
@@ -3079,14 +2945,69 @@ test("a row's control and badge selectors name the nodes that stand now, after a
   const row = () => el.lfCommands?.rows[0];
   try {
     const first = el.querySelector(".go");
-    assert.equal(row()?.control?.(), first);
-    assert.equal(row()?.bindingBadge?.(), first?.querySelector(".go-key"));
+    assert.equal(row()?.control?.(readAtom), first);
+    assert.equal(row()?.bindingBadge?.(readAtom), first?.querySelector(".go-key"));
     /** @type {HTMLElement} */ (el.querySelector(".bump")).click();
     await settle();
     const second = el.querySelector(".go");
     assert.notEqual(second, first);
-    assert.equal(row()?.control?.(), second);
-    assert.equal(row()?.bindingBadge?.(), second?.querySelector(".go-key"));
+    assert.equal(row()?.control?.(readAtom), second);
+    assert.equal(row()?.bindingBadge?.(readAtom), second?.querySelector(".go-key"));
+  } finally {
+    el.remove();
+  }
+});
+
+test("a row's control selector names for its availability the control each draw leaves, whatever starts the draw", async () => {
+  const { Contribute } = await import("/runtime/effect-widget.js");
+  const { el } = await keysWidget((h, model, props) =>
+    h.div
+      .onMount(
+        Contribute({
+          keys: {
+            title: "Holding",
+            rows: [
+              {
+                id: "keys.held",
+                title: "Held",
+                keys: ["Alt+h"],
+                control: ".held",
+                when: false,
+                message: { _tag: "Went", step: 0 },
+              },
+            ],
+          },
+        }),
+      )
+      .children(
+        h.button
+          .key(`held-${String(props.target)}-${model.step}`)
+          .class("held")
+          .children("Held"),
+        h.button
+          .class("bump")
+          .on("click", { _tag: "Went", step: model.step + 1 })
+          .children("Bump"),
+      ),
+  );
+  const held = () => /** @type {HTMLElement} */ (el.querySelector(".held"));
+  try {
+    reflectKeys();
+    assert.equal(held().getAttribute("aria-disabled"), "true");
+    // A set's draw replaces the control.
+    let before = held();
+    el.target = "set";
+    await settle();
+    reflectKeys();
+    assert.notEqual(held(), before);
+    assert.equal(held().getAttribute("aria-disabled"), "true");
+    // So does a draw the component's own message starts.
+    before = held();
+    /** @type {HTMLElement} */ (el.querySelector(".bump")).click();
+    await settle();
+    reflectKeys();
+    assert.notEqual(held(), before);
+    assert.equal(held().getAttribute("aria-disabled"), "true");
   } finally {
     el.remove();
   }

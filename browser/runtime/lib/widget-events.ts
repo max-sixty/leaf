@@ -72,10 +72,8 @@ export const PREVIEW = "lf-preview";
 export const PREVIEW_ENDED = "lf-preview-ended";
 // That an element's `lfCommands`, or anything its rows read, changed: a bubbling,
 // composed CustomEvent the element dispatches on itself while it stands in the page,
-// since nothing hears one from an element out of it. `detail.within` true says the
-// element drew, so the keys declared on it and on anything under it may read differently
-// from the nodes it drew, where the plain form speaks for the element's own rows alone.
-// Leaf reads the element the event began at (dom/keyboard/scopes.js).
+// since nothing hears one from an element out of it, and it speaks for the element's
+// own rows alone. Leaf reads the element the event began at (dom/keyboard/scopes.js).
 export const COMMANDS = "lf-commands";
 // Words a listener should hear now, such as where a step put the reader: a widget
 // dispatches an `lf-announce` CustomEvent on the window carrying them as its `detail`.

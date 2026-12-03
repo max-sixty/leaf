@@ -314,8 +314,10 @@
    says `lf-preview` itself. A widget gives the Mount, as its args, what its declarations
    read, and declares on each change of them (the Mount's `changes`), the one hook Effect
    UI gives on a draw the component's own Model starts. After the draws the adapter starts,
-   from sets of `state`, an input or a member (Drawing, below), the element also says
-   `lf-commands` for every scope at or under it, and `lf-layout` where it declares parts.
+   from sets of `state`, an input or a member (Drawing, below), an element that declares
+   parts also says `lf-layout`. No draw is said to the keyboard: a row reads what the
+   view drew through `get`, as a row's selector follows the control it names through
+   every draw (`drawnControls`).
    A member Leaf reads off a node the view draws, such as a row's `lfPreview`, the view
    sets on that node with `.prop`.
 
@@ -421,14 +423,14 @@
      the component's own Commands and Mounts. So the adapter tells which of its sets
      draw from what Effect UI compares and waits for them with the keeper that holds
      the user's place across them (`keepAcross`, Drawing, above). It holds the user's
-     place and says the widget's declarations only around the draws it starts, and a
+     place and says the widget's layout only around the draws it starts, and a
      draw from the component's own messages is said by the widget's Mount
      (Declarations), and holds the user's place by no key. So the component says where
      the user goes (Focus, typed words and moves, above). The report that reaches the
      adapter at every flush of a widget with members (Members, above) could start both
      for every draw, and doesn't: the hold reads every keyed row the widget draws while the user is in
-     one, and saying `lf-commands` has the keyboard read every scope under the
-     element again, so each would run at every keystroke in a widget that hears typing.
+     one, and saying `lf-layout` wakes the readers that measure the widget, so each
+     would run at every keystroke in a widget that hears typing.
      A report says nothing of when its flush commits, so work that reads what a draw
      left would also still wait as the keeper does.
      A bound row that asks to move issues `HtmlCommand.focus` on its own control,
@@ -498,7 +500,7 @@ import {
 import { sameFields, share } from "./base/snapshot.js";
 import { keepMember, keptMembers } from "./state/tab-store.js";
 import { documentRuntime } from "./base/effect-runtime.js";
-import type { AtomRead } from "./base/state-atom.js";
+import { createStateAtom, type AtomRead } from "./base/state-atom.js";
 import { authoredHolder, drawsInto, holdsAuthored } from "./base/widget-roots.js";
 import type { Renderer } from "effect/ui";
 import type { WidgetState } from "../types/domain.js";
@@ -614,7 +616,7 @@ const drawerOf = (at: Node | null) => {
  *  holds no node to close over. `message` is a message of the component's own, which
  *  a press sends to the instance whose view drew the row, as a click's message
  *  reaches it; `control` and `bindingBadge` may each be a selector, read as the first
- *  element at or under the node `Contribute` stands on (`controlAt`); and `when` may be
+ *  element at or under the node `Contribute` stands on (`drawnControls`); and `when` may be
  *  the boolean the Model gives, or a predicate that reads what it depends on through
  *  `get`. A row names one of `message`, `run` and `runKey` at most. */
 export type DrawnRow<Msg> = Omit<
@@ -635,25 +637,52 @@ export type DrawnKeys<Msg> = ScopeOptions & {
   rows: readonly DrawnRow<Msg>[];
 };
 
-// A row's control or badge, the first element at or under `node` that `selector`
-// matches. Leaf reads every row's control on each reading of the scope, so a query per
-// read would cost a scope of n rows n searches of its n controls. The element found answers again
-// while it still stands under `node` and still matches; one that left or changed is
-// searched for afresh.
-const controlAt = (node: Element, selector: string) => {
-  let found: Element | null = null;
-  return () => {
+// The controls and badges a `Contribute`'s rows name by selector: for each, the first
+// element at or under `node` that it matches, read through `get`. Any draw may replace
+// one, whatever starts the draw, the component's own messages included, so the browser's
+// report of the changes beneath `node` (a MutationObserver) checks each selector again,
+// and `drawn` moves when one names another node: a reading of the rows follows the
+// controls they name and reads again only then. Leaf reads every row's control on each
+// reading of the scope, so a query per read would cost a scope of n rows n searches of
+// its n controls. The element found answers again while it still stands under `node` and
+// still matches; one that left or changed is searched for afresh.
+const drawnControls = (node: Element) => {
+  const named = new Map<string, Element | null>();
+  const drawn = createStateAtom(0);
+  const find = (selector: string) => {
+    const found = named.get(selector);
     if (found?.isConnected && found.matches(selector) && node.contains(found))
       return found;
-    return (found = node.matches(selector) ? node : node.querySelector(selector));
+    return node.matches(selector) ? node : node.querySelector(selector);
+  };
+  const changed = new MutationObserver(() => {
+    let moved = false;
+    for (const [selector, was] of named) {
+      const now = find(selector);
+      if (now === was) continue;
+      named.set(selector, now);
+      moved = true;
+    }
+    if (moved) drawn.set(drawn.peek() + 1);
+  });
+  changed.observe(node, { childList: true, subtree: true, attributes: true });
+  return {
+    at: (selector: string) => (get: AtomRead) => {
+      get(drawn.atom);
+      const found = find(selector);
+      named.set(selector, found);
+      return found;
+    },
+    stop: () => changed.disconnect(),
   };
 };
 
-// The rows Leaf reads, each bound to the node `Contribute` stands on and to the
-// instance that sends its messages.
+// The rows Leaf reads, each bound to the node `Contribute` stands on, through `controls`,
+// and to the instance that sends its messages.
 const bound = (
   keys: DrawnKeys<unknown>,
   node: Element,
+  controls: () => ReturnType<typeof drawnControls>,
   send: (message: unknown) => void,
 ) => ({
   ...keys,
@@ -673,13 +702,11 @@ const bound = (
         when: typeof when === "boolean" ? () => when : when,
       }),
       ...(control !== undefined && {
-        control: typeof control === "string" ? controlAt(node, control) : control,
+        control: typeof control === "string" ? controls().at(control) : control,
       }),
       ...(bindingBadge !== undefined && {
         bindingBadge:
-          typeof bindingBadge === "string"
-            ? controlAt(node, bindingBadge)
-            : bindingBadge,
+          typeof bindingBadge === "string" ? controls().at(bindingBadge) : bindingBadge,
       }),
     };
   }),
@@ -732,6 +759,9 @@ const ContributeMount = Mount.makeStream(
         // the keys it draws there answer wherever the user is in the widget.
         const at = elementOf.get(node.parentNode as Node) ?? node;
         let installed: Element["lfCommands"] = null;
+        // Watched once a row names a control by selector, until the Mount closes.
+        let watched: ReturnType<typeof drawnControls> | null = null;
+        const controls = () => (watched ??= drawnControls(node));
         const say = () =>
           at.dispatchEvent(
             new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
@@ -745,7 +775,12 @@ const ContributeMount = Mount.makeStream(
         const stateKeys = (scope: DrawnKeys<unknown> | undefined) => {
           if (!scope) return withdrawKeys();
           try {
-            installed = bound(scope, node, send) as unknown as Element["lfCommands"];
+            installed = bound(
+              scope,
+              node,
+              controls,
+              send,
+            ) as unknown as Element["lfCommands"];
           } catch (error) {
             // Refused, the scope standing stays, and the next draw is read again.
             reportFailure(at, error);
@@ -827,6 +862,7 @@ const ContributeMount = Mount.makeStream(
           Effect.sync(() => {
             withdrawKeys();
             withdrawMargin();
+            watched?.stop();
           }),
         );
         let stated: Contributed = {};
@@ -2194,21 +2230,13 @@ export function defineWidget<Props extends object, Model, Msg>(
       // A draw the adapter starts is the widget's next attempt, so a failure its drawing
       // reported goes, and one this draw meets stands again (Failure, above).
       if (!phase.failed && !phase.unread) this.#mended();
-      // The latest draw's work says the widget's commands (`#drawn`, given the keeper).
+      // The latest draw's work says the widget's layout (`#drawn`, given the keeper).
       return phase.keeper.drawn();
     }
 
-    // Said on the element, which Leaf reads off the event's path, and which holds
-    // every scope its shadow root draws.
+    // Said on the element, which declares the parts its shadow root draws.
     #drawn(phase: LivePhase) {
       phase.announced = true;
-      this.dispatchEvent(
-        new CustomEvent(COMMANDS, {
-          bubbles: true,
-          composed: true,
-          detail: { within: true },
-        }),
-      );
       if (this.lfParts) layoutChanged(this);
     }
 

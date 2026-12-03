@@ -40,13 +40,6 @@ export const installMoveSelection = (owner                            ) => {
 // The page selection where moving `placed` would reset it, and what puts it back.
 export const holdSelection = (placed                ) =>
   selectionOwner?.(placed) ?? null;
-// Leaf's keys mark what a renderer painted by its root and read the root's contents
-// at the frame (keyboard/scopes.js, `paintKeysWithin`); a placed node is shown to
-// them before it moves, so a control leaving a painted root keeps its mark.
-let keysOwner                                = null;
-export const installMoveKeys = (owner                      ) => {
-  keysOwner = owner;
-};
 
 export function move                (
   parent                   ,
@@ -55,7 +48,6 @@ export function move                (
 ) {
   if (node.parentNode === parent && (before === node || node.nextSibling === before))
     return node;
-  if (node.isConnected) keysOwner?.(node);
   // A retained move can enter another shadow root without a focus event. Subscribe
   // before placement, so connectedMoveCallback and the caller's next move are heard.
   if (parent.isConnected) focusOwner?.watch(parent.getRootNode());

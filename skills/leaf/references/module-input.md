@@ -104,7 +104,7 @@ classifier.dispatchEvent(
   the invoked binding), or `message` (for `Contribute` keys—sends a component message to
   `update`). A row with none describes a browser/outer action, or clicks its `control`.
 - **Control and availability**: `control` is the activating element (in `Contribute`, a CSS
-  selector matched at or under its node). A list-wide shortcut stays on the list's
+  selector matched at or under its node, which Leaf follows through each draw). A list-wide shortcut stays on the list's
   scope; a command local to one row goes in a `Contribute` on that row so every row shares the
   same selector (Chromium caches only a few hundred parsed selectors, so cycling through
   more triggers re-parsing). `when` (boolean or predicate) gates availability, `reach`

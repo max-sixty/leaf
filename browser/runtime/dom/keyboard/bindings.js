@@ -145,8 +145,7 @@
    One that reads the page as presented reads the presentation through `get`
    as well (state/semantic-state.js, `documentChangesAtom`); one that reads other state
    of the document is followed at the next press or frame, and its writer can ask for
-   that frame at once by calling `paintKeys` or `paintKeysWithin`, or saying
-   `lf-commands` (scopes.js). */
+   that frame at once by calling `paintKeys`, or saying `lf-commands` (scopes.js). */
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
@@ -296,7 +295,7 @@ export const word =
 // that follows it, as an element's reflection or a button's claim (scopes.js), asks it
 // inside its own atom, which reads again when something the predicate read through
 // `get` moves, and when a writer marks what the predicate reads outside it (scopes.js,
-// `paintKeys`, `paintKeysWithin`, `lf-commands`). Nothing keeps a predicate's answer
+// `paintKeys`, `lf-commands`). Nothing keeps a predicate's answer
 // between readings.
 export const declaredBindings = (get          , row         ) =>
   word(get, row.keys) ?? [];

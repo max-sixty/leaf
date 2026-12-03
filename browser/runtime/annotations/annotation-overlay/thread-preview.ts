@@ -204,7 +204,6 @@ import { registerReadingRegion } from "../../readings/reading-regions.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
-import { paintKeysWithin } from "../../dom/keyboard/scopes.js";
 import { drawnThreadsWithId } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
@@ -353,8 +352,9 @@ export function createThreadPreview({
     shownThread.set(previewSession?.item.thread.id ?? null);
   };
   // The entry the card hangs from changes as the card opens, closes or moves to another
-  // entry, which a row asking whether the user is on that entry reads through this
-  // revision, as it reads where the user is through dom/focus.js's (`onOpener`).
+  // entry, and what the card holds once it is built, which a row asking whether the user
+  // is on that entry, or what stops the card holds, reads through this revision, as it
+  // reads where the user is through dom/focus.js's (`onOpener`, `atCardEdge`).
   const cardRevision = createStateAtom(0);
   // Whether the open card stands away from what it discusses, scrolled past its place,
   // which what the card accompanies reads through `get` (`accompanied`).
@@ -508,7 +508,7 @@ export function createThreadPreview({
     previewSession?.control?.checkVisibility() ? previewSession.control : null;
   // Whether the user is on the entry the card hangs from, which the margin's keys ask
   // (`openerKeys`). Reading `cardRevision` keeps their reflection current as the card
-  // opens, closes or moves while focus stays where it is.
+  // opens, closes, moves or is built while focus stays where it is.
   const onOpener = (get: AtomRead) => {
     get(cardRevision.atom);
     const target = opener();
@@ -1540,7 +1540,8 @@ export function createThreadPreview({
     openLayer(preview);
     buildThreadCard(entry, choice, session, selected.id);
     const positioned = placedThreadPreview(session);
-    paintKeysWithin(preview);
+    // The keys that ask what the card holds read it as built.
+    cardRevision.set(cardRevision.peek() + 1);
     return positioned;
   }
 
@@ -1581,9 +1582,6 @@ export function createThreadPreview({
       shownBody = null;
       setChildren(previewList, []);
       if (shown) pruneThreadSeat(shown);
-      // Rows the card held can no longer read whether its reply box is shown.
-      // Hiding after the fade is later than the focus move that closed the card.
-      paintKeysWithin(preview);
     };
     const fade = preview.hidden
       ? null

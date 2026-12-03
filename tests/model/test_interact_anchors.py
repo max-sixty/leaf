@@ -1005,7 +1005,9 @@ def test_the_agents_reply_places_a_thread_a_revision_moved(page_dir):
     in a thread a revision moved to its section is refused until it says where the
     thread stands, whether the server's activation already moved it or the revision
     the reply publishes would. Progress and reactions, which can't move a thread,
-    owe nothing, and a refusal names every choice the reply owes."""
+    owe nothing, and a refusal names every choice the reply owes. Wherever the reply
+    places the thread, the thread keeps the words it was about until a move puts it
+    back on them."""
     original = PAGE.replace(
         "<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha and Gamma</p>'
     )
@@ -1057,8 +1059,22 @@ def test_the_agents_reply_places_a_thread_a_revision_moved(page_dir):
     ]
     placed = reply(roots[1], "--quote", "Delta", "--title", "Gamma", "--text", "Done.")
     assert command_findings(*placed) == []
-    thread = build_threads(events_model.read_events(page_dir), {})[roots[1]["id"]]
-    assert thread["anchor"]["quote"] == "Delta"
+    threads = build_threads(events_model.read_events(page_dir), {})
+    # Wherever the reply put each thread, it keeps the words the user commented on,
+    # which the page no longer shows, for its head to name.
+    assert threads[roots[1]["id"]]["anchor"]["quote"] == "Delta"
+    assert threads[roots[1]["id"]]["rewritten_from"]["quote"] == "Gamma"
+    assert threads[roots[0]["id"]]["anchor"] == {"section": "wording"}
+    assert threads[roots[0]["id"]]["rewritten_from"]["quote"] == "Alpha"
+
+    # A version that says the words again, and a reply that puts the thread back on
+    # them, leaves nothing changed to name.
+    (page_dir / "index.html").write_text(original)
+    back = reply(roots[0], "--quote", "Alpha", "--text", "Restored it.")
+    assert command_findings(*back) == []
+    thread = build_threads(events_model.read_events(page_dir), {})[roots[0]["id"]]
+    assert thread["anchor"]["quote"] == "Alpha"
+    assert thread["rewritten_from"] is None
 
 
 def test_page_check_names_no_move_of_a_withdrawn_reaction(page_dir):

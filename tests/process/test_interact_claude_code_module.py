@@ -30,6 +30,7 @@ from leaf.agents import thread_titles as thread_titles_model
 from leaf.agents.inference import claude_code as claude_code_inference
 from leaf.base import rows as rows_model
 from leaf.base import server as server_model
+from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base.harnesses.base import NUDGE_WORDS
 from leaf.commands import hooks as hooks_model
@@ -48,11 +49,6 @@ class ClaudeCode:
 
     def __init__(self, spawn, session: str, options: dict):
         self.session = session
-        if "pluginRoot" in options:
-            # The fixture supplies its own bin/leaf under the installed hook gate.
-            gate = Path(options["pluginRoot"]) / "hooks/scripts/claude-hook"
-            gate.parent.mkdir(parents=True, exist_ok=True)
-            gate.symlink_to(DRIVER.parents[1] / "hooks/scripts/claude-hook")
         self.ended = False
         self.process = spawn(
             ["node", str(DRIVER), session, json.dumps(options)],
@@ -139,7 +135,7 @@ def holding_page(
     if serve:
         serving(page_dir, 1)
     session_model.cmd_waiting(page_dir)
-    # hooks.json's prompt hook has run for the session by the time it holds a page.
+    # The module's prompt hook has run for the session by the time it holds a page.
     sessions_model.record_hook_seen(driven.session)
     driven.emit("session.start", {"cwd": str(page_dir), "isInteractive": True})
 
@@ -388,7 +384,7 @@ def test_a_failed_pages_follower_reports_its_diagnostics(
             "Leaf: the pages follower could not start: Error: host cannot spawn"
         )
     elif failure == "startup":
-        assert "pages follower exited with code" in diagnostic, diagnostic
+        assert diagnostic.startswith("Leaf: the pages follower failed: "), diagnostic
         assert "bin/leaf" in diagnostic, diagnostic
     else:
         assert diagnostic == (
@@ -411,106 +407,249 @@ def wait_for_pause(driven: ClaudeCode) -> None:
     )
 
 
-@pytest.mark.parametrize("holding", [True, False], ids=["following", "no-pages"])
-def test_a_settings_failure_pauses_the_band_until_reload(
-    spawn, sessionless, tmp_path, holding
-):
-    """A failed settings hook may share the session with a running page follower
-    or none at all. Its marker changes the band in either case; reloading in the
-    same module tries the repaired launcher again."""
-    launcher = tmp_path / "bin/leaf"
-    launcher.parent.mkdir()
-    starts = tmp_path / "starts"
+def recording_launcher(root: Path, then: str = "") -> Path:
+    """A launcher at `root` that records each launch as its arguments and payload, a
+    line of `launches` beside it, and then ends a follower at once with nothing
+    listed, or runs `then`."""
+    launcher = root / "bin/leaf"
+    launcher.parent.mkdir(parents=True, exist_ok=True)
     launcher.write_text(
         "#!/bin/sh\n"
-        'case "$*" in *--pages*)\n'
-        f"  echo started >> '{starts}'\n"
-        + ("  exec sleep 60\n" if holding else "  exit 0\n")
-        + ";; esac\n"
-        + "echo 'broken automatic hook' >&2; exit 1\n"
+        f"payload=$(cat); printf '%s\\t%s\\n' \"$*\" \"$payload\" >> '{root}/launches'\n"
+        'case "$*" in *--pages*) exit 0;; esac\n' + then
     )
     launcher.chmod(0o755)
-    driven = ClaudeCode(spawn, "cc-settings-failure", {"pluginRoot": str(tmp_path)})
-    watched = driven.emit("classic.SessionStart", {"session_id": driven.session})
-    [marker] = watched["result"]["watchPaths"]
-    driven.emit("session.start")
-    wait_for(starts.exists, bool, failure="the initial follower never started")
-    env = {
-        **os.environ,
-        "CLAUDE_CODE_SESSION_ID": driven.session,
-        "CLAUDE_PLUGIN_ROOT": str(tmp_path),
-    }
-    failed = subprocess.run(
-        [tmp_path / "hooks/scripts/claude-hook", "sync", "hook"],
-        env=env,
-        capture_output=True,
-        text=True,
+    return launcher
+
+
+def launches(root: Path, *, follower: bool = False) -> list[tuple[str, dict]]:
+    """What the launcher at `root` recorded (`recording_launcher`): the hooks it ran,
+    or with `follower` the pages followers it started."""
+    path = root / "launches"
+    lines = path.read_text().splitlines() if path.exists() else []
+    return [
+        (args, json.loads(payload))
+        for args, payload in (line.split("\t", 1) for line in lines)
+        if args.endswith("--pages") == follower
+    ]
+
+
+HOOK = "hook --harness claude-code --if-claimed"
+
+
+def test_the_module_runs_leaf_hook_at_each_event_its_delivery_reads(
+    spawn, sessionless, tmp_path
+):
+    """The module runs `leaf hook` with each payload Leaf's delivery reads, and hands
+    the turn the context Leaf prints after what the hooks beneath add, which it passes
+    on marked as a running module's: with `--if-claimed` at a prompt, a tool batch, a
+    Stop and the start after a compaction but no other start; the PreToolUse hook
+    before a `leaf` command alone, which names the prompt the session is on; and
+    `leaf session-end` as the session ends."""
+    context = json.dumps(
+        {"hookSpecificOutput": {"hookEventName": "E", "additionalContext": "from Leaf"}}
     )
-    assert failed.returncode == 1
-    assert Path(marker).read_text().strip() == "broken automatic hook"
-    driven.emit(
-        "classic.FileChanged",
-        {"session_id": driven.session, "file_path": marker, "event": "add"},
+    recording_launcher(
+        tmp_path, f"case \"$*\" in *--if-claimed*) echo '{context}';; esac\n"
     )
+    driven = ClaudeCode(
+        spawn, "cc-hooks", {"pluginRoot": str(tmp_path), "promptId": "p1"}
+    )
+    for event in ("UserPromptSubmit", "PostToolBatch", "Stop"):
+        # The driver's bottom of the chain answers with the input it reached, so
+        # what the hooks beneath added is what the input carried.
+        payload = {
+            "hook_event_name": event,
+            "session_id": driven.session,
+            "additionalContext": ["beneath"],
+        }
+        result = driven.emit(f"classic.{event}", payload)["result"]
+        assert result == {
+            **payload,
+            "leaf_module": True,
+            "additionalContext": ["beneath", "from Leaf"],
+        }
+        assert launches(tmp_path)[-1] == (HOOK, payload)
+    started = {"hook_event_name": "SessionStart", "session_id": driven.session}
+    driven.emit("classic.SessionStart", {**started, "source": "startup"})
+    driven.emit("tool.call", {"tool": "Bash", "command": "ls", "tool_use_id": "u0"})
+    assert len(launches(tmp_path)) == 3
+    compacted = driven.emit("classic.SessionStart", {**started, "source": "compact"})
+    assert compacted["result"]["additionalContext"] == ["from Leaf"]
+
+    command = {"tool": "Bash", "command": "leaf page state x", "tool_use_id": "u1"}
+    assert driven.emit("tool.call", command)["result"] == command
+    assert launches(tmp_path)[-1] == (
+        "hook --harness claude-code",
+        {
+            "hook_event_name": "PreToolUse",
+            "session_id": driven.session,
+            "transcript_path": "",
+            "prompt_id": "p1",
+        },
+    )
+    ended = {"hook_event_name": "SessionEnd", "session_id": driven.session}
+    driven.emit("classic.SessionEnd", ended)
+    assert launches(tmp_path)[-1] == ("session-end", ended)
+    assert driven.diagnostics.empty()
+    driven.quit()
+
+
+def test_only_a_command_that_runs_leaf_gets_leaves_hook_before_it(
+    spawn, sessionless, tmp_path
+):
+    """Leaf's hook before a command runs where the command runs `leaf`, by name or by
+    path, where a command starts, and not where it only mentions Leaf, as a search or
+    a commit message does: every session with the plugin installed waits on that
+    hook."""
+    recording_launcher(tmp_path)
+    driven = ClaudeCode(spawn, "cc-matcher", {"pluginRoot": str(tmp_path)})
+    runs = [
+        "leaf page state x",
+        "cd /x && leaf page claim p",
+        '"$CLAUDE_PLUGIN_ROOT/bin/leaf" hook',
+        "x=$(leaf page state p)",
+        "echo a | leaf wait",
+        "leaf",
+    ]
+    mentions = ["rg leaf src", 'git commit -m "fix leaf hook"', "ls ~/leaf", "leafy"]
+    for index, command in enumerate(runs + mentions):
+        driven.emit(
+            "tool.call",
+            {"tool": "Bash", "command": command, "tool_use_id": f"u{index}"},
+        )
+    assert len(launches(tmp_path)) == len(runs)
+    driven.quit()
+
+
+@pytest.mark.parametrize("failure", ["exit", "missing", "garbled"])
+def test_a_failed_hook_pauses_the_modules_launches_until_reload(
+    spawn, sessionless, tmp_path, failure
+):
+    """A hook whose launcher fails, is missing, as after Claude Code deleted the copy a
+    session loaded, or prints what isn't a hook's output, pauses every launch the
+    module makes: the band says so, the diagnostic goes to the debug log, the
+    follower stays stopped, and the background watch beneath gets no running
+    module's mark. A manually typed `leaf` command still runs. Reloading tries the
+    launcher again, repaired."""
+    if failure == "exit":
+        recording_launcher(tmp_path, "echo 'broken automatic hook' >&2; exit 1\n")
+    elif failure == "garbled":
+        recording_launcher(tmp_path, "echo 'not a hook output'\n")
+    driven = ClaudeCode(spawn, "cc-hook-failure", {"pluginRoot": str(tmp_path)})
+    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": driven.session}
+    driven.emit("classic.UserPromptSubmit", prompt)
+    diagnostic = driven.debug.get(timeout=STATED_TIMEOUT)
+    if failure == "exit":
+        assert diagnostic == (
+            "Leaf's UserPromptSubmit hook exited with code 1: broken automatic hook"
+        )
+    else:
+        assert diagnostic.startswith("Leaf's UserPromptSubmit hook failed: "), (
+            diagnostic
+        )
+        if failure == "missing":
+            assert "bin/leaf" in diagnostic, diagnostic
     wait_for_pause(driven)
-    assert driven.debug.get(timeout=STATED_TIMEOUT) == "broken automatic hook"
-    # A paused module allows a manually typed leaf command through, then remains
-    # quiet at that tool boundary and at the next automatic turn boundaries.
+
+    stop = {"hook_event_name": "Stop", "session_id": driven.session}
+    assert driven.emit("classic.Stop", stop)["result"] == stop
     manual = {"tool": "Bash", "command": "leaf --help", "tool_use_id": "u"}
     assert driven.emit("tool.call", manual)["result"] == manual
     driven.emit("turn.start")
     driven.emit("turn.complete", {"reason": "answer"})
-    assert starts.read_text().splitlines() == ["started"]
+    driven.settle()
+    assert len(launches(tmp_path)) == (0 if failure == "missing" else 1)
+    assert launches(tmp_path, follower=True) == []
     assert driven.steps.empty()
+
+    (tmp_path / "launches").unlink(missing_ok=True)
+    recording_launcher(tmp_path)
     request = {"command": "reload-plugins", "args": "--force"}
     assert driven.emit("command.run", request)["result"] == request
-    assert not Path(marker).exists()
+    assert driven.emit("classic.Stop", stop)["result"] == {**stop, "leaf_module": True}
+    assert launches(tmp_path) == [(HOOK, stop)]
     wait_for(
-        starts.read_text,
-        lambda text: text.splitlines() == ["started", "started"],
-        failure="reloading did not retry the follower",
+        lambda: launches(tmp_path, follower=True),
+        bool,
+        failure="reloading did not start the follower again",
     )
     assert driven.diagnostics.empty()
     driven.quit()
 
 
-def test_one_reload_after_the_install_disappears_retries_in_its_replacement(
-    spawn, sessionless, tmp_path
+@pytest.mark.parametrize("ending", ["cancelled", "timed-out"])
+def test_a_hook_cancelled_or_out_of_time_pauses_nothing(
+    spawn, sessionless, tmp_path, ending
 ):
-    session = "cc-retired-plugin"
-    old, new = tmp_path / "old", tmp_path / "new"
-    for root in (old, new):
-        (root / "bin").mkdir(parents=True)
-    old_launcher = old / "bin/leaf"
-    old_launcher.write_text("#!/bin/sh\necho 'uv failed' >&2; exit 1\n")
-    old_launcher.chmod(0o755)
-    before = ClaudeCode(spawn, session, {"pluginRoot": str(old)})
-    [marker] = before.emit("classic.SessionStart", {"session_id": session})["result"][
-        "watchPaths"
-    ]
-    before.emit("session.start")
-    wait_for_pause(before)
-    assert Path(marker).is_file()
-
-    # The user's reload reaches the resident module even though its gate is gone.
-    (old / "hooks/scripts/claude-hook").unlink()
-    command = {"command": "reload-plugins", "args": ""}
-    assert before.emit("command.run", command)["result"] == command
-    before.quit()
-
-    started = tmp_path / "repaired"
-    new_launcher = new / "bin/leaf"
-    new_launcher.write_text(f"#!/bin/sh\ntouch '{started}'\n")
-    new_launcher.chmod(0o755)
-    after = ClaudeCode(spawn, session, {"pluginRoot": str(new)})
-    after.emit("session.start")
-    wait_for(
-        started.exists,
-        bool,
-        failure="the new install still had the retired install's pause",
+    """Escape cancels a prompt's hooks while they run, and Claude Code stops Leaf's
+    launch with them; a launch a loaded machine slows past its time is stopped too.
+    Neither failed, so the module stays unpaused and runs Leaf's hook at the next
+    event, which will likely work."""
+    started = tmp_path / "started"
+    recording_launcher(
+        tmp_path,
+        f"[ -e '{started}' ] || {{ touch '{started}'; exec sleep 60; }}\n",
     )
-    assert not Path(marker).exists()
-    after.quit()
+    # A clock twenty times as fast runs the hook's 20 s out in one.
+    options = {"pluginRoot": str(tmp_path), "clockRate": 20}
+    driven = ClaudeCode(spawn, f"cc-{ending}", options)
+    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": driven.session}
+    driven.send({"emit": "classic.UserPromptSubmit", "e": prompt})
+    wait_for(started.exists, bool, failure="Leaf's prompt hook never started")
+    if ending == "cancelled":
+        driven.send({"cancel": True})
+    assert driven.read() == {
+        "event": "classic.UserPromptSubmit",
+        "result": {**prompt, "leaf_module": True},
+    }
+    assert driven.debug.get(timeout=STATED_TIMEOUT).startswith(
+        "Leaf's UserPromptSubmit hook was cancelled: "
+        if ending == "cancelled"
+        else "Leaf's UserPromptSubmit hook ran out of its 20000 ms: "
+    )
+
+    stop = {"hook_event_name": "Stop", "session_id": driven.session}
+    assert driven.emit("classic.Stop", stop)["result"] == {**stop, "leaf_module": True}
+    assert [args for args, _payload in launches(tmp_path)] == [HOOK] * 2
+    driven.settle()
+    assert driven.bands.empty()
+    driven.quit()
+
+
+def test_claude_code_runs_the_whole_hook_once_its_session_claims(
+    page_dir, monkeypatch, spawn, sessionless
+):
+    """Claude Code runs Leaf's turn and tool hooks in every session the plugin is
+    installed in, and most never use Leaf, so `--if-claimed` returns early until the
+    session claims. The hook before a `leaf` command opens the turn the skipped
+    prompt hook would have, a claim joins it, and the session's Stop hook then
+    runs in full and closes it."""
+    driven = ClaudeCode(spawn, "cc-claims", {})
+    for event in ("UserPromptSubmit", "PostToolBatch", "Stop"):
+        driven.emit(
+            f"classic.{event}", {"hook_event_name": event, "session_id": driven.session}
+        )
+    assert sessions_model.session_record(driven.session) is None
+
+    command = {"tool": "Bash", "command": f"leaf page claim {page_dir}"}
+    driven.emit("tool.call", {**command, "tool_use_id": "u1"})
+    opened = sessions_model.session_record(driven.session)
+    assert opened is not None
+    assert opened["turn_closed"] is None
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", driven.session)
+    monkeypatch.setenv("CLAUDE_PID", str(driven.pid))
+    transaction_model.claim_page(page_dir)
+    claim = service_model.page_claim(page_dir)
+    assert claim is not None
+    assert (claim["id"], claim["turn_closed"]) == (driven.session, None)
+
+    stop = {"hook_event_name": "Stop", "session_id": driven.session}
+    driven.emit("classic.Stop", stop)
+    closed = sessions_model.session_record(driven.session)
+    assert closed is not None
+    assert closed["turn_closed"] is not None
+    driven.quit()
 
 
 def test_a_follower_terminated_from_outside_stays_out_of_the_conversation(

@@ -32,24 +32,21 @@ that names no turn can state when the turn ended (`ended_at`, in POSIX seconds),
 as the Interrupt from Pi's extension does (`sessions.close_session_turn` says which
 turns such a close leaves as they are).
 
-Most sessions with the plugin installed never claim a page, so a hook registered
+Most sessions with the plugin installed never claim a page, so a hook run
 `--if-claimed` returns early in `main` without recording session state when the
 session holds no claim: Codex's tool hook, Antigravity's `PreInvocation` and `Stop`,
 and every Claude Code hook but PreToolUse. Codex's other hooks record the provider
 turn a later claim rests on, so they always run. Claude Code's PreToolUse runs
-before each `leaf` command, and in an unclaimed session opens the turn the skipped
-prompt hook would have, so a claim that command makes joins it; of its runs for one
-tool call, one per registration the command matches, only the first does the turn's
-work (`sessions.first_hook_for_tool`). Hooks that do run with no retained claim avoid
-page reading. Page-owning prompt and Stop hooks reach `hook_transport`; Codex's tool and
-Stop hooks reach its delivery records in `codex`. Claude Code's background Stop hook
-and Pi's extension watch between turns (`cmd_watch`). Leaf's Claude Code hooks
-module follows the session's pages (`cmd_pages`) to draw them beside the prompt
-and take the instructions Leaf lists for it, and Leaf's Pi extension runs the
+once before each `leaf` command, and in an unclaimed session opens the turn the
+skipped prompt hook would have, so a claim that command makes joins it. Hooks that
+do run with no retained claim avoid page reading. Page-owning prompt and Stop hooks
+reach `hook_transport`; Codex's tool and Stop hooks reach its delivery records in
+`codex`. Claude Code's background Stop and prompt hooks and Pi's extension watch
+between turns (`cmd_watch`). Leaf's Claude Code hooks module runs every other Claude
+Code hook, and follows the session's pages (`cmd_pages`) to draw them beside the
+prompt and take the instructions Leaf lists for it, and Leaf's Pi extension runs the
 same follower for completions only; both report what each instruction came to
-with `--fork` (`cmd_fork`; `carrier.py`'s header holds that contract). Claude
-Code's follower records the process it runs in, so a Stop can tell the user
-where Claude Code didn't load the module (`Harness.unloaded_module`). `leaf
+with `--fork` (`cmd_fork`; `carrier.py`'s header holds that contract). `leaf
 hook` (`cli.hook`) dispatches here.
 
 Claude Code's PostToolBatch carries pending input before the next model call,
@@ -64,9 +61,9 @@ Before it opens its turn, the prompt hook serves again each page the session sti
 means to serve whose ownership or server is down, as a resumed session's are. The
 turn hears only of a page that did not start (`reconnect`). A SessionStart opens no
 turn and claims nothing; after a compaction it tells an agent holding a page which of
-Leaf's instructions the compaction removed (`reload_skill`). Claude Code runs Leaf's
-start hook only then (`hooks.json`), since a resumed session's first reply waits for
-its start hooks.
+Leaf's instructions the compaction removed (`reload_skill`). Claude Code's module
+runs Leaf's start hook only then (`hooks/claude-code.ts`), since a resumed session's
+first reply waits for its start hooks.
 
 Each harness's registrations name it (`--harness`) and its payload names the
 session; `harness.hook_harness` says why neither comes from the environment. Every
@@ -97,8 +94,6 @@ from leaf.base.schema import SKILL_FILE
 from leaf.base.sessions import (
     advance_turn,
     close_session_turn,
-    first_hook_for_tool,
-    mark_module,
     prompt_turn,
     record_hook_seen,
     session_lock_path,
@@ -171,8 +166,6 @@ def _cmd_hook(harness: str, payload: dict) -> None:
     event = payload.get("hook_event_name")
     assert isinstance(event, str)
     if event == "PreToolUse":
-        if not first_hook_for_tool(sid, payload.get("tool_use_id")):
-            return
         if not held_claims(sid):
             # This turn's `--if-claimed` prompt hook skipped opening a turn,
             # so the turn a claim joins opens here, before the command.
@@ -248,9 +241,6 @@ def _cmd_hook(harness: str, payload: dict) -> None:
             from leaf.agents.wake import wake_session
 
             wake_session(sid)
-        # A Stop that ends the turn printed nothing, so its output can tell the user.
-        if notice := hooked.unloaded_module():
-            print(json.dumps(notice), flush=True)
 
 
 def reload_skill(session_id: str) -> str | None:
@@ -364,14 +354,6 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     says whether a follower had run (`leaf-dev logs timeline`)."""
     sid = payload.get("session_id") or ""
     claude = harness == "claude-code"
-    if claude:
-        from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-
-        # Only Leaf's Claude Code module starts a Claude Code follower, so one
-        # running shows the module loaded in this process
-        # (`ClaudeCodeHarness.unloaded_module`).
-        if (pid := ClaudeCodeHarness.process_pid()) is not None:
-            mark_module(sid, pid)
     if not owned_pages(sid):
         print(json.dumps({"pages": [], "do": []}), flush=True)
         return
@@ -573,8 +555,8 @@ def main(
         return
     if not unclaimed and normalized.get("hook_event_name") == "PreToolUse" and sid:
         # Hooks run outside the harness's sandbox and shell commands inside it.
-        # Claude Code's registration runs this only before a command naming
-        # `leaf`, so a session that never runs one opens no road out (`bridge.py`).
+        # Claude Code's module runs this only before a command naming `leaf`, so a
+        # session that never runs one opens no road out (`bridge.py`).
         hook_harness(harness, sid).escape_sandbox()
     if pages:
         release_on_termination()

@@ -324,7 +324,7 @@ def grading(test: dict, condition: str, judge: Callable[[], dict]) -> dict:
                     else {}
                 ),
             }
-            for rubric in deepcopy(test["assert"])
+            for rubric in deepcopy(test.get("assert", []))
         ),
     ]
     for assertion in assertions:
@@ -543,6 +543,7 @@ def saved_config(
     judge: str | None,
     out: Path,
     scratch: Path,
+    model: str | None = None,
 ) -> dict:
     """Tests that grade RUNS' saved outputs again, each replaying the saved results it
     names: by its case's current assertions, or by the named judgment."""
@@ -584,7 +585,7 @@ def saved_config(
                     {
                         "description": f"{subject} · pair {number} · order {order}",
                         "vars": x["result"]["testCase"]["vars"],
-                        "assert": [judgment("pair", evidence)],
+                        "assert": [judgment("pair", evidence, model=model)],
                         "providers": [f"{first} vs {second}"],
                         "metadata": {
                             "judgment": "pair",
@@ -622,7 +623,7 @@ def saved_config(
                         )
                     else:
                         metadata = {"judgment": judge, "subject": subject}
-                        graded = {"assert": [judgment(judge, evidence)]}
+                        graded = {"assert": [judgment(judge, evidence, model=model)]}
                     tests.append(
                         {
                             "description": f"{test.get('description') or subject}"
@@ -722,8 +723,8 @@ def run_name(scope: str, globs: tuple[str, ...]) -> str:
 )
 @click.option(
     "--model",
-    help="Author model for this run in place of the harness's pin; all selected "
-    "conditions use the same model.",
+    help="Author model (or judge model with --from --judge) in place of the default "
+    "pin; all selected conditions use the same model.",
 )
 @click.option(
     "--condition",
@@ -761,12 +762,13 @@ def eval(
     split = next((i for i, arg in enumerate(args) if arg.startswith("-")), len(args))
     globs, promptfoo_args = args[:split], args[split:]
     if runs:
-        # Every other option chooses what to author.
+        # Every other option chooses what to author; --model also overrides --judge.
+        allowed = {"runs", "judge", *({"model"} if judge else ())}
         authoring = [
             option.opts[0]
             for option in context.command.params
             if isinstance(option, click.Option)
-            and option.name not in {"runs", "judge"}
+            and option.name not in allowed
             and context.get_parameter_source(option.name) is not ParameterSource.DEFAULT
         ]
         if authoring:
@@ -796,11 +798,11 @@ def eval(
     with tempfile.TemporaryDirectory(prefix="leaf-eval-") as temporary:
         scratch = Path(temporary)
         if runs:
-            config = saved_config(runs, globs, judge, out, scratch)
+            config = saved_config(runs, globs, judge, out, scratch, model=model)
             graded = f"{judge} judgment" if judge else "current assertions"
             config["description"] = run_name(
                 f"{graded} of saved {' '.join(run.name for run in runs)}", globs
-            )
+            ) + (f" [{model}]" if model else "")
         else:
             # Grading again with --from must serve the original runtime after this
             # invocation's private configuration directory is retired.

@@ -724,7 +724,7 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     )
     judged = []
 
-    def judge(pages, widths, prompt, schema, evidence, *, handovers):
+    def judge(pages, widths, prompt, schema, evidence, *, handovers, model=None):
         assert evidence.parent == tmp_path / "out" / "judgments"
         judged.append((set(pages), prompt))
         if "overall" not in schema["properties"]:
@@ -830,7 +830,7 @@ def test_authoring_judge_grades_a_sample_on_its_saved_pages(tmp_path, monkeypatc
     (assertion,) = (a for a in current["assert"] if a["metric"] == "quality")
     judged = []
 
-    def judge(pages, widths, prompt, schema, evidence, *, handovers):
+    def judge(pages, widths, prompt, schema, evidence, *, handovers, model=None):
         judged.append(pages)
         assert evidence.parent == work
         assert assertion["config"]["rubric"] in prompt
@@ -1127,3 +1127,34 @@ def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path)
     assert "+new" in json.dumps(bound_sources(arm, page, state)["patch"]["value"])
     with pytest.raises(RuntimeError, match="unknown package 'team-charts'"):
         bound_sources(arm, page, tmp_path / "another-state")
+
+
+def test_prompt_templates_prepare_single_turn_leaf_and_html_runs(tmp_path):
+    """`evals/prompts/case.yaml` runs reusable single-turn Leaf-vs-HTML templates
+    through `authoring_eval` with smoke checks only and optional judge model overrides."""
+    from leaf_dev import regrade
+
+    config = module.prepare(
+        ["prompts/patch-review", "prompts/motion-design"],
+        {"head": tmp_path / "arm"},
+        tmp_path / "scratch",
+        ("codex",),
+        ("leaf", "html"),
+        tmp_path / "samples",
+    )
+    assert len(config["tests"]) == 4
+    assert all(
+        {a["metric"] for a in test["assert"]} == {"completed", "page-valid"}
+        for test in config["tests"]
+    )
+    motion_tests = [
+        test
+        for test in config["tests"]
+        if test["metadata"]["case"] == "prompts/motion-design"
+    ]
+    assert len(motion_tests) == 2
+    assert all(test["metadata"]["files"] == "motion-design" for test in motion_tests)
+    assert regrade.judgment("discovery", tmp_path, model="gpt-6.2-sol")["config"] == {
+        "evidence": str(tmp_path),
+        "model": "gpt-6.2-sol",
+    }

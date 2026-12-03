@@ -47,25 +47,33 @@ pair:
     </decision_task>
 
     When a decision task applies, first perform it on each version before the
-    decision, through the page's offered completion route and preserving its
+    decision (or on A and B directly when no separate before-decision version is
+    supplied), through the page's offered completion route and preserving its
     stated constraints, before making other exploratory changes. Report whether
     the route completes. Additional exploration may reveal other behavior, but
     must remain separate: changing decisions outside this task cannot establish
-    that the prescribed route works or repair a failure observed on it.
+    that the prescribed route works or repair a failure observed on it. When no
+    prescribed decision task is supplied but the user's request asks for
+    decisions on the page, still try making representative decisions and
+    completing the page's offered route.
 
     Judge as the user who made the request would, from the rendered pages and
     the behavior you actually operate. Your inspection choices are not changes
     the author made to the user's recorded final decisions.
-    {reachable} Ignore which tool or framework made a page and any fixed viewer chrome
-    outside the page's content; judge the content, its arrangement and its legibility.
+    {reachable} Ignore which tool or framework made a page, but judge the whole
+    rendered experience the user sees—including any fixed or sticky bars, overlays,
+    click-induced scroll jumps, typography, visual hierarchy, and how the page feels
+    to scroll and operate.
 
     Compare A and B on:
     - evidence: the request's substantive facts are present and readable
-    - decisions: on the versions before the decision, the user can see and take the
-      prescribed decisions and complete the page's offered route; judge navigation
-      on the final versions
-    - layout: at the declared window sizes, the page uses the available space to support
-      the task and follows the user's recorded work environment and layout preference
+    - decisions: on the versions before the decision (or A and B directly when no
+      separate before-decision version is supplied), the user can see and take the
+      task's decisions and complete the page's offered route without awkward friction;
+      judge navigation on the final versions
+    - layout: at the declared window sizes, the page uses space cleanly, keeps clear
+      visual hierarchy and typography, avoids unexpected scroll jumps, competing sticky
+      regions, or fixed chrome covering content, and follows any recorded layout preference
     - comment: the final page carries the change the comment asked for where a reader
       of that passage would find it
     - applied: after the later decision message, the author's final revision preserves
@@ -133,16 +141,19 @@ pair:
       - reason
     additionalProperties: false
   brief_intro:
-    Pages A and B were each built for this request, then revised for each later message.
-    A and B show the final revisions. When the task includes a decision,
-    A_before_decision and B_before_decision show the latest revisions before the
-    user made it. Operate decision controls on those earlier versions. Use A and B
-    to judge the final evidence, layout, comment response and recorded decisions.
+    Pages A and B were each built for this request (and revised for each later message
+    when a multi-turn workflow ran). When A_before_decision and B_before_decision are
+    supplied, operate decision controls on those versions and judge final evidence,
+    layout, comment response, and recorded decisions on A and B; otherwise operate any
+    decision controls and judge A and B directly.
     Each live copy starts before your inspection actions.
 discovery:
   default_focus: |-
-    Explore how the reader understands evidence, navigates, makes decisions, edits
-    and returns to the record. Where the task prescribes a decision, try making it.
+    Operate the page as a real user at the desktop viewport: click every primary control,
+    scroll top to bottom, and try making the task's decision. Report interaction-feel and
+    visual defects—unexpected scroll jumps on click, competing sticky/fixed headers or rails,
+    floating chrome covering content, cramped or mismatched typography/hierarchy, clipped
+    controls, and awkward workflow steps—and inspect DOM/CSS to name each defect's root cause.
   prompt: |-
     Explore this page for observations that would help improve the user's work with
     an agent. Work at the sample's recorded desktop viewport is the priority. This is discovery, separate
@@ -157,8 +168,8 @@ discovery:
     Start with the required desktop view. Choose the states, interactions and
     window sizes that reveal what the focus asks about.
 
-    The page named page is the authored final record. Its decision controls can be
-    explored on page_before_decision when supplied. Distinguish saved
+    The page named page is the authored result. Operate decision controls on
+    page_before_decision when supplied, or on page directly otherwise. Distinguish saved
     state from your exploratory changes. Use ordinary page controls to vary content;
     don't edit source or manufacture defects by altering the DOM. A changed request
     needs new authoring runs, not a claim about these saved samples. You can propose

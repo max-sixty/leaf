@@ -193,8 +193,8 @@ def wake_page(page: PageTransaction, *, kind: str = "input") -> bool:
     after a new prompt is messaged again.
 
     Quotes the pending input lazily only when the claimant's harness accepts a
-    nudge, so the clerk can wake a session for a queued finding even with no new
-    page input. Runs under the page's lock so `update_wake` is exact."""
+    nudge, so a nudge for owed work goes out with no new page input. Runs under the
+    page's lock so `update_wake` is exact."""
     claim, page_dir = page.active_claim, page.page_dir
     if not claim:
         return False

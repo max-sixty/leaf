@@ -216,12 +216,12 @@ no control of its own, such as a Done, to answer an item: on the page, the user 
 through the widget's own actions or a reply in the thread, and you end a question
 they answer elsewhere, such as in chat, by resolving its thread (below).
 
-| Request                                                                          | Register it                                                                                                                                   | What answers it                                                                                                            |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| A decision or input recorded by a widget                                         | Author a widget that records it, on the page or in a thread message (`authoring-on-me.md`)                                                    | The widget's declared answer; a multiple-choice widget also needs the user's Done                                          |
-| A question answered in words                                                     | `--obligation` on `thread create` or `thread reply` (`threads.md`)                                                                            | The user's next message there                                                                                              |
-| Permission for an action you take, such as merging a pull request                | Options to take the action or keep things as they are (`authoring-on-me.md`, "Permission")                                                    | The user's pick and its row in On Me                                                                                       |
-| An action only the user can take, such as trying a build or connecting a browser | A message saying what to do, asking for the user's answer with options or `--obligation` (below), in a thread on what it concerns or the page | Your resolve of its thread once you see its effect, which you check yourself wherever you can; or the user's pick or reply |
+| Request                                                                          | Register it                                                                                | What answers it                                                                                                            |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| A decision or input recorded by a widget                                         | Author a widget that records it, on the page or in a thread message (`authoring-on-me.md`) | The widget's declared answer; a multiple-choice widget also needs the user's Done                                          |
+| A question answered in words                                                     | `--obligation` on `thread create` or `thread reply` (`threads.md`)                         | The user's next message there                                                                                              |
+| Permission for an action you take, such as merging a pull request                | Options to take the action or keep things as they are (`authoring-on-me.md`, "Permission") | The user's pick and its row in On Me                                                                                       |
+| An action only the user can take, such as trying a build or connecting a browser | A thread saying what to do and asking for the result (below)                               | Your resolve of its thread once you see its effect, which you check yourself wherever you can; or the user's pick or reply |
 
 For an action you take once the user agrees, such as merging a ready pull request,
 ask their permission, even where they could start it themselves with a command they
@@ -230,15 +230,12 @@ and tell you to go on. An action only they can take, such as trying a build on t
 phone or running a command that needs a login you lack, is a step. Say what to do,
 and ask for their answer only for what they alone can report, such as whether the
 build worked, or where your next step waits on it, since their answer is what tells
-you to go on. Where its outcomes can be listed, such as installed or failed, options
-usually spare them typing; words suit what only they can describe, such as what an
-error said. Check the step's effect yourself wherever you can, such as a file deleted
-or an issue filed.
-
-Generally pass `--obligation` when a message hands the next move to the user,
-including an answer that informs a decision already on On Me. A message that asks a
-new question whose answers you can list usually asks with a widget in it instead
-(`threads.md`, "Ask for a pick"). Progress and information that need no response
+you to go on. Check the step's effect yourself wherever you can, such as a file
+deleted or an issue filed.
+When your message asks for a result whose outcomes you can list, give each a choice
+(`threads.md`, "Ask for a pick"). The user can add details in a reply. Use
+`--obligation` when the result itself needs describing or when your answer returns
+an existing decision to the user. Progress and information that need no response
 create no obligation.
 
 Obligation ids are `message:<message>` for an explicit message request,
@@ -280,10 +277,17 @@ are not in this reading.
 Check `source` for an invalid or missing `index.html` before taking an empty list as a
 clean handoff.
 
-An empty On Me means you need nothing from the user now. Finish authorized work
-without asking again. Ask about a paused project only when resuming or dropping it
-needs the user's decision. Put a blocked action on the user only when they can
-unblock it, and leave questions about another session's work to that session.
+Before handing over a review, check the scope of each proposal against the
+choices you have actually asked (`authoring-on-me.md`, "Asking and retiring").
+For a proposed CSV export, the scope choice is “Include CSV export” or “Keep
+the existing formats”. A priority choice only orders the proposals the user
+wants. Assessing, preparing and verifying them are your work.
+
+Once the decisions are accounted for, an empty On Me means you need nothing
+from the user now. Finish authorized work without asking again. Ask about a paused project only
+when resuming or dropping it needs the user's decision. Put a blocked action on
+the user only when they can unblock it, and leave questions about another
+session's work to that session.
 
 When the user answers a question your message asked by another route than the one it
 offered, such as in chat, or in words where it offered a choice, use the answer. If

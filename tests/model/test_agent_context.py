@@ -633,14 +633,14 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             str(page),
             stale_item,
             "s1",
-            current=True,
-            fixed={"old": "dark.", "new": "behind a flag."},
+            True,
+            [{"old": "dark.", "new": "behind a flag."}],
         ),
         "clerk_found_unfixed_current": clerk_model._found(
-            str(page), stale_item, "s1", current=True, fixed=None
+            str(page), stale_item, "s1", current=True
         ),
         "clerk_found_unfixed_earlier": clerk_model._found(
-            str(page), stale_item, "s1", current=False, fixed=None
+            str(page), stale_item, "s1", current=False
         ),
         "clerk_told_new_thread": clerk_model._told(
             str(page),

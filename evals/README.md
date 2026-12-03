@@ -622,8 +622,8 @@ read-only task. `MODELS` in `dev/leaf_dev/arms.py` owns author and simulated-use
 pins; `JUDGE_MODELS` owns quality judges independently. Native Codex author turns
 use `MODELS["codex"]`; final live, pair and static screenshot judges use
 `JUDGE_MODELS["codex"]`. Native Codex author, live and pair turns use medium reasoning
-effort. Text grading uses the Claude
-judge pin, and the browser user runs on Codex with `MODELS["user"]`. Hosted response
+effort. Text grading uses the Codex judge pin for Codex-only runs and the Claude
+judge pin for other runs, and the browser user runs on Codex with `MODELS["user"]`. Hosted response
 cases instead read the model, reasoning effort and
 instructions from each arm's website adapter, so they follow the deployed agent
 configuration. They use the local login and adapter, without the Worker, container

@@ -24,6 +24,11 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
+import {
+  KeySequence,
+  keySequenceModel,
+  neutralSteps,
+} from "../dom/keyboard/key-sequence.js";
 import { pressAttributes } from "../lib/controls.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { agePreview } from "../state/presence.js";
@@ -41,7 +46,10 @@ export const SaidPart = Schema.Struct({
   text: Schema.String,
   voice: Schema.Literals(["agent", "leaf"]),
 });
-export const VoiceWord = Schema.Union([Schema.String, SaidPart]);
+const KeyPart = Schema.Struct({
+  keys: Schema.Array(Schema.String),
+});
+export const VoiceWord = Schema.Union([Schema.String, SaidPart, KeyPart]);
 
 
 const StatusSource = Schema.Struct({
@@ -54,7 +62,7 @@ const StatusSaidPart = Schema.Struct({
   voice: Schema.Literals(["agent", "leaf"]),
   source: Schema.optional(Schema.NullOr(StatusSource)),
 });
-export const StatusWord = Schema.Union([Schema.String, StatusSaidPart]);
+export const StatusWord = Schema.Union([Schema.String, StatusSaidPart, KeyPart]);
 
 
 export const AgeProps = Schema.Struct({
@@ -106,18 +114,24 @@ export const ObserveFeedback = Mount.make(
   },
 );
 
-/** Draws status words in their speakers' faces, observing exposure of any agent
- *  sentence carrying response identity (`source`). */
+const isStatusWordList = (
+  words                                    ,
+)                                 => Array.isArray(words);
+
+/** Draws status words in their speakers' faces, drawing inline key sequences as standard
+ *  keycaps (`KeySequence`) and observing exposure of any agent sentence carrying response
+ *  identity (`source`). */
 export const statusNodes =      (
   h             ,
   words                                    ,
   observe                          ,
 )                                 => {
-  const parts                        =
-    typeof words === "string" || "voice" in words ? [words] : words;
+  const parts                        = isStatusWordList(words) ? words : [words];
   const nodes                                 = [];
   for (const part of parts) {
-    if (typeof part === "string" || !part.source) {
+    if (typeof part === "object" && "keys" in part) {
+      nodes.push(KeySequence(h, keySequenceModel(neutralSteps(part.keys))));
+    } else if (typeof part === "string" || !part.source) {
       nodes.push(...voicedNodes(h, part));
     } else {
       nodes.push(

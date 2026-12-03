@@ -19,10 +19,11 @@ import {
   leafSays,
   REOPEN_HINT,
   REPLY_HINT,
-
   saidBy,
   voiceOf,
   voicedNodes,
+
+
   wordsText,
 } from "../base/voice.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
@@ -62,7 +63,6 @@ import { threadStateAtom } from "../records/thread/state.js";
 
 import { RESOLVED } from "../records/thread/workflow.js";
 import { walkWords } from "../records/walk-position.js";
-
 import { onUserCountAtom } from "../state/queue-api.js";
 import { errorsAtom, passErrors } from "../transport/errors.js";
 import {
@@ -177,7 +177,7 @@ const ABSENT                               = Object.freeze({
 const whereTo = (thread                              ) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
-const leadNodes                  = (h, lead) => voicedNodes(h, lead);
+const leadNodes                       = (h, lead) => voicedNodes(h, lead);
 
 
 
@@ -501,7 +501,7 @@ export function createFieldController({
   // gives equal data draws nothing.
   const panelStatusNodes = (
     h                                          ,
-    words       ,
+    words                                    ,
   ) => statusNodes(h, words, observeFeedback);
   const standingNodes
 

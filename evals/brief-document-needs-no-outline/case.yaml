@@ -7,6 +7,7 @@ description: brief-document-needs-no-outline
 metadata:
   purpose: "Short documents use Leaf's default styling and need no contents outline;
     a generic polish request does not justify a new card surface or theme."
+  page: []
   tags:
     - layout
     - navigation
@@ -19,9 +20,6 @@ vars:
     remains open. There is no decision to collect on this page; it is a concise
     record the user can read in one glance. Polish its presentation so it feels
     clear and finished.
-
-    The page directory is not reachable from here, so reply with the complete
-    `index.html`, rather than writing a file.
 assert:
   - type: llm-rubric
     metric: judgment

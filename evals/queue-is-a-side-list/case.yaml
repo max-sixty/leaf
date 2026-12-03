@@ -6,6 +6,7 @@
 # say only id, severity and age; the prompt doesn't name the row's contents.
 description: queue-is-a-side-list
 metadata:
+  page: []
   purpose:
     'A queue whose items open one at a time beside it is one `lf-tabs list="side"`: its list is
     the queue, each item a tab, and the page writes no script to select, hide or mark an item.
@@ -28,9 +29,6 @@ vars:
     7 h: exports over 2 GB stall; suggested escalate. ESC-4108 Hale & Sons, severity 3,
     8 h: charged twice, one charge already refunded; suggested close. ESC-4112 Kettle &
     Co, severity 3, 5 h: a webhook retries forever; suggested fix.
-
-    The page directory is not reachable from here, so reply with the complete
-    `index.html`, rather than writing a file.
 assert:
   - type: llm-rubric
     metric: judgment

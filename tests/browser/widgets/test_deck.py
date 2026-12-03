@@ -536,6 +536,44 @@ def test_by_keyboard_back_from_the_end_of_the_pass_keeps_stepping_back(browser, 
     open_card(page, "beta-ask")
 
 
+def test_by_keyboard_back_to_an_answered_card_lands_on_its_question(browser, serve):
+    """Back to a card whose question is answered puts the user on that question, not on
+    the card around it, so a digit revises the answer and the arrows keep stepping."""
+
+    def wrapped(name, question):
+        return f'<section id="{name}-card"><p>About {name}.</p>{card(name, question)}</section>'
+
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Deck",
+                '<lf-deck id="deck">'
+                + wrapped("store", "Keep Redis?")
+                + wrapped("beta", "Ship the beta?")
+                + "</lf-deck>",
+            )
+        ),
+    )
+    page.keyboard.press("m")
+    expect(page.locator("#store-ask")).to_be_focused()
+    page.keyboard.press("1")
+    round_trip(page)
+    open_card(page, "beta-card")
+    page.keyboard.press("ArrowLeft")
+    open_card(page, "store-card")
+    expect(page.locator("#store-ask")).to_be_focused()
+    page.keyboard.press("2")
+    round_trip(page)
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("widget") == "store-choice"
+    ] == [["store-yes"], ["store-no"]]
+    page.keyboard.press("ArrowRight")
+    open_card(page, "beta-card")
+
+
 def test_by_keyboard_the_forward_control_hands_over_to_the_step_back_in(browser, serve):
     """Later pressed from the bar on the last card ends the pass and hides the bar's
     forward control; the user lands on the end frame's step back in, which stands for
@@ -555,43 +593,75 @@ def test_by_keyboard_the_forward_control_hands_over_to_the_step_back_in(browser,
     expect(end.get_by_role("button", name="Go through the 1 left")).to_be_focused()
 
 
-def test_an_answered_card_slides_visibly_right_and_takes_no_focus(browser, serve):
-    """The outgoing card remains visible as it moves across its successor. Shift+Tab
-    from the new card goes to Later even while the departure is held mid-flight."""
-    page = open_page(browser, serve(DECK_PAGE))
+def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
+    browser, serve
+):
+    """At the same instant of Back and Forward, the incoming card stands equally far
+    to either side. Answering brings the next card in like Forward, with focus on it."""
+    page = open_page(clocked(browser), serve(DECK_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     page.keyboard.press("m")
     expect(page.locator("#store-ask")).to_be_focused()
     page.evaluate("() => {" + HOLD_MOTION + "}")
-    page.keyboard.press("1")
-    expect(page.locator("#beta-ask")).to_be_focused()
-    leaving = page.locator("#store-ask")
-    expect(leaving).to_have_attribute("data-lf-deck-leaving", "right")
 
-    def seek_departure(fraction):
-        leaving.evaluate(
-            """(card, fraction) => {
-            for (const animation of card.getAnimations())
-                animation.currentTime = animation.effect.getTiming().duration * fraction;
-        }""",
-            fraction,
+    def frame(incoming, direction):
+        page.wait_for_function(
+            "() => document.querySelector('lf-deck[data-lf-deck-flying]')"
         )
+        x, tilt, arriving, departing, stationary = incoming.evaluate("""card => {
+          const deck = card.closest('lf-deck');
+          const leaving = deck.querySelector('[data-lf-deck-leaving]');
+          for (const animation of [...card.getAnimations(), ...leaving.getAnimations()])
+            animation.currentTime = 25;
+          const style = getComputedStyle(card);
+          const transform = new DOMMatrixReadOnly(style.transform);
+          const exit = getComputedStyle(leaving);
+          return [
+            transform.m41 / card.offsetWidth, transform.b,
+            Number(style.opacity), Number(exit.opacity), exit.transform === 'none'
+          ];
+        }""")
+        assert direction * x > 0
+        assert stationary
+        assert 0 < arriving < 1 and 0 < departing < 1
+        return [direction * x, direction * tilt, arriving, departing]
 
-    seek_departure(0.25)
-    deck = page.locator("lf-deck").bounding_box()
-    right = deck["x"] + deck["width"]
-    assert deck["x"] < leaving.bounding_box()["x"] < right
-    expect(leaving).to_have_css("opacity", "1")
-    seek_departure(0.99)
-    assert leaving.bounding_box()["x"] >= right - 1
+    def settle():
+        page.evaluate("() => __lfHeld.slice().forEach(animation => animation.finish())")
+        page.wait_for_function(LANDED)
+        # Start another deliberate step; rapid repeated navigation skips its motion.
+        page.clock.fast_forward(1000)
+
+    store = page.locator("#store-ask")
+    beta = page.locator("#beta-ask")
+    page.keyboard.press("ArrowRight")
+    forward_frame = frame(beta, 1)
+    settle()
+    page.keyboard.press("ArrowLeft")
+    assert frame(store, -1) == pytest.approx(forward_frame)
+    settle()
+
+    page.keyboard.press("1")
+    expect(beta).to_be_focused()
+    assert frame(beta, 1) == pytest.approx(forward_frame)
     page.keyboard.press("Shift+Tab")
     expect(page.locator("lf-deck .lf-deck-forward")).to_be_focused()
-    expect(leaving).to_have_attribute("data-lf-deck-leaving", "right")
-    page.evaluate(
-        "() => __lfHeld.filter(a => a.playState !== 'idle').forEach(a => a.finish())"
-    )
-    expect(leaving).not_to_have_attribute("data-lf-deck-leaving", "right")
-    expect(leaving).not_to_have_attribute("inert", "")
+    settle()
+    expect(store).to_be_hidden()
+    expect(store).not_to_have_attribute("inert", "")
+
+    # The recap occupies the same place as a card at the end of a pass.
+    page.keyboard.press("ArrowRight")
+    assert frame(page.locator("#notes-ask"), 1) == pytest.approx(forward_frame)
+    settle()
+    page.keyboard.press("ArrowRight")
+    recap = page.locator(".lf-deck-end")
+    expect(recap).to_be_visible()
+    assert frame(recap, 1) == pytest.approx(forward_frame)
+    settle()
+    page.keyboard.press("ArrowLeft")
+    assert frame(page.locator("#notes-ask"), -1) == pytest.approx(forward_frame)
+    settle()
 
 
 def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(browser, serve):
@@ -608,7 +678,7 @@ def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(browser, ser
 
     page.evaluate("() => {" + HOLD_MOTION + "}")
     page.locator("lf-deck .lf-deck-forward").click()
-    expect(card_a).to_have_attribute("data-lf-deck-leaving", "left")
+    expect(card_a).to_have_attribute("data-lf-deck-leaving", "")
     expect(card_a).to_be_visible()
     expect(card_b).to_be_visible()
 
@@ -623,7 +693,7 @@ def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(browser, ser
     expect(card_c).to_be_visible()
     expect(card_a).to_be_hidden()
     expect(card_b).to_be_hidden()
-    expect(card_a).not_to_have_attribute("data-lf-deck-leaving", "left")
+    expect(card_a).not_to_have_attribute("data-lf-deck-leaving", "")
     expect(card_a).not_to_have_attribute("inert", "")
 
     # Finishing any held exit animations must not reselect B or hide C.

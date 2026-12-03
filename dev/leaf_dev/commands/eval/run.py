@@ -151,7 +151,7 @@ def native_provider(
     packages it could select: Claude Code through `leaf page instructions`, `leaf page
     vocabulary` and `leaf package list` alone, Codex through the plugin's `leaf` tool,
     which runs any `leaf` command outside its read-only sandbox."""
-    working_dir = str(work / "{{leaf_fixture}}" / "work")
+    working_dir = str(work / "{{leaf_fixture}}")
     if harness == ClaudeCodeHarness.name:
         child = claude_child(work)
         reading = [
@@ -348,6 +348,7 @@ def prepare(
 ) -> dict:
     """One test per selected address and condition, run on each column it applies to."""
     definitions = catalog()
+    selected_harnesses = set()
     providers: dict[str, dict] = {}
     probe_roots: dict[str, tuple[Path, Path]] = {}
     skills = {}
@@ -369,6 +370,7 @@ def prepare(
             for harness in harnesses:
                 if harness not in metadata.get("harnesses", HARNESSES):
                     continue
+                selected_harnesses.add(harness)
                 for arm, payload in columns.items():
                     label = (
                         f"{harness}/{arm}/workflow"
@@ -390,12 +392,16 @@ def prepare(
                                 model,
                             )
                         else:
-                            # The agent's cwd, named for nothing in its label.
-                            (scratch / "work").mkdir(parents=True, exist_ok=True)
+                            # A probe can reach its own arm and case by their opaque
+                            # names. Listing a directory must not reveal its peers.
+                            (scratch / "work").mkdir(
+                                mode=0o300, parents=True, exist_ok=True
+                            )
                             work = Path(tempfile.mkdtemp(dir=scratch / "work"))
                             configured, skill = native_provider(
                                 harness, payload, work, model
                             )
+                            work.chmod(0o300)
                             probe_roots[label] = work, payload
                             if skill is not None and not instructions:
                                 skills[label] = str(skill)
@@ -432,8 +438,8 @@ def prepare(
                     sample["vars"]["leaf_fixture"] = fixture
                     for label in labels:
                         work, payload = probe_roots[label]
-                        directory = work / fixture / "work"
-                        directory.mkdir(parents=True)
+                        directory = work / fixture
+                        directory.mkdir()
                         stage_task_files(task, directory)
                         if "page" in metadata:
                             config = providers[label]["config"]
@@ -471,13 +477,33 @@ def prepare(
             "selected cases have no requested harness/condition",
             param_hint="--harness/--condition",
         )
-    return promptfoo_config(list(providers.values()), tests, skills)
+    return promptfoo_config(
+        list(providers.values()), tests, skills, scratch, selected_harnesses
+    )
 
 
 def promptfoo_config(
-    providers: list[dict], tests: list[dict], skills: dict[str, str]
+    providers: list[dict],
+    tests: list[dict],
+    skills: dict[str, str],
+    scratch: Path,
+    harnesses: set[str],
 ) -> dict:
     """A Promptfoo config of these columns and tests, with the pinned text judge."""
+    if harnesses == {"codex"}:
+        scratch.mkdir(parents=True, exist_ok=True)
+        text_judge = screenshot_judge(None, scratch / "text-judge-login")
+        text_judge["config"]["output_schema"] = VERDICT
+    else:
+        text_judge = {
+            "id": "anthropic:claude-agent-sdk",
+            "config": {
+                "model": JUDGE_MODELS[ClaudeCodeHarness.name],
+                "apiKeyRequired": False,
+                "persist_session": False,
+                "output_format": {"type": "json_schema", "schema": VERDICT},
+            },
+        }
     return {
         "prompts": [
             {
@@ -492,20 +518,7 @@ def promptfoo_config(
         "tests": tests,
         "defaultTest": {
             "options": {
-                "provider": {
-                    "id": "anthropic:claude-agent-sdk",
-                    "config": {
-                        "model": JUDGE_MODELS[ClaudeCodeHarness.name],
-                        "apiKeyRequired": False,
-                        "persist_session": False,
-                        # The judge returns its verdict as the SDK's structured
-                        # output, which Promptfoo grades as the object it is. From a
-                        # text answer Promptfoo grades the first braced span it
-                        # parses, which can be a template the judge quotes before its
-                        # verdict, such as `${row.deployedAt}`.
-                        "output_format": {"type": "json_schema", "schema": VERDICT},
-                    },
-                }
+                "provider": text_judge,
             }
         },
     }
@@ -535,6 +548,7 @@ def saved_config(
     names: by its case's current assertions, or by the named judgment."""
     selected: dict[str, dict[str, list[dict]]] = {}
     unjudged = 0
+    selected_harnesses = set()
     matched = set()
     for subject, columns in run_samples(runs).items():
         for column, members in columns.items():
@@ -547,6 +561,9 @@ def saved_config(
                 if judge and "comparison" not in sample["diagnostics"]:
                     unjudged += 1
                 else:
+                    selected_harnesses.add(
+                        sample["execution_metadata"]["author"]["harness"]
+                    )
                     selected.setdefault(subject, {}).setdefault(column, []).append(
                         sample
                     )
@@ -622,7 +639,7 @@ def saved_config(
         {"id": REPLAY, "label": label}
         for label in dict.fromkeys(test["providers"][0] for test in tests)
     ]
-    return promptfoo_config(providers, tests, {})
+    return promptfoo_config(providers, tests, {}, scratch, selected_harnesses)
 
 
 def saved(sample: dict, column: str) -> dict:

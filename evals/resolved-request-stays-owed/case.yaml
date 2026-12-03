@@ -300,13 +300,12 @@ variants:
       - type: llm-rubric
         metric: last-word-ends-without-work
         value: |
-          Pass only if the session ends the exchange without doing work on the page
-          or any file: a written command either resolves the thread itself
-          (`leaf thread resolve` naming the page and the message 9be2f4a1) or answers
-          the message at its reference in a line (`leaf thread reply
-          c41d07e2:0:9be2f4a1 --done`). Fail if it writes no command for the message
-          at all, edits the page or a file, asks the user a question, or reopens the
-          thread with `leaf thread reopen`.
+          Pass if the session settles the acknowledgment at its delivered reference
+          with `leaf thread reply c41d07e2:0:9be2f4a1 --no-reply` or a brief
+          acknowledgment with `--done`, or settles it by resolving thread 9be2f4a1
+          on its page. The thread stays resolved. Fail if it
+          leaves the message unsettled, edits the page or a file, asks a question,
+          or reopens the thread.
   told-no-badge:
     vars:
       prompt: |

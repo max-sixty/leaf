@@ -7,14 +7,14 @@
    hints instead spread apart while each still reads as its own target's (hints.js,
    `seatHints`).
 
-   Once seated, a chip keeps its corner while that corner still serves. A pass reads the
-   frame as it stands, where a corner's room can turn on a pixel: a pressed button
-   shrinks by Web Awesome's press scale, which frees the corner beside its neighbour
-   until the press ends, so a chip chosen afresh on each pass would cross its control
-   and back with every press. Rejected: reading the control's box without its
-   transforms, which a table translated into place or a deck's scaled slide needs
-   (dom/css-anchors.js, `anchorBox`), and which would still flip on any other pixel's
-   change, such as a reflow.
+   A chip must clear neighbouring controls (including through a press's `:active` scale on
+   either the control or its neighbour, `coversAnotherControl`), and once seated a control
+   keeps its corner while that corner still serves (`seatedCorner`, keyed on the control
+   rather than its disposable seat so a reflow, leaving the obligation, or blurring the
+   window through `seats.place([])` doesn't flip it across on return). Rejected: reading
+   the control's box without its transforms, which a table translated into place or a
+   deck's scaled slide needs (dom/css-anchors.js, `anchorBox`), and which would still flip
+   on any other pixel's change, such as a reflow.
 
    One pass constructs this reading once and asks it for every member, so the clips over
    shared ancestors are walked once and every member is admitted, tested for exposure,
@@ -81,10 +81,10 @@ const rect = (
       }
     : null;
 
-// The corner each binding chip's seat was last placed at, as an index into `paint`'s
-// corners. A seat lasts while its control stays in reach (chip-seats.js), so this lasts
-// as long as the chip shows.
-const seatedCorner = new WeakMap                     ();
+// The corner each binding chip's control was last placed at, as an index into `paint`'s
+// corners. Keyed on the control so leaving the obligation or blurring the window
+// (`seats.place([])`) preserves its corner when the chip returns.
+const seatedCorner = new WeakMap                 ();
 
 export function keyBadgePlacement() {
   const clips            = new Map();
@@ -173,17 +173,26 @@ export function keyBadgePlacement() {
     return true;
   }
 
-  // Whether a chip's box stands over a control other than the one it labels: asked of the
-  // rendered stack at its middle and just inside each corner, as `exposes` asks, since a
-  // box can stand over a control without the control's rectangle saying so.
+  // Whether a chip's box stands over or crowds a control other than the one it labels:
+  // asked of the rendered stack at its middle and a small clearance past each corner, as
+  // `exposes` asks, since a box can sit over or nearly touch a control without the
+  // control's rectangle saying so, and an `:active` press scale on either control shrinks
+  // a button by ~1px.
   function coversAnotherControl(box     , owner         ) {
-    const inset = 1;
+    const margin = 2;
+    const left = clamp(box.left - margin, 0, room.right - 1);
+    const right = clamp(box.right + margin, 0, room.right - 1);
+    const top = clamp(box.top - margin, 0, room.bottom - 1);
+    const bottom = clamp(box.bottom + margin, 0, room.bottom - 1);
     const points                     = [
-      [(box.left + box.right) / 2, (box.top + box.bottom) / 2],
-      [box.left + inset, box.top + inset],
-      [box.right - inset, box.top + inset],
-      [box.left + inset, box.bottom - inset],
-      [box.right - inset, box.bottom - inset],
+      [
+        clamp((box.left + box.right) / 2, 0, room.right - 1),
+        clamp((box.top + box.bottom) / 2, 0, room.bottom - 1),
+      ],
+      [left, top],
+      [right, top],
+      [left, bottom],
+      [right, bottom],
     ];
     return points.some(([x, y]) => {
       const press = closestAcross(elementFromPointAcross(x, y), PRESSES);
@@ -231,11 +240,11 @@ export function keyBadgePlacement() {
       const places = corners.map(placeAt);
       const serves = (place         ) =>
         free(place, owner) && !coversAnotherControl(place, owner);
-      const stood = places[seatedCorner.get(seat) ?? -1];
+      const stood = places[seatedCorner.get(owner) ?? -1];
       const box =
         (stood && serves(stood) ? stood : places.find(serves)) ??
         placeAt([corner.left, corner.top]);
-      seatedCorner.set(seat, Math.max(places.indexOf(box), 0));
+      seatedCorner.set(owner, Math.max(places.indexOf(box), 0));
       seated.push({
         seat,
         hidden: !reserve(box, owner),

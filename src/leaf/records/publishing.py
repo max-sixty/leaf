@@ -47,6 +47,12 @@ from leaf.source.page_inputs import source_readings
 UNLOCKED_CHECKS = 2
 
 
+def authored_roots(page: Path) -> list[Path]:
+    """The paths the author owns in the page directory `page`: its source and the
+    directory of its companions, which `authored_files` reads."""
+    return [page / "index.html", page / "page"]
+
+
 def authored_files(source: Path, companions: Path) -> dict[str, bytes]:
     """Read present mutable authored inputs, keyed inside a page directory.
 
@@ -112,7 +118,7 @@ def replaced_authored_files(
         write_authored_files(
             page,
             previous,
-            authored_files(page / "index.html", page / "page"),
+            authored_files(*authored_roots(page)),
         )
         raise
 
@@ -274,9 +280,9 @@ def cmd_stamp(
     if replace is None:
         return _stamp_in_place(page_dir, body, completes)
     candidate, digest = replace
-    incoming = authored_files(candidate / "index.html", candidate / "page")
+    incoming = authored_files(*authored_roots(candidate))
     with PageTransaction(page_dir) as page:
-        previous = authored_files(page_dir / "index.html", page_dir / "page")
+        previous = authored_files(*authored_roots(page_dir))
         if authored_digest(previous) != digest:
             raise Refused("authored inputs changed; reconcile them before retrying")
         with replaced_authored_files(page_dir, incoming, previous):

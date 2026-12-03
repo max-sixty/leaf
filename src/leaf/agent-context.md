@@ -102,16 +102,20 @@ digest pruning rules, see `skills/leaf/references/event-batches.md`.
   `src/leaf/agents/delivery.py`, `src/leaf/base/harnesses/claude_code.py`,
   `src/leaf/base/harnesses/antigravity.py`, `hooks/pi.ts`.
 
-### Background forks (Claude Code only)
+### Background forks and agents (Claude Code only)
 
 - **Triggers**: Claude Code hooks module (`hooks/claude-code.ts`) running
-  turn-end `clerk` checks, working-line `line_fork`, and `summary_fork`.
+  turn-end `clerk` checks, working-line `line_fork`, and `summary_fork`, and
+  starting the page-repair agent (`hooks/agents/page-repair.md`) where a
+  `clerk` check briefs one.
 - **Carries**: `clerk` sends `skills/leaf/references/turn-end-check.md`,
   guidance excerpts, the answer schema, page facts, and rendered `page_text` for
   every page the session owns. `line_fork` sends its prompt, active tool
   arguments, and full thread JSON (`whole=True`). `summary_fork` sends its
   prompt, two guidance paragraphs from `skills/leaf/references/threads.md`, and
-  full thread JSON (`whole=True`).
+  full thread JSON (`whole=True`). The page-repair agent gets the page
+  directory and the check's briefs (`clerk.repair`); the main session hears
+  what it changed only as a queued `clerk` line (`clerk.repaired`).
 - **Bounds and unbounded edges**: `clerk` truncates each `on_me`, `held`, and
   `asked` question summary to 300 chars and each page's rendered `page_text` to
   `PAGE_TEXT_CHARS` (`src/leaf/agents/clerk.py`), and `hooks/claude-code.ts`

@@ -5,8 +5,8 @@ lf-deck {
   position: relative;
   margin-block: var(--lf-sp-3);
 }
-/* A leaving card flies out past the deck's sides, and the deck's height glides to the
-   card that comes up; clip both to the deck, with room for the stack's edges, and only
+/* An arriving card slides in from the side, and the deck grows to fit it. Clip
+   both to the deck, with room for the stack's edges, and only
    while they move, so the open card's focus ring stands whole. */
 lf-deck[data-lf-deck-flying] {
   overflow: clip;
@@ -182,22 +182,24 @@ lf-deck[data-lf-deck-flying] {
     :scope:is(lf-deck) > [data-lf-deck-settling] {
       pointer-events: none;
     }
-    /* A leaving card keeps its box over the deck while the next comes up beneath it. */
-    :scope:is(lf-deck).lf-rendered > [data-lf-deck-leaving] {
+    /* The incoming card or recap slides over the outgoing one. The exit animation
+       supplies its opacity until it finishes; a skipped exit is invisible at once. */
+    :scope:is(lf-deck) > [data-lf-deck-leaving],
+    .lf-deck-end[data-lf-deck-leaving] {
       position: absolute;
       inset-inline: 0;
-      inset-block-start: var(--lf-deck-leave-top);
-      z-index: 2;
+      inset-block-start: var(--lf-deck-leave-top, auto);
+      opacity: 0;
       pointer-events: none;
     }
-    /* Back brings the card in over the one it covers, which waits beneath. */
     :scope:is(lf-deck)[data-lf-deck-flying]
-      > [data-lf-view]:not([hidden], [data-lf-deck-leaving]) {
+      > [data-lf-view]:not([hidden], [data-lf-deck-leaving]),
+    :scope:is(lf-deck)[data-lf-deck-flying]
+      > [data-lf-gen]
+      > .lf-deck-drawing
+      > .lf-deck-end:not([data-lf-deck-leaving]) {
       position: relative;
       z-index: 1;
-    }
-    :scope:is(lf-deck).lf-rendered > [data-lf-deck-leaving="back"] {
-      z-index: 0;
     }
     /* until-found keeps a hidden card's own box in flow; zero it. */
     :scope:is(lf-deck).lf-rendered > [hidden="until-found"] {

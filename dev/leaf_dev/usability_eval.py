@@ -8,7 +8,6 @@ markup-shape rules.
 """
 
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -363,7 +362,7 @@ def build_shared_source(run: Run, page: Path) -> None:
         "--package",
         "reading",
         "--package",
-        "./" + os.path.relpath(ROOT / "examples/command-hub.page", Path.cwd()),
+        "./examples/command-hub.page",
         str(page),
         check=True,
     )

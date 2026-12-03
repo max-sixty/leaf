@@ -161,7 +161,13 @@ export type CommandRoute = Command & {
   binding?: string;
   [ROUTED_COMMAND]?: CommandReference;
 };
-export type Scope = Omit<DeclaredScope, "rows"> & { rows: readonly Command[] };
+export type Scope = Omit<DeclaredScope, "rows"> & {
+  rows: readonly Command[];
+  /** Handles an unclaimed character binding when no command matched or is pending
+   * (`dispatchKey`, only when `!waiting && quickShortcuts()`). Respects `scope.claims`,
+   * and consumes repeated keydowns for matching claims. */
+  onMiss?: ((binding: string) => boolean) | undefined;
+};
 export type CommandReference = {
   source: Element;
   scope: Scope;
@@ -210,7 +216,7 @@ const MODIFIERS = ["Mod", "Alt", "Shift"];
 // hand-agreed splits is one representation too few — the moment one of them had to state
 // the modifier set, the other two were free to disagree about what a modifier is.
 export const parsed = (binding: string) => {
-  const separator = binding.lastIndexOf("+");
+  const separator = binding.length > 1 ? binding.lastIndexOf("+") : -1;
   return {
     key: binding.slice(separator + 1),
     mods: separator < 0 ? [] : binding.slice(0, separator).split("+"),
@@ -308,12 +314,22 @@ export const routedCommand = (route: CommandRoute | null | undefined) =>
 // withdrawing their commands or native activation. Declaration checks stay unfiltered.
 export const quickShortcuts = () => window.lfKeyboard.quick;
 export const setQuickShortcuts = (on: boolean) => window.lfKeyboard.setQuick(on);
-export const bindingEnabledFor = (binding: string, quick: boolean) => {
+export const isCharacterBinding = (binding: string) => {
   const { key, mods } = parsed(binding);
-  return (
-    quick || key.length !== 1 || key === " " || mods.some((mod) => mod !== "Shift")
-  );
+  return key.length === 1 && key !== " " && mods.every((mod) => mod === "Shift");
 };
+export const bindingEnabledFor = (binding: string, quick: boolean) =>
+  quick || !isCharacterBinding(binding);
+/** The canonical binding a character keypress spells (matching `answers`), or null for
+ * modified platform shortcuts and non-character keys. Letters normalize through
+ * `ev.shiftKey` rather than `ev.key`'s case so CapsLock agrees with `answers`. */
+export function characterBindingOf(ev: KeyboardEvent): string | null {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return null;
+  if (ev.key.length !== 1 || ev.key === " ") return null;
+  const lower = ev.key.toLowerCase();
+  if (lower !== ev.key.toUpperCase()) return ev.shiftKey ? `Shift+${lower}` : lower;
+  return ev.key;
+}
 export const bindingEnabled = (binding: string) =>
   bindingEnabledFor(binding, quickShortcuts());
 export const bindings = (row: Command) => declaredBindings(row).filter(bindingEnabled);

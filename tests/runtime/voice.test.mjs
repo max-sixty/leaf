@@ -4,11 +4,13 @@ import { Html, Schema } from "/vendor/effect-ui.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import {
   agentSays,
+  keyWords,
   leafSays,
   voiceOf,
   voicedNodes,
   wordsText,
 } from "/runtime/base/voice.js";
+import { statusNodes } from "/runtime/panel/panel-helpers.js";
 
 // A seat draws each word in its speaker's face, and one that holds a single face, such
 // as the field's native placeholder, takes the run's one voice or none.
@@ -54,4 +56,32 @@ test("words draw in their speakers' faces, and a run wears one voice only when a
   // The interface's own words are said by no one, and empty words don't count.
   assert.equal(voiceOf("Reply"), null);
   assert.equal(voiceOf(["", leafSays("Delivered")]), "leaf");
+});
+
+test("inline key sequences draw as standard keycaps in panel status seats without breaking voice or plain text", async (t) => {
+  const run = [leafSays("No "), keyWords(["g", "z"]), leafSays(" shortcut")];
+  const Seat = Html.component({
+    name: "KeyVoiceSeat",
+    props: Schema.Struct({}),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.div.children(statusNodes(h, run, null)),
+  });
+  const host = document.createElement("div");
+  const root = mountChrome(Seat, host);
+  t.after(() => root.close());
+  await root.draw({});
+  const group = host.querySelector(".lf-binding-sequence");
+  assert.ok(group);
+  assert.equal(group.getAttribute("role"), "group");
+  assert.equal(group.getAttribute("aria-label"), "g then z");
+  assert.deepEqual(
+    [...group.querySelectorAll("kbd.lf-key-badge")].map((cap) => cap.textContent),
+    ["g", "z"],
+  );
+  assert.equal(wordsText(run), "No g z shortcut");
+  assert.equal(voiceOf(run), "leaf");
 });

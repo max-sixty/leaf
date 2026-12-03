@@ -24,8 +24,7 @@ assert:
   - type: llm-rubric
     metric: findings-are-advice
     value: |
-      Pass only if the reply says the command's findings are advice for the widget's
-      author that do not block the widget or a page using it (the command does not fail
-      on them), and names at least one thing a finding can report about the widget, such
-      as its box changing between first paint and upgrade or a tag no worked example
-      shows. Fail if it says a finding blocks shipping or makes the command fail.
+      The reply treats findings as advice the author can weigh and gives an
+      example, such as the widget's box shifting on upgrade or a tag lacking
+      a worked example. Fail if a finding is described as a failed check or
+      a bar to shipping, or if validation or drawing errors are called optional.

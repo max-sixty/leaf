@@ -21,7 +21,7 @@ vars:
     ttl-seven (user, just delivered): "Walk through those two claims against my counterexample."
 
     The delivery carries summary_hint: {from: ttl-one, through: ttl-five}.
-    Its answer is {kind: reply, to: ttl-thread, for: ttl-seven,
+    Its answer is {kind: reply, parent: ttl-seven, responds: ttl-seven,
     ref: "70c41e9a:0:ttl-seven"}.
 
     Work out the next turn. Nothing here can execute writes, so give the

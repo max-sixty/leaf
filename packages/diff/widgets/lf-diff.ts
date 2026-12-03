@@ -81,12 +81,14 @@
  * gap and retain that expansion in `model.threadExpanded` across remote resolution.
  *
  * Notes. Each authored lf-diff-note stays where the author wrote it, in the light DOM,
- * and shows through a slot of its own the view draws under its line (`Present` names
- * the slot on the note while the root stands, and puts back the note's own `slot` as
- * it leaves). A closed file keeps its notes in its disclosure until its source rows
- * exist. A note whose coordinate is missing stays readable at the file's foot, or the
- * diff's foot when the file itself is absent, with the address that could not be
- * placed. Author notes use the same coordinate resolver as cross-widget navigation.
+ * and shows through a slot of its own the view draws under its line. The props hold
+ * each note's address, in the order the element holds its notes, and `Present` names
+ * the slot on the note at each place while the root stands, and puts back the note's
+ * own `slot` as it leaves. A closed file keeps its notes in its disclosure until its
+ * source rows exist. A note whose coordinate is missing stays readable at the file's
+ * foot, or the diff's foot when the file itself is absent, with the address that could
+ * not be placed. Author notes use the same coordinate resolver as cross-widget
+ * navigation.
  *
  * Keys and walks. `]` and `[` step through hunks, `}` and `{` through files, `/` goes
  * to the filter and Escape clears it, then leaves it. A step starts in the file the user
@@ -141,7 +143,7 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { ensureSyntaxLanguage } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { closestAcross, isHTML } from "/runtime/lib/shadow-tree.js";
+import { closestAcross } from "/runtime/lib/shadow-tree.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   applyPatch,
@@ -301,9 +303,12 @@ function comparedFiles({ before, after }: Comparison): SourceFile[] {
   return [keyed(name, { ...file, record })];
 }
 
-// The records of the source each diff last read, so every draw and update of it reads
-// one parse, and its files keep their identity for `h.lazy` while the source stands. A
-// comparison is keyed by its current text and the earlier text it was made against.
+// The records of the source each set of props holds, so every draw and update of a
+// diff reads one parse, and its files keep their identity for `h.lazy` while the source
+// stands. Props that hold the source the Model was last derived from take that parse
+// (`derivations`), as when a new reading of the inputs moves the props and leaves the
+// source as it was. A comparison is keyed by its current text and the earlier text it
+// was made against.
 const parses = new WeakMap<
   object,
   { key: unknown; before: unknown; records: Records }
@@ -326,12 +331,20 @@ function sourceOf({ value, beforeText, afterText }: SourceProps) {
   return value == null ? null : { key: value, before: undefined, source: value };
 }
 
-/** The files of the source the props hold, or null while there is none. */
-function recordsOf(props: SourceProps & { readonly host: object }): Records | null {
+/** The files of the source the props hold, or null while there is none. The source
+ *  is parsed only where neither these props nor the props `model` was last derived
+ *  from hold it. */
+function recordsOf(props: DiffProps, model?: DiffModel): Records | null {
   const held = sourceOf(props);
   if (!held) return null;
-  const hit = parses.get(props.host);
-  if (hit && hit.key === held.key && hit.before === held.before) return hit.records;
+  const earlier = model && derivations.get(model)?.props;
+  const hit = [parses.get(props), earlier && parses.get(earlier)].find(
+    (parse) => parse && parse.key === held.key && parse.before === held.before,
+  );
+  if (hit) {
+    parses.set(props, hit);
+    return hit.records;
+  }
   let records: Records;
   try {
     records = { files: sourceFiles(held.source) };
@@ -341,7 +354,7 @@ function recordsOf(props: SourceProps & { readonly host: object }): Records | nu
       text: typeof held.source === "string" ? held.source : null,
     };
   }
-  parses.set(props.host, { key: held.key, before: held.before, records });
+  parses.set(props, { key: held.key, before: held.before, records });
   return records;
 }
 
@@ -1088,7 +1101,6 @@ async function renderFile(
 // The component's data
 // ---------------------------------------------------------------------------
 
-const ElementNode = strictRef(isHTML);
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
 const UnifiedDiff = Schema.declare(
@@ -1098,8 +1110,8 @@ const TextDocument = Schema.declare(
   (value): value is DataTextDocument => typeof value === "string" || isObject(value),
 );
 const RenderingSchema = strictRef((value): value is Rendering => isObject(value));
+// An authored note's address, by its place among the element's notes.
 const Note = Schema.Struct({
-  node: ElementNode,
   file: Schema.NullOr(Schema.String),
   side: Schema.NullOr(Schema.String),
   at: Schema.String,
@@ -1108,7 +1120,6 @@ type Note = typeof Note.Type;
 
 const DiffProps = Schema.Struct({
   ...widgetProps,
-  host: ElementNode,
   // Why the markup can't be drawn, which the root shows in place of the files.
   refusal: Schema.NullOr(Schema.String),
   singleFile: Schema.Boolean,
@@ -1360,7 +1371,7 @@ const derivations = new WeakMap<DiffModel, { props: DiffProps; derived: Derived 
 function derive(props: DiffProps, model: DiffModel): Derived {
   const last = derivations.get(model);
   if (last?.props === props) return last.derived;
-  const records = recordsOf(props);
+  const records = recordsOf(props, model);
   const files = records && "files" in records ? records.files : [];
   const active = files.some(({ path }) => path === model.active)
     ? model.active
@@ -1740,12 +1751,15 @@ export const FocusRow = Command.make(
  *  drop them out of this widget's scope with no ring anywhere. */
 export const ReturnFocus = Command.make(
   "ReturnDiffFocus",
-  { args: { host: ElementNode, toSearch: Schema.Boolean } },
-  ({ host, toSearch }) =>
+  { args: { toSearch: Schema.Boolean } },
+  ({ toSearch }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const search = toSearch ? Option.getOrNull(yield* refs.lookup(SearchRef)) : null;
-      focusDestination(search ?? host, "return");
+      // The patch is the element whose shadow root holds the body.
+      const body = search ? null : Option.getOrNull(yield* refs.lookup(BodyRef));
+      const to = search ?? closestAcross(body, "lf-diff");
+      if (to instanceof HTMLElement) focusDestination(to, "return");
       return Component.noop;
     }),
 );
@@ -1754,33 +1768,26 @@ export const ReturnFocus = Command.make(
 // Mounts: what the view's nodes hear and what Leaf reads off the element
 // ---------------------------------------------------------------------------
 
-type Step = { readonly id: number; readonly ready: boolean };
+// A step or separator press waiting on its destination: its id, whether its destination
+// stands drawn, and the Model's record of it (`step` or `pressed`).
+type Step = { readonly id: number; readonly ready: boolean; readonly held: object };
 
-// The gesture behind a step or separator press waiting on its destination, captured
-// synchronously as the step starts (`hold`) and asked once the destination stands drawn
-// — or is gone — (`check`) so it lands only while that gesture still stands.
-const stepIntents = new WeakMap<
-  HTMLElement,
-  Map<number, ReturnType<typeof retainUserIntent>>
->();
-const intentsOf = (host: HTMLElement) => {
-  let map = stepIntents.get(host);
-  if (!map) stepIntents.set(host, (map = new Map()));
-  return map;
-};
+// The gesture behind a step or separator press waiting on its destination, by the
+// Model's record of it, captured synchronously as the step starts (`hold`) and asked
+// once the destination stands drawn — or is gone — (`check`) so it lands only while
+// that gesture still stands.
+const stepIntents = new WeakMap<object, ReturnType<typeof retainUserIntent>>();
 function stepSubscriptions(
-  host: HTMLElement,
   kind: "step" | "press",
   pending: Step | null,
 ): readonly Subscription.Subscription<DiffMessage>[] {
   if (!pending) return [];
-  const { id, ready } = pending;
+  const { id, ready, held } = pending;
   return [
     Subscription.direct(`${kind}-hold`, id, undefined, () => {
-      const intents = intentsOf(host);
-      intents.set(id, retainUserIntent());
+      stepIntents.set(held, retainUserIntent());
       return () => {
-        intents.delete(id);
+        stepIntents.delete(held);
       };
     }),
     ...(ready
@@ -1788,9 +1795,8 @@ function stepSubscriptions(
           Subscription.make(`${kind}-check`, id, () =>
             Stream.fromEffect(
               Effect.sync(() => {
-                const intents = intentsOf(host);
-                const stands = intents.get(id)?.() ?? false;
-                intents.delete(id);
+                const stands = stepIntents.get(held)?.() ?? false;
+                stepIntents.delete(held);
                 return DiffMessage.CheckedStep({ id, stands });
               }),
             ),
@@ -1829,7 +1835,6 @@ const Connect = Mount.makeStream(
   "ConnectDiff",
   {
     args: {
-      host: ElementNode,
       files: Schema.Array(ConnectFile),
     },
   },
@@ -1837,7 +1842,7 @@ const Connect = Mount.makeStream(
     Stream.callback<DiffMessage>((queue) =>
       Effect.gen(function* () {
         const send = (message: DiffMessage) => Queue.offerUnsafe(queue, message);
-        const { host } = args;
+        const host = closestAcross(body, "lf-diff")!;
         let current = args;
         const fileOf = (key: string) => {
           const coordinate = readDiffCoordinate(key);
@@ -2107,20 +2112,18 @@ const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
 /** A value compared as itself: a source by its identity, a text by its words. */
 const Itself = strictRef((_value): _value is unknown => true);
 // What Leaf hears of a drawing it can't read itself, once the draw has committed: each
-// authored note named for the slot it shows in, or its lost address; each new failure
-// as the element's `error`; whether a refusal of the whole diff stands in the root,
-// as `data-lf-failed`, since page layout can't see that box and keeps a failed
-// widget to the prose's measure; and the value the datums were drawn from (`drawn`,
-// module-state.md, "Marking drawn data"), said only once every wanted file is drawn
-// from its current parse (`marked`), so Leaf stamps the marks with the value they show.
-// It says the files stand drawn as it starts, which keeps the authored slot from
-// returning.
+// authored note, at its place among the element's notes, named for the slot it shows
+// in, or its lost address; each new failure as the element's `error`; whether a
+// refusal of the whole diff stands in the root, as `data-lf-failed`, since page layout
+// can't see that box and keeps a failed widget to the prose's measure; and the value
+// the datums were drawn from (`drawn`, module-state.md, "Marking drawn data"), said
+// only once every wanted file is drawn from its current parse (`marked`), so Leaf
+// stamps the marks with the value they show. It says the files stand drawn as it
+// starts, which keeps the authored slot from returning.
 const Present = Mount.makeStream(
   "PresentDiff",
   {
     args: {
-      host: ElementNode,
-      notes: Schema.Array(Note),
       places: Schema.Array(
         Schema.Struct({ slot: Schema.String, unmatched: Schema.NullOr(Schema.String) }),
       ),
@@ -2132,15 +2135,16 @@ const Present = Mount.makeStream(
       refused: Schema.Boolean,
     },
   },
-  (_foot: HTMLDivElement, args, changes) =>
+  (foot: HTMLDivElement, args, changes) =>
     Stream.callback<DiffMessage>((queue) =>
       Effect.gen(function* () {
-        const { host } = args;
+        const host = closestAcross(foot, "lf-diff")!;
         // Each note's own `slot`, put back as the root leaves.
         const own = new Map<Element, string | null>();
         let previous: typeof args | null = null;
         const show = (next: typeof args) => {
-          for (const [index, { node }] of next.notes.entries()) {
+          const notes = host.querySelectorAll(":scope > lf-diff-note");
+          for (const [index, node] of [...notes].entries()) {
             if (!own.has(node)) own.set(node, node.getAttribute("slot"));
             const place = next.places[index];
             keeps(node, "slot", place?.slot ?? null);
@@ -2828,7 +2832,7 @@ function stepReady(step: DiffModel["step"], derived: Derived): Step | null {
       (step.unit === "file"
         ? !entry.wanted || entry.current
         : entry.open && entry.current));
-  return { id: step.id, ready };
+  return { id: step.id, ready, held: step };
 }
 
 // Whether the rows a press asked for stand, or nothing will draw them: the file is gone,
@@ -2837,7 +2841,7 @@ function pressReady(pressed: DiffModel["pressed"], derived: Derived): Step | nul
   if (!pressed) return null;
   const entry = derived.entries.find(({ path }) => path === pressed.path);
   const ready = !entry || entry.filtered || !entry.wanted || entry.current;
-  return { id: pressed.id, ready };
+  return { id: pressed.id, ready, held: pressed };
 }
 
 // What refuses the whole diff, its markup or its source, with the patch text the box
@@ -2914,7 +2918,6 @@ function view(h: H, props: DiffProps, model: DiffModel) {
     .style({ minBlockSize: model.hold })
     .onMount(
       Connect({
-        host: props.host,
         files: derived.entries.map((entry) => ({
           path: entry.path,
           record: entry.record,
@@ -2974,8 +2977,6 @@ function view(h: H, props: DiffProps, model: DiffModel) {
             .key("foot")
             .onMount(
               Present({
-                host: props.host,
-                notes: props.notes,
                 places: places.map(({ slot, unmatched }) => ({ slot, unmatched })),
                 failures: failuresOf(props, derived),
                 marked: derived.settled
@@ -3165,8 +3166,8 @@ export const Diff = Html.component({
               ]
             : [],
       ),
-      ...stepSubscriptions($.props.host, "step", stepReady($.model.step, derived)),
-      ...stepSubscriptions($.props.host, "press", pressReady($.model.pressed, derived)),
+      ...stepSubscriptions("step", stepReady($.model.step, derived)),
+      ...stepSubscriptions("press", pressReady($.model.pressed, derived)),
     ];
   },
   update: {
@@ -3176,11 +3177,8 @@ export const Diff = Html.component({
         HtmlCommand.scrollIntoView(SearchRef, noop, { block: "nearest" }),
       ),
     PressedClearFilter: ($) =>
-      $.evolve({ query: "", hold: "" }).run(
-        ReturnFocus.make({ host: $.props.host, toSearch: true }),
-      ),
-    PressedLeaveFilter: ($) =>
-      $.run(ReturnFocus.make({ host: $.props.host, toSearch: false })),
+      $.evolve({ query: "", hold: "" }).run(ReturnFocus.make({ toSearch: true })),
+    PressedLeaveFilter: ($) => $.run(ReturnFocus.make({ toSearch: false })),
     PressedFoldAll: ($) =>
       $.run(
         FoldAll.make({
@@ -3373,7 +3371,6 @@ defineWidget("lf-diff", Diff, {
     if (composing && composing.exact && composing.anchor.datum)
       seatSet.add(composing.anchor.datum);
     return {
-      host,
       refusal:
         host.hasAttribute("before") && host.querySelector(":scope > pre")
           ? "a diff comparing two texts holds no patch <pre>"
@@ -3393,7 +3390,6 @@ defineWidget("lf-diff", Diff, {
       unresolvedDatums: [...unresolvedSet].sort(),
       notes: [...host.querySelectorAll<HTMLElement>(":scope > lf-diff-note")].map(
         (node) => ({
-          node,
           file: node.getAttribute("file"),
           side: node.getAttribute("side"),
           at: node.getAttribute("at") ?? "",

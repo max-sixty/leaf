@@ -2,17 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { effect } from "/vendor/signals-core.js";
-import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { readAtom } from "/runtime/base/state-atom.js";
 import {
   claimed,
   composeThread,
-  prepareSurfaces,
   registerThreadSeat,
   releaseThreadSeats,
   seatHold,
+  seatThreads,
 } from "/runtime/records/thread/surfaces.js";
+import { surfaceContext } from "/runtime/records/thread/inline.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
 import { showHeld } from "/runtime/records/thread/held-news.js";
@@ -90,9 +88,26 @@ const surfaceCommands = (composition = {}) => ({
   reaction: {},
   placedAt: () => null,
   invalidate() {},
-  repaint() {},
   reveal() {},
 });
+// What the seats draw their threads by: a page that has read the log, with no gesture
+// in flight and no reply being written.
+const context = {
+  agent: "the agent",
+  ready: true,
+  gestured: [],
+  editing: new Set(),
+};
+// Placement putting every thread `on` the element it names, and the comment box nowhere.
+const placedOn = (owner, only = null) => ({
+  placedAt: (id) =>
+    only === null || id === only
+      ? { status: "exact", kind: "element", element: owner, place: owner }
+      : null,
+  pending: null,
+});
+const seatAll = (threads, placements, commands) =>
+  seatThreads({ threads }, placements, null, context, commands);
 
 test("a mounted seat tracks its hold label and rescues the composer on release or unmount", async () => {
   // Unmounting a `ThreadSeat` or tearing down an Effect UI root (`releaseThreadSeats`)
@@ -124,19 +139,7 @@ test("a mounted seat tracks its hold label and rescues the composer on release o
     assert.equal(seatHold(outlet), "Send & pause");
     seat.update({ datum: null, hold: "Send & hold" });
     assert.equal(seatHold(outlet), "Send & hold");
-    const commitSeating = prepareSurfaces(
-      readAtom,
-      { phase: "ready", threads: [thread] },
-      commands,
-      {
-        placedAtWith: (_get, id) =>
-          id === thread.id
-            ? { status: "exact", kind: "element", element: owner, place: owner }
-            : null,
-        pendingAtWith: () => null,
-      },
-    );
-    commitSeating();
+    seatAll([thread], placedOn(owner, thread.id), commands);
     seated = outlet;
     restores = 0;
     releaseThreadSeats(sibling);
@@ -173,74 +176,34 @@ test("a paint follows the threads a declarative seat claims and releases", async
   document.body.append(owner);
   const commands = surfaceCommands();
   const seat = registerThreadSeat(owner, { outlet, datum: null, hold: null }, commands);
-  const placements = {
-    placedAtWith: (_get, id) =>
-      id === thread.id
-        ? { status: "exact", kind: "element", element: owner, place: owner }
-        : null,
-    pendingAtWith: () => null,
-  };
+  const placements = placedOn(owner, thread.id);
   const readings = [];
   const stop = effect(() => readings.push(claimed(thread.id)));
   try {
     assert.deepEqual(readings, [false]);
-    // The thread pass prepares and commits inside its own paint, reading through the
-    // paint's `get` (`records/thread/presentation.js`), so a commit that followed what
-    // it moves would have the pass claim a second one.
-    let passes = 0;
-    const pass = Atom.make((get) => {
-      passes += 1;
-      if (passes === 1) {
-        const commitSeating = prepareSurfaces(
-          get,
-          { phase: "ready", threads: [thread] },
-          commands,
-          placements,
-        );
-        assert.deepEqual(readings, [false], "preparation claims nothing");
-        commitSeating();
-      }
-      return passes;
-    });
-    documentRuntime.registry.subscribe(pass, () => {}, { immediate: true })();
-    assert.equal(passes, 1, "the pass that commits follows nothing the commit moved");
+    seatAll([thread], placements, commands);
     assert.deepEqual(
       readings,
       [false, true],
       "the commit that seats the thread is followed",
     );
-    prepareSurfaces(
-      readAtom,
-      { phase: "ready", threads: [thread] },
-      commands,
-      placements,
-    )();
+    seatAll([thread], placements, commands);
     assert.deepEqual(
       readings,
       [false, true],
       "a commit that seats the same threads moves nothing",
     );
-    prepareSurfaces(readAtom, { phase: "ready", threads: [] }, commands, placements)();
+    seatAll([], placements, commands);
     assert.deepEqual(
       readings,
       [false, true, false],
       "releasing the thread is followed too",
     );
     // Disconnecting the owner cleans up its registration on the next commit.
-    prepareSurfaces(
-      readAtom,
-      { phase: "ready", threads: [thread] },
-      commands,
-      placements,
-    )();
+    seatAll([thread], placements, commands);
     assert.deepEqual(readings, [false, true, false, true]);
     owner.remove();
-    prepareSurfaces(
-      readAtom,
-      { phase: "ready", threads: [thread] },
-      commands,
-      placements,
-    )();
+    seatAll([thread], placements, commands);
     assert.deepEqual(
       readings,
       [false, true, false, true, false],
@@ -303,13 +266,7 @@ test("when duplicate seats exist for one datum, a visible outlet is preferred ov
     commands,
   );
   try {
-    prepareSurfaces(readAtom, { phase: "ready", threads: [thread] }, commands, {
-      placedAtWith: (_get, id) =>
-        id === thread.id
-          ? { status: "exact", kind: "element", element: owner, place: owner }
-          : null,
-      pendingAtWith: () => null,
-    })();
+    seatAll([thread], placedOn(owner, thread.id), commands);
     assert.equal(hiddenOutlet.childElementCount, 0);
     assert.equal(visibleOutlet.querySelectorAll(".lf-page-thread").length, 1);
   } finally {
@@ -320,30 +277,30 @@ test("when duplicate seats exist for one datum, a visible outlet is preferred ov
 });
 
 // A region that seats `collection`'s threads in the outlets of `owner`, the threads
-// placed on it, as the thread presenter does, through a presenter of its own. A change
-// to `collection` is presented, as a publication would claim it.
+// placed on it, as the thread presenter does, through a presenter of its own, its
+// reading holding what the seats draw by (`surfaceContext`). A change to `collection`
+// is presented, as a publication would claim it.
 function seatingRegion(name, owner, collection) {
-  let region;
   const commands = surfaceCommands({ finishPlacement() {} });
-  commands.repaint = () => region.present();
   const outlet = document.createElement("div");
   owner.append(outlet);
   document.body.append(owner);
   const seat = registerThreadSeat(owner, { outlet, datum: null, hold: null }, commands);
-  const placements = {
-    placedAtWith: () => ({
-      status: "exact",
-      kind: "element",
-      element: owner,
-      place: owner,
-    }),
-    pendingAtWith: () => null,
-  };
-  region = regionPresenter({
+  const placements = placedOn(owner);
+  const region = regionPresenter({
     region: name,
-    reading: (get) => ({ collection: get(collection.atom) }),
-    paint: (value, current, get) =>
-      prepareSurfaces(get, value.collection, commands, placements)(),
+    reading: (get) => ({
+      collection: get(collection.atom),
+      ...surfaceContext(get),
+    }),
+    paint: ({ collection: { threads }, agent, ready, gestured, editing }) =>
+      seatThreads(
+        { threads },
+        placements,
+        null,
+        { agent, ready, gestured, editing },
+        commands,
+      ),
   });
   return {
     region,
@@ -431,6 +388,12 @@ test("a held reply a seat shows says its age as time passes", async () => {
     await turns();
     await whenApplicationPresented();
     assert.equal(time(), "just now");
+    // The keyboard's preview of the message stands at its time, in its head.
+    const message = owner.querySelector('[data-lf-message="m2"]');
+    assert.equal(
+      message?.lfPreview("focus")?.at,
+      message?.querySelector(":scope > .lf-msg-head > .lf-msg-meta > time"),
+    );
     now += 2 * 60_000;
     await tickClock((message) => {
       throw new Error(message);

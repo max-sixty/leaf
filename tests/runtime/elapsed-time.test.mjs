@@ -10,8 +10,9 @@ import {
   atClock,
   clockTime,
   clockValue,
+  namesMoment,
   observeServerNow,
-  saidAt,
+  Said,
   tickClock,
 } from "../../browser/runtime/state/presence.js";
 import { documentRuntime } from "../../browser/runtime/base/effect-runtime.js";
@@ -133,11 +134,24 @@ test(
     });
     process.env.TZ = "America/Los_Angeles";
     // Sunday 15 November 2026, 7:20 PM in Los Angeles.
+    t.mock.timers.enable({
+      apis: ["Date"],
+      now: Date.parse("2026-11-16T03:20:00Z"),
+    });
     const said = (/** @type {string} */ ts) =>
-      atClock(Date.parse("2026-11-16T03:20:00Z"), () => saidAt(readAtom, ts));
-    assert.deepEqual(said("2026-11-16T03:19:40Z"), { day: "", time: "just now" });
-    assert.deepEqual(said("2026-11-16T03:08:00Z"), { day: "", time: "12m ago" });
-    assert.deepEqual(said("2026-11-16T02:21:00Z"), { day: "", time: "59m ago" });
+      namesMoment(ts) ? documentRuntime.registry.get(Said.family(ts)) : null;
+    assert.deepEqual(said("2026-11-16T03:19:40Z"), {
+      day: "",
+      time: "just now",
+    });
+    assert.deepEqual(said("2026-11-16T03:08:00Z"), {
+      day: "",
+      time: "12m ago",
+    });
+    assert.deepEqual(said("2026-11-16T02:21:00Z"), {
+      day: "",
+      time: "59m ago",
+    });
     // From the hour, an age would round, so the message says its time.
     assert.deepEqual(said("2026-11-16T02:20:00Z"), { day: "", time: "6:20 PM" });
     assert.deepEqual(said("2026-11-14T23:35:00Z"), {
@@ -227,31 +241,23 @@ test("Clock updates on server calibration as well as ticks, ignores atClock pins
 // A message past the hour by a clock the server later corrects says its age again once
 // the correction puts it back within the hour.
 test("a message's words follow a calibration that puts it back within the hour", async (t) => {
-  const { Atom } = await import("/vendor/effect-ui.js");
   const base = Date.parse("2026-11-16T12:00:00Z");
   t.mock.timers.enable({ apis: ["Date"], now: base });
   // Said 50 minutes ago by the server, whose clock runs 15 minutes behind this one.
   const ts = new Date(base - 65 * MINUTE).toISOString();
   observeServerNow(new Date(base).toISOString());
-  const words = Atom.make((get) => saidAt(get, ts));
   let latest;
-  const stop = documentRuntime.registry.subscribe(words, (said) => (latest = said), {
-    immediate: true,
-  });
-  // A Preact reader, as the margin card is until its presenter reads through `get`.
-  let mirroredTime;
-  const stopMirror = effect(() => {
-    mirroredTime = saidAt(mirrored, ts)?.time;
-  });
+  const stop = documentRuntime.registry.subscribe(
+    Said.family(ts),
+    (said) => (latest = said),
+    { immediate: true },
+  );
   try {
     assert.doesNotMatch(latest.time, /ago$/);
-    assert.equal(mirroredTime, latest.time);
     observeServerNow(new Date(base - 15 * MINUTE).toISOString());
     assert.deepEqual(latest, { day: "", time: "50m ago" });
-    assert.equal(mirroredTime, "50m ago");
   } finally {
     stop();
-    stopMirror();
     observeServerNow(new Date(Date.now()).toISOString());
   }
 });
@@ -262,9 +268,8 @@ test("a reading at a past moment says one age through either reader", () => {
   const ts = before(50 * MINUTE);
   const at = Date.now() - 45 * MINUTE;
   /** @param {import("../../browser/runtime/base/state-atom.js").AtomRead} get */
-  const read = (get) =>
-    atClock(at, () => [agoWith(get, ts), shortAgoWith(get, ts), saidAt(get, ts)]);
-  assert.deepEqual(read(readAtom), ["5m ago", "5m", { day: "", time: "5m ago" }]);
+  const read = (get) => atClock(at, () => [agoWith(get, ts), shortAgoWith(get, ts)]);
+  assert.deepEqual(read(readAtom), ["5m ago", "5m"]);
   assert.deepEqual(read(mirrored), read(readAtom));
 });
 

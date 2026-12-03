@@ -8,7 +8,6 @@ import { servedThread } from "../served.mjs";
 
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
-const { readAtom } = await import("/runtime/base/state-atom.js");
 const { Transcript } = await import("/runtime/records/thread/transcript.js");
 const { ThreadView } = await import("/runtime/records/thread/thread-card.js");
 
@@ -25,7 +24,7 @@ const readings = (messages) => {
     [],
   );
   return record.msgs.map((message) =>
-    messageReading(readAtom, message, { workflows: [] }),
+    messageReading(message, { agent: "the agent", workflows: [] }),
   );
 };
 const drawn = () => new Promise((committed) => setTimeout(committed));
@@ -79,13 +78,10 @@ test("a summary arriving asks only the messages it folds, however long the threa
       model([]),
     );
     document.body.replaceChildren(view.node);
-    view.present(readAtom, model([]));
+    view.present(model([]));
     await drawn();
     asked = 0;
-    view.present(
-      readAtom,
-      model([{ id: "s1", covers: ["m1", "m2"], text: "Two replies" }]),
-    );
+    view.present(model([{ id: "s1", covers: ["m1", "m2"], text: "Two replies" }]));
     const counted = asked;
     await drawn();
     view.dispose();

@@ -66,7 +66,7 @@ import {
 import { agentSays, leafSays, voicedNodes, wordsText } from "../../base/voice.js";
 import { markDeclared, renderQuiet } from "../declared-words.js";
 import { dressCode } from "../../readings/code-dressing.js";
-import { ago, agoWith, saidAt } from "../../state/presence.js";
+import { ago, agoAt } from "../../state/presence.js";
 import { elementById, says } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
@@ -83,7 +83,6 @@ import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
 import {
-  agentAtom,
   agentName,
   documentChangesAtom,
   pageClaimedAtom,
@@ -333,16 +332,6 @@ function threadStands(thread              , said               ) {
       .flatMap((part, at) => (at ? [" · ", part] : [part])),
   };
 }
-
-// When a message or a step's face was said, in its head (state/presence.js, `saidAt`): its
-// day, then its time, which the view draws (transcript.js, `saidTime`). A head too
-// narrow for both keeps the day whole and drops the time onto a line it clips
-// (surfaces.css), so a crowded head still says which day, where an ellipsis cut it to
-// "Nov 1…"; the preview reads the time whole.
-export const saidWhen = (get          , timestamp                           ) => {
-  const said = saidAt(get, timestamp);
-  return said && timestamp ? { datetime: timestamp, ...said } : null;
-};
 
 /** What pointing at threads reads (annotations/preview.js), on a passage mark and on a margin entry
  * alike, from the reading every surface paints a thread from, as a name and lines of
@@ -729,15 +718,26 @@ export function authoredHolder(id        ) {
       return view.node;
   return null;
 }
+// What the message said before its last rewrite, as its mark previews it: how long ago
+// it was rewritten, read when the preview reads it, so a standing preview, which reads
+// at the moment it first read (state/presence.js, `atClock`), holds still.
+export const editedWords = (edited                                           ) => {
+  const age = agoAt(edited.ts);
+  return `${edited.word}${age ? ` ${age}` : ""}. Before, it said: “${edited.was}”`;
+};
+
+// A message as every drawing of it reads it, from its record and `agent`, what the page
+// calls its agent.
 export function messageReading(
-  get          ,
   message               ,
   {
+    agent,
     authoredRank = 0,
     workflows,
     leaves = null,
     userTurn = false,
   }
+
 
 
 
@@ -755,7 +755,6 @@ export function messageReading(
   const authored = message.body.kind === "authored";
   const prose = kind === "prose" && !authored ? proseReading(message) : null;
   const removal = message.withdrawn ?? message.edited;
-  const agent = get(agentAtom);
   return Object.freeze({
     key: messageKey(message),
     id: message.id,
@@ -779,7 +778,11 @@ export function messageReading(
     // What the message said before its last rewrite is the edited mark's to tell, or a
     // deleted message's, since answers above may have been about those words.
     edited: removal
-      ? `${kind === "deleted" ? "Deleted" : "Edited"}${"ts" in removal ? ` ${agoWith(get, removal.ts)}` : ""}. Before, it said: “${removal.was}”`
+      ? {
+          word: kind === "deleted" ? "Deleted" : "Edited",
+          ts: "ts" in removal ? removal.ts : "",
+          was: removal.was,
+        }
       : null,
     editable: editable(message),
     failure: message.failure ?? null,
@@ -917,14 +920,9 @@ export class MessageHandle                             {
   // the view draws only the last of the readings given before its draw lands.
   #arrival = false;
 
-  /** The row the view draws for `model`, when it was said read through `get`; `arrived`
-   * where a message new to this drawing arrives in a thread already drawn, which tints it
-   * as it first draws. */
-  present(
-    get          ,
-    model                ,
-    { arrived = false }                        = {},
-  ) {
+  /** The row the view draws for `model`; `arrived` where a message new to this drawing
+   * arrives in a thread already drawn, which tints it as it first draws. */
+  present(model                , { arrived = false }                        = {}) {
     const prior = this.#model;
     if (!prior && (model.pending || arrived)) this.#arrival = true;
     this.#model = model;
@@ -980,7 +978,6 @@ export class MessageHandle                             {
     messageDrawn();
     return Object.freeze({
       ...model,
-      said: saidWhen(get, model.timestamp),
       kept,
       holds,
       island: island && { nodes: island, take: this.#authoredTake },

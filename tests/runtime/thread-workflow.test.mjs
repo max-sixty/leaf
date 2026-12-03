@@ -16,7 +16,6 @@ import {
 } from "../../browser/runtime/state/thread/model.js";
 import { isTurnEvent, turnMessage } from "../../browser/runtime/state/pending/model.js";
 import { threadReading } from "../../browser/runtime/records/thread/thread-card.js";
-import { readAtom } from "../../browser/runtime/base/state-atom.js";
 import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
 
 // The user's turns, which `events.exchange` and `events.turn_message` read off the log
@@ -229,7 +228,7 @@ test("a fork's working line is the thread's live step while its update reads On 
     [forked],
     [owed(forked, { state: "running" })],
   );
-  const { working } = threadReading(readAtom, record, "margin", {});
+  const { working } = threadReading(record, "margin", {}, "the agent");
   assert.equal(working?.words, "Looking at the build");
   assert.equal(working?.live, true);
 });
@@ -261,7 +260,7 @@ test("a to-do whose start stopped keeps its last line on the thread, no longer l
       [],
       [todo],
     );
-    return threadReading(readAtom, record, "margin", {}).working;
+    return threadReading(record, "margin", {}, "the agent").working;
   };
   const running = working({ state: "running", reason: null });
   assert.deepEqual(

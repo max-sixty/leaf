@@ -16,7 +16,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createAnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
-import { readAtom } from "/runtime/base/state-atom.js";
 import { kept } from "/runtime/state/kept.js";
 import {
   resolveAnchor,
@@ -107,7 +106,7 @@ test("placement stands where a fresh resolution does, after every change", async
       root: {},
     }));
     const placement = createAnchorPlacement();
-    placement.read(readAtom, {
+    placement.read({
       threads,
       draft: { open: true, anchor: drafted, about: null, drawing: null },
       actionAnchor: null,
@@ -252,7 +251,7 @@ test("placement keeps a range over a passage's words, a thread's and the draft's
     root: {},
   };
   const read = () =>
-    placement.read(readAtom, {
+    placement.read({
       threads: [thread],
       draft: {
         open: true,
@@ -299,7 +298,7 @@ test("a saved draft on a part the picture draws later stands on the part at the 
   };
   const placement = createAnchorPlacement();
   const read = () =>
-    placement.read(readAtom, {
+    placement.read({
       threads: [],
       draft: { open: false, anchor: null, about: null, drawing: null },
       actionAnchor: null,
@@ -331,7 +330,7 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
   placement.hearPlaced((change) => heard.push(...change.threads));
   /** @param {{context: string, anchor: {section: string, quote: string}}[]} saved */
   const read = (saved) =>
-    placement.read(readAtom, {
+    placement.read({
       threads: [],
       draft: { open: false, anchor: null, about: null, drawing: null },
       actionAnchor: null,
@@ -411,7 +410,7 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
     resolved: false,
     root: {},
   };
-  anchorPlacement.read(readAtom, {
+  anchorPlacement.read({
     threads: [thread],
     draft: { open: false, anchor: null, about: null, drawing: null },
     actionAnchor: null,
@@ -434,7 +433,7 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
     assert.equal(latest?.id, "said");
   } finally {
     stop();
-    anchorPlacement.read(readAtom, {
+    anchorPlacement.read({
       threads: [],
       draft: { open: false, anchor: null, about: null, drawing: null },
       actionAnchor: null,

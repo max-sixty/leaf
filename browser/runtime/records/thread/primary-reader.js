@@ -11,11 +11,7 @@ import { MessageAlone } from "./transcript.js";
 import { createReplyView } from "./replies.js";
 import { keeps } from "../../lib/keeps.js";
 import { generatedElement } from "../../dom/widget-elements.js";
-import {
-  agentAtom,
-  applicationState,
-  whenWidgetsPresented,
-} from "../../state/semantic-state.js";
+import { applicationState, whenWidgetsPresented } from "../../state/semantic-state.js";
 import { elementById } from "../../readings/passages.js";
 import {
   OWN_SAY_ROW,
@@ -34,7 +30,7 @@ import { HeldNews, newsNotice } from "./held-news.js";
 import { turns } from "../../state/thread/model.js";
 import { kept } from "../../state/kept.js";
 
-import { readAtom,               } from "../../base/state-atom.js";
+
 
 
 
@@ -74,6 +70,7 @@ import { readAtom,               } from "../../base/state-atom.js";
    thread part as a card's does, or where its nomination stands it; among message parts
    it stands at the end of the first part's head, in room every such head keeps for it,
    so news arriving moves none of the head's words. */
+
 
 
 
@@ -264,7 +261,7 @@ export function createPrimaryReader(
         paint: (node) =>
           partsOf(key, "message")
             .find((view) => view.message.node === node)
-            ?.draw(readAtom),
+            ?.draw(),
         box: () => replyOf(key),
         home: (node) => {
           const home = node?.closest(THREAD);
@@ -307,7 +304,13 @@ export function createPrimaryReader(
     nativeMessages.clear();
     rewrites.clear();
   };
-  function prepare(get          , collection                   , signal             ) {
+  // The pass reads `collection` by `context` (inline.js), whose fields its paint draws
+  // by too.
+  function prepare(
+    context                ,
+    collection                   ,
+    signal             ,
+  ) {
     const current = ++generation;
     failing = false;
     pending?.abort();
@@ -319,13 +322,17 @@ export function createPrimaryReader(
         once: true,
         signal: abort.signal,
       });
-    const candidate = held.prepare(get, {
+    const candidate = held.prepare({
       threads: collection.threads.map((thread) =>
-        threadReading(get, thread, "outlet", {
-          ...commands,
-          authoredRank: HOLDS.reader,
-        }),
+        threadReading(
+          thread,
+          "outlet",
+          { ...commands, authoredRank: HOLDS.reader },
+          context.agent,
+        ),
       ),
+      ready: context.ready,
+      gestured: context.gestured,
     });
     const byKey = new Map(
       candidate.reading.threads.map((thread) => [thread.key, thread.source]),
@@ -369,9 +376,9 @@ export function createPrimaryReader(
           if (item.kind === "thread" || item.message === message.key)
             nativeMessages.add(message.id);
       return {
-        paint: async (get          ) => {
+        paint: async () => {
           try {
-            await paint(get, current, () => {
+            await paint(context.agent, current, () => {
               if (!active || current !== generation || abort.signal.aborted) return;
               candidate.commit();
               for (const item of nominations) {
@@ -442,15 +449,16 @@ export function createPrimaryReader(
     if (!message) throw new Error(`Thread ${thread.key} has no message ${key}`);
     return message;
   };
-  const messageModel = (get          , thread              , key        ) => {
+  const messageModel = (thread              , key        , agent        ) => {
     const message = messageSource(thread, key);
-    return messageReading(get, message, {
+    return messageReading(message, {
+      agent,
       authoredRank: messagesAside ? HOLDS.aside : HOLDS.reader,
       workflows: message.workflows,
-      userTurn: threadAttention(thread, get(agentAtom))?.turn === "user",
+      userTurn: threadAttention(thread, agent)?.turn === "user",
     });
   };
-  async function paint(get          , current        , drawn            ) {
+  async function paint(agent        , current        , drawn            ) {
     if (!active || generation !== current) return;
     checkPlaces(selected);
     const wanted = new Set(selected.map((item) => item.identity));
@@ -514,12 +522,14 @@ export function createPrimaryReader(
               node,
               message: alone.handle,
               messageKey: item.message,
-              reading: messageModel(get, item.thread, item.message),
+              reading: null,
               news: null,
               // Draws the message again, as its rewrite opens or closes, the thread's
               // notice in its head.
-              draw(get) {
-                return alone.present(get, this.reading, this.news);
+              draw() {
+                return this.reading
+                  ? alone.present(this.reading, this.news)
+                  : Promise.resolve();
               },
               dispose: () => alone.retire(),
             };
@@ -619,7 +629,7 @@ export function createPrimaryReader(
             ...(landing && { landing }),
           });
         }
-        view.present(get, reading);
+        view.present(reading);
         view.commit();
         draws.push(view.committed());
       } else {
@@ -631,9 +641,9 @@ export function createPrimaryReader(
           selected.find((part) => part.key === item.key);
         const notice = first === item ? (news ?? null) : null;
         if (view.kind === "message") {
-          view.reading = messageModel(get, item.thread, view.messageKey);
+          view.reading = messageModel(item.thread, view.messageKey, agent);
           view.news = notice;
-          draws.push(view.draw(get));
+          draws.push(view.draw());
         } else if (notice) {
           view.notice.set(notice);
           if (view.notice.node.parentNode !== view.node)

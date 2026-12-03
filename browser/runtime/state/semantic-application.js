@@ -1380,6 +1380,9 @@ export function createSemanticApplication({
     read: publisher.read,
     peek: publisher.peek,
     select: publisher.select,
+    // Whether a publication is under way, whose end claims the regions it moved
+    // (`claim`), as a subscriber hearing it before then would claim too early.
+    publishing: () => publicationDepth > 0,
     // Version comparison receives a server projection already interpreted through the
     // requested revision's registry. Keep that admitted spec on the wire; the current
     // document contract must not reinterpret historical events.

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
-import { Component, Effect, Equal } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { Contribute } from "/runtime/effect-widget.js";
@@ -410,24 +410,18 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   const otherEl = /** @type {HTMLElement} */ (main.querySelector("#other-tabs"));
 
   const { registry } = documentRuntimeFor(document);
-  const partsAtom = TabSearch(
-    Equal.byReferenceUnsafe({
-      host: partsEl,
-      panels: [...partsEl.querySelectorAll(":scope > lf-part")],
-    }),
-  );
-  const innerAtom = TabSearch(
-    Equal.byReferenceUnsafe({
-      host: innerEl,
-      panels: [...innerEl.querySelectorAll(":scope > lf-tab")],
-    }),
-  );
-  const otherAtom = TabSearch(
-    Equal.byReferenceUnsafe({
-      host: otherEl,
-      panels: [...otherEl.querySelectorAll(":scope > lf-tab")],
-    }),
-  );
+  const partsAtom = TabSearch({
+    host: partsEl,
+    panels: [...partsEl.querySelectorAll(":scope > lf-part")],
+  });
+  const innerAtom = TabSearch({
+    host: innerEl,
+    panels: [...innerEl.querySelectorAll(":scope > lf-tab")],
+  });
+  const otherAtom = TabSearch({
+    host: otherEl,
+    panels: [...otherEl.querySelectorAll(":scope > lf-tab")],
+  });
   const unsub = [
     registry.mount(partsAtom),
     registry.mount(innerAtom),

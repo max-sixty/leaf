@@ -195,9 +195,23 @@ export function foldBlock(
   return played;
 }
 
-
-
-
+/** Play a transient WAAPI animation without fill, tracked in `active` for reduced motion. */
+export function tweenMotion(
+  el         ,
+  keyframes                                       ,
+  { duration, easing }                                      ,
+  onEnd                            ,
+)                   {
+  if (!motionPlays() || duration <= 0) return null;
+  const anim = el.animate(keyframes, { duration, easing });
+  active.add(anim);
+  const done = () => {
+    active.delete(anim);
+    onEnd?.(anim);
+  };
+  anim.finished.then(done, done);
+  return anim;
+}
 
 
 
@@ -252,7 +266,6 @@ export function createHeightTransition(
     play({
       durationToken = "--lf-motion-box-resize",
       easingToken = "--lf-motion-ease",
-      alignTop = false,
     } = {}) {
       const from = captured;
       captured = null;
@@ -278,7 +291,23 @@ export function createHeightTransition(
         return false;
       }
       const duration = motionTime(durationToken, el);
-      if (duration <= 0) {
+      const easing = motionEasing(easingToken, el);
+      // Lift CSS `max-height` during the animation so shrinking from a higher cap does not clamp frame 0.
+      const anim = tweenMotion(
+        el,
+        [
+          { height: `${from}px`, maxHeight: "none" },
+          { height: `${to}px`, maxHeight: "none" },
+        ],
+        { duration, easing },
+        (finished) => {
+          if (current !== finished) return;
+          current = null;
+          target = null;
+          onTarget?.(null);
+        },
+      );
+      if (!anim) {
         if (target !== null) {
           target = null;
           onTarget?.(null);
@@ -287,26 +316,7 @@ export function createHeightTransition(
       }
       target = to;
       onTarget?.(to);
-      const frames             = alignTop
-        ? [
-            { height: `${from}px`, justifyContent: "flex-start" },
-            { height: `${to}px`, justifyContent: "flex-start" },
-          ]
-        : [{ height: `${from}px` }, { height: `${to}px` }];
-      const anim = el.animate(frames, {
-        duration,
-        easing: motionEasing(easingToken, el),
-      });
-      active.add(anim);
       current = anim;
-      const done = () => {
-        active.delete(anim);
-        if (current !== anim) return;
-        current = null;
-        target = null;
-        onTarget?.(null);
-      };
-      anim.finished.then(done, done);
       return true;
     },
     cancel() {

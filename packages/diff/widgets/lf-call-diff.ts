@@ -56,6 +56,7 @@ import {
 import { onCurrentLocation } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { afterCommit, strictRef } from "/runtime/lib/effect-helpers.js";
+import { counted } from "/runtime/lib/words.js";
 import type {
   DataCalldiff,
   DataCalldiffNode,
@@ -66,6 +67,7 @@ import { diffLocationKey } from "./diff-coordinates.js";
 type Status = "unchanged" | "added" | "removed";
 type CallRecord = {
   body: string;
+  label: string;
   key: string;
   location: { text: string; path: string; line: number } | null;
   root: boolean;
@@ -78,7 +80,8 @@ function recordsOf(document: DataCalldiff) {
   const meta: CallRecord = {
     body:
       (!document.trees.length && document.message) ||
-      `calldiff diff ${document.from} → ${document.to}`,
+      `Call diff: ${document.from} → ${document.to}`,
+    label: "",
     key: "meta",
     location: null,
     root: false,
@@ -111,6 +114,7 @@ function recordsOf(document: DataCalldiff) {
       occurrences.set(occurrenceKey, occurrence + 1);
       const record: CallRecord = {
         body: `${indent}${root ? "" : last ? "└─ " : "├─ "}${node.label}`,
+        label: node.label,
         originPath,
         key: JSON.stringify([...keyParts, occurrence]),
         location,
@@ -141,12 +145,12 @@ function recordsOf(document: DataCalldiff) {
   return { meta, groups };
 }
 
-const counted = (records: CallRecord[], status: Status) =>
+const countByStatus = (records: CallRecord[], status: Status) =>
   records.filter((record) => record.status === status).length;
 
 function groupLabel(records: CallRecord[]) {
-  const added = counted(records, "added");
-  const removed = counted(records, "removed");
+  const added = countByStatus(records, "added");
+  const removed = countByStatus(records, "removed");
   const context = records.length - added - removed;
   return [
     added ? `${added} added` : "",
@@ -160,7 +164,7 @@ function groupLabel(records: CallRecord[]) {
 function labelOf(record: CallRecord) {
   if (record.meta) return record.body;
   const location = record.location ? ` at ${record.location.text}` : "";
-  return `${record.status} call-tree item ${record.body.trim()}${location}`;
+  return `${record.status} call ${record.label}${location}`;
 }
 
 // The CallDiff document, compared by identity: Leaf names the snapshot that supplied
@@ -311,7 +315,7 @@ export const CallDiff = Html.component({
     Folded: ($, { open }) =>
       $.evolve({ expand: !open }).run(
         Announce.make({
-          words: `${open ? "Expanded" : "Collapsed"} all call-tree roots`,
+          words: `${open ? "Expanded" : "Collapsed"} all call trees`,
         }),
       ),
     ClickedLocation: ($, { key, text }) =>
@@ -393,7 +397,6 @@ export const CallDiff = Html.component({
     const records = recordsOf(value);
     const rows = records.groups.flatMap(({ root, children }) => [root, ...children]);
     const roots = records.groups.length;
-    const rootsWord = roots === 1 ? "root" : "roots";
     return frame.children(
       h.div.style({ display: "contents" }).children(
         h.div
@@ -412,13 +415,15 @@ export const CallDiff = Html.component({
               .class("lf-call-summary")
               .attr("data-lf-gen", "1")
               .children(
-                `${roots} changed ${rootsWord} · ${counted(rows, "added")} added · ${counted(rows, "removed")} removed · ${rows.length} items`,
+                `${counted(roots, "changed root")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed · ${counted(rows.length, "item")}`,
               ),
             actionPress(
               h,
               "symbol",
               "lf-call-toggle",
-              `${model.expand ? "Expand" : "Collapse"} all ${roots} call-tree ${rootsWord}`,
+              roots === 1
+                ? `${model.expand ? "Expand" : "Collapse"} call tree`
+                : `${model.expand ? "Expand" : "Collapse"} all ${roots} call trees`,
               { action: model.expand ? "expand-all" : "collapse-all" },
             ).on("click", CallDiffMessage.ClickedToggleAll()),
           ),

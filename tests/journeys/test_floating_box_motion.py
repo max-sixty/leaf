@@ -37,7 +37,7 @@ from render_harness import (
 )
 
 from leaf.source.render_checks import rendered, wait_for_probe
-from leaf_dev.browser import text_field
+from leaf_dev.browser import choose_threads_in_panel, text_field
 from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -526,3 +526,322 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
         consume_browser_errors(
             page, "This site appears to use a scroll-linked positioning effect."
         )
+
+
+def _sample_panel_expand(page, trigger, *, wait_target=".lf-fp-card"):
+    """Capture frame 0, stepped WAAPI frames at 10%/25%/50%, natural `.play()` rAF
+    frames through `restingIn`, and final rest for one expand or collapse gesture."""
+    sample_js = """() => {
+      const host = document.querySelector('.lf-floating-panel');
+      const card = host.querySelector('.lf-fp-card');
+      const leaf = host.querySelector('.lf-fp-leaf');
+      const openHead = Boolean(host.getAttribute('data-lf-open'));
+      const expand = host.querySelector(openHead ? '.lf-fp-head-expand' : '.lf-fp-expand');
+      const row = host.querySelector('.lf-fp-row');
+      const key = host.querySelector('.lf-fp-field .lf-compose-key');
+      const send = host.querySelector('.lf-fp-field .lf-compose-submit');
+      const fieldText = host.querySelector('.lf-fp-field leaf-text');
+      const h = host.getBoundingClientRect();
+      const c = card.getBoundingClientRect();
+      const l = leaf.getBoundingClientRect();
+      const e = expand ? expand.getBoundingClientRect() : null;
+      const r = row.getBoundingClientRect();
+      return {
+        host: { left: h.left, width: h.width },
+        card: { top: c.top, bottom: c.bottom, height: c.height },
+        row: { top: r.top, bottom: r.bottom, height: r.height },
+        leaf: { left: l.left, top: l.top, bottom: l.bottom },
+        expand: e ? { left: e.left, top: e.top, bottom: e.bottom } : null,
+        scrollTop: fieldText ? fieldText.scrollTop : 0,
+        keyOpacity: key ? Number(getComputedStyle(key).opacity) : null,
+        sendOpacity: send ? Number(getComputedStyle(send).opacity) : null,
+        corner: fieldText?.matches(':state(corner-taken)') ?? null,
+        keyCorner: fieldText?.matches(':state(key-corner-taken)') ?? null,
+        chipSeats: document.querySelectorAll('.lf-chip-seat').length,
+      };
+    }"""
+    page.evaluate(
+        "() => { if (!window.__lfAnimate) window.__lfAnimate = Element.prototype.animate; "
+        + HOLD_MOTION
+        + " }"
+    )
+    trigger.click()
+    page.wait_for_function(
+        """sel => {
+          const el = document.querySelector(sel);
+          return Boolean(el) && el.getAnimations().some(a => {
+            const frames = a.effect?.getKeyframes?.() ?? [];
+            return frames.some(k => 'width' in k || 'height' in k);
+          });
+        }""",
+        arg=wait_target,
+    )
+    page.evaluate(
+        "() => document.querySelector('.lf-floating-panel')"
+        ".getAnimations({subtree: true}).forEach(a => { a.pause(); a.currentTime = 0; })"
+    )
+    samples = [page.evaluate(sample_js)]
+    dur = page.evaluate(
+        """() => Math.max(0, ...document.querySelector('.lf-floating-panel')
+          .getAnimations({subtree: true})
+          .filter(a => a.effect?.getKeyframes?.().some(k => 'width' in k || 'height' in k))
+          .map(a => Number(a.effect.getComputedTiming().duration) || 0))"""
+    )
+    assert dur > 0, dur
+    for frac in (0.1, 0.25, 0.5):
+        page.evaluate(
+            """ms => document.querySelector('.lf-floating-panel')
+              .getAnimations({subtree: true}).forEach(a => {
+                a.pause();
+                a.currentTime = ms;
+              })""",
+            dur * frac,
+        )
+        samples.append(page.evaluate(sample_js))
+    page.evaluate(f"() => lfFrames.begin({sample_js})")
+    page.evaluate(
+        """() => {
+          if (window.__lfAnimate) {
+            Element.prototype.animate = window.__lfAnimate;
+            delete window.__lfAnimate;
+          }
+          const held = new Set((window.__lfHeld ?? []).splice(0));
+          document.querySelector('.lf-floating-panel')
+            .getAnimations({subtree: true}).forEach(a => {
+              if (held.has(a) || a.playState === 'paused') a.play();
+            });
+        }"""
+    )
+    at_rest(page, "panel")
+    samples.extend(frame["read"] for frame in page.evaluate("() => lfFrames.end()"))
+    samples.append(page.evaluate(sample_js))
+    return samples
+
+
+def _assert_one_way_series(frames, label, pairs):
+    for name, getter in pairs:
+        values = [getter(frame) for frame in frames]
+        start, end = values[0], values[-1]
+        direction = 1 if end > start + SLACK else (-1 if end < start - SLACK else 0)
+        if direction == 0:
+            assert max(values) - min(values) <= SLACK, (
+                f"{label} {name} bounced: {values}"
+            )
+            continue
+        for prev, nxt in pairwise(values):
+            assert (nxt - prev) * direction >= -SLACK, (
+                f"{label} {name} reversed ({start} -> {end}): {values}"
+            )
+
+
+def _verify_panel_expand_motion(page):
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1280, 800)
+    cm = page.locator(".lf-fp-field leaf-text").first
+    row_expand = page.locator(".lf-fp-row > .lf-fp-expand")
+    head_expand = page.locator(".lf-fp-head-expand")
+
+    def set_cm(text):
+        cm.click()
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.press("Backspace")
+        if text:
+            page.keyboard.insert_text(text)
+        at_rest(page, "panel")
+
+    # 1) Bare-row wrapped draft shrinking on Expand and growing on Collapse while blurred
+    # (`c` chip stays unclipped without detaching a `.lf-chip-seat`, `.lf-fp-leaf` stays on
+    # `card.bottom`, width and height advance synchronously along the easing curve).
+    set_cm(
+        "\n".join(
+            [
+                "Paragraph that wraps past five hundred forty pixels so widening unwraps it to fewer lines and shorter card height when expanded.",
+                "Another long sentence wrapping cleanly across multiple narrow lines before straightening out when the panel widens out wide.",
+                "A third long line so narrow wraps past ten visual lines while wide fits cleanly under six or seven lines overall.",
+                "Fourth line of text to widen the height contrast between narrow and wide card states across frames.",
+                "Fifth long wrapped paragraph adding clear narrow wrapping height compared with wide layout.",
+                "Sixth long wrapped paragraph ensuring height delta exceeds forty pixels in both Chromium and Firefox.",
+                "End.",
+            ]
+        )
+    )
+    page.mouse.click(20, 20)
+    at_rest(page, "panel")
+    narrow = page.locator(".lf-fp-card").bounding_box()
+    exp_frames = _sample_panel_expand(page, row_expand)
+    wide = page.locator(".lf-fp-card").bounding_box()
+    assert wide["height"] < narrow["height"] - 40, (narrow, wide)
+    assert wide["width"] > narrow["width"] + 200, (narrow, wide)
+    bare_pairs = [
+        ("host.left", lambda f: f["host"]["left"]),
+        ("host.width", lambda f: f["host"]["width"]),
+        ("card.top", lambda f: f["card"]["top"]),
+        ("card.height", lambda f: f["card"]["height"]),
+        ("expand.top", lambda f: f["expand"]["top"]),
+        ("expand.left", lambda f: f["expand"]["left"]),
+        ("leaf.left", lambda f: f["leaf"]["left"]),
+        ("leaf.bottom", lambda f: f["leaf"]["bottom"]),
+    ]
+    _assert_one_way_series(exp_frames, "bare expand", bare_pairs)
+    w_prog = (exp_frames[1]["host"]["width"] - narrow["width"]) / (
+        wide["width"] - narrow["width"]
+    )
+    h_prog = (exp_frames[1]["card"]["height"] - narrow["height"]) / (
+        wide["height"] - narrow["height"]
+    )
+    assert 0.1 < w_prog < 0.9 and abs(w_prog - h_prog) < 0.05, exp_frames[:4]
+
+    def check_controls(frames, *, check_row=False):
+        for idx, f in enumerate(frames):
+            assert f["chipSeats"] == 0, f
+            if idx in (0, len(frames) - 1):
+                assert not f["corner"] and not f["keyCorner"], f
+                assert f["sendOpacity"] == 1 and f["keyOpacity"] == 1, f
+            elif not f["keyCorner"]:
+                assert f["keyOpacity"] == 1, f
+            assert f["leaf"]["bottom"] <= f["card"]["bottom"] + SLACK, f
+            if check_row:
+                assert abs(f["row"]["bottom"] - f["card"]["bottom"]) <= SLACK, f
+
+    check_controls(exp_frames, check_row=True)
+
+    col_frames = _sample_panel_expand(page, row_expand)
+    _assert_one_way_series(col_frames, "bare collapse", bare_pairs)
+    cw_prog = (col_frames[1]["host"]["width"] - wide["width"]) / (
+        narrow["width"] - wide["width"]
+    )
+    ch_prog = (col_frames[1]["card"]["height"] - wide["height"]) / (
+        narrow["height"] - wide["height"]
+    )
+    assert 0.1 < cw_prog < 0.9 and abs(cw_prog - ch_prog) < 0.05, col_frames[:4]
+    check_controls(col_frames)
+
+    # 1b) Overflowing scrolled fenced-code draft: Frame 0 keeps `scrollTop` instead of
+    # jumping to the top across the destination measurement pass.
+    set_cm(
+        "Headline comment above a long quoted code block that overflows at narrow width.\n\n```\n"
+        + "Fixed-width line wrapping into two visual rows at 540 pixels and settling cleanly wide.\n"
+        * 9
+        + "```"
+    )
+    page.mouse.click(20, 20)
+    at_rest(page, "panel")
+    narrow_scroll = cm.evaluate("el => el.scrollTop")
+    assert narrow_scroll > 5, narrow_scroll
+    code_exp = _sample_panel_expand(page, row_expand)
+    assert abs(code_exp[0]["scrollTop"] - narrow_scroll) <= 1, (
+        narrow_scroll,
+        code_exp[0],
+    )
+    _assert_one_way_series(code_exp, "code expand", bare_pairs)
+    code_col = _sample_panel_expand(page, row_expand)
+    _assert_one_way_series(code_col, "code collapse", bare_pairs)
+
+    # 2) Equal-height wrapped draft (`6lh` at narrow via line wrap and at wide via
+    # `min-height`): card height holds steady with no collapse-and-snap bounce.
+    set_cm("a\nb\nc\nd\n" + "longword " * 9)
+    eq_frames = _sample_panel_expand(page, row_expand, wait_target=".lf-floating-panel")
+    _assert_one_way_series(
+        eq_frames,
+        "equal-height expand",
+        [
+            ("card.height", lambda f: f["card"]["height"]),
+            ("card.top", lambda f: f["card"]["top"]),
+            ("host.width", lambda f: f["host"]["width"]),
+        ],
+    )
+    row_expand.click()
+    at_rest(page, "panel")
+
+    # 3) Tall open thread with a wrapped reply draft: expands from head without clipping
+    # `.lf-fp-head-expand`, tweens `.lf-fp-row` height with width, and collapses without
+    # Frame-0 headroom clamping.
+    set_cm("")
+    choose_threads_in_panel(page)
+    open_threads(page)
+    page.locator(".lf-fp-thread").first.click()
+    page.locator(".lf-fp-view[data-lf-route=thread]").wait_for()
+    at_rest(page, "panel")
+    set_cm("replyword " * 11)
+
+    t_narrow = page.locator(".lf-fp-card").bounding_box()
+    t_exp = _sample_panel_expand(page, head_expand)
+    t_wide = page.locator(".lf-fp-card").bounding_box()
+    assert t_wide["height"] > t_narrow["height"] + 40, (t_narrow, t_wide)
+    thread_pairs = [
+        ("host.width", lambda f: f["host"]["width"]),
+        ("card.height", lambda f: f["card"]["height"]),
+        ("row.height", lambda f: f["row"]["height"]),
+        ("head_expand.top", lambda f: f["expand"]["top"]),
+    ]
+    _assert_one_way_series(t_exp, "thread expand", thread_pairs)
+    for f in t_exp:
+        assert f["expand"]["top"] >= f["card"]["top"] - SLACK, f
+
+    t_col = _sample_panel_expand(page, head_expand)
+    assert t_col[0]["card"]["height"] > t_narrow["height"] + 40, t_col[0]
+    _assert_one_way_series(t_col, "thread collapse", thread_pairs)
+    for f in t_col:
+        assert f["expand"]["top"] >= f["card"]["top"] - SLACK, f
+
+    # 3b) Open thread with a >50dvh reply draft (unheld row height): keeps `max-height: 50dvh`
+    # during widen instead of growing past half the viewport and snapping back at rest.
+    set_cm("\n".join(f"Reply line {i}" for i in range(25)))
+    over_exp = _sample_panel_expand(page, head_expand)
+    _assert_one_way_series(
+        over_exp,
+        "thread overflow-reply expand",
+        [
+            ("host.width", lambda f: f["host"]["width"]),
+            ("card.height", lambda f: f["card"]["height"]),
+            ("row.height", lambda f: f["row"]["height"]),
+        ],
+    )
+    head_expand.click()
+    at_rest(page, "panel")
+
+
+def _tall_panel_events():
+    return [
+        LONG_THREAD_ROOT,
+        *[
+            {
+                "kind": "reply",
+                "author": "agent" if turn % 2 == 0 else "user",
+                **({"agent": "Claude"} if turn % 2 == 0 else {}),
+                "parent": LONG_THREAD_ROOT["id"],
+                "revision": 1,
+                "text": f"Turn {turn}. Additional detail so the thread fills past narrow headroom.",
+            }
+            for turn in range(18)
+        ],
+    ]
+
+
+def test_widening_and_narrowing_the_panel_moves_edges_and_controls_in_one_motion(
+    browser, serve
+):
+    """Widening and collapsing a wrapped bare draft or headroom-capped open thread moves
+    every box edge, control, key badge, and reply row smoothly in one synchronized curve."""
+    page = open_page(
+        browser,
+        serve(LOW_PASSAGE_PAGE, events=_tall_panel_events()),
+        init_script=MOTION_FRAMES,
+        context=browser.new_context(viewport={"width": 1280, "height": 800}),
+    )
+    _verify_panel_expand_motion(page)
+
+
+@pytest.mark.parametrize("scaled_firefox", ["2"], indirect=True)
+def test_widening_and_narrowing_the_panel_moves_edges_and_controls_in_one_motion_at_2x_firefox(
+    scaled_firefox, serve
+):
+    """On 2x desktop Firefox (`devPixelsPerPx = 2`), panel widening and collapsing keeps
+    width and height synchronized without pixel-snap drift, headroom clamping, or head slice."""
+    page = open_page(
+        scaled_firefox,
+        serve(LOW_PASSAGE_PAGE, events=_tall_panel_events()),
+        init_script=MOTION_FRAMES,
+        context=scaled_firefox.new_context(viewport={"width": 1280, "height": 800}),
+    )
+    _verify_panel_expand_motion(page)

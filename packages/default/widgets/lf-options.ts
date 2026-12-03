@@ -610,7 +610,7 @@ export const Options = Html.component({
           checked,
           word,
           name: choosable
-            ? `${word}: ${option.name} — option ${index + 1} of ${options.length}`
+            ? `${word}: ${option.name}, ${index + 1} of ${options.length}`
             : `${SELECTED}: ${option.name}`,
           available: available(state, "choose"),
           ref: option.ref,

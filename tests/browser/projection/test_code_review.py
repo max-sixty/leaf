@@ -466,7 +466,7 @@ def test_native_call_diff_json_keeps_spaced_paths_and_exact_patch_destinations(
     ]
     # Every root stands open, so each call's link is in reach.
     expect(
-        widget.get_by_role("button", name="Collapse all 2 call-tree roots")
+        widget.get_by_role("button", name="Collapse all 2 call trees")
     ).to_be_visible()
     for tree in capture["trees"]:
         for node in [tree["tree"], *tree["tree"]["children"]]:
@@ -1231,7 +1231,7 @@ def test_a_source_replacement_preserves_the_focused_draft_and_its_original_ancho
     quote = page.locator("#lf-composer-quote")
     # A whole datum is named as its widget is; only a quote carries its words.
     expect(quote).to_contain_text(
-        "Original source words." if quote_anchor else "§ text-document"
+        "Original source words." if quote_anchor else "§ text document"
     )
     draft = page.locator(".lf-fab-input")
     write(draft, "Keep this comment about the original source.")
@@ -1255,7 +1255,7 @@ def test_a_source_replacement_preserves_the_focused_draft_and_its_original_ancho
         "value", "Keep this comment about the original source."
     )
     expect(quote).to_contain_text(
-        "“Original source words.”" if quote_anchor else "§ text-document"
+        "“Original source words.”" if quote_anchor else "§ text document"
     )
     assert page.evaluate("() => CSS.highlights.get('lf-pending').size") == 0
     # The document is the same document across the replacement, so a draft on all of it

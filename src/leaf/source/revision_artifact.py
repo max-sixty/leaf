@@ -865,6 +865,11 @@ class RevisionReading(SourceReading):
             # the check already read, rather than parsing and walking them again.
             vars(self).update(vars(adopted))
 
+    @property
+    def page_dir(self) -> Path:
+        """The page this revision belongs to, whose memory holds its readings."""
+        return self.marker.parent.parent
+
     @cached_property
     def activated_at(self) -> str:
         """The immutable marker's publication date, shared by every delivery."""
@@ -880,7 +885,7 @@ class RevisionReading(SourceReading):
         document = vars(self)["document"] = SourceDocument(
             self.marker.read_bytes().decode("utf-8")
         )
-        memo(self.marker.parent.parent, _Readings).hold(self.marker, self.stamp, self)
+        memo(self.page_dir, _Readings).hold(self.marker, self.stamp, self)
         return document
 
     @cached_property
@@ -902,7 +907,7 @@ class RevisionReading(SourceReading):
         """`SourceReading.kept`, kept in the page's memory beside the marker's stamp
         (`_Facts`) rather than on this reading, so it outlives the eviction of the
         parse it was read from."""
-        held = memo(self.marker.parent.parent, _Facts).of(self.marker, (self.stamp,))
+        held = memo(self.page_dir, _Facts).of(self.marker, (self.stamp,))
         return once(held, key, read)
 
     def under(self, registry: dict) -> SourceReading:
@@ -963,8 +968,9 @@ class _Readings:
     parses under about 160 MB. A reading is charged its source once it parses its
     document (`RevisionReading.document`), and nothing before, since until then it
     holds little more than the revision's manifest, once read. A state read asks
-    earlier revisions for small facts, such as their obligation registrations, and
-    `_Facts` keeps each once read, so most of those readings never parse. Charging
+    earlier revisions for small facts, such as the words of an element a gesture
+    names, and `_Facts` keeps each once read, so most of those readings never parse.
+    Charging
     them their source would push the active revision's parse out of a long
     history's budget, to be parsed again on the next read. A normal history fits
     whole: some 180 revisions of the largest shipped example page (44 KB), about 700
@@ -1006,14 +1012,13 @@ class _Readings:
 
 class _Facts(Stamped):
     """Small values kept for each stored revision (`RevisionReading.kept`), such as
-    its obligation registrations, its authored orders, the action holding each
-    Done's pick, and the tag, name and words of an element a gesture or thread
-    names. They last as long as the page's memory, outside `_Readings`' budget.
+    its authored orders, the action holding each Done's pick, and the tag, name and
+    words of an element a gesture or thread names. They last as long as the page's
+    memory, outside `_Readings`' budget.
 
-    A state read asks many earlier revisions for such values. The obligation walk
-    reads each revision back to the one in which a widget last asked the user.
-    History rows, undo offers and threads describe each gesture in the words of the
-    revision it was made on. A revision's values take a small fraction of the memory
+    A state read asks many earlier revisions for such values: history rows, undo
+    offers and threads describe each gesture in the words of the revision it was
+    made on. A revision's values take a small fraction of the memory
     its parse does, so a long page's whole history of them fits where two of its
     parses would not, and a value one read took costs a later read no parse. Under
     a byte budget, a walk longer than the budget would miss on every step of every
@@ -1022,11 +1027,10 @@ class _Facts(Stamped):
 
 @dataclass(frozen=True)
 class RevisionHistory:
-    """What a scan across every stored revision reads: each id any revision
-    authored, and each revision's data consumers (`data_document_readings`),
-    oldest first. Callers read these and change neither."""
+    """What a scan across every stored revision reads: each revision's data
+    consumers (`data_document_readings`), oldest first. Callers read these and
+    change none."""
 
-    ids: frozenset[str] = frozenset()
     data_documents: tuple[tuple[int, list], ...] = ()
 
 
@@ -1051,19 +1055,17 @@ def revision_history(page_dir: Path) -> RevisionHistory:
         if markers[: len(held.markers)] != held.markers:
             held.markers, held.history = (), RevisionHistory()
         if added := markers[len(held.markers) :]:
-            ids = set(held.history.ids)
             data_documents = list(held.history.data_documents)
             # One revision at a time, so the scan holds no parse `_Readings` evicts.
             for revision, _name in added:
                 reading = read_revision(page_dir, revision)
-                ids.update(reading.document.ids)
                 data_documents.append(
                     (
                         revision,
                         data_document_readings(reading.document, "", reading.registry),
                     )
                 )
-            held.history = RevisionHistory(frozenset(ids), tuple(data_documents))
+            held.history = RevisionHistory(tuple(data_documents))
             held.markers = markers
         return held.history
 

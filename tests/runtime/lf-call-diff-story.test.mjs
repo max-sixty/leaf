@@ -31,10 +31,10 @@ const story = (body) =>
 test("the fold Expand all or Collapse all made is announced", () => {
   story((s) => {
     s.send(CallDiffMessage.Folded({ open: false }))
-      .expectExact(Announce.make({ words: "Collapsed all call-tree roots" }))
+      .expectExact(Announce.make({ words: "Collapsed all call trees" }))
       .resolve(Announce, Component.noop);
     s.send(CallDiffMessage.Folded({ open: true }))
-      .expectExact(Announce.make({ words: "Expanded all call-tree roots" }))
+      .expectExact(Announce.make({ words: "Expanded all call trees" }))
       .resolve(Announce, Component.noop);
   });
 });
@@ -75,10 +75,7 @@ test("Expand all and Collapse all read the roots' folds as pressed, and say the 
       ...el.querySelectorAll("details.lf-call-group"),
     ]);
   try {
-    assert.equal(
-      control().getAttribute("aria-label"),
-      "Collapse all 2 call-tree roots",
-    );
+    assert.equal(control().getAttribute("aria-label"), "Collapse all 2 call trees");
     // The reader folds one root, and presses before the browser's `toggle` arrives.
     roots()[0].open = false;
     control().click();
@@ -87,17 +84,14 @@ test("Expand all and Collapse all read the roots' folds as pressed, and say the 
       roots().map((root) => root.open),
       [true, true],
     );
-    assert.equal(
-      control().getAttribute("aria-label"),
-      "Collapse all 2 call-tree roots",
-    );
+    assert.equal(control().getAttribute("aria-label"), "Collapse all 2 call trees");
     control().click();
     await task();
     assert.deepEqual(
       roots().map((root) => root.open),
       [false, false],
     );
-    assert.equal(control().getAttribute("aria-label"), "Expand all 2 call-tree roots");
+    assert.equal(control().getAttribute("aria-label"), "Expand all 2 call trees");
   } finally {
     el.remove();
   }
@@ -158,6 +152,89 @@ test("a root the reader closed stays closed when the element leaves and comes ba
     assert.deepEqual(
       roots().map((root) => root.open),
       [false, false],
+    );
+  } finally {
+    el.remove();
+  }
+});
+
+test("nested call-tree datum labels use raw node labels without tree-drawing pipes", async () => {
+  const el = /** @type {HTMLElement & {value: unknown}} */ (
+    document.createElement("lf-call-diff")
+  );
+  el.id = "nested-calls";
+  el.setAttribute("diff", "patch");
+  el.value = {
+    mode: "diff",
+    from: "main",
+    to: "feature",
+    trees: [
+      {
+        entry: "build()",
+        tree: {
+          key: "build",
+          label: "build()",
+          status: "same",
+          file: "app.py",
+          line: 1,
+          children: [
+            {
+              key: "compile",
+              label: "compile()",
+              status: "same",
+              file: "app.py",
+              line: 2,
+              children: [
+                {
+                  key: "lex",
+                  label: "lex()",
+                  status: "added",
+                  file: "app.py",
+                  line: 3,
+                  children: [],
+                },
+                {
+                  key: "parse",
+                  label: "parse()",
+                  status: "removed",
+                  file: "app.py",
+                  line: 4,
+                  children: [],
+                },
+              ],
+            },
+            {
+              key: "link",
+              label: "link()",
+              status: "same",
+              file: "app.py",
+              line: 5,
+              children: [],
+            },
+          ],
+        },
+      },
+    ],
+  };
+  document.body.append(el);
+  await new Promise((resolve) => setTimeout(resolve));
+  try {
+    assert.equal(
+      el.querySelector(".lf-call-summary")?.textContent,
+      "1 changed root · 1 added · 1 removed · 5 items",
+    );
+    assert.deepEqual(
+      [...el.querySelectorAll("[data-lf-datum-label]")].map((row) =>
+        row.getAttribute("data-lf-datum-label"),
+      ),
+      [
+        "Call diff: main → feature",
+        "unchanged call build() at app.py:1",
+        "unchanged call compile() at app.py:2",
+        "added call lex() at app.py:3",
+        "removed call parse() at app.py:4",
+        "unchanged call link() at app.py:5",
+      ],
     );
   } finally {
     el.remove();

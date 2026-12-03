@@ -2305,7 +2305,10 @@ function outlet(h   , key        ) {
     )
     .attr("data-lf-gen", "1")
     .attr("data-lf-thread-datum", key)
-    .attr("aria-label", `Thread on ${datumLabel(key) ?? (file ? "file" : "diff line")}`)
+    .attr(
+      "aria-label",
+      `Thread on ${datumLabel(key) ?? (file ? "the file" : "this diff line")}`,
+    )
     .onMount(ThreadSeat({ datum: key }));
 }
 

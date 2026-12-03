@@ -1827,7 +1827,7 @@ export const TextDocument = Html.component({
                         .attrs(shown)
                         .attr("sandbox", "allow-scripts")
                         // Named by the same label, the file's name included.
-                        .attr("title", `${named} preview`)
+                        .attr("title", named ? `${named} preview` : "Preview")
                         .attr("srcdoc", source)
                     : h.div
                         .ref(PreviewDivRef)
@@ -1858,7 +1858,9 @@ export const TextDocument = Html.component({
         }),
       )
       .children(
-        h.figcaption.children(shownValue === null ? `${named} · no data` : named),
+        h.figcaption.children(
+          shownValue === null ? (named ? `${named} · no data` : "No data") : named,
+        ),
         readings,
         more,
       );

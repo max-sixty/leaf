@@ -26,7 +26,9 @@ import {
   titledElement,
   titlingHeading,
 } from "/runtime/readings/addressable-names.js";
+import { tagWord } from "/runtime/lib/element-word.js";
 import { registry } from "/runtime/state/registry.js";
+import "../../browser/widgets/lf-suggestion.js";
 
 // The cases the server's `passages.element_name` answers too.
 const CASES = JSON.parse(
@@ -283,4 +285,9 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
     });
     document.body.replaceChildren();
   }
+});
+
+test("tagWord does not throw on a widget class whose lfWord method requires an element", () => {
+  assert.equal(tagWord("lf-suggestion"), "suggestion");
+  assert.equal(tagWord("lf-text-document"), "text document");
 });

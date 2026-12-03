@@ -902,10 +902,15 @@ def admitted_event(view, events: list, event: dict) -> dict:
         withdrawn = next(logged for logged in events if logged["id"] == event["undoes"])
         attention = True if withdrawn["attention"] else None
     if attention is None:
+        # The record the append writes if the gesture changes what is owed, as most
+        # gestures that reach here do. Its time is stamped here rather than at the
+        # write, so the fold below is a fold of the log as appended.
         candidate = {
             **APPEND_STAMPED,
             **event,
+            "ts": event.get("ts") or now_iso(),
             "seq": events[-1]["seq"] + 1 if events else 1,
+            "attention": True,
         }
         # The sender's vocabulary validates its command; the active vocabulary
         # decides what that command changes for the page the agent owes now.
@@ -918,15 +923,15 @@ def admitted_event(view, events: list, event: dict) -> dict:
             if active_registry is registry
             else AdmissionReadings(view, events, active_registry)
         )
-        # `after` folds the whole log again for one event more, and the state read
-        # that follows the append folds it a third time. Not yet built: an
-        # incremental fold that carries `before`'s reading forward by the candidate,
-        # and hands that reading on to the state read, so an append folds the log
-        # once.
+        # A page's server keeps the newest fold of its log (`work_reading.page_work`),
+        # so `before` is usually the fold the last state read made. Where the
+        # candidate is the record appended, the readers after the append take
+        # `after`. `attention_reading` reads no event's `attention`, so the
+        # candidate's can't change the answer.
         after = AdmissionReadings(view, [*events, candidate], active_registry)
         attention = attention_reading(before) != attention_reading(after)
-    event = {**event, "attention": attention}
-    return event
+        return {**event, "attention": attention, "ts": candidate["ts"]}
+    return {**event, "attention": attention}
 
 
 def write_refusal(page_dir: Path) -> Finding | None:

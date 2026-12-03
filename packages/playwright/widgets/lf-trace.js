@@ -2328,7 +2328,9 @@ function MomentList(
             hidden: shown.has(one) || !one.scope ? undefined : "",
             disabled: quoted ? "" : undefined,
             "aria-disabled": one.scope || quoted ? undefined : "true",
-            "aria-label": `Moment ${one.number} · ${one.label} · ${at}`,
+            "aria-label": [`Moment ${one.number}`, one.label, at]
+              .filter(Boolean)
+              .join(" · "),
             "aria-current": standing.has(one.index) ? "true" : undefined,
           })
           .children(
@@ -2368,7 +2370,9 @@ function momentKeys(one        ) {
         rows: [
           {
             id: `trace.moment-${one.index + 1}`,
-            title: `moment ${one.number}${one.label ? `, ${one.label}` : ""}`,
+            title: one.label
+              ? `${one.label} (moment ${one.number})`
+              : `moment ${one.number}`,
             travels: true,
             control: ".lf-trace-bookmark",
           },

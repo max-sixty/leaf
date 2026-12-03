@@ -972,7 +972,7 @@ export class MessageHandle implements PresentedMessage {
       ...model,
       said: saidWhen(model.timestamp),
       // A to-do's word opens On <agent> at the to-do's row (`showTodo`).
-      opens: `Open in On ${agentName()}`,
+      opens: `Open On ${agentName()}`,
       kept,
       holds,
       island: island && { nodes: island, take: this.#authoredTake },

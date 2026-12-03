@@ -2316,9 +2316,9 @@ _TEXT = {
         "the URL reaches only this machine; re-serve with --host NAME for a user"
         " elsewhere"
     ),
-    # A native file watch the kernel refused (`file_changes`), which polls instead.
+    # A native file watch the system refused (`file_changes`), which polls instead.
     "watch-limit": lambda at, v: (
-        f"the kernel has no native file watch left ({v['limit']} is reached), so"
+        f"the system has no native file watch left ({v['limit']} is reached), so"
         f" this process polls {', '.join(v['roots'])} instead and notices changes"
         " later"
     ),

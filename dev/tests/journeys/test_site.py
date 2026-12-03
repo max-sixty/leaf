@@ -19,8 +19,9 @@ from journeys.test_site import (
     staged_site as staged_site_fixture,  # noqa: F401
 )
 
-from leaf_dev import docs
+from leaf_dev import ROOT, docs
 from leaf_dev.commands.site import _build as site_build
+from leaf_dev.leaf_assets import LOCK
 from leaf_dev.website import asset_site
 
 
@@ -92,8 +93,12 @@ def test_a_link_a_host_would_404_stops_the_build(staged_site, hosted, site):
 
 def test_an_invalid_product_document_stops_the_build(tmp_path, monkeypatch):
     """The builder crosses Leaf's gate rather than copying a plausible HTML shell."""
+    # A product document is composed only in a checkout that pins its assets
+    # (`page_fixtures.product_document`), so the staged copy keeps the pin beside it.
     staged_docs = tmp_path / "docs"
     shutil.copytree(DOCS, staged_docs)
+    (tmp_path / LOCK).parent.mkdir()
+    shutil.copy(ROOT / LOCK, tmp_path / LOCK)
     tour = staged_docs / "index.html"
     tour.write_text(
         tour.read_text().replace(

@@ -889,8 +889,8 @@ def test_the_page_presents_without_waiting_for_a_closed_tab_s_document(browser, 
     task of its own, so presentation waits only for the document in view. Drawn first,
     many long documents in tabs would hold presentation for seconds in Firefox, which
     can then restyle every row of every closed tab as the page presents. Each announces
-    its draw (`drawn`, which stamps its data's provenance) as it draws, so a comment on
-    its words stands on them without waiting for the documents after it."""
+    its draw as it draws (`drawn`), which stamps its data's provenance then
+    (records/projection/data.js says when the page presents the stamps)."""
     tabs = "".join(
         f'<lf-tab id="tab-{at}" label="Doc {at}"><lf-text-document id="doc-{at}" '
         f'source="text-{at}"></lf-text-document></lf-tab>'
@@ -1004,6 +1004,65 @@ def test_a_comment_on_a_closed_tab_s_document_never_reads_as_earlier_data(
     expect(quote).not_to_contain_text("Earlier data")
     expect(page.locator("#doc-2 figure")).to_have_attribute("data-lf-source", "text-2")
     assert not page.evaluate("window.earlier")
+
+
+def test_comments_on_closed_tabs_documents_mark_their_lines_once_the_page_arrives(
+    browser, serve
+):
+    """Each closed tab's document draws after the page presents, and the page presents
+    those draws together once its arrivals land (records/projection/data.js). By then a
+    comment on a line of each closed document marks that line, and a comment on the
+    page's prose still marks its words."""
+    tabs = "".join(
+        f'<lf-tab id="tab-{at}" label="Doc {at}"><lf-text-document id="doc-{at}" '
+        f'source="text-{at}"></lf-text-document></lf-tab>'
+        for at in range(3)
+    )
+    url = serve(
+        leaf_page(
+            "Documents",
+            '<p id="intro">The plan keeps one file per tenant.</p>'
+            f'<lf-tabs id="docs" list="side">{tabs}</lf-tabs>',
+        )
+    )
+    for at in range(3):
+        lines = "".join(f"line {line} of document {at}\n" for line in range(40))
+        page_data_model.cmd_data_set(serve.page_dir, f"text-{at}", lines)
+    quotes = ["one file per tenant"]
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Per tenant?",
+            "anchor": {"section": "intro", "quote": quotes[0]},
+        },
+    )
+    for at in (1, 2):
+        quotes.append(f"line {5 + at} of document {at}")
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 1,
+                "text": f"Is line {5 + at} right?",
+                "anchor": {
+                    "section": f"doc-{at}",
+                    "datum": "document",
+                    "identity": "document",
+                    "source": f"text-{at}",
+                    "source_revision": source_revision(serve.page_dir, f"text-{at}"),
+                    "quote": quotes[-1],
+                },
+            },
+        )
+    page = open_page(browser, url)
+    expect(page.locator("lf-text-document.lf-rendered")).to_have_count(3)
+    rendered(page)
+    marked = page.evaluate("[...(CSS.highlights.get('lf-mark') ?? [])].map(String)")
+    assert set(quotes) <= set(marked), marked
 
 
 def test_a_listing_s_scroll_mark_changes_nothing_its_rows_inherit(browser, serve):

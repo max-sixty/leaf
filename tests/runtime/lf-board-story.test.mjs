@@ -352,3 +352,68 @@ test("a card showing a choice stands where the choice puts it, whatever the boar
       assert.deepEqual(s.model.drag.placement, { todo: [], doing: ["rail"], done: [] });
     },
   ));
+
+test("board card placement and drag/press invariants hold across every gesture interleaving", () => {
+  const columnIds = new Set(props.columns.map((c) => c.id));
+  const cardIds = props.cards.map((c) => c.id).sort();
+  const explored = Story.explore(Board, props, {
+    messages: [
+      BoardMessage.PressedGrab({ card: "heater" }),
+      step(1),
+      step(0, 1, true),
+      BoardMessage.PressedDrop(),
+      BoardMessage.PressedCancel(),
+      BoardMessage.LeftGrip({ card: "heater" }),
+      press("heater", at(10, 10)),
+      press("baffle", at(10, 10)),
+      pointer(at(60, 10), { column: "doing", index: 0 }),
+      BoardMessage.ReleasedPointer(),
+      BoardMessage.CancelledPointer(),
+      BoardMessage.PressedDestination({ card: "heater", column: "done" }),
+    ],
+    commands: [
+      [AnnounceGrab, { success: () => [Component.noop] }],
+      [Announce, { success: () => [Component.noop] }],
+      [
+        RecordAction,
+        {
+          success: () => [BoardMessage.CompletedRecordAction()],
+        },
+      ],
+    ],
+    invariant: ({ model, pending }) => {
+      if (model.drag !== null) {
+        const placed = Object.values(model.drag.placement).flat().sort();
+        assert.deepEqual(placed, cardIds, "drag never drops or duplicates a card");
+        assert.ok(
+          cardIds.includes(model.drag.card),
+          "dragged card belongs to the board",
+        );
+      }
+      if (model.drag !== null && model.press !== null) {
+        assert.equal(
+          model.press.card,
+          model.drag.card,
+          "a pending press coexists only with a keyboard grab of the same card",
+        );
+        assert.equal(
+          model.drag.pointer,
+          null,
+          "an active pointer drag never holds a second pending press",
+        );
+      }
+      for (const { command } of pending) {
+        if (command.name === RecordAction.key) {
+          assert.ok(
+            columnIds.has(command.args.detail.value),
+            "recorded move targets a declared column",
+          );
+          assert.equal(typeof command.args.detail.rank, "string");
+          assert.ok(command.args.detail.rank.length > 0);
+        }
+      }
+    },
+    depth: 4,
+  });
+  assert.ok(explored.states > 50, `explored ${explored.states} board states`);
+});

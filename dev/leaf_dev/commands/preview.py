@@ -36,6 +36,9 @@ source, following its edits, unless `--authored` has the base read its own copy
 source and the run, and the base's files stay under `.tmp/preview-base`. The two
 previews end together.
 
+`--devtools` attaches the Effect UI DevTools overlay and local MCP server to a plain
+preview (`--devtools-port`, default 4774; `_preview_devtools.py`).
+
 The preview serves the selected checkout in place, with its runtime's source modules,
 so a runtime edit reaches the page with no build.
 
@@ -53,6 +56,7 @@ seed data, while captures continue following their authored companion declaratio
 
     uv run leaf-dev preview [EXAMPLE] [--source FILE] [--runtime CHECKOUT]
         [--slot NAME] [--user] [--export] [--authored] [--base [REF]]
+        [--devtools] [--devtools-port PORT]
 
 The command execs the selected checkout's own worker,
 `python -m leaf_dev.commands.preview --worker`, into its environment
@@ -317,9 +321,10 @@ class PreviewService:
     around a layer change. The two modes are told apart here and nowhere else.
     """
 
-    def __init__(self, page: Path, user: bool):
+    def __init__(self, page: Path, user: bool, page_options: dict | None = None):
         self.page = page
         self.user = user
+        self.page_options = page_options
         self.temporary = None
         self.address: dict = {}
         self.revive_at = 0.0
@@ -411,7 +416,9 @@ class PreviewService:
     def _serve_temporary(self) -> str:
         from leaf.pages.hosting import TemporaryPageServer
 
-        self.temporary = TemporaryPageServer(self.page, **self.address).start()
+        self.temporary = TemporaryPageServer(
+            self.page, **self.address, page_options=self.page_options
+        ).start()
         self.address = {
             "token": self.temporary.token,
             "port": self.temporary.port,
@@ -768,6 +775,7 @@ def run_preview(
     launcher: Path,
     runtime: Path,
     user: bool,
+    devtools_port: int | None = None,
 ) -> None:
     """Take the slot, resume a user's page or build a plain preview, then serve."""
     from leaf.base.leases import release_lease, take_lease
@@ -781,7 +789,7 @@ def run_preview(
     try:
         if not user:
             discard_preview(page)
-        serve_preview(source, page, launcher, runtime, user)
+        serve_preview(source, page, launcher, runtime, user, devtools_port)
     finally:
         release_lease(lease)
 
@@ -792,6 +800,7 @@ def serve_preview(
     launcher: Path,
     runtime: Path,
     user: bool,
+    devtools_port: int | None = None,
 ) -> None:
     """Build this slot's page, serve it, and follow its inputs until stopped."""
     from leaf.base.findings import hold, note, release
@@ -818,12 +827,26 @@ def serve_preview(
         state["authored"] = record["input"]["authored"]
     service = None
     changes = None
+    devtools = None
     try:
         compile_typescript(runtime)
         state["serving"] = read_runtime().identity
+        page_options = None
+        if devtools_port is not None:
+            from leaf_dev.commands._preview_devtools import (
+                DevToolsProcess,
+                devtools_endpoint,
+            )
+
+            devtools = DevToolsProcess(
+                runtime, page.parent / f".{page.name}-devtools", devtools_port
+            )
+            page_options = {
+                "endpoint": devtools_endpoint(devtools.url, devtools.client_bytes)
+            }
         prepared_page = None
         if resumed:
-            service = PreviewService(page, user)
+            service = PreviewService(page, user, page_options=page_options)
             refresh_preview(source, page, launcher, runtime, state, service)
         else:
             # The fixture owner builds all versions, seed history, data and media
@@ -841,7 +864,7 @@ def serve_preview(
                 )
                 mark_preview(source, staged, runtime, user, state["authored"])
                 staged.rename(page)
-            service = PreviewService(page, user)
+            service = PreviewService(page, user, page_options=page_options)
         record_run_context(
             page,
             purpose="user-review" if user else "author-preview",
@@ -867,6 +890,11 @@ def serve_preview(
                 flush=True,
             )
             print(f"{url}\n{service.reading(url)}", flush=True)
+            if devtools is not None:
+                print(
+                    f"devtools {devtools.url}\nmcp      {devtools.mcp_url}",
+                    flush=True,
+                )
         finally:
             note(*release())
         print(f"Watching {source} and {runtime}; feedback stays in {page}", flush=True)
@@ -942,9 +970,17 @@ def serve_preview(
             changes.close()
         if service is not None:
             service.stop()
+        if devtools is not None:
+            devtools.stop()
 
 
-def start_preview_worker(source: Path, page: Path, runtime: Path, user: bool) -> None:
+def start_preview_worker(
+    source: Path,
+    page: Path,
+    runtime: Path,
+    user: bool,
+    devtools_port: int | None = None,
+) -> None:
     """Become the preview, in the selected checkout's uv environment.
 
     That environment is the one `bin/leaf` syncs, which carries no dev group, so
@@ -972,6 +1008,8 @@ def start_preview_worker(source: Path, page: Path, runtime: Path, user: bool) ->
     os.environ["LEAF_PREVIEWS_ROOT"] = str(page.parent)
     if user:
         command.append("--user")
+    if devtools_port is not None:
+        command.extend(["--devtools-port", str(devtools_port)])
     os.chdir(runtime)
     os.execvp(command[0], command)
 
@@ -1010,6 +1048,17 @@ def start_preview_worker(source: Path, page: Path, runtime: Path, user: bool) ->
     is_flag=True,
     help="With --base, build the base's page from its own authored source.",
 )
+@click.option(
+    "--devtools",
+    is_flag=True,
+    help="Attach Effect UI DevTools (overlay and local MCP server) to the preview.",
+)
+@click.option(
+    "--devtools-port",
+    type=click.IntRange(1, 65535),
+    default=None,
+    help="Port for Effect UI DevTools (implies --devtools; default 4774).",
+)
 @base_option()
 @click.option("--worker", is_flag=True, hidden=True)
 def preview(
@@ -1020,16 +1069,29 @@ def preview(
     user: bool,
     export: bool,
     authored: bool,
+    devtools: bool,
+    devtools_port: int | None,
     base: str | None,
     worker: bool,
 ) -> None:
     """Serve an example as a live page, or export it as one file.
 
     EXAMPLE is a public example or developer fixture, triage-board by default."""
+    from leaf_dev.commands._preview_devtools import DEFAULT_DEVTOOLS_PORT
+
+    selected_devtools_port = (
+        devtools_port
+        if devtools_port is not None
+        else (DEFAULT_DEVTOOLS_PORT if devtools else None)
+    )
     if source and example:
         raise click.UsageError("choose an example name or --source, not both")
     if user and export:
         raise click.UsageError("--user serves a page; omit --export")
+    if selected_devtools_port is not None and (user or export or base is not None):
+        raise click.UsageError(
+            "--devtools attaches to one plain preview; omit --user, --export and --base"
+        )
     if authored and base is None:
         raise click.UsageError("--authored builds the base's page; add --base")
     if base is not None:
@@ -1047,14 +1109,25 @@ def preview(
             source = source.resolve()
             runtime = runtime.resolve()
             page = preview_directory(source, slot, user)
-            run_preview(source, page, runtime / "bin" / "leaf", runtime, user)
+            run_preview(
+                source,
+                page,
+                runtime / "bin" / "leaf",
+                runtime,
+                user,
+                selected_devtools_port,
+            )
         elif export:
             export_preview(*checkout(runtime), authored_source(example, source), slot)
         else:
             runtime, _ = checkout(runtime)
             source = authored_source(example, source)
             start_preview_worker(
-                source, preview_directory(source, slot, user), runtime, user
+                source,
+                preview_directory(source, slot, user),
+                runtime,
+                user,
+                selected_devtools_port,
             )
     except KeyboardInterrupt:
         raise SystemExit(130) from None

@@ -585,7 +585,10 @@ input[data-lf-voice="leaf"]::placeholder {
  * control focused at the edge: Tab in Firefox can leave a control just past its
  * region's end, faded to nothing. The user there already has the platform's
  * scroll affordance. The focus-within mark reads it, since it follows focus out of a
- * vendor control's tree, which `:has()` can't see into.
+ * vendor control's tree, which `:has()` can't see into. A box mark
+ * (element-marks.css: aim, comment, trace, proxy or location ring) also draws outside
+ * the border box where `mask-image` clips to `border-box`, so it lifts the mask through
+ * `--lf-more-mask` too without inheriting into nested scrollers.
  *
  * Neither the mask nor its attributes affect layout, so observing the scroller cannot
  * feed the measurement back into itself. Screen only, because a mark whose whole
@@ -600,6 +603,10 @@ input[data-lf-voice="leaf"]::placeholder {
   inherits: false;
 }
 @property --lf-more-up {
+  syntax: "*";
+  inherits: false;
+}
+@property --lf-more-mask {
   syntax: "*";
   inherits: false;
 }
@@ -660,9 +667,11 @@ input[data-lf-voice="leaf"]::placeholder {
   [data-lf-more-after],
   [data-lf-more-above],
   [data-lf-more-below] {
-    mask-image:
+    mask-image: var(
+      --lf-more-mask,
       linear-gradient(to right, var(--lf-more-across, #000, #000)),
-      linear-gradient(var(--lf-more-up, #000), var(--lf-more-down, #000));
+      linear-gradient(var(--lf-more-up, #000), var(--lf-more-down, #000))
+    );
     mask-composite: intersect;
   }
   :is(
@@ -671,7 +680,7 @@ input[data-lf-voice="leaf"]::placeholder {
     [data-lf-more-above],
     [data-lf-more-below]
   )[data-lf-focus-within] {
-    mask-image: none;
+    --lf-more-mask: none;
   }
 }
 @media print {

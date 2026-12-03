@@ -75,6 +75,8 @@
   outline: var(--lf-band-w, var(--lf-focus-ring-w)) solid
     var(--lf-band-ink, var(--lf-ok));
   outline-offset: var(--lf-band-gap);
+  /* A scroller's continuation fade mask (controls.css) clips marks outside its border box. */
+  --lf-more-mask: none;
 }
 :where([data-lf-aimed]),
 :where([data-lf-traced]),

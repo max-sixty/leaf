@@ -505,28 +505,30 @@ export function datumAimTarget(datum             )                   {
 // stand, and the target is called by them. A widget marks the units a reader names in
 // a datum that holds several, such as a rendered document's paragraphs and tables,
 // which have no identity of their own across the datum's replacements but their words.
-// A marked element without words, as a picture, or holding data of its own, leaves the
-// pointer on the datum. As a Design mode control part does, the target names its words
-// for the box and the label a pointer paints, and captures the context that tells
-// them apart only when a gesture commits it (`captured`).
+// A marked element without words, as a picture, leaves the pointer on the datum. As a
+// Design mode control part does, the target gives the box a pointer paints and the
+// inventory lists from the element alone, and reads its words and the context that
+// tells them apart only when a gesture commits it (`captured`).
 const PASSAGE = "[data-lf-passage]";
 
 function passageAimTarget(passage         , datum         )                   {
-  if (queryAllUnder(passage, DATUM).length) return null;
-  const range = document.createRange();
-  range.selectNodeContents(passage);
-  const segments = segmentsIn(range);
-  const quote = segments.some(says) ? quoteFrom(segments) : "";
-  const anchor = quote ? anchorForDatum(datum, { quote }) : null;
-  if (!anchor) return null;
-  const target = {
-    anchor,
-    element: passage,
-    label: aimLabel(passage, excerptWords(quote, LABEL_WORDS)),
-  };
+  const anchor = anchorForDatum(datum);
+  if (!anchor || !/\S/.test(passage.textContent)) return null;
+  const target = { anchor, element: passage, label: addressableWord(passage) };
   return {
     ...target,
-    capture: () => ({ ...target, anchor: anchorForRange(range) ?? anchor }),
+    capture() {
+      const range = document.createRange();
+      range.selectNodeContents(passage);
+      const words = rangeHoldsWords(range) ? anchorForRange(range) : null;
+      return words?.quote
+        ? {
+            ...target,
+            anchor: words,
+            label: aimLabel(passage, excerptWords(words.quote, LABEL_WORDS)),
+          }
+        : (datumAimTarget(datum) ?? target);
+    },
   };
 }
 
@@ -534,13 +536,28 @@ function passageAimTarget(passage         , datum         )                   {
 // element's, as a pointed block's are: the passage stands at that element, as a comment
 // on an element does, so its comment box keeps clear of the whole table it names
 // rather than of its first cell, and a drawing on a picture in it finds its frame there.
+// The passage's first and last words are the element's, and so are all its words.
 function wholePassage(segments           , datum         ) {
   const [first] = segments;
-  const marked = first && closestAcross(first.node, PASSAGE);
-  if (!marked || !under(marked, datum)) return null;
-  const range = document.createRange();
-  range.selectNodeContents(marked);
-  return quoteFrom(segmentsIn(range)) === quoteFrom(segments) ? marked : null;
+  const last = segments.at(-1);
+  if (!first || !last) return null;
+  const quote = quoteFrom(segments);
+  let marked = closestAcross(first.node, PASSAGE);
+  while (marked && under(marked, datum)) {
+    const range = document.createRange();
+    range.selectNodeContents(marked);
+    const all = segmentsIn(range);
+    const own = all.slice(all.findIndex(says), all.findLastIndex(says) + 1);
+    if (
+      own[0]?.node === first.node &&
+      own.at(-1)?.node === last.node &&
+      quoteFrom(own) === quote
+    )
+      return marked;
+    const up = upFrom(marked);
+    marked = up && closestAcross(up, PASSAGE);
+  }
+  return null;
 }
 
 

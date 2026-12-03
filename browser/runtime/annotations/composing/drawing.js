@@ -87,6 +87,7 @@ import { announce } from "../../transport/notifications.js";
 
 
 
+
 const MIN_DISTANCE = 2;
 const MIN_GESTURE = 4;
 const PRESS_EVENTS                                                              = [
@@ -284,7 +285,7 @@ export function createDrawingController({
     if (atPointer.x < 0) return null;
     const at = elementFromPointAcross(atPointer.x, atPointer.y);
     if (!at || leafSurface(at)) return null;
-    const target = capturedTarget(aimTargetAt(at)) ?? targetNearest(atPointer);
+    const target = capturedTarget(aimTargetAt(at) ?? targetNearest(atPointer));
     return (
       target && { ...target, frameReference: captureDrawingFrame(target.element, at) }
     );

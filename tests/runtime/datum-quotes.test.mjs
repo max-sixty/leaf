@@ -234,7 +234,7 @@ test("pointing in a datum names the passage its widget marks there, by its words
   Object.assign(registry, { $layer: { generation: "datum-passage-aim" } });
   const datum = page(
     "<p data-lf-passage>Repeated <b>line</b></p>" +
-      "<table data-lf-passage><tr><td>Name</td><td>Value</td></tr></table>" +
+      "<table data-lf-passage><tr><td><b>Full</b> <i>name</i></td><td>Value</td></tr></table>" +
       '<p data-lf-passage>Repeated <b>line</b></p><img data-lf-passage alt="A chart">',
   );
   const [top, table, foot, picture] = datum.children;
@@ -252,9 +252,11 @@ test("pointing in a datum names the passage its widget marks there, by its words
   }
   const cell = captured(aimTargetAt(table.querySelectorAll("td")[1].firstChild));
   assert.equal(cell?.element, table);
-  assert.equal(cell.anchor.quote, "Name Value");
+  assert.equal(cell.anchor.quote, "Full name Value");
   assert.equal(resolveAnchor(cell.anchor)?.place, table);
-  assert.deepEqual(aimTargetAt(picture)?.anchor, { section: "w", datum: "doc" });
+  const pictured = aimTargetAt(picture);
+  assert.equal(pictured?.element, datum);
+  assert.deepEqual(pictured.anchor, { section: "w", datum: "doc" });
 });
 
 // Words on both sides of a datum's edge name no one passage anything finds again.

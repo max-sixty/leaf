@@ -15,7 +15,7 @@
  * rings the block and brings it into view (features/details-shelf.js).
  */
 import { counted } from "../lib/words.js";
-import { aimTargetAt } from "../readings/anchor-resolution.js";
+import { aimTargetAt, captured } from "../readings/anchor-resolution.js";
 import { shelve, unshelve } from "../features/details-shelf.js";
 import { spokenSubject } from "../base/contribution-model.js";
 import { offerAction } from "../lib/controls.js";
@@ -69,7 +69,7 @@ export function createAnchorNoteProjection({
       shelve(holder, record.note);
       record.firstThreadId = threadIds[0];
       const count = counted(threadIds.length, "comment");
-      const anchor = aimTargetAt(holder)?.anchor;
+      const anchor = captured(aimTargetAt(holder))?.anchor;
       keepsText(record.note, count);
       keeps(
         record.note,

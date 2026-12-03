@@ -625,7 +625,8 @@ def test_a_focused_thread_covers_the_pages_choice_hints(browser, serve):
     page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview .lf-page-thread")
     expect(card).to_be_focused()
-    chip = page.locator(".lf-command-binding-badge").filter(has_text=re.compile("^2$"))
+    # The card starts at the ask's left edge, so it covers the first option.
+    chip = page.locator(".lf-command-binding-badge").filter(has_text=re.compile("^1$"))
     expect(chip).to_have_count(1)
     rendered(page)
     paint = chip.evaluate(

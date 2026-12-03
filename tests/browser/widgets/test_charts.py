@@ -696,9 +696,9 @@ def record_presses(page, chart):
     """Record, page-side and from now on, what each key press and focus move on the
     page sets going for the chart `chart` names: whether the chart had keys bound as
     the key arrived and whether a command took it, each move of where the user is and
-    its cause, each chart's preview signals with the point it stands on, and each opening and closing of the
-    preview with where it came from. `presses` reads the record into a failing
-    assertion's message."""
+    its cause, each chart's preview signals with the point it stands on, and each
+    opening and closing of the preview with where it came from. `presses` reads the
+    record into a failing assertion's message."""
     page.evaluate(
         """async id => {
           const { onCurrentLocation } = await import('/runtime/widget-api.js');

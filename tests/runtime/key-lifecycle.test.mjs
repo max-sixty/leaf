@@ -40,12 +40,8 @@ const reported = [];
 globalThis.reportError = (error) => reported.push(error.message);
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const frame = () => new Promise((resolve) => nextRender(resolve));
-// The registry's nodes less the answers kept a while after their last read
-// (bindings.js, `holds`), which Effect lets go of on its own.
-const readings = () =>
-  [...registry.getNodes().keys()].filter(
-    (atom) => typeof atom === "string" || atom.idleTTL === undefined,
-  ).length;
+// The registry's nodes.
+const readings = () => registry.getNodes().size;
 const offered = (button) => ({
   disabled: button.disabled,
   ariaDisabled: button.getAttribute("aria-disabled"),
@@ -149,6 +145,44 @@ test("a scope refused on its first reading in place of a valid one leaves no rea
     assert.equal(readings(), baseline, "the element, still in the page, is heard");
   } finally {
     owner.remove();
+  }
+});
+
+test("a refused scope's predicates stop reading what they read", async () => {
+  const flag = createStateAtom(true);
+  let reads = 0;
+  const owner = document.createElement("section");
+  document.body.append(owner);
+  reported.length = 0;
+  try {
+    keys(owner, "Valid", [
+      { id: "probe.valid", title: "A", keys: ["F3"], run: () => {} },
+    ]);
+    reflectFirstScopes();
+    reflectKeys();
+    keys(owner, "Ambiguous", [
+      {
+        id: "probe.first",
+        title: "First",
+        keys: ["F4"],
+        when: (get) => (reads++, get(flag.atom)),
+        run: () => {},
+      },
+      { id: "probe.second", title: "Second", keys: ["F4"], run: () => {} },
+    ]);
+    reflectFirstScopes();
+    reflectKeys();
+    await settled();
+    const after = reads;
+    flag.set(false);
+    await settled();
+    flag.set(true);
+    await settled();
+    assert.deepEqual(scopesAt(owner), []);
+    assert.equal(reads, after);
+  } finally {
+    owner.remove();
+    flag.dispose();
   }
 });
 

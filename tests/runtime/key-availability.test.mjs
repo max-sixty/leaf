@@ -22,11 +22,8 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
-// The registry's nodes less the answers kept a while after their last read.
-const readings = () =>
-  [...documentRuntime.registry.getNodes().keys()].filter(
-    (atom) => typeof atom === "string" || atom.idleTTL === undefined,
-  ).length;
+// The registry's nodes.
+const readings = () => documentRuntime.registry.getNodes().size;
 
 // The page's answer, with `view` on its first view's record.
 const answer = (changes = {}, view = {}) => {

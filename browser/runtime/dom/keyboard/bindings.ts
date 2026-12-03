@@ -307,21 +307,18 @@ export const word = <
 // reflection again. An answer can lag what the predicate reads outside `get`; a reading
 // made now puts what it found into the answer, so the reflections reading it follow at
 // that press or frame, and a writer's mark reads the answers of the scopes it names
-// again (scopes.js, `paintKeys`, `paintKeysWithin`, `lf-commands`). An answer no
-// reflection holds is kept for `ANSWER_IDLE` after its last read and then let go, so a
+// again (scopes.js, `paintKeys`, `paintKeysWithin`, `lf-commands`). A reading made now
+// makes no answer, and an answer goes once no reading through `get` holds it, so a
 // declaration that leaves takes its answers with it. Keyed by the predicate, so
 // declarations that share one, as a widget's scope and its contextual aliases do, share
 // its answer.
 type Predicate = (get: AtomRead) => boolean;
-const ANSWER_IDLE = 10_000;
 const answerAtomOf: WeakMap<Predicate, Atom.Atom<boolean>> = new WeakMap();
 const answerAtoms: WeakSet<Atom.Atom<boolean>> = new WeakSet();
 function answerOf(predicate: Predicate) {
   let answer = answerAtomOf.get(predicate);
   if (!answer) {
-    answer = Atom.make((get) => Boolean(predicate(get))).pipe(
-      Atom.setIdleTTL(ANSWER_IDLE),
-    );
+    answer = Atom.make((get) => Boolean(predicate(get)));
     answerAtomOf.set(predicate, answer);
     answerAtoms.add(answer);
   }

@@ -864,6 +864,79 @@ test("a key ending a label press whose node left moves readings through get", ()
   follows();
 });
 
+test("a press on a label in the tab panel the user is on keeps readings through get on the panel", async () => {
+  scene();
+  const panel = document.createElement("div");
+  panel.setAttribute("role", "tabpanel");
+  panel.tabIndex = 0;
+  const label = document.createElement("label");
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  label.append("Agree", check);
+  panel.append(label);
+  document.body.append(panel);
+  focusDestination(panel, "move");
+  const told = [];
+  const stop = documentRuntime.registry.subscribe(following, (at) => told.push(at));
+  // The label press holds the user on the panel, which the press on what the panel
+  // holds would otherwise pass on.
+  pointer("pointerdown", label);
+  stop();
+  try {
+    assert.equal(focused(readAtom), panel);
+    follows();
+    assert.deepEqual(told, []);
+  } finally {
+    pointer("pointerup", label);
+    click(label);
+    await settled();
+  }
+});
+
+test("a key ending a label press tells readings through get of no body on the way back", () => {
+  const { box, first } = scene();
+  const label = document.createElement("label");
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  label.append("Agree", check);
+  box.append(label);
+  focusDestination(first, "move");
+  pointer("pointerdown", label);
+  first.blur();
+  const told = [];
+  const stop = documentRuntime.registry.subscribe(following, (at) => told.push(at));
+  key(document.body, "a");
+  stop();
+  assert.equal(focused(readAtom), first);
+  follows();
+  assert.deepEqual(told, []);
+});
+
+test("a reading through get that throws is reported, and the readers still hear", () => {
+  const { first, second } = scene();
+  focusDestination(first, "move");
+  heard.length = 0;
+  const reported = [];
+  const report = globalThis.reportError;
+  globalThis.reportError = (error) => reported.push(error);
+  const failing = Atom.make((get) => focused(get) === second);
+  const stop = documentRuntime.registry.subscribe(failing, (onSecond) => {
+    if (onSecond) throw new Error("a reading that fails");
+  });
+  try {
+    focusDestination(second, "move");
+  } finally {
+    stop();
+    globalThis.reportError = report;
+  }
+  assert.deepEqual(heard, [[second, "move"]]);
+  assert.deepEqual(
+    reported.map((error) => error.message),
+    ["a reading that fails"],
+  );
+  follows();
+});
+
 test("a return to the node a drop left tells the readers", async () => {
   const { box, first } = scene();
   focusDestination(first, "move");

@@ -578,26 +578,35 @@ def test_a_failed_hook_pauses_the_modules_launches_until_reload(
     driven.quit()
 
 
-def test_a_hook_cancelled_with_its_prompt_pauses_nothing(spawn, sessionless, tmp_path):
+@pytest.mark.parametrize("ending", ["cancelled", "timed-out"])
+def test_a_hook_cancelled_or_out_of_time_pauses_nothing(
+    spawn, sessionless, tmp_path, ending
+):
     """Escape cancels a prompt's hooks while they run, and Claude Code stops Leaf's
-    launch with them. That launch failed nothing, so the module stays unpaused and
-    runs Leaf's hook at the next event."""
+    launch with them; a launch a loaded machine slows past its time is stopped too.
+    Neither failed, so the module stays unpaused and runs Leaf's hook at the next
+    event, which will likely work."""
     started = tmp_path / "started"
     recording_launcher(
         tmp_path,
         f"[ -e '{started}' ] || {{ touch '{started}'; exec sleep 60; }}\n",
     )
-    driven = ClaudeCode(spawn, "cc-cancelled", {"pluginRoot": str(tmp_path)})
+    # A clock twenty times as fast runs the hook's 20 s out in one.
+    options = {"pluginRoot": str(tmp_path), "clockRate": 20}
+    driven = ClaudeCode(spawn, f"cc-{ending}", options)
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": driven.session}
     driven.send({"emit": "classic.UserPromptSubmit", "e": prompt})
     wait_for(started.exists, bool, failure="Leaf's prompt hook never started")
-    driven.send({"cancel": True})
+    if ending == "cancelled":
+        driven.send({"cancel": True})
     assert driven.read() == {
         "event": "classic.UserPromptSubmit",
         "result": {**prompt, "leaf_module": True},
     }
     assert driven.debug.get(timeout=STATED_TIMEOUT).startswith(
         "Leaf's UserPromptSubmit hook was cancelled: "
+        if ending == "cancelled"
+        else "Leaf's UserPromptSubmit hook ran out of its 20000 ms: "
     )
 
     stop = {"hook_event_name": "Stop", "session_id": driven.session}

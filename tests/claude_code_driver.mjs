@@ -15,7 +15,9 @@
 // processes inherit over the driver's own, which each `$.env.set` changes and prints
 // as `{"environ": {<name>: <value or null>}}`; `mode`, the permission mode the
 // engine's state holds, `default` where it isn't given; and `promptId`, the prompt
-// `$.session.info` says the session is on, none where it isn't given. Each
+// `$.session.info` says the session is on, none where it isn't given; and
+// `clockRate`, how many times as fast as the wall's the clock `$.clock.now` reads
+// runs, which each `$.process.run`'s timeout also runs on, 1 where it isn't given. Each
 // `leaf hook --fork` the module runs prints its payload as `{"report"}`. Each stdin line is `{"emit": <event>, "e": <input>}`:
 // the driver runs that event's hooks over `e`, the bottom of the chain answering
 // with the input it reached, and prints `{"event", "result"}` once they resolve. A
@@ -58,6 +60,10 @@ let conversation = [];
 const environ = { ...options.env };
 // What cancels the events running (`{"cancel": true}`).
 let cancelling = new AbortController();
+// The driver's clock, which `$.clock.now` reads and each `$.process.run`'s timeout
+// runs on, `clockRate` times as fast as the wall's.
+const BEGAN = Date.now();
+const CLOCK_RATE = options.clockRate ?? 1;
 // How many agents the module has spawned.
 let agents = 0;
 
@@ -177,7 +183,7 @@ const $ = {
     },
   },
   clock: {
-    now: async () => Date.now(),
+    now: async () => BEGAN + (Date.now() - BEGAN) * CLOCK_RATE,
   },
   ui: {
     // A line for Claude Code's debug log prints as `{"debug": <text>}`.
@@ -295,6 +301,14 @@ const $ = {
           child.kill("SIGTERM");
           reject(new Error(`$.process.run(${argv[0]}) aborted`));
         });
+        const timer = setTimeout(
+          () => {
+            child.kill("SIGTERM");
+            reject(new Error(`$.process.run(${argv[0]}) timed out`));
+          },
+          (init.timeoutMs ?? 30_000) / CLOCK_RATE,
+        );
+        child.on("close", () => clearTimeout(timer));
         child.on("close", (code) => {
           resolve({ exitCode: code ?? 1, stdout, stderr });
         });

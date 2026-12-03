@@ -311,11 +311,11 @@ const SESSION_END_TIMEOUT_MS = 3_000;
 
 /** Run `leaf` with `args` on the hook payload `payload`, as Claude Code runs a command
  * hook, and the contexts its output hands the turn (`Harness.hook_context`). A launch
- * that can't start, runs out of time, exits with an error or prints what isn't a
- * hook's output pauses the module's launches. One the event's hooks were cancelled
- * under (`signal`), as Escape cancels a prompt's, failed nothing: Claude Code stops
- * the launch, and Leaf's receipt finds that its context never entered
- * (`delivery.confirm_entered`). */
+ * that can't start, exits with an error or prints what isn't a hook's output pauses
+ * the module's launches. One that runs out of `timeoutMs`, as on a loaded machine, or
+ * that the event's hooks were cancelled under (`signal`), as Escape cancels a
+ * prompt's, misses its event alone, and the next event's hook tries again; Leaf's
+ * receipt finds that its context never entered (`delivery.confirm_entered`). */
 async function hook(
   $: EngineInterface,
   args: string[],
@@ -326,10 +326,15 @@ async function hook(
   if (paused) return [];
   const attempt = generation;
   const named = `Leaf's ${payload.hook_event_name} hook`;
-  const failed = (diagnostic: string) => {
+  const started = await $.clock.now();
+  const failed = async (diagnostic: string) => {
     if (attempt !== generation) return;
     if (signal?.aborted)
       $.ui.log(`${named} was cancelled: ${diagnostic}`, { to: "debug" });
+    else if ((await $.clock.now()) - started >= timeoutMs)
+      $.ui.log(`${named} ran out of its ${timeoutMs} ms: ${diagnostic}`, {
+        to: "debug",
+      });
     else pause($, `${named} ${diagnostic}`);
   };
   try {
@@ -340,7 +345,7 @@ async function hook(
     });
     if (ran.exitCode !== 0) {
       const stderr = ran.stderr.trim();
-      failed(`exited with code ${ran.exitCode}${stderr ? `: ${stderr}` : ""}`);
+      await failed(`exited with code ${ran.exitCode}${stderr ? `: ${stderr}` : ""}`);
       return [];
     }
     if (attempt !== generation) return [];
@@ -349,7 +354,7 @@ async function hook(
       printed && JSON.parse(printed).hookSpecificOutput?.additionalContext;
     return context ? [context] : [];
   } catch (error) {
-    failed(`failed: ${error}`);
+    await failed(`failed: ${error}`);
     return [];
   }
 }

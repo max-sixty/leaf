@@ -2005,9 +2005,9 @@ export function hearPageWords(hear                               ) {
 // forgets the reading of the document the root stands in, which was read without it;
 // from then on the watcher reports the root's changes itself. The words it fills with
 // may be ones the page already marked, which moving collapses each live range of the
-// marks onto the host, so a page that has presented is presented again once the fill
-// has moved them, and its marks resolve in the stage; before then, its first
-// presentation reads them there.
+// marks onto the host, so a page that has presented is presented again, which paints
+// once the fill has moved them, and its marks resolve in the stage; before then, its
+// first presentation reads them there.
 const watchedRoots = new WeakSet            ();
 export function watchPassageRoot(root            ) {
   if (watchedRoots.has(root)) return;
@@ -2016,7 +2016,7 @@ export function watchPassageRoot(root            ) {
   markSlots(new Set([root]));
   changedAt("under", root.host);
   if (readingDocument(root) === pageDocument() && pagePresented())
-    queueMicrotask(presentDocument);
+    void presentDocument();
 }
 // An opaque widget and its original direct children fence the cell walk. Marking them is
 // not a change to the document, so it is a change nothing else would report: a reading

@@ -184,7 +184,7 @@ import {
   shownRectHeld,
 } from "../../dom/geometry.js";
 import { markRoom } from "../../readings/mark-room.js";
-import { clamp, union } from "../../dom/rect.js";
+import { clamp, union } from "../../lib/rect.js";
 import {
   glideBy,
   gliding,

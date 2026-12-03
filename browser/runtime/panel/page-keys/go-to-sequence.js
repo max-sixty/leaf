@@ -101,7 +101,7 @@ import {
 
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
 import { drawnBox, layoutWindow, shownWindow } from "../../dom/geometry.js";
-import { overlaps } from "../../dom/rect.js";
+import { overlaps } from "../../lib/rect.js";
 import {
   createHintSession,
   HINT_KEYS,

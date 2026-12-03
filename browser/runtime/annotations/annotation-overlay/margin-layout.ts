@@ -89,7 +89,7 @@ import {
   rowPlacement,
   shiftedPin,
 } from "./margin-placement.js";
-import { clamp, overlaps, shifted, union } from "../../dom/rect.js";
+import { clamp, overlaps, shifted, union } from "../../lib/rect.js";
 import {
   passageBoxes,
   rangeContext,

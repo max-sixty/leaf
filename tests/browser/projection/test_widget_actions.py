@@ -99,7 +99,7 @@ def test_a_list_that_is_its_own_container_keeps_the_order_the_user_gives_it(
     undo(page)
     expect_steps(page, ["ship", "tag", "notes"])
     expect(page.locator(".lf-live")).to_contain_text(
-        "Undone: moved “Write the notes” in the test-list"
+        "Undone: moved “Write the notes” in the test list"
     )
 
 

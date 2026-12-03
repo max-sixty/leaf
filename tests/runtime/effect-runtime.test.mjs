@@ -26,6 +26,7 @@ import { tickClock } from "/runtime/state/presence.js";
 import { userChoice, userStore } from "/runtime/state/storage.js";
 import {
   applicationPresenter,
+  applicationRegionsPresented,
   applicationState,
   documentChanged,
   documentChangesAtom,
@@ -337,17 +338,18 @@ test("createStateAtom.dispose releases its backing node and set survives runtime
   assert.equal(runtime.registry.getNodes().size, before);
 });
 
-test("presentDocument claims presenters before Effect and Preact documentChanges subscribers run", async (t) => {
+// A script that presents the document several times, as the mounts of a page of widgets
+// do, has each region owed at once and the readers of the document hear it once.
+test("presentDocument claims every presenter at once and tells documentChanges subscribers once the script ends", async (t) => {
   const order = [];
   let active = true;
-  let versionSeen = -1;
+  const region = "test:present-document-order";
   const presenter = applicationPresenter({
-    region: "test:present-document-order",
+    region,
     reading: () => {
       if (!active) return null;
-      versionSeen = documentChanged();
       order.push("presenter-reading");
-      return versionSeen;
+      return true;
     },
     paint: () => {},
   });
@@ -369,10 +371,15 @@ test("presentDocument claims presenters before Effect and Preact documentChanges
 
   order.length = 0;
   const before = documentRuntime.registry.get(documentChangesAtom);
-  await presentDocument();
+  const passes = [presentDocument(), presentDocument(), presentDocument()];
+  assert.equal(applicationRegionsPresented([region]), false);
+  assert.equal(documentRuntime.registry.get(documentChangesAtom), before);
+  await Promise.all(passes);
 
-  assert.equal(versionSeen, before + 1);
+  assert.equal(documentRuntime.registry.get(documentChangesAtom), before + 1);
   assert.deepEqual(order, [
+    "presenter-reading",
+    "presenter-reading",
     "presenter-reading",
     "effect-subscriber",
     "preact-subscriber",

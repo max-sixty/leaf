@@ -41,7 +41,7 @@ import { composerCtx } from "../../records/drafts.js";
 import { captureDrawingFrame, resolveDrawingFrame } from "./drawing-geometry.js";
 import { elementFrame } from "../../dom/element-frame.js";
 import { clippedContents } from "../../dom/geometry.js";
-import { clamp, overlaps } from "../../dom/rect.js";
+import { clamp, overlaps } from "../../lib/rect.js";
 import { COLLAPSE } from "../../state/kernel-facts.js";
 import { excerptWords } from "../../lib/words.js";
 import {
@@ -55,6 +55,7 @@ import { mayShow } from "../../readings/reading-place.js";
 import {
   aimTargetAt,
   anchoringIsReady,
+  captured as capturedTarget,
   resolveAnchor,
   sectionOf,
 } from "../../readings/anchor-resolution.js";
@@ -79,6 +80,7 @@ import {
 } from "./drawing-record.js";
 import { raiseError } from "../../transport/errors.js";
 import { announce } from "../../transport/notifications.js";
+
 
 
 
@@ -283,7 +285,7 @@ export function createDrawingController({
     if (atPointer.x < 0) return null;
     const at = elementFromPointAcross(atPointer.x, atPointer.y);
     if (!at || leafSurface(at)) return null;
-    const target = aimTargetAt(at) ?? targetNearest(atPointer);
+    const target = capturedTarget(aimTargetAt(at) ?? targetNearest(atPointer));
     return (
       target && { ...target, frameReference: captureDrawingFrame(target.element, at) }
     );

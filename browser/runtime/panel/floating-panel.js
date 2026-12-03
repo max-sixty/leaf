@@ -305,7 +305,7 @@ import { afterSettling, holdRendering } from "../base/rendering.js";
 import { sizeObserver } from "../lib/frame-pass.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
-import { overlaps } from "../dom/rect.js";
+import { overlaps } from "../lib/rect.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { renderedUnder, closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";

@@ -14,7 +14,7 @@
 
 import { LENT_REACH_STOP, TAB_STOP } from "../../dom/control-selectors.js";
 import { blockControlBoxes } from "../../records/block-controls.js";
-import { contentsRects } from "../../lib/shown-box.js";
+import { contentsRects, eachShownPart } from "../../lib/shown-box.js";
 import {
   clippedContents,
   clippedRect,
@@ -27,6 +27,7 @@ import {
 import {
   eachRenderedChild,
   eachRenderedElement,
+  isText,
   renderedParent,
   renderedUnder,
   skipped,
@@ -34,7 +35,7 @@ import {
 import { pageScroller } from "../../dom/scrolling.js";
 import { pageDocument } from "../../readings/passages.js";
 import { Footprints, packRow, seatRow, seatsBy } from "./margin-placement.js";
-import { overlaps, shifted, union } from "../../dom/rect.js";
+import { overlaps, shifted, union } from "../../lib/rect.js";
 
 import type { Box } from "../../base/box.js";
 import type { ClipCache } from "../../dom/geometry.js";
@@ -172,35 +173,29 @@ type Child =
       shift: Shift | null;
     };
 
-// What a boxless element draws, through each boxless descendant, as one span, or null
-// where it draws nothing: its words' line boxes and its boxed descendants', each sticky
-// one where it is drawn and where it stands in its own place, as `childIndex` reads them.
-// The caller has asked `skipped` of `node`, and a child of a box that draws none skips
-// only where that box does, so the walk below asks it of nothing: asked of a boxless
-// element, it climbs every ancestor.
+// What an element without a box of its own draws, as one span, or null where it draws
+// nothing: the parts it shows as (`eachShownPart`) less the runtime's surfaces, its
+// words by their line boxes, and each sticky part where it is drawn and where it stands
+// in its own place, as `childIndex` reads them.
 function drawnSpan(node: Element): Box | null {
-  // One that displays nothing draws nothing, whatever it holds, such as a widget's
-  // controls for a layout the page isn't in.
-  if (getComputedStyle(node).display === "none") return null;
   const parts: Box[] = [];
-  eachRenderedChild(node, (child) => {
-    if (child instanceof Text) {
-      if (!child.data.trim()) return;
-      const box = union(contentsRects(child));
-      if (box) parts.push(box);
-      return;
-    }
-    if (!(child instanceof Element) || child.matches(SURFACES)) return;
-    const box = child.getBoundingClientRect();
-    if (!box.width && !box.height) {
-      const inner = drawnSpan(child);
-      if (inner) parts.push(inner);
-      return;
-    }
-    const moved = stuckShift(child);
-    parts.push(moved.x || moved.y ? union([box, shifted(box, moved.x, moved.y)]) : box);
-  });
-  return parts.length ? union(parts) : null;
+  eachShownPart(
+    node,
+    (part) => {
+      if (isText(part)) {
+        const box = union(contentsRects(part));
+        if (box) parts.push(box);
+        return;
+      }
+      const box = part.getBoundingClientRect();
+      const moved = stuckShift(part);
+      parts.push(
+        moved.x || moved.y ? union([box, shifted(box, moved.x, moved.y)]) : box,
+      );
+    },
+    (child) => child.matches(SURFACES),
+  );
+  return union(parts);
 }
 function childIndex() {
   const read = new Map<

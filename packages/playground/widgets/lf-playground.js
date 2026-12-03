@@ -30,12 +30,15 @@
  * submission and Reset are gone.
  *
  * The props hold the author's form as data (`readForm`): each field by its name, kind
- * and the values its controls can hold, the author's children the view places by their
- * places among them (`authoredChildren`), and whether the page writes its own buttons.
- * Each Mount and Command that reads or writes the author's nodes finds the playground
- * from a node the view drew (`closest`), and from there a field's controls by its name
- * (`fieldControls`), a placed child by its place, and the page's own buttons as
- * `inputs` finds them (`pageButtons`), which `Show` marks for the keys that name them.
+ * and the values its controls can hold, the author's children each outlet places by
+ * their places among them (`authoredChildren`), and whether the page writes its own
+ * buttons. Each Mount and Command that reads or writes the author's nodes finds the
+ * playground from a node the view drew (`closest`), and from there each node by what
+ * it is, as `inputs` does: a field's controls by its name (`fieldControls`), a preset,
+ * an aside or the output by its tag, and the page's own buttons by their type
+ * (`pageButtons`), which `Show` marks for the keys that name them. A place would name
+ * another child once a script moved one out of the author's children, as the page
+ * may move its buttons, until `inputs` read them again.
  *
  * The working configuration is page state: the `tune` verb records it, and declares
  * `unsent`, since it is what the user hasn't sent. So a reload, every tab, another
@@ -488,7 +491,7 @@ function tuneValues(state                         ) {
 // ---------- the component ----------
 
 // Places among the author's children, in the order `authoredChildren` gives them,
-// where an outlet or a Mount finds them.
+// where an outlet finds them.
 const Places = Schema.Array(Schema.Number);
 const Preset = Schema.Struct({
   place: Schema.Number,
@@ -506,8 +509,6 @@ const Props = Schema.Struct({
   asides: Places,
   stage: Places,
   output: Schema.Number,
-  // The field each `<output for>` slot shows, in the slots' order.
-  slots: Schema.Array(Schema.String),
   // Whether the page writes its own submission, and its own Reset.
   pageSubmit: Schema.Boolean,
   pageReset: Schema.Boolean,
@@ -750,19 +751,16 @@ const Controls = Mount.makeStream("PlaygroundControls", {}, (pane             ) 
 
 /** The presets, which the bar's outlet places, each a group of its words and a press
  *  the playground builds inside it, since the preset is the addressable member a
- *  comment outlines. Each draw names the presets by their places, where the Mount finds
- *  them among the author's children. A press tells `update` which preset; each press
- *  says whether the configuration holds its settings. */
+ *  comment outlines. Each draw names the presets in their order, and the Mount finds
+ *  them among the author's children by their tag, as `inputs` does. A press tells
+ *  `update` which preset; each press says whether the configuration holds its
+ *  settings. */
 const Presets = Mount.makeStream(
   "PlaygroundPresets",
   {
     args: {
       presets: Schema.Array(
-        Schema.Struct({
-          place: Schema.Number,
-          label: Schema.String,
-          pressed: Schema.Boolean,
-        }),
+        Schema.Struct({ label: Schema.String, pressed: Schema.Boolean }),
       ),
     },
   },
@@ -796,10 +794,10 @@ const Presets = Mount.makeStream(
         );
         yield* Stream.runForEach(changes, ({ presets }) =>
           Effect.sync(() => {
-            const authored = authoredChildren(host);
+            const nodes = authoredChildren(host).filter(isTag("lf-playground-preset"));
             const placed = presets.flatMap((preset, index) => {
-              const node = authored[preset.place];
-              return node instanceof HTMLElement ? [{ ...preset, node, index }] : [];
+              const node = nodes[index];
+              return node ? [{ ...preset, node, index }] : [];
             });
             indexes = new Map(placed.map(({ node, index }) => [node, index]));
             for (const [node, made] of presses)
@@ -1048,15 +1046,14 @@ const unsentOf = new WeakMap                               ();
  *  playground's fields take no input and the page's own buttons are gone; a live one's
  *  carry the mark the keys name them by (`ACTION`). It finds the playground from the
  *  node it stands on, and on each draw the controls of the fields, the slots and the
- *  output the draw names. */
+ *  output, each by what it is, so a script that moves the author's nodes moves
+ *  nothing the draw writes to. */
 const Show = Mount.makeStream(
   "PlaygroundShow",
   {
     args: {
       interactive: Schema.Boolean,
       fields: Schema.Array(Field),
-      slots: Schema.Array(Schema.String),
-      output: Schema.Number,
       submitWords: Schema.String,
       submitRoom: Schema.String,
       values: Configuration,
@@ -1147,8 +1144,8 @@ const Show = Mount.makeStream(
           // A script's instruction takes the place of the output's words, readings
           // included; a reading anywhere else in the playground stays and follows its
           // field.
-          const output = authoredChildren(host)[next.output];
-          if (output instanceof HTMLElement) {
+          const output = authoredChildren(host).find(isTag("lf-playground-output"));
+          if (output) {
             if (next.instruction !== null) {
               if (!output.hasAttribute("data-lf-gen")) {
                 output.replaceChildren();
@@ -1249,22 +1246,18 @@ function detailTitle(owner             )         {
 /** Expansive detail popovers authored inside `<label>` or `<legend>` elements in
  *  `<aside>`. Leaf's preview runtime (`lfPreview` `surface`) owns hover, focus, touch
  *  hold, sibling sweeps across `<aside>`, linger, and Escape; pressing the inline info
- *  button pins the card open with a title and Close button. It finds the asides at the
- *  places its first draw names, among the author's children of the playground it
- *  stands in. */
+ *  button pins the card open with a title and Close button. It finds the asides as it
+ *  starts, among the author's children of the playground it stands in, by their tag,
+ *  as `inputs` does. */
 const Details = Mount.make(
   "PlaygroundDetails",
-  { args: { asides: Places } },
-  (node             , args, changes) =>
+  {},
+  (node             , _args, changes) =>
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           const host = playgroundOf(node);
-          const authored = authoredChildren(host);
-          const asides = args.asides.flatMap((place) => {
-            const aside = authored[place];
-            return aside instanceof HTMLElement ? [aside] : [];
-          });
+          const asides = authoredChildren(host).filter(isTag("aside"));
           const controller = new AbortController();
           const { signal } = controller;
           const restore                 = [];
@@ -1693,8 +1686,6 @@ export const Playground = Html.component({
     const show = Show({
       interactive,
       fields,
-      slots: props.slots,
-      output,
       submitWords,
       submitRoom,
       values: model.values,
@@ -1721,8 +1712,7 @@ export const Playground = Html.component({
           })
           .onMount(
             Presets({
-              presets: presets.map(({ place, label, settings }) => ({
-                place,
+              presets: presets.map(({ label, settings }) => ({
                 label,
                 pressed: Object.entries(settings).every(([name, value]) =>
                   same(model.values[name], value),
@@ -1873,7 +1863,7 @@ export const Playground = Html.component({
       )
       .onMount(Contribute     ({ keys: { title: "In a playground", rows } }))
       .children(
-        asides.length ? h.span.attr("hidden", "").onMount(Details({ asides })) : null,
+        asides.length ? h.span.attr("hidden", "").onMount(Details()) : null,
         !asides.length && presets.length ? controlsPane : null,
         h.div
           .class("lf-playground-preview-region")
@@ -2088,11 +2078,9 @@ function readForm(get                 , host             ) {
       ),
     };
   });
-  const slots = slotsOf(host).map(({ name }) => {
+  for (const { name } of slotsOf(host))
     if (!fields.some((field) => field.name === name))
       throw new Error(`<output for="${name}"> names no field`);
-    return name;
-  });
   return {
     id: host.id,
     interactive: !host.closest("[data-lf-exhibit]"),
@@ -2101,7 +2089,6 @@ function readForm(get                 , host             ) {
     asides: asides.map(({ place }) => place),
     stage,
     output: output.place,
-    slots,
     pageSubmit: pageSubmit !== null,
     pageReset: pageReset !== null,
     initialEdited,

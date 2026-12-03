@@ -50,7 +50,6 @@ const props = (state) => ({
   asides: [],
   stage: [],
   output: 0,
-  slots: [],
   pageSubmit: false,
   pageReset: false,
   initialEdited: {},

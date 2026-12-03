@@ -156,3 +156,31 @@ test("a reading follows its field while a script's provider writes the instructi
     host.remove();
   }
 });
+
+test("a script's instruction reaches the output after the page's script moves its buttons", async () => {
+  const host = await playground(
+    "moved-buttons",
+    `
+    <label>Title <input name="title" value="x"></label>
+    <div id="moved-buttons-preview"><div id="moved-buttons-toolbar"></div></div>
+    <button type="submit">Use</button><button type="reset">Reset</button>
+    <lf-playground-output>Build it.</lf-playground-output>
+    <p id="moved-buttons-after">After</p>`,
+  );
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  try {
+    host.instruction = "first";
+    await settled();
+    // The page's script places its buttons in its preview, out of the children the
+    // author wrote in the playground, as the playground's guidance lets it.
+    host
+      .querySelector("#moved-buttons-toolbar")
+      .append(...host.querySelectorAll("button[type=submit], button[type=reset]"));
+    host.instruction = "second";
+    await settled();
+    assert.equal(host.querySelector("lf-playground-output").textContent, "second");
+    assert.equal(host.querySelector("#moved-buttons-after").textContent, "After");
+  } finally {
+    host.remove();
+  }
+});

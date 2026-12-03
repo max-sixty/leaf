@@ -525,6 +525,266 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
     )
 
 
+def test_antigravity_summary_db_holds_background_work_and_backs_cli(
+    agy_claimed, monkeypatch, tmp_path
+):
+    """Desktop App `GetConversation` drops to `RUN_STATE_IDLE` once the parent
+    turn stops even while a background subagent, non-daemon command, or timer
+    runs. `<app_data>/conversation_summaries.db`'s `not_fully_idle` keeps
+    `live_turn()` `busy` (preventing premature start lapse and wake) until
+    background work finishes, never overrides `RUN_STATE_CANCELLING`, and also
+    supplies `live_turn()` and `session_name()` for `agy` CLI when
+    `GetConversation` returns 404."""
+    import sqlite3
+    from datetime import datetime
+
+    from leaf.commands import tasks as tasks_model
+    from leaf.records import activity as activity_model
+
+    page_dir, sid = agy_claimed
+    app_data = tmp_path / "agy data #1"
+    app_data.mkdir()
+    db_path = app_data / "conversation_summaries.db"
+
+    def write_row(
+        conv_id: str,
+        status: str,
+        not_fully_idle: int,
+        last_modified_time: str,
+        title: str = "",
+    ) -> None:
+        conn = sqlite3.connect(db_path)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS conversation_summaries (
+                    conversation_id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT '',
+                    not_fully_idle NUMERIC NOT NULL DEFAULT 0,
+                    last_modified_time DATETIME NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO conversation_summaries
+                    (conversation_id, title, status, not_fully_idle, last_modified_time)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (conv_id, title, status, not_fully_idle, last_modified_time),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    fake_exe = tmp_path / "language_server"
+    fake_exe.write_text("#!/bin/sh\nexit 0\n")
+    fake_exe.chmod(0o755)
+    antigravity_model.ANTIGRAVITY_ENDPOINT.write(
+        state_model.session_file(sid, "antigravity"),
+        {
+            "address": "127.0.0.1:58804",
+            "token": "tok",
+            "pid": os.getpid(),
+            "exe": str(fake_exe),
+            "app_data": str(app_data),
+        },
+    )
+
+    hooks_model.cmd_hook(
+        "antigravity",
+        {"hookEventName": "PreInvocation", "conversationId": sid, "invocationNum": 0},
+    )
+    todo = tasks_model.cmd_create(page_dir, "page", "Audit in subagent")
+    tasks_model.cmd_status(page_dir, todo["id"], "running", "Subagent auditing code")
+    sessions_model.close_session_turn(sid)
+    rec = _session_record(sid)
+    t1_open = rec["turn_opened"]
+    t1_end = rec["turn_closed"]
+    assert t1_open is not None and t1_end is not None
+
+    rpc_response: dict = {
+        "state": {
+            "runState": "RUN_STATE_IDLE",
+            "updateTime": "2026-12-03T23:24:40.430884Z",
+        }
+    }
+    clock = [200.0]
+    monkeypatch.setattr(antigravity_model.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(
+        antigravity_model, "_antigravity_conversations", antigravity_model.Slot()
+    )
+    monkeypatch.setattr(
+        antigravity_model, "_antigravity_summaries", antigravity_model.Slot()
+    )
+    antigravity_model._antigravity_no_conversation_service.clear()
+    monkeypatch.setattr(
+        antigravity_model,
+        "_fetch_antigravity_conversation",
+        lambda _sid, _ep: dict(rpc_response),
+    )
+
+    nudges: list[tuple] = []
+    monkeypatch.setattr(
+        antigravity_model.AntigravityHarness,
+        "nudge",
+        lambda self, p, q, **kw: nudges.append((p, kw.get("kind"))) or True,
+    )
+
+    harness = antigravity_model.AntigravityHarness(sid, "Antigravity")
+
+    # 1. Parent turn closed (`RUN_STATE_IDLE`), background subagent still running (`not_fully_idle=1`):
+    #    `live_turn()` reports `busy` dated `turn_opened`, `start_holds` stays True, and no wake fires.
+    write_row(
+        sid,
+        "CASCADE_RUN_STATUS_IDLE",
+        1,
+        "2026-12-03 23:24:40.430884+00:00",
+        "Desktop session",
+    )
+    live_bg = harness.live_turn()
+    assert live_bg == {"state": "busy", "since": t1_open, "command": False}
+    assert activity_model.start_holds(
+        {"turn": rec["turn"], "ts": t1_open},
+        {"turn": rec["turn"], "live_turn": live_bg},
+        ended=datetime.fromisoformat(t1_end),
+    )
+    wake_model.wake_interrupted(page_dir, {"live_turn": live_bg, "listening": False})
+    assert nudges == []
+
+    # 2. User cancellation (`RUN_STATE_CANCELLING`) is never overridden by `not_fully_idle=1`.
+    clock[0] += antigravity_model.REGISTRY_READ_S
+    rpc_response["state"] = {
+        "runState": "RUN_STATE_CANCELLING",
+        "updateTime": "2026-12-03T23:24:45Z",
+    }
+    assert harness.live_turn() == {
+        "state": "idle",
+        "since": "2026-12-03T23:24:45Z",
+        "command": False,
+    }
+
+    # 3. Background work finishes (`not_fully_idle=0`, `RUN_STATE_IDLE`):
+    #    `live_turn()` flips to `idle`, start lapses, and `wake_interrupted` wakes for the stalled to-do.
+    clock[0] += antigravity_model.REGISTRY_READ_S
+    rpc_response["state"] = {
+        "runState": "RUN_STATE_IDLE",
+        "updateTime": "2026-12-03T23:25:08.340641Z",
+    }
+    write_row(
+        sid,
+        "CASCADE_RUN_STATUS_IDLE",
+        0,
+        "2026-12-03 23:25:08.340641+00:00",
+        "Desktop session",
+    )
+    live_done = harness.live_turn()
+    assert live_done == {
+        "state": "idle",
+        "since": "2026-12-03T23:25:08.340641Z",
+        "command": False,
+    }
+    assert not activity_model.start_holds(
+        {"turn": rec["turn"], "ts": t1_open},
+        {"turn": rec["turn"], "live_turn": live_done},
+        ended=datetime.fromisoformat(t1_end),
+    )
+    wake_model.wake_interrupted(page_dir, {"live_turn": live_done, "listening": False})
+    assert nudges == [(page_dir, "due")]
+
+    # 4. `agy` CLI (`GetConversation` returns None / 404): `conversation_summaries.db`
+    #    supplies `live_turn()` and `session_name()`, ignoring Go's zero timestamp.
+    sid_cli = "agy-cli-summary"
+    antigravity_model.ANTIGRAVITY_ENDPOINT.write(
+        state_model.session_file(sid_cli, "antigravity"),
+        {
+            "address": "127.0.0.1:59998",
+            "token": "",
+            "pid": os.getpid(),
+            "app_data": str(app_data),
+        },
+    )
+    monkeypatch.setattr(
+        antigravity_model, "_fetch_antigravity_conversation", lambda _sid, _ep: None
+    )
+    cli_harness = antigravity_model.AntigravityHarness(sid_cli, "Antigravity")
+
+    # Brand-new conversation with Go zero time and no recorded turn_opened -> None.
+    write_row(
+        sid_cli,
+        "CASCADE_RUN_STATUS_RUNNING",
+        1,
+        "0001-01-01 00:00:00+00:00",
+        "CLI investigation",
+    )
+    clock[0] += antigravity_model.REGISTRY_READ_S
+    assert cli_harness.live_turn() is None
+    assert cli_harness.session_name() == "CLI investigation"
+
+    # Once a turn opens, `busy` dates from `turn_opened` even with Go zero time,
+    # and stays `busy` while `CASCADE_RUN_STATUS_IDLE` + `not_fully_idle=1`.
+    cli_open = "2026-12-03T23:25:30+00:00"
+    sessions_model.write_session(
+        {
+            "id": sid_cli,
+            "generation": "g1",
+            "ended": None,
+            "turn": "t1",
+            "turn_opened": cli_open,
+            "turn_closed": "2026-12-03T23:25:35+00:00",
+            "revision": 1,
+            "provider": False,
+            "lifetime": {"pid": os.getpid()},
+        }
+    )
+    clock[0] += antigravity_model.REGISTRY_READ_S
+    write_row(
+        sid_cli,
+        "CASCADE_RUN_STATUS_IDLE",
+        1,
+        "2026-12-03 23:25:35.5+00:00",
+        "CLI investigation",
+    )
+    assert cli_harness.live_turn() == {
+        "state": "busy",
+        "since": cli_open,
+        "command": False,
+    }
+
+    # CLI cancellation (`CASCADE_RUN_STATUS_CANCELING`, single-L) returns `idle`
+    # even while `not_fully_idle=1`.
+    clock[0] += antigravity_model.REGISTRY_READ_S
+    write_row(
+        sid_cli,
+        "CASCADE_RUN_STATUS_CANCELING",
+        1,
+        "2026-12-03 23:25:38+00:00",
+        "CLI investigation",
+    )
+    assert cli_harness.live_turn() == {
+        "state": "idle",
+        "since": "2026-12-03T23:25:38+00:00",
+        "command": False,
+    }
+
+    # Fully idle CLI row normalizes SQLite timestamp to RFC 3339.
+    clock[0] += antigravity_model.REGISTRY_READ_S
+    write_row(
+        sid_cli,
+        "CASCADE_RUN_STATUS_IDLE",
+        0,
+        "2026-12-03 23:25:40.811812+00:00",
+        "CLI investigation",
+    )
+    assert cli_harness.live_turn() == {
+        "state": "idle",
+        "since": "2026-12-03T23:25:40.811812+00:00",
+        "command": False,
+    }
+
+
 def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_path):
     """`antigravity_generate` runs `agy -p --output-format json --json-schema`,
     strips session identity vars, validates output, and maps 429 to `RateLimited`."""

@@ -87,7 +87,8 @@ import {
   anchorFor,
   anchorName,
 } from "../../dom/css-anchors.js";
-import { renderedParent } from "../../lib/shadow-tree.js";
+import { onTransformSettled } from "../../dom/motion.js";
+import { renderedParent, renderedUnder } from "../../lib/shadow-tree.js";
 import type {
   ComputePositionConfig,
   ComputePositionReturn,
@@ -385,6 +386,9 @@ export function floatingPlacement({
         ancestorScroll: false,
       });
       const stopCovers = watchCovers(update);
+      const stopMotion = onTransformSettled((moved) => {
+        if (renderedUnder(element, moved) || renderedUnder(moved, element)) update();
+      });
       // Visibility can change without moving or resizing a box. Observe the subject's
       // composed ancestry alongside Floating UI's geometry watch, including while the
       // surface is withheld. A `display: contents` subject has no box of its own, so its
@@ -415,6 +419,7 @@ export function floatingPlacement({
       observeVisibility();
       stopWatching = () => {
         visibility.disconnect();
+        stopMotion();
         stopCovers();
         stopGeometry();
       };

@@ -341,7 +341,8 @@ export const leafServices =
         Effect.sync(() => {
           const application = mounted();
           if (!application) return;
-          if ("obligation" in to) void application.openObligation(to.obligation);
+          if ("obligation" in to)
+            void application.openObligation(to.obligation, { from: element });
           else if ("nextOnMeIn" in to)
             void application.nextObligation({ within: to.nextOnMeIn, from: element });
           else

@@ -36,6 +36,7 @@ import {
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
 import { scrollRange } from "../lib/scroll-range.js";
+import { motionMoved } from "./motion.js";
 
 
 
@@ -863,12 +864,61 @@ function scrollPadding(style                     ) {
     left: inset("Left"),
   };
 }
+// Where layout put `el`'s border box, in client coordinates, leaving out every transform
+// on it and its ancestors listed in `moved`. Any other box stands where a script reads
+// it. A moved box stands at its offset from its offset parent's laid-out box, less the
+// scrolls between, which offsets leave out. Offsets are whole pixels, so each step can
+// stray half a pixel. A static body's offsets count from the document's corner, and a
+// fixed box's from the window's. Null where a box on the way has no offset to read, or a
+// zoom scales its offsets.
+export function laidOut(el         , moved              )                 {
+  if (!moved.has(el)) return el.getBoundingClientRect();
+  if (!isHTML(el) || (el.currentCSSZoom ?? 1) !== 1) return null;
+  const parent = el.offsetParent;
+  let left = el.offsetLeft;
+  let top = el.offsetTop;
+  const box = () => new DOMRect(left, top, el.offsetWidth, el.offsetHeight);
+  if (!parent) return getComputedStyle(el).position === "fixed" ? box() : null;
+  if (parent === document.body && getComputedStyle(parent).position === "static") {
+    left -= scrollX;
+    top -= scrollY;
+  } else {
+    const from = laidOut(parent, moved);
+    if (
+      !from ||
+      (isHTML(parent) &&
+        parent.offsetWidth > 0 &&
+        Math.abs(from.width - parent.offsetWidth) > 1)
+    )
+      return null;
+    left += from.left + parent.clientLeft - parent.scrollLeft;
+    top += from.top + parent.clientTop - parent.scrollTop;
+  }
+  for (let at = renderedParent(el); at !== parent; at = renderedParent(at)) {
+    if (!isElement(at)) return null;
+    left -= at.scrollLeft;
+    top -= at.scrollTop;
+  }
+  return box();
+}
+// Where `el`'s border box stands at rest: its live client rect unless an active
+// `motion()` transform moves `el` or an ancestor, in which case its untransformed
+// laid-out box so chrome anchored or seated beside it stays still through the flight.
+export function restingBox(el         )          {
+  const moved = motionMoved(el);
+  return (moved && laidOut(el, moved)) || el.getBoundingClientRect();
+}
 // The box an element shows as (`elementBox`, lib/shown-box.js), and for the document's
 // scroller the band of the window it shows.
 export function shownBox(el         )          {
   if (el === document.scrollingElement) {
     const { left, top, right, bottom } = layoutWindow(el.ownerDocument);
     return new DOMRect(left, top, right - left, bottom - top);
+  }
+  const moved = motionMoved(el);
+  if (moved) {
+    const laid = laidOut(el, moved);
+    if (laid && (laid.width || laid.height)) return laid;
   }
   return elementBox(el);
 }
@@ -943,7 +993,7 @@ function drawnFrame(part         )                 {
 // its corner, so a comment on one shape of a drawing stands on that shape rather than at
 // the drawing's edge. An element with no shown part has none.
 export const shownExtent = (el         ) =>
-  union(shownParts(el).map((part) => part.getBoundingClientRect()));
+  union(shownParts(el).map((part) => restingBox(part)));
 // How far what Leaf draws round `box` reaches past its left and right edges to take in
 // a list marker beside it, in CSS pixels. The browser draws an outside marker beyond
 // its item's border box, in the column the list keeps for it, and gives the marker no
@@ -1109,7 +1159,7 @@ function scaleOf(box         )                           {
 // What `part` draws: its border box, reaching over a list marker beside it.
 function inkOf(
   part         ,
-  rect          = part.getBoundingClientRect(),
+  rect          = restingBox(part),
   scale                           = scaleOf(part),
 )      {
   const reach = markerReach(part);
@@ -1140,7 +1190,7 @@ function markedOf(
   room         = bandRoom(part),
   scale                           = scaleOf(part),
 )      {
-  const rect = part.getBoundingClientRect();
+  const rect = restingBox(part);
   const ink = inkOf(part, rect, scale);
   return {
     left: ink.left - room * scale.x,

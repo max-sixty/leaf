@@ -1,5 +1,5 @@
 lf-deck {
-  --lf-deck-bar-h: calc(var(--lf-line) + var(--lf-sp-2));
+  --lf-deck-bar-h: calc(var(--lf-line) + var(--lf-sp-3));
   --lf-deck-edge: 6px;
   display: block;
   position: relative;
@@ -22,6 +22,7 @@ lf-deck[data-lf-deck-flying] {
   align-items: center;
   gap: var(--lf-sp-2);
   min-block-size: var(--lf-deck-bar-h);
+  padding-block: var(--lf-sp-1);
   font: var(--lf-font-small);
   color: var(--lf-muted);
 }
@@ -32,7 +33,7 @@ lf-deck[data-lf-deck-flying] {
   flex: 1;
   flex-direction: column;
   justify-content: center;
-  gap: 3px;
+  gap: 0;
   min-inline-size: 0;
 }
 /* The count holds its line before the first reading fills it, so the marks above it
@@ -46,26 +47,73 @@ lf-deck[data-lf-deck-flying] {
 }
 .lf-deck-pips {
   display: flex;
+  align-items: flex-end;
   gap: 3px;
 }
+/* Segmented progress pips share one horizontal strip whose items shrink evenly for
+   long decks and narrow touch screens, so they opt out of the 44px touch-width floor
+   while keeping a full 24px vertical hit box. Each pip carries two tracks: a 2px
+   current-location line above and a 4px status bar below, so the active card's
+   completion state stays visible. */
 .lf-deck-pip {
+  --lf-aim-floor: 0px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 3px;
   flex: 1;
+  min-inline-size: 0;
   max-inline-size: 28px;
+  block-size: 24px;
+  padding-block: 0 3px;
+}
+.lf-deck-pip-here {
+  display: block;
+  inline-size: 100%;
+  block-size: 2px;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color var(--lf-motion-mark) var(--lf-motion-ease);
+}
+.lf-deck-pip-here[data-lf-current] {
+  background: var(--lf-ink);
+}
+.lf-deck-pip-bar {
+  display: block;
+  inline-size: 100%;
   block-size: 4px;
   border-radius: 999px;
   background: var(--lf-rule);
+  transition:
+    background-color var(--lf-motion-mark) var(--lf-motion-ease),
+    transform var(--lf-motion-mark) var(--lf-motion-ease);
 }
-.lf-deck-pip[data-lf-state="done"] {
+/* Card status uses Leaf's canonical party/settled marks (tokens.css, "Leaf's own
+   marks"): green for On Me (waiting on user), blue for waiting on the agent, and
+   muted settled ink once answered so remaining green items stand out. */
+.lf-deck-pip-bar[data-lf-state="waiting"] {
   background: var(--lf-ok);
 }
-.lf-deck-pip[data-lf-state="agent"] {
+.lf-deck-pip-bar[data-lf-state="agent"] {
+  background: var(--lf-accent);
+}
+.lf-deck-pip-bar[data-lf-state="done"] {
   background: var(--lf-muted);
 }
-.lf-deck-pip[data-lf-state="open"] {
-  background: var(--lf-ink-2);
+.lf-deck-summary {
+  flex: none;
+  font: inherit;
 }
-/* Where the cards stood once the pass is over: a quiet frame saying what is left, with
-   the way back in as words, since no symbol says "go through what's left". */
+@media (hover: hover) {
+  button.lf-deck-pip:hover > .lf-deck-pip-bar {
+    transform: scaleY(1.35);
+  }
+  button.lf-deck-pip:hover > .lf-deck-pip-bar:not([data-lf-state="waiting"], [data-lf-state="agent"], [data-lf-state="done"]) {
+    background: var(--lf-muted);
+  }
+}
+/* Where the cards stood once the pass is over: a quiet dashed frame while cards still
+   wait, and a solid card frame once every card is answered. */
 .lf-deck-end:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
@@ -76,6 +124,11 @@ lf-deck[data-lf-deck-flying] {
   border: 1px dashed var(--lf-rule);
   border-radius: var(--lf-r);
   color: var(--lf-muted);
+}
+.lf-deck-end[data-lf-complete]:not([hidden]) {
+  border-style: solid;
+  background: var(--lf-card);
+  color: var(--lf-ink);
 }
 .lf-deck-end > p {
   margin: 0;
@@ -209,47 +262,62 @@ lf-deck[data-lf-deck-flying] {
     }
   }
 }
-/* Told it has a definite height to fill (`--lf-full-height`, layouts.css), as a
- * workspace's body, the deck is the box that scrolls there (layouts.css), and its bar
- * sticks at its top, so a card taller than the region scrolls under the bar and the bar
- * never leaves the window. The bar adds its height to `--lf-top` for the cards, as any
- * sticky header does (module-scroll-and-motion.md, "Sticky headers"), so what `m` or a
- * Tab brings into view lands below it, the end of the pass included. The deck tells its
- * bar it fills a height with a property of its own rather than passing `--lf-full-height`
- * on, which would tell its cards they have a height to fill; each deck sets that property
- * afresh, so a deck inside another's card keeps a bar that scrolls.
- * Rejected: the deck filling the region with the open card scrolling inside its own
- * frame. `m` reveals an answer through the scrollports round it, so it scrolled the
- * card to its options and left the card's question above them, out of view. */
+/* The bar sticks at the top of the deck's scroller — the window in a document Layout, or
+ * the deck itself when it fills a workspace — so a tall card scrolls under it and Back,
+ * Later and progress stay in reach. It adds its height to `--lf-top` for the cards and
+ * recap, as any sticky header does (module-scroll-and-motion.md, "Sticky headers"), so
+ * `m` and Tab land below it. `--lf-deck-top` snapshots the incoming `--lf-top` before
+ * the cards add the bar's height so the bar and cards don't self-reference. */
 @media screen {
   html[data-lf-interactive] lf-deck {
-    --lf-deck-fills: 0;
     --lf-deck-top: var(--lf-top);
   }
-  @container style(--lf-full-height: 1) {
-    html[data-lf-interactive] lf-deck {
-      --lf-deck-fills: 1;
-    }
+  html[data-lf-interactive]
+    lf-deck
+    > [data-lf-gen]
+    > .lf-deck-drawing
+    > .lf-deck-sentinel {
+    block-size: 1px;
+    margin-block-end: -1px;
+    pointer-events: none;
   }
-  @container style(--lf-deck-fills: 1) {
-    html[data-lf-interactive]
-      lf-deck
-      > [data-lf-gen]
-      > .lf-deck-drawing
-      > .lf-deck-bar {
-      position: sticky;
-      top: var(--lf-top);
-      --lf-head-inset: 0px;
-      z-index: 3;
-      background: var(--lf-paper);
-    }
-    html[data-lf-interactive] lf-deck > [data-lf-view],
-    html[data-lf-interactive]
-      lf-deck
-      > [data-lf-gen]
-      > .lf-deck-drawing
-      > .lf-deck-end {
-      --lf-top: calc(var(--lf-deck-top) + var(--lf-deck-bar-h));
-    }
+  html[data-lf-interactive]
+    lf-deck
+    > [data-lf-gen]
+    > .lf-deck-drawing
+    > .lf-deck-bar {
+    position: sticky;
+    top: var(--lf-deck-top);
+    --lf-head-inset: 0px;
+    z-index: 3;
+    background: var(--lf-paper);
+  }
+  html[data-lf-interactive]
+    lf-deck
+    > [data-lf-gen]
+    > .lf-deck-drawing
+    > .lf-deck-bar::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    block-size: 1px;
+    background: transparent;
+    pointer-events: none;
+  }
+  html[data-lf-interactive]
+    lf-deck
+    > [data-lf-gen]
+    > .lf-deck-drawing
+    > .lf-deck-bar[data-lf-stuck]::after {
+    background: var(--lf-rule);
+  }
+  html[data-lf-interactive] lf-deck > [data-lf-view],
+  html[data-lf-interactive]
+    lf-deck
+    > [data-lf-gen]
+    > .lf-deck-drawing
+    > .lf-deck-end {
+    --lf-top: calc(var(--lf-deck-top) + var(--lf-deck-bar-h));
   }
 }

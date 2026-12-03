@@ -44,7 +44,7 @@ import { pageRange } from "../../../dom/native-selection.js";
 import { cancelRender, nextRender, sizeObserver } from "../../../lib/frame-pass.js";
 import { sameAnchor } from "../../../base/anchor-coordinate.js";
 import { declareOffFlowSurface } from "../../../readings/off-flow.js";
-import { shownBox } from "../../../dom/geometry.js";
+import { restingBox, shownBox } from "../../../dom/geometry.js";
 import {
   passageBlock,
   passageGeometry,
@@ -390,7 +390,7 @@ export function createFloatingResponsePlacement({
         const box = anchorGeometry(response.anchor)?.box;
         return box
           ? new DOMRect(box.left, box.top, box.width, box.height)
-          : target.getBoundingClientRect();
+          : restingBox(target);
       },
     };
     observationModes ??= {

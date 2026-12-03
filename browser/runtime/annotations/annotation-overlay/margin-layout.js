@@ -63,10 +63,12 @@ import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js"
 import {
   clippedContents,
   clippedRect,
+  restingBox,
   scrollsContent,
   shellRight,
   shownExtent,
 } from "../../dom/geometry.js";
+import { onTransformSettled } from "../../dom/motion.js";
 import {
   closedOver,
   openRoot,
@@ -596,6 +598,16 @@ export function mountMarginLayer(root             , projection             ) {
     scheduleStirReading();
   });
   watchScrollEnds((box) => placeCarriedRows(box, scheduleMarginLayout));
+  onTransformSettled((target) => {
+    if (inChrome(target)) return;
+    for (const options of rows.values()) {
+      const anchor = options.anchor();
+      if (anchor && (renderedUnder(anchor, target) || renderedUnder(target, anchor))) {
+        scheduleMarginLayout();
+        return;
+      }
+    }
+  });
 }
 
 // A row's face redrawn. The projection draws a row whenever what it shows changes, and a
@@ -787,7 +799,7 @@ function reach(
   for (let el = renderedParent(anchor); el && el !== main; el = renderedParent(el)) {
     let edge = reaches.get(el);
     if (edge === undefined) {
-      const b = el.getBoundingClientRect();
+      const b = restingBox(el);
       const style = getComputedStyle(el);
       // A box holding the page's prose, the column or a flow in it, is the page's
       // flow, not a figure extending into its rail, however wide its box, whether it
@@ -995,7 +1007,7 @@ const targetShown = (
 // tightening against non-region clips inside `target`.
 function targetView(target         , scroller         , bands           ) {
   const shown = (part         ) =>
-    clippedRect(part.getBoundingClientRect(), part, bands, pageScroller);
+    clippedRect(restingBox(part), part, bands, pageScroller);
   if (!visibleTargetParts(target).some(shown)) return null;
   if (scroller !== pageScroller && renderedUnder(scroller, target))
     return clippedContents(EVERYWHERE, scroller, bands, pageScroller);
@@ -1094,9 +1106,9 @@ function scheduleStirReading() {
       // by it again.
       const point = options.point();
       const subject =
-        point?.getBoundingClientRect() ??
+        (point ? restingBox(point) : null) ??
         words[0] ??
-        targetBox(target).getBoundingClientRect();
+        restingBox(targetBox(target));
       if (!withheld && subjectMoved(row, subject)) {
         scheduleMarginLayout();
         return;
@@ -1345,7 +1357,7 @@ function readRows(layer       , context             ) {
     });
     const scroller = enclosingScroller(at);
     const rootLane = scroller === pageScroller;
-    const box = anchor.getBoundingClientRect();
+    const box = restingBox(anchor);
     const whole = shownExtent(target);
     // A passage's row is about its words, so it stands within what shows of them and
     // is withheld once they are scrolled away, though the rest of the target shows.
@@ -1364,7 +1376,7 @@ function readRows(layer       , context             ) {
     const blockWhole = blockNode && shownExtent(blockNode);
     const blockBox = blockWhole && clippedRect(blockWhole, blockNode, bands, scroller);
     const block = blockNode && blockBox ? { node: blockNode, box: blockBox } : null;
-    const line = point?.getBoundingClientRect() ?? words[0];
+    const line = (point ? restingBox(point) : null) ?? words[0];
     const top =
       extent && line ? clamp(line.top, extent.top, extent.bottom) : extent?.top;
     const besideRail = railBeside(scroller);

@@ -44,6 +44,7 @@ import { elementFromPointAcross } from "../passages.js";
 import { inlineStyle, keepsText } from "../../lib/keeps.js";
 import { repaint } from "../../dom/repaint.js";
 import { scrolling, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
+import { movingBox, onTransformSettled } from "../../dom/motion.js";
 import type { Command, CommandRoute } from "../../dom/keyboard/bindings.js";
 import type { Box } from "../../base/box.js";
 
@@ -307,7 +308,8 @@ export function createCommandHints({
           binding,
           control,
           bindingBadge,
-          measured: !moving && Boolean(placement.visibleBounds(control)),
+          measured:
+            !moving && !movingBox(control) && Boolean(placement.visibleBounds(control)),
         });
     const lent = new Set<BindingBadge>();
     const lending = shown.map((route) => {
@@ -378,9 +380,9 @@ export function createCommandHints({
     }
     const chips: { seat: HTMLElement; owner: Element; corner: Box }[] = [];
     for (const { binding, presented, corner } of placed) {
-      // During a scroll only existing seats update; new chips wait for placement
-      // so they cannot flash at an unmeasured position.
-      if (moving && !seats.seated(presented)) continue;
+      // During a scroll or transform motion only existing seats update; new chips wait
+      // for placement so they cannot flash at an unmeasured position.
+      if ((moving || movingBox(presented)) && !seats.seated(presented)) continue;
       const seat = seats.draw(presented, spell(binding));
       chips.push({ seat, owner: presented, corner });
     }
@@ -399,16 +401,19 @@ export function createCommandHints({
   };
   let stopScrolls = () => {};
   let stopScrollEnds = () => {};
+  let stopMotion = () => {};
   function mount() {
     if (mounted) return;
     mounted = true;
     stopScrolls = watchScrolls(scrolled);
     stopScrollEnds = watchScrollEnds(paintAgain);
+    stopMotion = onTransformSettled(paintAgain);
   }
   function destroy() {
     if (mounted) {
       stopScrolls();
       stopScrollEnds();
+      stopMotion();
     }
     paintedMoving = false;
     mounted = false;

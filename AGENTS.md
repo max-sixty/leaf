@@ -613,12 +613,14 @@ that calls nothing of Leaf's (`browser/runtime/AGENTS.md`, "The library of share
 web code"), so a helper there that takes a step several widgets or views repeat adds
 nothing an author has to learn. The interface sprawls through additions that each
 look reasonable alone, and every later change keeps each one working, so Leaf keeps
-it small and coherent. Its size is how much an author has to learn and follow: how
-many names and rules it holds, and how complex each one is. So one name with which
-Leaf does some work itself can leave authors less to learn than a rule that every
-widget needing the work follows. A change meets a widget's need with the smallest
-interface it can, and `packages/AGENTS.md`, "A widget's need of Leaf", says what it
-weighs.
+it small and coherent. Its size is what an author must learn and decide: its names,
+its rules, and each option, field or mode they carry, since every caller choice
+grows the interface's cardinality. Before adding an option, field or mode, check
+whether Leaf can derive the behavior from context it already holds or fix its
+default rule for every caller. So one name with which Leaf does some work itself
+can leave authors less to learn than a rule that every widget needing the work
+follows. A change meets a widget's need with the smallest interface it can, and
+`packages/AGENTS.md`, "A widget's need of Leaf", says what it weighs.
 
 A smaller interface is worth a small visible difference. Where a name's work is to
 keep a look, a first paint or a behaviour exactly as it was, the name goes, and the

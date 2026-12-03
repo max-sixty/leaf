@@ -1,14 +1,10 @@
 /* lf-option: one alternative of an `lf-options` group, and the controls Leaf draws
  * inside it. It is a decorating widget's member (lf-options.js, "How it is drawn"): the
- * option's own words are the author's and show through its root's `<slot>`, and its
- * root holds the key badge, the mark and the § reference around them, since a mark
- * stands inside its option's box. The group tells each option its face (the `face`
- * property) as a host sets `state`, and records every pick; an option draws what it is
- * told and keys its mark's walk, and records nothing itself.
- *
- * Its own tag and module, since the registry declares its root (`shadow`) as it does
- * the group's: the page's readings, such as Go-to's list of controls, search the roots
- * the registry declares. */
+ * option's own words are the author's, and its view holds the key badge, the mark and
+ * the § reference around the place it gives them (`authored`), since a mark stands
+ * inside its option's box. The group tells each option its face (the `face` property)
+ * as a host sets `state`, and records every pick; an option draws what it is told and
+ * keys its mark's walk, and records nothing itself. */
 import {
   Command,
   Component,
@@ -26,6 +22,8 @@ import {
 } from "/runtime/widget-api.js";
 import {
   Contribute,
+  authored,
+  authoredChildren,
   defineWidget,
   widgetProps,
   type DrawnKeys,
@@ -59,15 +57,24 @@ const Face = Schema.Struct({
 });
 export type Face = typeof Face.Type;
 
+// What a widget's view drew, at the top of its box, short of the author's children it
+// holds (`authored`), where a nested option's own controls stand.
+export const DRAWN = ":scope > [data-lf-gen] > * >";
+
 // The mark's own scope and a pick's, which read the group as it stands when asked.
 export const markOf = (option: Element): HTMLElement | null =>
-  option.shadowRoot?.querySelector<HTMLElement>(".lf-pick[role=checkbox]") ?? null;
+  option.querySelector<HTMLElement>(`${DRAWN} .lf-pick[role=checkbox]`);
 export const badgeOf = (option: Element): Element | null =>
-  option.shadowRoot?.querySelector(".lf-key-badge") ?? null;
+  option.querySelector(`${DRAWN} .lf-key-badge`);
 export const optionsOf = (host: Element): HTMLElement[] =>
-  [...host.children].filter((c): c is HTMLElement => c.localName === "lf-option");
+  authoredChildren(host).filter(
+    (c): c is HTMLElement => c instanceof HTMLElement && c.localName === "lf-option",
+  );
 export const fieldOf = (host: Element): HTMLElement | null =>
-  host.shadowRoot?.querySelector<HTMLElement>(".lf-another leaf-text") ?? null;
+  host.querySelector<HTMLElement>(`${DRAWN} .lf-another leaf-text`);
+/** The group `option` answers in. */
+export const groupOf = (option: Element): HTMLElement | null =>
+  option.parentElement?.closest("lf-options") ?? null;
 // The thread the group's obligation names, where the user replies to the group. A page
 // obligation owns the ordinary add form below its options instead; an obligation
 // already inside a thread has no second form, so its surrounding thread owns the reply.
@@ -96,7 +103,7 @@ const noPreview = () => false as const;
 // mechanics from any of them. Enter replies in the thread holding the group, which the
 // component asks Leaf to open on its reply box.
 const markKeys = (option: Element): DrawnKeys<OptionMessage> => {
-  const host = option.parentElement as HTMLElement;
+  const host = groupOf(option) as HTMLElement;
   return {
     title: SECTION,
     rows: [
@@ -131,7 +138,7 @@ const ReadGroupThread = Command.make(
   { args: { option: ElementNode } },
   ({ option }) =>
     Effect.sync(() => {
-      const host = option.parentElement;
+      const host = groupOf(option);
       const thread = host && groupThread(host, readAtom);
       return thread ? OptionMessage.OpenedReply({ thread }) : Component.noop;
     }),
@@ -188,7 +195,7 @@ const OptionFace = Html.component({
       .children(
         pressable ? KeyBadge(h).key("key") : null,
         mark && pressable ? mark.onMount(Contribute({ keys: markKeys(option) })) : mark,
-        h.slot.key("slot"),
+        authored(h).key("words"),
         face?.ref ? Reference(h, face.ref, option).key("ref") : null,
       );
   },
@@ -216,7 +223,6 @@ const Reference = <Msg>(
     .children(text);
 
 defineWidget("lf-option", OptionFace, {
-  shadow: true,
   properties: ["face"],
   inputs: (option) => ({ option }),
 });

@@ -718,20 +718,23 @@ def test_a_shadow_tree_s_own_elements_keep_their_faces_where_its_slots_take_the_
     Leaf draws there (layer.py, `DRAWN_TEXT`): the tree's own elements, at its top level
     or deeper, are the widget's and keep its sheet's faces, while the markup the tree
     slots is the page's and wears the page's face. Were the face to reach the tree's
-    top level, a disclosure there would claim a frame and trim the first slotted
-    paragraph's margin once the widget drew."""
+    top level, a disclosure there would claim a frame and trim the margins of what it
+    holds."""
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Slotted",
                 '<h1>Slotted</h1><p><button id="own" type="button">Run</button></p>'
-                '<lf-worktree-diffs id="diffs"><lf-worktree id="tree" label="Changes"'
-                ' path="/work/leaf"'
-                ' status="clean" files="0" additions="0" deletions="0" open>'
-                '<p id="slotted">Readable <code id="code">a/b</code>.</p>'
-                "</lf-worktree></lf-worktree-diffs>",
+                '<lf-diff id="tree"><pre>\n'
+                "diff --git a/feeders/mount.py b/feeders/mount.py\n"
+                "--- a/feeders/mount.py\n+++ b/feeders/mount.py\n"
+                "@@ -1,2 +1,2 @@\n def bracket():\n"
+                '-    return "plastic"\n+    return "steel"\n</pre>'
+                '<lf-diff-note file="feeders/mount.py" side="new" at="2">'
+                'Readable <code id="code">a/b</code>.</lf-diff-note></lf-diff>',
             ),
+            packages=("diff",),
             reading=True,
         ),
     )
@@ -745,9 +748,9 @@ def test_a_shadow_tree_s_own_elements_keep_their_faces_where_its_slots_take_the_
       const body = Object.assign(document.createElement('div'),
         {className: 'lf-markdown-body'});
       body.append(button('drawn'));
-      root.append(button('top'), span, body);
-      return getComputedStyle(root.querySelector('details'))
-        .getPropertyValue('--lf-block-frame').trim();
+      const disclosure = document.createElement('details');
+      root.append(button('top'), span, body, disclosure);
+      return getComputedStyle(disclosure).getPropertyValue('--lf-block-frame').trim();
     }""")
     # The tree lays out its top level, which can stretch a box there.
     faces = {
@@ -766,7 +769,6 @@ def test_a_shadow_tree_s_own_elements_keep_their_faces_where_its_slots_take_the_
     assert frame in ("", "0")
     style = "(el, p) => getComputedStyle(el)[p]"
     assert page.locator("#code").evaluate(style, "overflowWrap") == "anywhere"
-    assert page.locator("#slotted").evaluate(style, "marginTop") != "0px"
 
 
 @pytest.mark.parametrize("reading", [True, False])

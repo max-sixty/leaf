@@ -172,8 +172,8 @@ def test_a_page_keeps_its_place_as_the_window_changes_width(browser, serve, regi
     resized(page, 1280, 1100)
     rendered(page)
     page.locator("#way-one").evaluate(
-        """option => [option, ...option.shadowRoot?.querySelectorAll('*') ?? [],
-                     ...option.querySelectorAll('*')].find(node => node.tabIndex >= 0).focus()"""
+        """option => [option, ...option.querySelectorAll('*')]
+                     .find(node => node.tabIndex >= 0).focus()"""
     )
     rendered(page)
     focused = page.evaluate(reading, None)

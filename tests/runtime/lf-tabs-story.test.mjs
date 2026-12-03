@@ -23,13 +23,8 @@ import {
 } from "../../packages/default/widgets/lf-tabs.js";
 import "../../packages/default/widgets/lf-parts.js";
 
-// A node is the same arg only as itself, as `inputs` marks the panels it reads.
-/** @param {string} tag */
-const node = (tag) => Equal.byReferenceUnsafe(document.createElement(tag));
-
 /** @param {string} id @param {object} [more] */
 const panel = (id, more = {}) => ({
-  node: node("lf-tab"),
   id,
   label: id,
   summary: null,
@@ -41,15 +36,9 @@ const panel = (id, more = {}) => ({
   ...more,
 });
 
-const host = node("lf-tabs");
-const initialPanels = ["one", "two", "three"].map((id) => panel(id));
 const props = {
-  host,
-  panelScope: Equal.byReferenceUnsafe({
-    host,
-    panels: initialPanels.map((each) => each.node),
-  }),
-  panels: initialPanels,
+  panels: ["one", "two", "three"].map((id) => panel(id)),
+  search: EMPTY_TAB_SEARCH,
   side: false,
   parts: false,
   root: false,
@@ -60,20 +49,16 @@ const props = {
   agent: "Claude",
   initialOpen: "one",
 };
-const [one, two, three] = props.panels.map((each) => each.node);
-
 /** Resolve the opening the story's last message asked for, after checking which panel
- * it opens, which it leaves and how. Its args hold the set's nodes, which are checked
- * as themselves. @param {any} s @param {object} expected */
+ * it opens, which it leaves and how, each by its panel's id. @param {any} s
+ * @param {object} expected */
 const opened = (s, expected) => {
   const [{ command }] = s.pending;
   assert.equal(command.name, "OpenPanel");
   const { open, previous = null, how } = /** @type {any} */ (expected);
-  assert.equal(command.args.open, open, "open");
-  assert.equal(command.args.previous, previous, "previous");
+  assert.equal(command.args.opens, open, "open");
+  assert.equal(command.args.left, previous, "previous");
   assert.equal(command.args.how, how, "how");
-  assert.equal(command.args.host, props.host, "host");
-  assert.deepEqual(command.args.panels, [one, two, three], "panels");
   s.resolve(OpenPanel, Component.noop);
 };
 
@@ -82,7 +67,6 @@ const opened = (s, expected) => {
 const tell = (story, given = {}) =>
   Effect.gen(function* () {
     const s = yield* Story.make(TabSet, { ...props, ...given });
-    s.shared(TabSearch, EMPTY_TAB_SEARCH);
     s.resolve(OpenPanel, Component.noop);
     story(s);
   }).pipe(Effect.scoped, Effect.runSync);
@@ -90,15 +74,14 @@ const tell = (story, given = {}) =>
 test("the set opens on the panel the runtime chose for it, and dresses its panels", () =>
   Effect.gen(function* () {
     const s = yield* Story.make(TabSet, { ...props, initialOpen: "two" });
-    s.shared(TabSearch, EMPTY_TAB_SEARCH);
     assert.equal(s.model.open, "two");
-    opened(s, { open: two, how: "arrival" });
+    opened(s, { open: "two", how: "arrival" });
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("a press opens its panel, and only a pointer's on the neighbour moves the underline", () =>
   tell((s) => {
     s.send(TabsMessage.PressedTab({ id: "two", pointer: true }));
-    opened(s, { open: two, previous: one, how: "press" });
+    opened(s, { open: "two", previous: "one", how: "press" });
     assert.deepEqual(
       { open: s.model.open, travel: s.model.travel },
       {
@@ -121,7 +104,7 @@ test("a press opens its panel, and only a pointer's on the neighbour moves the u
 test("a step opens its panel as a walk's step, without moving the underline", () =>
   tell((s) => {
     s.send(TabsMessage.SteppedToTab({ id: "two" }));
-    opened(s, { open: two, previous: one, how: "step" });
+    opened(s, { open: "two", previous: "one", how: "step" });
     assert.deepEqual(
       { open: s.model.open, travel: s.model.travel },
       {
@@ -134,7 +117,7 @@ test("a step opens its panel as a walk's step, without moving the underline", ()
 test("a reveal opens its panel as travel into it, which highlights its name", () =>
   tell((s) => {
     s.send(TabsMessage.RevealedPanel({ id: "three" }));
-    opened(s, { open: three, previous: one, how: "reveal" });
+    opened(s, { open: "three", previous: "one", how: "reveal" });
     assert.equal(s.model.open, "three");
   }));
 
@@ -145,7 +128,7 @@ test("a press on the open tab opens nothing new, and still brings its tab back",
       Component.noop,
     );
     s.send(TabsMessage.PressedTab({ id: "two", pointer: true }));
-    opened(s, { open: two, previous: two, how: "press" });
+    opened(s, { open: "two", previous: "two", how: "press" });
     // The line keeps travelling to where it was going.
     assert.equal(s.model.travel, true);
   }));
@@ -281,24 +264,16 @@ function pick({ answer, waiting, description }) {
 
 test("TabSet badges matching and active-match panels in a Scene, grouped side lists included", () =>
   Effect.gen(function* () {
-    const sideHost = node("lf-tabs");
-    const sidePanels = [
-      panel("one", { group: "Alpha" }),
-      panel("two", { group: "Alpha" }),
-      panel("three", { group: "Beta" }),
-    ];
     const sideProps = {
       ...props,
-      host: sideHost,
-      panelScope: Equal.byReferenceUnsafe({
-        host: sideHost,
-        panels: sidePanels.map((each) => each.node),
-      }),
       side: true,
-      panels: sidePanels,
+      panels: [
+        panel("one", { group: "Alpha" }),
+        panel("two", { group: "Alpha" }),
+        panel("three", { group: "Beta" }),
+      ],
     };
     const scene = yield* HtmlScene.make(TabSet, sideProps);
-    scene.shared(TabSearch, EMPTY_TAB_SEARCH);
     scene.resolve(OpenPanel, Component.noop);
     scene.expectMount(TrackStrip);
     scene.expectMount(Contribute);
@@ -342,7 +317,10 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
       },
     ]);
 
-    scene.shared(TabSearch, { open: true, counts: [2, 0, 1], active: 2 });
+    scene.props((given) => ({
+      ...given,
+      search: { open: true, counts: [2, 0, 1], active: 2 },
+    }));
     assert.deepEqual(chips(), [
       { hidden: "true", count: "2", tone: "warn", match: "match", children: [] },
       {
@@ -360,7 +338,7 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
       "Beta group. 1 match",
     ]);
 
-    scene.shared(TabSearch, EMPTY_TAB_SEARCH);
+    scene.props((given) => ({ ...given, search: EMPTY_TAB_SEARCH }));
     assert.deepEqual(chips(), [
       {
         hidden: "true",

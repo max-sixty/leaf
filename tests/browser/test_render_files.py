@@ -135,7 +135,7 @@ def test_a_markdown_preview_follows_the_editor_and_a_line_link_centres_its_line(
           (key) => element.lfElementsFor(key)[0]?.localName)"""
     ) == ["h2", "h2", "pre"]
     centred = """() => {
-      const root = document.querySelector('lf-file-editor').shadowRoot;
+      const root = document.querySelector('lf-file-editor');
       const line = root.querySelector('.cm-activeLine').getBoundingClientRect();
       const port = root.querySelector('.cm-scroller').getBoundingClientRect();
       const middle = (line.top + line.bottom) / 2 - port.top;
@@ -340,8 +340,8 @@ def test_a_preview_bound_to_a_file_follows_each_write_with_or_without_an_editor(
 def test_paper_keeps_the_files_words_and_drops_the_editors_controls(
     browser, serve, tmp_path
 ):
-    """The editor's controls leave paper by the one print rule every offer meets, from
-    inside its shadow tree; the file it shows is content, so its name and lines stay."""
+    """The editor's controls leave paper by the one print rule every offer meets; the
+    file it shows is content, so its name and lines stay."""
     file = tmp_path / "notes.md"
     file.write_text("Words worth printing.\n")
     url = serve(
@@ -436,7 +436,7 @@ def test_file_editor_uses_package_typography_and_the_inherited_focus_ring(
     expect(editor).to_be_focused()
     assert editor.evaluate(focus_paint) == ring
     assert widget.evaluate("node => getComputedStyle(node).outlineStyle") == "none", (
-        "retargeting editor focus to its shadow host drew a second ring"
+        "editor focus drew a second ring on the widget"
     )
     # Computed outlines can be completely clipped by CodeMirror's scrollport.
     # Count the custom cue's actual painted pixels inside the editor frame.
@@ -631,7 +631,7 @@ def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_p
         return [word, null];
       }));
       return [
-        face(document.querySelector("lf-file-editor").shadowRoot.querySelector(".cm-content")),
+        face(document.querySelector("lf-file-editor .cm-content")),
         face(document.querySelector(`pre code.language-${lang}`)),
       ];
     }"""
@@ -643,8 +643,7 @@ def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_p
             page.locator("#to-runbook").click()
         expect(editor).to_contain_text(shown)
         page.wait_for_function(
-            """() => document.querySelector("lf-file-editor").shadowRoot
-                .querySelector(".cm-content span[class]")"""
+            """() => document.querySelector("lf-file-editor .cm-content span[class]")"""
         )
         in_editor, in_block = page.evaluate(faces, [words, lang])
         assert all(in_block.values()), in_block
@@ -1250,7 +1249,7 @@ def test_a_first_read_that_waits_a_second_says_the_file_is_loading(
     def editor_room():
         return widget.evaluate(
             """host => {
-              const edit = host.shadowRoot.querySelector('.lf-file-editor-edit');
+              const edit = host.querySelector('.lf-file-editor-edit');
               const box = edit.getBoundingClientRect();
               return [box.top - host.getBoundingClientRect().top, box.height];
             }"""
@@ -1261,9 +1260,9 @@ def test_a_first_read_that_waits_a_second_says_the_file_is_loading(
         """host => {
           window.placeholdersShown = [];
           new MutationObserver(() => {
-            const shown = host.shadowRoot.querySelector('.cm-placeholder');
+            const shown = host.querySelector('.cm-placeholder');
             if (shown) window.placeholdersShown.push(shown.textContent);
-          }).observe(host.shadowRoot, {childList: true, subtree: true});
+          }).observe(host, {childList: true, subtree: true});
         }"""
     )
     # The page starts on the browser's own time. From here on only the test moves it, so

@@ -9,6 +9,7 @@ import {
   setChildLists,
   setChildren,
   setRenderedChildren,
+  tree,
 } from "/runtime/dom/dom-children.js";
 import { under } from "/runtime/lib/shadow-tree.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
@@ -201,6 +202,7 @@ function patch(beforeMarkup, afterMarkup = beforeMarkup) {
     diffWork: Infinity,
     touched: () => {},
     generated: () => false,
+    holder: tree,
   };
   return {
     live,

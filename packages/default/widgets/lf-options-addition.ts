@@ -5,8 +5,8 @@
  * around the box, so a Mount builds it inside the cell the group's view draws
  * (`AddField`), and records the add and its pick through `RecordAction` itself: the
  * draft hears how the send went, and gives the words back to the box if the log
- * refuses it. The options an `add` creates are the group's record, so they stand in
- * the group's light DOM, after the author's (`addedOptions`). */
+ * refuses it. The options an `add` creates are the group's record, so they stand among
+ * the group's own children, after the author's (`addedOptions`). */
 import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
   draft,
@@ -145,7 +145,7 @@ class OptionAddition {
     const option = document.getElementById(id);
     return (
       option !== null &&
-      option.parentElement === this.host &&
+      option.parentElement?.closest("lf-options") === this.host &&
       !option.hasAttribute("data-lf-added")
     );
   }
@@ -201,7 +201,7 @@ export const AddField = Mount.make(
   (form: HTMLFormElement, args, changes) =>
     Effect.gen(function* () {
       const record = (yield* RecordAction) as unknown as RecordActionFn;
-      const host = (form.getRootNode() as ShadowRoot).host as HTMLElement;
+      const host = form.closest("lf-options") as HTMLElement;
       const addition = new OptionAddition(host, form, args, record);
       yield* Effect.addFinalizer(() => Effect.sync(() => addition.close()));
       yield* Stream.runForEach(changes, (next) =>
@@ -218,7 +218,7 @@ export const AddField = Mount.make(
  * changes them. Words drawn once stay as they are while their text does, so the
  * reader's selection in them survives another option changing. */
 export function addedOptions(
-  host: HTMLElement,
+  holder: Element,
   added: readonly { id: string; text: string }[],
   drawn: Map<string, HTMLElement>,
   end: Comment,
@@ -226,7 +226,7 @@ export function addedOptions(
 ): Map<string, HTMLElement> {
   if (added.length && !markdownReady())
     loadMarkdown().then((loaded) => loaded && redraw());
-  if (end.parentNode !== host) move(host, end, null);
+  if (end.parentNode !== holder) move(holder, end, null);
   const next = new Map<string, HTMLElement>();
   for (const { id, text } of added) {
     let option = drawn.get(id);
@@ -251,7 +251,7 @@ export function addedOptions(
   for (const [id, option] of drawn) if (!next.has(id)) option.remove();
   let before: Node = end;
   for (const option of [...next.values()].reverse()) {
-    if (option.nextSibling !== before) move(host, option, before);
+    if (option.nextSibling !== before) move(holder, option, before);
     before = option;
   }
   return next;

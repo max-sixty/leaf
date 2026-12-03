@@ -118,7 +118,7 @@ import { createGoToSequence } from "./panel/page-keys/go-to-sequence.js";
 import { paintTouchControls } from "./panel/page-keys/touch-controls.js";
 import { paintStatusContext } from "./panel/page-keys/status-context.js";
 import { createCommandHints } from "./readings/key-badges/command-hints.js";
-import { aimTargets } from "./readings/anchor-resolution.js";
+import { aimTargets, elementNamed } from "./readings/anchor-resolution.js";
 import { chromeRoot } from "./base/chrome.js";
 import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
@@ -1092,7 +1092,10 @@ function createApplication({
     offlineInteractive,
     navigateToDatum: anchorTravel.navigateToDatum,
     openObligation,
-    nextObligation: (options) => queueWalk.nextWithin(options),
+    nextObligation: ({ within, from }) => {
+      const region = elementNamed(within, from);
+      return region ? queueWalk.nextWithin({ within: region }) : Promise.resolve(false);
+    },
     openThread: threadActions.open,
     startThread,
     postComment: threadActions.create,

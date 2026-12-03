@@ -73,8 +73,9 @@
      no atom carries in what it reads, such as an authored node's attribute.
      `module-widgets.md`, "Effect lifetimes", describes when to use the signal. To
      hold a reading while its growth would be seen, use `HoldReading` (below).
-     It returns data, never a DOM node: props compare by `Equal.equals`, which would
-     walk a node through its whole document.
+     It returns data and no DOM node but the element itself: props compare by
+     `Equal.equals`, which would walk any other node through its whole document, and
+     stops at the element, which stays the same node (`===`).
    - `options.properties`, names of properties the page's own code sets on the
      element, which keeps what is set. Each is a prop of that name. An assigned
      object is the same prop value only as itself.

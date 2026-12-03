@@ -19,7 +19,10 @@
  * card with its own phrase. The props hold the phrase and the card's words, and the
  * proxy's Mount finds the card beside the proxy: its listeners, the proxy's
  * description and `lfPreview` bind afresh as the card's words change, as when a card
- * with other words replaces it, and withdraw when the card is removed.
+ * with other words replaces it, and withdraw when the card is removed. A revision that
+ * changes the card replaces the gloss whole, so only a page's script can swap the card
+ * for one with the same words, which leaves them on the old card until the words
+ * change.
  *
  * The browser owns whether the card is open. The Model reflects that state in
  * `aria-expanded`. A press requests a toggle, and the card's Mount reports native

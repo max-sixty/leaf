@@ -21,7 +21,8 @@ outside:
 - **Pure component**: `init`, `update`, and `view` read only props, Model, messages, and
   query results—never a DOM node, renderer, or cache. Props hold data: `options.inputs`
   reads words, ids and places off the element and its authored children, and returns no
-  node. A Command or Mount that works on the element or its authored children finds the
+  node but the element itself, which stays the same node and so compares at once. A
+  Command or Mount that works on the element or its authored children finds the
   element from a node its view drew ("Effect lifetimes"). Work that consults a renderer
   or cache runs in the effect whose lifetime fits it ("Effect lifetimes"): a query or keyed
   Subscription for a result that follows the current props or Model, as lf-diff
@@ -226,9 +227,16 @@ a shadow root.
 - **Mount**: use for work needing a DOM node (measuring, hosting an editor, listening to
   authored children, or coordinate-sensitive pointer hits). Attach it to a drawn node
   and find the element from it with `node.closest(tag)`, or `closestAcross(node, tag)`
-  from `/runtime/lib/shadow-tree.js` for a widget that draws in a shadow root. Read the
-  authored nodes it works on there as it starts and on each `changes`, and pass as args
-  the data that moves when they do, such as their ids, words or places. Keep purely
+  from `/runtime/lib/shadow-tree.js` for a widget that draws in a shadow root. Pass as
+  args the data its work needs, such as ids and words, and find the nodes it works on
+  from the element on each `changes`, by what they state, such as their tag or id,
+  since a script that moves one of the element's children out shifts the places of the
+  rest. A Mount that works on nodes outside its widget, such as the headings a contents
+  widget follows, or on the children of a widget that declares `lfPatch`, also finds
+  them again when `lf-page-interface` fires on `document`: an in-place revision can
+  replace such a node with one the args describe the same way, which moves no arg. A
+  revision that changes the children of any other widget replaces the widget whole,
+  and its Mounts start again (`module-authoring.md`, "Revisions"). Keep purely
   local listeners (like `resize` or scroll cancellation) inside the Mount's scope,
   messaging `update` only when Model state needs the result.
 - **Mount `changes` and ordering**: `changes` fires when args change under their Schema's

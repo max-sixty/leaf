@@ -2,7 +2,9 @@
  * latest button, which stands outside the plan, to the workers and worktrees inside
  * it: the button is enabled while one of them holds a newer reading back, and a press
  * asks each to release its own. The plan finds the button by the overview's address
- * each time it acts, so a press reaches it after a revision replaces the overview. */
+ * each time it acts, and sets the button's `disabled` again after each in-place
+ * revision (`lf-page-interface`), since a revision can replace the overview with one
+ * at the same address, which moves no prop. */
 import {
   Command,
   Component,
@@ -63,7 +65,10 @@ const WatchLatest = Mount.makeStream(
           }),
         ),
       ),
-      Stream.fromEventListener(host, "atlas-reading").pipe(Stream.prepend([undefined])),
+      Stream.merge(
+        Stream.fromEventListener(host, "atlas-reading"),
+        Stream.fromEventListener(document, "lf-page-interface"),
+      ).pipe(Stream.prepend([undefined])),
       ({ overview }) =>
         buttonOf(host, overview)?.toggleAttribute(
           "disabled",

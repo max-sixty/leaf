@@ -53,6 +53,29 @@ test("Show latest requests the latest from the plan's children", () =>
       .resolve(ShowAtlasChildren, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync));
 
+test("a revision that replaces the overview at the same address leaves Show latest enabled", async () => {
+  const main = document.createElement("main");
+  main.innerHTML =
+    '<section id="overview"><button class="atlas-refresh" disabled>Show latest</button></section>' +
+    '<lf-atlas-plan id="plan" overview="overview" label="Plan"><div data-atlas-pending></div></lf-atlas-plan>';
+  document.body.append(main);
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const button = () => main.querySelector(".atlas-refresh");
+  try {
+    await flush();
+    assert.equal(button()?.hasAttribute("disabled"), false);
+    const authored = document.createElement("section");
+    authored.id = "overview";
+    authored.innerHTML = '<button class="atlas-refresh" disabled>Show latest</button>';
+    main.querySelector("#overview")?.replaceWith(authored);
+    document.dispatchEvent(new CustomEvent("lf-page-interface"));
+    await flush();
+    assert.equal(button()?.hasAttribute("disabled"), false);
+  } finally {
+    main.remove();
+  }
+});
+
 test("a worker shows its report's note from its state, and releases a held one when asked", () =>
   Effect.gen(function* () {
     const note = "Checking declarations.";

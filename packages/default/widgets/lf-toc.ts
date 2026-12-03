@@ -286,6 +286,12 @@ const outlineAt = (node: Element) =>
     named(readAtom, heading),
   );
 
+// When a Mount reads the outline's nodes again: on each draw that changes its rows, and
+// after each in-place revision (`lf-page-interface`), which can replace a heading or a
+// destination with one of the same id, words and level, so that no row's data moves.
+const readings = <A>(changes: Stream.Stream<A>) =>
+  Stream.merge(changes, Stream.fromEventListener(document, "lf-page-interface"));
+
 // ---------------------------------------------------------------------------
 // The map: where each row stands on the document's scale
 // ---------------------------------------------------------------------------
@@ -978,10 +984,10 @@ export const FollowPosture = Mount.makeStream(
 export const FitMap = Mount.makeStream(
   "FitMap",
   {
-    // The rows by their links and keys, whose destinations it reads from the outline
-    // (`outlineAt`). A revision that replaces a label while its destination, depth and
-    // size stand moves its key, so the map fits again and marks the new label as it
-    // marked the one it replaces (`MapFit`, `#write`).
+    // The rows by their links, depths and keys, whose destinations it reads from the
+    // outline (`outlineAt`, `readings`). A revision that replaces a label while its
+    // destination, depth and size stand moves its key, so the map fits again and marks
+    // the new label as it marked the one it replaces (`MapFit`, `#write`).
     args: {
       hrefs: Schema.Array(Schema.String),
       depths: Schema.Array(Schema.Number),
@@ -999,13 +1005,13 @@ export const FitMap = Mount.makeStream(
           Queue.offerUnsafe(queue, offMap),
         );
         yield* Effect.addFinalizer(() => Effect.sync(() => map.close()));
-        yield* Stream.runForEach(changes, ({ depths }) =>
+        yield* Stream.runForEach(readings(changes), () =>
           Effect.sync(() => {
             const { main, sections } = outlineAt(rows);
             map.follow({
               main,
               destinations: sections.map(({ destination }) => destination),
-              depths,
+              depths: sections.map(({ depth }) => depth),
             });
           }),
         );
@@ -1014,7 +1020,7 @@ export const FitMap = Mount.makeStream(
 );
 
 // The rows by their links and keys, whose headings it reads from the outline
-// (`outlineAt`).
+// (`outlineAt`, `readings`).
 export const FollowReading = Mount.makeStream(
   "FollowReading",
   { args: { hrefs: Schema.Array(Schema.String), keys: Schema.Array(Schema.String) } },
@@ -1023,7 +1029,7 @@ export const FollowReading = Mount.makeStream(
       Effect.gen(function* () {
         const reading = new Reading((current) => Queue.offerUnsafe(queue, current));
         yield* Effect.addFinalizer(() => Effect.sync(() => reading.close()));
-        yield* Stream.runForEach(changes, () =>
+        yield* Stream.runForEach(readings(changes), () =>
           Effect.sync(() => {
             const { main, sections } = outlineAt(nav);
             reading.follow({ main, headings: sections.map(({ heading }) => heading) });

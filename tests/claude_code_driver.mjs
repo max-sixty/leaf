@@ -13,7 +13,8 @@
 // to the payload's, or `true` for a field it has and `null` for one it lacks; and
 // `env`, Claude Code's environment, all that `$.env` reads and what the module's
 // processes inherit over the driver's own, which each `$.env.set` changes and prints
-// as `{"environ": {<name>: <value or null>}}`. Each
+// as `{"environ": {<name>: <value or null>}}`; and `mode`, the permission mode the
+// engine's state holds, `default` where it isn't given. Each
 // `leaf hook --fork` the module runs prints its payload as `{"report"}`. Each stdin line is `{"emit": <event>, "e": <input>}`:
 // the driver runs that event's hooks over `e`, the bottom of the chain answering
 // with the input it reached, and prints `{"event", "result"}` once they resolve. A
@@ -251,6 +252,12 @@ const $ = {
         ...(options?.resolve ? { realPath: await fs.realpath(target) } : {}),
       };
     },
+  },
+  state: {
+    get: async ({ plugin, key }) =>
+      plugin === "engine" && key === "mode"
+        ? { value: options.mode ?? "default", version: 1 }
+        : { value: undefined, version: 0 },
   },
   agent: {
     spawn: async (request) => {

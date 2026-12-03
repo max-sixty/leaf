@@ -409,8 +409,8 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
       observeFeedback: () => () => {},
     },
     obligations: { choicesOf: () => [] },
-    arrivesAt: () => false,
     onMe: {
+      arrivesAtWith: () => false,
       lists: () => [],
       step: () => false,
       advance: () => false,
@@ -513,4 +513,48 @@ test("userChoice notifies Effect subscribers via readWith on writes and storage 
   userStore.set(key, "list");
   window.dispatchEvent(new Event("storage"));
   assert.deepEqual(seen, ["list", "summary", "list"]);
+});
+
+// A write in this document goes through the store, which hears no `"storage"` event of
+// its own, from whatever code makes it.
+test("userChoice follows a write to the store from elsewhere in the same document", (t) => {
+  const key = "lf-test-user-choice-here";
+  t.after(() => userStore.set(key, null));
+  const choice = userChoice(key, ["list", "summary"]);
+  const derived = Atom.make((get) => choice.readWith(get));
+  const seen = [];
+  const stop = documentRuntime.registry.subscribe(
+    derived,
+    (value) => seen.push(value),
+    {
+      immediate: true,
+    },
+  );
+  t.after(stop);
+  userStore.set(key, "summary");
+  assert.equal(choice.read(), "summary");
+  assert.deepEqual(seen, [null, "summary"]);
+});
+
+// A write to another key, or to another store, leaves a choice unread.
+test("userChoice reads the store again only for a write to its own key", (t) => {
+  const key = "lf-test-user-choice-own";
+  t.after(() => userStore.set(key, null));
+  userChoice(key, ["list", "summary"]);
+  const { get } = userStore;
+  const asked = [];
+  userStore.get = (name) => {
+    asked.push(name);
+    return get.call(userStore, name);
+  };
+  t.after(() => {
+    userStore.get = get;
+  });
+  userStore.set("lf-test-user-choice-other", "list");
+  window.lfStorage.tabStore.set(key, "list");
+  assert.deepEqual(asked, []);
+  window.lfStorage.tabStore.set(key, null);
+  userStore.set("lf-test-user-choice-other", null);
+  userStore.set(key, "list");
+  assert.deepEqual(asked, [key]);
 });

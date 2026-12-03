@@ -229,14 +229,20 @@
       get(key) {
         return this.read(key).value;
       },
+      // A write says so to this document (`lf-stored`), naming where it wrote as `where`
+      // does, since the browser tells only other documents, by a `storage` event, so a
+      // reader here follows every write.
       set(key, value) {
         try {
           if (value === null) open().removeItem(prefix + key);
           else open().setItem(prefix + key, value);
-          return true;
         } catch {
           return false;
         }
+        document.dispatchEvent(
+          new CustomEvent("lf-stored", { detail: this.where(key) }),
+        );
+        return true;
       },
       where(key) {
         return { store: name, key: prefix + key };

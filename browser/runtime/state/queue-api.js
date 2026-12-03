@@ -19,7 +19,6 @@ const onUserCountPart = selectPart((root) =>
 export const onUserCountAtom = onUserCountPart.atom;
 const planPart = selectPart((root) => root.effective.plan);
 export const planAtom = planPart.atom;
-export const readPlan = planPart.read;
 
 
 export function createQueueActions({

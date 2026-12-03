@@ -82,7 +82,12 @@ import { showsContents } from "../../dom/geometry.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
-import { agentName, pageClaimed } from "../../state/semantic-state.js";
+import {
+  agentName,
+  documentChangesAtom,
+  pageClaimedAtom,
+} from "../../state/semantic-state.js";
+import { mirrored, type AtomRead } from "../../base/state-atom.js";
 import type { ReactionCommands } from "./reaction-strips.js";
 import type { Immutable } from "../../base/snapshot.js";
 import type { ThreadRecord } from "./workflow.js";
@@ -222,6 +227,7 @@ export const threadName = (thread: {
 // the page can't tell whether an agent hears it, so the thread goes by its opening
 // words, and the head line over its view reads Untitled (`viewHeadingNodes`).
 const titlePending = (
+  get: AtomRead,
   thread: Parameters<typeof threadName>[0] & {
     readonly attention?: {
       readonly next_actor: string | null;
@@ -234,7 +240,7 @@ const titlePending = (
   thread.attention?.next_actor === "agent" &&
   thread.attention.source.kind === "update" &&
   thread.attention.state !== "blocked" &&
-  pageClaimed();
+  get(pageClaimedAtom);
 
 // A thread's name wherever a surface draws it, as Threads, Page Map, On cards and the
 // head line over the thread's view (`viewHeadingNodes`) do: while a title is on its way,
@@ -243,13 +249,19 @@ const titlePending = (
 // The opening words stay in its accessible name, after the placeholder, so a screen
 // reader still tells two pending threads apart.
 /** What the heading says, which reads the page's claim, for a view that draws it later:
- *  its owner reads it as it reads the rest of what the view draws, and the view draws
- *  it with its builder `h` (`threadHeadingNodes`, `viewHeadingNodes`). */
-export const threadHeadingWords = (thread: Parameters<typeof titlePending>[0]) => ({
-  pending: titlePending(thread),
+ *  its owner reads it through `get` as it reads the rest of what the view draws, and the
+ *  view draws it with its builder `h` (`threadHeadingNodes`, `viewHeadingNodes`). */
+export const threadHeadingWordsWith = (
+  get: AtomRead,
+  thread: Parameters<typeof titlePending>[1],
+) => ({
+  pending: titlePending(get, thread),
   name: threadName(thread),
   titled: thread.title != null,
 });
+/** The same words for a Preact reader, through the mirrors. */
+export const threadHeadingWords = (thread: Parameters<typeof titlePending>[1]) =>
+  threadHeadingWordsWith(mirrored, thread);
 
 /** The heading `words` says, drawn by an Effect UI view with its builder `h`. */
 export const threadHeadingNodes = <Msg>(
@@ -1125,7 +1137,7 @@ export function goneLabel(
 // "" for a passage, which its words name alone. A named control part belongs to the
 // place in every reading, not just Design. `gone` names a section the page no longer
 // holds (`coordinatePlace`).
-export const anchorPlace = (
+const anchorPlace = (
   anchor: Anchor | null | undefined,
   about?: string | null | undefined,
   gone?: string,
@@ -1145,3 +1157,20 @@ export const anchorLabel = (
   [anchorPlace(anchor, about), anchor?.quote && `“${anchor.quote}”`]
     .filter(Boolean)
     .join(" · ");
+// Each as a view reads it through `get`: a place is read from the page, so the view
+// follows the page as it is presented (`presentDocument`). A reader of the forms
+// without `get` doesn't follow the presentation.
+export const anchorPlaceWith = (
+  get: AtomRead,
+  ...place: Parameters<typeof anchorPlace>
+) => {
+  get(documentChangesAtom);
+  return anchorPlace(...place);
+};
+export const anchorLabelWith = (
+  get: AtomRead,
+  ...label: Parameters<typeof anchorLabel>
+) => {
+  get(documentChangesAtom);
+  return anchorLabel(...label);
+};

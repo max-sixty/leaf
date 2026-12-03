@@ -167,15 +167,15 @@ def test_later_events_do_not_veto_source_readings(page_dir):
     assert settled.error is None and settled.revision == 2 and not settled.created
     assert check(page_dir).exit_code == 0
 
-    # Events cannot repair an invalid source either; only a corrected save does.
+    # Events cannot repair an invalid source either; only a corrected save does. So
+    # an append leaves the refusal in force too, and the source isn't checked again.
     source.write_text(PAGE.replace("</section>", ""))
     refused = revisioning_model.activate_source(page_dir)
     assert refused.error and refused.revision == 2 and not refused.created
     append_carried_log_record(
         page_dir, {"kind": "resolve", "author": "user", "parent": "c2"}
     )
-    still_refused = revisioning_model.activate_source(page_dir)
-    assert still_refused.error == refused.error and still_refused.revision == 2
+    assert revisioning_model.activate_source(page_dir) is refused
     source.write_text(PAGE.replace("<title>t</title>", "<title>repaired</title>"))
     repaired = revisioning_model.activate_source(page_dir)
     assert repaired.error is None and repaired.created and repaired.revision == 3

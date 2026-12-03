@@ -29,7 +29,7 @@ there, listing line forks for the page's rounds (`record_follower`). The line fo
 notes each question Leaf gives the hooks module for it (`fork_asked`), and the line
 fork, the summary fork and the clerk's turn-end check each note what came of their
 fork (`fork_outcome`, `summary_fork`, `turn_end_check`), and the check notes what
-came of the page-repair agent it started (`page_repair`), all through `note`.
+came of the repair fork it started (`page_repair`), all through `note`.
 
 A browser batch is admitted whole by `interaction-batch.schema.json`, the schema
 leaf.page's Worker admits it by too (`admit_batch`). The reader skips malformed lines,

@@ -73,9 +73,8 @@ export const agentAtom = agentPart.atom;
 export const agentName = agentPart.read;
 // Whether a session holds the page's claim, by the server's reading: false before one
 // has arrived.
-export const pageClaimed = readPart(
-  (root) => root.authoritative?.claim_session != null,
-);
+const pageClaimedPart = selectPart((root) => root.authoritative?.claim_session != null);
+export const pageClaimedAtom = pageClaimedPart.atom;
 // The page's history as widgets read it (`readHistory`, widget-api.js): `events`, the
 // server's newest logged events, newest first, each already carrying its thread,
 // whether it was undone, and a gesture's words as its own document had them, and the

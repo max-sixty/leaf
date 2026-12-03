@@ -50,7 +50,7 @@ import { bindingAttributes, registry, tagsDeclaring } from "../state/registry.js
 import { isElementName } from "../state/registry-contract.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { authoredElement } from "../readings/references.js";
-import { settledAway } from "../readings/passages.js";
+import { settledAwayWith } from "../readings/passages.js";
 import { reportPageError } from "../transport/layer-client.js";
 
 import type { SourceReading } from "../../types/domain.js";
@@ -252,7 +252,7 @@ function heldOutput(
   return Atom.make((get): InputReading => {
     get(moved);
     const found = untrackedRead(() => authoredElement(widget, element));
-    const producer = found && !settledAway(found, get) ? found : null;
+    const producer = found && !settledAwayWith(get, found) ? found : null;
     if (!producer) return (held = NOTHING);
     get(changeOf(producer));
     return untrackedRead(() => {

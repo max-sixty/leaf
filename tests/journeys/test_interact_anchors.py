@@ -235,7 +235,8 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
         reaction["id"],
     }
     assert not any(e["kind"] == "reanchor" for e in events_model.read_events(page_dir))
-    state = state_json(page_dir)
+    # `--all` keeps the resolved thread, which whole-page state leaves out by default.
+    state = state_json(page_dir, "--all")
     threads = {t["id"]: t for t in state["threads"]}
     for quote in ("Alpha", "Gamma"):
         assert threads[roots[quote]["id"]]["anchor"] == {"section": "labels"}

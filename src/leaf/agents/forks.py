@@ -75,7 +75,7 @@ The line fork thinks at the session's own effort, and its prompt asks it to repl
 straight away without thinking it over, since its line is worth most in the seconds
 before the session's own words reach the thread, and goes in nowhere after them; a
 fork at another effort can cost a rewrite of the conversation to the cache
-(`carrier.fork` says when). A fork at `low` writes lines as good as xhigh's
+(`carrier.light_fork` says when). A fork at `low` writes lines as good as xhigh's
 (`notes/fork-replies.md`, "How well the fork judges") and skips the occasional line
 xhigh spends seconds thinking over, while a fork at xhigh asked to reply straight away
 does as well on the eval's cases.
@@ -234,7 +234,7 @@ def step(session_id: str, payload: dict) -> dict | None:
     make beside it, and the line fork's answer, or a failed step, is posted or
     recorded (`route`). For a fork beside it (`beside`), Leaf writes what it answered
     by the duty its basis names (`BESIDE`)."""
-    from leaf.agents.carrier import fork, run_facts
+    from leaf.agents.carrier import light_fork, run_facts
 
     basis = payload["basis"]
     kind = basis["kind"]
@@ -260,12 +260,12 @@ def step(session_id: str, payload: dict) -> dict | None:
         return {
             "do": [
                 *(
-                    [fork(f"fork:{named}", question["prompt"], forked)]
+                    [light_fork(f"fork:{named}", question["prompt"], forked)]
                     if "prompt" in question
                     else []
                 ),
                 *(
-                    fork(
+                    light_fork(
                         f"{beside['basis']['duty']}:{named}",
                         beside["prompt"],
                         {"kind": "beside", **beside["basis"]},

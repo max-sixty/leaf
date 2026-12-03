@@ -970,9 +970,7 @@ def test_a_repair_fork_tells_the_agent_the_words_it_changed(claimed, capsys):
     applied = clerk_model.take_answer("s1", _unfixed(page), question["basis"])
     assert (applied["told"], applied["changed"]) == ([], [])
     [step] = applied["do"]
-    assert step["do"] == "spawn"
-    assert step["request"]["subagentType"] == "fork"
-    assert step["roots"] == [str(page / "index.html"), str(page / "page")]
+    assert step["do"] == "spawn-fork"
     assert MOVED in step["request"]["prompt"]
 
     source = claimed / "index.html"
@@ -1369,7 +1367,7 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
     question = asked()
     run = {
         "done": "check",
-        "do": "fork",
+        "do": "light-fork",
         "basis": {"kind": "check", **question["basis"]},
         "usage": {"output_tokens": 9},
         "elapsed_ms": 1200,

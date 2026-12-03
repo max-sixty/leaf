@@ -17,21 +17,21 @@ advisor they otherwise rejected. Only the agent opens a to-do on its own list, s
 that list holds work the user wants done.
 
 The fork fixes a stale passage itself only where a few words fix it, such as a lede
-that still says work is running. Leaf repairs any other stale passage with a second
-fork of the conversation, one that can edit the page (`repair`), rather than by
-waking the session (`carrier.py`): the user chose that because each wake spends a
-turn of the agent they are working with on Leaf's bookkeeping. The user asked for a
-fork over the fresh agent Leaf first started, which began with only the page and a
-brief the check wrote. That agent cost about a quarter of a fork's repair, some 30K
-input-token equivalents against the 120K a woken agent's own repairs took, but it
-held only the facts its brief gave it: on 30 stale passages a trial replayed it
-fixed 13, where the woken agent, which holds what a fork holds, fixed 18. It also
-needed an agent type of Leaf's own, a brief in every check's answer and rules for
-when the check should write none. A fork holds every fact the conversation does, so
-the check only names the stale passage, and the repair fork judges, as the agent
-would, whether the fix is its to make. The agent hears every word the repair fork
-changed and keeps, edits or reverts it as it would its own edit, and what the repair
-fork leaves undone reaches the agent as a finding does.
+that still says work is running. Leaf repairs any other stale passage with a spawn
+fork of the conversation, which works as the agent would, with the session's tools
+and permissions (`repair`, `carrier.py`), rather than by waking the session: the user
+chose that because each wake spends a turn of the agent they are working with on
+Leaf's bookkeeping. The user chose a plain spawn fork over the agent Leaf first
+started, an agent type of Leaf's own that a tool guard kept to the page and that
+started from a brief the check wrote, judging that machinery cardinality without
+benefit. That agent's one measured gain was cheaper requests, about 30K input-token
+equivalents a repair against about 119K, the median of the agent's own repairs. A
+fork holds every fact the conversation does, as the woken agent did when it fixed 18
+of 30 stale passages a trial replayed, where the briefed agent fixed 13. So the check
+only names a stale passage, and the repair fork judges, as the agent would, whether
+the fix is its to make. The agent hears every word the repair fork changed and keeps,
+edits or reverts it as it would its own edit, and what the repair fork leaves undone
+reaches the agent as a finding does.
 
 The user expects the turn-end check, Leaf's other forks (`forks.py`,
 `summary_fork.py`), the instructions the harness carries (`carrier.py`) and the queue
@@ -41,17 +41,17 @@ step forward that is close at hand, ahead of that review.
 
 Four principles, the user's, bound what the fork may do:
 
-- It adds attention, and one actor kept to the page. The fork is the agent looking
-  again at its own bookkeeping; it does none of the user's work. The one actor Leaf
-  adds is the repair fork, which touches only the page's source and companions,
-  starts only while no turn has opened since the fork read the conversation, and is
-  denied every call once one has (`hooks/claude-code.ts`), since that turn's agent
-  may be changing the same files.
+- It adds attention, and one actor on the page. The fork is the agent looking again
+  at its own bookkeeping; it does none of the user's work. The one actor Leaf adds is
+  the repair fork, which Leaf asks to change only the page's source and companions,
+  and starts only while no turn has opened since the fork read the conversation.
 - The user never meets it. What it writes is the agent's own record, authored by the
   agent's session with nothing marking the fork, and it adds no mark, message, status
   or control of its own: the user rejected marking its to-dos "added by Leaf" as a
-  second entity on the page. The repair fork's row is left out of the agent list
-  under the prompt, though Claude Code's `/tasks` still lists it.
+  second entity on the page. The repair fork is the exception: its row shows under
+  the prompt as any agent's does, and in a permission mode that asks, it asks the
+  user about each file outside the project it reads or edits, as the agent would
+  (`hooks/claude-code.ts`).
 - The agent stays sovereign. The agent hears each record and each repair at its next
   step, with its id or words, as its own, and keeps, withdraws or replaces it as it
   would one it wrote. Leaf shows the fork the questions On Me no longer holds,
@@ -227,10 +227,10 @@ make, goes to the repair fork. While no turn has opened since the fork read the
 conversation, Leaf starts one repair fork for each page with such passages
 (`repair`), so two never edit one page's source at once. Leaf's prompt names each
 passage as the check found it, says the repair fork is not the agent and does only
-this repair, and carries its rules: find the passage by searching the source or by
-reading it in parts, check that it is still stale, rewrite only what the finding
-names in the page's own register, and change nothing where the fix needs a choice
-only the agent or the user can make or a change to Leaf's own records. A page built
+this repair, and carries its rules: find the passage without reading the page whole,
+check that it is still stale, rewrite only what the finding names in the page's own
+register, and change nothing where the fix needs a choice only the agent or the user
+can make or a change to Leaf's own records. A page built
 from another file is repaired too: the line telling the agent of the repair asks it
 to carry the change into that file, as a fix's does. Once the repair fork ends, Leaf
 publishes the source as an agent's save is published and tells the agent the words
@@ -240,13 +240,10 @@ the page's revisions rather than from the repair fork's account, so the agent he
 what the page now says. Where it changed nothing, each finding reaches the agent as
 the check found it, with why, and where Leaf fails to read the repair's report, the
 agent hears which revision to compare the page with, since the source may hold edits
-Leaf hasn't published. A turn that opens while the repair runs ends the module's wait
-for it: the module reports the repair then, and the repair fork is denied every call
-after (`hooks/claude-code.ts`). Leaf reads the page one `leaf hook` run after the
-turn opens, which almost always comes before that turn's agent edits the page, since
-its first edit waits on a reply from the model. That is a race, not a guarantee:
-where the agent's edit comes first, the line telling it of the repair gives its own
-edit as the repair's.
+Leaf hasn't published. The module reports the repair once the repair fork ends,
+whatever turns open meanwhile. A turn opened while it runs may edit the same page, a
+rare overlap Leaf accepts: the line telling the agent of the repair then gives the
+agent's own edits made meanwhile as the repair's.
 
 Leaf queues one line for each record, finding and repair (`QUEUED`) under the same
 locks as its page's write, so a later page's failure loses no earlier page's lines. The next
@@ -289,7 +286,7 @@ own last request.
 The fork thinks at the session's own effort, and the check's reference asks it to
 answer straight away without thinking it over, as Claude Code's `$.model.fork`
 documentation suggests for a quick side job. Asking for `low` effort instead can cost
-a rewrite of the conversation to the cache (`carrier.fork` says
+a rewrite of the conversation to the cache (`carrier.light_fork` says
 when), and a fork at xhigh asked to answer straight away does as well as a low fork
 on the turn-end cases. The fork and the writer run off the turn's path, but the sooner
 they answer, the less often a turn opened meanwhile drops the asks (`basis`).
@@ -782,12 +779,12 @@ def turn_ended(session_id: str, pages: list[dict]) -> dict | None:
     which its answer comes back with (`checked`)."""
     import uuid
 
-    from leaf.agents.carrier import fork
+    from leaf.agents.carrier import light_fork
 
     if not pages:
         return None
     turn = {"kind": "check", **(basis(session_id) or {})}
-    return {"do": [fork(f"check:{uuid.uuid4().hex}", fork_prompt(pages), turn)]}
+    return {"do": [light_fork(f"check:{uuid.uuid4().hex}", fork_prompt(pages), turn)]}
 
 
 def checked(session_id: str, payload: dict) -> dict:
@@ -1150,13 +1147,12 @@ def _repair_prompt(page_dir: Path, items: list[dict]) -> str:
             "Leaf's turn-end check found the page out of date here:\n"
             + "\n".join(found),
             f"The page's source is {source}, and Leaf publishes what you save there. "
-            f"You may Read, Edit and Grep only that file and the files under "
-            f"{page_dir / 'page'}, each by its absolute path; Leaf denies every other "
-            "call, Bash included.",
-            "1. Find each passage. Where you have Grep, Grep the source for words the "
-            "finding quotes or names, then Read only the lines around the matches. "
-            "Otherwise Read the source a few hundred lines at a time with offset and "
-            "limit, since a page can run to megabytes.\n"
+            "Change only that file, or a file of the page's under "
+            f"{page_dir / 'page'} where the passage is there, and leave Leaf's records "
+            "in the page's directory alone.",
+            "1. Find each passage: search the source for words the finding quotes or "
+            "names, then read only the lines around the matches. A page can run to "
+            "megabytes, so never read it whole.\n"
             "2. Check that what the finding calls out of date still is, against the page "
             "as it reads now. Where it isn't, or the fix needs a choice only the agent "
             "or the user can make, or a change to Leaf's records, such as a thread or "
@@ -1171,27 +1167,19 @@ def _repair_prompt(page_dir: Path, items: list[dict]) -> str:
 
 
 def repair(page_dir: Path, items: list[dict], asked: dict | None) -> dict:
-    """The instruction starting the repair fork, a fork of the session's conversation,
-    on the stale passages `items` of the page at `page_dir` (`_repair_prompt`), kept
-    to the files the page's author owns there, its source and companions
-    (`publishing.authored_roots`), so it can't change Leaf's records or reach a file
-    outside through a link (`carrier.spawn`). Its report comes back with the findings,
-    the turn the fork read (`asked`) and the page's revision now, which the repair
-    starts from (`repaired`)."""
+    """The instruction starting the repair fork, a spawn fork of the session's
+    conversation (`carrier.spawn_fork`), on the stale passages `items` of the page at
+    `page_dir` (`_repair_prompt`). Its report comes back with the findings, the turn
+    the check read (`asked`) and the page's revision now, which the repair starts from
+    (`repaired`)."""
     import uuid
 
-    from leaf.agents.carrier import spawn
+    from leaf.agents.carrier import spawn_fork
     from leaf.base.files import require_revision
-    from leaf.records.publishing import authored_roots
 
-    return spawn(
+    return spawn_fork(
         f"repair:{uuid.uuid4().hex}",
-        {
-            "prompt": _repair_prompt(page_dir, items),
-            "subagentType": "fork",
-            "description": "Leaf: repair a stale passage",
-        },
-        authored_roots(page_dir.resolve()),
+        _repair_prompt(page_dir, items),
         {
             "kind": "repair",
             **(asked or {}),

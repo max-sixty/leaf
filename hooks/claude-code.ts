@@ -3,46 +3,32 @@
  * session's pages, the drawing of Leaf's own rows in the conversation, the limit
  * on how long a foreground command holds the turn while the session holds a page
  * (`limitSteps`), and the carrier of the model calls Leaf asks of the session
- * (`carry`): forks of the
- * conversation, such as the turn-end check's and the one that writes the agent's
- * working line on a thread's waiting messages, completions on the session's
- * model, such as a thread's title, and subagents Leaf starts, such as the fork
- * that repairs a page's stale passages. Leaf's Python decides each one and what its
- * result means, as instructions the module runs and reports on
- * (`src/leaf/agents/carrier.py`, whose header holds that contract), so a change to Leaf's
- * forks needs no change here. The module adds what only it sees: the tool calls the
- * main thread is running (`running`), the main thread's last request (`lastStep`),
- * a main-loop turn's start (`turnsStarted`) and end (`turnEnded`). A subagent the
- * session spawns runs these hooks too, naming itself (`agentId`), and they leave its
- * calls and turns alone, but for starting the pages follower after a `leaf` command,
- * as any session's does, and for an agent the module spawned itself.
+ * (`carry`): forks of the conversation, both light ones, such as the turn-end check's
+ * and the one that writes the agent's working line on a thread's waiting messages,
+ * and spawn forks, such as the one that repairs a page's stale passages, and
+ * completions on the session's model, such as a thread's title. Leaf's Python decides
+ * each one and what its result means, as instructions the module runs and reports on
+ * (`src/leaf/agents/carrier.py`, whose header holds that contract), so a change to
+ * Leaf's forks needs no change here. The module adds what only it sees: the tool calls
+ * the main thread is running (`running`), the main thread's last request
+ * (`lastStep`), and the end of a main-loop turn (`turnEnded`) and of a spawn fork
+ * (`spawnFork`). A subagent the session spawns runs these hooks too, naming itself
+ * (`agentId`), and they leave its calls and turns alone, but for starting the pages
+ * follower after a `leaf` command, as any session's does, and for the end of a spawn
+ * fork the module started.
  *
- * An agent Leaf starts works for Leaf, so the module keeps it to the paths Leaf names
- * and out of the user's sight (`spawnAgent`). The fork that repairs a page holds every
- * tool the session does, so its calls are decided at `tool.check` by its id
- * (`refusal`): a Read, Grep or Edit of an absolute path that lands under one of those
- * paths, every link in it followed (`$.fs.stat`'s `realPath`), runs without asking
- * anyone, and any other call is denied. The module allows such a call itself, since
- * the session's permission mode would ask the user about a file outside the project,
- * as a page directory is. A fork runs in the session's directory whatever directory
- * the spawn names (read in 2.1.334's types), so the guard takes only absolute paths.
- * In an interactive session in the default permission mode, a repair fork's first
- * request read from the cache all the main thread's last request had sent, and it
- * repaired a page outside the project from the conversation's facts in three requests
- * and 5 s, its Read and Edit of `index.html` running unasked; its Bash, its Write and
- * its Reads of the page's `events.jsonl`, of a link among the page's companions
- * pointing outside the page and of a file in the project were denied (measured at
- * 2.1.335, where the session had no Grep tool and searched through Bash). A main-loop
- * turn that starts while the agent runs ends the module's wait for it, and every call
- * the agent makes after is denied. Leaf then reads what the agent did, in a race with
- * that turn's agent that Leaf almost always wins (`clerk.py`). Its row is left out of
- * the agent list under the prompt, though `/tasks` still lists it. Claude Code neither
- * tells the main thread of an agent a plugin spawned nor wakes it as the agent ends,
- * in an interactive session as under `claude -p` (measured at 2.1.334, and for a fork
- * interactively at 2.1.335), so Leaf tells the agent what its own agent did
- * (`carrier.py`). A reload of the module while such an agent runs forgets it: the
- * agent runs on under the session's own permissions, and its answer reaches no one,
- * as a fork's in flight doesn't.
+ * A spawn fork runs as the agent would, with the session's tools and permissions, and
+ * the module reports it once its own `turn.complete` arrives (`spawnFork`). In an
+ * interactive session in the default permission mode, the repair fork's first request
+ * read from the cache all the main thread's last request had sent, and its grep, Read
+ * and Edit of a page outside the project each asked the user, in a dialog that took
+ * the place of the prompt until answered; its row showed under the prompt, named by
+ * its prompt's first words (measured at 2.1.335). Claude Code neither tells the main
+ * thread of an agent a plugin spawned nor wakes it as the agent ends, in an
+ * interactive session as under `claude -p` (measured at 2.1.334, and for a spawn fork
+ * at 2.1.335), so Leaf tells the agent what its fork did (`carrier.py`). A reload of
+ * the module while a spawn fork runs forgets it: the fork runs on, and its answer
+ * reaches no one, as a light fork's in flight doesn't.
  * Claude Code loads the module from the copy of Leaf the session's process loaded,
  * whose `bin/leaf` its hooks run (`$.plugin.root`, measured at 2.1.305). A
  * `/reload-plugins` that loads another copy retires this instance, which ends its
@@ -153,7 +139,6 @@
  */
 
 import type {
-  AgentSpawnArgs,
   EngineInterface,
   ModelCompleteRequest,
   Register,
@@ -194,16 +179,12 @@ type Leaf = {
 // contract): its id, unique among the session's; what to run (`do`); the basis the
 // module hands back untouched with each report of it; and the `request` the module
 // passes as it stands to the call `do` names.
-type Instruction = {
-  id: string;
-  do: string;
-  basis: unknown;
-  request?: unknown;
-  roots?: string[];
-};
+type Instruction = { id: string; do: string; basis: unknown; request?: unknown };
 
-// What a fork takes, as Claude Code declares it.
-type ForkRequest = Parameters<EngineInterface["model"]["fork"]>[0];
+// What a light fork takes, as Claude Code declares it, and what Leaf gives a spawn
+// fork, its prompt.
+type LightForkRequest = Parameters<EngineInterface["model"]["fork"]>[0];
+type SpawnForkRequest = { prompt: string };
 
 // What Leaf answers a report with: the instructions to run next, and a line for Claude
 // Code's debug log.
@@ -546,27 +527,19 @@ async function tellLeaf(
 // follower lists it.
 const begun = new Set<string>();
 
-// How many main-loop turns have started under this instance. Each instruction is
-// carried with the count when Leaf gave it, so a spawn can tell that the session's
-// next turn has opened since (`spawnAgent`). Leaf's own record of the turn
-// (`clerk.basis`) is a process away, too far for a guard deciding each call.
-let turnsStarted = 0;
-
 /** Run each of `instructions` not yet begun, side by side, each reporting what it came
  * to and then running what Leaf answers with (`runInstruction`); settled once every
- * report is in. `turn` is the count of main-loop turns started when Leaf gave them:
- * by the report that began their chain, or now. */
+ * report is in. */
 async function carry(
   $: EngineInterface,
   session: string,
   instructions: Instruction[] = [],
-  turn = turnsStarted,
 ) {
   const runs = [];
   for (const instruction of instructions) {
     if (begun.has(instruction.id)) continue;
     begun.add(instruction.id);
-    runs.push(runInstruction($, session, instruction, turn));
+    runs.push(runInstruction($, session, instruction));
   }
   await Promise.all(runs);
 }
@@ -579,13 +552,12 @@ async function runInstruction(
   $: EngineInterface,
   session: string,
   instruction: Instruction,
-  turn: number,
 ) {
   const { id, do: kind, basis } = instruction;
   const attempt = generation;
   let result: Record<string, unknown>;
   try {
-    result = await perform($, instruction, turn);
+    result = await perform($, instruction);
   } catch (error) {
     result = { failed: String(error) };
   }
@@ -605,30 +577,23 @@ async function runInstruction(
     return;
   }
   if (answer?.log) $.ui.log(`Leaf: ${answer.log}`, { to: "debug" });
-  await carry($, session, answer?.do, turn);
+  await carry($, session, answer?.do);
 }
 
-/** What running `instruction`, given at `turn`, came to, as its report gives it
- * (`carrier.py`). */
+/** What running `instruction` came to, as its report gives it (`carrier.py`). */
 async function perform(
   $: EngineInterface,
   instruction: Instruction,
-  turn: number,
 ): Promise<Record<string, unknown>> {
   switch (instruction.do) {
     case "report":
       return {};
-    case "fork":
-      return forkConversation($, instruction.request as ForkRequest);
+    case "light-fork":
+      return lightFork($, instruction.request as LightForkRequest);
+    case "spawn-fork":
+      return spawnFork($, instruction.request as SpawnForkRequest);
     case "complete":
       return complete($, instruction.request as ModelCompleteRequest);
-    case "spawn":
-      return spawnAgent(
-        $,
-        instruction.request as AgentSpawnArgs,
-        instruction.roots ?? [],
-        turn,
-      );
     default:
       // What a Leaf newer than this module asks of it.
       return { failed: `the hooks module runs no "${instruction.do}"` };
@@ -654,11 +619,10 @@ async function turnEnded($: EngineInterface, session: string) {
   try {
     do {
       endedAgain = false;
-      const turn = turnsStarted;
       try {
         const answer = await tellLeaf($, session, { turn_end: true });
         if (answer?.log) $.ui.log(`Leaf: ${answer.log}`, { to: "debug" });
-        await carry($, session, answer?.do, turn);
+        await carry($, session, answer?.do);
       } catch (error) {
         // The user never meets the turn-end check, so its failures go to the debug
         // log, and a turn that ended meanwhile still reports.
@@ -727,7 +691,8 @@ async function resends($: EngineInterface) {
     : { ...named, messages, sent, row };
 }
 
-/** Fork the conversation with Leaf's `request`, as Leaf wrote it (`carrier.fork`), and
+/** Fork the conversation lightly with Leaf's `request`, as Leaf wrote it
+ * (`carrier.light_fork`), and
  * what Leaf notes of the fork: its `answer`, or why it gave none (`failed`, a thrown
  * error included), with its time, its usage, and what it resent of the main thread's
  * conversation (`resent`, `resends`). `$.model.fork` resends it with the main thread's
@@ -737,9 +702,9 @@ async function resends($: EngineInterface) {
  * agent [plugin_model_fork] finished`), and redacts a `*_tokens` field, so the module
  * logs no usage of its own and hands it to Leaf, which notes it with the answer in
  * each page's diagnostics. */
-async function forkConversation(
+async function lightFork(
   $: EngineInterface,
-  forked: ForkRequest,
+  forked: LightForkRequest,
 ): Promise<Record<string, unknown>> {
   const resent = await resends($).catch(() => undefined);
   const started = await $.clock.now();
@@ -793,87 +758,35 @@ async function complete(
   return { ...ran, elapsed_ms: (await $.clock.now()) - started };
 }
 
-// The agents this instance spawned and that still run, by id: the paths each may
-// touch (`roots`), the count of main-loop turns started when Leaf gave its
-// instruction, and what waits for its end.
-type Spawned = {
-  roots: string[];
-  turn: number;
-  ended: (ran: Record<string, unknown>) => void;
-};
-const spawned = new Map<string, Spawned>();
+// What waits for the end of each spawn fork this instance started and that still
+// runs, by its agent id.
+const spawned = new Map<string, (ran: Record<string, unknown>) => void>();
 
-// What the module reports of an agent whose instruction a main-loop turn's start
-// overtook.
-const OVERTAKEN = { failed: "the session's next turn opened first" };
-
-/** Start the subagent `request` names, as Leaf wrote it (`carrier.spawn`), which may
- * touch only the paths `roots` and whose instruction Leaf gave at `turn`, and what
- * Leaf notes of it once it ends: its `answer`, or why there is none (`failed`), with
- * its usage and time. A plugin's spawn runs in the background and answers at the
- * agent's own `turn.complete`. A main-loop turn that starts first ends the wait, or
- * leaves the agent unstarted, so Leaf reads its work as that turn starts; the agent
- * may run on, denied every call (`refusal`). */
-async function spawnAgent(
+/** Start a spawn fork, a fork of the conversation that runs in the background with
+ * the session's tools and permissions, on Leaf's `request`, as Leaf wrote it
+ * (`carrier.spawn_fork`), and what Leaf notes of it once it ends, at its own
+ * `turn.complete`: its `answer`, or why there is none (`failed`), with its usage and
+ * time. */
+async function spawnFork(
   $: EngineInterface,
-  request: AgentSpawnArgs,
-  roots: string[],
-  turn: number,
+  request: SpawnForkRequest,
 ): Promise<Record<string, unknown>> {
   const started = await $.clock.now();
-  let ran: Record<string, unknown> = OVERTAKEN;
+  let ran: Record<string, unknown>;
   try {
-    let ended: Spawned["ended"] = () => undefined;
+    let ended: (ran: Record<string, unknown>) => void = () => undefined;
     const ending = new Promise<Record<string, unknown>>((resolve) => (ended = resolve));
-    const reply = turnsStarted === turn ? await $.agent.spawn(request) : undefined;
-    if (reply !== undefined && reply.agentId === undefined) {
-      ran = { failed: reply.deny ?? "Claude Code started no agent" };
-    } else if (reply?.agentId !== undefined) {
-      spawned.set(reply.agentId, { roots, turn, ended });
-      if (turnsStarted !== turn) ended(OVERTAKEN);
+    const reply = await $.agent.spawn({ ...request, subagentType: "fork" });
+    if (reply.agentId === undefined) {
+      ran = { failed: reply.deny ?? "Claude Code started no fork" };
+    } else {
+      spawned.set(reply.agentId, ended);
       ran = await ending;
     }
   } catch (error) {
     ran = { failed: String(error) };
   }
   return { ...ran, elapsed_ms: (await $.clock.now()) - started };
-}
-
-// The tools an agent the module spawned may call, each by the field naming the path
-// it touches.
-const FILE_FIELDS: Record<string, string> = {
-  Read: "file_path",
-  Grep: "path",
-  Edit: "file_path",
-};
-
-/** Why `agent` may not make the call of `tool` with `input`, or undefined where it
- * may: any call once a main-loop turn has started since Leaf gave its instruction,
- * a tool other than those `FILE_FIELDS` names, and a path that isn't absolute, leads
- * nowhere, or doesn't land under one of the agent's roots once every link in it is
- * followed. */
-async function refusal(
-  $: EngineInterface,
-  agent: Spawned,
-  tool: string,
-  input: Record<string, unknown>,
-) {
-  if (turnsStarted !== agent.turn)
-    return "The session's next turn has opened, so Leaf has taken your work as it stands. Change nothing more, and answer.";
-  const field = FILE_FIELDS[tool];
-  if (field === undefined)
-    return `Leaf lets this agent call only ${Object.keys(FILE_FIELDS).join(", ")}.`;
-  const named = input[field];
-  const real =
-    typeof named === "string" && named.startsWith("/")
-      ? (await $.fs.stat(named, { resolve: true }).catch(() => undefined))?.realPath
-      : undefined;
-  if (
-    real === undefined ||
-    !agent.roots.some((root) => real === root || real.startsWith(`${root}/`))
-  )
-    return `Leaf lets this agent touch only ${agent.roots.join(" and ")}, each named by its absolute path.`;
-  return undefined;
 }
 
 export const register: Register = (on) => {
@@ -974,22 +887,18 @@ export const register: Register = (on) => {
   });
 
   // A resumed or cleared session raises no session.start, so its first turn follows.
-  // A main-loop turn's start ends the wait for each agent the module spawned
-  // (`spawnAgent`).
   on("turn.start", ($, e, next) => {
     if (e.agentId !== undefined) return next(e);
-    turnsStarted += 1;
-    for (const agent of spawned.values()) agent.ended(OVERTAKEN);
     void sessionOf($).then((session) => follow($, session));
     return next(e);
   });
 
   // A main-loop turn ending; a subagent's ends with nothing for Leaf to do but the
-  // answer of an agent the module spawned.
+  // answer of a spawn fork the module started (`spawnFork`).
   on("turn.complete", async ($, e, next) => {
     const completed = await next(e);
     if (e.agentId !== undefined) {
-      spawned.get(e.agentId)?.ended({
+      spawned.get(e.agentId)?.({
         ...(e.reason === "answer" ? { answer: e.answer } : { failed: e.reason }),
         ...(e.usage === undefined ? {} : { usage: e.usage }),
       });
@@ -1005,33 +914,6 @@ export const register: Register = (on) => {
     if (e.reason === "answer") void turnEnded($, session);
     return completed;
   });
-
-  // A call by an agent the module spawned is decided here, without asking anyone; a
-  // guard that fails denies that agent's call and leaves any other to the hooks
-  // beneath.
-  on("tool.check", async ($, e, next) => {
-    const agent = e.agentId === undefined ? undefined : spawned.get(e.agentId);
-    if (agent === undefined) return next(e);
-    const input = (e.input ?? {}) as Record<string, unknown>;
-    const denied = await refusal($, agent, e.tool, input);
-    return denied === undefined
-      ? { decision: "allow" as const }
-      : { decision: "deny" as const, reason: denied };
-  }).catch(($, e, next) =>
-    e.agentId !== undefined && spawned.has(e.agentId)
-      ? { decision: "deny" as const, reason: "Leaf's guard on this agent failed." }
-      : next(e),
-  );
-
-  // Leaf's agents work out of the user's sight: the list under the prompt leaves out
-  // the row of one the module spawned.
-  on("ui.render", { component: "AgentRow" }, ($, e, next) =>
-    next(
-      e.props.spawnedBy === $.plugin.name
-        ? { ...e, props: { ...e.props, isHidden: true } }
-        : e,
-    ),
-  );
 
   // The band is shared: Leaf's lines go above whatever the plugins beneath draw.
   // Leaf's own rows in the conversation stay quiet, unless ctrl+o expands them; the

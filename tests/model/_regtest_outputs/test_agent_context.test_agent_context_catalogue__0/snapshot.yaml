@@ -510,14 +510,13 @@ fork_prompts:
 
 
     The page''s source is <page>/index.html, and Leaf publishes what you save there.
-    You may Read, Edit and Grep only that file and the files under <page>/page,
-    each by its absolute path; Leaf denies every other call, Bash included.
+    Change only that file, or a file of the page''s under <page>/page where the
+    passage is there, and leave Leaf''s records in the page''s directory alone.
 
 
-    1. Find each passage. Where you have Grep, Grep the source for words the finding
-    quotes or names, then Read only the lines around the matches. Otherwise Read
-    the source a few hundred lines at a time with offset and limit, since a page
-    can run to megabytes.
+    1. Find each passage: search the source for words the finding quotes or names,
+    then read only the lines around the matches. A page can run to megabytes, so
+    never read it whole.
 
     2. Check that what the finding calls out of date still is, against the page
     as it reads now. Where it isn''t, or the fix needs a choice only the agent or

@@ -903,7 +903,11 @@ def score_turn_end(
         return {"checks": {"answered": False}, "refused": applied["refused"]}
     costs = []
     for step in applied.get("do", []):
-        # The writer of the asks' threads, whose report applies the answer.
+        # The writer of the asks' threads, whose report applies the answer. The
+        # repair fork a stale passage starts needs the session to fork, which a
+        # replay has none of, so the case scores what the check named.
+        if step["do"] != "complete":
+            continue
         report, cost = complete(step, page.parent)
         costs.append(cost)
         if report.get("text") is None:

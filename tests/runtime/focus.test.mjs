@@ -827,6 +827,59 @@ test("a label press landing while the node it held is hidden leaves readings on 
   follows();
 });
 
+test("a press inside a tab panel the user is already on moves readings through get", async () => {
+  scene();
+  const panel = document.createElement("div");
+  panel.setAttribute("role", "tabpanel");
+  panel.tabIndex = 0;
+  const words = document.createElement("p");
+  words.append("Words in the open tab");
+  panel.append(words);
+  document.body.append(panel);
+  focusDestination(panel, "move");
+  follows();
+  // No focus event: the press lands where it would without the panel's stop.
+  pointer("pointerdown", words);
+  assert.equal(focused(readAtom), document.body);
+  follows();
+  pointer("pointerup", words);
+  click(words);
+  await settled();
+  follows();
+});
+
+test("a key ending a label press whose node left moves readings through get", () => {
+  const { box, first } = scene();
+  const label = document.createElement("label");
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  label.append("Agree", check);
+  box.append(label);
+  focusDestination(first, "move");
+  pointer("pointerdown", label);
+  first.blur();
+  first.remove();
+  key(document.body, "a");
+  assert.equal(focused(readAtom), document.body);
+  follows();
+});
+
+test("a return to the node a drop left tells the readers", async () => {
+  const { box, first } = scene();
+  focusDestination(first, "move");
+  heard.length = 0;
+  box.remove();
+  await settled();
+  assert.deepEqual(heard, [[null, "drop"]]);
+  document.body.append(box);
+  focusDestination(first, "return");
+  assert.deepEqual(heard, [
+    [null, "drop"],
+    [first, "return"],
+  ]);
+  follows();
+});
+
 test("a reading through get that moves the user names its own cause", () => {
   const { first, second, other } = scene();
   const moving = Atom.make((get) => focused(get) === second);

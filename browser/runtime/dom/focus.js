@@ -302,12 +302,18 @@ function landLabelPress() {
 // misses a label press or a shadow tree (eslint's `architecture/current-location-reads`);
 // a package asks the browser.
 // A reading follows where the user is through `get`, which reads `standing`, and a
-// one-shot query passes `readAtom`. `standing` holds the node this reading answers, and
-// `restand` writes it wherever something the reading reads changes: each published
-// reading, a label press ending, and a press on a tab panel. So a reading through `get`
+// one-shot query passes `readAtom`. `standing` holds the node this reading answers,
+// weakly, as every other node this module keeps, and `restand` writes it wherever
+// something the reading reads changes: each published reading, a label press ending,
+// and a press beginning, landing or ending on a tab panel. So a reading through `get`
 // runs again only when its answer moves.
-const standing = createStateAtom                (null);
-const restand = () => void standing.set(heldByLabel() ?? standingFor(deepFocus()));
+const standing = createStateAtom                         (null, {
+  equals: (a, b) => (a?.deref() ?? null) === (b?.deref() ?? null),
+});
+const restand = () => {
+  const at = heldByLabel() ?? standingFor(deepFocus());
+  standing.set(at && new WeakRef(at));
+};
 export const focused = (get          , tree              = null) => {
   get(standing.atom);
   const at = heldByLabel() ?? standingFor(deepFocus());
@@ -561,7 +567,7 @@ function publish(node                , cause                      ) {
   watchCurrentLocationAround(node);
   painter.schedulePaint(node, cause === "return");
   syncKeyboardFocus();
-  if (node === (published?.deref() ?? null) && !departed) return;
+  if (node === (published?.deref() ?? null) && !departed) return void restand();
   departed = false;
   const left = published?.deref() ?? null;
   const reading = ++readings;
@@ -594,7 +600,7 @@ function publish(node                , cause                      ) {
 }
 
 export function publishReturn(at                ) {
-  if (!at || at === document.body || at === published?.deref()) return;
+  if (!at || at === document.body || (at === published?.deref() && !departed)) return;
   lastLocation = new WeakRef(at);
   publish(at, "return");
 }
@@ -808,9 +814,11 @@ export const recentPlaceInput = () => placeInput;
 startPressTracking({
   onBegin(path) {
     takenOver = false;
+    restand();
     return () => {
       const at = deepFocus();
       if (pressedPanelPath(at, path)) passPanel(at);
+      restand();
     };
   },
   onStarted(event, path) {
@@ -854,6 +862,7 @@ addEventListener(
     if (!recovering || event.isComposing || MODIFIER_KEYS.includes(event.key)) return;
     const active = deepFocus();
     finishLabelPress();
+    restand();
     const { held } = recovering;
     if (active === held || !held.isConnected) return;
     focusDestination(held, "return");

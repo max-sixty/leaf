@@ -317,7 +317,7 @@ const MORE = ".lf-dial-more";
 // Open awaiting widgets in `scope` that Skim keeps automatically, read through Leaf's
 // canonical obligation reading rather than tag names: each unanswered widget obligation
 // once the server's reading is in, or every widget whose markup declares `awaits`
-// (`asks`) while loading or offline so initial Skim never folds an unanswered question.
+// (`asks`) while waiting or offline so initial Skim never folds an unanswered question.
 function openAwaiting(scope         )                       {
   const obligations = readObligations(readAtom, scope);
   if (obligations.phase === "ready") {
@@ -343,11 +343,22 @@ class Reading {
            host             ;
            scope         ;
            #openAwaiting                      ;
+           #awaitingHolders                      ;
 
   constructor(host             , scope         ) {
     this.host = host;
     this.scope = scope;
     this.#openAwaiting = openAwaiting(scope);
+    // Ancestors of each open awaiting widget up to `scope`, stopping at any closed
+    // disclosure so `#summarizes` is an O(1) lookup and respects closed `<details>`.
+    const holders = new Set         ();
+    for (const node of this.#openAwaiting) {
+      for (let at = node.parentElement; at && at !== scope; at = at.parentElement) {
+        if (this.#closed(at)) break;
+        holders.add(at);
+      }
+    }
+    this.#awaitingHolders = holders;
   }
 
   // Words in the block as Read or Everything shows it.
@@ -465,10 +476,8 @@ class Reading {
   #summarizes(child         ) {
     return (
       (child.contains(this.host) && !this.#closed(child)) ||
-      [...child.querySelectorAll(SUMMARY)].some((node) => this.#open(node, child)) ||
-      [...this.#openAwaiting].some(
-        (node) => child.contains(node) && this.#open(node, child),
-      )
+      this.#awaitingHolders.has(child) ||
+      [...child.querySelectorAll(SUMMARY)].some((node) => this.#open(node, child))
     );
   }
   // Whether a child holds anything Skim shows: the dial, a lede, a gist, an open
@@ -965,7 +974,11 @@ const DialPage = Mount.makeStream(
                 // When the first server reading arrives on a page restored at Skim,
                 // settle folds against the now-known open obligations; later answers
                 // while at Skim stay visible until the reader turns the dial again.
-                if (previous?.obligations === "loading" && depth === "skim")
+                if (
+                  (previous?.obligations === "waiting" ||
+                    previous?.obligations === "offline") &&
+                  depth === "skim"
+                )
                   applyDepth(host, scope, depth, runs);
                 targets = previewTargets(host, scope, runs);
                 send(Message.Measured({ sizes: read.measure() }));

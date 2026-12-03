@@ -9,7 +9,8 @@ the beginning; to restart mid-study, seek to the beginning and play. Use these c
 rather than adding transport buttons or a second clock. Playback starts paused.
 
 For recordings, put `<video>` elements inside the body, with dimensions or an aspect
-ratio so loading media keeps the page still. The transport plays all the videos at
+ratio so loading media keeps the page still. The study plays them muted and inline,
+without their own controls, autoplay or loop. The transport plays all the videos at
 their native rate, changes their speed together, and aligns them when paused or
 sought. Use recordings with a shared starting point and duration; the
 timeline follows the furthest recording's native playback time. The browser decodes

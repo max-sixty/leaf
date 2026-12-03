@@ -237,7 +237,8 @@ reading.
   only the log can supply, such as a message being sent or an upload, waits with
   `aria-busy`; a control a package marks busy fades after a delay, so a fast answer shows
   nothing, and keeps its cursor. Persistent status text is for a state the user must
-  return to, such as a failure.
+  return to, such as a failure, or a quiet resting cue where edits write straight to
+  disk with no Save button (`lf-file-editor`'s "Auto-saves").
 - **The pressed control stays live.** It draws from the same reading, the pending
   gesture included, so it shows no busy or disabled face while the gesture travels, and
   a second press does what the control then says, such as Undo, which names a pending

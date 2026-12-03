@@ -3,8 +3,10 @@ import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
+import { keepMember } from "/runtime/state/tab-store.js";
 import { servedObligationRow, servedState } from "../served.mjs";
 import { Dial, Reading } from "../../packages/detail/widgets/dial.js";
+import "../../packages/detail/widgets/lf-dial.js";
 
 const finishMeasurement = (story) => {
   const [{ command }] = story.pending;
@@ -162,5 +164,125 @@ test("Skim keeps open awaiting widgets and their enclosing groups without .gist,
     assert.deepEqual(foldedIds(), ["open-section", "custom-section", "closed-section"]);
   } finally {
     document.body.replaceChildren();
+  }
+});
+
+test("a dial restored at Skim keeps asking questions while waiting, refolds answered ones on ready, and holds later answers in view", async () => {
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const obligation = (id, state) => ({
+    id: `widget:${id}`,
+    source: { kind: "widget", id, tag: "lf-options" },
+    thread: null,
+    message: null,
+    prompt: { text: `Choose ${id}`, target: id },
+    answer: state === "done" ? "A" : null,
+    end: null,
+    next_actor: state === "done" ? null : "user",
+    state,
+    reason: null,
+    outcome: state === "done" ? "done" : null,
+  });
+  const descriptors = new Map([
+    [
+      "pick-answered",
+      {
+        id: "pick-answered",
+        tag: "lf-options",
+        document: { kind: "page", revision: 1 },
+        declaration: { awaits: { value: "choose" } },
+      },
+    ],
+    [
+      "pick-open",
+      {
+        id: "pick-open",
+        tag: "lf-options",
+        document: { kind: "page", revision: 1 },
+        declaration: { awaits: { value: "choose" } },
+      },
+    ],
+  ]);
+  const doc = () => ({
+    ...applicationState.read().document,
+    registry: { $states: {} },
+    authored: new Map(),
+    descriptors,
+  });
+  const publishReady = (obligations) => {
+    const rows = obligations
+      .filter((item) => item.next_actor === "user" && item.state !== "done")
+      .map((item) =>
+        servedObligationRow({
+          id: item.id,
+          kind: "widget",
+          subject: { kind: "widget", id: item.source.id },
+        }),
+      );
+    applicationState.identify(1);
+    assert.ok(
+      applicationState.adopt(
+        servedState({
+          browser: { views: { 1: { obligations, queues: { on_user: rows } } } },
+        }),
+        doc(),
+      ),
+    );
+  };
+
+  // Place authored HTML in the document before capturing descriptors (as boot step 5 does).
+  document.body.innerHTML = `<main id="restored-doc">
+    <p class="lf-lede">Summary.</p>
+    <section id="answered-section">
+      <h2>Already decided</h2>
+      <lf-group id="g-answered" data-lf-reading-role="group">
+        <lf-options id="pick-answered"></lf-options>
+      </lf-group>
+    </section>
+    <section id="still-open-section">
+      <h2>Still open</h2>
+      <lf-group id="g-open" data-lf-reading-role="group">
+        <lf-options id="pick-open"></lf-options>
+      </lf-group>
+    </section>
+  </main>`;
+  publishReady([]);
+  applicationState.setPhase("waiting");
+
+  const dial = document.createElement("lf-dial");
+  dial.id = "restored-dial";
+  keepMember(dial, "depth", undefined, "skim");
+
+  const main = document.getElementById("restored-doc");
+  const answeredSection = document.getElementById("answered-section");
+  const openSection = document.getElementById("still-open-section");
+  main.insertBefore(dial, answeredSection);
+
+  try {
+    await flush();
+    // While waiting for the first reading, both asking sections stay visible at Skim.
+    assert.equal(answeredSection.hasAttribute("hidden"), false);
+    assert.equal(openSection.hasAttribute("hidden"), false);
+
+    // First server reading arrives ("waiting" -> "ready"): the already-answered section
+    // folds at Skim, while the still-open question stays visible.
+    publishReady([
+      obligation("pick-answered", "done"),
+      obligation("pick-open", "waiting"),
+    ]);
+    await flush();
+    assert.equal(answeredSection.getAttribute("hidden"), "until-found");
+    assert.equal(openSection.hasAttribute("hidden"), false);
+
+    // Answering the remaining question while already at Skim keeps it in view instead
+    // of folding it out from under the reader's hand.
+    publishReady([
+      obligation("pick-answered", "done"),
+      obligation("pick-open", "done"),
+    ]);
+    await flush();
+    assert.equal(openSection.hasAttribute("hidden"), false);
+  } finally {
+    document.body.replaceChildren();
+    applicationState.setPhase("ready");
   }
 });

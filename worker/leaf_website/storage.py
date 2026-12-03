@@ -613,7 +613,7 @@ class Publications:
                 )
                 # Asked under the lease, where no other read of the page can activate
                 # it again and replace the answer the capture used.
-                covered = held_activation(page_dir, *source_readings(page_dir))
+                covered = held_activation(page_dir, source_readings(page_dir)[0])
             _store(self.manifest["release"], publication, blobs)
         if covered is not None:
             page.published = reading

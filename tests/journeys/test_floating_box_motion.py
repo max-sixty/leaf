@@ -696,9 +696,8 @@ def _verify_panel_expand_motion(page):
             assert f["chipSeats"] == 0, f
             if idx in (0, len(frames) - 1):
                 assert not f["corner"] and not f["keyCorner"], f
-            if not f["corner"]:
-                assert f["sendOpacity"] == 1, f
-            if not f["keyCorner"]:
+                assert f["sendOpacity"] == 1 and f["keyOpacity"] == 1, f
+            elif not f["keyCorner"]:
                 assert f["keyOpacity"] == 1, f
             assert f["leaf"]["bottom"] <= f["card"]["bottom"] + SLACK, f
             if check_row:

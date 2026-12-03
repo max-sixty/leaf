@@ -45,6 +45,7 @@ const runtimePrimitives = [
   "base/chrome.js",
   "base/effect-runtime.js",
   "base/state-atom.js",
+  "base/batched.js",
   "dom/dom-children.js",
   "dom/dom-move.js",
   "dom/focus.js",

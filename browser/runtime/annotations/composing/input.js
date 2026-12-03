@@ -215,8 +215,6 @@ const hintLabel = createStateAtom("");
 // Module-level revision bumped only when a box's dictation state flips, so external
 // `writesIn` readers react without mounting a per-box state atom in the registry.
 const dictatingRevision = createStateAtom(0);
-// Bumped when a box's emptiness or microphone flips as it paints, which its rows read.
-const boxKeysRevision = createStateAtom(0);
 // A box's press stands only while a key of its would make it
 // (dom/keyboard/control-keys.js, `commandKeysNow`), which the dispatcher decides from
 // focus and the keys' liveness rather than from anything a box reads, so this frame
@@ -617,25 +615,41 @@ export function wireInput(
       dictateRow && invokePress({ id: dictateRow.id, row: dictateRow });
     else mediaActions?.removeDrawing();
   }
-  // What the box's rows read of a paint, kept as it paints, so their keys follow the box
-  // through `get` rather than a paint of its keys: whether it holds no words, and whether
-  // its microphone takes a press. A paint that flips either says so (`boxKeysRevision`).
   // A control of the box the user was on that a draw hid or took away hands them back
   // to the words (readings/effect-root.js, `mountChrome`).
-  let empty = draftValue() === "";
-  let micTakes = false;
-  let shownPhase = "idle";
+  //
+  // What the box's rows read of it, each an atom of the box's own derived from the box
+  // as it stands: whether it holds no words, whether its microphone takes a press, and
+  // where its dictation stands. Every change to what they read asks for a paint (`ask`),
+  // which moves `boxMoved` then, so a press reads them as they stand rather than as the
+  // next paint draws them, and a reading that follows one wakes only when it changes. A
+  // box that goes leaves no node behind once nothing reads them.
+  const boxMoved = Atom.make(0);
+  const moveBox = () => {
+    const { registry } = documentRuntime;
+    registry.set(boxMoved, registry.get(boxMoved) + 1);
+  };
+  // Whether the corner shows the microphone, as the paint draws it.
+  const micShownWith = (writingNow         , phase        , hasWords         ) =>
+    offersDictation &&
+    !closed(readAtom) &&
+    (phase !== "idle" || (!hasWords && (cornerAtRest() || writingNow)));
   const emptyAtom = Atom.make((get) => {
-    get(boxKeysRevision.atom);
-    return empty;
+    get(boxMoved);
+    return draftValue() === "";
   });
   const micAtom = Atom.make((get) => {
-    get(boxKeysRevision.atom);
-    return micTakes;
+    get(boxMoved);
+    const inputs = get(boxInputsAtom);
+    const phase = dictationPhase();
+    const writingNow = inputs.focusedHere || inputs.focusInBox || phase !== "idle";
+    return (
+      micShownWith(writingNow, phase, hasContent(draftValue())) && !dictationHeld(get)
+    );
   });
   const phaseAtom = Atom.make((get) => {
-    get(boxKeysRevision.atom);
-    return shownPhase;
+    get(boxMoved);
+    return dictationPhase();
   });
   const paint = () => {
     const inputs = documentRuntime.registry.get(boxInputsAtom);
@@ -720,8 +734,7 @@ export function wireInput(
       else watchError.unobserve(ta);
     }
     const corner = cornerAtRest() || writingNow;
-    const micShown =
-      offersDictation && !shut && (phase !== "idle" || (!hasWords && corner));
+    const micShown = micShownWith(writingNow, phase, hasWords);
     const sendProps            = {
       label: sendLabel(),
       action: actionWord(),
@@ -765,13 +778,6 @@ export function wireInput(
     if (revealing?.mayReveal()) void frame.send(attachedPicture(revealing.index));
     revealing = null;
     if (submitIn) paintSeatedSend(submitIn, sendProps);
-    const nowEmpty = draftValue() === "";
-    const nowMic = offersDictation && micShown && !dictationHeld(readAtom);
-    const nowPhase = dictationPhase();
-    if (nowEmpty !== empty || nowMic !== micTakes || nowPhase !== shownPhase) {
-      [empty, micTakes, shownPhase] = [nowEmpty, nowMic, nowPhase];
-      boxKeysRevision.set(boxKeysRevision.peek() + 1);
-    }
   };
   // The box paints once in each microtask that asks for it, so the changes a script
   // makes paint once, as they end. The paint writes the editor's own placeholder, and
@@ -799,6 +805,7 @@ export function wireInput(
     }
   };
   const ask = () => {
+    moveBox();
     if (asked || !connected) return;
     asked = true;
     queueMicrotask(repaint);
@@ -1186,6 +1193,7 @@ export function wireInput(
     following = documentRuntime.registry.subscribe(boxInputsAtom, () => {
       if (!painting) ask();
     });
+    moveBox();
     repaint();
     return () => {
       connected = false;

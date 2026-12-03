@@ -487,7 +487,8 @@ import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { keeps } from "./lib/keeps.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
-import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
+import { CONNECT, layoutChanged } from "./lib/widget-events.js";
+import { hearCommands } from "./dom/keyboard/scopes.js";
 import { leafServices, type LeafServices } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
 import { owe } from "./base/batched.js";
@@ -762,10 +763,7 @@ const ContributeMount = Mount.makeStream(
         // Watched once a row names a control by selector, until the Mount closes.
         let watched: ReturnType<typeof drawnControls> | null = null;
         const controls = () => (watched ??= drawnControls(node));
-        const say = () =>
-          at.dispatchEvent(
-            new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
-          );
+        const say = () => hearCommands(at);
         // Withdraws the scope this Mount stated, and none another stated since.
         const withdrawKeys = () => {
           if (!installed || at.lfCommands !== installed) return;

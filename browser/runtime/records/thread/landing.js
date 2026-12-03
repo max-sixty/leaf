@@ -178,12 +178,10 @@ const movingControl = (thread                ) =>
 // the thread (selectors.js, `wholeThread`), apart from controls a view draws on its
 // own lines, as the panel's view draws Resolve on its head.
 const messageAt = (node                ) => closestAcross(node, ".lf-msg");
-// The message the caret is in, asked of the caret as it stands; a reading through `get`
-// follows `caretMessage`, which moves as the caret crosses into another message.
-const caretAt = () => messageAt(userCaret()?.element ?? null);
+// The message the caret is in, which moves as the caret crosses into another message.
 const caretMessage = Atom.make((get) => {
   get(selectionAtom);
-  return caretAt();
+  return messageAt(userCaret()?.element ?? null);
 });
 function messageIn(
   get          ,
@@ -192,8 +190,7 @@ function messageIn(
 ) {
   if (!thread) return null;
   const whole = wholeThread(thread);
-  get(caretMessage);
-  const caret = caretAt();
+  const caret = get(caretMessage);
   return (
     messageAt(focused(get)) ?? (under(caret, whole) ? caret : null) ?? otherwise(whole)
   );

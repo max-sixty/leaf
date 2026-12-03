@@ -170,8 +170,10 @@ export function createCommandHints({
  ) {
   let mounted = false;
   let hasRoutes = false;
-  // The controls and faces the last paint's routes wear.
+  // The controls and faces the last paint's routes wear, and whether a scroll of each
+  // box asked about moves them (`moves`).
   let wearers            = [];
+  let movedBy = new Map                  ();
   // Whether the last paint ran while a scroll moved, and so wore every face.
   let paintedMoving = false;
   const wornBindingBadges = new Map                        ();
@@ -251,6 +253,7 @@ export function createCommandHints({
     // user has no keyboard names a press they cannot make (`advertisesKeys`).
     const visualRoutes = advertisesKeys(readAtom) ? hintRoutes(available) : [];
     hasRoutes = visualRoutes.length > 0;
+    movedBy = new Map();
     wearers = visualRoutes.flatMap(({ control, bindingBadge }) =>
       bindingBadge ? [control, bindingBadge] : [control],
     );
@@ -401,18 +404,29 @@ export function createCommandHints({
   // and seats the chips again. Only a scroll that moves a control or face the hints
   // wear asks: one of a box that doesn't hold them, or that holds them in a layer
   // standing fixed, as the floating panel does over the page, leaves each where it was.
-  const moves = (box                ) =>
-    Boolean(box) &&
-    wearers.some((node) => {
-      for (let at              = node; at; at = renderedParent(at)) {
-        if (at === box) return true;
-        if (isElement(at) && getComputedStyle(at).position === "fixed") return false;
-      }
-      return false;
-    });
-  const paintAgain = (box                ) => hasRoutes && moves(box) && repaint();
+  // Each box is asked once until the next paint, since every event of its scroll asks.
+  // A paint made while any box scrolled wore every face, so the end of the last scroll
+  // paints at rest whichever box it moved.
+  const moves = (box                ) => {
+    if (!box) return false;
+    let known = movedBy.get(box);
+    if (known === undefined) {
+      known = wearers.some((node) => {
+        for (let at              = node; at; at = renderedParent(at)) {
+          if (at === box) return true;
+          if (isElement(at) && getComputedStyle(at).position === "fixed") return false;
+        }
+        return false;
+      });
+      movedBy.set(box, known);
+    }
+    return known;
+  };
   const scrolled = (box                ) => {
-    if (!paintedMoving) paintAgain(box);
+    if (!paintedMoving && hasRoutes && moves(box)) repaint();
+  };
+  const scrollEnded = (box                ) => {
+    if (hasRoutes && (paintedMoving ? !scrolling() : moves(box))) repaint();
   };
   let stopScrolls = () => {};
   let stopScrollEnds = () => {};
@@ -420,7 +434,7 @@ export function createCommandHints({
     if (mounted) return;
     mounted = true;
     stopScrolls = watchScrolls(scrolled);
-    stopScrollEnds = watchScrollEnds(paintAgain);
+    stopScrollEnds = watchScrollEnds(scrollEnded);
   }
   function destroy() {
     if (mounted) {
@@ -431,6 +445,7 @@ export function createCommandHints({
     mounted = false;
     hasRoutes = false;
     wearers = [];
+    movedBy = new Map();
     restoreBindingBadges();
     seats.clear();
   }

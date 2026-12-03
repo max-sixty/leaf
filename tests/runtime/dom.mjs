@@ -62,6 +62,25 @@ window.HTMLSlotElement.prototype.assignedElements = function (options) {
     ? flattened(this).filter((node) => node.nodeType === Node.ELEMENT_NODE)
     : assignedElements.call(this);
 };
+// happy-dom shows a dialog modally but matches no `:modal`, which every engine matches
+// while the dialog stands open and modal in the page; the runtime reads a native
+// layer's kind by it (lib/shadow-tree.js, `nativeLayerKind`).
+const shownModally = new WeakSet();
+const { showModal, close } = window.HTMLDialogElement.prototype;
+window.HTMLDialogElement.prototype.showModal = function () {
+  showModal.call(this);
+  shownModally.add(this);
+};
+window.HTMLDialogElement.prototype.close = function (...args) {
+  shownModally.delete(this);
+  return close.apply(this, args);
+};
+const matches = window.Element.prototype.matches;
+window.Element.prototype.matches = function (selector) {
+  if (selector === ":modal" || selector === "dialog:modal")
+    return shownModally.has(this) && this.open && this.isConnected;
+  return matches.call(this, selector);
+};
 // An element laid out `display: contents` generates no box, so every engine answers
 // that it is not visible, and gives it no focus unless it hands focus on; happy-dom
 // reads only its ancestors.

@@ -141,7 +141,7 @@ import { drawn, takesLetters } from "../../dom/focus-targets.js";
 import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layers.js";
 import { holdFocus, markTransferring } from "../../dom/focus-holds.js";
 import { focusDestination, focused } from "../../dom/focus.js";
-import { onPress, onPressAway, pressAtom, pressRecords } from "../../dom/press.js";
+import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
 import { commandScope, projectCommandScope } from "../../dom/keyboard/scopes.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { nativeLayers } from "../../dom/keyboard/layer-stack.js";
@@ -831,10 +831,8 @@ export function createResponseSurface({
   // which offers or places whatever it selected (`updateFab`), so no box stands for them
   // meanwhile: the panel's field quotes none, whatever else asks, such as a key released
   // mid-press, and no box shows `c` for them (`commentDestination`).
-  const pressSelecting = (get: AtomRead = readAtom) => {
-    get(pressAtom);
-    return Boolean(pagePresses.kept()?.selecting?.());
-  };
+  const pressSelecting = (get: AtomRead = readAtom) =>
+    Boolean(get(selectingPress.atom)?.());
   // The panel's field offers the selected words while no bar stands for them.
   function observeSelection() {
     const words = pressSelecting() ? null : selectedWords();
@@ -958,6 +956,15 @@ export function createResponseSurface({
     action: boolean;
   };
   const pagePresses: PressRecords<PagePress> = pressRecords();
+  // The intent of the press selecting page words while one does (`PagePress.selecting`),
+  // which a reading follows through `get`: written where a press takes words up or lets
+  // them go, and as the press is over, however it ended.
+  const selectingPress = createStateAtom<PagePress["selecting"]>(null);
+  const selectWith = (press: PagePress, selecting: PagePress["selecting"]) => {
+    press.selecting = selecting;
+    selectingPress.set(selecting);
+  };
+  onPress(() => () => () => void selectingPress.set(null));
   let targetActivation = false;
   let fabInputTakingFocus = false;
   // Which handoff the mark belongs to. The mark itself is one bit, so a landing that only
@@ -1109,7 +1116,7 @@ export function createResponseSurface({
     // gesture. Keep the native touch passage verbatim while focus moves
     // through the floating panel, its popovers, and their controls.
     if (offeredSelection.peek() && inChrome(eventSource(ev))) {
-      press.selecting = null;
+      selectWith(press, null);
       return;
     }
     // A mouse pointer is followed by the compatibility mouseup below, which performs the
@@ -1119,7 +1126,7 @@ export function createResponseSurface({
     // direct route.
     if (ev.type === "pointerup" && ev.pointerType === "mouse") return;
     const selected = press.selecting() && !press.claimed;
-    press.selecting = null;
+    selectWith(press, null);
     if (!selected) return;
     rememberSelection();
     scheduleSelectionUpdate();
@@ -1293,6 +1300,7 @@ export function createResponseSurface({
               target.closest(".lf-react-surface, .lf-composer"),
             ),
         });
+        if (pagePresses.kept() === press) selectingPress.set(press.selecting);
         if (selecting && stood && target && pageRange(stood).intersectsNode(target))
           rememberPointerSelection(press);
       },
@@ -1316,7 +1324,7 @@ export function createResponseSurface({
       // Capture its input generation at that producer, before handles can adjust it.
       const press = pagePresses.kept();
       if (press?.selecting)
-        press.selecting = retainUserIntent({ source: eventSource(ev) });
+        selectWith(press, retainUserIntent({ source: eventSource(ev) }));
     });
     document.addEventListener("pointerup", finishPointerSelection);
     document.addEventListener("pointercancel", finishPointerSelection);
@@ -1328,7 +1336,7 @@ export function createResponseSurface({
       // chrome (such as resizing a panel) must not snap an existing passage.
       if (!press?.selecting) return;
       const selectedOnPage = press.selecting();
-      press.selecting = null;
+      selectWith(press, null);
       if (press.claimed || press.action || !selectedOnPage) return;
       const selection = pageSelection();
       const selected = selection ? selectionAnchor(selection) : null;

@@ -183,33 +183,51 @@ function letterAt(node: Node, offset: number) {
   return letter;
 }
 
-// The page's selection as a fact a reading follows through `get`: it moves on each
+// The page's selection as a fact a reading follows through `get`: it moves as a script
+// writes the selection through any of the platform's entry points for one, and on each
 // `selectionchange`, which the platform fires for the user's changes and a script's
-// alike, so a key whose availability reads the selection reads it again then.
+// alike only after the task that made them. So a reading a key asks in the task a script
+// selected words reads them as they stand. A change made otherwise, as an edit to a range
+// the selection holds or the removal of the nodes it spans, is heard at its
+// `selectionchange`. The wrap changes nothing a call does.
 const selectionMoves = createStateAtom(0);
 export const selectionAtom = selectionMoves.atom;
-document.addEventListener("selectionchange", () =>
-  selectionMoves.set(selectionMoves.peek() + 1),
-);
-// Where the words and caret of Leaf's text fields stand, as a fact a reading follows
-// through `get`. A field's closed root keeps its caret from the page's selection, which
-// stands at the field's edge (`userCaret`), so no `selectionchange` reaches the page as
-// the caret moves inside it; the field says so itself whenever its words or selection
-// change (annotations/composing/text-field.js).
-const fieldMoves = createStateAtom(0);
-export const fieldCaretAtom = fieldMoves.atom;
-export const fieldCaretMoved = () => void fieldMoves.set(fieldMoves.peek() + 1);
-// Whether the page holds a selection that selects nothing, a caret, asked of the
-// selection as it stands. A reading through `get` follows `collapsed`, which moves only
-// as the answer flips, so a caret stepping through typed words reads nothing again.
+const moveSelection = () => void selectionMoves.set(selectionMoves.peek() + 1);
+document.addEventListener("selectionchange", moveSelection);
+const selectionWrites = window.Selection.prototype;
+for (const name of [
+  "addRange",
+  "collapse",
+  "collapseToEnd",
+  "collapseToStart",
+  "deleteFromDocument",
+  "empty",
+  "extend",
+  "modify",
+  "removeAllRanges",
+  "removeRange",
+  "selectAllChildren",
+  "setBaseAndExtent",
+  "setPosition",
+]) {
+  const write: unknown = Reflect.get(selectionWrites, name);
+  if (typeof write !== "function") continue;
+  Reflect.set(selectionWrites, name, function (this: Selection, ...args: unknown[]) {
+    try {
+      return Reflect.apply(write, this, args);
+    } finally {
+      moveSelection();
+    }
+  });
+}
+// Whether the page holds a selection that selects nothing, a caret. A reading through
+// `get` follows `collapsed`, which moves only as the answer flips, so a caret stepping
+// through typed words reads nothing again.
 const collapsed = Atom.make((get) => {
   get(selectionAtom);
   return Boolean(getSelection()?.isCollapsed);
 }).pipe(Atom.keepAlive);
-export const selectionCollapsed = (get: AtomRead) => {
-  get(collapsed);
-  return Boolean(getSelection()?.isCollapsed);
-};
+export const selectionCollapsed = (get: AtomRead) => get(collapsed);
 
 // Whether `holdSelection` found no selection earlier in the script running now
 // (`holdSelection` says why it keeps this).

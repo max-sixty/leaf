@@ -1011,7 +1011,7 @@ function detachScope(element: Element, scope: Scope | null | undefined) {
   elementScopes.delete(element);
   forgetScopedElement(element);
   mark(element);
-  reflect(element);
+  reflectReported(element);
   return true;
 }
 
@@ -1154,7 +1154,12 @@ export const commandsUnread = (element: Element) =>
   element.lfCommands != null && !heard.has(element);
 addEventListener(COMMANDS, (event) => {
   const [element] = event.composedPath();
-  if (!(element instanceof Element)) return;
+  if (element instanceof Element) hearCommands(element);
+});
+/** Read the keys `element` states (`lfCommands`), as its `lf-commands` says to. A view's
+ * `Contribute` (effect-widget.js) calls this itself, since it may withdraw the keys of a
+ * node that has already left the page, whose event would reach no one. */
+export function hearCommands(element: Element) {
   const declaration = element.lfCommands ?? null;
   if (declaration !== null) heard.add(element);
   const standing = elementScopes.get(element);
@@ -1174,7 +1179,7 @@ addEventListener(COMMANDS, (event) => {
   } catch (error) {
     reportFailure(element, error);
   }
-});
+}
 
 // One scope wherever it stands: every attachment and projection of a capability
 // shares its identity, so the scopes around a place count its commands once.
@@ -1312,13 +1317,16 @@ export function projectControlShortcuts(read: (element: Element) => string) {
 // An element heard while it stands is read again (`reflect`), in the pass that asks, so
 // it asks for no frame of its own; any other has its keys read once.
 export function reflectElementShortcuts(element: Element) {
-  if (reflections.get(element)?.stop) reflect(element);
-  else
+  if (reflections.get(element)?.stop) return reflectReported(element);
+  try {
     keeps(
       element,
       "aria-keyshortcuts",
       elementShortcuts(readAtom, element).shortcuts || null,
     );
+  } catch (error) {
+    reportError(error);
+  }
 }
 // The keys `element` declares and that reach it, read through `get`, leaving out each
 // available scope whose live rows give one key two meanings, the first of which it names.
@@ -1454,7 +1462,7 @@ function reflectButtonsTracked() {
   // availability readers project commands; otherwise their initial disabled paint is
   // mistaken for an input until the next frame. Readers may materialize more controls,
   // which the page's naming below then claims and presents.
-  reflect(PAGE_SOURCE);
+  reflectReported(PAGE_SOURCE);
   for (const control of dirtyButtons)
     if (control instanceof HTMLButtonElement && commandsAt(readAtom, control).length)
       claimButton(control);

@@ -29,7 +29,15 @@ import {
 } from "/runtime/dom/keyboard/control-keys.js";
 import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
 import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
-import { createStateAtom } from "/runtime/base/state-atom.js";
+import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
+import { nativeLayers } from "/runtime/dom/keyboard/layer-stack.js";
+import { selectionCollapsed } from "/runtime/dom/native-selection.js";
+import { selectsPageWords } from "/runtime/annotations/composing/capture.js";
+import {
+  caretAtKey,
+  fieldCaretAtom,
+  fieldCaretMoved,
+} from "/runtime/dom/focus-targets.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { mountRepaint } from "/runtime/dom/repaint.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
@@ -544,5 +552,175 @@ test("a press and a frame ask a page scope's predicates as they stand, with no m
   } finally {
     stop();
     remove();
+  }
+});
+
+test("a reading of the layers through get reads a modal as it stands once it has opened", (t) => {
+  const dialog = document.createElement("dialog");
+  document.body.append(dialog);
+  const modal = (get) => nativeLayers(get).some((layer) => layer.kind === "modal");
+  const reading = Atom.make(modal);
+  const heard = [];
+  const stop = registry.subscribe(reading, (standing) => heard.push(standing));
+  t.after(() => {
+    stop();
+    dialog.close();
+    dialog.remove();
+  });
+  assert.equal(registry.get(reading), false);
+  dialog.showModal();
+  assert.equal(modal(readAtom), true);
+  assert.deepEqual(heard, [true]);
+});
+
+test("a reading of the page's selection follows a script's writes as they are made, and reads the selection once", (t) => {
+  const words = document.createElement("p");
+  words.textContent = "hello world";
+  document.body.append(words);
+  // The browser says `selectionchange` only after the task that wrote the selection.
+  const unheard = (event) => event.stopImmediatePropagation();
+  document.addEventListener("selectionchange", unheard, { capture: true });
+  const other = createStateAtom(0);
+  const reading = Atom.make((get) => {
+    get(other.atom);
+    return selectionCollapsed(get);
+  });
+  getSelection().removeAllRanges();
+  const stop = registry.subscribe(reading, () => {});
+  const getSelectionOf = window.getSelection;
+  t.after(() => {
+    window.getSelection = getSelectionOf;
+    stop();
+    document.removeEventListener("selectionchange", unheard, { capture: true });
+    getSelection().removeAllRanges();
+    words.remove();
+  });
+  assert.equal(registry.get(reading), true);
+  const range = document.createRange();
+  range.selectNodeContents(words);
+  getSelection().addRange(range);
+  assert.equal(registry.get(reading), false);
+  // Read again for another reason, then let go of, before any `selectionchange`.
+  other.set(1);
+  getSelection().removeAllRanges();
+  assert.equal(registry.get(reading), true);
+  let reads = 0;
+  window.getSelection = () => {
+    reads += 1;
+    return getSelectionOf.call(window);
+  };
+  selectsPageWords(readAtom);
+  assert.equal(reads, 1);
+});
+
+test("a key reading a box's caret as the key went down reads it again once the key has gone", async (t) => {
+  const box = document.createElement("textarea");
+  box.value = "hello";
+  box.setSelectionRange(5, 5);
+  document.body.append(box);
+  t.after(() => box.remove());
+  keys(box, "Walking", [
+    {
+      id: "probe.walk",
+      title: "Walk",
+      keys: ["ArrowUp"],
+      when: (get) => {
+        get(fieldCaretAtom);
+        const [start, end] = caretAtKey(box) ?? [box.selectionStart, box.selectionEnd];
+        return start === 0 && end === 0;
+      },
+      run: () => {},
+    },
+  ]);
+  reflectFirstScopes();
+  reflectKeys();
+  assert.equal(box.getAttribute("aria-keyshortcuts"), null);
+  // The box's own handling of the key moves its caret, and says so.
+  box.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, composed: true }),
+  );
+  box.setSelectionRange(0, 0);
+  fieldCaretMoved();
+  await settled();
+  reflectKeys();
+  assert.equal(box.getAttribute("aria-keyshortcuts"), "ArrowUp");
+});
+
+test("a frame that paints the keys it last painted wakes no view of a command's keys", () => {
+  let reads = 0;
+  const view = Atom.make((get) => {
+    reads += 1;
+    return commandKeysNowWith(get, "probe.unreached");
+  });
+  const stop = registry.subscribe(view, () => {});
+  try {
+    paintCoreControls();
+    const after = reads;
+    paintCoreControls();
+    paintCoreControls();
+    assert.equal(reads, after);
+  } finally {
+    stop();
+  }
+});
+
+test("a reading of Escape follows a step that joins its ladder or leaves it", async () => {
+  const { BACK_OUT, pageRung } = await import("/runtime/dom/keyboard/register.js");
+  const reading = Atom.make((get) => BACK_OUT.when(get));
+  const stop = registry.subscribe(reading, () => {});
+  try {
+    const before = registry.get(reading);
+    const remove = pageRung("draw mode", () => ({
+      title: "Leave probe",
+      out: () => {},
+    }));
+    assert.equal(registry.get(reading), true);
+    remove();
+    assert.equal(registry.get(reading), before);
+  } finally {
+    stop();
+  }
+});
+
+test("a withdrawal whose reading of the element throws is reported, and stands", async () => {
+  const { standKeys } = await import("/runtime/dom/keyboard/scopes.js");
+  const { owner } = placed();
+  let throws = false;
+  // Another scope on the element, projected there, whose reading fails.
+  const projector = Symbol("failing");
+  projectCommandScope(
+    owner,
+    projector,
+    commandScope(
+      null,
+      [{ id: "probe.failing", title: "Fail", keys: ["F9"], run: () => {} }],
+      {
+        when: () => {
+          if (throws) throw new Error("probe reading failed");
+          return true;
+        },
+      },
+    ),
+  );
+  const withdraw = standKeys(
+    owner,
+    () => ({
+      at: owner,
+      title: "Withdrawn",
+      rows: [{ id: "probe.withdrawn", title: "Act", keys: ["F10"], run: () => {} }],
+    }),
+    () => {},
+  );
+  reflectFirstScopes();
+  reflectKeys();
+  reported.length = 0;
+  throws = true;
+  try {
+    assert.doesNotThrow(withdraw);
+    assert.deepEqual(reported, ["probe reading failed"]);
+  } finally {
+    throws = false;
+    projectCommandScope(owner, projector, null);
+    owner.remove();
   }
 });

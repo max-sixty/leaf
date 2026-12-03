@@ -33,8 +33,8 @@ import { coarsePointer } from "../../browser/runtime/base/pointer.js";
 import { applicationState } from "../../browser/runtime/state/semantic-state.js";
 import { focused } from "../../browser/runtime/dom/focus.js";
 import { adoptShadowStage } from "../../browser/runtime/dom/shadow-stage.js";
-import { watchOwner } from "../../browser/runtime/dom/arrivals.js";
-import { mountRepaint } from "../../browser/runtime/dom/repaint.js";
+import { scrolling, watchOwner } from "../../browser/runtime/dom/arrivals.js";
+import { mountRepaint, repaint } from "../../browser/runtime/dom/repaint.js";
 import { nextRender } from "../../browser/runtime/lib/frame-pass.js";
 import { signal } from "/vendor/signals-core.js";
 import { setFlagsFromString } from "node:v8";
@@ -2207,6 +2207,83 @@ test("a disappearing projected command refuses instead of becoming a generic act
   assert.equal(runs, 3);
   registration.unregister();
   owner.remove();
+});
+
+// The hints stand in a fixed layer, which another box's scroll leaves where it was.
+test("a scroll's end paints the hints at rest after a paint made while it moved, and a scroll asks once whether it moves them", async () => {
+  const { createCommandHints } =
+    await import("../../browser/runtime/readings/key-badges/command-hints.js");
+  const layer = document.createElement("div");
+  layer.style.position = "fixed";
+  const control = document.createElement("button");
+  const badge = document.createElement("kbd");
+  control.append(badge);
+  layer.append(control);
+  const box = document.createElement("div");
+  document.body.append(layer, box);
+  for (const [node, rect] of [
+    [control, new DOMRect(0, 0, 40, 20)],
+    [badge, new DOMRect(24, 4, 12, 12)],
+  ]) {
+    node.getBoundingClientRect = () => rect;
+    node.getClientRects = () => [rect];
+    node.checkVisibility = () => true;
+  }
+  document.elementFromPoint = () => control;
+  keys(layer, "Fixed", [
+    {
+      id: "probe.fixed-hint",
+      title: "Act",
+      keys: ["x"],
+      control,
+      bindingBadge: badge,
+      run: () => {},
+    },
+  ]);
+  reflectFirstScopes();
+  control.focus();
+  const hints = createCommandHints({ presentedControl: (control) => control });
+  const frame = () => new Promise((resolve) => nextRender(resolve));
+  let paints = 0;
+  mountRepaint([
+    () => {
+      paints += 1;
+      hints.paint();
+    },
+  ]);
+  hints.mount();
+  const styleOf = window.getComputedStyle;
+  let styles = 0;
+  window.getComputedStyle = (...args) => {
+    if ([badge, control, layer].includes(args[0])) styles += 1;
+    return styleOf.apply(window, args);
+  };
+  try {
+    repaint();
+    await frame();
+    styles = 0;
+    box.dispatchEvent(new window.Event("scroll"));
+    const asked = styles;
+    box.dispatchEvent(new window.Event("scroll"));
+    box.dispatchEvent(new window.Event("scroll"));
+    assert.equal(styles, asked);
+    // A paint the box's scroll didn't ask for, while it scrolls, wears every face.
+    repaint();
+    await frame();
+    const moving = paints;
+    while (scrolling()) await frame();
+    await frame();
+    await frame();
+    assert.ok(paints > moving, "the scroll's end painted the hints at rest");
+  } finally {
+    while (scrolling()) await frame();
+    window.getComputedStyle = styleOf;
+    mountRepaint([]);
+    hints.destroy();
+    delete document.elementFromPoint;
+    layer.remove();
+    box.remove();
+  }
 });
 
 // Filling an in-flow face would resize the click target holding it before activation, so

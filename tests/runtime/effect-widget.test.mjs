@@ -1785,37 +1785,41 @@ const Stepping = Html.component({
         Contribute({
           keys: {
             title: "Here",
-            rows: [{ id: "first", title: "First step", when: model.step > 0 }],
+            rows: [{ id: "step.first", title: "First step", when: model.step > 0 }],
           },
         }),
       )
       .children("Next"),
 });
 
-test("a view's keys stand on its element, stated again when a draw changes them, until its root closes", async () => {
+test("a view's keys stand on its element, stated again when a draw changes them, until its root closes, in the page or out of it", async () => {
+  const { scopesAt } = await import("/runtime/dom/keyboard/scopes.js");
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Stepping, { shadow: true });
   const el = document.createElement(tag);
-  /** @type {unknown[]} */
-  const said = [];
-  // What the element says of its keys.
-  el.addEventListener("lf-commands", () => said.push(el.lfCommands?.rows[0].when?.()));
+  const standing = () => scopesAt(el).some((scope) => scope.title === "Here");
   document.body.append(el);
   const drawn = () => new Promise((resolve) => setTimeout(resolve));
   await drawn();
   // On the view's own node, they stand for the whole widget, on its element.
-  assert.equal(el.lfCommands?.title, "Here");
-  assert.deepEqual(said, [false]);
+  const first = el.lfCommands;
+  assert.equal(first?.title, "Here");
+  assert.equal(first?.rows[0].when?.(), false);
+  assert.equal(standing(), true);
   el.shadowRoot?.querySelector("button")?.click();
   await drawn();
-  assert.deepEqual(said, [false, true]);
+  const second = el.lfCommands;
+  assert.notEqual(second, first);
+  assert.equal(second?.rows[0].when?.(), true);
   // A draw that writes the same rows states nothing.
   el.shadowRoot?.querySelector("button")?.click();
   await drawn();
-  assert.deepEqual(said, [false, true]);
+  assert.equal(el.lfCommands, second);
+  // The root closes after the element has left the page, and its keys go with it.
   el.remove();
   await drawn();
   assert.equal(el.lfCommands, null);
+  assert.equal(standing(), false);
 });
 
 const Shown = UiSchema.TaggedEnum({ PressedShow: {} });

@@ -377,7 +377,7 @@ const runsElsewhere = (
   if (controls.some((each) => each === control)) return false;
   return ownsLeafInvocation(get, row) || controls.some((each) => each != null);
 };
-const shadow = (get: AtomRead, quick: boolean = quickShortcuts()) => {
+const shadow = (get: AtomRead, quick: boolean = quickShortcuts(get)) => {
   const claims: ((binding: string) => boolean)[] = [];
   let activation: {
     claims: (binding: string) => boolean;
@@ -652,7 +652,7 @@ const reachableBindings = (
   nearer: Nearer,
   unclaimedEscape: Set<object>,
   commands: boolean,
-  quick: boolean = quickShortcuts(),
+  quick: boolean = quickShortcuts(get),
 ) =>
   (commands ? declaredBindings(get, row) : bindings(get, row)).filter((binding) =>
     commands && !bindingEnabledFor(binding, quick)
@@ -716,7 +716,7 @@ export function availableCommandRoutes(
   get: AtomRead,
   {
     commands = false,
-    quick = quickShortcuts(),
+    quick = quickShortcuts(get),
   }: { commands?: boolean; quick?: boolean } = {},
 ) {
   const routes = new Map<Command, Set<string | undefined>>();

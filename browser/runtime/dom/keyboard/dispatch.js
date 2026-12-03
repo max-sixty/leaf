@@ -377,7 +377,7 @@ const runsElsewhere = (
   if (controls.some((each) => each === control)) return false;
   return ownsLeafInvocation(get, row) || controls.some((each) => each != null);
 };
-const shadow = (get          , quick          = quickShortcuts()) => {
+const shadow = (get          , quick          = quickShortcuts(get)) => {
   const claims                                   = [];
   let activation
 
@@ -652,7 +652,7 @@ const reachableBindings = (
   nearer        ,
   unclaimedEscape             ,
   commands         ,
-  quick          = quickShortcuts(),
+  quick          = quickShortcuts(get),
 ) =>
   (commands ? declaredBindings(get, row) : bindings(get, row)).filter((binding) =>
     commands && !bindingEnabledFor(binding, quick)
@@ -716,7 +716,7 @@ export function availableCommandRoutes(
   get          ,
   {
     commands = false,
-    quick = quickShortcuts(),
+    quick = quickShortcuts(get),
   }                                          = {},
 ) {
   const routes = new Map                                  ();

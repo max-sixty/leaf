@@ -124,11 +124,11 @@ export function carryChromeStyles(layer         ) {
 
 
 let entries                = [];
-// Moves as a layer joins the stack and once one has opened or closed, so a reading of
-// the layers through `get` (`nativeLayers`, `nativeModes`) reads them again then, and
-// reads the layer as it now stands: `beforetoggle` announces a close before it happens,
-// so a close moves this once it has happened, at once where Leaf closes the layer
-// (`closeNativeLayer`) and otherwise as the task that closed it ends.
+// Moves once a layer has opened or closed, so a reading of the layers through `get`
+// (`nativeLayers`, `nativeModes`) reads them again then, and reads the layer as it now
+// stands: at once where Leaf opens or closes the layer (`showModal`, `showPopover`,
+// `closeNativeLayer`), and otherwise as the task ends whose `beforetoggle` announced the
+// change before it happened.
 const layersMoved = createStateAtom(0);
 const moveLayers = () => void layersMoved.set(layersMoved.peek() + 1);
 const watchedRoots = new WeakSet();
@@ -181,7 +181,6 @@ function pushNativeLayer(node             , source                 = null) {
       entry.opening = false;
     });
   entries.push(entry);
-  moveLayers();
   return entry;
 }
 
@@ -220,7 +219,10 @@ HTMLDialogElement.prototype.showModal = function () {
   try {
     return nativeDialogShowModal.call(this);
   } finally {
-    if (entry) entry.opening = false;
+    if (entry) {
+      entry.opening = false;
+      moveLayers();
+    }
   }
 };
 
@@ -231,11 +233,14 @@ HTMLElement.prototype.showPopover = function (options) {
   scripted = { layer: this, source: options?.source ?? null };
   try {
     nativePopoverShow.call(this, options);
+    if (entry && options?.source) entry.source = options.source;
   } finally {
     scripted = was;
-    if (entry) entry.opening = false;
+    if (entry) {
+      entry.opening = false;
+      moveLayers();
+    }
   }
-  if (entry && options?.source) entry.source = options.source;
 };
 
 // The runtime opens its native layers through this operation. A sample suppresses the
@@ -422,6 +427,7 @@ export function watchLayers(root
       keepExpanded(source, true);
     }
     pushNativeLayer(event.target, source);
+    queueMicrotask(moveLayers);
   };
   root.addEventListener("beforetoggle", opened, true);
   root.addEventListener("beforetoggle", closing, true);

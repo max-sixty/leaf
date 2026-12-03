@@ -15,7 +15,6 @@
 import { inputs } from "../base/inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { renderedParent } from "../lib/shadow-tree.js";
-import { createStateAtom } from "../base/state-atom.js";
 
 
 
@@ -104,15 +103,9 @@ export const pressHolds = (event              ) =>
   press !== null &&
   press.pointerId === event.pointerId &&
   (event.type !== "pointermove" || !press.released);
-// Moved as a press begins, is released and is over, so a reading through `get` of what
-// a press keeps (`pressRecords`) follows it.
-const pressMoves = createStateAtom(0);
-export const pressAtom = pressMoves.atom;
-const pressMoved = () => void pressMoves.set(pressMoves.peek() + 1);
 function overPress(ended       ) {
   if (press !== ended) return;
   press = null;
-  pressMoved();
   for (const over of ended.overs) over();
 }
 const overSoon = (ended       ) => setTimeout(() => overPress(ended));
@@ -171,7 +164,6 @@ function endPress(event       , completed         ) {
   const ended = press;
   if (!ended.released) {
     ended.released = true;
-    pressMoved();
     for (const end of ended.ends) {
       const over = end(event, completed);
       if (over) ended.overs.push(over);
@@ -238,7 +230,6 @@ export function startPressTracking(hooks                     ) {
         clickClaimed: false,
       };
       press = begun;
-      pressMoved();
       const firstEnd = hooks.onBegin(path);
       if (firstEnd) begun.ends.push(firstEnd);
       for (const read of pressReaders) {

@@ -270,11 +270,22 @@ export const enteredInputCount = () => inputs.entered;
 // handler consumes it. Observation adds no binding and never claims the event.
 export const onUserInput                        = (read) => inputs.observe(read);
 
+// Where the words and caret of Leaf's text fields stand, as a fact a reading follows
+// through `get`. A field's closed root keeps its caret from the page's selection, which
+// stands at the field's edge (native-selection.js, `userCaret`), so no `selectionchange` reaches the page as
+// the caret moves inside it; the field says so itself whenever its words or selection
+// change (annotations/composing/text-field.js).
+const fieldMoves = createStateAtom(0);
+export const fieldCaretAtom = fieldMoves.atom;
+export const fieldCaretMoved = () => void fieldMoves.set(fieldMoves.peek() + 1);
+
 // Where the caret was, as a key went down, in each box the key went down in, before
 // the box's own handling moved it. A command whose meaning hangs on the caret's place,
 // as ↑ from the start of a box walks out of it, reads this rather than the caret the
 // field has already moved by the time the command's row is asked. It holds until the
-// task after the key's, so a row read outside a key falls back to the live caret.
+// task after the key's, so a row read outside a key falls back to the live caret, and a
+// reading through `get` that asked it then reads the caret again as it lets go, since
+// the box's caret moves for it (`fieldCaretAtom`).
 let keyCarets                             = null;
 onUserInput((event) => {
   if (event.type !== "keydown") return;
@@ -285,7 +296,9 @@ onUserInput((event) => {
   }
   keyCarets = carets;
   setTimeout(() => {
-    if (keyCarets === carets) keyCarets = null;
+    if (keyCarets !== carets) return;
+    keyCarets = null;
+    if (carets.size) fieldCaretMoved();
   });
 });
 export const caretAtKey = (node         ) => keyCarets?.get(node) ?? null;

@@ -180,12 +180,17 @@ function settle() {
 export const contributionEntries = () => contributions.values();
 // A refresh that moves an entry publishes its registration again, which hears its new
 // reading, so the pass reads the registrations heard as it began, each until one of its
-// own entries' moves replaces it.
+// own entries' moves replaces it. An entry whose reading fails is reported, and every
+// other one is still read.
 watchCommandAvailability(() => {
   for (const [offered, heard] of [...hearing])
     for (const atom of heard.atoms) {
       if (hearing.get(offered) !== heard) break;
-      registry.refresh(atom);
+      try {
+        registry.refresh(atom);
+      } catch (error) {
+        reportError(error);
+      }
     }
 });
 // A render that reads every contribution presents whatever change was owed.

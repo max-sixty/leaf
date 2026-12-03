@@ -67,6 +67,7 @@ import {
 import { nativeActivationAt } from "./text-entry.js";
 import { focused } from "../focus.js";
 import { repaintPass } from "../repaint.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 
 
@@ -145,14 +146,23 @@ export function commandBindingsNow(id        ) {
 }
 /** Those bindings, each spelled as a key chip spells it. */
 export const commandKeysNow = (id        ) => commandBindingsNow(id).map(spell);
-/** Those keys as a view reads them through `get`. The view follows each atom the
- * reading reads, and each frame that paints the keys (`keysPainted`), which reads what
- * the reading finds in the document, as the scopes around where the user is or a
- * control's `disabled`. */
-export const commandKeysNowWith = (get          , id        ) => {
-  get(keysPainted.atom);
-  return bindingsNow(get, id).map(spell);
-};
+/** Those keys as a view reads them through `get`: one reading for each command, which
+ * follows each atom it reads, and each frame that paints the keys (`keysPainted`), which
+ * reads what the reading finds in the document, as the scopes around where the user is
+ * or a control's `disabled`. The reading moves only as the keys do, so a frame that
+ * finds the keys it found wakes no view. */
+export const commandKeysNowWith = (get          , id        ) => get(commandKeysOf(id));
+const commandKeysOf = Atom.family((id        ) =>
+  Atom.make((get) => {
+    get(keysPainted.atom);
+    return bindingsNow(get, id).map(spell);
+  }).pipe(
+    Atom.withEquality(
+      (a          , b          ) =>
+        a.length === b.length && a.every((key, at) => key === b[at]),
+    ),
+  ),
+);
 
 /** The dispatcher's reachable bindings from where the user is now, each control they
  * press and the bindings that run each command, by its id. A surface about to take the
@@ -192,15 +202,15 @@ function readReaching(get          ) {
  * `repaintPass`), since the pass's own reflection of the register runs before them. */
 let passReading                                             = null;
 export function reachingNow() {
-  settleKeys();
   const pass = repaintPass();
   if (pass && passReading?.pass === pass) return passReading.reading;
+  settleKeys();
   const reading = readReaching(readAtom);
   passReading = pass ? { pass, reading } : null;
   return reading;
 }
-// Moved each time a frame paints the keys, which a view reading a command's keys follows
-// (`commandKeysNowWith`).
+// Moved each time a frame paints the keys, once it has painted them, which a reading of
+// a command's keys follows (`commandKeysNowWith`).
 const keysPainted = createStateAtom(0);
 
 export const controlKeys = (control         )             =>
@@ -213,7 +223,6 @@ projectControlShortcuts((control) => painted.get(control) ?? "");
 
 export function paintCoreControls() {
   const reading = reachingNow();
-  keysPainted.set(keysPainted.peek() + 1);
   const was = painted;
   painted = new Map(
     [...reading.controls].map(([control, keys]) => [
@@ -223,6 +232,7 @@ export function paintCoreControls() {
   );
   for (const control of new Set([...was.keys(), ...painted.keys()]))
     if (was.get(control) !== painted.get(control)) reflectElementShortcuts(control);
+  keysPainted.set(keysPainted.peek() + 1);
 }
 
 /** What a listener hears of the keys that would run `rows` if pressed now, each resolved

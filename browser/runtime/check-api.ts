@@ -106,7 +106,7 @@ export { focused, onCurrentLocation } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";
 export { handBack, releaseFocus } from "./dom/focus-layers.js";
 export { ringBox } from "./dom/focus-paint.js";
-export { takesLetters, tabStops } from "./dom/focus-targets.js";
+export { fieldCaretAtom, takesLetters, tabStops } from "./dom/focus-targets.js";
 export { setChildren } from "./dom/dom-children.js";
 export { selectionAnchor } from "./annotations/composing/capture.js";
 // A range's owner's word of where the pointer rests, as a passage mark's is.
@@ -176,7 +176,7 @@ export { servedElements } from "./features/version.js";
 export { versionPicker } from "./features/version-picker.js";
 export { colourableAs, colouredAs } from "./readings/syntax.js";
 
-export { fieldCaretAtom, pageRange } from "./dom/native-selection.js";
+export { pageRange } from "./dom/native-selection.js";
 export { leavesOffered } from "./host/live-leaves.js";
 // The mounted application's routes under Leaf's widget services, with every option they
 // take: the render gate opens each thread that holds markup without moving focus or

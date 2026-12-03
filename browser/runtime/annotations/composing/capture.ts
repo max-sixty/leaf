@@ -54,19 +54,15 @@ export const pageSelection = () => {
   const sel = getSelection();
   return drawn(sel) && pageWords(sel.anchorNode) ? sel : null;
 };
-// Whether the page holds a selection of its words, asked of the selection as it stands,
-// as a script that just selected words, as `setBaseAndExtent` does, is heard by
-// `selectionchange` only after the task that pressed the key. A reading through `get`
-// follows `selecting`, which reads again on each `selectionchange` and moves only as the
-// answer flips, so a caret stepping through typed words reads no key again.
+// Whether the page holds a selection of its words. A reading through `get` follows
+// `selecting`, which reads again as the selection moves (dom/native-selection.js,
+// `selectionAtom`) and moves only as the answer flips, so a caret stepping through typed
+// words reads no key again.
 const selecting = Atom.make((get) => {
   get(selectionAtom);
   return pageSelection() !== null;
 });
-export const selectsPageWords = (get: AtomRead) => {
-  get(selecting);
-  return pageSelection() !== null;
-};
+export const selectsPageWords = (get: AtomRead) => get(selecting);
 
 export function createPassageSelection({
   restore,

@@ -143,8 +143,8 @@ type Rung = {
   waits?: boolean;
 };
 // The register's membership as a fact a reading follows through `get`: it moves as a
-// scope or a command is declared or removed, so the stack and the page's naming read
-// it again then.
+// scope, a command or a step of Escape's ladder is declared or removed, so the stack and
+// the page's naming read it again then.
 const registered = createStateAtom(0);
 const scopes = new Map<string, Scope[]>();
 const commands = new Map<string, Command>();
@@ -202,16 +202,19 @@ export function pageRung(name: string, reading: (get: AtomRead) => Rung | null) 
   const readings = rungs.get(name) ?? [];
   readings.push(reading);
   rungs.set(name, readings);
+  registered.set(registered.peek() + 1);
   return () => {
     const remaining = rungs.get(name)?.filter((item) => item !== reading) ?? [];
     if (remaining.length) rungs.set(name, remaining);
     else rungs.delete(name);
+    registered.set(registered.peek() + 1);
   };
 }
 
 // Resolve from current focus and state. The innermost containing surface takes priority;
 // RUNG_LADDER breaks ties within it and orders steps when focus is outside every surface.
 function rung(get: AtomRead) {
+  get(registered.atom);
   const steps = [];
   for (const name of RUNG_LADDER) {
     for (const reading of rungs.get(name) ?? []) {

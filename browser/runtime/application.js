@@ -1079,6 +1079,7 @@ function createApplication({
     reflectFirstScopes,
     paintCloseRequests,
     () => publishInputHint(responseSurface.commentHint()),
+    reflectKeys,
     paintCoreControls,
     reflectKeys,
   ];

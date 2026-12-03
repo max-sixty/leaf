@@ -277,11 +277,11 @@ jobs:
       # size and arm (`lowest`), which the server's run leaves empty, and keeps what a
       # failed run read before it failed.
       - name: Measure the pages in the browser
-        timeout-minutes: 180
+        timeout-minutes: 240
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench --rounds 2 | tee .tmp/bench-report/browser.txt
+          uv run leaf-dev bench | tee .tmp/bench-report/browser.txt
           { echo '```'; cat .tmp/bench-report/browser.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       # The page of tabs of large text documents, reading only the inputs that need its
@@ -294,7 +294,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench documents --rounds 2 \
+          uv run leaf-dev bench documents \
             --input design --input inspect --input pick --input part \
             --input draw --input capture \
             --input data --input reveal --input search --input matches --input browse \

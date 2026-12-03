@@ -147,7 +147,12 @@ test("an error stands on its cover, and a press on the cover asks to lift it", (
 
 test("a drawing's press says what its thumbnail holds of the page behind the ink", () => {
   const canvas = document.createElement("canvas");
-  const drawing = { strokes: 2, canvas, context: "unavailable" };
+  const drawing = {
+    strokes: 2,
+    canvas,
+    context: "unavailable",
+    detail: "Capture refused",
+  };
   scene({ drawing }, (s) => {
     s.expectMount(Adopt({ nodes: [canvas] }));
     const press = s.get(Locator.attr("data-lf-media-canvas", ""));
@@ -155,6 +160,11 @@ test("a drawing's press says what its thumbnail holds of the page behind the ink
       press.attrs?.["aria-label"],
       "Inspect drawing, 2 strokes; page preview unavailable",
     );
+    assert.equal(press.attrs?.title, undefined);
+    assert.deepEqual(press.props?.lfPreview?.(), {
+      name: "Inspect drawing",
+      detail: ["Capture refused"],
+    });
     assert.equal(press.attrs?.["data-lf-media-alt"], "Drawing");
     assert.equal(
       press.attrs?.["data-lf-media-caption"],
@@ -189,6 +199,30 @@ test("a picture attached to a sent message comes into view in the draw that hold
   const pictures = box.querySelectorAll(".lf-composer-media-item");
   assert.equal(pictures.length, 2);
   assert.deepEqual(revealed, [[pictures[1], { block: "nearest" }]]);
+  // Multiple attachments disambiguate in accessible names while keeping previews concise.
+  assert.deepEqual(
+    [...box.querySelectorAll(".lf-media-open")].map((b) => [
+      b.getAttribute("aria-label"),
+      b.lfPreview().name,
+    ]),
+    [
+      ["View image, 1 of 2", "View image"],
+      ["View image, 2 of 2", "View image"],
+    ],
+  );
+  // A single attachment omits any ordinal from both its accessible name and its preview.
+  view.draw({ ...props, media: ["/media/first.png"] });
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.deepEqual(
+    [".lf-media-open", ".lf-composer-media-remove"].map((cls) => {
+      const el = box.querySelector(cls);
+      return [el?.getAttribute("aria-label"), el?.lfPreview().name];
+    }),
+    [
+      ["View image", "View image"],
+      ["Remove image", "Remove image"],
+    ],
+  );
 });
 
 /** @param {object} given @param {(s: any) => void} read */

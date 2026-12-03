@@ -82,7 +82,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { HoldPresentation, Contribute, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Contribute,
+  HoldPresentation,
+  declare,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import {
   afterPresentation,
   focusDestination,
@@ -450,12 +455,16 @@ const WatchLayout = Mount.make(
       rendered: Schema.Boolean,
     },
   },
-  (_root             , { host, rendered }, changes) =>
+  (root             , { host, rendered }, changes) =>
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           host.classList.toggle("lf-rendered", rendered);
-          return () => host.classList.toggle("lf-rendered", false);
+          const undeclare = declare(root, { lfWord: () => "screenshot" });
+          return () => {
+            undeclare();
+            host.classList.toggle("lf-rendered", false);
+          };
         }),
         (release) => Effect.sync(release),
       );
@@ -1157,7 +1166,7 @@ function pixels(h             , shown          , alt        ) {
     .attrs({
       ...generated,
       role: "img",
-      "aria-label": `changed pixels: ${alt}`,
+      "aria-label": `Changed pixels: ${alt}`,
     })
     .children(
       h.div

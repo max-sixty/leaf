@@ -262,10 +262,10 @@ export function createPanelKeyboardController({
     // away as it always has.
     const openItem = getOpenItem();
     if (top.view === "queue" && currentLocationIn(host) && openItem)
-      return { root: host, title: "fold item", out: () => foldItem(openItem) };
+      return { root: host, title: "collapse card", out: () => foldItem(openItem) };
     return {
       root: host,
-      title: `close ${titleOf(top).toLowerCase()}`,
+      title: `close ${titleOf(top)}`,
       // Putting a view away returns the user to the page, where the view's thread or
       // list took them from. Let go before clearing the trail so `onLetGo` still reads
       // the open thread's page place.

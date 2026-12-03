@@ -261,7 +261,9 @@ export const ProseDiff = Html.component({
                     h,
                     "symbol",
                     "lf-prose-diff-toggle",
-                    `${model.expand ? "Expand" : "Collapse"} all ${model.foldCount} unchanged ${model.foldCount === 1 ? "section" : "sections"}`,
+                    model.foldCount === 1
+                      ? `${model.expand ? "Expand" : "Collapse"} unchanged section`
+                      : `${model.expand ? "Expand" : "Collapse"} all ${model.foldCount} unchanged sections`,
                     { action: model.expand ? "expand-all" : "collapse-all" },
                   ).on("click", ProseDiffMessage.ClickedToggleAll())
                 : null,

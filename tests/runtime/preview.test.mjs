@@ -44,6 +44,7 @@ async function flushFrames() {
 
 const { mountPreviews, pointRange, PREVIEW_TIMERS } =
   await import("/runtime/annotations/preview.js");
+const { readFrom } = await import("/runtime/annotations/preview-reading.js");
 const { PREVIEW } = await import("/runtime/lib/widget-events.js");
 const { applicationState, whenDocumentPresented } =
   await import("/runtime/state/semantic-state.js");
@@ -363,4 +364,34 @@ test("a throwing stand during decide does not wedge subsequent decide frames", a
   window.dispatchEvent(new Event("resize"));
   await flushFrames();
   assert.equal(a.reads(), 3);
+});
+
+test("a declared preview repeating the control's accessible name restates unless it adds detail", (t) => {
+  const button = (label, preview) => {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.setAttribute("aria-label", label);
+    if (preview) el.lfPreview = () => preview;
+    document.body.append(el);
+    t.after(() => el.remove());
+    return el;
+  };
+  const numbered = button("View image, 1 of 2", { name: "View image" });
+  const numberedRead = readFrom(numbered, "focus", null, chrome);
+  assert.equal(numberedRead?.reading.name, "View image");
+  assert.equal(numberedRead?.reading.restates, true);
+
+  const detailed = button("Inspect drawing, 1 stroke", {
+    name: "Inspect drawing",
+    detail: ["Capture refused"],
+  });
+  const detailedRead = readFrom(detailed, "focus", null, chrome);
+  assert.deepEqual(detailedRead?.reading.detail, ["Capture refused"]);
+  assert.equal(detailedRead?.reading.restates, false);
+
+  const distinct = button("Attachment", { name: "View image" });
+  assert.equal(readFrom(distinct, "focus", null, chrome)?.reading.restates, false);
+
+  const plain = button("View image", null);
+  assert.equal(readFrom(plain, "focus", null, chrome)?.reading.restates, true);
 });

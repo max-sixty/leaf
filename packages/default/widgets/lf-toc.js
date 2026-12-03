@@ -86,6 +86,7 @@
  * row's link previews (`lfPreview`) in place of its name, which its face already says,
  * and that preview describes the link to a screen reader where focus lands on it. */
 import {
+  Component,
   Effect,
   Equal,
   Html,
@@ -107,7 +108,7 @@ import {
   titledElement,
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { closestAcross, isElement } from "/runtime/lib/shadow-tree.js";
@@ -1005,6 +1006,13 @@ export const FitMap = Mount.makeStream(
     ),
 );
 
+export const DeclareTocWord = Mount.make("DeclareTocWord", {}, (nav             ) =>
+  Effect.acquireRelease(
+    Effect.sync(() => declare(nav, { lfWord: () => "table of contents" })),
+    (stop) => Effect.sync(stop),
+  ).pipe(Effect.as(Component.noop)),
+);
+
 export const FollowReading = Mount.makeStream(
   "FollowReading",
   { args: { main: Main, headings: Schema.Array(Heading) } },
@@ -1194,28 +1202,31 @@ export const Toc = Html.component({
                         .attr("data-lf-current", index === current ? "" : undefined),
                     ),
                   ),
-                h.div.class("lf-toc-labels").children(
-                  start
-                    ? h.div
-                        .class("lf-toc-start")
-                        .attr("data-lf-depth", "0")
-                        .attr("data-lf-toc-changed", changed(first))
-                        .attr("data-lf-toc-match", matchKind(first))
-                        .attr("data-lf-toc-mark", markKind(first))
-                        .children(link(start, 0), markView(first))
-                    : null,
-                  h.ol.children(
-                    items.map((row, at) =>
-                      h.li
-                        .key(row.key)
-                        .attr("data-lf-depth", String(row.depth))
-                        .attr("data-lf-toc-changed", changed(marks[at + 1] ))
-                        .attr("data-lf-toc-match", matchKind(marks[at + 1] ))
-                        .attr("data-lf-toc-mark", markKind(marks[at + 1] ))
-                        .children(link(row, at + 1), markView(marks[at + 1] )),
+                h.div
+                  .class("lf-toc-labels")
+                  .onMount(DeclareTocWord())
+                  .children(
+                    start
+                      ? h.div
+                          .class("lf-toc-start")
+                          .attr("data-lf-depth", "0")
+                          .attr("data-lf-toc-changed", changed(first))
+                          .attr("data-lf-toc-match", matchKind(first))
+                          .attr("data-lf-toc-mark", markKind(first))
+                          .children(link(start, 0), markView(first))
+                      : null,
+                    h.ol.children(
+                      items.map((row, at) =>
+                        h.li
+                          .key(row.key)
+                          .attr("data-lf-depth", String(row.depth))
+                          .attr("data-lf-toc-changed", changed(marks[at + 1] ))
+                          .attr("data-lf-toc-match", matchKind(marks[at + 1] ))
+                          .attr("data-lf-toc-mark", markKind(marks[at + 1] ))
+                          .children(link(row, at + 1), markView(marks[at + 1] )),
+                      ),
                     ),
                   ),
-                ),
               ),
           ),
       );

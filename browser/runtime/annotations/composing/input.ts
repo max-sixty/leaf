@@ -495,6 +495,7 @@ export function wireInput(
     target: Element | null;
     canvas: HTMLCanvasElement;
     context: ThumbnailContext;
+    detail?: string;
   } | null = null;
   const thumbnailOf = (drawn: Drawing, target: Element | null) => {
     const record = JSON.stringify(drawn);
@@ -503,8 +504,10 @@ export function wireInput(
         record,
         target,
         context: "pending",
-        canvas: drawingThumbnail(drawn, target, (context) => {
+        canvas: drawingThumbnail(drawn, target, (context, detail) => {
           made.context = context;
+          if (detail) made.detail = detail;
+          else delete made.detail;
           if (thumbnail === made) refresh();
         }),
       };
@@ -517,6 +520,7 @@ export function wireInput(
       strokes: drawn.strokes.length,
       canvas: thumbnail.canvas,
       context: thumbnail.context,
+      ...(thumbnail.detail ? { detail: thumbnail.detail } : {}),
     };
   };
   // The frame and placeholder view, plus plain-DOM nodes for a rewrite's seated Send

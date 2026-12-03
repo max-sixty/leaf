@@ -84,7 +84,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     report_reading = page.get_by_role(
-        "button", name=re.compile(r"^Open reported state: Reported state")
+        "button", name=re.compile(r"^Show Reported state · ")
     )
     expect(report_reading).to_be_visible()
     page.keyboard.press("Escape")

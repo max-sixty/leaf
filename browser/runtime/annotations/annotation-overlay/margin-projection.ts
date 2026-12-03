@@ -72,7 +72,8 @@ import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
 
 import { afterScript } from "../../base/rendering.js";
 import { nextRender } from "../../lib/frame-pass.js";
-import { spokenSubject } from "../../base/contribution-model.js";
+import { spokenSubject, countedKind } from "../../base/contribution-model.js";
+import { counted } from "../../lib/words.js";
 import {
   flushMarginLayout,
   layoutMarginRows,
@@ -523,7 +524,7 @@ export function createMarginProjection({
     // A lone item's own words, such as a to-do's title, which its subject does not say.
     const own = lone?.label ?? null;
     const said = own && !subject.includes(own) ? `, ${own}` : "";
-    const reading = `${face.label}${count > 1 ? `s ${count}` : ""}${said}${userContext ? `, ${userContext}` : ""}`;
+    const reading = `${countedKind(face, count)}${said}${userContext ? `, ${userContext}` : ""}`;
     const down =
       place?.position == null
         ? ""
@@ -838,10 +839,10 @@ export function createMarginProjection({
     }
     const face = readingFace(choice);
     const count = choice.items.length;
-    const kind = count > 1 ? `${face.label}s` : face.label;
+    const kind = countedKind(face, count);
     const userContext = spokenContext(choice);
     const behavior = presentReading(node, entry, choice, {
-      accessibleLabel: `${kind} for ${spokenSubject(entry.title)}${count > 1 ? `, ${count} items` : ""}${userContext ? `, ${userContext}` : ""}`,
+      accessibleLabel: `${kind} for ${spokenSubject(entry.title)}${userContext ? `, ${userContext}` : ""}`,
     });
     node.lfChoice = choice;
     keeps(node, "data-lf-kinds", choice.kind);
@@ -1115,7 +1116,7 @@ export function createMarginProjection({
         accessibleLabel: spokenName(host),
       });
     keepsHidden(nav, pageInventory.length === 0);
-    keeps(nav, "aria-label", `Page Map, ${pageInventory.length} locations`);
+    keeps(nav, "aria-label", `Page Map, ${counted(pageInventory.length, "location")}`);
     const fresh =
       selected && pageInventory.find((entry) => entry.key === selected.entry.key);
     const freshChoice = fresh && threadReading(fresh);

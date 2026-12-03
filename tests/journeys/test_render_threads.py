@@ -96,8 +96,8 @@ def test_a_diff_outlet_keeps_the_shared_attachment_controls(browser, serve):
     field_width = field.bounding_box()["width"]
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
     paste_image(field, pixels)
-    image_open = bar.get_by_role("button", name="View attached image 1", exact=True)
-    remove = bar.get_by_role("button", name="Remove attached image 1", exact=True)
+    image_open = bar.get_by_role("button", name="View image", exact=True)
+    remove = bar.get_by_role("button", name="Remove image", exact=True)
     expect(image_open.locator("img")).to_be_visible()
     # The shelf takes a line above the field rather than the field's width, and its
     # removal stays inside the box rather than over the file row above.
@@ -194,7 +194,7 @@ def test_a_phone_editor_inside_a_marked_widget_keeps_pointer_entry(browser, serv
     expect(field).to_be_focused()
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
     paste_image(field, pixels)
-    page.get_by_role("button", name="View attached image 1", exact=True).click()
+    page.get_by_role("button", name="View image", exact=True).click()
     viewer = page.get_by_role("dialog", name="Image preview")
     expect(viewer).to_be_visible()
     page.keyboard.press("Escape")

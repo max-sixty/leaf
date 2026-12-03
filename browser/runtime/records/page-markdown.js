@@ -10,7 +10,7 @@ import {
   paintMarkdown,
   renderMarkdown,
 } from "../lib/markdown.js";
-import { isCanonicalMediaUrl, scopedMediaUrl } from "./media.js";
+import { ATTACHED_IMAGE_ALT, isCanonicalMediaUrl, scopedMediaUrl } from "./media.js";
 import { declaredElements } from "../state/registry.js";
 import { dataBody } from "../lib/data-body.js";
 
@@ -41,7 +41,9 @@ export const pageLinks                = {
     );
     button.setAttribute("data-lf-said", "");
     button.setAttribute("data-lf-media-url", source);
-    button.setAttribute("aria-label", `View ${image.alt || "Image"}`);
+    const alt = image.alt.trim();
+    const described = alt && alt !== ATTACHED_IMAGE_ALT;
+    button.setAttribute("aria-label", described ? `View image: ${alt}` : "View image");
     button.append(image);
     return button;
   },

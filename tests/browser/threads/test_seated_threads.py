@@ -1130,7 +1130,7 @@ def test_a_thread_resolved_while_its_reply_is_written_keeps_the_user_on_it(
         # since the page draws a resolved thread nowhere.
         open_panel_thread(page, root)
         settle = page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)")
-        expect(settle).to_have_accessible_name("✓ Resolved by Codex · Reopen")
+        expect(settle).to_have_accessible_name("Resolved by Codex · Reopen")
         with sending(page, "reopen the thread with the saved reply"):
             settle.click()
         round_trip(page)

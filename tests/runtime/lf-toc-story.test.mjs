@@ -9,6 +9,7 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Effect, Equal } from "/vendor/effect-ui.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
 import {
+  DeclareTocWord,
   EMPTY_TOC_SEARCH,
   FitMap,
   FollowPosture,
@@ -109,6 +110,7 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
         keys: ["start", "#s1", "#s2"],
       }),
     );
+    scene.expectMount(DeclareTocWord());
 
     const markerStates = () =>
       scene

@@ -60,6 +60,7 @@ from interact_support import (
     with_modules,
     write_revision,
 )
+from model_folds import leaf_page
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
@@ -1541,6 +1542,64 @@ def test_check_rejects_widget_violations(page_dir):
         [],
     ]
     assert found(findings, "text-outside-pre", "<lf-diagram>")
+
+
+def test_widget_check_findings_include_self_repairing_hints(tmp_path):
+    """`page check` findings give the agent enough to fix markup in one step:
+    `unknown-widget` names the selectable `--package` that declares the tag when one
+    exists, and `attribute-schema`, `not-member`, `content-empty` and `data-body`
+    carry required/allowed attributes and a concise example."""
+    page = tmp_path / "hints"
+    assert (
+        CliRunner()
+        .invoke(cli_model.cli, ["page", "init", "--package", "reading", str(page)])
+        .exit_code
+        == 0
+    )
+    (page / "index.html").write_text(
+        leaf_page(
+            "Hints",
+            '<lf-diagram id="flow"><pre>flowchart TD\nA-->B</pre></lf-diagram>'
+            "<lf-bogus></lf-bogus>"
+            '<lf-pane id="p1" bogus="1"><p>Hi</p></lf-pane>'
+            '<lf-option id="stray" label="S"><strong>S</strong></lf-option>'
+            '<lf-toc id="toc">unexpected</lf-toc>'
+            '<lf-chart id="c1">not-a-pre</lf-chart>',
+        )
+    )
+    status, findings = check_findings(page)
+    assert status == 1
+
+    [diagram] = found(findings, "unknown-widget", "<lf-diagram>")
+    assert diagram.values["packages"] == ["diagram"]
+    assert "--package diagram" in str(diagram)
+
+    [bogus] = found(findings, "unknown-widget", "<lf-bogus>")
+    assert "packages" not in bogus.values
+    assert "--package" not in str(bogus)
+
+    [pane_extra] = found(
+        findings, "attribute-schema", "<lf-pane>", keyword="additionalProperties"
+    )
+    assert pane_extra.values["required"] == ["id", "label"]
+    assert "label" in pane_extra.values["allowed"]
+    assert pane_extra.values["example"].startswith("<lf-pane ")
+    assert "required: id, label" in str(pane_extra)
+    assert "allowed:" in str(pane_extra)
+    assert "example: <lf-pane " in str(pane_extra)
+
+    [stray_option] = found(findings, "not-member", "<lf-option>")
+    assert stray_option.values["example"].startswith("<lf-option ")
+    assert "example: <lf-option " in str(stray_option)
+
+    [non_empty_toc] = found(findings, "content-empty", "<lf-toc>")
+    assert "<lf-toc " in non_empty_toc.values["example"]
+    assert "example:" in str(non_empty_toc)
+
+    [bad_chart] = found(findings, "data-body", "<lf-chart>")
+    assert bad_chart.values["example"].startswith("<lf-chart ")
+    assert "<pre>…</pre></lf-chart>" in bad_chart.values["example"]
+    assert "example: <lf-chart " in str(bad_chart)
 
 
 def test_check_takes_a_documents_text_from_its_pre_or_its_binding(page_dir):

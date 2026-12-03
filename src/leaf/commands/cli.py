@@ -564,11 +564,11 @@ def package_install(package_path: Path) -> dict:
     return cmd_package_install(package_path)
 
 
-@package.command("list", short_help="List the packages a page can select by name.")
+@package.command("list", short_help="List bundled and installed packages.")
 def package_list() -> dict:
-    """Print each package `page init --package NAME` can select, bundled or
-    installed, with the first paragraph of its author instructions and the
-    description of each entry it declares. Every page already has `default`."""
+    """Print each bundled or installed package, including `default` (`always: true`),
+    with the first paragraph of its author instructions, its declared entries, and
+    its `$data.contracts`."""
     from leaf.pages.packages import cmd_package_list
 
     return cmd_package_list()
@@ -699,12 +699,13 @@ def media(page_dir: Path, files) -> dict:
 def instructions(
     page_dir: Path, entries: tuple[str, ...], contracts: tuple[str, ...]
 ) -> dict[str, str]:
-    """Print a JSON object mapping each audience, such as `author`, to its instructions.
+    """Print a JSON object mapping each audience, such as `author` or `producer`,
+    to the instructions of the selected entries and data contracts.
 
-    Alone, it prints the packages' shared instructions. Before writing markup, name
-    each element or idiom you will use with --use, and each data contract with
-    --contract; the output then adds their instructions, and those of the entries
-    their examples use.
+    Name each element or idiom you will use with --use (which also includes entries
+    used in its example and contracts its inputs/outputs reference), and each data
+    contract with --contract. Shared package instructions live under `$instructions`
+    in `leaf page vocabulary`.
     """
     from leaf.pages.page import page_instructions
 
@@ -717,10 +718,11 @@ def vocabulary(page_dir: Path) -> dict:
     """Print the vocabulary PAGE/index.html is checked against: the layer this Leaf
     composes for the page's packages, with the page's own declarations over it.
     Ordinary keys are element names or CSS selectors; `$` keys are facts shared
-    across the layer."""
-    from leaf.source.vocabulary import require_candidate
+    across the layer, including `$instructions` for the packages' audience
+    instructions."""
+    from leaf.pages.page import cmd_vocabulary
 
-    return require_candidate(page_dir).registry
+    return cmd_vocabulary(page_dir)
 
 
 @page.command("list", short_help="List this machine's pages and who holds each.")

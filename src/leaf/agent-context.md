@@ -66,7 +66,7 @@ digest pruning rules, see `skills/leaf/references/event-batches.md`.
 - **Carries**: The post-compaction skill-reload notice (`reload_skill`), which
   tells an agent holding a page to reread `skills/leaf/SKILL.md` only if its
   full text is absent, along with any skill references dropped by compaction and
-  `leaf page instructions`.
+  `leaf page vocabulary`.
 - **Bounds and unbounded edges**: Fixed template; fires once per compaction on
   sessions holding a page.
 - **Owners**: `src/leaf/commands/hooks.py`, `hooks/claude-code.ts`,

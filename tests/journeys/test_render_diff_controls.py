@@ -444,10 +444,11 @@ def test_worktree_disclosures_keep_diff_reading_state_and_unknown_totals(
     # Counts say a row changed; a word names only what counts can't.
     expect(summary).not_to_contain_text("Changed")
     expect(page.locator("#clean-0 .lf-worktree-summary")).to_contain_text("Clean")
-    snapshot = page.locator("#drafts").locator(
-        "details", has=page.get_by_text("Snapshot details", exact=True)
+    # The author's disclosure, which stands inside the one the row draws.
+    snapshot = page.locator("#drafts details").filter(
+        has=page.locator(":scope > summary", has_text=re.compile("^Snapshot details$"))
     )
-    snapshot.locator("summary").click()
+    snapshot.locator(":scope > summary").click()
     expect(snapshot.locator("code")).to_have_text(head)
     diff = page.locator("#patch")
     search = diff.get_by_label("Filter diff files")

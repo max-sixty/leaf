@@ -226,9 +226,10 @@ lf-card {
     margin-block-start: calc(var(--lf-grip-inset) - var(--lf-card-inset-block));
   }
   @scope (lf-card) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-    /* Each parent names a tag or an attribute, as worktrees.css says. */
-    lf-card:scope > :not(:first-child, [data-lf-gen]:first-child + *),
-    :scope [data-lf-authored] > :not(:first-child, [data-lf-gen]:first-child + *) {
+    :where(lf-card):scope > :not(:first-child, [data-lf-gen]:first-child + *),
+    :scope
+      :where([data-lf-authored])
+      > :not(:first-child, [data-lf-gen]:first-child + *) {
       clear: right;
     }
   }
@@ -239,12 +240,14 @@ lf-card {
    (the frame's trim reads a plain sentence's title as the card's last block), and a
    paragraph's margin sets its prose lower than a sentence's. */
 @scope (lf-card) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-  :is(:scope, :scope :where([data-lf-authored])) > strong {
+  :where(lf-card):scope > strong,
+  :scope :where([data-lf-authored]) > strong {
     display: block;
     font: var(--lf-font-title);
     margin: 0;
   }
-  :is(:scope, :scope :where([data-lf-authored])) > strong + p {
+  :where(lf-card):scope > strong + p,
+  :scope :where([data-lf-authored]) > strong + p {
     margin-block-start: 0;
   }
 }

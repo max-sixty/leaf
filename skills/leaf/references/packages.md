@@ -122,9 +122,15 @@ nested widget's:
    The scope stops at the children of a widget nested in them, drawn or not. */
 @scope (lf-tag) to (:scope > :not([data-lf-gen]) [data-lf-authored],
     :scope [data-lf-authored] [data-lf-authored]) {
-  :is(:scope, :scope :where([data-lf-authored])) > strong { … }
+  :where(lf-tag):scope > strong,
+  :scope :where([data-lf-authored]) > strong { … }
 }
 ```
+
+Write the two selectors separately rather than joined in `:is()`, and write a rule for
+their children out in full rather than nesting it under them with `&`. Where the parent
+of a rule such as `:last-child` is a list of selectors, as `:is()` and `&` under two
+selectors make it, Chromium restyles every child of any element a child is added to.
 
 `hidden` is always `display: none` (except `hidden="until-found"`); use a custom state if a
 hidden box must stay laid out. Leaf's chrome and comment marks are unlayered—restyle them

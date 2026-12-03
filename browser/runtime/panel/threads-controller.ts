@@ -11,12 +11,7 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import {
-  draftAnchor,
-  draftSends,
-  draftsAtom,
-  draftsReading,
-} from "../records/drafts.js";
+import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { newsCount } from "../records/thread/held-news.js";
 import {
@@ -193,7 +188,7 @@ export function createThreadsController({
   // of it, and its preview reads both whole. The rows read in the page's order, each
   // where the thread it starts or joins stands, and a search reads their subjects and
   // words.
-  // The list reads the drafts list (records/drafts.js, `draftsReading`), which repaints
+  // The list reads the drafts list (records/drafts.js, `draftsAtom`), which repaints
   // it when a draft starts or stops holding words, not per keystroke. While the list
   // stands, a draft that joins it, as one another tab writes or a refusal hands back,
   // waits behind the notice that holds new threads (`joinedNoticeProps`), and its press
@@ -293,7 +288,7 @@ export function createThreadsController({
       ...drafts.map(({ key }) => key),
       ...joined.map(({ thread }) => thread.key),
     ]);
-    const carried = Boolean(focused()?.closest(".lf-fp-joined")) || inList();
+    const carried = Boolean(focused(readAtom)?.closest(".lf-fp-joined")) || inList();
     // Where only resolved threads joined, the row it lands on stands under Resolved,
     // which unfolds to show it (`settledHeading`).
     if (
@@ -342,7 +337,7 @@ export function createThreadsController({
 
   const threadsCallbacks: ThreadsListCallbacks = {
     previewDraft: (context: string, about: string) => {
-      const draft = draftsReading().find((entry) => entry.context === context);
+      const draft = readAtom(draftsAtom).find((entry) => entry.context === context);
       return draft ? draftPreview([draft], excerptWords(about, PREVIEWED_LINE)) : null;
     },
     previewThread: (key: string, route: Route) => {

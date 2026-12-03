@@ -24,13 +24,14 @@ import {
   withoutFocusEvents,
   withoutFocusIn,
 } from "./focus.js";
+import { readAtom } from "../base/state-atom.js";
 
 // Where a layer hands the user back when it closes: the control they had focused as it
 // opened, or the one its opener names, as a menu row's door. Recorded once at the opening
 // (`openLayer`) and read by the close (`openerOf`), so no layer keeps its own record.
 // The body is nowhere, so a layer opened from it hands back nothing and lets go.
 const openers = new WeakMap                        ();
-export function openLayer(layer        , opener                 = focused()) {
+export function openLayer(layer        , opener                 = focused(readAtom)) {
   openers.set(layer, opener && opener !== document.body ? opener : null);
 }
 export const openerOf = (layer        ) => openers.get(layer) ?? null;
@@ -171,7 +172,7 @@ export const onLetGo = (read                            ) => {
   letGoReaders.add(read);
   return () => letGoReaders.delete(read);
 };
-export function letGo(from                 = focused()) {
+export function letGo(from                 = focused(readAtom)) {
   letGoes++;
   landAtReading(from);
   if (from && from !== document.body) for (const read of letGoReaders) read(from);
@@ -190,7 +191,7 @@ export const onLanding = (read                          ) => {
 // change dropped them from. A return to a working place lands so where it puts focus
 // nowhere (records/history.js, `returnPlace`).
 export function landAtReading(from                 = null) {
-  const held = focused()                      ;
+  const held = focused(readAtom)                      ;
   const block = readingBlock(from);
   // Focus `block` so Tab starts there, then blur it; readers hear that the user is at
   // nothing, as a move.

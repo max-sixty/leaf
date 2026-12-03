@@ -67,20 +67,20 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { noop, strictRef } from "../lib/effect-helpers.js";
-import { closeNativeLayer, showNativeLayer } from "../dom/keyboard/layer-stack.js";
+import {
+  closeNativeLayer,
+  nativeLayers,
+  showNativeLayer,
+} from "../dom/keyboard/layer-stack.js";
 import { registerReadingRegion } from "../readings/reading-regions.js";
 import { holdUserPlace } from "../readings/user-place.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { blockAt, says } from "../readings/passages.js";
 import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
+import { readAtom,               } from "../base/state-atom.js";
 import { iconSvg } from "../lib/icon-paths.js";
-import {
-  DeclareKeys,
-  paintKeys,
-  standKeys,
-
-} from "../dom/keyboard/scopes.js";
+import { DeclareKeys, standKeys,                   } from "../dom/keyboard/scopes.js";
 import { pressCommand } from "../dom/keyboard/dispatch.js";
 import { coarsePointer } from "../base/pointer.js";
 import {
@@ -222,7 +222,7 @@ const stopsOf = (groups                  , query        ) =>
   );
 // The row a walk steps from: the one focus stands on, by its key.
 const focusedStop = () => {
-  const at = focused();
+  const at = focused(readAtom);
   return isHTML(at) ? (at.dataset.lfMapKey ?? null) : null;
 };
 
@@ -325,7 +325,7 @@ const searchKeys =
         id: "map.search.enter",
         keys: ["ArrowDown"],
         title: "to the entries",
-        when: () => Boolean(first?.checkVisibility()),
+        when: (get) => mapStands(get) && Boolean(first?.checkVisibility()),
         run: () => send(PageMapMessage.SteppedIntoRows()),
       },
       {
@@ -333,7 +333,8 @@ const searchKeys =
         keys: ["Enter"],
         title: "open first",
         // The row presses only while it is drawn available.
-        when: () =>
+        when: (get) =>
+          mapStands(get) &&
           Boolean(
             first?.checkVisibility() &&
             first.matches(":not(:disabled, [aria-disabled='true'])"),
@@ -626,6 +627,10 @@ export const PageMap = Html.component({
 
 const dialog = document.createElement("dialog");
 dialog.className = "lf-ui lf-page-map-dialog";
+// Whether the map stands among the browser's layers, which its search's keys read
+// through `get`.
+const mapStands = (get          ) =>
+  nativeLayers(get).some(({ root }) => root === dialog);
 dialog.setAttribute("aria-label", "Page Map");
 // While the map stands its list scrolls on its own, so it is a reading region then, as
 // the command reference's list is: the list is what scrolls a row, and what keeps the
@@ -818,7 +823,7 @@ export function createPageMapDialog({
       focusSpill = false,
     }                                                     = {},
   ) {
-    const openedFrom = invoker ?? focused();
+    const openedFrom = invoker ?? focused(readAtom);
     target = entry ? targetFor(entry) : null;
     const fresh = !dialog.open;
     if (fresh) {
@@ -859,7 +864,6 @@ export function createPageMapDialog({
       }),
     );
     if (fresh) showNativeLayer(dialog);
-    paintKeys();
   }
 
   // Focus belongs to the visible control in this native layer. A contributor closing
@@ -887,7 +891,6 @@ export function createPageMapDialog({
     dialog.addEventListener("close", () => {
       if (dialog.open) return;
       target = null;
-      paintKeys();
     });
     root.append(dialog);
     // The dialog stands for the page's life, and its view with it.

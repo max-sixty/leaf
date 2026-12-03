@@ -258,7 +258,6 @@ import { leavesRowsWith } from "../host/live-leaves.js";
 
 
 
-import { paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { pageControls, readPageControls } from "../base/page-controls.js";
 import { readPlace,                 } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
@@ -568,7 +567,8 @@ export function createFloatingPanel({
     const peek = initial ? null : peekProps(folded, get);
     // A stance's ✕ in the row has the stance's name beside it, as a search's has its
     // scope, read from the dispatcher as the ✕ is (`fieldExit`).
-    const stanceName = exit && !search ? stanceWords(innermostStance()?.scope) : null;
+    const stanceName =
+      exit && !search ? stanceWords(get, innermostStance(get)?.scope) : null;
     const mode                        = search
       ? { kind: "search", scope: search }
       : stanceName
@@ -938,7 +938,7 @@ export function createFloatingPanel({
         action: null,
       };
     if (top && menuSearching()) return null;
-    if (!search && !innermostStance()) return null;
+    if (!search && !innermostStance(get)) return null;
     const exit = readPageControls(get, { exitOnly: true }).find((entry) => entry.exit);
     return exit ? { ...exit, press: () => exit.press?.(null) } : null;
   };
@@ -980,7 +980,7 @@ export function createFloatingPanel({
   // live in `panel-routes.ts` for `reducePanel` (`panel-state.ts`).
   const versionsCommands = createVersionsCommands({
     shownView: () => shownView(),
-    versionsShown: () => showing({ view: "versions" }),
+    versionsShown: (get) => showing({ view: "versions" }, get(store.atom)),
     putAwayThen,
     showVersion: (entry) => showVersion(entry),
   });
@@ -1014,11 +1014,11 @@ export function createFloatingPanel({
       ],
     },
     thread: {
-      title: (route) => threadTitle(route.thread),
+      title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
       nominate: (route, collection, parts) => nominateThread(route, collection, parts),
     },
     queue: {
-      title: () => tabLabel(getQueueTab()),
+      title: (_route, get) => tabLabel(get(store.atom).queueTab, get(agentAtom)),
       quiet: () => true,
       nominate: (_route, collection, parts) => nominateAsked(collection, parts),
     },
@@ -1046,11 +1046,8 @@ export function createFloatingPanel({
   const viewOf =                               (
     route             ,
   )                         => VIEWS[route.view];
-  const titleOf = (route            , get           = readAtom) => {
-    if (route.view === "thread") return threadTitle(route.thread, get(threadStateAtom));
-    if (route.view === "queue") return tabLabel(getQueueTab(), get(agentAtom));
-    return viewOf(route).title(route);
-  };
+  const titleOf = (route            , get           = readAtom) =>
+    viewOf(route).title(route, get);
   // The views the menu's rows open, in the order they lead it.
   const OWN_VIEWS = Object.values(VIEWS).flatMap((view) =>
     view.row ? [view.row] : [],
@@ -1212,7 +1209,7 @@ export function createFloatingPanel({
     store.dispatch({ _tag: "ClearRow" });
     transition(before, { focus: false });
   }
-  function focusPageField(source          = focused()) {
+  function focusPageField(source          = focused(readAtom)) {
     pendingLeaveReply = false;
     const intent = retainUserIntent({ source });
     void whenCommitted().then(() => {
@@ -1314,7 +1311,7 @@ export function createFloatingPanel({
   // it back to the page, as Escape does (the `floating panel` rung), rather than
   // leaving focus on nothing as the view goes. One standing anywhere else stays there.
   function putAway() {
-    const inside = currentLocationIn(opened);
+    const inside = currentLocationIn(readAtom, opened);
     if (inside) letGo();
     close();
   }
@@ -1337,7 +1334,7 @@ export function createFloatingPanel({
   // ran the command with the view still drawn, and Align from the menu then left the
   // page where it was.
   function putAwayThen(run               ) {
-    const inside = currentLocationIn(host);
+    const inside = currentLocationIn(readAtom, host);
     store.dispatch({ _tag: "PressRow", pressing: true });
     try {
       close();
@@ -1390,7 +1387,7 @@ export function createFloatingPanel({
     const after = getTrail().at(-1);
     // The thread the user is in as the change begins, on the page or in the panel,
     // read before the paint that may take its view away.
-    const stoodIn = drawnThreadId(closestAcross(focused(), THREAD));
+    const stoodIn = drawnThreadId(closestAcross(focused(readAtom), THREAD));
     const reading = [before, after].some((route) => route?.thread);
     onQueueTransition(before, after, getTrail());
     const changed =
@@ -1572,8 +1569,8 @@ export function createFloatingPanel({
     whenCommitted,
   });
 
-  // Synchronously reflect panel route/tab transitions into opening state, keyboard
-  // scopes (`scopes.ts`), and in-flight thread presentation superseding.
+  // Synchronously reflect panel route/tab transitions into opening state and in-flight
+  // thread presentation superseding.
   let observedState = store.peek();
   registry.subscribe(store.atom, (next) => {
     const prev = observedState;
@@ -1581,9 +1578,6 @@ export function createFloatingPanel({
     if (next.openingId !== opening.id) {
       opening = createOpening(next.openingId);
       clearLandingKeys();
-    }
-    if (next.trail !== prev.trail || next.queueTab !== prev.queueTab) {
-      paintKeysWithin(host);
     }
     const prevNom = panelNominationKey(prev);
     const nextNom = panelNominationKey(next);
@@ -1660,7 +1654,7 @@ export function createFloatingPanel({
     paint,
     openRow,
     putAwayThen,
-    inList: () => isInPanelList(host),
+    inList: () => isInPanelList(readAtom, host, () => listRows().length > 0),
     threadRows: () => threadRows(),
   });
 
@@ -1694,7 +1688,7 @@ export function createFloatingPanel({
   const placeOf = ()                   => {
     const view = shownView();
     if (!view) return null;
-    const at = focused();
+    const at = focused(readAtom);
     const row = at
       ? at instanceof HTMLElement && at.matches(".lf-fp-compare") && view.contains(at)
         ? at
@@ -1888,7 +1882,7 @@ export function createFloatingPanel({
     const before = getTrail().at(-1);
     // Folding takes away whatever the user was on in the panel but the leaf, so it
     // keeps them on the leaf it folds to; from the page they stay where they are.
-    const inside = currentLocationIn(host);
+    const inside = currentLocationIn(readAtom, host);
     prefs().setRest(rest);
     store.dispatch({ _tag: "SetRest", rest });
     transition(before, { focus: false });
@@ -2006,7 +2000,7 @@ export function createFloatingPanel({
     }
     const replying = Boolean(top?.thread);
     const leavesReply = !replying && editorSeat.contains(replyOutlet);
-    const hadEditorFocus = currentLocationIn(editorSeat);
+    const hadEditorFocus = currentLocationIn(readAtom, editorSeat);
     if (leavesReply && hadEditorFocus && !search) pendingLeaveReply = true;
     const heading = threadOf(top)?.id ?? null;
     keeps(replyOutlet, "data-lf-thread", heading);
@@ -2097,7 +2091,7 @@ export function createFloatingPanel({
     const leaveReply = pendingLeaveReply;
     pendingLeaveReply = false;
     if (leaveReply && !top?.thread && !activeSearch()) focusDestination(leaf, "return");
-    paintKeysWithin(host);
+    versionsCommands.noteDrawn();
     syncRoom();
     holdRoom({ fit: false });
     if (deferHeightCount === 0) playPendingHeight();
@@ -2170,7 +2164,7 @@ export function createFloatingPanel({
     reading                                        ,
     get           = readAtom,
   )                            {
-    if (stanceHolds() || errorsWaiting(reading, get)) return "menu";
+    if (stanceHolds(get) || errorsWaiting(reading, get)) return "menu";
     if (get(onUserCountAtom)) return "you";
     return newCount(get) || keptDrafts(get) ? "threads" : "menu";
   }
@@ -2218,7 +2212,7 @@ export function createFloatingPanel({
   // acts on that place gets back (records/history.js, `readPlace`).
   let heldCurrentLocation                                      = null;
   // It is still where they are on the page while they stand in the panel.
-  holdPagePlace(() => (currentLocationIn(host) ? heldCurrentLocation : null));
+  holdPagePlace(() => (currentLocationIn(readAtom, host) ? heldCurrentLocation : null));
   // A press reads it before the press moves focus, which may put away what held it, and
   // the focus that press moves, a finger's included, which lands only after its release,
   // keeps it (dom/press.js, `pressing`).
@@ -2226,7 +2220,7 @@ export function createFloatingPanel({
   host.addEventListener(
     "pointerdown",
     (event) => {
-      if (currentLocationIn(host)) return;
+      if (currentLocationIn(readAtom, host)) return;
       heldCurrentLocation = readPlace();
       fromThePage.keep(event, true);
     },
@@ -2265,13 +2259,13 @@ export function createFloatingPanel({
     onMeLists: onMe.lists,
     views: VIEWS,
     viewOf,
-    getTrail,
-    getOpenItem: () => store.peek().openItem,
-    getQuery: () => store.peek().query,
+    getTrail: (get) => get(store.trailAtom),
+    getOpenItem: (get) => get(store.atom).openItem,
+    getQuery: (get) => get(store.atom).query,
     clearQuery: () => {
       store.dispatch({ _tag: "SetQuery", query: "" });
     },
-    getQueueTab,
+    getQueueTab: (get) => get(store.atom).queueTab,
     open,
     openOnList,
     back,
@@ -2279,8 +2273,16 @@ export function createFloatingPanel({
     setRest,
     foldItem,
     closeThreadSearch,
-    leafOpensNow: () =>
-      leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null, fieldInput())),
+    leafOpensNow: (get) =>
+      leafOpens(
+        fieldReading(
+          get(store.trailAtom).at(-1)?.thread ?? null,
+          fieldInput(),
+          null,
+          get,
+        ),
+        get,
+      ),
     refit,
   });
 
@@ -2347,7 +2349,7 @@ export function createFloatingPanel({
     // draws it. Go-to, itself a stance, leaves these controls out of its map
     // (page-keys/go-to-sequence.js), since each would only end it.
     heldByStance: (element         ) =>
-      stanceHolds() &&
+      stanceHolds(readAtom) &&
       !activeSearch() &&
       element.closest(".lf-fp-row") !== null &&
       element.closest(".lf-fp-exit, .lf-compose-press") !== null,

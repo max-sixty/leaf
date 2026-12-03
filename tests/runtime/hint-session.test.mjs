@@ -18,7 +18,12 @@ import { createHintSession, codedHints } from "/runtime/readings/key-badges/hint
 import { keyWords, leafSays, wordsText } from "/runtime/base/voice.js";
 import { declareCover } from "/runtime/dom/geometry.js";
 import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
-import { commandScope, keys } from "/runtime/dom/keyboard/scopes.js";
+import {
+  commandScope,
+  keys,
+  reflectFirstScopes,
+  reflectKeys,
+} from "/runtime/dom/keyboard/scopes.js";
 import {
   gestureReading,
   liveEl,
@@ -26,6 +31,7 @@ import {
 } from "/runtime/transport/notifications.js";
 import { mountRepaint } from "/runtime/dom/repaint.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 
 // Three letters, so a fourth link branches: a, s, da, ds.
 const KEYS = ["a", "s", "d"];
@@ -132,6 +138,13 @@ function hintMap(t, names) {
   });
   return {
     session,
+    // The keys the rows' scope says, as a pass that reads what moved finds them, with no
+    // paint of the keys asked for.
+    keys: () => {
+      reflectFirstScopes();
+      reflectKeys();
+      return owner.getAttribute("aria-keyshortcuts");
+    },
     // A paint where a frame would run one, and the draws it starts, which a chip whose
     // seat stood takes in Effect UI's flush (chip-seats.js), and the seating after them,
     // all in the microtasks that end this task.
@@ -172,7 +185,7 @@ function hintMap(t, names) {
     tab: () => walk.runKey("Tab"),
     shiftTab: () => walk.runKey("Shift+Tab"),
     enter: () => choose.run(),
-    canChoose: () => choose.when(),
+    canChoose: () => choose.when(readAtom),
     // The codes of the chips on screen, and the one the walk stands on.
     shown: () =>
       [...layer.querySelectorAll("[data-lf-hint-code]")]
@@ -218,6 +231,27 @@ test("a map whose reading finds no member stops offering its rows once read", as
   assert.equal(map.session.offered(), true);
   await armed;
   assert.equal(map.session.offered(), false);
+});
+
+// The rows read the map through `get`, so the keys their scope says follow it, with no
+// paint of the keys: the walk is offered until a reading finds the map empty, and Enter
+// while a member is heard.
+test("the keys the map's rows say follow a reading that empties it", async (t) => {
+  const map = hintMap(t, []);
+  const reading = map.session.arm();
+  assert.equal(map.keys(), "Tab Shift+Tab");
+  await reading;
+  assert.equal(map.keys(), null);
+});
+
+test("the keys the map's rows say follow its walk and a typed letter", async (t) => {
+  const map = hintMap(t, ["one", "two", "three", "four"]);
+  await map.session.arm();
+  assert.equal(map.keys(), "Tab Shift+Tab");
+  map.tab();
+  assert.equal(map.keys(), "Tab Shift+Tab Enter");
+  map.session.type("d");
+  assert.equal(map.keys(), "Tab Shift+Tab");
 });
 
 test("a letter typed before the scene is drawn reads the map at once, and holds it", async (t) => {
@@ -531,7 +565,6 @@ test("a disarmed map paints nothing and is read fresh when armed again", async (
   map.session.type("s");
   map.session.disarm();
   await map.paint();
-  assert.equal(map.session.armed(), false);
   assert.deepEqual(map.shown(), []);
 
   map.show(["three"]);

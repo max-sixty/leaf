@@ -24,6 +24,9 @@ import { sentenceUnits, textUnits } from "../../lib/text-alignment.js";
 import { anchorForRange, anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { focused } from "../../dom/focus.js";
+import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { selectionAtom } from "../../dom/native-selection.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { raiseError } from "../../transport/errors.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
@@ -51,6 +54,15 @@ export const pageSelection = () => {
   const sel = getSelection();
   return drawn(sel) && pageWords(sel.anchorNode) ? sel : null;
 };
+// Whether the page holds a selection of its words. A reading through `get` follows
+// `selecting`, which reads again as the selection moves (dom/native-selection.js,
+// `selectionAtom`) and moves only as the answer flips, so a caret stepping through typed
+// words reads no key again.
+const selecting = Atom.make((get) => {
+  get(selectionAtom);
+  return pageSelection() !== null;
+});
+export const selectsPageWords = (get          ) => get(selecting);
 
 export function createPassageSelection({
   restore,
@@ -60,15 +72,18 @@ export function createPassageSelection({
 
 
  ) {
-  let previous
+  // The passage last selected, which Restore selection's `when` reads through `get`, so
+  // its key follows the first passage remembered.
+  const previous = createStateAtom
 
 
-           = null;
+           (null);
   return {
     remember(selection = pageSelection()) {
-      if (!anchoringIsReady() || !selection || takesLetters(focused())) return;
+      if (!anchoringIsReady() || !selection || takesLetters(focused(readAtom))) return;
       const anchor = selectionAnchor(selection);
-      if (anchor?.quote) previous = { anchor, backward: selectionBackward(selection) };
+      if (anchor?.quote)
+        previous.set({ anchor, backward: selectionBackward(selection) });
     },
     command: {
       id: "selection.restore",
@@ -76,9 +91,9 @@ export function createPassageSelection({
       title: "Restore selection",
       touch: "Restore selection",
       menu: "keys",
-      when: () => previous !== null,
+      when: (get) => get(previous.atom) !== null,
       run: async () => {
-        const saved = previous;
+        const saved = previous.peek();
         if (!saved) return;
         const intent = retainUserIntent();
         const restored = await restore(saved.anchor, {

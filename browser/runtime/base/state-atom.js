@@ -66,19 +66,21 @@ export function createStateAtom   (
     = {},
 )               {
   const writable = Atom.make   (initial);
+  // The read-only atom stays mounted, and the value with it, until `dispose`: a reader
+  // that reads it once looks at its value rather than building a node and dropping it.
+  const readonlyAtom               = Atom.make((get) => get(writable));
   let disposed = false;
   let mountedNode          = null;
   let unmount                      = null;
   const ensureMounted = () => {
     if (disposed) return;
-    const current = registry.getNodes().get(writable);
+    const current = registry.getNodes().get(readonlyAtom);
     if (current !== undefined && current === mountedNode) return;
     unmount?.();
-    unmount = registry.mount(writable);
-    mountedNode = registry.getNodes().get(writable) ?? null;
+    unmount = registry.mount(readonlyAtom);
+    mountedNode = registry.getNodes().get(readonlyAtom) ?? null;
   };
   ensureMounted();
-  const readonlyAtom               = Atom.make((get) => get(writable));
   const mirror = signal(0);
   const read = ()    => {
     void mirror.value;

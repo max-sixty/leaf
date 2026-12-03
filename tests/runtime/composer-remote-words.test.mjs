@@ -31,9 +31,10 @@ window.lfStorage.tabStore = {
   keys: () => [...tabMemory.keys()],
 };
 
-const { composerCtx, composerPayload, draftsReading, hearDrafts } =
+const { composerCtx, composerPayload, draftsAtom, hearDrafts } =
   await import("/runtime/records/drafts.js");
 const selection = await import("/runtime/annotations/composing/selection.js");
+const { mirrored } = await import("/runtime/base/state-atom.js");
 const { applicationPresenter } = await import("/runtime/state/semantic-state.js");
 
 // The threads as their presenter reads the drafts: a region whose paint reads the drafts
@@ -45,7 +46,7 @@ const threads = applicationPresenter({
   reading: () => true,
   paint: () => {
     paints.push(selection.composerDraft().drawing);
-    return draftsReading();
+    return mirrored(draftsAtom);
   },
 });
 // A composer whose page answers nothing and counts each time the composer asks the

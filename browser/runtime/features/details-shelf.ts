@@ -45,6 +45,7 @@ import { chromeRoot } from "../base/chrome.js";
 import { move } from "../dom/dom-move.js";
 import { declareSide } from "../records/current-target.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { visualAt } from "../readings/anchor-resolution.js";
 import { paintProxyRing } from "../readings/target-paint.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -90,7 +91,7 @@ let ringed: Element | null = null;
 // it. Asked on each focus move and each shelving, which is where what a focused note
 // stands for can change.
 function ring() {
-  const node = focused();
+  const node = focused(readAtom);
   const target = node && noteOf(node)?.presents ? standsFor(node) : null;
   if (target === ringed && (!target || target.isConnected)) return;
   ringed = target;

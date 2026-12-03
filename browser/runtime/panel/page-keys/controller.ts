@@ -22,7 +22,7 @@
 import { dispatchKey } from "../../dom/keyboard/dispatch.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { quickShortcuts } from "../../dom/keyboard/bindings.js";
-import { claimsEsc, paintKeys } from "../../dom/keyboard/scopes.js";
+import { claimsEsc } from "../../dom/keyboard/scopes.js";
 import {
   controlNavigationKeys,
   onDocumentKeyboardFocus,
@@ -31,6 +31,7 @@ import {
 } from "../../dom/focus-targets.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { onCurrentLocation, focused } from "../../dom/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { focusPlace } from "../../readings/user-place.js";
 import { landForKey } from "../../dom/scrolling.js";
 import { readLeavingKeys } from "../../base/field-keys.js";
@@ -79,7 +80,7 @@ export function mountKeyboard({
   const letsGo = (ev: KeyboardEvent) => {
     if (ev.isComposing || ev.key === "Escape" || MODIFIER_KEYS.includes(ev.key))
       return false;
-    const at = focused();
+    const at = focused(readAtom);
     if (!at || at === document.body) return false;
     if (typesText(at) && ev.key !== "Tab") return false;
     if (focusPlace()) return false;
@@ -171,7 +172,6 @@ export function mountKeyboard({
     if (ev.key.length !== 1 && !ev.defaultPrevented && !ev.isComposing) run(ev, true);
   });
   document.addEventListener("lf-keyboard-preference", () => {
-    paintKeys();
     if (!quickShortcuts()) disarm();
   });
   // Focus entering a box, or a control that claims Escape, disarms the sequence — a
@@ -184,9 +184,10 @@ export function mountKeyboard({
     // `navigation.go-to.open`), so it takes the same answer: two
     // readings of where the user is would refuse to arm somewhere they then
     // failed to disarm.
-    const active = focused();
-    if (reactArmed() && (takesLetters(active) || claimsEsc(active))) setReact(false);
-    if (goToSequenceActive() && (takesLetters(active) || claimsEsc(active))) {
+    const active = focused(readAtom);
+    if (reactArmed() && (takesLetters(active) || claimsEsc(readAtom, active)))
+      setReact(false);
+    if (goToSequenceActive() && (takesLetters(active) || claimsEsc(readAtom, active))) {
       setGoToSequence(false);
     }
   });

@@ -82,6 +82,7 @@
 
 import { releaseFocus, closeLayer, handBack } from "../focus-layers.js";
 import { focused, focusDestination } from "../focus.js";
+import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import { canPlaceFocus } from "../focus-targets.js";
 import { move } from "../dom-move.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
@@ -123,6 +124,13 @@ export function carryChromeStyles(layer         ) {
 
 
 let entries                = [];
+// Moves once a layer has opened or closed, so a reading of the layers through `get`
+// (`nativeLayers`, `nativeModes`) reads them again then, and reads the layer as it now
+// stands: at once where Leaf opens or closes the layer (`showModal`, `showPopover`,
+// `closeNativeLayer`), and otherwise as the task ends whose `beforetoggle` announced the
+// change before it happened.
+const layersMoved = createStateAtom(0);
+const moveLayers = () => void layersMoved.set(layersMoved.peek() + 1);
 const watchedRoots = new WeakSet();
 const nativeDialogShowModal = HTMLDialogElement.prototype.showModal;
 const nativePopoverShow = HTMLElement.prototype.showPopover;
@@ -151,7 +159,7 @@ function pushNativeLayer(node             , source                 = null) {
   const existing = at < 0 ? null : entries[at];
   if (existing?.active()) return existing;
   prune();
-  const holding = focused();
+  const holding = focused(readAtom);
   // `beforetoggle` announces a declarative opening before :popover-open applies.
   // A synchronous layer read in that interval must not prune its new entry; the
   // native transition has completed by the next microtask.
@@ -190,6 +198,7 @@ function closing(event             ) {
   if (event.newState !== "closed") return;
   const entry = entries.find((candidate) => candidate.root === event.target);
   if (entry) entry.opening = false;
+  queueMicrotask(moveLayers);
   keepExpanded(entry?.source, false);
   if (entry?.kind === "popover")
     for (const layer of nativeLayers().toReversed())
@@ -200,7 +209,7 @@ function closing(event             ) {
     entry.fromNowhere &&
     !document.documentElement.inert &&
     canPlaceFocus() &&
-    renderedUnder(focused(), entry.root)
+    renderedUnder(focused(readAtom), entry.root)
   )
     releaseFocus();
 }
@@ -210,7 +219,10 @@ HTMLDialogElement.prototype.showModal = function () {
   try {
     return nativeDialogShowModal.call(this);
   } finally {
-    if (entry) entry.opening = false;
+    if (entry) {
+      entry.opening = false;
+      moveLayers();
+    }
   }
 };
 
@@ -221,11 +233,14 @@ HTMLElement.prototype.showPopover = function (options) {
   scripted = { layer: this, source: options?.source ?? null };
   try {
     nativePopoverShow.call(this, options);
+    if (entry && options?.source) entry.source = options.source;
   } finally {
     scripted = was;
-    if (entry) entry.opening = false;
+    if (entry) {
+      entry.opening = false;
+      moveLayers();
+    }
   }
-  if (entry && options?.source) entry.source = options.source;
 };
 
 // The runtime opens its native layers through this operation. A sample suppresses the
@@ -326,7 +341,7 @@ export function closeNativeLayer(layer             ) {
   if (dialog ? !layer.open : !isNativeLayer(layer)) return;
   // A hint never held the user, so closing one hands nobody back.
   if (isHint(layer)) return layer.hidePopover();
-  const currentLocation = focused();
+  const currentLocation = focused(readAtom);
   const returnTo = entries.find((entry) => entry.root === layer)?.opener;
   const returnLocally =
     document.documentElement.lfSample &&
@@ -357,6 +372,7 @@ export function closeNativeLayer(layer             ) {
         else releaseFocus();
       }),
   );
+  moveLayers();
 }
 
 // Each native layer once it has opened or closed, in the document or any stage, where
@@ -374,6 +390,7 @@ const changed = (event             ) => {
     isHint(event.target)
   )
     return;
+  moveLayers();
   for (const listener of changeListeners) listener(event);
 };
 
@@ -404,23 +421,27 @@ export function watchLayers(root
         source instanceof HTMLElement &&
         source.matches("[popovertarget], [commandfor]") &&
         canPlaceFocus() &&
-        focused() !== source
+        focused(readAtom) !== source
       )
         focusDestination(source, "press");
       keepExpanded(source, true);
     }
     pushNativeLayer(event.target, source);
+    queueMicrotask(moveLayers);
   };
   root.addEventListener("beforetoggle", opened, true);
   root.addEventListener("beforetoggle", closing, true);
   root.addEventListener("toggle", opened, true);
   root.addEventListener("toggle", changed, true);
+  // An engine that fires no toggle for a dialog still fires its `close`.
+  root.addEventListener("close", moveLayers, true);
 }
 
 watchLayers(document);
 
 // The layers the browser is holding, bottom to top.
-export function nativeLayers() {
+export function nativeLayers(get           = readAtom) {
+  get(layersMoved.atom);
   prune();
   return entries.filter((entry) => entry.active());
 }
@@ -430,9 +451,9 @@ export function nativeLayers() {
 // stack). The platform closes auto popovers on Escape and never a manual one, so a
 // manual popover the user is not in, such as a hover card, holds no step of its own and
 // covers none beneath it.
-export function nativeModes() {
-  const active = focused();
-  return nativeLayers().filter(
+export function nativeModes(get          ) {
+  const active = focused(get);
+  return nativeLayers(get).filter(
     (entry) =>
       entry.kind !== "popover" ||
       entry.root.popover !== "manual" ||

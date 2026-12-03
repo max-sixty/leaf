@@ -133,7 +133,12 @@ import { openMessageEditIn } from "./message-edit.js";
 import { authoredHolder } from "./messages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThreadWith } from "./placement.js";
-import { mirrored, type AtomRead } from "../../base/state-atom.js";
+import {
+  createStateAtom,
+  mirrored,
+  type AtomRead,
+  readAtom,
+} from "../../base/state-atom.js";
 import { documentChangesAtom } from "../../state/semantic-state.js";
 import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
@@ -167,7 +172,7 @@ export type SendFrame = {
 /** The margin's thread card, where the overlay draws one
  * (annotations/annotation-overlay/margin-projection.js, `threadPreview`). */
 type ThreadPreview = {
-  accompanied: () => Element | null;
+  accompanied: (get: AtomRead) => Element | null;
   focusTarget: (
     id: string,
     options: { part: ThreadPart },
@@ -211,7 +216,7 @@ export function createThreadDestinations({
     id: string,
   ) => ReturnType<ThreadPlacements["placedAt"]>;
   primaryPresentation?: () => PrimaryPresentation | null;
-  threadIdsAt: (node: Element) => readonly string[];
+  threadIdsAt: (get: AtomRead, node: Element) => readonly string[];
   scrollToThread: (
     id: string,
     options: {
@@ -256,12 +261,12 @@ export function createThreadDestinations({
   // is at none. Returning to the page can leave a margin card open with focus on the
   // body, and its visible conversation remains the current one in that state. A walk
   // asks the same of the node its origin was read from (records/current-target.js).
-  const threadHere = (active = focused()) => {
+  const threadAt = (get: AtomRead, active: Element | null) => {
     const held = threadIn(active);
     if (held) return held;
-    const shown = preview?.accompanied() ?? null;
+    const shown = preview?.accompanied(get) ?? null;
     if (!active || active === document.body) return shown;
-    const ids = threadIdsAt(active);
+    const ids = threadIdsAt(get, active);
     const drawn = [
       shown,
       ...ids.map((id) => surfaceFocusTarget(id, { part: "thread" })),
@@ -273,15 +278,17 @@ export function createThreadDestinations({
   // Discussion identity precedes the view that realizes it: where no thread is shown,
   // the thread at the place the user was last in, else the first there, so a walk back
   // to a place they let go of returns to the thread they left.
-  let lastIn: string | null = null;
+  const lastIn = createStateAtom<string | null>(null);
   onCurrentLocation((node) => {
-    lastIn = drawnThreadId(threadIn(node)) ?? lastIn;
+    lastIn.set(drawnThreadId(threadIn(node)) ?? lastIn.peek());
   });
-  const threadAtCurrentLocation = (active = focused()) => {
-    const here = drawnThreadId(threadHere(active));
+  const threadHere = (get: AtomRead) => threadAt(get, focused(get));
+  const threadAtCurrentLocation = (get: AtomRead, active = focused(get)) => {
+    const here = drawnThreadId(threadAt(get, active));
     if (here) return here;
-    const ids = active ? threadIdsAt(active) : [];
-    return (ids.some((id) => id === lastIn) ? lastIn : ids[0]) ?? null;
+    const ids = active ? threadIdsAt(get, active) : [];
+    const last = get(lastIn.atom);
+    return (ids.some((id) => id === last) ? last : ids[0]) ?? null;
   };
   const addressedPart = (thread: ThreadRecord, id: string, part: ThreadPart) => ({
     part,
@@ -738,8 +745,8 @@ export function createThreadDestinations({
           await openPageThread(thread.id, {
             part: "thread",
             focus:
-              replyThreadKey(focused()) !== key &&
-              drawnThreadId(heldThread()) === thread.id,
+              replyThreadKey(focused(readAtom)) !== key &&
+              drawnThreadId(heldThread(readAtom)) === thread.id,
             travel: false,
             scroll: false,
             reader: "page",
@@ -859,5 +866,6 @@ export function createThreadDestinations({
     threadHere,
     threadAtCurrentLocation,
     threadTarget,
+    threadTargetWith,
   };
 }

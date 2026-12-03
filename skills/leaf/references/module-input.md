@@ -43,6 +43,11 @@ A scope has:
   presentation").
 - `escape: "inner"` (optional): runs this scope's Escape before outer Escape handlers.
 
+A predicate, a `when`, `ready` or `at` of a scope or a row, and a field written as a
+function, such as `keys`, `control` or `title`, is given `get` and reads the state it
+depends on through it, as `inputs` does (`module-reading.md`), so Leaf reads it again when
+that state moves.
+
 Leaf binds declared keys, lists them in the command reference and hints, and sets
 `aria-keyshortcuts`. Off Leaf (`module-authoring.md`, "A widget that also runs off Leaf"),
 no keys are bound.
@@ -99,15 +104,16 @@ classifier.dispatchEvent(
   the invoked binding), or `message` (for `Contribute` keys—sends a component message to
   `update`). A row with none describes a browser/outer action, or clicks its `control`.
 - **Control and availability**: `control` is the activating element (in `Contribute`, a CSS
-  selector matched at or under its node). A list-wide shortcut stays on the list's
+  selector matched at or under its node, which Leaf follows through each draw). A list-wide shortcut stays on the list's
   scope; a command local to one row goes in a `Contribute` on that row so every row shares the
   same selector (Chromium caches only a few hundred parsed selectors, so cycling through
   more triggers re-parsing). `when` (boolean or predicate) gates availability, `reach`
   explains why it is unavailable in the command reference (e.g. `in an open draft editor`),
   `runFromCommandReference: false` hides execution from the reference, and `ready` holds
-  startup queueing (`module-authoring.md`, "Startup and presentation"). Leaf re-evaluates
-  `when` and computed fields on page-reading changes; re-render `Contribute` or re-dispatch
-  `lf-commands` when widget-local state changes.
+  startup queueing (`module-authoring.md`, "Startup and presentation"). Leaf reads a predicate
+  or a computed field again when what it read through `get` moves; re-render `Contribute`
+  or re-dispatch `lf-commands` when what it reads from the widget's own nodes or local
+  variables changes.
 - **Native button wiring**: each button press has one route—the button's own click or its
   row's `run`/`runKey`/`message`, never both. Where a view handles its button's click
   (`.on("click", message)`), the row naming it as `control` declares nothing to run so its
@@ -294,8 +300,8 @@ Read current focus from the DOM's `activeElement` (`document`, `shadowRoot`, or
 
 Focus and press helpers:
 
-- `placeOf(node)`: resolves a margin entry or thread card to the page passage or obligation
-  it represents.
+- `placeOf(get, node)`: resolves a margin entry or thread card to the page passage or
+  obligation it represents.
 - `onCurrentLocation(read)`: calls `read(node, cause, left)` synchronously on focus changes
   (including declared shadow roots); `cause` is `"return"`, `"press"`, `"step"`, `"move"`,
   or `"drop"` (`null`). Returns unsubscribe; register in a Mount, Subscription, or

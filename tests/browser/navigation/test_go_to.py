@@ -1224,12 +1224,11 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
     # declared grammar so a new destination cannot stale a copied alphabet or count.
     reserved = page.evaluate(
         """async () => {
-          const {pageScopes} = await window.__lfCheckApi();
-          const {allBindings: bindings} = await window.__lfCheckApi();
+          const {pageScopes, allBindings, readAtom} = await window.__lfCheckApi();
           const generated = 'navigation.target';
           const scope = pageScopes().find(scope => scope.rows?.some(row => row.id === generated));
           return [...new Set(scope.rows.filter(row => row.id !== generated)
-            .flatMap(bindings).filter(key => /^[a-z]$/.test(key)))];
+            .flatMap(row => allBindings(readAtom, row)).filter(key => /^[a-z]$/.test(key)))];
         }"""
     )
     assert reserved

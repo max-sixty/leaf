@@ -47,7 +47,7 @@ from leaf.source.render_checks import wait_until_ready
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-DRAG_HELD = "async () => (await window.__lfCheckApi()).dragHeld()"
+DRAG_HELD = "async () => { const api = await window.__lfCheckApi(); return api.dragHeld(api.readAtom); }"
 
 
 def expect_resolved(page, thread_id, resolved=True):
@@ -198,7 +198,7 @@ def test_foreign_state_draws_beside_a_live_drag(browser, serve):
     page.mouse.move(
         done["x"] + done["width"] / 2, done["y"] + done["height"] / 2, steps=8
     )
-    wait_for_check_api(page, "(api) => api.dragHeld()")
+    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
     before = page.locator("#draft-ops").bounding_box()["height"]
 
     foreign = "\n\n".join(

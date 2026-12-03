@@ -136,6 +136,7 @@ import {
 import { runtime } from "../state/context.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { recentPlaceInput, focused } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { focusPlace, readingAt, readingLine } from "./user-place.js";
 import { scrollIntoView } from "./landing-scroll.js";
 import { heldTravel, seenAhead, seenGlided, seenLanded } from "./scroll-containers.js";
@@ -182,7 +183,7 @@ const focusedPlace = (reading                                 ) => {
   const node = place?.node.deref();
   return place &&
     node?.isConnected &&
-    node === focused() &&
+    node === focused(readAtom) &&
     under(node, place.body.deref()) &&
     containingReadingRegionFor(node)?.id === place.region &&
     place.intent()

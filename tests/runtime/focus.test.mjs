@@ -15,6 +15,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { compile } from "../../build/typescript.mjs";
 import { Window } from "happy-dom";
+import { readAtom } from "/runtime/base/state-atom.js";
 
 // Focus the page took before the runtime loaded: a frame the user pressed into while
 // the modules loaded. A choice's ring is drawn from these marks alone (controls.css),
@@ -38,6 +39,15 @@ const { retainUserIntent } = await import("/runtime/dom/user-intent.js");
 
 const heard = [];
 onCurrentLocation((node, cause) => heard.push([node, cause]));
+
+// A reading through `get`, kept mounted as a key's predicate is: it answers what a
+// one-shot read answers at every step, or it has missed a move.
+const { Atom } = await import("/vendor/effect-ui.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const following = Atom.make((get) => focused(get));
+documentRuntime.registry.subscribe(following, () => {});
+const follows = () =>
+  assert.equal(documentRuntime.registry.get(following), focused(readAtom));
 
 function scene() {
   document.body.replaceChildren();
@@ -189,7 +199,7 @@ test("a box named by something that isn't a selector is reported, and the paint 
   const report = globalThis.reportError;
   globalThis.reportError = (error) => reported.push(error);
   const visibility = [];
-  const stop = onFocusVisibility(() => visibility.push(focused()));
+  const stop = onFocusVisibility(() => visibility.push(focused(readAtom)));
   first.style.setProperty("--lf-focus-box", '"section"');
   focusDestination(first, "move");
   await settled();
@@ -208,14 +218,14 @@ test("a hold gives way to a placement, not to typing where it holds", () => {
   const fresh = document.createElement("input");
   first.replaceWith(fresh);
   assert.equal(typed(fresh), true);
-  assert.equal(focused(), fresh);
+  assert.equal(focused(readAtom), fresh);
 
   const placed = holdFocus(box);
   focusDestination(other, "move");
   const again = document.createElement("input");
   fresh.replaceWith(again);
   assert.equal(placed(again), false);
-  assert.equal(focused(), other);
+  assert.equal(focused(readAtom), other);
 });
 
 test("a hold keeps its place across a closing layer's hand-back to its opener", () => {
@@ -237,7 +247,7 @@ test("a hold keeps its place across a closing layer's hand-back to its opener", 
   strip.replaceWith(again);
   again.show();
   assert.equal(restore(fresh), true);
-  assert.equal(focused(), fresh);
+  assert.equal(focused(readAtom), fresh);
 });
 
 test("delayed work gives way to any input since its gesture", () => {
@@ -391,13 +401,13 @@ test("a press on a label keeps the user on the control they stood on until it la
   // The press blurs the field to the body before the platform focuses the control.
   first.blur();
   await settled();
-  assert.equal(focused(), first);
+  assert.equal(focused(readAtom), first);
   assert.notEqual(holdFocus(box), null);
   assert.deepEqual(heard, []);
   pointer("pointerup", label);
   click(label);
   check.focus();
-  assert.equal(focused(), check);
+  assert.equal(focused(readAtom), check);
   assert.deepEqual(heard, [[check, "press"]]);
 });
 
@@ -417,7 +427,7 @@ test("a hold during a press on a label's control leaves the platform to focus th
   const restore = holdFocus(box);
   assert.equal(restore?.(), true);
   assert.equal(document.activeElement, document.body);
-  assert.equal(focused(), first);
+  assert.equal(focused(readAtom), first);
   radio.focus();
   await settled();
   assert.deepEqual(heard, [[radio, "press"]]);
@@ -442,7 +452,7 @@ test("a label press through a focusable container tells no reader of the contain
   thread.focus();
   await settled();
   assert.deepEqual(heard, []);
-  assert.equal(focused(), field);
+  assert.equal(focused(readAtom), field);
   pointer("pointerup", label);
   click(label);
   check.focus();
@@ -491,7 +501,8 @@ test("a press on what a tab panel holds lands where it would without the panel's
   await settled();
   assert.deepEqual(heard, []);
   assert.equal(document.activeElement, panel);
-  assert.equal(focused(), document.body);
+  assert.equal(focused(readAtom), document.body);
+  follows();
   pointer("pointerup", words);
   click(words);
   await settled();
@@ -504,7 +515,8 @@ test("a press on what a tab panel holds lands where it would without the panel's
   heard.length = 0;
   pointer("pointerdown", words);
   panel.focus();
-  assert.equal(focused(), thread);
+  assert.equal(focused(readAtom), thread);
+  follows();
   pointer("pointerup", words);
   click(words);
   await settled();
@@ -530,7 +542,8 @@ test("a press on what a tab panel holds lands where it would without the panel's
   panel.focus();
   click(words);
   assert.equal(document.activeElement, panel);
-  assert.equal(focused(), thread);
+  assert.equal(focused(readAtom), thread);
+  follows();
   await settled();
   assert.deepEqual(heard, [[thread, "press"]]);
 
@@ -579,6 +592,60 @@ test("a key or a placement during a press on a tab panel takes over from it", as
   assert.equal(document.activeElement, panel);
 });
 
+test("a press passing a tab panel on moves readings through get though the caret's return throws", async () => {
+  scene();
+  const thread = document.createElement("section");
+  thread.tabIndex = -1;
+  const panel = document.createElement("div");
+  panel.setAttribute("role", "tabpanel");
+  panel.tabIndex = 0;
+  const words = document.createElement("p");
+  words.append("Words in the open tab");
+  panel.append(words);
+  thread.append(panel);
+  document.body.append(thread);
+  // The box the press lands on takes no focus this time, and trying it drops the
+  // caret, which the browser then refuses back.
+  let ranges = 1;
+  thread.focus = () => void (ranges = 0);
+  const selection = {
+    get rangeCount() {
+      return ranges;
+    },
+    getRangeAt: () => document.createRange(),
+    addRange() {
+      throw new Error("a caret refused");
+    },
+  };
+  const { getSelection } = globalThis;
+  globalThis.getSelection = () => selection;
+  // Where readings through get and a one-shot read stand as the failure is reported.
+  const reported = [];
+  const report = (event) =>
+    reported.push([
+      event.error.message,
+      documentRuntime.registry.get(following),
+      focused(readAtom),
+    ]);
+  window.addEventListener("error", report);
+  const consoleError = console.error;
+  console.error = () => {};
+  try {
+    // A tap, which focuses at its click and passes the panel on a task later.
+    pointer("pointerdown", words);
+    pointer("pointerup", words);
+    panel.focus();
+    click(words);
+    assert.equal(focused(readAtom), thread);
+    await settled();
+    assert.deepEqual(reported, [["a caret refused", panel, panel]]);
+  } finally {
+    globalThis.getSelection = getSelection;
+    window.removeEventListener("error", report);
+    console.error = consoleError;
+  }
+});
+
 test("a native menu lands a label press, whose release it swallowed", async () => {
   const { box, first } = scene();
   const label = document.createElement("label");
@@ -594,7 +661,7 @@ test("a native menu lands a label press, whose release it swallowed", async () =
     new window.MouseEvent("contextmenu", { bubbles: true, composed: true }),
   );
   await settled();
-  assert.equal(focused(), document.body);
+  assert.equal(focused(readAtom), document.body);
 });
 
 test("delayed work follows a hold that carries the user to the node replacing theirs", () => {
@@ -624,7 +691,7 @@ test("a hold leaves a still-painted inert layer for its replacement", () => {
   // not yet blurred its control. Its old focus must not satisfy the hold.
   box.inert = true;
   assert.equal(restore(other), true);
-  assert.equal(focused(), other);
+  assert.equal(focused(readAtom), other);
 });
 
 test("a widget's hold leaves the user on the frame they stand in, over the field they left", () => {
@@ -640,7 +707,7 @@ test("a widget's hold leaves the user on the frame they stand in, over the field
   );
   const restore = holdFocus(box, { key: "data-row", alike: false });
   assert.equal(restore(box), true);
-  assert.equal(focused(), frame);
+  assert.equal(focused(readAtom), frame);
 });
 
 test("a keyed hold lands on the row keyed the same, or the nearest that survived", () => {
@@ -657,12 +724,12 @@ test("a keyed hold lands on the row keyed the same, or the nearest that survived
   const same = holdFocus(list, { key: "data-row" });
   list.replaceChildren(row("a"), row("b"), row("c"));
   assert.equal(same(), true);
-  assert.equal(focused(), list.children[1]);
+  assert.equal(focused(readAtom), list.children[1]);
 
   const gone = holdFocus(list, { key: "data-row" });
   list.replaceChildren(row("a"), row("c"));
   assert.equal(gone(), true);
-  assert.equal(focused().dataset.row, "c");
+  assert.equal(focused(readAtom).dataset.row, "c");
 });
 
 test("a keyed hold reads the rows once however many held keys have gone", () => {
@@ -685,7 +752,7 @@ test("a keyed hold reads the rows once however many held keys have gone", () => 
   const outside = document.createElement("button");
   document.body.append(outside);
   held(outside);
-  assert.equal(focused(), outside);
+  assert.equal(focused(readAtom), outside);
   assert.equal(reads, 1);
 });
 
@@ -722,7 +789,7 @@ test("a keyed hold reads its rows in the shadow tree they stand in, and lands on
   const restore = holdFocus(host, { key: "data-row" });
   root.replaceChildren(row("a"), row("c"));
   assert.equal(restore(), true);
-  const at = focused();
+  const at = focused(readAtom);
   assert.equal(at.classList.contains("remove"), true);
   await settled();
   assert.equal(at.hasAttribute("data-lf-focus"), true);
@@ -746,7 +813,7 @@ test("a layer hands the user back to where it opened from, and a close inside an
       ),
     () => handBack(openerOf(box)),
   );
-  assert.equal(focused(), first);
+  assert.equal(focused(readAtom), first);
   assert.deepEqual(heard, [[first, "return"]]);
 });
 
@@ -760,7 +827,7 @@ test("a close inside another lands the user where the outer close names no landi
       () => focusDestination(other, "return"),
     ),
   );
-  assert.equal(focused(), other);
+  assert.equal(focused(readAtom), other);
   assert.deepEqual(heard, [[other, "return"]]);
 });
 
@@ -774,12 +841,245 @@ test("a landing built away from its close runs only as a layer closes", () => {
     () => {},
     () => closeLayer(() => assert.throws(() => land(first), /runs only/)),
   );
-  assert.equal(focused(), other);
+  assert.equal(focused(readAtom), other);
   closeLayer(
     () => {},
     () => land(first),
   );
-  assert.equal(focused(), first);
+  assert.equal(focused(readAtom), first);
+});
+
+test("a change removing the node the user is on drops them, though no focusout fires", async () => {
+  const { box, first } = scene();
+  focusDestination(first, "move");
+  heard.length = 0;
+  // Firefox and WebKit fire no focusout here, as happy-dom doesn't; Chromium does.
+  box.remove();
+  assert.equal(focused(readAtom), document.body);
+  // The change's record moves readings through get, and the readers hear the drop a
+  // task later, as after any focusout.
+  await Promise.resolve();
+  follows();
+  assert.deepEqual(heard, []);
+  await settled();
+  assert.equal(focused(readAtom), document.body);
+  follows();
+  assert.deepEqual(heard, [[null, "drop"]]);
+});
+
+test("a change removing the node a label press holds moves readings through get at its record", async () => {
+  scene();
+  const thread = document.createElement("section");
+  thread.tabIndex = -1;
+  const field = document.createElement("input");
+  const label = document.createElement("label");
+  label.append(
+    "Agree",
+    Object.assign(document.createElement("input"), { type: "checkbox" }),
+  );
+  thread.append(field, label);
+  document.body.append(thread);
+  focusDestination(field, "move");
+  pointer("pointerdown", label);
+  // The press's default focuses the containing thread before its click.
+  thread.focus();
+  field.remove();
+  assert.notEqual(focused(readAtom), field);
+  await Promise.resolve();
+  assert.equal(focused(readAtom), thread);
+  follows();
+  pointer("pointerup", label);
+  click(label);
+  await settled();
+});
+
+test("readings through get run again only where the user moves, whatever a read found between", () => {
+  const { first } = scene();
+  focusDestination(first, "move");
+  let runs = 0;
+  const reading = Atom.make((get) => {
+    runs += 1;
+    return focused(get) === first;
+  });
+  const stop = documentRuntime.registry.subscribe(reading, () => {});
+  runs = 0;
+  try {
+    // The field moved to another parent, which takes focus off it with no focusout in
+    // Firefox and WebKit, a read on the way, and the user handed back to it.
+    document.body.append(first);
+    focused(readAtom);
+    focusDestination(first, "return");
+    // A press that leaves the user where they are.
+    pointer("pointerdown", first);
+    pointer("pointerup", first);
+    assert.equal(runs, 0);
+  } finally {
+    stop();
+  }
+});
+
+test("a label press landing while the node it held is hidden leaves readings on the body", async () => {
+  const { box, first } = scene();
+  const label = document.createElement("label");
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  label.append("Agree", check);
+  box.append(label);
+  focusDestination(first, "move");
+  pointer("pointerdown", label);
+  first.hidden = true;
+  first.blur();
+  await settled();
+  assert.equal(focused(readAtom), first);
+  follows();
+  pointer("pointerup", label);
+  click(label);
+  assert.equal(focused(readAtom), document.body);
+  follows();
+});
+
+test("a press inside a tab panel the user is already on moves readings through get", async () => {
+  scene();
+  const panel = document.createElement("div");
+  panel.setAttribute("role", "tabpanel");
+  panel.tabIndex = 0;
+  const words = document.createElement("p");
+  words.append("Words in the open tab");
+  panel.append(words);
+  document.body.append(panel);
+  focusDestination(panel, "move");
+  follows();
+  // No focus event: the press lands where it would without the panel's stop.
+  pointer("pointerdown", words);
+  assert.equal(focused(readAtom), document.body);
+  follows();
+  pointer("pointerup", words);
+  click(words);
+  await settled();
+  follows();
+});
+
+test("a key ending a label press whose node left moves readings through get", () => {
+  const { box, first } = scene();
+  const label = document.createElement("label");
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  label.append("Agree", check);
+  box.append(label);
+  focusDestination(first, "move");
+  pointer("pointerdown", label);
+  first.blur();
+  first.remove();
+  key(document.body, "a");
+  assert.equal(focused(readAtom), document.body);
+  follows();
+});
+
+test("a press on a label in the tab panel the user is on keeps readings through get on the panel", async () => {
+  scene();
+  const panel = document.createElement("div");
+  panel.setAttribute("role", "tabpanel");
+  panel.tabIndex = 0;
+  const label = document.createElement("label");
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  label.append("Agree", check);
+  panel.append(label);
+  document.body.append(panel);
+  focusDestination(panel, "move");
+  const told = [];
+  const stop = documentRuntime.registry.subscribe(following, (at) => told.push(at));
+  const pressedFrom = [];
+  const stopPress = onPress(() => void pressedFrom.push(focused(readAtom)));
+  // The label press holds the user on the panel, which the press on what the panel
+  // holds would otherwise pass on, for the press's own readers too.
+  pointer("pointerdown", label);
+  stop();
+  stopPress();
+  try {
+    assert.equal(focused(readAtom), panel);
+    follows();
+    assert.deepEqual(told, []);
+    assert.deepEqual(pressedFrom, [panel]);
+  } finally {
+    pointer("pointerup", label);
+    click(label);
+    await settled();
+  }
+});
+
+test("a key ending a label press tells readings through get of no body on the way back", () => {
+  const { box, first } = scene();
+  const label = document.createElement("label");
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  label.append("Agree", check);
+  box.append(label);
+  focusDestination(first, "move");
+  pointer("pointerdown", label);
+  first.blur();
+  const told = [];
+  const stop = documentRuntime.registry.subscribe(following, (at) => told.push(at));
+  key(document.body, "a");
+  stop();
+  assert.equal(focused(readAtom), first);
+  follows();
+  assert.deepEqual(told, []);
+});
+
+test("a reading through get that throws is reported, and the readers still hear", () => {
+  const { first, second } = scene();
+  focusDestination(first, "move");
+  heard.length = 0;
+  const reported = [];
+  const report = globalThis.reportError;
+  globalThis.reportError = (error) => reported.push(error);
+  const failing = Atom.make((get) => focused(get) === second);
+  const stop = documentRuntime.registry.subscribe(failing, (onSecond) => {
+    if (onSecond) throw new Error("a reading that fails");
+  });
+  try {
+    focusDestination(second, "move");
+  } finally {
+    stop();
+    globalThis.reportError = report;
+  }
+  assert.deepEqual(heard, [[second, "move"]]);
+  assert.deepEqual(
+    reported.map((error) => error.message),
+    ["a reading that fails"],
+  );
+  follows();
+});
+
+test("a return to the node a drop left tells the readers", async () => {
+  const { box, first } = scene();
+  focusDestination(first, "move");
+  heard.length = 0;
+  box.remove();
+  await settled();
+  assert.deepEqual(heard, [[null, "drop"]]);
+  document.body.append(box);
+  focusDestination(first, "return");
+  assert.deepEqual(heard, [
+    [null, "drop"],
+    [first, "return"],
+  ]);
+  follows();
+});
+
+test("a reading through get that moves the user names its own cause", () => {
+  const { first, second, other } = scene();
+  const moving = Atom.make((get) => focused(get) === second);
+  const stop = documentRuntime.registry.subscribe(moving, (onSecond) => {
+    if (onSecond) focusDestination(other, "move");
+  });
+  focusDestination(first, "move");
+  heard.length = 0;
+  focusDestination(second, "return");
+  stop();
+  assert.deepEqual(heard, [[other, "move"]]);
+  follows();
 });
 
 test("a failed focus arrival publishes the departure to the document", async () => {
@@ -789,7 +1089,7 @@ test("a failed focus arrival publishes the departure to the document", async () 
   other.addEventListener("focus", () => other.remove(), { once: true });
   other.focus();
   await settled();
-  assert.equal(focused(), document.body);
+  assert.equal(focused(readAtom), document.body);
   assert.deepEqual(heard, [[null, "move"]]);
 });
 
@@ -848,21 +1148,21 @@ test("documentHoldsKeys and advertisesKeys follow window focus and child frames"
   try {
     focusDestination(first, "move");
     assert.equal(documentHoldsKeys(), true);
-    assert.equal(advertisesKeys(), true);
+    assert.equal(advertisesKeys(readAtom), true);
     changes.length = 0;
 
     // Blurring the window withdraws keyboard focus and live key adverts.
     windowFocused = false;
     window.dispatchEvent(new window.Event("blur"));
     assert.equal(documentHoldsKeys(), false);
-    assert.equal(advertisesKeys(), false);
+    assert.equal(advertisesKeys(readAtom), false);
     assert.deepEqual(changes, [false]);
 
     // Returning focus restores both.
     windowFocused = true;
     window.dispatchEvent(new window.Event("focus"));
     assert.equal(documentHoldsKeys(), true);
-    assert.equal(advertisesKeys(), true);
+    assert.equal(advertisesKeys(readAtom), true);
     assert.deepEqual(changes, [false, true]);
 
     // Delayed `hasFocus()` drop after window blur still settles on the next task.
@@ -881,17 +1181,41 @@ test("documentHoldsKeys and advertisesKeys follow window focus and child frames"
     // `document.hasFocus()` stays true for the ancestor document.
     frame.focus();
     assert.equal(documentHoldsKeys(), false);
-    assert.equal(advertisesKeys(), false);
+    assert.equal(advertisesKeys(readAtom), false);
     assert.deepEqual(changes, [false]);
 
     focusDestination(first, "move");
     assert.equal(documentHoldsKeys(), true);
-    assert.equal(advertisesKeys(), true);
+    assert.equal(advertisesKeys(readAtom), true);
     assert.deepEqual(changes, [false, true]);
   } finally {
     stop();
     document.hasFocus = originalHasFocus;
     window.dispatchEvent(new window.Event("focus"));
+    frame.remove();
+  }
+});
+
+test("a reader of keyboard focus that moves the user has the readers' last word", () => {
+  const { first, other } = scene();
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const originalHasFocus = document.hasFocus;
+  document.hasFocus = () => true;
+  focusDestination(first, "move");
+  // Entering the frame takes keyboard input from the document, and its reader moves
+  // the user on.
+  const stop = onDocumentKeyboardFocus((holds) => {
+    if (!holds) focusDestination(other, "move");
+  });
+  heard.length = 0;
+  try {
+    frame.focus();
+    assert.equal(focused(readAtom), other);
+    assert.deepEqual(heard, [[other, "move"]]);
+  } finally {
+    stop();
+    document.hasFocus = originalHasFocus;
     frame.remove();
   }
 });

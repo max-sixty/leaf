@@ -308,14 +308,15 @@ test("createStateAtom exposes a read-only Effect Atom synchronized with Preact r
   assert.deepEqual(state.peek(), { label: "idle", count: 0 });
 });
 
-test("createStateAtom.dispose releases its backing node and set survives runtime.close()", async (t) => {
+test("createStateAtom.dispose releases its nodes and set survives runtime.close()", async (t) => {
   const runtime = createDocumentRuntime();
   t.after(() => runtime.close());
 
   const before = runtime.registry.getNodes().size;
   const state = createStateAtom("open", { registry: runtime.registry });
   assert.equal(state.peek(), "open");
-  assert.equal(runtime.registry.getNodes().size, before + 1);
+  // The read-only atom stays mounted, and the value it reads with it.
+  assert.equal(runtime.registry.getNodes().size, before + 2);
 
   state.set("updated");
   assert.equal(state.peek(), "updated");

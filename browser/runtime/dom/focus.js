@@ -5,12 +5,13 @@
    presses, tracking press-led modality (`pressLed`, `inputInFrame`), and tracking recent
    place input (`declareFocusPlace`, `recentPlaceInput`).
 
-   This module is the one reader of where the user is. Every other reader of it,
-   or of what moved them there, reads `onCurrentLocation`, whose causes are `return`,
-   `press`, `step`, `move` and `drop`. A `focusin` listener on a node hears nothing of a
-   move between two nodes of one shadow tree beneath it, which reaches it as no event,
-   and each reader guessing for itself which moves were the runtime's own returns or
-   the keyboard's arrivals answered the same question several ways. The lint
+   This module is the one reader of where the user is. Every other reader asks it: a
+   reading that follows where they are calls `focused` through `get`, and a reader of
+   what moved them there reads `onCurrentLocation`, whose causes are `return`, `press`,
+   `step`, `move` and `drop`. A `focusin` listener on a node hears nothing of a move
+   between two nodes of one shadow tree beneath it, which reaches it as no event, and
+   each reader guessing for itself which moves were the runtime's own returns or the
+   keyboard's arrivals answered the same question several ways. The lint
    (`architecture/current-location-listeners`) refuses `focusin` and `focusout` elsewhere, and
    `focus` and `blur` on the document or captured anywhere, except in the few files it
    names: those that ask about one element or its own subtree, and the interaction
@@ -33,7 +34,8 @@
    is them working there: a hold that inputs voided would drop the user from the box
    they are typing in whenever a render replaced it. Rejected: merging the placement
    count and `inputCount` into one, which would void a hold on every keystroke. */
-import { createStateAtom } from "../base/state-atom.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { MODIFIER_KEYS, TAB_STOP } from "./control-selectors.js";
 import { eventSource } from "../base/pointer.js";
 import {
@@ -281,6 +283,7 @@ function finishLabelPress() {
 // nowhere, as a label whose control takes no focus does, is the user's own move.
 function landLabelPress() {
   if (!finishLabelPress()) return;
+  locationMoved();
   setTimeout(() => {
     if (labelPress) return;
     const at = deepFocus();
@@ -300,31 +303,35 @@ function landLabelPress() {
 // nodes of that tree. Every reading of focus elsewhere in the runtime asks here, so none
 // misses a label press or a shadow tree (eslint's `architecture/current-location-reads`);
 // a package asks the browser.
-// Mechanical focus queries made while rendering stay untracked, so restoring focus
-// cannot subscribe a render to itself. Keyboard reflection follows where the user is
-// through this revision, either explicitly or by reading inside `followingFocus`, where
-// asking `focused` subscribes the reading: a move then reads again only what asked.
-const currentLocation = createStateAtom(0);
-export const focusRevisionAtom = currentLocation.atom;
-export const focusRevision = currentLocation.read;
-let following = 0;
-export function followingFocus   (read         )    {
-  following += 1;
-  try {
-    return read();
-  } finally {
-    following -= 1;
-  }
+// A reading that follows where the user is through `get` and a one-shot query through
+// `readAtom` both read one atom, `standing`, which works the answer out again whenever
+// `locationMoves` moves. So the two agree, and since the atom tells its readers only of
+// a new answer, a press that leaves the user where they were reruns none of the
+// readings of focus, which grow with the page. This module moves `locationMoves`
+// (`locationMoved`) once it has made each change to what the answer reads: a reading it
+// publishes, a press's `pointerdown` with any label press it starts, a press's release,
+// a label press landing or ended by a key, and a tab panel's press passing on. A change
+// it doesn't make moves it where the browser tells of it: focus leaving for nowhere at
+// its `focusout`, and a change to the tree that takes the answer's node out of the
+// document at the change's record (`treeChanged`). Until that record a read gives the
+// body in the node's place, since no node out of the document is where the user is.
+const locationMoves = createStateAtom(0);
+const standing = Atom.make((get) => {
+  get(locationMoves.atom);
+  return heldByLabel() ?? standingFor(deepFocus());
+});
+function locationMoved() {
+  tell(() => locationMoves.set(locationMoves.peek() + 1));
 }
-export const focused = (tree              = null) => {
-  if (following) focusRevision();
-  const at = heldByLabel() ?? standingFor(deepFocus());
-  return tree ? hostIn(at, tree) : at;
+export const focused = (get          , tree              = null) => {
+  const at = get(standing);
+  const here = at?.isConnected === false ? document.body : at;
+  return tree ? hostIn(here, tree) : here;
 };
 
 // Whether the user is in `scope`, across every shadow tree between them.
-export const currentLocationIn = (scope             ) => {
-  const at = focused();
+export const currentLocationIn = (get          , scope             ) => {
+  const at = focused(get);
   return Boolean(at) && at !== document.body && renderedUnder(at, scope);
 };
 
@@ -515,14 +522,19 @@ const pressedPanelPath = (
   path.includes(at);
 function passPanel(panel         ) {
   if (passing === panel) passing = null;
-  if (labelPress || deepFocus() !== panel) return;
-  // WebKit drops the caret with the focus of the box around it.
-  const selection = getSelection();
-  const caret = selection?.rangeCount ? selection.getRangeAt(0) : null;
-  const up = landing(panel);
-  if (up) focusDestination(up, "press");
-  else blurFocused();
-  if (caret && !selection?.rangeCount) selection?.addRange(caret);
+  try {
+    if (!labelPress && deepFocus() === panel) {
+      // WebKit drops the caret with the focus of the box around it.
+      const selection = getSelection();
+      const caret = selection?.rangeCount ? selection.getRangeAt(0) : null;
+      const up = landing(panel);
+      if (up) focusDestination(up, "press");
+      else blurFocused();
+      if (caret && !selection?.rangeCount) selection?.addRange(caret);
+    }
+  } finally {
+    locationMoved();
+  }
 }
 // The node standing for focus on `at`: where a press on a tab panel's contents will land.
 export const standingFor = (at                ) => {
@@ -546,12 +558,30 @@ function watchCurrentLocationAround(node                ) {
 }
 
 const painter = createFocusPainter({
-  focused: () => focused(),
+  focused: () => focused(readAtom),
   heldByLabel,
   pressLed,
   watchAround: watchCurrentLocationAround,
 });
 export const { visibleFocus, onFocusVisibility } = painter;
+
+// Run `notify`, which tells readers what moved: the subscribers of an atom written here,
+// such as `locationMoves`, or a reader `onCurrentLocation` names. What a reader places is
+// its own act: it names its own cause, and it is a newer word to a hold even inside a
+// hold's restore. Each reader answers alone: one that throws is reported, and the other
+// readers and this module's own work go on.
+function tell(notify               ) {
+  const was = { placing, restoring };
+  [placing, restoring] = [null, false];
+  try {
+    notify();
+  } catch (error) {
+    reportError(error);
+  } finally {
+    placing = was.placing;
+    restoring = was.restoring;
+  }
+}
 
 function publish(node                , cause                      ) {
   const activePress = pressing();
@@ -562,44 +592,34 @@ function publish(node                , cause                      ) {
       passing = node;
       setTimeout(() => passPanel(node));
     }
-    return;
+    return locationMoved();
   }
   if (node && activePress && !activePress.released) takenOver = true;
   watchCurrentLocationAround(node);
   painter.schedulePaint(node, cause === "return");
-  syncKeyboardFocus();
-  if (node === (published?.deref() ?? null) && !departed) return;
+  // Each reading updates whether keyboard input reaches the document. Where a reader of
+  // that update moves the user, it starts a newer reading, and this one gives way to it.
+  const reading = ++readings;
+  tell(syncKeyboardFocus);
+  if (readings !== reading) return;
+  if (node === (published?.deref() ?? null) && !departed) return locationMoved();
   departed = false;
   const left = published?.deref() ?? null;
-  const reading = ++readings;
-  currentLocation.set(reading);
   // A drop leaves the place where readers last heard the user was, so the next
   // reading, the owner putting them back there included, is told against it.
   if (cause === "drop") departed = true;
   else published = node && new WeakRef(node);
   if (node) placeInput = "focus";
-  // What a reader places is its own act: it names its own cause, and it is a newer word
-  // to a hold even inside a hold's restore.
-  const was = { placing, restoring };
-  [placing, restoring] = [null, false];
-  try {
-    for (const read of readers) {
-      // Each reader answers alone: one that throws is reported and the rest still hear.
-      try {
-        read(node, cause, left);
-      } catch (error) {
-        reportError(error);
-      }
-      if (readings !== reading) return;
-    }
-  } finally {
-    placing = was.placing;
-    restoring = was.restoring;
+  // A reading through `get` hears first.
+  locationMoved();
+  for (const read of readers) {
+    if (readings !== reading) return;
+    tell(() => read(node, cause, left));
   }
 }
 
 export function publishReturn(at                ) {
-  if (!at || at === document.body || at === published?.deref()) return;
+  if (!at || at === document.body || (at === published?.deref() && !departed)) return;
   lastLocation = new WeakRef(at);
   publish(at, "return");
 }
@@ -643,10 +663,26 @@ function enter(event       ) {
   read.add(event);
   watchCurrentLocationAround(deepFocus());
 }
+// It reads its tree's changes too: a change that removes the node the user is on fires
+// `focusout` in Chromium alone, and none in Firefox or WebKit, so the record of the
+// change says they left it. Where it took the node the readings stand on, a label
+// press's held node included, it moves them at once, though the readers hear of the
+// departure only a task later, as after any `focusout`. The same record repaints the
+// focus marks, whose ancestry it may have moved.
+const watched = new WeakSet      ();
 export function watchCurrentLocationIn(root      ) {
+  if (watched.has(root)) return;
+  watched.add(root);
   root.addEventListener("focus", enter, true);
   root.addEventListener("focusin", readFocusEvent, true);
-  painter.watchFocusPaintIn(root);
+  new MutationObserver(treeChanged).observe(root, { childList: true, subtree: true });
+  root.addEventListener("slotchange", painter.queueFocusPaint);
+}
+function treeChanged() {
+  const at = published?.deref();
+  if (at && !at.isConnected && !departed) readDeparture(at);
+  if (readAtom(standing)?.isConnected === false) locationMoved();
+  painter.queueFocusPaint();
 }
 watchCurrentLocationIn(document);
 watchCurrentLocationAround(deepFocus());
@@ -682,30 +718,36 @@ document.addEventListener(
     // The related target names an intended arrival; read where focus ended below.
     if (event.relatedTarget !== null) departed = true;
     const left = eventSource(event);
-    if (!isElement(left)) return;
-    lastLocation = new WeakRef(left);
-    if (restoring) return;
-    const departure = readings;
-    // Native pointer focus can checkpoint microtasks between departure and arrival.
-    // Read after that task, when an intended arrival has either completed or failed.
-    setTimeout(() => {
-      if (readings !== departure) return;
-      const at = activeIn(document);
-      // Focus a frame's own document took reaches this one with no `focusin`, so the
-      // frame is read as where the user now stands, not the node they left.
-      if (at !== null && isHTML(at, "iframe")) return reconcile(null, null);
-      if (at !== null && at !== document.body) return;
-      if (heldByLabel()) return;
-      if (!drawn(left)) return publish(null, "drop");
-      // A borrowed body stop leaving for nowhere is the release itself, not
-      // another placement after the caller began waiting for its return.
-      if (left !== document.body) placements += 1;
-      if (lastLocation?.deref() === left) lastLocation = null;
-      publish(null, cause(null));
-    });
+    if (isElement(left)) readDeparture(left);
+    // Leaving for nowhere moves every reading of where the user is at once, though the
+    // readers hear of it only a task later. Leaving for a node waits for the arrival's
+    // own reading, so that no reading tells of the body on the way.
+    if (event.relatedTarget === null) locationMoved();
   },
   true,
 );
+function readDeparture(left         ) {
+  lastLocation = new WeakRef(left);
+  if (restoring) return;
+  const departure = readings;
+  // Native pointer focus can checkpoint microtasks between departure and arrival.
+  // Read after that task, when an intended arrival has either completed or failed.
+  setTimeout(() => {
+    if (readings !== departure) return;
+    const at = activeIn(document);
+    // Focus a frame's own document took reaches this one with no `focusin`, so the
+    // frame is read as where the user now stands, not the node they left.
+    if (at !== null && isHTML(at, "iframe")) return reconcile(null, null);
+    if (at !== null && at !== document.body) return;
+    if (heldByLabel()) return;
+    if (!drawn(left)) return publish(null, "drop");
+    // A borrowed body stop leaving for nowhere is the release itself, not
+    // another placement after the caller began waiting for its return.
+    if (left !== document.body) placements += 1;
+    if (lastLocation?.deref() === left) lastLocation = null;
+    publish(null, cause(null));
+  });
+}
 
 // A Tab moves the user as its keydown's default action, in the same task, and a handler
 // standing in for the browser moves them inside the keydown itself, so the step ends
@@ -786,29 +828,38 @@ addEventListener(
   "click",
   (event) => {
     if (event.isTrusted && event.button === 0)
-      placeInput = focused()?.contains(eventSource(event)) ? "focus" : "pointer";
+      placeInput = focused(readAtom)?.contains(eventSource(event))
+        ? "focus"
+        : "pointer";
   },
   { capture: true, passive: true },
 );
 export const recentPlaceInput = () => placeInput;
 
+function startLabelPress(event              , path               ) {
+  if (event.button !== 0 || labelPress) return;
+  const label = path.find(
+    (node)                           => isHTML(node, "label") && node.control !== null,
+  );
+  const held = label && deepFocus();
+  if (!label || !held || held === document.body) return;
+  labelPress = { held, pointerId: event.pointerId, label };
+}
 startPressTracking({
-  onBegin(path) {
+  // A press moves the reading once this module has read its `pointerdown`, including
+  // any label press it starts, and before any reader of the press asks where the user
+  // is: moved before the label press, it would tell them of the body for a moment when
+  // the user presses a label in the tab panel they are on. Its release moves the
+  // reading again, in `passPanel` where the press passes a tab panel on.
+  onBegin(event, path) {
     takenOver = false;
+    startLabelPress(event, path);
+    locationMoved();
     return () => {
       const at = deepFocus();
       if (pressedPanelPath(at, path)) passPanel(at);
+      else locationMoved();
     };
-  },
-  onStarted(event, path) {
-    if (event.button !== 0 || labelPress) return;
-    const label = path.find(
-      (node)                           =>
-        isHTML(node, "label") && node.control !== null,
-    );
-    const held = label && deepFocus();
-    if (!label || !held || held === document.body) return;
-    labelPress = { held, pointerId: event.pointerId, label };
   },
   onPointerEnd(event, type) {
     if (
@@ -839,12 +890,14 @@ addEventListener(
     if (at !== document.body && (typing || focusIsPlace())) placeInput = "focus";
     const recovering = labelPress;
     if (!recovering || event.isComposing || MODIFIER_KEYS.includes(event.key)) return;
-    const active = deepFocus();
-    finishLabelPress();
+    // The return to the held element lands the press, as any placement during the press
+    // does (`readFocusEvent`). So the reading goes straight from the held element to
+    // where the key leaves the user, and never shows the body, where the press left focus.
     const { held } = recovering;
-    if (active === held || !held.isConnected) return;
-    focusDestination(held, "return");
-    if (deepFocus() === held) recoveredLabelKeys.set(event, held);
+    const returning = at !== held && held.isConnected;
+    if (returning) focusDestination(held, "return");
+    if (finishLabelPress()) locationMoved();
+    if (returning && deepFocus() === held) recoveredLabelKeys.set(event, held);
   },
   true,
 );
@@ -930,7 +983,7 @@ document.addEventListener(
 onCurrentLocation(() => {
   if (typingEndReaders.size && !isTyping()) setTimeout(notifyTypingEnded);
 });
-export const isTyping = () => isComposing() || typesText(focused());
+export const isTyping = () => isComposing() || typesText(focused(readAtom));
 /** Run `callback` immediately when the user is not typing, or once focus leaves text
  * entry and any IME composition ends. Returns a cancel function. */
 export const whenNotTyping = (callback               ) => {

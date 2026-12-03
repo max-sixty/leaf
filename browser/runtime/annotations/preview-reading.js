@@ -99,6 +99,7 @@ import { linkPreview } from "./place-preview.js";
 
 
 
+import { readAtom } from "../base/state-atom.js";
 
 
 
@@ -391,7 +392,7 @@ function lines(
   own                                                                 ,
   exclude          ,
 )                 {
-  const keys = advertisesKeys()
+  const keys = advertisesKeys(readAtom)
     ? [
         ...new Map(
           [

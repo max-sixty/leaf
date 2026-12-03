@@ -164,9 +164,9 @@ import {
 } from "../base/page-paint.js";
 import { reportPageError } from "../transport/layer-client.js";
 import {
+  applicationState,
   documentChangesAtom,
   presentDocument,
-  selectPart,
 } from "../state/semantic-state.js";
 import { CONTEXT, PHRASING, TEXT_BLOCK, marks } from "../state/kernel-facts.js";
 import { DATA_BODY } from "./syntax.js";
@@ -268,14 +268,15 @@ type Settlements = ReadonlyMap<string, { tag: string; retires: readonly string[]
 // settlement does, and a paint that reads a passage's words repaints for a decision
 // rather than for every widget's state. `settledKey` names it, so the page reading is
 // forgotten exactly when it changes (`catchUpReading`).
-let settledSelection: ReturnType<typeof selectPart<Settlements>> | null = null;
+let settledSelection: ReturnType<typeof applicationState.select<Settlements>> | null =
+  null;
 let settledDecisions: Record<string, Decision> | undefined;
 let settled: Settlements | null = null;
 let settledKey = "[]";
 function settlementsWith(get: AtomRead) {
   if (settledDecisions !== registry.$decisions || !settledSelection) {
     const decisions = (settledDecisions = registry.$decisions);
-    settledSelection = selectPart((root) => {
+    settledSelection = applicationState.select((root) => {
       const holders: Map<string, { tag: string; retires: readonly string[] }> =
         new Map();
       for (const [id, { state }] of root.effective.widgets) {

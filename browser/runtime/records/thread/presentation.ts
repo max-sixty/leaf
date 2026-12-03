@@ -30,7 +30,8 @@ import { prepareSurfaces, surfaceFocusTarget } from "./surfaces.js";
 import { beginThreadSeats, commitThreadSeats, retainThreadSeats } from "./inline.js";
 import { applicationPresenter } from "../../state/semantic-state.js";
 import { runtime } from "../../state/context.js";
-import { draftAnchor, draftsReading } from "../drafts.js";
+import { draftAnchor, draftsAtom } from "../drafts.js";
+import { mirrored } from "../../base/state-atom.js";
 import {
   anchorPlacement,
   type PlacementReading,
@@ -111,7 +112,7 @@ export function createThreadPresentation({
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   continueThread: Parameters<typeof holdReplyCompositions>[1];
   returnToPage: ReturnType<typeof createThreadDestinations>["returnToPage"];
-  threadAt: ReturnType<typeof createThreadDestinations>["threadAtCurrentLocation"];
+  threadAt: (node: Element) => string | null;
   travellingTo: (id: string) => boolean;
   marginCommitted: () => unknown;
   read: Pick<ReturnType<typeof createReadTracking>, "begin" | "present" | "abort">;
@@ -175,7 +176,7 @@ export function createThreadPresentation({
             threads,
             draft: readDraft(),
             actionAnchor: activeActionAnchor(),
-            saved: draftsReading().flatMap((saved) => {
+            saved: mirrored(draftsAtom).flatMap((saved) => {
               const anchor = draftAnchor(saved);
               return anchor ? [{ context: saved.context, anchor }] : [];
             }),

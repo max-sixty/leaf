@@ -1868,10 +1868,10 @@ def other_pages(page):
 # readings/anchor-resolution.js composes the two for a passage.
 IN_THREAD = """async () => {
   const {THREAD, SAY_BOX} = await window.__lfCheckApi();
-  const {focused} = await window.__lfCheckApi();
+  const {focused, readAtom} = await window.__lfCheckApi();
   const {closestAcross} = await import("/runtime/lib/shadow-tree.js");
   const {seenRect} = await window.__lfCheckApi();
-  const at = focused();
+  const at = focused(readAtom);
   const thread = at && closestAcross(at, THREAD);
   const drawn = at?.checkVisibility({opacityProperty: true, visibilityProperty: true});
   if (!thread || !drawn || !seenRect(at, new Map())) return null;
@@ -2165,12 +2165,12 @@ def into_the_page(page):
     for _ in range(12):
         page.keyboard.press("Tab")
         if page.evaluate("""async () => {
-            const {focused} = await window.__lfCheckApi();
+            const {focused, readAtom} = await window.__lfCheckApi();
             const {availableCommandRoutes} = await window.__lfCheckApi();
             const {closestAcross} = await import("/runtime/lib/shadow-tree.js");
-            const at = focused();
+            const at = focused(readAtom);
             if (!at || !closestAcross(at, 'main')) return false;
-            for (const [row, keys] of availableCommandRoutes())
+            for (const [row, keys] of availableCommandRoutes(readAtom))
               if (row.id === 'comment.create' && keys.has('c')) return true;
             return false;
         }"""):

@@ -2,6 +2,7 @@
 import { TEXT_BOX } from "../../dom/control-selectors.js";
 import { dragHeld } from "../../dom/widget-elements.js";
 import { focused } from "../../dom/focus.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import {
   replyCompositionHasDraft,
   replyDraftsHold,
@@ -9,7 +10,7 @@ import {
 import { pageSelection, selectionAnchor } from "./capture.js";
 import { draftOf } from "./input.js";
 import { elementById } from "../../readings/passages.js";
-import { composerOpen } from "./selection.js";
+import { composerOpenAtom } from "./selection.js";
 import type { Anchor } from "./selection.js";
 
 export function createEngagement({
@@ -21,8 +22,8 @@ export function createEngagement({
   fabAnchorAt: () => Anchor | null;
   targetPickerOpen: () => boolean;
 }) {
-  function unaccountedGesture() {
-    return hasPending() || dragHeld();
+  function unaccountedGesture(get: AtomRead) {
+    return hasPending() || dragHeld(get);
   }
 
   // Admission supplies the install's native-node retention proof. A selected passage
@@ -31,7 +32,7 @@ export function createEngagement({
   function midComposition(
     retains: (node: Element | null | undefined) => boolean = () => false,
   ) {
-    const active = focused();
+    const active = focused(readAtom);
     const replyDraft = replyCompositionHasDraft(active);
     const selection = pageSelection();
     const anchors = [fabAnchorAt(), selection && selectionAnchor(selection)].filter(
@@ -41,9 +42,9 @@ export function createEngagement({
       anchors.length > 0 &&
       anchors.every((anchor) => retains(elementById(anchor.section)));
     return (
-      ((composerOpen() || anchors.length > 0) && !keptPassages) ||
+      ((readAtom(composerOpenAtom) || anchors.length > 0) && !keptPassages) ||
       targetPickerOpen() ||
-      unaccountedGesture() ||
+      unaccountedGesture(readAtom) ||
       replyDraftsHold(retains) ||
       (active?.matches(TEXT_BOX) &&
         !retains(active) &&

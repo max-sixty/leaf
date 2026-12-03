@@ -53,8 +53,8 @@ export function watchAnnotations(watcher                           ) {
 export const ANNOTATIONS_TOGGLE          = {
   id: "annotations.toggle",
   keys: ["Shift+h"],
-  title: () => (hidden.read() ? "show annotations" : "hide annotations"),
-  touch: () => (hidden.read() ? "Show annotations" : "Hide annotations"),
+  title: (get) => (get(hidden.atom) ? "show annotations" : "hide annotations"),
+  touch: (get) => (get(hidden.atom) ? "Show annotations" : "Hide annotations"),
   menu: "annotate",
   // A notice while the press's result stands, about the annotations (transport/notifications.js,
   // `about`); hiding them offers Show annotations as its press.

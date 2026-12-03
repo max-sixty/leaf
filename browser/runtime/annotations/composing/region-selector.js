@@ -35,8 +35,9 @@
 import { describeFailure } from "../../lib/exception.js";
 import { el } from "../../lib/elements.js";
 import { chromeForeground } from "../../base/chrome.js";
-import { paintKeys } from "../../dom/keyboard/scopes.js";
+import { repaint } from "../../dom/repaint.js";
 import { focusDestination, focused } from "../../dom/focus.js";
+import { createStateAtom, readAtom } from "../../base/state-atom.js";
 import { handBack, closeLayer } from "../../dom/focus-layers.js";
 import { keeps, keepsHidden, keepsText } from "../../lib/keeps.js";
 import { runtime } from "../../state/context.js";
@@ -55,6 +56,18 @@ const MIN_SIZE = 8;
 const STEP = 10;
 
 
+// What the open selector's rows read, which it says as each of them moves (`moved`), so
+// their keys follow it through `get`: whether it stands, whether the area takes a key,
+// and whether there is an area to attach. One selector stands at a time
+// (region-capture.js).
+
+const selectorKeys = createStateAtom              (
+  { stands: false, steers: false, boxed: false },
+  {
+    equals: (a, b) =>
+      a.stands === b.stands && a.steers === b.steers && a.boxed === b.boxed,
+  },
+);
 
 
 
@@ -68,7 +81,7 @@ export function createRegionSelector({
 }                       ) {
   const { promise: done, resolve: settled }                             =
     Promise.withResolvers();
-  const currentLocation = focused();
+  const currentLocation = focused(readAtom);
   const origin = currentLocation === document.body ? returnTo : currentLocation;
   const overlay = el("div", "lf-ui lf-region-capture");
   overlay.setAttribute("role", "region");
@@ -85,12 +98,21 @@ export function createRegionSelector({
   let busy = false;
   let attempt = 0;
   let ended = false;
+  const moved = () => {
+    selectorKeys.set({
+      stands: !ended,
+      steers: !ended && !busy && !drag,
+      boxed: Boolean(box),
+    });
+    repaint();
+  };
+  moved();
 
   function paint() {
     keepsHidden(selection, !box);
     if (!box) {
       keepsText(status, "");
-      paintKeys();
+      moved();
       return;
     }
     selection.style.left = `${box.x}px`;
@@ -98,7 +120,7 @@ export function createRegionSelector({
     selection.style.width = `${box.width}px`;
     selection.style.height = `${box.height}px`;
     keepsText(status, `${box.width} × ${box.height} pixels`);
-    paintKeys();
+    moved();
   }
 
   function fit() {
@@ -118,7 +140,7 @@ export function createRegionSelector({
     ++attempt;
     window.removeEventListener("resize", resize);
     closeLayer(() => overlay.remove(), land ?? (() => handBack(origin)));
-    paintKeys();
+    moved();
     settled();
   }
 
@@ -187,7 +209,7 @@ export function createRegionSelector({
     busy = true;
     keeps(overlay, "aria-busy", "true");
     keepsText(status, "Capturing…");
-    paintKeys();
+    moved();
     try {
       // Leaf's chrome, the capture's own overlay and the panel included, stands after
       // the body the capture draws from, so the photo holds what the region shows of
@@ -210,7 +232,7 @@ export function createRegionSelector({
       const message = `Could not capture — ${describeFailure(error)}`;
       keepsText(status, message);
       raiseError(message);
-      paintKeys();
+      moved();
     }
   }
 
@@ -260,7 +282,7 @@ export function createRegionSelector({
       title: "Attach capture",
       // Lifting a pointer's drag attaches the area it drew.
       touch: false,
-      when: () => !ended && !busy && !drag && Boolean(box),
+      when: (get) => get(selectorKeys.atom).steers && get(selectorKeys.atom).boxed,
       run: capture,
     },
     // A pointer drags the area it wants instead.
@@ -270,7 +292,7 @@ export function createRegionSelector({
       keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
       title: "move area",
       repeat: true,
-      when: () => !ended && !busy && !drag,
+      when: (get) => get(selectorKeys.atom).steers,
       runKey: move,
     },
     {
@@ -279,7 +301,7 @@ export function createRegionSelector({
       keys: ["Shift+ArrowLeft", "Shift+ArrowRight", "Shift+ArrowUp", "Shift+ArrowDown"],
       title: "resize area",
       repeat: true,
-      when: () => !ended && !busy && !drag,
+      when: (get) => get(selectorKeys.atom).steers,
       runKey: move,
     },
     {
@@ -287,7 +309,7 @@ export function createRegionSelector({
       keys: ["Escape"],
       title: "Cancel capture",
       exit: true,
-      when: () => !ended,
+      when: (get) => get(selectorKeys.atom).stands,
       run: cancel,
     },
   ];

@@ -7,7 +7,7 @@
    and the public widget facade reach the mounted application through host/mounted.js. */
 import { effect, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "./base/effect-runtime.js";
-import { mirrored, type AtomRead } from "./base/state-atom.js";
+import { mirrored, readAtom, type AtomRead } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive } from "./state/context.js";
 import {
   applicationState,
@@ -84,7 +84,7 @@ import { createAnchorTravel } from "./features/anchor-travel.js";
 import {
   createVersionController,
   openedChange,
-  selectedBase,
+  selectedBaseAtom,
   type takeInitialDocument,
 } from "./features/version.js";
 import { createEngagement } from "./annotations/composing/engagement.js";
@@ -184,7 +184,8 @@ function createApplication({
   let writingResume: ReturnType<typeof createWritingResume>;
 
   let queuedInvalidation = false;
-  const stateApplying = () => stateApplication?.isApplying() ?? false;
+  const stateApplying = (get: AtomRead = readAtom) =>
+    stateApplication?.isApplying(get) ?? false;
 
   // The destinations are built after the overlay, whose thread preview they take, and
   // the views built below before them hold this forwarder to open a thread.
@@ -279,8 +280,8 @@ function createApplication({
     showDraft: (context) => writingResume.showDraft(context),
     threadDestinations: {
       openPageThread,
-      threadAtCurrentLocation: (node) =>
-        threadDestinations.threadAtCurrentLocation(node),
+      threadAtCurrentLocation: (get, node) =>
+        threadDestinations.threadAtCurrentLocation(get, node),
     },
   });
 
@@ -310,11 +311,11 @@ function createApplication({
   aim = createAim({
     marginTargetAt: (...args) => overlay?.marginTargetAt(...args) ?? null,
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
-    drawModeActive: () => drawing.drawModeActive(),
-    captureActive: () => regionCapture.active(),
+    drawModeActive: (get) => drawing.drawModeActive(get),
+    captureActive: (get) => regionCapture.active(get),
     designMode,
     targetPicker: {
-      active: () => targets.choosing(),
+      active: (get) => targets.choosing(get),
       choose: (...args) => targets.chooseTarget(...args),
     },
   });
@@ -324,7 +325,7 @@ function createApplication({
     shiftDrawings: drawingPaint.shifted,
     queueLegend: designMode.queueLegend,
     legendScrolled: designMode.legendScrolled,
-    activeActionAnchor: () => responseSurface.fabAnchorAt(),
+    activeActionAnchor: () => responseSurface.fabAnchorAt(mirrored),
     refreshActionBar: () => responseSurface.refreshFab(),
     scheduleThreadPreviewPosition: () => overlay?.scheduleThreadPreviewPosition(),
     syncReactLayout: () => reactions.syncReactLayout(),
@@ -343,7 +344,7 @@ function createApplication({
     clearFor: (destination, landed) =>
       floatingPanel.clearFor(destination, landed) ?? null,
   });
-  declareThreadKeys(() => threadDestinations.threadHere() ?? null);
+  declareThreadKeys((get) => threadDestinations.threadHere(get) ?? null);
   const anchorControls = createAnchorControls({
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
     openThread: openPageThread,
@@ -392,7 +393,7 @@ function createApplication({
       items.restoreCurrentLocation(currentLocation),
     versions: {
       press: () => floatingPanel.doors.versions.press(),
-      shows: () => floatingPanel.doors.versions.shows(),
+      shows: (get) => floatingPanel.doors.versions.shows(get),
       get scope() {
         return floatingPanel.doors.versions.scope;
       },
@@ -401,8 +402,8 @@ function createApplication({
 
   engagement = createEngagement({
     hasPending,
-    fabAnchorAt: () => responseSurface.fabAnchorAt(),
-    targetPickerOpen: () => targets.targetPickerOpen(),
+    fabAnchorAt: () => responseSurface.fabAnchorAt(readAtom),
+    targetPickerOpen: () => targets.targetPickerOpen(readAtom),
   });
 
   function afterEnqueue(entry: DeliveryHandle) {
@@ -674,7 +675,7 @@ function createApplication({
     drawingPaint,
     pageGeometry,
     readDraft: composerDraft,
-    activeActionAnchor: () => responseSurface.fabAnchorAt(),
+    activeActionAnchor: () => responseSurface.fabAnchorAt(mirrored),
     // Where a thread stands now, put up for a user carried there from a box a surface
     // stopped drawing: the surface drawing it, its margin card, or the floating panel.
     openThread: (id, options) =>
@@ -899,7 +900,7 @@ function createApplication({
   // update's or a to-do's at its row's arrival, a question asked in words at its
   // message, and any other where the walk would.
   const openObligation = (id: string) => {
-    const item = readObligations().byId.get(id);
+    const item = readObligations(readAtom).byId.get(id);
     if (!item) return Promise.resolve(false);
     if (hasObligationSource(item, "update") || hasObligationSource(item, "todo"))
       return queueActions.open(id);
@@ -944,7 +945,7 @@ function createApplication({
   });
 
   floatingPanel = createFloatingPanel({
-    pageSearchOpen: () => targets?.pageSearchOpen() ?? false,
+    pageSearchOpen: () => targets?.pageSearchOpen(readAtom) ?? false,
     searchPageText: (value) => targets.search(value),
     read,
     threadActions,
@@ -967,9 +968,9 @@ function createApplication({
   responseSurface = createResponseSurface({
     rememberSelection: passageSelection.remember,
     createPlacement: annotationRenderer?.createFloatingResponsePlacement,
-    threadHere: () => threadDestinations.threadHere(),
-    threadAtCurrentLocation: () => threadDestinations.threadAtCurrentLocation(),
-    threadTarget: (id) => threadDestinations.threadTarget(id),
+    threadHere: (get) => threadDestinations.threadHere(get),
+    threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
+    threadTarget: (get, id) => threadDestinations.threadTargetWith(get, id),
     currentTarget,
     markAt: anchorPaint.markAt,
     visualActionAnchor: anchorControls.visualActionAnchor,
@@ -1051,7 +1052,7 @@ function createApplication({
     () => anchorPaint.paintCurrentLocation(),
     () =>
       overlay?.paintSelectedMarginEntries([
-        { kind: "on-me", target: items.currentLocationIn() },
+        { kind: "on-me", target: items.currentLocationIn(readAtom) },
         {
           kind: "comment",
           target: placedThread(currentLocationThreadId())?.place ?? null,
@@ -1063,9 +1064,13 @@ function createApplication({
     // Contextual entry hints and resting comment box.
     () => publishInputHint(responseSurface.commentHint()),
     responseSurface.restFab,
-    // Key chips and control bindings, ending with the page-wide key reflection tail.
+    // Key chips and control bindings. The page-wide key reflection runs once every
+    // scope this pass projects stands, so the hints and the controls' shortcuts paint
+    // the buttons it claims and none it releases, and again at the tail for the
+    // buttons the controls' shortcuts name.
     goToSequence.paintGoToHints,
     targets.paintTargetPickerHints,
+    reflectKeys,
     commandHints.paint,
     paintCoreControls,
     reflectKeys,
@@ -1074,18 +1079,19 @@ function createApplication({
     reflectFirstScopes,
     paintCloseRequests,
     () => publishInputHint(responseSurface.commentHint()),
+    reflectKeys,
     paintCoreControls,
     reflectKeys,
   ];
 
-  const hasPageState = () =>
+  const hasPageState = (get: AtomRead) =>
     Boolean(
-      responseSurface.fabAnchorAt() ||
-      designMode.active() ||
-      drawing.drawModeActive() ||
-      openedChange() ||
-      selectedBase() ||
-      overlay?.optionsRung(),
+      responseSurface.fabAnchorAt(get) ||
+      designMode.active(get) ||
+      drawing.drawModeActive(get) ||
+      openedChange(get) ||
+      get(selectedBaseAtom) ||
+      overlay?.optionsRung(get),
     );
 
   setMounted({

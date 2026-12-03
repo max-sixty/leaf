@@ -407,7 +407,10 @@ export function createQueueController({
   // (readings/user-place.js, `focusPlace`). A stop in sight is its own place, which a
   // reading keeps still (readings/user-place.js, `holdUserPlace`).
   standsAt("*", (node) =>
-    node === focused() && showingQueue() && walkedStop() && !seenRect(node, new Map())
+    node === focused(readAtom) &&
+    showingQueue() &&
+    walkedStop() &&
+    !seenRect(node, new Map())
       ? (shownView()?.querySelector(".lf-fp-on-item[data-lf-walked]") ?? null)
       : null,
   );
@@ -521,13 +524,13 @@ export function createQueueController({
         return;
       }
       case "PressedUndo": {
-        const record = readObligations().byId.get(event.key);
+        const record = readObligations(readAtom).byId.get(event.key);
         const gesture = record ? answerGesture(record) : null;
         if (gesture) withdraw(gesture);
         return;
       }
       case "PressedChoice": {
-        const record = readObligations().byId.get(event.key);
+        const record = readObligations(readAtom).byId.get(event.key);
         const choice = record
           ? obligationView
               .choicesOf(readAtom, record)

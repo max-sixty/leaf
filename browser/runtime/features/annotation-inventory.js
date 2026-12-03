@@ -45,7 +45,7 @@ import {
   targetSurface,
 } from "../readings/resolved-target.js";
 import { focusedVisualPart } from "../state/visual-parts.js";
-import { draftAnchor, draftSends, draftsReading } from "../records/drafts.js";
+import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
 import { projectionOrigins } from "../state/projection/model.js";
 import { authoredStates } from "../records/projection/authored.js";
 import { currentProjection } from "../records/projection/state.js";
@@ -69,6 +69,7 @@ import {
   readObligations as readPageObligations,
 } from "../records/obligations/place.js";
 import { hasObligationSource } from "../state/obligations/source.js";
+import { mirrored, readAtom,               } from "../base/state-atom.js";
 import { scrollBehavior } from "../dom/motion.js";
 import {
   changeAccount,
@@ -539,8 +540,10 @@ export function createAnnotationInventory({
   // as a chart's keys stand on a point (`focusedVisualPart`), and at no other place in
   // the picture. There it outranks a thread on the whole picture, as a pointed row
   // does, since it is about where the user stands.
-  function threadIdsAt(node             ) {
-    const place = placeOf(node);
+  function threadIdsAt(get          , node             ) {
+    const place = placeOf(get, node);
+    // A node at no place on the page, as a field in the chrome, has no thread there.
+    if (!place) return [];
     let standsOn                           ;
     // How a thread on part `element` of picture `target` stands at the place: 3 where
     // it is about where the user stands, null where it is about another part, and
@@ -619,7 +622,7 @@ export function createAnnotationInventory({
     });
     const threadDrafts = new Map                    ();
     const placedDrafts = [];
-    for (const draft of draftsReading()) {
+    for (const draft of mirrored(draftsAtom)) {
       if (draft.part === "reply" || draft.part === "rewrite") {
         const thread = threadNamed(draft.name);
         if (thread)
@@ -727,7 +730,7 @@ export function createAnnotationInventory({
     }
     // A widget's obligation has a place on the page (records/obligations/place.js); the rest
     // have no node.
-    for (const item of readObligations().user) {
+    for (const item of readObligations(mirrored).user) {
       const id = item.id;
       const target = obligationPlace(item).node;
       if (!target) continue;
@@ -742,7 +745,7 @@ export function createAnnotationInventory({
         // glyph already shows: the widget's name.
         label: labelOf(target) || null,
         activate: () => {
-          const next = readObligations().byId.get(id);
+          const next = readObligations(readAtom).byId.get(id);
           if (hasObligationSource(next, "widget")) goToObligation(next);
         },
       });
@@ -867,7 +870,7 @@ export function createAnnotationInventory({
     // with the line of the start running on it, or as an open to-do under its title.
     // A thread's to-do is its thread's attention (above); the page's is the floating
     // panel's.
-    for (const todo of readObligations().all) {
+    for (const todo of readObligations(mirrored).all) {
       if (todo.source.kind !== "todo" || todo.state === "done") continue;
       const { subject } = todo.source;
       if (

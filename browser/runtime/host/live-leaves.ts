@@ -89,9 +89,10 @@ const readPages: Effect.Effect<void> = Effect.gen(function* () {
 );
 
 // Something to show: a list of one, the page the user is already on, is not worth a
-// door. It reads the list itself, so a paint drawing it follows neighbours as they come
-// and go.
-export const leavesOffered = () => pagePresented() && neighbours.read().length > 0;
+// door. It reads the list through `get`, so a reading that asks it follows neighbours
+// as they come and go.
+export const leavesOffered = (get: AtomRead) =>
+  pagePresented() && get(neighbours.atom).length > 0;
 
 // The whole of what the list knows about one page, for its hover. Everything drawn
 // on a row is cut to the panel's fixed width — the title ellipsizes, the line
@@ -170,6 +171,6 @@ registerPageControl({
   value: (get) =>
     String(listedPages(get(runtimeAtoms.state), get(neighbours.atom)).length),
   command: "navigation.panel.leaves",
-  offered: (get) => pagePresented() && get(neighbours.atom).length > 0,
+  offered: leavesOffered,
   group: "navigate",
 });

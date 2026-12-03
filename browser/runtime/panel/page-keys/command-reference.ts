@@ -68,6 +68,7 @@ import {
   showNativeLayer,
   closeNativeLayer,
   dismissPopoversOutside,
+  nativeLayers,
 } from "../../dom/keyboard/layer-stack.js";
 import {
   bindings,
@@ -101,6 +102,7 @@ import {
 import type { KeySequenceStep } from "../../dom/keyboard/key-sequence.js";
 import { handBack, closeLayer, openLayer, openerOf } from "../../dom/focus-layers.js";
 import { focused, currentLocationIn } from "../../dom/focus.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { blurFocused } from "../../dom/focus-targets.js";
 import { asSearchField } from "../../dom/control-labels.js";
 import {
@@ -127,6 +129,7 @@ import {
   scopeRefs,
   scopesAt,
   scopesFor,
+  settleKeys,
 } from "../../dom/keyboard/scopes.js";
 import { repaint } from "../../dom/repaint.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
@@ -194,7 +197,7 @@ type InvokeCommand = (id: string) => boolean;
 
 // Contributor scope liveness is joined; the innermost active contributor supplies each row.
 const either = (left: Scope["when"], right: Scope["when"]) =>
-  left && right ? () => left() || right() : undefined;
+  left && right ? (get: AtomRead) => left(get) || right(get) : undefined;
 function merge(
   sections: Map<Scope["title"], ReferenceSection>,
   {
@@ -206,7 +209,7 @@ function merge(
     rows,
   }: ReferenceMetadata & { rows: Iterable<readonly [string | symbol, ReferenceRow]> },
 ) {
-  if (when && !when()) return;
+  if (when && !when(readAtom)) return;
   const seen = sections.get(title);
   if (!seen) {
     sections.set(title, {
@@ -235,10 +238,10 @@ function declaredStack(origin: Element | null) {
   // Capture this before the dialog takes focus. Repeated widgets share command ids, but
   // their words can name the particular thing in front of the user; active contributors
   // therefore get the last word in their section.
-  const activeScopes = scopesFor(origin);
-  const named = (section: ReferenceSection) =>
+  const activeScopes = scopesFor(readAtom, origin);
+  const named = (get: AtomRead, section: ReferenceSection) =>
     activeScopes.some(
-      (scope) => scope.title === section.title && (!scope.when || scope.when()),
+      (scope) => scope.title === section.title && (!scope.when || scope.when(get)),
     );
   // Carry a scope's sequence down to each row before same-title sections merge. The prefix
   // belongs only to the rows that scope contributed.
@@ -294,10 +297,10 @@ function declaredStack(origin: Element | null) {
     for (const section of activeScopes.toReversed())
       if (section.title) merge(declared, { ...section, rows: referenceRows(section) });
     for (const section of declared.values())
-      merge(sections, { ...section, at: () => named(section) });
+      merge(sections, { ...section, at: (get) => named(get, section) });
   }
   // A way out reads after the interaction it exits.
-  const exit = (row: Command) => (bindings(row).includes("Escape") ? 1 : 0);
+  const exit = (row: Command) => (bindings(readAtom, row).includes("Escape") ? 1 : 0);
   return [...sections.values()].map((section) => ({
     ...section,
     rows: [...section.rows.values()].sort(
@@ -339,7 +342,7 @@ const availableWhere = (
   scopeTitle: string,
   scopeReach: Scope["reach"],
 ) => {
-  const place = word(row.reach) ?? word(scopeReach) ?? scopeTitle;
+  const place = word(readAtom, row.reach) ?? word(readAtom, scopeReach) ?? scopeTitle;
   return `Available ${place.charAt(0).toLocaleLowerCase()}${place.slice(1)}`;
 };
 
@@ -371,21 +374,23 @@ const referenceKeySteps = (
 function captureCommandReferenceCatalog(): ReferenceCatalog {
   const referenceScopes = declaredStack(openerOf(commandReferenceDialog))
     .map((scope) => {
-      const inScope = userIn(scope) || scope.liveInCommandReference;
+      const inScope = userIn(readAtom, scope) || scope.liveInCommandReference;
       const rows = scope.rows
         .filter(
           ({ row }) =>
             !inScope ||
-            (row.commandReferenceWhen ? row.commandReferenceWhen() : live(row)),
+            (row.commandReferenceWhen
+              ? row.commandReferenceWhen()
+              : live(readAtom, row)),
         )
         .map(({ row, sequence: prefix }) => {
-          const sequence = [...(word(prefix) ?? [])];
-          const declared = [...allBindings(row)];
+          const sequence = [...(word(readAtom, prefix) ?? [])];
+          const declared = [...allBindings(readAtom, row)];
           const shownBindings = declared.filter(bindingEnabled);
           const referenceRow = { ...row, keys: shownBindings };
-          const rowBindings = [...declaredBindings(row)];
-          const baseTitle = titleOf(row);
-          const baseDescription = descriptionOf(row);
+          const rowBindings = [...declaredBindings(readAtom, row)];
+          const baseTitle = titleOf(readAtom, row);
+          const baseDescription = descriptionOf(readAtom, row);
           return {
             row,
             sequence,
@@ -397,10 +402,10 @@ function captureCommandReferenceCatalog(): ReferenceCatalog {
             familySteps: shownBindings.length
               ? [...sequence, ...completeRowSteps(referenceRow)]
               : [],
-            presentations: commandPresentations(row, declared, {
+            presentations: commandPresentations(readAtom, row, declared, {
               includeUnavailable: true,
             }).map(({ id, route }) => {
-              const [binding] = route ? contextBindings(route) : [];
+              const [binding] = route ? contextBindings(readAtom, route) : [];
               return {
                 id,
                 route:
@@ -432,7 +437,7 @@ function captureCommandReferenceCatalog(): ReferenceCatalog {
   const actionable = (row: Command, route: CommandRoute | null) =>
     Boolean(
       (row.run ||
-        (commandBinding(row, route) != null && row.runKey) ||
+        (commandBinding(readAtom, row, route) != null && row.runKey) ||
         routedCommand(route) ||
         (route?.control ?? row.control) !== undefined) &&
       (routedCommand(route)?.row ?? row).runFromCommandReference !== false,
@@ -497,10 +502,10 @@ function captureCommandReferenceCatalog(): ReferenceCatalog {
         )
           continue;
         presented.add(id);
-        const title = listedTitle(route ? titleOf(route) : rowInfo.baseTitle);
+        const title = listedTitle(route ? titleOf(readAtom, route) : rowInfo.baseTitle);
         const description =
           route?.description !== undefined
-            ? descriptionOf(route)
+            ? descriptionOf(readAtom, route)
             : rowInfo.baseDescription;
         const alternatives = (
           route?.binding === undefined ? rowInfo.declared : [route.binding]
@@ -520,7 +525,8 @@ function captureCommandReferenceCatalog(): ReferenceCatalog {
           sectionTitle,
           order: sectionEntries.length,
           sequenceControl: Boolean(rowInfo.row.sequenceControl),
-          keyLabel: rowInfo.declared.length === 0 && word(rowInfo.row.label) == null,
+          keyLabel:
+            rowInfo.declared.length === 0 && word(readAtom, rowInfo.row.label) == null,
           steps: Object.freeze(steps),
           keySequence: steps.length ? keySequenceModel(spokenSteps) : null,
           title,
@@ -861,8 +867,8 @@ export const PlaceWalk = Mount.make(
 );
 
 // The command focus stands on, by its id.
-const focusedCommand = () => {
-  const at = focused();
+const focusedCommand = (get: AtomRead) => {
+  const at = focused(get);
   return at instanceof HTMLButtonElement ? (at.dataset.lfCommand ?? null) : null;
 };
 
@@ -1144,6 +1150,10 @@ export const CommandReference = Html.component({
 // ---------------------------------------------------------------------------
 
 let reference: ChromeView<Props, Msg> | null = null;
+// Whether the reference stands among the browser's layers, which its scope's `at` and
+// rows read through `get`.
+const standing = (get: AtomRead) =>
+  nativeLayers(get).some(({ root }) => root === commandReferenceDialog);
 let catalog: ReferenceCatalog = EMPTY_CATALOG;
 let commandReferenceReturn: Element | null = null;
 
@@ -1206,7 +1216,7 @@ function showCommandReference(
   // in hand and focus Close instead; an ordinary opening lands directly in search.
   const preserveSelection = fresh && Boolean(pageSelection());
   const handingBack =
-    !open && restoreFocus && currentLocationIn(commandReferenceDialog);
+    !open && restoreFocus && currentLocationIn(readAtom, commandReferenceDialog);
   const restore = handingBack ? commandReferenceReturn : null;
   if (fresh) {
     commandReferenceInvoke = invokeCommand;
@@ -1221,9 +1231,10 @@ function showCommandReference(
     // so that user reads as standing on `body` here too.
     openLayer(commandReferenceDialog);
     commandReferenceReturn = returnTo ?? openerOf(commandReferenceDialog);
+    settleKeys();
     commandRoutesAtOpen = {
-      on: availableCommandRoutes({ commands: true, quick: true }),
-      off: availableCommandRoutes({ commands: true, quick: false }),
+      on: availableCommandRoutes(readAtom, { commands: true, quick: true }),
+      off: availableCommandRoutes(readAtom, { commands: true, quick: false }),
     };
     catalog = captureCommandReferenceCatalog();
     void present();
@@ -1268,7 +1279,7 @@ function showCommandReference(
   closeLayer(
     () => {
       if (commandReferenceDialog.open) closeNativeLayer(commandReferenceDialog);
-      if (currentLocationIn(commandReferenceDialog)) blurFocused();
+      if (currentLocationIn(readAtom, commandReferenceDialog)) blurFocused();
       repaint();
     },
     handingBack && (() => handBack(restore)),
@@ -1289,10 +1300,10 @@ const closeCommandReference = (restoreFocus = true) =>
 // the reference: on one of its commands, or in its search while its words show one,
 // which the catalog is ranked against once for each change of the words.
 let ranked: { catalog: ReferenceCatalog; words: string; shows: boolean } | null = null;
-const inReference = () => {
-  if (!commandReferenceDialog.open) return false;
-  if (focusedCommand() !== null) return true;
-  const at = focused();
+const inReference = (get: AtomRead) => {
+  if (!standing(get)) return false;
+  if (focusedCommand(get) !== null) return true;
+  const at = focused(get);
   if (
     !(
       at instanceof HTMLInputElement && at.matches(".lf-command-reference-search input")
@@ -1310,7 +1321,7 @@ const inReference = () => {
 // ↑ or ↓ chooses the command after the one the user stands on (`PlaceWalk`).
 const step = (by: -1 | 1) =>
   reference?.send(
-    CommandReferenceMessage.Stepped({ step: by, from: focusedCommand() }),
+    CommandReferenceMessage.Stepped({ step: by, from: focusedCommand(readAtom) }),
   );
 
 // The dialog's own keys. It is a modal search context and claims the whole keyboard while
@@ -1326,7 +1337,7 @@ pageScope("command reference", {
   title: "In the command reference",
   escape: "inner",
   root: () => commandReferenceDialog,
-  at: () => commandReferenceDialog.open,
+  at: standing,
   claims: EVERYTHING,
   rows: [
     {
@@ -1365,7 +1376,7 @@ pageScope("command reference", {
       when: inReference,
       run: () =>
         reference?.send(
-          CommandReferenceMessage.PressedCommand({ id: focusedCommand() }),
+          CommandReferenceMessage.PressedCommand({ id: focusedCommand(readAtom) }),
         ),
     },
     {
@@ -1426,7 +1437,7 @@ registerPageControl({
   shortcut: ["?"],
   group: "page",
   press: (held) => {
-    const door = focused();
+    const door = focused(readAtom);
     if (held) returnPlace(held);
     openReference(door);
   },

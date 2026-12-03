@@ -58,10 +58,17 @@ export const applicationState = createSemanticApplication({
 });
 export const readApplication = applicationState.read;
 // A selection of one part of the root, exposing both its Effect `atom` (in
-// `documentRuntime.registry`) and its Preact-compatible `read()` / `subscribe()`.
+// `documentRuntime.registry`) and its Preact-compatible `read()` / `subscribe()`. A part
+// is read for the page's life, by readers that read it once as often as by ones that
+// follow it, so it stays mounted: a reading once is then a look at its value rather
+// than a node built and dropped.
 export const selectPart = <T>(
   derive: (root: ReturnType<typeof readApplication>) => T,
-) => applicationState.select(derive);
+) => {
+  const part = applicationState.select(derive);
+  documentRuntime.registry.mount(part.atom);
+  return part;
+};
 // A reader of one part of the root, through its own selection. A key or button
 // reflection tracks what it reads (dom/keyboard/scopes.js), and a region's paint
 // follows it (`applicationPresenter`), so each reads again only when that part moves. An accessor that reads the whole root would make every

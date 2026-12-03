@@ -467,21 +467,21 @@ export function createUndo({
     [said(event), ago(event.ts)].filter(Boolean).join(" ");
 
   // The gesture ⌘Z would take on the list the page holds now.
-  const head = () => {
-    const [first] = runtime.undo;
+  const head = (get          ) => {
+    const [first] = get(runtimeAtoms.undo);
     return first?.newest ? first.event : null;
   };
-  function undoable() {
-    return stateApplying() ? null : head();
+  function undoable(get          ) {
+    return stateApplying(get) ? null : head(get);
   }
   // The user's newest gesture while it is an action still in the ledger, which the list
   // doesn't hold yet. It goes by its pending id, the name the page draws it under until
   // a reading logs it and the ledger renames once the log answers
   // (state/pending/model.js, `nameAdmitted`), as the widget's own Undo names it. None while
   // a drag is held, since the widget draws nothing until the drag ends.
-  const travelling = () => {
-    if (dragHeld()) return null;
-    const entry = readApplication().unresolved.findLast(
+  const travelling = (get          ) => {
+    if (dragHeld(get)) return null;
+    const entry = get(runtimeAtoms.unresolved).findLast(
       ({ state }) => state !== "refused",
     );
     return entry?.event.kind === "action"
@@ -491,23 +491,23 @@ export function createUndo({
   // The discard while it is the user's newest gesture: each other gesture on the list
   // was logged by the reading the page held when it was made, or was on its way from
   // this page then (`keepDiscard`).
-  const newestDiscard = () => {
-    const held = discard.read();
-    const { view } = readApplication().effective;
+  const newestDiscard = (get          ) => {
+    const held = get(discard.atom);
+    const view = get(runtimeAtoms.view);
     if (!held || !view) return null;
     const { seq, attempts } = held.before;
     const newer = (attempt                    ) =>
       attempt === undefined || !attempts.has(attempt);
     return view.undo.some(({ event }) => event.seq > seq && newer(event.attempt)) ||
-      sending().some(newer)
+      sendingFrom(get(runtimeAtoms.unresolved)).some(newer)
       ? null
       : held;
   };
   // The user's newest gesture while this page holds it and the list doesn't: the edit
   // it last discarded, which never reaches the log, or an action still in the ledger.
-  const local = () => newestDiscard() ?? travelling();
+  const local = (get          ) => newestDiscard(get) ?? travelling(get);
   // The gesture the next press takes.
-  const next = () => local() ?? head();
+  const next = (get          ) => local(get) ?? head(get);
   // Whether taking back this exact gesture now takes back what the user sees. The
   // ordered ledger sends the undo behind everything already queued, the target's own
   // unanswered send included, and the server remains final admission. Two things it
@@ -515,10 +515,10 @@ export function createUndo({
   // the page can honestly offer, whether or not its own POST has answered, and only
   // an action's withdrawal can name its target before the log does, so a message
   // the log has not taken waits for its answer.
-  function withdrawable(event           ) {
+  function withdrawable(get          , event           ) {
     if (event.kind !== "action" && String(event.id).startsWith(PENDING)) return false;
     return !applicationState
-      .unpresented()
+      .unpresented(get)
       .some(
         (entry) =>
           entry.event.kind === "action" &&
@@ -530,7 +530,7 @@ export function createUndo({
   // The one withdrawal door. Returns null when the page refuses the withdrawal now,
   // otherwise the delivery, which yields the admitted undo or null.
   function withdraw(event           ) {
-    if (!withdrawable(event)) {
+    if (!withdrawable(readAtom, event)) {
       raiseError(WAIT);
       return null;
     }
@@ -653,7 +653,7 @@ export function createUndo({
   // gesture before the one the user just made, and a reading still being applied may
   // replace the list.
   function settled() {
-    if (!stateApplying() && !unaccountedGesture()) return true;
+    if (!stateApplying(readAtom) && !unaccountedGesture(readAtom)) return true;
     raiseError(WAIT);
     return false;
   }
@@ -688,14 +688,14 @@ export function createUndo({
     giveBackWords(held.ctx, held.text, held.payload);
     notice(`Undone: ${taken}`, { holds: true });
     await resumeDraft(held.ctx, { intent });
-    const box = focused();
+    const box = focused(readAtom);
     if (intent() && box) backgroundFlash(box);
   }
   function undoLast() {
-    const held = local();
+    const held = local(readAtom);
     if (held) return held.kind === "discard" ? takeDiscard(held) : walkTo(held);
     if (!settled()) return null;
-    const event = head();
+    const event = head(readAtom);
     return event ? walkTo(event) : null;
   }
 
@@ -711,7 +711,7 @@ export function createUndo({
   const offerUndo = (attempt        )              => ({
     action: "undo",
     get command() {
-      return next()?.attempt === attempt ? "history.undo" : null;
+      return next(readAtom)?.attempt === attempt ? "history.undo" : null;
     },
     stands: (get) => takeableWith(get)?.has(attempt) ?? true,
   });
@@ -766,17 +766,17 @@ export function createUndo({
     // reading being applied leaves the words standing while it holds the press back.
     // The menu's row cuts long words, so it says the age at its end rather than after
     // them.
-    description: () => {
-      const event = next();
+    description: (get) => {
+      const event = next(get);
       return event ? `Undo: ${takes(event)}` : "Undo the latest update";
     },
     title: "undo",
-    touch: () => {
-      const event = next();
+    touch: (get) => {
+      const event = next(get);
       return event ? `Undo: ${said(event)}` : "Undo";
     },
-    touchValue: () => {
-      const event = next();
+    touchValue: (get) => {
+      const event = next(get);
       return event ? ago(event.ts) : "";
     },
     menu: "page",
@@ -784,11 +784,11 @@ export function createUndo({
     // action it can take by its attempt now, this one's own send included. The line
     // drops the chip for as long as that is true rather than promising a press that
     // would undo the wrong thing or only say to wait.
-    when: () => {
-      const held = local();
+    when: (get) => {
+      const held = local(get);
       return held
-        ? held.kind === "discard" || withdrawable(held)
-        : !unaccountedGesture() && Boolean(undoable());
+        ? held.kind === "discard" || withdrawable(get, held)
+        : !unaccountedGesture(get) && Boolean(undoable(get));
     },
     run: (...args                             ) => undoLast(...args),
   });

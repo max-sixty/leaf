@@ -172,8 +172,8 @@ def routes_at_rest(page: Page) -> list[tuple[str, str]]:
     return page.evaluate("""async () => {
       const {api} = window.__lfWords;
       const found = [];
-      for (const [row, bindings] of api.availableCommandRoutes())
-        for (const entry of api.commandEntries(row, [...bindings]))
+      for (const [row, bindings] of api.availableCommandRoutes(api.readAtom))
+        for (const entry of api.commandEntries(api.readAtom, row, [...bindings]))
           if (entry.binding) found.push([entry.id, entry.binding]);
       return found;
     }""")
@@ -186,10 +186,10 @@ def walks_here(page: Page, page_routes: set[str]) -> list[tuple[str, str]]:
         """async (pageRoutes) => {
           const {api} = window.__lfWords;
           const found = [];
-          for (const [row, bindings] of api.availableCommandRoutes()) {
+          for (const [row, bindings] of api.availableCommandRoutes(api.readAtom)) {
             const travels = typeof row.travels === 'function' ? row.travels() : row.travels;
             if (!travels) continue;
-            for (const entry of api.commandEntries(row, [...bindings]))
+            for (const entry of api.commandEntries(api.readAtom, row, [...bindings]))
               if (entry.binding && !pageRoutes.includes(entry.id))
                 found.push([entry.id, entry.binding]);
           }

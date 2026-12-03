@@ -35,7 +35,12 @@ import { landingRoom } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
-import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
+import {
+  type AtomRead,
+  createStateAtom,
+  mirrored,
+  readAtom,
+} from "../../base/state-atom.js";
 import { decisionControls, nativePress } from "../../dom/keyboard/bindings.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
@@ -93,10 +98,12 @@ export function createObligationView({
   focusForNavigation: typeof focusDestination;
   presentedControl: (control: Element) => Element;
 }) {
-  const obligationNode = (item: Obligation | null) => obligationPlace(item).node;
+  const obligationNode = (item: Obligation | null) =>
+    item ? obligationPlace(item).node : null;
   const hasObligation = (items: readonly Obligation[], candidate: Obligation | null) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
-  const unansweredIds = () => new Set(readObligations().unanswered.map(({ id }) => id));
+  const unansweredIds = () =>
+    new Set(readObligations(readAtom).unanswered.map(({ id }) => id));
 
   // A thread obligation is part of the application reading before its message's markup
   // has a live reader node. Navigation and activation are the two boundaries that need
@@ -144,7 +151,7 @@ export function createObligationView({
     try {
       // Resolve the current open inventory at activation. A control can survive several
       // publications and toolbar moves; it never captures an earlier obligation or DOM node.
-      for (const item of readObligations().user) {
+      for (const item of readObligations(readAtom).user) {
         if (
           !hasObligationSource(item, "widget") ||
           obligationEntry(item)?.all !== outcome
@@ -178,7 +185,7 @@ export function createObligationView({
     region: "obligations",
     reading: () => (mounted ? true : null),
     paint: () => {
-      readObligations();
+      readObligations(mirrored);
       repaint();
     },
   });
@@ -230,7 +237,8 @@ export function createObligationView({
   // from its own local meaning to the whole obligation again.
   let reviewedThrough: Element | null = null;
   function hasReviewedFocus() {
-    if (reviewedThrough?.isConnected && focused() === reviewedThrough) return true;
+    if (reviewedThrough?.isConnected && focused(readAtom) === reviewedThrough)
+      return true;
     reviewedThrough = null;
     return false;
   }
@@ -249,11 +257,11 @@ export function createObligationView({
   // answered obligation leaves both worklists but stays in the active inventory: the
   // On Me's Done rows can return the user to it, and being there restores
   // the same numeric action route so they can revise the recorded answer.
-  function currentLocationObligation(held = focused()) {
+  function currentLocationObligation(get: AtomRead, held = focused(get)) {
     if (!held || held === document.body) return null;
-    const record = obligationIn(held);
+    const record = obligationIn(get, held);
     if (!record) return null;
-    if (readObligations().unanswered.some((item) => item.id === record.id))
+    if (readObligations(get).unanswered.some((item) => item.id === record.id))
       return record;
     // An answered obligation is the current location only on an explicit review route: the obligation element,
     // or chrome that stands for it from outside it, as an On card, a margin entry, a thread's view
@@ -266,13 +274,18 @@ export function createObligationView({
       ? answered
       : null;
   }
-  const currentLocationIn = () => obligationNode(currentLocationObligation());
+  const currentLocationIn = (get: AtomRead) =>
+    obligationNode(currentLocationObligation(get));
 
   // Widgets own context aliases. The obligation view selects declarations through the same current location
   // relation that maps a margin entry or thread back to its source; the generic
   // compiler retains original command identity and availability.
   const actionsFor = (owner: Element) =>
-    decisionControls(commandsWithin(owner), `Obligation ${owner.id}`).filter(
+    decisionControls(
+      readAtom,
+      commandsWithin(readAtom, owner),
+      `Obligation ${owner.id}`,
+    ).filter(
       ({ source: commandSource, control }) =>
         ownedObligationControl(owner, commandSource) &&
         control.getAttribute("aria-busy") !== "true",
@@ -316,15 +329,15 @@ export function createObligationView({
   }
   // The commands that answer where `origin` stands: the obligation the user there is in
   // (`obligationIn`), which is a widget's, since only a widget's obligation has a place.
-  function obligationContext(origin: Element | null) {
+  function obligationContext(get: AtomRead, origin: Element | null) {
     if (!origin) return null;
-    const record = obligationIn(origin);
+    const record = obligationIn(get, origin);
     let root = null;
     // Keep the projection outside any nearer widget scope, but inside the
     // keyboard boundary of a thread. Native input claims precede context scopes.
     let node: Element | null = origin;
     for (; record && node; node = upFrom(node)) {
-      if (obligationIn(node)?.id !== record.id) break;
+      if (obligationIn(get, node)?.id !== record.id) break;
       root = node;
       if (node.hasAttribute("data-lf-thread-surface")) break;
     }
@@ -357,7 +370,7 @@ export function createObligationView({
   // captureView writes down and the place the queue walk measures from, while a landing
   // keeps the ring's room at a scroller's edge round each box it lands on (chrome.css).
   function markHere() {
-    paintLocation(obligationNode(currentLocationObligation()));
+    paintLocation(obligationNode(currentLocationObligation(readAtom)));
   }
   // Where an arrival lands: on the obligation, which is what the scroll has just brought to
   // the top of the window and what the ring is about to name. Its controls are then the
@@ -403,9 +416,9 @@ export function createObligationView({
   // margin entry for the same obligation are keyed by that id already, so a patch hands each of
   // them back as the same element, still holding the focus the user put on it.
   function captureCurrentLocation() {
-    const held = focused(document);
+    const held = focused(readAtom, document);
     if (!held || held === document.body || inChrome(held)) return null;
-    return currentLocationObligation()?.id ?? null;
+    return currentLocationObligation(readAtom)?.id ?? null;
   }
 
   // Put the user back, once the arriving document has been upgraded and presented.
@@ -413,8 +426,8 @@ export function createObligationView({
   // is already there, and an obligation the revision took away is nowhere to stand, so
   // each of those returns and `body` keeps the focus the replacement gave it.
   function restoreCurrentLocation(item: string | null) {
-    if (!item || currentLocationObligation()?.id === item) return;
-    const record = readObligations().byId.get(item);
+    if (!item || currentLocationObligation(readAtom)?.id === item) return;
+    const record = readObligations(readAtom).byId.get(item);
     const target = record && arrivalFocus(record);
     if (target) focusForNavigation(target, "return");
   }
@@ -502,7 +515,7 @@ export function createObligationView({
   // since it is the one that knows which list it walked.
   async function arriveAtRecordNow(next: AnswerableObligation) {
     const mayArrive = retainUserIntent({
-      available: () => hasObligation(readObligations().all, next),
+      available: () => hasObligation(readObligations(readAtom).all, next),
     });
     // Materializing an obligation can yield before its destination opens a narrowed thread.
     // The arrival is this walk's deferred invocation; its returned tail is separate.

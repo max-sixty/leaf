@@ -99,6 +99,7 @@ import type {
   Read,
 } from "../base/preview-declaration.js";
 import type { ClipCache } from "../dom/geometry.js";
+import { readAtom } from "../base/state-atom.js";
 
 export type Reading = {
   name: Words | null;
@@ -391,7 +392,7 @@ function lines(
   own: { name?: string | null; keys?: Presses; title?: string | null },
   exclude?: Element,
 ): Reading | null {
-  const keys = advertisesKeys()
+  const keys = advertisesKeys(readAtom)
     ? [
         ...new Map(
           [

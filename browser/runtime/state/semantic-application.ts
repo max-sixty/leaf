@@ -9,6 +9,7 @@
 import { hasObligationSource } from "./obligations/source.js";
 import { VERB_WRITERS } from "./kernel-facts.js";
 import type { AtomRegistry } from "/vendor/effect-ui.js";
+import type { AtomRead } from "../base/state-atom.js";
 import { createApplicationPublisher, share, shareFold } from "../base/snapshot.js";
 import {
   coordinateOf,
@@ -1682,9 +1683,9 @@ export function createSemanticApplication({
       const { unresolved: next, moved } = transition("present", attempts);
       if (moved) publish({ unresolved: next });
     },
-    // The entries no document pass has presented yet.
-    unpresented: () =>
-      unresolvedPart.read().filter((item) => UNPRESENTED.has(item.state)),
+    // The entries no document pass has presented yet, read through `get`.
+    unpresented: (get: AtomRead) =>
+      get(unresolvedPart.atom).filter((item) => UNPRESENTED.has(item.state)),
     // The entries `release` would retire now, in ledger order.
     releasable: () =>
       unresolvedPart.read().filter((item) => RELEASABLE.has(item.state)),

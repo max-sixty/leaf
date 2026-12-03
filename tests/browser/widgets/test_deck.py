@@ -734,16 +734,16 @@ def test_a_swipe_stays_held_until_the_fingers_lift(browser, serve):
         touch("touchStart", (0, x, y))
         touch("touchMove", (0, x + 15, y))
         touch("touchMove", (0, x + 30, y))
-        wait_for_check_api(page, "(api) => api.dragHeld()")
+        wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
 
     swipe()
     touch("touchEnd")
-    wait_for_check_api(page, "(api) => !api.dragHeld()")
+    wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
 
     swipe()
     touch("touchStart", (0, x + 30, y), (1, x + 80, y + 2))
     touch("touchEnd")
-    wait_for_check_api(page, "(api) => !api.dragHeld()")
+    wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
     assert page.evaluate(OPEN) == "store-ask"
     assert (
         page.evaluate("() => document.querySelector('#store-ask').style.translate")
@@ -781,7 +781,7 @@ def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser,
                     "timestamp": start + at,
                 },
             )
-        wait_for_check_api(page, "(api) => api.dragHeld()")
+        wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
         cdp.send(
             "Input.dispatchTouchEvent",
             {
@@ -790,7 +790,7 @@ def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser,
                 "timestamp": start + rest + seconds,
             },
         )
-        wait_for_check_api(page, "(api) => !api.dragHeld()")
+        wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
 
     drag(0, 1)
     assert page.evaluate(OPEN) == "store-ask"
@@ -818,7 +818,7 @@ def test_a_swipe_begun_on_read_only_text_moves_the_card(browser, serve):
             "Input.dispatchTouchEvent",
             {"type": kind, "touchPoints": [{"x": x + dx, "y": y, "id": 0}]},
         )
-    wait_for_check_api(page, "(api) => api.dragHeld()")
+    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
     cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
 
 

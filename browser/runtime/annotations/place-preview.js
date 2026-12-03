@@ -68,6 +68,7 @@ import { addressableWord } from "../lib/element-word.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { obligationEnding } from "../records/obligations/answer.js";
 import { readObligations } from "../records/obligations/place.js";
+import { mirrored } from "../base/state-atom.js";
 import { hasObligationSource } from "../state/obligations/source.js";
 import {
   authoredScope,
@@ -486,7 +487,7 @@ function figurePart(figure         , parts        ) {
 // stand open.
 function question(element         )                                            {
   if (!element.id || !registry[element.localName]) return null;
-  const item = readObligations().byId.get(`widget:${element.id}`);
+  const item = readObligations(mirrored).byId.get(`widget:${element.id}`);
   if (!hasObligationSource(item, "widget")) return null;
   if (item.state === "done") return { words: obligationEnding(item), settled: true };
   return item.next_actor === "user"

@@ -19,6 +19,7 @@ import {
   atEnd,
   currentWritingPlace,
   findWritingPlace,
+  hasWritingPlaceAtom,
   isSavedPageDraft,
   keepWritingPlace,
   latestSavedPageDraft,
@@ -37,6 +38,7 @@ import {
   forgetWritingPlace,
   hasEditorsForContext,
 } from "./draft-editors.js";
+import { readAtom } from "../base/state-atom.js";
 import type { Caret } from "../base/held-place.js";
 import type { Command } from "../dom/keyboard/bindings.js";
 import type { WritingPlace } from "./drafts.js";
@@ -212,7 +214,7 @@ export function createWritingResume({
     if (
       field?.isConnected &&
       field.checkVisibility() &&
-      !editor?.closed() &&
+      !editor?.closed(readAtom) &&
       !("disabled" in field && field.disabled)
     ) {
       const box = route.control ? (editor?.box() ?? null) : null;
@@ -267,7 +269,7 @@ export function createWritingResume({
       touch: "Resume writing",
       menu: "keys",
       travels: true,
-      when: () => currentWritingPlace() !== null,
+      when: (get) => get(hasWritingPlaceAtom),
       run: () => {
         leavePageModes();
         return resume();

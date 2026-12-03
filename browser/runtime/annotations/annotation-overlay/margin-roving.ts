@@ -10,7 +10,7 @@
    entered a retained context; explicit navigation reveals a hidden pin until focus
    moves off its host and target. */
 
-import { createStateAtom } from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { paintedBox, standsWithheld } from "./margin-layout.js";
 import { standsFolded } from "./pin-seating.js";
@@ -31,7 +31,7 @@ import { focusElement } from "../../dom/focus-targets.js";
 import { rove } from "../../lib/roving.js";
 import { cycledRow } from "../../dom/keyboard/bindings.js";
 import { rowWalk } from "../../records/walk-position.js";
-import { keys, paintKeys } from "../../dom/keyboard/scopes.js";
+import { keys } from "../../dom/keyboard/scopes.js";
 import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
 import { seenRect, shownWindow, watchRoom } from "../../dom/geometry.js";
@@ -152,7 +152,7 @@ export function createMarginRoving({
     seenRows([...markerRows()].filter((row) => nearRows.has(row)));
 
   function stepClusterMarginEntries(binding: string) {
-    const active = focused();
+    const active = focused(readAtom);
     const host = closestAcross(active, "[data-lf-margin-for]");
     const buttons = clusterMarginEntries(host);
     const current = buttons.find((button) => button === active);
@@ -197,7 +197,7 @@ export function createMarginRoving({
 
   // The row focus stands on, which the stop stays on while it does (`syncRoving`).
   const focusedRow = () => {
-    const at = focused();
+    const at = focused(readAtom);
     return at instanceof HTMLElement && at.matches(".lf-margin-marker") ? at : null;
   };
   let rovedRow: HTMLElement | null = null;
@@ -372,7 +372,8 @@ export function createMarginRoving({
     }
   });
 
-  let marginKeysAvailable = false;
+  // Whether the margin holds entries, the scope's `when`, which it reads through `get`.
+  const marginKeysAvailable = createStateAtom(false);
   // The margin's keys are one scope on the projection, which holds every cluster in every
   // lane (margin-carriers.js, `laneFor`), so a press on any entry or marker reaches them and
   // nothing between the cluster and the projection declares keys of its own. Its
@@ -385,9 +386,9 @@ export function createMarginRoving({
       keys: ["ArrowLeft", "ArrowRight"],
       title: "move through margin entries",
       repeat: true,
-      when: () => {
-        drawnMargin.read();
-        const active = focused();
+      when: (get: AtomRead) => {
+        get(drawnMargin.atom);
+        const active = focused(get);
         return (
           active !== null &&
           active.matches(".lf-margin-entry") &&
@@ -408,17 +409,18 @@ export function createMarginRoving({
       scroll: false,
     }).map((row) => ({
       ...row,
-      when: () => {
-        drawnMargin.read();
+      when: (get: AtomRead) => {
+        get(drawnMargin.atom);
         return (
-          Boolean(focused()?.matches(".lf-margin-marker")) && visibleRows().length > 0
+          Boolean(focused(get)?.matches(".lf-margin-marker")) &&
+          visibleRows().length > 0
         );
       },
     })),
     // Tab from the entry a card hangs from enters the card (thread-preview.js).
     ...openerKeys,
   ];
-  keys(nav, "In the margin", marginKeys, () => marginKeysAvailable);
+  keys(nav, "In the margin", marginKeys, (get) => get(marginKeysAvailable.atom));
 
   function observeMarker(marker: HTMLElement) {
     // Out of the Tab order until the rail's stop reaches it (`holdTabStop`).
@@ -456,10 +458,7 @@ export function createMarginRoving({
     // asks the narrower question of whether its press works from the current focus.
     // Repeating live geometry in the scope's `when` forced a layout per location when
     // paintKeys reflected it.
-    if (marginKeysAvailable !== hasEntries) {
-      marginKeysAvailable = hasEntries;
-      paintKeys();
-    }
+    marginKeysAvailable.set(hasEntries);
   }
 
   function mount() {

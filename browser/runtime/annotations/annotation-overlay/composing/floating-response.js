@@ -60,6 +60,7 @@ import { pageSelection, selectionAnchor } from "../../composing/capture.js";
 import { closeLayer } from "../../../dom/focus-layers.js";
 import { drawn } from "../../../dom/focus-targets.js";
 import { holdFocus } from "../../../dom/focus-holds.js";
+import { createStateAtom, readAtom,               } from "../../../base/state-atom.js";
 import { coarsePointer } from "../../../base/pointer.js";
 import { LAYOUT } from "../../../lib/widget-events.js";
 import { under } from "../../../lib/shadow-tree.js";
@@ -120,8 +121,9 @@ export function createFloatingResponsePlacement({
   const fabPlacement = commentPlacement();
   let fabPositionFrame = 0;
   // Whether the bar the user has is waiting out of view for room to stand
-  // (withholdFab), and where it takes them back to when it stands again.
-  let fabWithheld = false;
+  // (withholdFab), which the composer's scope and the selection's rung read through
+  // `get` (`withheld`), and where it takes them back to when it stands again.
+  const fabWithheld = createStateAtom(false);
   let fabWithheldFocus                                      = null;
   // What invalidates the placement, a scroll included, invalidates the attachment too.
   const fabPosition = floatingPlacement({
@@ -659,16 +661,16 @@ export function createFloatingResponsePlacement({
     // subject's lifetime. Its next visibility or geometry change can seat it again.
     nativeAttachment = false;
     fabPosition.supersede();
-    if (fabWithheld) return;
-    fabWithheld = true;
+    if (fabWithheld.peek()) return;
+    fabWithheld.set(true);
     const held = holdFocus(fabBar);
     closeLayer(() => fabBar.toggleAttribute("data-lf-withheld", true));
     fabWithheldFocus = held;
   }
   // The bar is in view again, by whichever placement put it there.
   function stoodAgain() {
-    if (!fabWithheld) return;
-    fabWithheld = false;
+    if (!fabWithheld.peek()) return;
+    fabWithheld.set(false);
     fabBar.removeAttribute("data-lf-withheld");
     const returning = fabWithheldFocus;
     fabWithheldFocus = null;
@@ -689,7 +691,7 @@ export function createFloatingResponsePlacement({
     // inline, it is in flow and the browser's own reveals reach it.
     declareOffFlowSurface(fabBar, {
       floats: () => Boolean(response.anchor && response.floating),
-      away: () => fabWithheld,
+      away: () => fabWithheld.peek(),
       box: fabField,
       bringBack: (behavior                ) => {
         const found = response.resolved;
@@ -713,15 +715,15 @@ export function createFloatingResponsePlacement({
     fits: fabFits,
     withhold: withholdFab,
     stoodAgain,
-    withheld: () => fabWithheld,
+    withheld: (get           = readAtom) => get(fabWithheld.atom),
     release: () => {
       editingAttachment = null;
       windowPosture = false;
-      fabWithheld = false;
+      fabWithheld.set(false);
       fabBar.removeAttribute("data-lf-withheld");
       fabWithheldFocus = null;
     },
-    ready: () => fabBar.hasAttribute("data-lf-placement") && !fabWithheld,
+    ready: () => fabBar.hasAttribute("data-lf-placement") && !fabWithheld.peek(),
     mount,
   };
 }

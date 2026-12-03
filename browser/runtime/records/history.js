@@ -151,6 +151,7 @@ import {
   readCaret,
 } from "../dom/focus-targets.js";
 import { focusDestination, focused } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
 
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
@@ -262,7 +263,7 @@ import { reloadDocument } from "../transport/layer-client.js";
 // user selected them, inside an open shadow tree too, and with the same working end
 // wherever the platform reports which end that is.
 export function readPlace(focus                 = deepFocus())               {
-  const place = placeOf(focus);
+  const place = placeOf(readAtom, focus);
   const selection = getSelection();
   const held = selection && drawnEnds(selection);
   const ends                                              = held && [
@@ -693,7 +694,7 @@ export function prepareNavigationStep(url      )                 {
   // room, so it is already there where that landing would move nothing.
   const travelShown = (where               ) => targetShown(where, { block: "start" });
   const write = prepareEntry();
-  const left = focused();
+  const left = focused(readAtom);
   let moving                     ;
   return {
     plan(where, { there } = {}) {
@@ -702,7 +703,7 @@ export function prepareNavigationStep(url      )                 {
     },
     commit() {
       if (moving === undefined) return;
-      const on = focused();
+      const on = focused(readAtom);
       const stayed = on === left || (left !== document.body && under(left, on));
       if (moving || !stayed) write(url ?? window.location.href);
       // No departure, but the entry the user stays on now names where they are.

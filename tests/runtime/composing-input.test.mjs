@@ -18,6 +18,8 @@ import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { readAtom } from "/runtime/base/state-atom.js";
+import { commandsWithin } from "/runtime/dom/keyboard/scopes.js";
 
 const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -157,6 +159,29 @@ test("dictation and send trade the same field seat as its draft changes", async 
     field.querySelector(".lf-compose-field").hasAttribute("data-lf-words"),
     true,
   );
+});
+
+test("a box's keys read whether it holds words, and whether its microphone takes a press, in the task that changes them", async (t) => {
+  const previous = globalThis.SpeechRecognition;
+  globalThis.SpeechRecognition = class {};
+  t.after(() => {
+    globalThis.SpeechRecognition = previous;
+  });
+  const { row, input, sync } = composer(t);
+  await drawn();
+  const dictates = () =>
+    commandsWithin(readAtom, row).some(({ row }) => row.id === "text.dictate");
+  assert.equal(readAtom(sync.emptyAtom), false);
+  assert.equal(dictates(), false);
+  // Read before the paint the change asked for, as a key pressed at once is.
+  input.value = "";
+  input.dispatchEvent(new Event("input"));
+  assert.equal(readAtom(sync.emptyAtom), true);
+  assert.equal(dictates(), true);
+  input.value = "Words again";
+  input.dispatchEvent(new Event("input"));
+  assert.equal(readAtom(sync.emptyAtom), false);
+  assert.equal(dictates(), false);
 });
 
 test("a rewrite's generated save control shares its action row with retained discard, and turns to Delete once emptied", async (t) => {

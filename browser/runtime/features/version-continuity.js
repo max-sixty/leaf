@@ -129,6 +129,7 @@ import {
 import { pendingRestoration } from "../records/history.js";
 
 import { heldThread, replyDestination } from "../records/thread/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { restoreReplyEditing } from "../records/thread/replies.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
 import { runtime } from "../state/context.js";
@@ -174,7 +175,7 @@ export function createVersionContinuity({
     const draftEditing = captureDraftEditing();
     return {
       draftEditing,
-      replyThread: draftEditing?.mirrored ? drawnThreadId(heldThread()) : null,
+      replyThread: draftEditing?.mirrored ? drawnThreadId(heldThread(readAtom)) : null,
       // A replaced reply box takes focus back either way, but is brought into view only
       // where it was where the user is (readings/user-place.js, `focusPlace`).
       replyInView: focusPlace() !== null,
@@ -227,7 +228,7 @@ export function createVersionContinuity({
       draftEditingStands(draftEditing),
     );
     if (!mayRestore()) return;
-    if (restoreDraftEditing(draftEditing, focused())) return;
+    if (restoreDraftEditing(draftEditing, focused(readAtom))) return;
     const input = replyThread
       ? await restoreReplyEditing(draftEditing, async () => {
           // Mechanical recovery changes which settled discussion currently stands.
@@ -559,7 +560,11 @@ export function createVersionContinuity({
     boxes                    ,
     { currentLocation = false }                                = {},
   ) {
-    if (shifting || compositionChanges.size || !regionsSettled([...boxes, focused()]))
+    if (
+      shifting ||
+      compositionChanges.size ||
+      !regionsSettled([...boxes, focused(readAtom)])
+    )
       return;
     dropGonePlaces();
     for (const box of boxes) {
@@ -963,7 +968,7 @@ export function createVersionContinuity({
     // recorded before the input.
     const settling = new Map                 ();
     const recordCurrentLocation = () => {
-      const at = focused();
+      const at = focused(readAtom);
       if (!at || !focusInPage(at)) return;
       const box = boxOf(at);
       cancelRender(settling.get(box));
@@ -983,7 +988,7 @@ export function createVersionContinuity({
       if (event.type === "keydown" || event.type === "input") recordCurrentLocation();
       if (!["wheel", "touchstart", "keydown", "pointerdown"].includes(event.type))
         return;
-      const at = event.type === "keydown" ? focused() : event.composedPath()[0];
+      const at = event.type === "keydown" ? focused(readAtom) : event.composedPath()[0];
       const element =
         at instanceof Element ? at : at instanceof Node ? at.parentElement : null;
       const box = inputScroller(element, event);

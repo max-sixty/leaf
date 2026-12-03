@@ -18,7 +18,7 @@
  */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { createStateAtom } from "../base/state-atom.js";
+import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { repaint } from "../dom/repaint.js";
 import { LIVE_ROOT, runtime, runtimeAtoms } from "../state/context.js";
@@ -101,8 +101,8 @@ export type ComparisonBase = ReturnType<typeof revisionBase>;
 // is which stamped rows the menu builds a press onto.
 export const comparableAt = (revision: number, currentRevision: number | null) =>
   currentRevision !== null && revision < currentRevision;
-export const comparable = (revision: number) =>
-  comparableAt(revision, runtime.currentRevision);
+export const comparable = (get: AtomRead, revision: number) =>
+  comparableAt(revision, get(runtimeAtoms.revision));
 
 export type ComparisonSelection = Readonly<{
   base: ComparisonBase | null;
@@ -112,7 +112,7 @@ const NO_COMPARISON: ComparisonSelection = Object.freeze({ base: null, on: false
 
 // Live comparison selection, bound by `features/version.js` so the picker reads the
 // active comparison without a cycle back into it. `versionsAtom` reads `atom` directly;
-// legacy Preact readers (`versionsReading`, `offeredVersion`) call `read`.
+// the picker's own paint (`paintPicker`) calls `read`.
 let readComparisonSelection: () => ComparisonSelection = () => NO_COMPARISON;
 const boundComparisonAtom = Atom.make<Atom.Atom<ComparisonSelection> | null>(null).pipe(
   Atom.keepAlive,
@@ -165,10 +165,13 @@ const draftRevisionsFor = (
   if (active?.version === null) revisions.add(active.revision);
   return revisions;
 };
-export const versionsOffered = () =>
-  runtime.versions.length +
-    draftRevisionsFor(runtime.currentStamp, runtime.currentRevision, runtime.active)
-      .size >
+export const versionsOffered = (get: AtomRead) =>
+  get(runtimeAtoms.versions).length +
+    draftRevisionsFor(
+      get(runtimeAtoms.currentStamp),
+      get(runtimeAtoms.revision),
+      get(runtimeAtoms.active),
+    ).size >
   0;
 // Which version a page behind the latest shows, in the few words the floating panel's
 // field says before the status: the version and the latest one's number, as in
@@ -342,13 +345,7 @@ function pickerModel(inputs: PickerInputs) {
 // The version Versions offers to compare with, which it opens at: the base, else the
 // version the user last saw while the page has changed since, else the newest version
 // older than the one being read; null where none is older.
-export const offeredVersion = () =>
-  offeredRevision(
-    readComparisonSelection().base,
-    lastSeen.read(),
-    runtime.versions,
-    runtime.currentRevision,
-  );
+export const offeredVersion = (get: AtomRead) => get(versionsAtom).selection.offered;
 
 const currentPickerInputs = (): PickerInputs => ({
   state: runtime.state,
@@ -380,31 +377,29 @@ export function paintPicker(model = pickerModel(currentPickerInputs())) {
 
 // The picker's reading for another presentation of the same versions, the floating
 // panel's Versions view, derived where it is read so that paint follows its inputs.
-export const versionsReading = () => pickerModel(currentPickerInputs());
-export const versionsAtom: Atom.Atom<ReturnType<typeof pickerModel>> = Atom.make(
-  (get) => {
-    const bound = get(boundComparisonAtom);
-    return pickerModel({
-      state: get(runtimeAtoms.state),
-      active: get(runtimeAtoms.active),
-      browser: get(runtimeAtoms.browser),
-      revision: get(runtimeAtoms.revision),
-      currentStamp: get(runtimeAtoms.currentStamp),
-      currentLabel: get(runtimeAtoms.currentLabel),
-      versions: get(runtimeAtoms.versions),
-      revisionLabels: get(runtimeAtoms.revisionLabels),
-      lastSeen: get(lastSeen.atom),
-      comparison: bound ? get(bound) : NO_COMPARISON,
-    });
-  },
-);
+export type VersionsReading = ReturnType<typeof pickerModel>;
+export const versionsAtom: Atom.Atom<VersionsReading> = Atom.make((get) => {
+  const bound = get(boundComparisonAtom);
+  return pickerModel({
+    state: get(runtimeAtoms.state),
+    active: get(runtimeAtoms.active),
+    browser: get(runtimeAtoms.browser),
+    revision: get(runtimeAtoms.revision),
+    currentStamp: get(runtimeAtoms.currentStamp),
+    currentLabel: get(runtimeAtoms.currentLabel),
+    versions: get(runtimeAtoms.versions),
+    revisionLabels: get(runtimeAtoms.revisionLabels),
+    lastSeen: get(lastSeen.atom),
+    comparison: bound ? get(bound) : NO_COMPARISON,
+  });
+});
 
 // Whether Versions stands open, as the floating panel says (`createVersionController`).
-let versionsStand = () => false;
-export const bindVersionsShown = (shows: () => boolean) => {
+let versionsStand = (_get: AtomRead) => false;
+export const bindVersionsShown = (shows: (get: AtomRead) => boolean) => {
   versionsStand = shows;
 };
-export const versionsShown = () => versionsStand();
+export const versionsShown = (get: AtomRead) => versionsStand(get);
 
 // Versions, a list of the floating panel's own, and a newer page to open, as rows of the
 // page's controls.

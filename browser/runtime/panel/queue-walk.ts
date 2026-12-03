@@ -107,7 +107,7 @@ import {
   subjectPlace,
 } from "../records/obligations/place.js";
 import { Atom } from "/vendor/effect-ui.js";
-import { mirrored, type AtomRead } from "../base/state-atom.js";
+import { mirrored, type AtomRead, readAtom } from "../base/state-atom.js";
 import {
   planAtom,
   queuesAtom,
@@ -503,8 +503,12 @@ export function createQueueWalk({
   function placeStop(list: readonly PlacedStop[], { node, place: here }: Origin) {
     const { listed, records } = obligationStops(list);
     const item =
-      questionAsked(node) ??
-      obligationHolding(records, placeOf(here), readObligations().all);
+      questionAsked(readAtom, node) ??
+      obligationHolding(
+        records,
+        placeOf(readAtom, here),
+        readObligations(readAtom).all,
+      );
     if (item) return listed.find((stop) => stop.id === item.id) ?? null;
     return (
       list.findLast((stop) => {
@@ -577,7 +581,7 @@ export function createQueueWalk({
   // rows return the user to one to review or revise it.
   function arriveAt(stop: Stop) {
     if (stop.kind === "obligation") {
-      const record = readObligations().byId.get(stop.id);
+      const record = readObligations(mirrored).byId.get(stop.id);
       if (
         !record ||
         hasObligationSource(record, "update") ||
@@ -725,7 +729,7 @@ export function createQueueWalk({
   let wentTo: { key: string | null; place: Element | null } | null = null;
   onCurrentLocation((node, cause) => {
     if (cause === "step" || !node) return;
-    const place = placeOf(node);
+    const place = placeOf(readAtom, node);
     const stop = currentLocationStop(pageStops(), {
       node,
       place,
@@ -736,7 +740,7 @@ export function createQueueWalk({
       return;
     }
     if (wentTo?.key && place && place === wentTo.place) return;
-    const held = place && obligationHolding(readObligations().all, place);
+    const held = place && obligationHolding(readObligations(mirrored).all, place);
     wentTo = held ? { key: null, place: obligationPlace(held).source } : null;
   });
 

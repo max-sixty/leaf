@@ -27,6 +27,7 @@ import { threadKey } from "../../state/thread/model.js";
 import { ThreadView, threadReading } from "./thread-card.js";
 import { holdFocus } from "../../dom/focus-holds.js";
 import { focused, focusDestination, currentLocationIn } from "../../dom/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { HeldNews } from "./held-news.js";
 import { landSent } from "./landing.js";
 import { releaseReplies, replyIsEditing } from "./replies.js";
@@ -141,10 +142,10 @@ class ThreadSeat {
     if (batch && !batch.seats.has(this)) batch.seats.set(this, holdFocus(this.node));
     const restoreFocus = holdFocus(this.node);
     const stoodIn = [...this.#views.values()].find(({ node }) =>
-      currentLocationIn(node),
+      currentLocationIn(readAtom, node),
     );
     const gathered =
-      this.#resolved && currentLocationIn(this.#resolved.summary)
+      this.#resolved && currentLocationIn(readAtom, this.#resolved.summary)
         ? [
             ...[...this.#resolved.node.children].slice(1),
             ...[...this.#folding.values()].map(({ node }) => node),
@@ -161,7 +162,8 @@ class ThreadSeat {
           return {
             node: view.node,
             newsMoves: (change              ) =>
-              (!currentLocationIn(view.node) || Boolean(change.news.settled)) &&
+              (!currentLocationIn(readAtom, view.node) ||
+                Boolean(change.news.settled)) &&
               view.newsMoves(change),
           };
         },
@@ -298,7 +300,7 @@ class ThreadSeat {
       // them to the body, and the gesture's landing follows them there (`passOn`). One
       // reopened out of it keeps them, as its card hands their place across its own
       // render.
-      const now = focused();
+      const now = focused(readAtom);
       const foldedThread =
         fold &&
         stoodIn &&
@@ -312,8 +314,8 @@ class ThreadSeat {
         !fold.node.open &&
         (!now ||
           now === document.body ||
-          currentLocationIn(foldedThread.node) ||
-          (currentLocationIn(fold.node) && now !== fold.summary))
+          currentLocationIn(readAtom, foldedThread.node) ||
+          (currentLocationIn(readAtom, fold.node) && now !== fold.summary))
       ) {
         focusDestination(fold.summary, "return");
         passOn(foldedThread.node, fold.summary);

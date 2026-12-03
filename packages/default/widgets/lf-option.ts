@@ -91,9 +91,9 @@ export const groupOf = (option: Element): HTMLElement | null =>
 // already inside a thread has no second form, so its surrounding thread owns the reply.
 // Read at a press, never as an input: an input reading it would draw every option on
 // the page again whenever any obligation moved, each searching all of them. A press
-// reads it once (`readAtom`); the keyboard's `when` reads it with no `get`, which
-// follows the obligations as a key's reflection does until `when` takes a `get`.
-const groupThread = (host: Element, get?: typeof readAtom): string | null =>
+// reads it once (`readAtom`); the keyboard's `when` reads it through its own `get`,
+// which follows the obligations for that key alone.
+const groupThread = (get: typeof readAtom, host: Element): string | null =>
   (host.id && readObligations(get).byId.get(`widget:${host.id}`)?.thread) || null;
 
 const OptionMessage = UiSchema.TaggedEnum({
@@ -122,7 +122,7 @@ const markKeys = (option: Element): DrawnKeys<OptionMessage> => {
         id: "option.reply",
         keys: ["Enter"],
         title: "reply",
-        when: () => !fieldOf(host) && groupThread(host) !== null,
+        when: (get) => !fieldOf(host) && groupThread(get, host) !== null,
         message: OptionMessage.PressedReply(),
       },
       ...rowWalk({
@@ -155,7 +155,7 @@ const ReadGroupThread = Command.make("ReadOptionGroupThread", {}, () =>
     const mark = Option.getOrNull(yield* refs.lookup(MarkRef));
     const option = mark?.closest("lf-option");
     const host = option && groupOf(option);
-    const thread = host && groupThread(host, readAtom);
+    const thread = host && groupThread(readAtom, host);
     return thread ? OptionMessage.OpenedReply({ thread }) : Component.noop;
   }),
 );

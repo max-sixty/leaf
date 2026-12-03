@@ -67,7 +67,7 @@ import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { THREAD, SAY_ROW, threadPart } from "./selectors.js";
 import { el } from "../../lib/elements.js";
 import { offer } from "../../lib/controls.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import { createStateAtom, readAtom } from "../../base/state-atom.js";
 import { move } from "../../dom/dom-move.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
@@ -170,6 +170,10 @@ function closeSession(context        ) {
   if (compositions.delete(context)) sessions.set(sessions.peek() + 1);
 }
 const views                                                      = new Set();
+// Moves as a view takes a row or gives it up, so a row's key that reads what the view
+// holding it offers reads it again (`message.edit.last`).
+const bindingsMoved = createStateAtom(0);
+const moveBindings = () => void bindingsMoved.set(bindingsMoved.peek() + 1);
 const available = (composition                                ) =>
   !!composition &&
   [...views].some((view) => view.composition === composition) &&
@@ -450,7 +454,7 @@ function wireReply(
   let composition                         ;
   const box = () => composition?.binding?.box ?? options;
   const read = (cell                     ) =>
-    typeof cell === "function" ? cell() : cell;
+    typeof cell === "function" ? cell(readAtom) : cell;
   const sync = commands.wireInput(input, {
     hint: () => read(box().hint) ?? "",
     hintParts: () => box().hintParts?.() ?? null,
@@ -458,7 +462,7 @@ function wireReply(
     enters: () => box().enters(),
     accessibleName: () => read(box().accessibleName) ?? "",
     busy: () => box().busy(),
-    closed: () => box().closed(),
+    closed: (get) => box().closed(get),
     cornerAtRest: () => box().cornerAtRest(),
     sends: "send",
     sendClass: "lf-thread-send",
@@ -489,8 +493,13 @@ function wireReply(
         id: "message.edit.last",
         keys: ["ArrowUp"],
         title: "edit last message",
-        when: () =>
-          !sync.value() && Boolean(composition?.binding?.editLast?.available()),
+        when: (get) => {
+          get(bindingsMoved.atom);
+          return (
+            get(sync.emptyAtom) &&
+            Boolean(composition?.binding?.editLast?.available(get))
+          );
+        },
         run: () => composition?.binding?.editLast?.open(),
       },
     ],
@@ -548,6 +557,7 @@ onCurrentLocation((node, cause, left) => {
 function attach(composition             , binding         ) {
   const { context, controls, sync } = composition;
   composition.binding = binding;
+  moveBindings();
   composition.send = (_text, raw, owns) => {
     const { actions, landSent, sending, sent } = binding;
     const land = sendLanding(controls.input);
@@ -592,6 +602,7 @@ function attach(composition             , binding         ) {
     views.delete(attached);
     composition.binding = null;
     composition.send = null;
+    moveBindings();
   };
 }
 
@@ -691,7 +702,7 @@ export function createReplyView(
       return redraw;
     },
     take: (owner) => {
-      if (currentLocationIn(composition.row)) blurFocused();
+      if (currentLocationIn(readAtom, composition.row)) blurFocused();
       detach();
       composition.retired = true;
       composition = owner;

@@ -264,6 +264,7 @@ import {
   showNativeLayer,
 } from "../dom/keyboard/layer-stack.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
+import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";
 import { userCaret } from "../dom/native-selection.js";
 import { pageScope } from "../dom/keyboard/register.js";
@@ -455,12 +456,14 @@ let shown               = null;
 // preview put away took the next Escape, or the next back gesture, and did nothing, so
 // inside an open popover the press after the preview's closed nothing, even a frame
 // later.
+// The scope reads where that step stands through `get`: the surface the preview shows
+// in, or its tip, or null where none stands (`escapeStep`).
 const standsForEscape = () => Boolean(shown && !shown.away);
-let stoodForEscape = false;
+const escapeStep = createStateAtom                (null);
 function stepMoved() {
-  if (standsForEscape() === stoodForEscape) return;
-  stoodForEscape = !stoodForEscape;
-  paintCloseRequests();
+  const stood = escapeStep.peek() !== null;
+  escapeStep.set(standsForEscape() ? (shown?.reading.surface ?? tip) : null);
+  if (standsForEscape() !== stood) paintCloseRequests();
 }
 
 
@@ -737,7 +740,7 @@ function show(
     // A screen reader hears a preview of what focus is on (`readsFocus`) as what focus
     // is on describes, unless it says only what the control's own name and keys already
     // do, or focus is on a proxy, whose own markup describes what it stands for.
-    const on = focused();
+    const on = focused(readAtom);
     const byEl = reading.surface ?? tip;
     if (
       on &&
@@ -1282,7 +1285,7 @@ function changed(node         , aim         ) {
     show(shown.from, shown.route, shown.read, shown.at, true, aim);
     return;
   }
-  const on = focused();
+  const on = focused(readAtom);
   if (hold?.phase === "armed") {
     const target = heldTarget(hold);
     if (isElement(target) && within(target)) show(target, "hold");
@@ -1308,7 +1311,7 @@ function changed(node         , aim         ) {
 // a key lets go of focus scrolled out of sight (panel/page-keys/controller.js), though the
 // element it stands in, as a long paragraph, still shows.
 function here() {
-  const on = focused() ?? document.body;
+  const on = focused(readAtom) ?? document.body;
   const caret = userCaret();
   const at = caret?.element;
   if (at && renderedUnder(at, on) && seenRect(caret.letter ?? at, new Map())) return at;
@@ -1321,14 +1324,14 @@ function here() {
 const readsFocus = (record       ) =>
   record.route === "focus" &&
   isElement(record.target) &&
-  renderedUnder(focused(), record.target);
+  renderedUnder(focused(readAtom), record.target);
 
 // Focus the user moved to `node` shows its preview once the task that moved it has
 // done, which may be opening a popover the platform lets no other open inside, where
 // the browser shows that focus, and not where they put this preview away.
 const showFocus = (node         ) =>
   queueMicrotask(() => {
-    if (focused() !== node || !node.matches(":focus-visible")) return;
+    if (focused(readAtom) !== node || !node.matches(":focus-visible")) return;
     if (shown?.from !== node) show(node, "focus");
   });
 
@@ -1490,8 +1493,8 @@ export function mountPreviews(chrome             ) {
   pageScope("preview", {
     title: "A preview",
     escape: "inner",
-    root: () => shown?.reading.surface ?? tip,
-    at: standsForEscape,
+    root: (get) => get(escapeStep.atom) ?? tip,
+    at: (get) => get(escapeStep.atom) !== null,
     rows: [
       {
         id: "preview.dismiss",
@@ -1510,7 +1513,7 @@ export function mountPreviews(chrome             ) {
   // walks keeps it, and it has no title, so the reference lists it with the page's own
   // keys.
   pageScope("preview here", {
-    root: focused,
+    root: (get) => focused(get),
     rows: [
       {
         id: "preview.show",

@@ -23,14 +23,15 @@ import {
   descriptionOf,
 } from "./bindings.js";
 import { focused } from "../focus.js";
-import { paintKeys, watchCommandScopes } from "./scopes.js";
+import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
+import { watchCommandScopes } from "./scopes.js";
 
 // Native activation reads declarations without assembling or validating the keyboard
 // during feature construction. Both element and page commands share one control owner.
-watchCommandScopes(() => [
-  ...[...scopes.values()].flat(),
-  { rows: [...commands.values()] },
-]);
+watchCommandScopes((get) => {
+  get(registered.atom);
+  return [...[...scopes.values()].flat(), { rows: [...commands.values()] }];
+});
 import { renderedUnder } from "../../lib/shadow-tree.js";
 import { offlineInteractive } from "../../state/context.js";
 
@@ -141,9 +142,13 @@ const PAGE_COMMANDS = [
 
 
 
+// The register's membership as a fact a reading follows through `get`: it moves as a
+// scope, a command or a step of Escape's ladder is declared or removed, so the stack and
+// the page's naming read it again then.
+const registered = createStateAtom(0);
 const scopes = new Map                 ();
 const commands = new Map                 ();
-const rungs                                     = new Map();
+const rungs                                                  = new Map();
 let resolved                                     = null;
 let validated = false;
 
@@ -164,14 +169,14 @@ export function pageScope(name        , declaration       ) {
   scopes.set(name, declarations);
   resolved = null;
   validated = false;
-  paintKeys();
+  registered.set(registered.peek() + 1);
   return () => {
     const remaining = scopes.get(name)?.filter((item) => item !== declaration) ?? [];
     if (remaining.length) scopes.set(name, remaining);
     else scopes.delete(name);
     resolved = null;
     validated = false;
-    paintKeys();
+    registered.set(registered.peek() + 1);
   };
 }
 
@@ -183,36 +188,41 @@ export function pageCommand                   (row   )    {
   commands.set(row.id, row);
   resolved = null;
   validated = false;
-  paintKeys();
+  registered.set(registered.peek() + 1);
   return row;
 }
 
 /** Declare one instance's step of Escape's fallback ladder: a function answering what the press would
  * take off right now, as `{title, description?, out}` plus an optional `root` for the surface the
- * step is inside, or null where this step has nothing to take. `RUNG_LADDER` orders the steps. */
-export function pageRung(name        , reading                   ) {
+ * step is inside, or null where this step has nothing to take. It reads its state through
+ * the `get` Escape's `when` passes it, so the key's availability follows that state.
+ * `RUNG_LADDER` orders the steps. */
+export function pageRung(name        , reading                                ) {
   place(RUNG_LADDER, name);
   const readings = rungs.get(name) ?? [];
   readings.push(reading);
   rungs.set(name, readings);
+  registered.set(registered.peek() + 1);
   return () => {
     const remaining = rungs.get(name)?.filter((item) => item !== reading) ?? [];
     if (remaining.length) rungs.set(name, remaining);
     else rungs.delete(name);
+    registered.set(registered.peek() + 1);
   };
 }
 
 // Resolve from current focus and state. The innermost containing surface takes priority;
 // RUNG_LADDER breaks ties within it and orders steps when focus is outside every surface.
-function rung() {
+function rung(get          ) {
+  get(registered.atom);
   const steps = [];
   for (const name of RUNG_LADDER) {
     for (const reading of rungs.get(name) ?? []) {
-      const step = reading();
+      const step = reading(get);
       if (step) steps.push({ ...step, name });
     }
   }
-  const here = focused();
+  const here = focused(get);
   let surface = null;
   for (const { root } of steps) {
     if (!root || root === document || !renderedUnder(here, root)) continue;
@@ -229,18 +239,18 @@ function rung() {
 export const BACK_OUT = {
   id: "navigation.back",
   keys: ["Escape"],
-  title: () => {
-    const step = rung();
-    return step ? titleOf(step) : "Back";
+  title: (get          ) => {
+    const step = rung(get);
+    return step ? titleOf(get, step) : "Back";
   },
-  description: () => {
-    const step = rung();
-    return step ? descriptionOf(step) : undefined;
+  description: (get          ) => {
+    const step = rung(get);
+    return step ? descriptionOf(get, step) : undefined;
   },
-  when: () => Boolean(rung()),
+  when: (get          ) => Boolean(rung(get)),
   // A step may wait for the page's listeners, as letting go of a control does (panel/page-keys/page.js).
-  waits: () => Boolean(rung()?.waits),
-  run: () => rung()?.out(),
+  waits: (get          ) => Boolean(rung(get)?.waits),
+  run: () => rung(readAtom)?.out(),
 };
 
 function assemble() {
@@ -267,7 +277,7 @@ function assemble() {
     if (name === PAGE) return [{ rows }];
     // Rooted at the surface the live step is inside.
     if (name === RUNGS)
-      return [{ root: () => rung()?.root ?? document, rows: [BACK_OUT] }];
+      return [{ root: (get) => rung(get)?.root ?? document, rows: [BACK_OUT] }];
     if (typeof name !== "string") return [name];
     return scopes.get(name) ?? [];
   });
@@ -278,7 +288,8 @@ function assemble() {
 // owners are still being constructed. So the stack is assembled and checked on the first
 // read of it, by which time every owner stands. The assembled stack is published before
 // that reading, because a row's key set may consult the register on its way to answering.
-export function pageScopes()                              {
+export function pageScopes(get           = readAtom)                              {
+  get(registered.atom);
   // Exports retain widget scopes and the native input claims the dispatcher places
   // among them. Page navigation and chrome have no surfaces in that document.
   if (offlineInteractive) return [ELEMENTS];
@@ -303,9 +314,11 @@ export function touchPresses() {
     return command ? pressesOf(command) : [];
   });
 }
-// The stances, innermost first: each scope with a row marked `exit`, its way out.
-export function stances() {
-  pageScopes();
+// The stances, innermost first: each scope with a row marked `exit`, its way out. A
+// reading through `get` follows the stances declared, as a capture's scope arriving
+// after its module loads.
+export function stances(get           = readAtom) {
+  pageScopes(get);
   return namedScopes().flatMap((scope) => {
     const exit = exitOf(scope);
     return exit ? [{ scope, exit }] : [];
@@ -320,12 +333,12 @@ export const universalCommandReference = () =>
 export const allButCommandReference = (binding        ) =>
   !PAGE_COMMANDS.flatMap((id) => {
     const row = commands.get(id);
-    return id === COMMAND_REFERENCE && row ? bindings(row) : [];
+    return id === COMMAND_REFERENCE && row ? bindings(readAtom, row) : [];
   }).includes(binding);
 // What a surface resting the page's keys still lets through: the reference, and Go-to,
 // whose doors open a surface or put it away from inside it.
 export const pageDoor = (binding        ) =>
   [COMMAND_REFERENCE, GO_TO].some((id) => {
     const row = commands.get(id);
-    return row ? bindings(row).includes(binding) : false;
+    return row ? bindings(readAtom, row).includes(binding) : false;
   });

@@ -116,7 +116,7 @@ import { forgetWritingPlace, mirrorDraft, watchDraft } from "../draft-editors.js
 import { discardDraft, sendDraft } from "../draft-delivery.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { messageWithId } from "./selectors.js";
-import { caretAtKey } from "../../dom/focus-targets.js";
+import { caretAtKey, fieldCaretAtom } from "../../dom/focus-targets.js";
 import { focusDestination } from "../../dom/focus.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
@@ -129,7 +129,7 @@ import { sizeObserver } from "../../lib/frame-pass.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { offer, offerAction } from "../../lib/controls.js";
 import { raiseError } from "../../transport/errors.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
 import type { MessageHandle } from "./messages.js";
 import type { createThreadActions } from "./actions.js";
 import type { WireInput } from "../composition-input.js";
@@ -322,8 +322,8 @@ export function threadRewrites({
         revealEditor(message, caretLine),
     },
     editLast: {
-      available: () => {
-        drawn.read();
+      available: (get: AtomRead) => {
+        get(drawn.atom);
         return Boolean(lastEditable());
       },
       open: () => lastEditable()?.openEdit({ walked: true }),
@@ -565,8 +565,10 @@ export class MessageEditor {
           // A walk passes over words as they stand: words the user changed hold ↑ for
           // the caret, as a reply box holding words does, until Save or Escape. It
           // starts where the caret stood as the key went down, before the field's own ↑
-          // took it to the start of a first line; a held ↑'s repeats run no row.
-          when: () => {
+          // took it to the start of a first line; a held ↑'s repeats run no row. A
+          // reading through `get` follows the field's words and caret.
+          when: (get) => {
+            get(fieldCaretAtom);
             const [start, end] = caretAtKey(this.input) ?? [
               this.input.selectionStart,
               this.input.selectionEnd,

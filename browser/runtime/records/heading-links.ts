@@ -54,8 +54,10 @@ import {
 import { copyControl } from "../transport/copy-control.js";
 import { anchorReading, nameAnchor } from "../dom/css-anchors.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { inlineStyle, keeps, keepsHidden, layoutPx } from "../lib/keeps.js";
 import { pageScope } from "../dom/keyboard/register.js";
+import { documentChangesAtom } from "../state/semantic-state.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { HEADING, pageQueryAll } from "../readings/passages.js";
 import { upFrom } from "../lib/shadow-tree.js";
@@ -296,7 +298,7 @@ export function watchHeadingLinks() {
   // Tab starts (dom/focus-layers.js, `letGo`), so the link is read once the script has ended.
   onCurrentLocation((node) =>
     queueMicrotask(() => {
-      const at = focused();
+      const at = focused(readAtom);
       if (node !== (at === document.body ? null : at)) return;
       stand(
         node?.nodeType === Node.ELEMENT_NODE
@@ -307,9 +309,16 @@ export function watchHeadingLinks() {
   );
   pageScope("heading", {
     title: "On a section heading",
-    root: focused,
-    at: () => Boolean(headingOn(focused())),
-    when: () => pageQueryAll(HEADING).some((heading) => headingOn(heading)),
+    root: (get) => focused(get),
+    // A heading's address is the authored page's, which a revision presents.
+    at: (get) => {
+      get(documentChangesAtom);
+      return Boolean(headingOn(focused(get)));
+    },
+    when: (get) => {
+      get(documentChangesAtom);
+      return pageQueryAll(HEADING).some((heading) => headingOn(heading));
+    },
     rows: [
       {
         id: "heading.link.copy",
@@ -318,7 +327,7 @@ export function watchHeadingLinks() {
         // The link's own control beside the heading takes a finger.
         touch: false,
         run: async () => {
-          const link = stand(headingOn(focused()));
+          const link = stand(headingOn(focused(readAtom)));
           if (link) link.control.click();
         },
       },

@@ -46,6 +46,7 @@ import { repaint } from "../../dom/repaint.js";
 import { scrolling, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
 
 
+import { readAtom } from "../../base/state-atom.js";
 
 export const commandHintLayer = Object.assign(document.createElement("div"), {
   className: "lf-ui lf-key-chips lf-command-binding-badges",
@@ -88,10 +89,10 @@ function hintRoutes(available                                             ) {
 
       = [];
   for (const [row, reachable] of available) {
-    const routes = commandRoutes(row);
+    const routes = commandRoutes(readAtom, row);
     const contributions = routes.length
       ? routes.filter(boundRoute).filter((route) => reachable.has(route.binding))
-      : bindings(row)
+      : bindings(readAtom, row)
           .filter((binding) => reachable.has(binding))
           .map((binding) => ({ ...row, binding }));
     for (const contribution of contributions) {
@@ -102,9 +103,9 @@ function hintRoutes(available                                             ) {
       // Undefined (or a cell returning undefined) asks for no face; explicit null asks
       // for a chip.
       if (badge === undefined) continue;
-      const bindingBadge = word(badge);
+      const bindingBadge = word(readAtom, badge);
       if (bindingBadge === undefined) continue;
-      const control = commandElement(row, contribution);
+      const control = commandElement(readAtom, row, contribution);
       if (control == null) continue;
       const reference = routedCommand(contribution);
       const original = reference?.row ?? row;
@@ -156,7 +157,7 @@ function hintRoutes(available                                             ) {
  * A chip the paint withholds, for want of a free corner or while a scroll settles, is
  * still counted, so a preview leaves its key unsaid there too. */
 export const drawnKeys = (control         )           =>
-  advertisesKeys()
+  advertisesKeys(readAtom)
     ? hintRoutes(reachingNow().available)
         .filter((route) => route.control === control)
         .map(({ binding }) => spell(binding))
@@ -243,10 +244,10 @@ export function createCommandHints({
   function paint() {
     // Read afresh, since the painters before this one may have moved what is live, and
     // the frame's accessible shortcuts read the same (dom/keyboard/control-keys.js).
-    const { available } = reachingNow({ fresh: true });
+    const { available } = reachingNow();
     // A touch screen gets the accessible shortcuts and no faces: a digit drawn where the
     // user has no keyboard names a press they cannot make (`advertisesKeys`).
-    const visualRoutes = advertisesKeys() ? hintRoutes(available) : [];
+    const visualRoutes = advertisesKeys(readAtom) ? hintRoutes(available) : [];
     hasRoutes = visualRoutes.length > 0;
     if (!visualRoutes.length) {
       restoreBindingBadges();
@@ -392,7 +393,11 @@ export function createCommandHints({
   }
 
   // A scroll's first event repaints with every face worn; its end measures the faces
-  // and seats the chips again.
+  // and seats the chips again. Any scroll may move what the hints wear, whether it carries
+  // a control or a script places one by what the scroll moved, as the margin's pins
+  // follow the page from a fixed layer. So does each pass of the margin's layout, which
+  // says so as it ends (annotation-overlay/margin-layout.js, `writeLayout`), as a pin
+  // that opens its options as a walk reaches it moves its controls.
   const paintAgain = () => hasRoutes && repaint();
   const scrolled = () => {
     if (!paintedMoving) paintAgain();
@@ -404,11 +409,13 @@ export function createCommandHints({
     mounted = true;
     stopScrolls = watchScrolls(scrolled);
     stopScrollEnds = watchScrollEnds(paintAgain);
+    document.addEventListener("lf-margin-layout", paintAgain);
   }
   function destroy() {
     if (mounted) {
       stopScrolls();
       stopScrollEnds();
+      document.removeEventListener("lf-margin-layout", paintAgain);
     }
     paintedMoving = false;
     mounted = false;

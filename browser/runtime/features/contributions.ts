@@ -22,6 +22,9 @@ import {
   forgetContributionControls,
 } from "./contribution-controls.js";
 import { focusDestination, focused } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import type { ReadingOptions } from "./contribution-controls.js";
 import type {
   ContributionModel,
@@ -113,6 +116,49 @@ function publishReading(offered: ContributionSource) {
     offered,
     readPublication(offered, offered.reading, offered.model.source),
   );
+  hearAvailability(offered);
+}
+
+// Whether each entry that owns a command is disabled, read through `get`, one atom per
+// entry of a registration's current reading. A registration hears its entries' while it
+// stands, and publishes again when one moves; every pass that paints keys reads them
+// again, since a command's predicate may read a widget's nodes.
+const registry = documentRuntime.registry;
+const hearing = new Map<
+  ContributionSource,
+  { readonly atoms: readonly Atom.Atom<boolean>[]; readonly stop: () => void }
+>();
+function hearAvailability(offered: ContributionSource) {
+  hearing.get(offered)?.stop();
+  hearing.delete(offered);
+  if (!contributions.has(offered)) return;
+  const owning = offered.reading.entries.filter(contributionOwnsCommand);
+  const atoms = owning.map((entry) =>
+    Atom.make((get) => contributionCommandDisabled(get, entry)),
+  );
+  // Held before any subscription is made, so one that throws leaves those already made
+  // for the next hearing to stop.
+  const stops: (() => void)[] = [];
+  hearing.set(offered, {
+    atoms,
+    stop: () => {
+      for (const stop of stops) stop();
+    },
+  });
+  // Hearing reads each entry's command, whose control lookup is part of publishing the
+  // reading, so it settles no older update.
+  publishing++;
+  try {
+    owning.forEach((entry, index) =>
+      stops.push(
+        registry.subscribe(atoms[index]!, (disabled) => {
+          if (entry.disabled !== disabled) offered.registration.update();
+        }),
+      ),
+    );
+  } finally {
+    publishing--;
+  }
 }
 
 const contributions = new Set<ContributionSource>();
@@ -132,18 +178,20 @@ function settle() {
 }
 
 export const contributionEntries = () => contributions.values();
-// Private command closures are invalidated by paintKeys. Refresh only a changed
-// projection, before native controls and shortcut attributes consume that reading.
+// A refresh that moves an entry publishes its registration again, which hears its new
+// reading, so the pass reads the registrations heard as it began, each until one of its
+// own entries' moves replaces it. An entry whose reading fails is reported, and every
+// other one is still read.
 watchCommandAvailability(() => {
-  for (const offered of contributions)
-    if (
-      offered.reading.entries.some(
-        (entry) =>
-          contributionOwnsCommand(entry) &&
-          entry.disabled !== contributionCommandDisabled(entry),
-      )
-    )
-      offered.registration.update();
+  for (const [offered, heard] of [...hearing])
+    for (const atom of heard.atoms) {
+      if (hearing.get(offered) !== heard) break;
+      try {
+        registry.refresh(atom);
+      } catch (error) {
+        reportError(error);
+      }
+    }
 });
 // A render that reads every contribution presents whatever change was owed.
 export function presentingContributions() {
@@ -222,7 +270,7 @@ export function registerContribution({
         !current ||
         !current.visible ||
         (contributionOwnsCommand(current)
-          ? contributionCommandDisabled(current)
+          ? contributionCommandDisabled(readAtom, current)
           : current.disabled) ||
         current.behavior === "status"
       )
@@ -235,7 +283,7 @@ export function registerContribution({
         invoke(
           { id: route?.id ?? row.id, row, entry: { route } },
           run,
-          context.origin ?? focused(),
+          context.origin ?? focused(readAtom),
         );
       } else if (!command) {
         const action = offered.unscoped.find(({ entry }) => entry === current);
@@ -274,6 +322,7 @@ export function registerContribution({
     },
     unregister() {
       if (!contributions.delete(offered)) return;
+      hearAvailability(offered);
       forgetContributionControls(offered);
       changed();
     },
@@ -288,6 +337,7 @@ export function registerContribution({
     registration,
   };
   contributions.add(offered);
+  hearAvailability(offered);
   changed();
   return registration;
 }

@@ -28,11 +28,7 @@ import {
 } from "../base/voice.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
-import {
-  currentLocationIn,
-  focusDestination,
-  focusRevisionAtom,
-} from "../dom/focus.js";
+import { currentLocationIn, focusDestination, focused } from "../dom/focus.js";
 import { letGo } from "../dom/focus-layers.js";
 import { documentHoldsKeysAtom, inputCount, readCaret } from "../dom/focus-targets.js";
 import {
@@ -156,7 +152,7 @@ function passingFacts(says: ReadonlySet<string>, get: AtomRead) {
   let offers = false;
   if (notice.press !== null) {
     get(documentHoldsKeysAtom);
-    if (notice.about !== null && says.has(notice.about)) get(focusRevisionAtom);
+    if (notice.about !== null && says.has(notice.about)) focused(get);
     offers = pressKeys(get, notice.press).length > 0;
   }
   const said = notice.about !== null && !offers && says.has(notice.about);
@@ -269,7 +265,8 @@ export function createFieldController({
   // Whether the field takes no words now (`closed`), read from the dispatcher as the
   // repaint frame reads it, so a command in the task that ends a stance, as a Go-to
   // destination's after `g i`, finds the field open before that frame paints it.
-  const stanceHolds = () => stanceWords(innermostStance()?.scope) !== null;
+  const stanceHolds = (get: AtomRead) =>
+    stanceWords(get, innermostStance(get)?.scope) !== null;
 
   // The newest error the field can say, which it says where nothing newer claims it
   // (field-readings.js, "error").
@@ -348,20 +345,20 @@ export function createFieldController({
   // out, so Close stands only where the page shows keys. It asks the dispatcher whether
   // a stance stands now (`innermostStance`), as `fieldExit` does.
   function stanceClose(get: AtomRead): BoxPress | null {
-    const held = innermostStance();
+    const held = innermostStance(get);
     const exit = held
       ? readPageControls(get, { exitOnly: true }).find((entry) => entry.exit)
       : null;
-    get(documentHoldsKeysAtom);
-    if (!held || !exit || !advertisesKeys()) return null;
+    if (!held || !exit || !advertisesKeys(get)) return null;
     return {
       word: actionName("close"),
       // Read at each ask, as a notice's press's key is (`pressReading`).
       get keys() {
-        const escape = escapeInvocation();
+        const escape = escapeInvocation(readAtom);
         const ends =
           escape !== null &&
-          (escape.row === held.exit || rowTitle(escape.row) === rowTitle(held.exit));
+          (escape.row === held.exit ||
+            rowTitle(readAtom, escape.row) === rowTitle(readAtom, held.exit));
         return ends ? [spell("Escape")] : [];
       },
       run: () => exit.press?.(null),
@@ -420,10 +417,12 @@ export function createFieldController({
   const reopenPress = (): BoxPress => ({
     word: actionName(REOPEN_THREAD.action),
     get keys() {
-      return currentLocationIn(host) ? pressKeys(readAtom, REOPEN_THREAD) : [];
+      return currentLocationIn(readAtom, host)
+        ? pressKeys(readAtom, REOPEN_THREAD)
+        : [];
     },
     run: () => {
-      if (currentLocationIn(host) && REOPEN_THREAD.command !== null)
+      if (currentLocationIn(readAtom, host) && REOPEN_THREAD.command !== null)
         pressCommand(REOPEN_THREAD.command);
     },
   });
@@ -445,10 +444,9 @@ export function createFieldController({
     const page = !key;
     const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
     const error = fieldError(get);
-    get(documentHoldsKeysAtom);
     return readField({
       thread: !page,
-      keys: advertisesKeys(),
+      keys: advertisesKeys(get),
       writing: writesInWith(get, input),
       error: error && {
         message: error.message,
@@ -501,7 +499,7 @@ export function createFieldController({
     // A walk gone on to the page, leaving the thread's view open above the stop it
     // reached (`clearFor`), names that stop alone: the user is at it now, not at this
     // thread's turn.
-    const away = Boolean(position) && !currentLocationIn(host);
+    const away = Boolean(position) && !currentLocationIn(readAtom, host);
     const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
     const word = away ? null : drawn.resolved ? settled : drawn.attention?.word;
     const lead = !word
@@ -617,10 +615,10 @@ export function createFieldController({
           id: "comment.page.draft",
           touch: false,
           keys: ["Mod+s"],
-          title: () => (sync.value().trim() ? "save draft" : "restore draft"),
-          when: () => !stanceHolds(),
+          title: (get) => (get(sync.emptyAtom) ? "restore draft" : "save draft"),
+          when: (get) => !stanceHolds(get),
           run: () => {
-            if (errorOver(input)) {
+            if (errorOver(readAtom, input)) {
               passErrorsAt(input);
               return;
             }

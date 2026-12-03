@@ -23,7 +23,12 @@
    The response surface (annotations/composing/surface.js) constructs the command owner with its bar's
    commands and boot's travel, delivery, and repaint capabilities. Importing this module exposes only passive nodes and live draft
    readings. mount binds the field and its controls after those owners exist. */
-import { createStateAtom } from "../../base/state-atom.js";
+import {
+
+  createStateAtom,
+  mirrored,
+  readAtom,
+} from "../../base/state-atom.js";
 import { responseAction } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction } from "../../lib/controls.js";
@@ -37,6 +42,7 @@ import {
   composerCtx,
   composerPayload,
   draftContexts,
+  draftsAtom,
   isComposerDraft,
   loadDraft,
   noticeDraftKept,
@@ -52,7 +58,7 @@ import { sendMessage } from "../../records/draft-delivery.js";
 import { pageSelection } from "./capture.js";
 import { anchorForRange } from "../../readings/anchor-resolution.js";
 import { THREAD } from "../../records/thread/selectors.js";
-import { keys, paintKeys } from "../../dom/keyboard/scopes.js";
+import { keys } from "../../dom/keyboard/scopes.js";
 import { showNativeLayer, closeNativeLayer } from "../../dom/keyboard/layer-stack.js";
 import { pageScope } from "../../dom/keyboard/register.js";
 import {
@@ -237,7 +243,6 @@ const boxOpen = createStateAtom(false);
 const pendingAnchor = createStateAtom               (null, { equals: alike });
 const pendingAbout = createStateAtom                 (null);
 const pendingDrawing = createStateAtom                     (null, { equals: alike });
-export const composerOpen = boxOpen.read;
 export const composerOpenAtom = boxOpen.atom;
 export const composerAbout = pendingAbout.read;
 export const composerDraft = ()              => ({
@@ -321,15 +326,20 @@ export function createSelectionComposer({
   // Every passage's draft that holds a drawing, box up or not: each is ink the user drew
   // and has neither sent nor taken back, so the page shows all of it. `open` says the
   // composer stands on it now.
-  function heldDrawings() {
-    const at = composerCtx(pendingAnchor.read());
+  function heldDrawings(get          ) {
+    get(draftsAtom);
+    const at = composerCtx(get(pendingAnchor.atom));
     const held = [];
     for (const ctx of draftContexts()) {
       if (!ctx.startsWith(COMPOSER_KEY)) continue;
       const record = composerRecord(ctx);
-      const drawing = ctx === at ? pendingDrawing.read() : record?.drawing;
+      const drawing = ctx === at ? get(pendingDrawing.atom) : record?.drawing;
       if (!record || !drawing) continue;
-      held.push({ anchor: record.anchor, drawing, open: boxOpen.read() && ctx === at });
+      held.push({
+        anchor: record.anchor,
+        drawing,
+        open: get(boxOpen.atom) && ctx === at,
+      });
     }
     return held;
   }
@@ -372,7 +382,8 @@ export function createSelectionComposer({
   // and nothing else as empty.
   const holdsContent = (draft                           ) =>
     Boolean(draft || pendingDrawing.read());
-  const composerHolds = () => holdsContent(syncComposer.value());
+  const composerHolds = (get           = readAtom) =>
+    !get(syncComposer.emptyAtom) || Boolean(get(pendingDrawing.atom));
 
   // The composer's suggest-mode rendering — the offer of it, the button label and the
   // placeholder — derived from the current state in one place, so the four paths that
@@ -408,7 +419,10 @@ export function createSelectionComposer({
     focusDestination(composerInput, "return");
   }
 
-  let responseOptionsOpen = false;
+  // Whether the response options stand open, and whether any stand to open, which the
+  // box's keys read through `get`.
+  const optionsOpen = createStateAtom(false);
+  const optionsStand = createStateAtom(false);
   const availableResponseOptions = () => {
     const controls                                = fabOptions.querySelectorAll(
       ".lf-response-action:not([hidden])",
@@ -416,12 +430,12 @@ export function createSelectionComposer({
     return [...controls];
   };
 
-  const responseOptionsAreOpen = () => responseOptionsOpen;
+  const responseOptionsAreOpen = (get           = readAtom) => get(optionsOpen.atom);
   const responseOptionsAvailable = () => availableResponseOptions().length > 0;
   const responseOptionButtons = () =>
     availableResponseOptions().filter((control) => control.checkVisibility());
-  const focusedResponseOption = () =>
-    responseOptionButtons().find((control) => control === focused()) ?? null;
+  const focusedResponseOption = (get          ) =>
+    responseOptionButtons().find((control) => control === focused(get)) ?? null;
   const responseReactionButtons = () =>
     responseOptionButtons().filter((control) => control.classList.contains("lf-react"));
 
@@ -433,7 +447,7 @@ export function createSelectionComposer({
     focusDestination(
       cycledRow(
         choices,
-        choices.find((control) => control === focused()),
+        choices.find((control) => control === focused(readAtom)),
         backward ? -1 : 1,
       ),
       "move",
@@ -445,14 +459,13 @@ export function createSelectionComposer({
     // where it put them.
     const mayFocus = retainUserIntent();
     void fabPositioned().then((positioned) => {
-      if (!positioned || !responseOptionsOpen) return;
+      if (!positioned || !optionsOpen.peek()) return;
       const options = responseOptionButtons();
       const destination =
         focus === "reaction"
           ? options.find((control) => control.classList.contains("lf-react"))
           : options[0];
       if (destination) mayFocus.handoff(() => focusDestination(destination, "move"));
-      paintKeys();
     });
   };
 
@@ -460,21 +473,20 @@ export function createSelectionComposer({
     open         ,
     { focus = null }                                          = {},
   ) {
-    const next = Boolean(open && fabAnchorAt() && responseOptionsAvailable());
-    if (next === responseOptionsOpen) {
+    const next = Boolean(open && fabAnchorAt(readAtom) && responseOptionsAvailable());
+    if (next === optionsOpen.peek()) {
       if (next && focus) focusResponseOption(focus);
       return next;
     }
     if (next) setReact(false);
-    responseOptionsOpen = next;
+    optionsOpen.set(next);
     if (next) showNativeLayer(fabOptions, { source: fabOptionsTrigger });
     else closeNativeLayer(fabOptions);
     if (next && focus) focusResponseOption(focus);
-    paintKeys();
     return next;
   }
 
-  function syncResponseOptions(anchor                = fabAnchorAt()) {
+  function syncResponseOptions(anchor                = fabAnchorAt(mirrored)) {
     keepsHidden(
       fabSuggest,
       !(
@@ -484,7 +496,8 @@ export function createSelectionComposer({
       ),
     );
     keepsHidden(fabOptionsTrigger, !responseOptionsAvailable());
-    if (responseOptionsOpen && !responseOptionsAvailable()) setResponseOptions(false);
+    optionsStand.set(responseOptionsAvailable());
+    if (optionsOpen.peek() && !responseOptionsAvailable()) setResponseOptions(false);
   }
 
   function resetResponseOptions() {
@@ -901,12 +914,12 @@ export function createSelectionComposer({
       if (!isNativeLayer(fabOptions)) setResponseOptions(false);
     });
     onCurrentLocation((node                ) => {
-      if (node && responseOptionsOpen && !fabBar.contains(node))
+      if (node && optionsOpen.peek() && !fabBar.contains(node))
         setResponseOptions(false);
     });
     fab.onclick = () => {
-      if (!fabAnchorAt()) return;
-      openComposer(fabAnchorAt(), "");
+      if (!fabAnchorAt(readAtom)) return;
+      openComposer(fabAnchorAt(readAtom), "");
     };
   }
   // The other-responses disclosure. Its choices apply only while focus is inside them, so
@@ -934,9 +947,9 @@ export function createSelectionComposer({
         .map((emoji, index) => `${index + 1} ${emoji}`)
         .join(", "),
     title: "react",
-    when: () =>
-      reactionAvailable() &&
-      !takesLetters(focused()) &&
+    when: (get) =>
+      reactionAvailable(get) &&
+      !takesLetters(focused(get)) &&
       responseReactionButtons().length > 0,
     runKey: (binding        ) => responseReactionButtons()[+binding - 1]?.click(),
   };
@@ -946,7 +959,7 @@ export function createSelectionComposer({
     keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
     title: "move",
     repeat: true,
-    when: () => focusedResponseOption() !== null,
+    when: (get) => focusedResponseOption(get) !== null,
     runKey: stepResponseOptions,
   };
   const RESPONSE_ACTIVATE          = {
@@ -954,14 +967,14 @@ export function createSelectionComposer({
     touch: false,
     keys: PRESS,
     title: "choose",
-    when: () => {
-      const option = focusedResponseOption();
+    when: (get) => {
+      const option = focusedResponseOption(get);
       return (
         option !== null &&
-        (!option.classList.contains("lf-react") || reactionAvailable())
+        (!option.classList.contains("lf-react") || reactionAvailable(get))
       );
     },
-    run: () => focusedResponseOption()?.click(),
+    run: () => focusedResponseOption(readAtom)?.click(),
   };
   const RESPONSE_CLOSE          = {
     id: "response.close",
@@ -987,7 +1000,7 @@ export function createSelectionComposer({
   pageScope("response options", {
     title: RESPONSE_OPTIONS_TITLE,
     escape: "inner",
-    at: () => responseOptionsAreOpen() && focused() === fabInput,
+    at: (get) => responseOptionsAreOpen(get) && focused(get) === fabInput,
     rows: responseOptionRows(),
   });
   function declareResponseOptionKeys() {
@@ -1007,6 +1020,7 @@ export function createSelectionComposer({
     composerHolds,
     responseOptionsAreOpen,
     responseOptionsAvailable,
+    responseOptionsStand: (get          ) => get(optionsStand.atom),
     setResponseOptions,
     syncResponseOptions,
     resetResponseOptions,

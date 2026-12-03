@@ -63,7 +63,7 @@ import {
   readObligations,
   retainUserIntent,
   scrollIntoView,
-
+  readAtom,
 } from "/runtime/widget-api.js";
 import {
   actionPress,
@@ -356,7 +356,7 @@ const Motion = Mount.makeStream(
                 const next = cardAt(cards, move.next);
                 const answered = move.reason === "answer";
                 const here = focused();
-                const place = here && placeOf(here);
+                const place = here && placeOf(readAtom, here);
                 const hidden = [previous ?? end, next ? undefined : forward];
                 const inside = hidden.some(
                   (node) =>

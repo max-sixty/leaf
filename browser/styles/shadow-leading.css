@@ -8,6 +8,14 @@
     display: none !important;
   }
   @media screen {
+    /* A fold Leaf restores as it arrives shows at rest, as in the document (base.css). */
+    [data-lf-restoring],
+    [data-lf-restoring]::details-content,
+    [data-lf-restoring] *,
+    [data-lf-restoring] *::before,
+    [data-lf-restoring] *::after {
+      transition: none !important;
+    }
     @container style(--lf-before-presentation: 1) {
       *,
       *::before,

@@ -338,7 +338,6 @@ function adopt(
     record ??
     (shown && !shown.settled ? { attempt: shown.attempt, settled: true } : shown);
   if (next === null) return false;
-  moving.delete(ctx);
   draftCache.set(ctx, {
     record: next as DraftRecord,
     stored: next.settled ? null : next.attempt,
@@ -571,16 +570,6 @@ function takeWaitingDrafts() {
 // another tab or device would find.
 export const draftsWaiting = () =>
   [...draftCache.values()].filter(({ durable }) => !durable).length;
-// Words whose box is gone move into the page's draft (`moveDraft`), and leave the
-// draft they came from once the server holds them there: once it takes the generation
-// carrying them, or a later one this document wrote over it (`carrying`). Words
-// another tab or device wrote there meanwhile take them in (`adopt`), and the
-// generation holding both carries them; where those words already hold them, the move
-// ends and they stay where they were too.
-const moving: Map<
-  string,
-  { from: string; attempt: string; carrying: WeakSet<DraftRecord> }
-> = new Map();
 // The server's answer to a write: the draft as it now holds it. A generation this
 // document's words go over (`replaces`) leaves them standing; any other is another
 // tab's or device's, which takes in the words this document has yet to send
@@ -617,17 +606,10 @@ function heardWrite(
     durable: copy.durable || (written && copy.record === sent),
     ours: new Set(),
   });
-  const move = moving.get(ctx);
-  let left: string | null = null;
-  if (move && written && move.carrying.has(sent)) {
-    moving.delete(ctx);
-    if (settleDraft(move.from, move.attempt)) left = move.from;
-  }
   if (spoken) tellRecord(ctx);
-  if (left) tellRecord(left);
 }
 
-type DraftPart = "comment" | "reply" | "rewrite";
+type DraftPart = "page" | "comment" | "reply" | "rewrite";
 
 // A message draft is kept under what it is written about, and it stays there until it
 // is sent or put away. The contexts below, named only here, say which subject each
@@ -635,9 +617,11 @@ type DraftPart = "comment" | "reply" | "rewrite";
 // panel/threads-controller.ts, `draftsListing`), and a press on a row or Resume writing brings the
 // user back to one (`createWritingResume`). Opening another box opens that box's own
 // draft and moves no words into it. Rejected: an explicit Comment on
-// another target, or `c` into a thread, moving the unsent words there. Words move only
-// when their box is gone, into the page's draft (`moveToPage`).
-// - `page`: the page's own comment, the floating panel's field (`PAGE_DRAFT`);
+// another target, or `c` into a thread, moving the unsent words there. Words move when
+// their box is gone (`moveToPage`), or when parked from or restored into the page's
+// draft (`swapPageDraft`).
+// - `page`: the page's own comment (`PAGE_DRAFT`, unlisted) or a saved page comment
+//   (`pageDraftContext`, listed under Drafts);
 // - `comment`: a comment on a passage or element, under its anchor's key
 //   (`composerCtx`), its record holding the anchor (`ComposerDraft`);
 // - `reply`: a thread's reply box, under the thread's key (`threadKey`, a first
@@ -645,10 +629,13 @@ type DraftPart = "comment" | "reply" | "rewrite";
 // - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
 // Any other draft, such as a widget's edit, is a value rather than a message.
 const PREFIX: Record<DraftPart, string> = {
+  page: "page:",
   comment: "composer:",
   reply: "reply:",
   rewrite: "rewrite:",
 };
+export const pageDraftContext = (id: string) => PREFIX.page + id;
+export const isSavedPageDraft = (ctx: string) => ctx.startsWith(PREFIX.page);
 export const commentContext = (key: string) => PREFIX.comment + key;
 export const replyContext = (key: string) => PREFIX.reply + key;
 export const rewriteContext = (id: string) => PREFIX.rewrite + id;
@@ -750,8 +737,6 @@ export const draftHasContent = (ctx: string) =>
   Boolean(unsettledDraftRecord(ctx)?.text);
 const keepDraft = (ctx: string, record: DraftRecord) => {
   const copy = draftCache.get(ctx);
-  const move = moving.get(ctx);
-  if (move && copy && move.carrying.has(copy.record)) move.carrying.add(record);
   draftCache.set(ctx, {
     record,
     stored: copy?.stored ?? null,
@@ -810,10 +795,11 @@ export const clearDraft = (ctx: string) => {
   if (!current || current.settled) return false;
   return settleDraft(ctx, current.attempt);
 };
-// Words whose box is gone move into another draft (`moveToPage`), the one move a
-// draft makes. The source settles once the server holds the words in the destination
-// (`moving`), so a destination write it turns away never discards them. Moves any held
-// reply with the draft and returns the moved text for callers to announce.
+// Words whose box is gone move into another draft (`moveToPage`), joining any held
+// reply already there. Both `moveDraft` and `swapPageDraft` write the destination and
+// settle the source immediately: the destination's non-durable copy stays carried by
+// normal writes, `adopt` (which merges another tab's concurrent generation via
+// `bothWords`), and `WAITING_DRAFTS`.
 export function moveDraft(from: string, to: string, text: string): string | null {
   const source = activeDraftRecord(from);
   if (!source || from === to) return null;
@@ -821,13 +807,29 @@ export function moveDraft(from: string, to: string, text: string): string | null
   const held =
     [carriedHeld(to), carriedHeld(from)].filter(Boolean).join("\n\n") || null;
   saveDraft(to, text, undefined, held);
-  const moved = rawDraftRecord(to);
-  if (offlineInteractive || !moved) {
-    const settled = settleDraft(from, source.attempt);
-    if (settled) tellRecord(from);
-  } else
-    moving.set(to, { from, attempt: source.attempt, carrying: new WeakSet([moved]) });
+  if (settleDraft(from, source.attempt)) tellRecord(from);
   return activeDraftRecord(to)?.text ?? text;
+}
+// Move a page draft (`from`) into `to` — optionally parking `to`'s current words into
+// `parkTo` — settling `from` immediately under the same rule as `moveDraft`, without
+// merging `to`'s previous refused reply onto `from`.
+export function swapPageDraft(
+  from: string,
+  to: string,
+  parkTo: string | null = null,
+): { text: string; parked: boolean } | null {
+  const source = activeDraftRecord(from);
+  if (!source || from === to) return null;
+  const current = activeDraftRecord(to);
+  const parked = Boolean(parkTo && current?.text.trim());
+  if (parked && parkTo && current)
+    saveDraft(parkTo, current.text, undefined, current.held ?? null);
+  saveDraft(to, source.text, undefined, source.held ?? null);
+  settleDraft(from, source.attempt);
+  tellRecord(from);
+  const text = activeDraftRecord(to)?.text ?? source.text;
+  tellDraft(to, text);
+  return { text, parked };
 }
 export const loadDraft = (ctx: string) => activeDraftRecord(ctx);
 export const draftContexts = () => [...draftCache.keys()];
@@ -839,7 +841,7 @@ export type ListedDraft =
       payload: Partial<ComposerDraft> | undefined;
     }
   | {
-      part: "reply" | "rewrite";
+      part: "page" | "reply" | "rewrite";
       name: string;
       context: string;
     };
@@ -872,7 +874,7 @@ const listsAlike = (was: DraftPayload | undefined, now: DraftPayload | undefined
   LISTED.every((key) => alike(field(was, key), field(now, key)));
 function listDraft(ctx: string) {
   const subject = draftSubject(ctx);
-  if (!subject || subject.part === "page") return;
+  if (!subject || (subject.part === "page" && subject.name === null)) return;
   const record = activeDraftRecord(ctx);
   const holds = holdsWork(record);
   const was = listing.get(ctx);
@@ -902,8 +904,8 @@ function listDraft(ctx: string) {
   else listing.delete(ctx);
   listed.set(Object.freeze([...listing.values()]));
 }
-// Where on the page a listed draft is about, as an anchor: a comment's. A reply or
-// rewrite has none of its own; it stands where its thread does.
+// Where on the page a listed draft is about, as an anchor: a comment's. A page comment,
+// reply, or rewrite has none of its own.
 export const draftAnchor = (draft: ListedDraft): Anchor | null =>
   draft.part === "comment" ? (draft.payload?.anchor ?? null) : null;
 // What Send makes of a listed draft, the word every view of it ends on.
@@ -912,9 +914,11 @@ export const draftSends = (draft: ListedDraft) =>
     ? draft.payload?.suggest
       ? "Suggestion"
       : "Comment"
-    : draft.part === "reply"
-      ? "Reply"
-      : "Edit";
+    : draft.part === "page"
+      ? "Comment"
+      : draft.part === "reply"
+        ? "Reply"
+        : "Edit";
 
 // ---------- writing place ----------
 // Resume writing is mechanical page state: only a content edit changes its destination;
@@ -970,6 +974,22 @@ const hasWritingPlace = createStateAtom(writingPlace !== null);
 export const currentWritingPlace = () => writingPlace;
 export const findWritingPlace = (ctx: string) =>
   [writingPlace, ...earlierPlaces].find((place) => place?.context === ctx) ?? null;
+export function latestSavedPageDraft(): string | null {
+  for (const place of [writingPlace, ...earlierPlaces.slice().reverse()])
+    if (
+      place &&
+      isSavedPageDraft(place.context) &&
+      activeDraftRecord(place.context)?.text.trim()
+    )
+      return place.context;
+  const list = draftsReading();
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const entry = list[i];
+    if (entry && entry.part === "page" && activeDraftRecord(entry.context)?.text.trim())
+      return entry.context;
+  }
+  return null;
+}
 
 // What a box that stops showing the user's words says, once: that they are kept, with
 // Resume writing, the press that brings them back, at the panel field's end, where the

@@ -28,8 +28,13 @@ import {
 } from "../base/voice.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
-import { currentLocationIn, focusRevisionAtom } from "../dom/focus.js";
-import { documentHoldsKeysAtom, inputCount } from "../dom/focus-targets.js";
+import {
+  currentLocationIn,
+  focusDestination,
+  focusRevisionAtom,
+} from "../dom/focus.js";
+import { letGo } from "../dom/focus-layers.js";
+import { documentHoldsKeysAtom, inputCount, readCaret } from "../dom/focus-targets.js";
 import {
   advertisesKeys,
   spell,
@@ -53,20 +58,28 @@ import { sectionsInView } from "../readings/reading-place.js";
 import {
   draftsAtom,
   loadDraft,
+  noticeDraftKept,
   PAGE_DRAFT,
   saveDraft,
   tellDraft,
 } from "../records/drafts.js";
 import { mirrorDraft } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
+import { parkPageDraft, popPageDraft } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
 
 import { RESOLVED } from "../records/thread/workflow.js";
 import { walkWords } from "../records/walk-position.js";
 import { onUserCountAtom } from "../state/queue-api.js";
-import { errorsAtom, passErrors } from "../transport/errors.js";
+import {
+  errorOver,
+  errorsAtom,
+  passErrors,
+  passErrorsAt,
+} from "../transport/errors.js";
 import {
   answeringStepAtom,
+  notice,
 
   noticeReadingAtom,
 } from "../transport/notifications.js";
@@ -599,6 +612,39 @@ export function createFieldController({
           : PAGE_FIELD_NAME,
       sends: "send",
       sendClass: "lf-fp-send",
+      rows: [
+        {
+          id: "comment.page.draft",
+          touch: false,
+          keys: ["Mod+s"],
+          title: () => (sync.value().trim() ? "save draft" : "restore draft"),
+          when: () => !stanceHolds(),
+          run: () => {
+            if (errorOver(input)) {
+              passErrorsAt(input);
+              return;
+            }
+            const raw = sync.value();
+            if (raw.trim()) {
+              sync.cancelDictation();
+              if (!parkPageDraft(raw, readCaret(input))) return;
+              noticeDraftKept();
+              letGo(host);
+              retype();
+              void paint();
+              return;
+            }
+            const popped = popPageDraft();
+            if (!popped) {
+              notice("No saved drafts");
+              return;
+            }
+            focusDestination(input, "move", { caret: popped.selection });
+            retype();
+            void paint();
+          },
+        },
+      ],
       save: (text) => {
         saveDraft(PAGE_DRAFT, text);
         tellDraft(PAGE_DRAFT, text);

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from interact_support import publish
+from interact_support import PAGE, fresh_process, publish
 
 from leaf.base.findings import Finding, Rejected
 from leaf.base.leases import lock_is_held
@@ -23,9 +23,10 @@ from leaf.pages.render_gate.command import (
     desktop_viewport,
     user_engine,
 )
+from leaf.pages.render_gate.messages import message_check
 from leaf.pages.validation.command import check_page
 from leaf.serving import user_views
-from leaf.source import render_checks
+from leaf.source import render_checks, revision_artifact
 from leaf.source.structure import SourceDocument
 from model.test_user_views import report
 
@@ -270,8 +271,7 @@ def test_a_render_checks_capture_holds_the_page_lease_only_to_read_the_log(
 ):
     """Every gesture waits for the page's append lease, so the capture a render check
     serves holds the lease only while it reads the log and what is read with it. It
-    executes the candidate before it takes the lease and each stored revision after
-    it releases the lease."""
+    executes the candidate before it takes the lease."""
     publish(page_dir)
     held = []
     execute = page_snapshot.executing
@@ -283,8 +283,44 @@ def test_a_render_checks_capture_holds_the_page_lease_only_to_read_the_log(
     monkeypatch.setattr(page_snapshot, "executing", executing)
     candidate = SourceDocument((page_dir / "index.html").read_text())
     page_snapshot.capture_page_snapshot(page_dir, candidate, 2, url="/")
-    # The candidate, then revision 1.
-    assert held == [False, False]
+    assert held == [False]
+
+
+def test_a_messages_render_check_parses_no_stored_revision_to_capture(
+    page_dir, monkeypatch
+):
+    """A message's render check serves the message as a page of its own beside the
+    page's log (`render_gate.messages`). Its capture parses none of the page's stored
+    revisions, so a reply costs the same on a page of three versions as of seven
+    hundred; its server reads a stored revision when a request asks for it
+    (`page_snapshot.PageSnapshot`)."""
+    for heading in ("Plan", "Second plan", "Third plan"):
+        (page_dir / "index.html").write_text(
+            PAGE.replace("<h2>Plan</h2>", f"<h2>{heading}</h2>")
+        )
+        publish(page_dir)
+    parsed = []
+
+    class Parsed(revision_artifact.SourceDocument):
+        def __init__(self, source, **kwargs):
+            parsed.append(source)
+            super().__init__(source, **kwargs)
+
+    captured = []
+
+    def browser_check(page_dir, snapshot, **_):
+        captured.append(len(parsed))
+        return BrowserCheck(["page code"], "Chrome", page_code=[])
+
+    monkeypatch.setattr(revision_artifact, "SourceDocument", Parsed)
+    monkeypatch.setattr(render_gate_command, "browser_check", browser_check)
+    patch = (
+        '<lf-diff id="m-patch"><pre>\ndiff --git a/a.py b/a.py\n--- a/a.py\n'
+        "+++ b/a.py\n@@ -1 +1 @@\n-a = 1\n+a = 2\n</pre></lf-diff>"
+    )
+    with fresh_process():
+        message_check(page_dir, "reply", patch)
+    assert captured == [0]
 
 
 def test_the_render_check_reads_the_desktop_in_the_last_reported_window(

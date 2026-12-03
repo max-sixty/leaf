@@ -374,15 +374,16 @@ def _responses(
         snapshot, source_error=source_error, frozen_drafts=read_drafts(page.page_dir)
     )
     paths = {"", "api/state", "api/news", "api/drafts", "registry.json"}
-    paths.update(f"api/state?revision={item}" for item in snapshot.artifacts)
+    paths.update(f"api/state?revision={item}" for item in snapshot.revision_names)
     published = set(manifest["pages"][root]["revisions"])
-    for item, artifact in snapshot.artifacts.items():
-        if snapshot.revision_names[item].removesuffix(".html") in published:
+    for item, name in snapshot.revision_names.items():
+        if name.removesuffix(".html") in published:
             continue
-        paths.add(f"revisions/{snapshot.revision_names[item]}")
+        paths.add(f"revisions/{name}")
         # Where the container serves the revision's resources, which the revisions
         # that differ only in their document share. Media answers at the page root
         # (below), never there.
+        artifact = snapshot.artifact(item)
         served = assets_path(execution_identity(artifact)).lstrip("/")
         for logical in set(executing(artifact).resources) | set(
             artifact.widget_aliases

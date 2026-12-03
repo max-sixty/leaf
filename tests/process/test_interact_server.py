@@ -3927,11 +3927,13 @@ def test_a_page_snapshot_stays_on_one_page_reading(page_dir, monkeypatch):
         }
 
 
-def test_frozen_history_and_comparisons_do_not_reopen_the_page(page_dir):
-    """A captured preview keeps old gesture words, even without its source directory.
+def test_a_snapshot_tells_history_in_the_words_of_the_revision_it_names(page_dir):
+    """A captured preview describes a gesture in the words of the revision it was
+    made on, and goes on doing so once the page publishes another.
 
     The shown document asks for history only after an older revision received a
-    gesture. Reading just the shown/active documents is therefore insufficient.
+    gesture, so the snapshot serves more than the shown document: it reads each
+    revision its log names when a reading asks for it (`PageSnapshot`).
     """
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="picks">')
     (page_dir / "index.html").write_text(source)
@@ -3977,7 +3979,8 @@ def test_frozen_history_and_comparisons_do_not_reopen_the_page(page_dir):
         for entry in comparison["document"]["projection"]["entries"]
     ] == [picked["id"]]
 
-    shutil.rmtree(page_dir)
+    (page_dir / "index.html").write_text(source.replace("Flag first", "A third plan"))
+    publish(page_dir)
 
     assert service.page_state() == before
     assert service.page_comparison(2, picked["seq"]) == comparison

@@ -1,9 +1,11 @@
 """The input boundary for served-state folds.
 
 Live readers construct this inside their page transaction and keep that transaction
-through projection: revision documents remain lazy. Frozen previews supply captured
-readings instead, so every fold, including historical gesture words, stays inside
-the capture. Neither mode chooses its inputs again downstream.
+through projection: revision documents remain lazy. Frozen previews supply the log,
+data and list of revisions they captured, so every fold, including historical gesture
+words, stays inside the capture; they read a listed revision lazily too, since it
+never changes (`page_snapshot.PageSnapshot`). Neither mode chooses its inputs again
+downstream.
 """
 
 from __future__ import annotations

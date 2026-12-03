@@ -134,8 +134,11 @@ with:
   view. A smaller change within one of these tasks, such as what one press of
   Escape closes, is the change's own to weigh.
 - **Growing the package interface.** Expanding what package authors must learn and
-  follow ("Keep the package interface small"). `uv run leaf-dev interface --base`
-  lists added and removed names, not option, type, or rule changes. Changes that
+  follow ("Keep the package interface small"). Review growth directly against git
+  diffs to the canonical contract files (`browser/runtime/widget-api.ts`,
+  `browser/runtime/effect-widget.ts`, `browser/runtime/threads.ts`,
+  `browser/runtime/kernel-registry.json`, `browser/styles/tokens.css`,
+  `browser/registry.json`, `src/leaf/base/schema.py`). Changes that
   leave authors with no more to learn and follow are the change's own to weigh:
   shrinking the interface, narrowing a contract to drop an unused case, clarifying
   existing behavior in prose, renaming, or adding a sibling in an existing family
@@ -609,7 +612,8 @@ advice rather than Leaf's, so it may name any widget.
 A package leans on Leaf only through the package interface: the keys of an element
 declaration, the widget protocol, Leaf's own elements, the data contracts Leaf's
 packages declare, the public modules and the names each exports, and the styling
-names the references declare, with the rules for using all of these. The public
+names `$public-styling` in `kernel-registry.json` declares (and the idiom classes in
+`browser/registry.json`), with the rules for using all of these. The public
 modules are those the kernel registry lists in `$public-modules` outside the library:
 Leaf's own, such as `widget-api.js` and `effect-widget.js`, and the dependencies Leaf
 serves, such as Effect UI. Another author's package has nothing else, so Leaf's
@@ -736,8 +740,11 @@ makes Leaf harder to develop than it is worth:
   the file you're reading, so search for them as **What it repeats** says.
 - **A mechanism a dependency or the platform already provides.** Delegate it ("Use
   dependencies").
-- **What the package interface could lose.** `uv run leaf-dev interface` lists every
-  name with its form and what uses it. Look at a function one bundled widget calls, a
+- **What the package interface could lose.** Inspect the canonical contract files
+  (`browser/runtime/widget-api.ts`, `browser/runtime/effect-widget.ts`,
+  `browser/runtime/threads.ts`, `browser/runtime/kernel-registry.json`,
+  `browser/styles/tokens.css`, `browser/registry.json`, `src/leaf/base/schema.py`)
+  and their callers. Look at a function one bundled widget calls, a
   key one declaration sets, a styling name one sheet reads, a name that says what
   HTML or another name already says, and a rule that every widget with some need
   follows. Where moving the promise into Leaf, or the code into the library or the

@@ -1,42 +1,89 @@
-"""Cross-file styling name and reference-doc contracts: examples and bundled packages
-rely only on declared tokens, documented tokens are used, and no theme token is an
-unrestated alias. Single-file CSS token rules live in `.config/eslint-css-rules.mjs`."""
+"""Cross-file styling boundary and stale-doc contracts: examples and bundled packages
+rely only on `$public-styling` in `browser/runtime/kernel-registry.json` (and kernel
+idioms in `browser/registry.json`), every declared name is used by Leaf, documented
+tokens stay in sync one-way, and no theme token is an unrestated alias. Single-file CSS
+token rules live in `.config/eslint-css-rules.mjs`."""
 
 import json
 import re
+from pathlib import Path
 
 from interact_support import shipped_sheets
 
 from leaf.base.schema import ASSETS, BUNDLED_PACKAGES
-from leaf.base.state import PLUGIN_ROOT
-from leaf_dev.styling_names import (
-    CLASS,
-    NAME,
-    code,
-    documented,
-    leaf_names,
-    public_names,
-    sources,
-)
+from leaf.base.state import PLUGIN_ROOT, kernel_registry
+from leaf.source.structure import authored_classes
 
+NAME = re.compile(r"(?<![\w-])--[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\w-])")
+CLASS = re.compile(r"(?<![\w/-])lf-[a-z0-9]+(?:-[a-z0-9]+)*(?![\w-])")
+CODE_COMMENT = re.compile(r"/\*.*?\*/|(?<![:\"'`])//[^\n]*", re.S)
+COMMENT = re.compile(r"/\*.*?\*/", re.S)
 DECLARED = re.compile(
     r"(?<![\w-])(--[A-Za-z0-9_-]+)\s*:|@property\s+(--[A-Za-z0-9_-]+)"
 )
-COMMENT = re.compile(r"/\*.*?\*/", re.S)
 
 
-def declared(text):
+def sources(*roots: Path) -> list[Path]:
+    """Each sheet and module under `roots`, vendored bundles and `.d.ts` aside."""
+    return [
+        path
+        for root in roots
+        for path in sorted(root.rglob("*"))
+        if path.suffix in {".css", ".js", ".ts", ".py"}
+        and "vendor" not in path.parts
+        and not path.name.endswith(".d.ts")
+    ]
+
+
+def code(source: Path) -> str:
+    """The names a sheet or module uses: its text, less comments."""
+    text = source.read_text()
+    return text if source.suffix == ".py" else CODE_COMMENT.sub("", text)
+
+
+def declared(text: str) -> set[str]:
     return {a or b for a, b in DECLARED.findall(COMMENT.sub("", text))}
 
 
-def test_what_leaf_teaches_reads_only_the_tokens_its_references_name():
+def leaf_names() -> tuple[set[str], set[str]]:
+    """Leaf's own names: each `--lf-` property Leaf's kernel code names, and each `lf-`
+    class a sheet of Leaf's styles. Any other a package names is the package's own."""
+    kernel = sources(ASSETS, PLUGIN_ROOT / "src/leaf")
+    properties = {
+        name
+        for source in kernel
+        for name in NAME.findall(code(source))
+        if name.startswith("--lf-")
+    }
+    classes = {
+        name
+        for sheet in kernel
+        if sheet.suffix == ".css"
+        for name in re.findall(rf"\.({CLASS.pattern})", code(sheet))
+    }
+    return properties, classes
+
+
+def public_styling() -> tuple[set[str], set[str]]:
+    """The `--lf-*` properties and non-idiom `lf-*` classes declared in
+    `kernel-registry.json`'s `$public-styling`."""
+    section = kernel_registry()["$public-styling"]
+    return set(section["properties"]), set(section["classes"])
+
+
+def idiom_classes() -> frozenset[str]:
+    """The classes a kernel idiom lets a page write (`browser/registry.json`)."""
+    return authored_classes(json.loads((ASSETS / "registry.json").read_text()))
+
+
+def test_what_leaf_teaches_reads_only_public_styling():
     """An author learns Leaf's tokens from its examples, each widget's registry example
     and the packages' instructions, and copies what those read. Each `--lf-` property
-    they read or set is one a reference names, or one the page declares for itself, so
-    nothing an author copies is a name Leaf may change without notice."""
-    public = documented(PLUGIN_ROOT)
-    assert {"--lf-paper", "--lf-ink", "--lf-accent", "--lf-muted"} <= public, (
-        "this reading has stopped finding the references' tokens"
+    they read is one `$public-styling` declares, or one the page or package declares
+    for itself, so nothing an author copies reaches into an internal name."""
+    public_props, _ = public_styling()
+    assert {"--lf-paper", "--lf-ink", "--lf-accent", "--lf-muted"} <= public_props, (
+        "this reading has stopped finding $public-styling properties"
     )
     taught = {}
     examples = PLUGIN_ROOT / "examples"
@@ -55,7 +102,7 @@ def test_what_leaf_teaches_reads_only_the_tokens_its_references_name():
         for path in sorted(root.rglob("instructions/*.md")):
             taught[path.relative_to(PLUGIN_ROOT)] = path.read_text()
 
-    def own(where, text):
+    def own(where: Path, text: str) -> set[str]:
         """What a page declares for itself, and what a package's sheets and modules
         declare, which its own instructions may name as its inputs."""
         names = declared(text)
@@ -67,31 +114,28 @@ def test_what_leaf_teaches_reads_only_the_tokens_its_references_name():
     private = sorted(
         f"{where}: {name}"
         for where, text in taught.items()
-        for name in set(NAME.findall(text)) - public - own(where, text)
+        for name in set(NAME.findall(text)) - public_props - own(where, text)
         if name.startswith("--lf-")
     )
     assert not private, (
-        "these teach a property no reference names; use a theme token "
-        '(package-themes.md, "Theme tokens"), or name the property in the reference '
-        "that owns it:\n  " + "\n  ".join(private)
+        "these teach a `--lf-` property not declared in $public-styling "
+        "(browser/runtime/kernel-registry.json); use a public token or add it to "
+        "$public-styling:\n  " + "\n  ".join(private)
     )
 
 
-def test_a_bundled_package_names_only_the_names_of_leaf_s_its_references_declare():
+def test_a_bundled_package_names_only_public_styling():
     """A bundled package styles itself by the interface another author's package has
     (skills/leaf/SOUL.md, "Keep the foundation small and extensible"), so each of
-    Leaf's names it leans on is one that author can learn from the references. A
-    `--lf-` property a package's sheet or module names is Leaf's where Leaf's own code
-    names it too, and an `lf-` class is Leaf's where a sheet of Leaf's styles it; any
-    other is the package's own. Each of Leaf's is one a reference names, or for a
-    class one a kernel idiom lets a page write. Any other name of Leaf's can change in
-    any update, and a package that reads it then draws wrong with no error its author
-    sees."""
-    properties, classes = leaf_names(PLUGIN_ROOT)
+    Leaf's styling names it leans on — in CSS, JS, or TS — is one `$public-styling`
+    in `kernel-registry.json` declares, or a kernel idiom class in
+    `browser/registry.json`."""
+    properties, classes = leaf_names()
     assert {"--lf-ink", "--lf-top"} <= properties and {"lf-ui", "lf-rows"} <= classes, (
         "this reading has stopped finding Leaf's own names"
     )
-    public = public_names(PLUGIN_ROOT)
+    public_props, public_cls = public_styling()
+    allowed_classes = public_cls | idiom_classes()
     leaned = [
         (source.relative_to(PLUGIN_ROOT), name)
         for source in sources(BUNDLED_PACKAGES)
@@ -101,33 +145,66 @@ def test_a_bundled_package_names_only_the_names_of_leaf_s_its_references_declare
     assert len({name for _, name in leaned}) > 100, (
         "this reading has stopped finding what the packages read"
     )
-    private = sorted(f"{where}: {name}" for where, name in leaned if name not in public)
+    private = sorted(
+        f"{where}: {name}"
+        for where, name in leaned
+        if name not in public_props and name not in allowed_classes
+    )
     assert not private, (
-        "these name a property or class of Leaf's that no reference declares. The "
-        "declared interface stays small, so first take the name out of the package: "
-        "move a token only this package reads into the package, or write the value "
-        "from the declared tokens or with a declared class or role. Declare the name "
-        "in the reference that owns it only where several packages read it, a theme "
-        "chooses it, or it states a fact about the box that a sheet can't get another "
-        'way (package-themes.md, "Theme tokens", for a token; module-controls.md, '
-        '"Faces for a widget\'s parts", for a class):\n  ' + "\n  ".join(private)
+        "these name a property or class of Leaf's not declared in $public-styling "
+        "(browser/runtime/kernel-registry.json) or browser/registry.json idioms. The "
+        "public interface stays small, so first take the name out of the package: move "
+        "a token only this package reads into the package, or write the value from "
+        "declared tokens or with a declared class or role. Add the name to "
+        "$public-styling only where several packages read it, a theme chooses it, or "
+        "it states a fact about the box that a sheet can't get another way:\n  "
+        + "\n  ".join(private)
     )
 
 
-def test_every_token_a_reference_names_is_one_leaf_uses():
-    """The references' tokens are the contract an author reads, so each names a property
-    Leaf's own code knows: one a sheet declares or reads, as it reads an author's
-    `--lf-bound`, or one a module sets or reads by name. A name nothing uses is a
-    renamed or removed token the prose still teaches, and a rule written from it does
-    nothing, with no error its author would see. Whether each property a sheet reads
-    is also set is `test_every_token_a_sheet_reads_is_set_somewhere`'s to hold."""
-    used = {
+def test_every_public_styling_name_is_used_by_leaf():
+    """Every entry in `$public-styling` is actually used by Leaf (`browser/` or
+    `src/leaf/`), and `$public-styling.classes` does not duplicate kernel idiom classes
+    declared in `browser/registry.json`, so retired names do not rot in the contract."""
+    properties, classes = leaf_names()
+    public_props, public_cls = public_styling()
+    unused_props = sorted(public_props - properties)
+    unused_classes = sorted(public_cls - classes)
+    duplicate_idioms = sorted(public_cls & idiom_classes())
+    assert not unused_props, (
+        f"$public-styling.properties lists properties Leaf never uses: {unused_props}"
+    )
+    assert not unused_classes, (
+        f"$public-styling.classes lists classes no Leaf sheet styles: {unused_classes}"
+    )
+    assert not duplicate_idioms, (
+        "$public-styling.classes duplicates browser/registry.json idioms: "
+        f"{duplicate_idioms}"
+    )
+
+
+def test_every_token_a_reference_names_is_public():
+    """One-way stale-doc check: every `--lf-` property named in `skills/leaf/SKILL.md`
+    or `skills/leaf/references/*.md` is declared in `$public-styling.properties` (and
+    therefore used by Leaf), so renamed or removed tokens do not linger in prose."""
+    public_props, _ = public_styling()
+    skill_docs = [
+        PLUGIN_ROOT / "skills/leaf/SKILL.md",
+        *sorted((PLUGIN_ROOT / "skills/leaf/references").glob("*.md")),
+    ]
+    documented = {
         name
-        for source in sources(ASSETS, BUNDLED_PACKAGES, PLUGIN_ROOT / "src/leaf")
-        for name in NAME.findall(code(source))
+        for path in skill_docs
+        for name in NAME.findall(path.read_text())
+        if name.startswith("--lf-")
     }
-    unused = sorted(documented(PLUGIN_ROOT) - used)
-    assert not unused, f"the references name properties Leaf never uses: {unused}"
+    assert {"--lf-paper", "--lf-ink", "--lf-accent", "--lf-muted"} <= documented, (
+        "this reading has stopped finding tokens named in skills/leaf docs"
+    )
+    stale = sorted(documented - public_props)
+    assert not stale, (
+        f"the references name properties not in $public-styling.properties: {stale}"
+    )
 
 
 def test_no_token_is_only_another_name_for_one():

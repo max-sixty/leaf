@@ -151,8 +151,8 @@ a shadow root.
   `/runtime/effect-widget.js` in the view; `authored(h, { attrs, props })` also states
   attributes and properties on them by id, and a revision edits them where they stand.
   To interleave chosen authored children inside drawn markup (such as a playground's
-  form fields), place them in `h.div.onMount(Outlet({ nodes }))` with no other
-  children. Either way, read authored children in `options.inputs` via
+  form fields), place them in `h.div.onMount(Outlet({ children }))` with no other
+  children, `children` naming their places in the list `authoredChildren` gives. Either way, read authored children in `options.inputs` via
   `authoredChildren` so those nodes stay the author's words and return on unmount. Words in generated controls
   (`module-controls.md`) are apparatus (uncommentable, dropped in print). Mark
   page-speaking generated words (like a `"selected"` pick mark) `data-lf-said` (commentable

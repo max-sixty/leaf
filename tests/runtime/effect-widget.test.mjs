@@ -1061,6 +1061,13 @@ test("a node the view drew that inputs returns stays generated", () => {
   }
 });
 
+// The places of the author's elements among the children `authoredChildren` gives.
+/** @param {Element} element */
+const elementPlaces = (element) =>
+  authoredChildren(element).flatMap((node, place) =>
+    node instanceof Element ? [place] : [],
+  );
+
 const PlacedMessage = UiSchema.TaggedEnum({ Hid: {} });
 // A view that draws words beside its outlets, which a message takes away, and places
 // the author's later nodes in an outlet it draws before the one for the first.
@@ -1068,8 +1075,8 @@ const Placed = Html.component({
   name: "Placed",
   props: Schema.Struct({
     ...widgetProps,
-    first: Schema.Array(Schema.Any),
-    rest: Schema.Array(Schema.Any),
+    first: Schema.Array(Schema.Number),
+    rest: Schema.Array(Schema.Number),
   }),
   model: Schema.Struct({ shown: Schema.Boolean }),
   message: PlacedMessage,
@@ -1079,8 +1086,8 @@ const Placed = Html.component({
   view: (h, { shown }) =>
     h.div.children(
       shown ? h.p.children("drawn") : null,
-      h.div.class("rest").onMount(Outlet({ nodes: h.props.rest })),
-      h.div.class("first").onMount(Outlet({ nodes: h.props.first })),
+      h.div.class("rest").onMount(Outlet({ children: h.props.rest })),
+      h.div.class("first").onMount(Outlet({ children: h.props.first })),
       h.button.on("click", PlacedMessage.Hid()).children("hide"),
     ),
 });
@@ -1089,10 +1096,8 @@ test("an outlet keeps the author's nodes and their words as the view's own drawi
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Placed, {
     inputs: (element) => {
-      const [first, ...rest] = authoredChildren(element).filter(
-        (node) => node instanceof Element,
-      );
-      return { first: first ? [first] : [], rest };
+      const [first, ...rest] = elementPlaces(element);
+      return { first: first === undefined ? [] : [first], rest };
     },
   });
   const el = document.createElement(tag);
@@ -1130,10 +1135,8 @@ test("a child a script adds after the outlets took the author's comes after them
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Placed, {
     inputs: (element) => {
-      const [first, ...rest] = authoredChildren(element).filter(
-        (node) => node instanceof Element,
-      );
-      return { first: first ? [first] : [], rest };
+      const [first, ...rest] = elementPlaces(element);
+      return { first: first === undefined ? [] : [first], rest };
     },
   });
   const el = document.createElement(tag);
@@ -1170,22 +1173,22 @@ test("a child a script adds after the outlets took the author's comes after them
 // A view that draws a child inside its outlet, which the outlet refuses.
 const Crowded = Html.component({
   name: "Crowded",
-  props: Schema.Struct({ ...widgetProps, nodes: Schema.Array(Schema.Any) }),
+  props: Schema.Struct({ ...widgetProps, children: Schema.Array(Schema.Number) }),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
   init: () => ({}),
   update: {},
   view: (h) =>
-    h.div.onMount(Outlet({ nodes: h.props.nodes })).children(h.p.children("drawn")),
+    h.div
+      .onMount(Outlet({ children: h.props.children }))
+      .children(h.p.children("drawn")),
 });
 
 test("an outlet the view drew inside fails the widget and leaves the author's nodes where they were written", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Crowded, {
-    inputs: (element) => ({
-      nodes: authoredChildren(element).filter((node) => node instanceof Element),
-    }),
+    inputs: (element) => ({ children: elementPlaces(element) }),
   });
   const el = document.createElement(tag);
   el.innerHTML = '<aside id="a"><input id="typed"></aside>';

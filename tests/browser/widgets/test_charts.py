@@ -696,7 +696,7 @@ def record_presses(page, chart):
     """Record, page-side and from now on, what each key press and focus move on the
     page sets going for the chart `chart` names: whether the chart had keys bound as
     the key arrived and whether a command took it, each move of where the user is and
-    its cause, the chart's preview signals, and each opening and closing of the
+    its cause, each chart's preview signals with the point it stands on, and each opening and closing of the
     preview with where it came from. `presses` reads the record into a failing
     assertion's message."""
     page.evaluate(
@@ -716,18 +716,20 @@ def record_presses(page, chart):
             note(`keydown ${e.key} bubbled handled=${e.defaultPrevented}`));
           addEventListener('focusin', (e) => note(`focusin ${name(e.target)}` +
             ` visible=${e.target.matches?.(':focus-visible')}`), true);
-          document.addEventListener('lf-preview',
-            (e) => note(`lf-preview from ${name(e.target)} aim=${e.detail?.aim}`), true);
+          document.addEventListener('lf-preview', (e) => note(
+            `lf-preview from ${name(e.target)} aim=${e.detail?.aim}` +
+            ` point=${e.target.lfPreview?.()?.name ?? null}`), true);
           document.addEventListener('lf-preview-ended',
             (e) => note(`lf-preview-ended at ${name(e.target)}`), true);
           tip.addEventListener('toggle', (e) => note(`toggle ${e.newState}`));
           // A chart already listening heard each move before this reader, and checks its
-          // ring in the microtask this one notes from.
+          // ring in the microtask this one notes from. It picks its point only once its
+          // `Focused` message is handled, later, so the point it stands on is read from
+          // each chart's own `lf-preview` above.
           onCurrentLocation((node, cause) => {
             note(`location ${name(node)} cause=${cause}`);
             queueMicrotask(() => note(`after location ${name(node)}` +
-              ` visible=${node?.matches?.(':focus-visible')}` +
-              ` point=${chart.lfPreview?.()?.name ?? null}`));
+              ` visible=${node?.matches?.(':focus-visible')}`));
           });
           for (const method of ['showPopover', 'hidePopover']) {
             const own = tip[method];

@@ -9,12 +9,13 @@ import {                createStateAtom } from "../base/state-atom.js";
 
 let clockSkew = 0;
 let calibrated = false;
+// The skew atom readers last recomputed against.
+let notifiedSkew = 0;
 // A reactive dependency for the shared clock's temporal readings.
 const pulse = createStateAtom(0);
-// Bumped when server time first arrives or skew changes, so early `Clock` readers see
-// server-calibrated time without adding extra ticks to legacy `pulse` readers.
+// Bumped when server time first arrives or the skew moves a second, so atom readers of the clock
+// see server-calibrated time without adding extra ticks to legacy `pulse` readers.
 const calibration = createStateAtom(0);
-export const clockPulseAtom = pulse.atom;
 // The moment a reading answers for while one made at a moment already past is read
 // again (`atClock`), else none.
 let pinned                = null;
@@ -32,6 +33,9 @@ const clockAtom                    = Atom.make((get) => {
   get(calibration.atom);
   return wallNow();
 });
+// What an atom reading of the clock depends on: each tick, and each calibration, since
+// a reading made before the server's time arrived answers against the wrong clock.
+export const clockPulseAtom = clockAtom;
 
 /** The document's calibrated clock as a read-only Effect UI shared Atom (epoch
  *  milliseconds). Widgets should derive displayed values through a `UiAtom.family` or
@@ -88,8 +92,13 @@ export const observeServerNow = (
   const next = parsed - Date.now();
   const first = !calibrated;
   calibrated = true;
-  if (first || next !== clockSkew) {
-    clockSkew = next;
+  // Every reading carries the server's time to the millisecond, so the measured skew
+  // jitters with each one. No reading shows a time finer than a second, so atom readers
+  // recompute only once the skew is a whole second from the one they last read;
+  // `saidNow` still uses the exact skew.
+  clockSkew = next;
+  if (first || Math.abs(next - notifiedSkew) >= 1000) {
+    notifiedSkew = next;
     try {
       calibration.set(calibration.peek() + 1);
     } catch (error) {

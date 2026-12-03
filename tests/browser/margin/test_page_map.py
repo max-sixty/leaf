@@ -1340,7 +1340,7 @@ def test_the_complete_page_map_survives_a_crossing_to_the_wide_screen(browser, s
         )
     ).to_have_count(1)
     expect(
-        dialog.get_by_role("button", name=re.compile(r"^Open my change"))
+        dialog.get_by_role("button", name=re.compile(r"^Show My change"))
     ).to_have_count(0)
 
 

@@ -25,8 +25,9 @@ Leaf's bookkeeping. The user chose a plain spawn fork over the agent Leaf first
 started, an agent type of Leaf's own that a tool guard kept to the page and that
 started from a brief the check wrote, judging that machinery cardinality without
 benefit. That agent's one measured gain was cheaper requests, about 30K input-token
-equivalents a repair against about 119K, the median of the agent's own repairs. A
-fork holds every fact the conversation does, as the woken agent did when it fixed 18
+equivalents a repair, where a fork reads the conversation from the main thread's
+cache at each request: 13K for 3 requests on a 44K-token conversation, and about 35K
+to 71K at the median conversation a stale passage woke the agent in. A fork holds every fact the conversation does, as the woken agent did when it fixed 18
 of 30 stale passages a trial replayed, where the briefed agent fixed 13. So the check
 only names a stale passage, and the repair fork judges, as the agent would, whether
 the fix is its to make. The agent hears every word the repair fork changed and keeps,

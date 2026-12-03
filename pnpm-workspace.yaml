@@ -5,6 +5,9 @@ verifyDepsBeforeRun: error
 minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
   - effect
+  - "@effect/platform-node"
+  - "@effect/platform-node-shared"
+  - "@effect/ui-devtools"
 allowBuilds:
   "@anthropic-ai/claude-code": true
   esbuild: true

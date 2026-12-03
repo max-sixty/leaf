@@ -248,9 +248,15 @@ importers:
       '@earendil-works/pi-coding-agent':
         specifier: 1.7.0
         version: 1.7.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.4)(google-auth-library@11.3.4(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.22.0)(zod@4.6.7)
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@5.12.1(@opentelemetry/api@1.10.0))
       '@effect/tsgo':
         specifier: 0.74.1
         version: 0.74.1
+      '@effect/ui-devtools':
+        specifier: 4.2.0
+        version: 4.2.0(@effect/platform-node@4.2.0(effect@4.2.0)(redis@5.12.1(@opentelemetry/api@1.10.0)))(effect@4.2.0)
       '@eslint/css':
         specifier: ^2.0.1
         version: 2.0.1
@@ -1039,6 +1045,19 @@ packages:
     resolution: {integrity: sha512-C6vkUYGTeDdl/cMIbFOabSEPMRy9HuaUV76PS2BhvSmWifO5y8Rz8/LgFWqGIIFS7RMqu0gdeEpdXfH8jIp05g==}
     engines: {node: '>=22.19.0'}
 
+  '@effect/platform-node-shared@4.2.0':
+    resolution: {integrity: sha512-jDUwIMXXv+K0cGVg/3P/rFeDNbmPZw1gMwLBXIl8YWo4tExNtE2BI6fSpiFG2ivF8vQ80ee9IZZ0D2YMoTXIEg==}
+    engines: {node: '>=22.19.0'}
+    peerDependencies:
+      effect: ^4.2.0
+
+  '@effect/platform-node@4.2.0':
+    resolution: {integrity: sha512-WkG7WrPHMqwt4qEZJ7areQD3jrCqErPsfcwpi/qqgC2aw5ylkIf5iabNxKxzVyyqkkrM6Dmp5BKwZZ+9SXQKHw==}
+    engines: {node: '>=22.19.0'}
+    peerDependencies:
+      effect: ^4.2.0
+      redis: '>=5.1.0 <7.0.0'
+
   '@effect/tsgo-darwin-arm64@0.74.1':
     resolution: {integrity: sha512-t4+bXeD8Fzesm2achI/SX3N5K3bId6SFXpOc3fxdmXBASLu0pPAuZlOK6hsI3bsUvezrf3UmixU7Q718Tllveg==}
     cpu: [arm64]
@@ -1077,6 +1096,16 @@ packages:
   '@effect/tsgo@0.74.1':
     resolution: {integrity: sha512-SGfx5zK3mMRDxe5Meli8saW07eQPJTwPhUgFsZ+8uNqWLuHoCHK7Xc2Mv0VWc2X0Z/0YDgwdvwx6bgAsxqxPtw==}
     hasBin: true
+
+  '@effect/ui-devtools@4.2.0':
+    resolution: {integrity: sha512-E830ux0P0YtfYFI/GgDSc3jY4J+QECp1WRvcCPzGYjxnLCIkxTJlgwuNM9V72WQOsn1L8TCLjuxEpI+c/l1BLw==}
+    hasBin: true
+    peerDependencies:
+      '@effect/platform-node': ^4.2.0
+      effect: ^4.2.0
+    peerDependenciesMeta:
+      '@effect/platform-node':
+        optional: true
 
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
@@ -5428,6 +5457,10 @@ packages:
     resolution: {integrity: sha512-8Mx+uNKKER2bA4AdtedkqRbwUCIJFr2nJckXRe5yrDqzePqwLP7VNcctN8/XdmDSbF7mS+jJKIszlL+vbam1VA==}
     engines: {node: '>=22.19.0'}
 
+  undici@8.14.0:
+    resolution: {integrity: sha512-MqM6wqORYo0jb1WFUwFKZTFWFz6VeBMPj9op5Hq+RvlrQjISQCyLEfx5+/iqOLWC/LL1HliJ5t0NP1BgYpXeVQ==}
+    engines: {node: '>=22.19.0'}
+
   unenv@2.0.0-rc.24:
     resolution: {integrity: sha512-i7qRCmY42zmCwnYlh9H2SvLEypEFGye5iRmEMKjcGi7zk9UquigRjFtTLz0TYqr0ZGLZhaMHl/foy1bZR+Cwlw==}
 
@@ -5678,6 +5711,18 @@ packages:
 
   ws@8.22.0:
     resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -6783,6 +6828,25 @@ snapshots:
       marked: 18.0.11
       marked-cjk-friendly: 0.1.2(marked@18.0.11)
 
+  '@effect/platform-node-shared@4.2.0(effect@4.2.0)':
+    dependencies:
+      '@types/ws': 8.18.2
+      effect: 4.2.0
+      ws: 8.23.1
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
+
+  '@effect/platform-node@4.2.0(effect@4.2.0)(redis@5.12.1(@opentelemetry/api@1.10.0))':
+    dependencies:
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
+      effect: 4.2.0
+      redis: 5.12.1(@opentelemetry/api@1.10.0)
+      undici: 8.14.0
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
+
   '@effect/tsgo-darwin-arm64@0.74.1':
     optional: true
 
@@ -6813,6 +6877,12 @@ snapshots:
       '@effect/tsgo-linux-x64': 0.74.1
       '@effect/tsgo-win32-arm64': 0.74.1
       '@effect/tsgo-win32-x64': 0.74.1
+
+  '@effect/ui-devtools@4.2.0(@effect/platform-node@4.2.0(effect@4.2.0)(redis@5.12.1(@opentelemetry/api@1.10.0)))(effect@4.2.0)':
+    dependencies:
+      effect: 4.2.0
+    optionalDependencies:
+      '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@5.12.1(@opentelemetry/api@1.10.0))
 
   '@emnapi/runtime@1.11.3':
     dependencies:
@@ -7702,29 +7772,24 @@ snapshots:
   '@redis/bloom@5.12.1(@redis/client@5.12.1(@opentelemetry/api@1.10.0))':
     dependencies:
       '@redis/client': 5.12.1(@opentelemetry/api@1.10.0)
-    optional: true
 
   '@redis/client@5.12.1(@opentelemetry/api@1.10.0)':
     dependencies:
       cluster-key-slot: 1.1.2
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
-    optional: true
 
   '@redis/json@5.12.1(@redis/client@5.12.1(@opentelemetry/api@1.10.0))':
     dependencies:
       '@redis/client': 5.12.1(@opentelemetry/api@1.10.0)
-    optional: true
 
   '@redis/search@5.12.1(@redis/client@5.12.1(@opentelemetry/api@1.10.0))':
     dependencies:
       '@redis/client': 5.12.1(@opentelemetry/api@1.10.0)
-    optional: true
 
   '@redis/time-series@5.12.1(@redis/client@5.12.1(@opentelemetry/api@1.10.0))':
     dependencies:
       '@redis/client': 5.12.1(@opentelemetry/api@1.10.0)
-    optional: true
 
   '@rolldown/binding-android-arm-eabi@1.2.14':
     optional: true
@@ -8515,8 +8580,7 @@ snapshots:
     transitivePeerDependencies:
       - encoding
 
-  cluster-key-slot@1.1.2:
-    optional: true
+  cluster-key-slot@1.1.2: {}
 
   color-convert@3.1.3:
     dependencies:
@@ -10560,7 +10624,6 @@ snapshots:
     transitivePeerDependencies:
       - '@node-rs/xxhash'
       - '@opentelemetry/api'
-    optional: true
 
   regex-recursion@6.0.2:
     dependencies:
@@ -11014,6 +11077,8 @@ snapshots:
 
   undici@8.12.4: {}
 
+  undici@8.14.0: {}
+
   unenv@2.0.0-rc.24:
     dependencies:
       pathe: 2.0.3
@@ -11233,6 +11298,8 @@ snapshots:
   ws@8.21.0: {}
 
   ws@8.22.0: {}
+
+  ws@8.23.1: {}
 
   wsl-utils@1.0.1:
     dependencies:

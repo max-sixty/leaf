@@ -332,9 +332,10 @@ export const SayPreview = Command.make("RefreshFileStatusPreview", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const status = Option.getOrNull(yield* refs.lookup(Status));
-    status?.dispatchEvent(
-      new CustomEvent("lf-preview", { bubbles: true, composed: true }),
-    );
+    if (typeof status?.dispatchEvent === "function")
+      status.dispatchEvent(
+        new CustomEvent("lf-preview", { bubbles: true, composed: true }),
+      );
     return Component.noop;
   }),
 );

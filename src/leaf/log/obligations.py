@@ -58,7 +58,6 @@ retired by a revision that stops its `awaits.when` matching, as `settled` does a
 
 import hashlib
 import json
-import weakref
 from bisect import bisect_right
 from collections.abc import Callable
 from functools import partial
@@ -421,17 +420,13 @@ def discussed(records: list[dict], anchors: list[dict], within: dict) -> None:
                 record["next_actor"] = "agent"
 
 
-# For each earlier revision's reading and widget, the last answer to whether the widget
-# asked there, keyed by the event basis it read (`_ObligationReducer.inventory`). It
-# lasts as long as the reading, so a fold over an unchanged log folds that revision
-# again only once its reading is gone.
-_REQUESTED: "weakref.WeakKeyDictionary[SourceReading, dict[str, Slot]]" = (
-    weakref.WeakKeyDictionary()
-)
-
-
 def _requested(reading: SourceReading, unit: str) -> Slot:
-    return _REQUESTED.setdefault(reading, {}).setdefault(unit, Slot())
+    """For an earlier revision's reading and a widget, the last answer to whether the
+    widget asked there, keyed by the event basis it read
+    (`_ObligationReducer.inventory`). The revision keeps it (`SourceReading.kept`),
+    so a fold over an unchanged log folds that revision again only once the log
+    changes."""
+    return reading.kept(("requested", unit), Slot)
 
 
 class _ObligationReducer:
@@ -538,7 +533,7 @@ class _ObligationReducer:
         def history():
             yield from earlier
             for old_revision, old in remaining:
-                earlier.append((old_revision, old, old.inventory.items))
+                earlier.append((old_revision, old, old.registrations))
                 yield earlier[-1]
 
         for record in self.records:

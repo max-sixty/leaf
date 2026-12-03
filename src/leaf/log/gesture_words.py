@@ -41,6 +41,7 @@ library's select reads as its option's `value`, not the words the option shows.
 from collections.abc import Callable
 from functools import cached_property
 from pathlib import Path
+from typing import NamedTuple
 
 from leaf.log.events import (
     InForce,
@@ -52,6 +53,7 @@ from leaf.log.events import (
 )
 from leaf.log.projection import attribute_marks, markup_value, state_projection
 from leaf.source.passages import (
+    Spoken,
     collapse,
     created_words,
     element_name,
@@ -77,44 +79,85 @@ def _nodes(content: list):
             yield from _nodes(node["content"])
 
 
-class _Document:
-    """One document a gesture names: its words, its element nodes, its vocabulary."""
+class _Element(NamedTuple):
+    """One element of a document as a gesture names it: its tag and `name` where the
+    document holds an element node with the id, and its words and enclosing ids
+    (`Spoken`) where the passage reading keys the id."""
 
-    def __init__(
-        self,
-        contents: list[list],
-        spoken_reading: dict,
-        registry: dict,
-        by_id: dict,
-        revision: int | None,
-    ):
-        self.contents = contents
-        self.spoken = spoken_reading
-        self.registry = registry
-        self.by_id = by_id
+    tag: str | None
+    name: str
+    said: Spoken | None
+
+
+class _Document:
+    """One document a gesture names: its reading, read in full only where a question
+    needs more than one element's facts (`element`)."""
+
+    def __init__(self, reading: SourceReading, revision: int | None):
+        self.reading = reading
+        self.registry = reading.registry
         self.revision = revision
-        # Done id → the action holding its pick (`GestureWords._held`).
-        self.held: dict[str, dict | None] | None = None
+
+    @property
+    def spoken(self) -> dict:
+        return self.reading.spoken
+
+    @property
+    def by_id(self) -> dict:
+        return self.reading.document.by_id
 
     @cached_property
     def nodes(self) -> dict:
         return {
             node["attrs"]["id"]: node
-            for content in self.contents
-            for node in _nodes(content)
+            for node in _nodes(self.reading.document.authoring.content)
             if node["attrs"].get("id")
         }
-
-    def name(self, node: dict) -> str:
-        return element_name(node, self.registry)
 
     @cached_property
     def marks(self) -> dict:
         return attribute_marks(self.by_id, self.spoken, self.registry)
 
+    def element(self, identity: str) -> _Element:
+        """What the document holds under one id. A page version keeps the answer
+        (`SourceReading.kept`), so a later read naming the same element of a version
+        `_Readings` has let go doesn't parse that version again."""
+        return self.reading.kept(("element", identity), lambda: self._element(identity))
+
+    def _element(self, identity: str) -> _Element:
+        said = self.spoken.get(identity)
+        node = self.nodes.get(identity)
+        if node is None:
+            return _Element(None, "", said)
+        return _Element(node["tag"], element_name(node, self.registry), said)
+
+    @property
+    def picks(self) -> dict[str, dict | None]:
+        """Done id → the action holding its pick, for each Done this document
+        answers in that a walk of the log has reached (`GestureWords._held`). A
+        Done's pick rests only on the events before it, which a later event never
+        changes in a log or its prefix (`GestureWords`), so a page version keeps
+        each pick (`SourceReading.kept`) and a later read doesn't parse that
+        version to find it again."""
+        return self.reading.kept("picks", dict)
+
+    def authored(self, widget: str, verb: str) -> list:
+        """The ids the markup gives `widget`'s `verb` state (`markup_value`), kept
+        as `element` is."""
+
+        def read() -> list:
+            spec = self.registry[self.element(widget).tag]["verbs"][verb]
+            return markup_value(widget, spec, self.by_id, self.marks)
+
+        return self.reading.kept(("authored", widget, verb), read)
+
 
 class GestureWords:
     """Readings of each document a page's gestures name, parsed once per document.
+
+    `events` is the page's log or a prefix of it, and each gesture asked about is in
+    it. A page version keeps the Done picks one read finds (`_Document.picks`) for
+    every later read, so a filtered log would leave a wrong pick there.
 
     `registry` is the active one, which thread markup reads under for the page's
     whole lifetime; a page revision keeps the registry captured with it."""
@@ -148,37 +191,23 @@ class GestureWords:
                 if fragment is None:
                     return None
                 self._documents[key] = _Document(
-                    [fragment.authoring.content],
-                    SourceReading(fragment, self.registry).spoken,
-                    self.registry,
-                    fragment.by_id,
-                    None,
+                    SourceReading(fragment, self.registry), None
                 )
             return self._documents[key]
         return self._version(document["revision"])
 
     def _version(self, revision: int) -> _Document:
         if revision not in self._documents:
-            reading = self.revisions(revision)
-            self._documents[revision] = _Document(
-                [reading.document.authoring.content],
-                reading.spoken,
-                reading.registry,
-                reading.document.by_id,
-                revision,
-            )
+            self._documents[revision] = _Document(self.revisions(revision), revision)
         return self._documents[revision]
 
     def element(self, revision: int, identity: str) -> dict | None:
         """What one element of a page version was: its tag, its `name` and what it
         `says`, or None where that version holds no element with the id."""
-        document = self._version(revision)
-        # The passage reading the revision holds keys every id it has, so an id the
-        # version never held, such as one in an agent's message, walks no nodes.
-        said = document.spoken.get(identity)
-        if said is None or (node := document.nodes.get(identity)) is None:
+        element = self._version(revision).element(identity)
+        if element.tag is None or element.said is None:
             return None
-        return {"tag": node["tag"], "name": document.name(node), "says": said.words}
+        return {"tag": element.tag, "name": element.name, "says": element.said.words}
 
     def _voice(self, event: dict) -> tuple[dict, list]:
         """The gesture whose document words `event`, and the ids it names there.
@@ -212,42 +241,47 @@ class GestureWords:
             return None
         return verb
 
-    def _held(self, document: _Document) -> dict[str, dict | None]:
-        """Done id → the action holding its value verb's state just before it, for
-        each Done this document answers in.
+    def _held(self, document: _Document, done: dict) -> dict | None:
+        """The action holding `done`'s value verb state just before it, or None.
 
-        One walk of the log serves every Done of the document, as `InForce` reads
-        what each event changed: the fold of the document classifies the actions,
-        then undos withdraw and the document's version notes restate where they
-        fall. No version restates a message's markup (`thread_markup_reading`)."""
-        if document.held is None:
-            classified = state_projection(
-                self.events,
-                document.by_id,
-                document.spoken,
-                document.registry,
-                document.revision,
-            ).classified
-            in_force = InForce(enclosing_of(document.spoken))
-            document.held = {}
-            for event in self.events:
-                if event["kind"] == "undo":
-                    in_force.withdraw(event["undoes"])
-                elif event["kind"] == "note":
-                    if document.revision is not None and (
-                        event["revision"] <= document.revision
-                    ):
-                        in_force.restate(event)
-                elif event["kind"] == "action" and event["id"] in classified:
-                    if self._document(event) is document and (
-                        verb := self._value_verb(event)
-                    ):
-                        widget = event["widget"]
-                        document.held[event["id"]] = in_force.winner(
-                            (widget, widget, verb)
-                        )
-                    in_force.admit(event)
-        return document.held
+        One walk of the log finds the pick of every Done the document answers in,
+        as `InForce` reads what each event changed: the fold of the document
+        classifies the actions, then undos withdraw and the document's version
+        notes restate where they fall. No version restates a message's markup
+        (`thread_markup_reading`). The document keeps each pick (`_Document.picks`),
+        so the walk runs again only for a Done it hasn't reached."""
+        picks = document.picks
+        if done["id"] not in picks:
+            picks.update(self._walk_picks(document))
+            picks.setdefault(done["id"], None)
+        return picks[done["id"]]
+
+    def _walk_picks(self, document: _Document) -> dict[str, dict | None]:
+        classified = state_projection(
+            self.events,
+            document.by_id,
+            document.spoken,
+            document.registry,
+            document.revision,
+        ).classified
+        in_force = InForce(enclosing_of(document.spoken))
+        picks = {}
+        for event in self.events:
+            if event["kind"] == "undo":
+                in_force.withdraw(event["undoes"])
+            elif event["kind"] == "note":
+                if document.revision is not None and (
+                    event["revision"] <= document.revision
+                ):
+                    in_force.restate(event)
+            elif event["kind"] == "action" and event["id"] in classified:
+                if self._document(event) is document and (
+                    verb := self._value_verb(event)
+                ):
+                    widget = event["widget"]
+                    picks[event["id"]] = in_force.winner((widget, widget, verb))
+                in_force.admit(event)
+        return picks
 
     def _pick(self, done: dict) -> tuple[dict, list] | None:
         """What the widget's `awaits.value` verb held when `done` answered with
@@ -257,11 +291,10 @@ class GestureWords:
         document = self._document(done)
         if verb is None or document is None:
             return None
-        held = self._held(document).get(done["id"])
+        held = self._held(document, done)
         if held is not None:
             return held, sorted(held["detail"]["value"])
-        spec = document.registry[document.nodes[done["widget"]]["tag"]]["verbs"][verb]
-        return done, markup_value(done["widget"], spec, document.by_id, document.marks)
+        return done, document.authored(done["widget"], verb)
 
     @cached_property
     def _creations(self) -> dict[str, list[tuple[int, dict]]]:
@@ -315,12 +348,15 @@ class GestureWords:
         document = self._document(event)
         if document is None:
             return {}
-        said = document.spoken
-        named = {identity: said[identity] for identity in depends if identity in said}
+        named = {
+            identity: said
+            for identity in depends
+            if (said := document.element(identity).said) is not None
+        }
         written = {
             identity: words
             for identity in depends
-            if identity not in said and (words := self._created(event, identity))
+            if identity not in named and (words := self._created(event, identity))
         }
         enclosing = {
             outer for element in named.values() for outer in element.within[:-1]
@@ -373,8 +409,8 @@ class GestureWords:
     def declaration(self, event: dict) -> dict:
         """The registry entry the gesture's widget had in its own document."""
         document = self._document(event)
-        node = document.nodes.get(event["widget"]) if document else None
-        return document.registry.get(node["tag"], {}) if document and node else {}
+        tag = document.element(event["widget"]).tag if document else None
+        return document.registry.get(tag, {}) if document and tag else {}
 
     def records_unsent(self, action: dict) -> bool:
         """Whether the action's verb records work the user hasn't sent
@@ -390,10 +426,10 @@ class GestureWords:
         document = self._document(event)
         if document is None:
             return identity
-        node = document.nodes.get(identity)
+        element = document.element(identity)
         return (
-            (document.name(node) if node else "")
-            or (said.words if (said := document.spoken.get(identity)) else "")
+            element.name
+            or (element.said.words if element.said else "")
             or self._created(event, identity)
             or identity
         )

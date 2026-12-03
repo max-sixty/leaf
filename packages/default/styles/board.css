@@ -225,9 +225,11 @@ lf-card {
     block-size: var(--lf-grip-block);
     margin-block-start: calc(var(--lf-grip-inset) - var(--lf-card-inset-block));
   }
-  :is(lf-card, lf-card > :where([data-lf-gen]) > * > :where([data-lf-authored]))
-    > :not(:first-child, [data-lf-gen]:first-child + *) {
-    clear: right;
+  @scope (lf-card) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
+    :is(:scope, :scope :where([data-lf-authored]))
+      > :not(:first-child, [data-lf-gen]:first-child + *) {
+      clear: right;
+    }
   }
 }
 /* A card's title is the <strong> its author writes in it; its `label` is its name, which
@@ -235,16 +237,15 @@ lf-card {
    author wrote it. Otherwise a title margin is trimmed only where no element follows it
    (the frame's trim reads a plain sentence's title as the card's last block), and a
    paragraph's margin sets its prose lower than a sentence's. */
-:is(lf-card, lf-card > :where([data-lf-gen]) > * > :where([data-lf-authored]))
-  > strong {
-  display: block;
-  font: var(--lf-font-title);
-  margin: 0;
-}
-:is(lf-card, lf-card > :where([data-lf-gen]) > * > :where([data-lf-authored]))
-  > strong
-  + p {
-  margin-block-start: 0;
+@scope (lf-card) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
+  :is(:scope, :scope :where([data-lf-authored])) > strong {
+    display: block;
+    font: var(--lf-font-title);
+    margin: 0;
+  }
+  :is(:scope, :scope :where([data-lf-authored])) > strong + p {
+    margin-block-start: 0;
+  }
 }
 /* A dragged card stands as the slot the drop would fill. */
 lf-card.lf-ghost {

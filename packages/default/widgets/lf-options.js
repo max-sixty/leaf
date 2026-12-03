@@ -176,7 +176,7 @@ import { markdownWords } from "/runtime/lib/markdown.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";
 import { AddField, addedOptions } from "./lf-options-addition.js";
 import {
-  DRAWN,
+  drawn,
   KeyBadge,
   SECTION,
   badgeOf,
@@ -393,8 +393,8 @@ const groupReadersOf = (host         ) => {
       host,
       (readers = {
         field: () => fieldOf(host),
-        another: () => host.querySelector(`${DRAWN} .lf-another > .lf-key-badge`),
-        done: () => host.querySelector(`${DRAWN} lf-options-done .lf-key-badge`),
+        another: () => host.querySelector(drawn(".lf-another > .lf-key-badge")),
+        done: () => host.querySelector(drawn("lf-options-done .lf-key-badge")),
       }),
     );
   return readers;

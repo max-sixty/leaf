@@ -2269,8 +2269,7 @@ def test_a_rows_block_reference_never_costs_its_words_a_line(browser, serve, sub
     page = open_page(browser, serve(source))
     lines = """option => {
       const words = document.createRange();
-      words.selectNodeContents(
-        option.querySelector(':scope > [data-lf-gen] > * > [data-lf-authored]'));
+      words.selectNodeContents(option.querySelector('[data-lf-authored]'));
       const height = () => words.getBoundingClientRect().height;
       const ref = option.querySelector('.lf-ref');
       const withRef = height();

@@ -64,7 +64,9 @@ export const cardHolding = (control         ) =>
 /** The grip `card` draws, once its board has given it a face: in the box its view
  *  draws, short of the author's words it holds (`authored`). */
 export const gripOf = (card         ) =>
-  card.querySelector             (":scope > [data-lf-gen] > * > .lf-grip");
+  card.querySelector             (
+    ":scope > [data-lf-gen] .lf-grip:not(:scope [data-lf-authored] *)",
+  );
 
 // The grip says the drag, as its description and under its name in its preview; the
 // keys that grab it are its rows' own, its activation, which a control's preview leaves

@@ -104,15 +104,27 @@ Within a tier, shared shadow sheets precede document sheets and later-selected p
 ties. Because `defaults.css` and `overrides.css` also reach Leaf's panel and thread cards,
 scope every rule (`lf-tag .part` in document, `:host(lf-tag) .part` or
 `:host(lf-tag.ready)` in shadow; use child combinators or package classes so rules don't
-bleed into nested foreign widgets). A view that places its children with `authored`
-holds them in an element marked `data-lf-authored`, where the view draws it, so a child
-selector names both places a child stands: in the widget before the view draws, and in
-that element after (`:is(lf-tag, lf-tag > [data-lf-gen] > * > [data-lf-authored]) >
-child` for an outlet the view's top element holds). A rule for the view's own nodes
-stops there (`@scope (lf-tag) to ([data-lf-authored])`), so it misses a nested
-widget's. Avoid `!important` and inline styles. Split large
+bleed into nested foreign widgets). Avoid `!important` and inline styles. Split large
 sheets with `@import "./styles/tabs.css";` (optionally `layer(name)`)—composition inlines
 local imports with no build step.
+
+A view that places its children with `authored` holds them in an element marked
+`data-lf-authored`, wherever the view draws it. Scope each rule for such a widget to what
+it styles, so the rule holds however deep the view stands its nodes and misses a
+nested widget's:
+
+```css
+/* The view's own nodes: the scope stops at the author's children. */
+@scope (lf-tag) to ([data-lf-authored]) {
+  :scope [part~="mark"] { … }
+}
+/* The author's children, in the widget before its view draws and in the outlet after.
+   The scope stops at the children of a widget nested in them, drawn or not. */
+@scope (lf-tag) to (:scope > :not([data-lf-gen]) [data-lf-authored],
+    :scope [data-lf-authored] [data-lf-authored]) {
+  :is(:scope, :scope :where([data-lf-authored])) > strong { … }
+}
+```
 
 `hidden` is always `display: none` (except `hidden="until-found"`); use a custom state if a
 hidden box must stay laid out. Leaf's chrome and comment marks are unlayered—restyle them
@@ -123,7 +135,7 @@ Document selectors cannot pierce shadow roots: declared `shadow` roots get the c
 shadow sheet on `lf-connect` (or via `shadowStage`); use tokens across trees,
 `widget-shadow.css` for internals, and `::part` for public controls. A widget that
 draws in the document names its public controls with the same `part` attribute, which a
-rule reaches as `lf-tag [part~="name"]`.
+theme reaches as `lf-tag [part~="name"]`.
 
 Custom properties come in four kinds:
 

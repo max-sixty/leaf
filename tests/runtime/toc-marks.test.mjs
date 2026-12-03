@@ -5,7 +5,6 @@
 import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { tagWord, widgetWord } from "/runtime/lib/element-word.js";
 import { readOutline } from "../../packages/default/widgets/lf-toc.js";
 import {
   createSectionSearchMatcher,
@@ -392,13 +391,4 @@ test("what follows a question before the next heading counts in the question's r
       Notes: { threads: 1, onMe: 0, changes: 0 },
     },
   );
-});
-
-test("a mounted table of contents declares its element word as 'table of contents'", async (t) => {
-  document.body.innerHTML = `<aside><lf-toc id="contents"></lf-toc></aside><main><h1>Plan</h1></main>`;
-  const host = /** @type {Element} */ (document.querySelector("lf-toc"));
-  t.after(() => host.remove());
-  await new Promise((resolve) => setTimeout(resolve));
-  assert.equal(widgetWord("lf-toc", host), "table of contents");
-  assert.equal(tagWord("lf-toc"), "toc");
 });

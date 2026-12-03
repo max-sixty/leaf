@@ -81,12 +81,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  Contribute,
-  HoldPresentation,
-  declare,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { HoldPresentation, Contribute, widgetProps } from "/runtime/effect-widget.js";
 import { afterPresentation, frameFor, scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import {
@@ -448,16 +443,12 @@ const WatchLayout = Mount.make(
       rendered: Schema.Boolean,
     },
   },
-  (root: HTMLElement, { host, rendered }, changes) =>
+  (_root: HTMLElement, { host, rendered }, changes) =>
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           host.classList.toggle("lf-rendered", rendered);
-          const undeclare = declare(root, { lfWord: () => "screenshot" });
-          return () => {
-            undeclare();
-            host.classList.toggle("lf-rendered", false);
-          };
+          return () => host.classList.toggle("lf-rendered", false);
         }),
         (release) => Effect.sync(release),
       );

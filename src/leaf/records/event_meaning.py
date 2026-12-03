@@ -9,11 +9,7 @@ from functools import cached_property
 
 from leaf.log.events import event_document, thread_structure
 from leaf.log.obligations import gesture_answers, replayed_attrs
-from leaf.log.projection import (
-    page_reading,
-    thread_markup_reading,
-    with_action,
-)
+from leaf.log.projection import page_reading, with_action
 from leaf.source.passages import enclosing_of
 from leaf.source.registry.contract import (
     deciding_verb,
@@ -27,7 +23,9 @@ class AdmissionReadings:
     """The page and thread-markup readings one admission folds, each built once.
 
     The contract gates and the meaning stamped after them read the same log, so
-    they share one fold of it rather than each paying for their own."""
+    they share one fold of it rather than each paying for their own: the work
+    reading beside the newest revision (`work_reading.page_work`), which holds the
+    thread markup, the to-dos and the newest revision's page reading."""
 
     def __init__(self, view, events: list, registry: dict):
         self.view = view
@@ -36,40 +34,45 @@ class AdmissionReadings:
         self._pages: dict = {}
 
     @cached_property
-    def log(self):
-        from leaf.records.todos import TodoReading
-
-        return TodoReading(self.events)
-
-    @cached_property
     def work(self):
-        from leaf.records.work_reading import WorkReading
+        from leaf.records.work_reading import WorkReading, page_work
 
         revisions = self.view.revisions
-        return WorkReading(
+        if not revisions:
+            return WorkReading(self.events, self.registry)
+        return page_work(
             self.events,
-            self.registry,
-            self.page(revisions[-1]) if revisions else None,
-            thread=self.thread,
-            log=self.log,
+            self.view.reading(revisions[-1], self.registry),
+            revisions[-1],
+            revisions=revisions,
+            revision_reader=self._earlier,
         )
 
-    @cached_property
+    @property
+    def log(self):
+        return self.work.log
+
+    @property
     def thread(self):
-        return thread_markup_reading(self.events, self.registry)
+        return self.work.thread
 
     def page(self, revision: int):
+        revisions = self.view.revisions
+        if revisions and revision == revisions[-1]:
+            return self.work.page
         if revision not in self._pages:
             self._pages[revision] = page_reading(
                 self.view.reading(revision, self.registry),
                 self.events,
                 revision,
-                revisions=self.view.revisions,
-                revision_reader=lambda previous: self.view.reading(
-                    previous, self.view.registry(previous)
-                ),
+                revisions=revisions,
+                revision_reader=self._earlier,
             )
         return self._pages[revision]
+
+    def _earlier(self, revision: int):
+        """An earlier revision read under the vocabulary it captured."""
+        return self.view.reading(revision, self.view.registry(revision))
 
 
 def direct_dependencies(event: dict, spec: dict) -> list[str]:

@@ -1048,7 +1048,7 @@ def test_historical_conditional_registration_reuses_work_and_tracks_event_change
         )
         collecting = True
         try:
-            return WorkReading(log, registry, page).document.items
+            return WorkReading(log, registry, lambda: page).document.items
         finally:
             collecting = False
 

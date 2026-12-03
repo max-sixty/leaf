@@ -11,15 +11,14 @@ from typing import NamedTuple
 
 from leaf.base.standing import strength
 from leaf.log.events import owed_turns
-from leaf.log.projection import ThreadMarkupReading, page_reading
+from leaf.log.projection import ThreadMarkupReading
 from leaf.records.activity import (
     Turn,
     canonical_activity,
     claimant_turn,
     declared_at,
 )
-from leaf.records.todos import TodoReading
-from leaf.records.work_reading import WorkReading
+from leaf.records.work_reading import WorkReading, page_work
 
 
 class WorkState(NamedTuple):
@@ -116,19 +115,18 @@ def work_state(
     revision_reader=None,
 ) -> WorkState:
     """Fold exact admitted inputs, then enrich once with claim evidence."""
-    log = TodoReading(events)
-    page = (
-        page_reading(
-            source,
+    durable = (
+        page_work(
             events,
+            source,
             revision,
             revisions=revisions,
             revision_reader=revision_reader,
         )
         if source
-        else None
+        else WorkReading(events, {})
     )
-    durable = WorkReading(events, source.registry if source else {}, page, log=log)
+    log = durable.log
     activity = canonical_activity(
         present,
         durable.workflows,

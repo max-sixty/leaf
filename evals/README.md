@@ -234,13 +234,21 @@ behind those links or disclosures. A finding needs one account across the report
         <dt>What changed</dt>
         <dd>File navigation now honors the space the diff viewer reserves above it.</dd>
         <dt>What happened afterwards</dt>
-        <dd>On the same four pages, the filename and first character were visible
-          after 64 of 64 switches, up from 4 of 64.</dd>
+        <dd>
+          On the same four pages, the filename and first character were visible after 64
+          of 64 switches, up from 4 of 64.
+        </dd>
       </dl>
       <details>
         <summary>See the same file open before and after</summary>
-        <lf-eval-cite file="/path/to/selection-before.png" label="Original landing"></lf-eval-cite>
-        <lf-eval-cite file="/path/to/selection-after.png" label="Landing after the fix"></lf-eval-cite>
+        <lf-eval-cite
+          file="/path/to/selection-before.png"
+          label="Original landing"
+        ></lf-eval-cite>
+        <lf-eval-cite
+          file="/path/to/selection-after.png"
+          label="Landing after the fix"
+        ></lf-eval-cite>
       </details>
     </section>
   </lf-tab>

@@ -1614,7 +1614,7 @@ def test_a_change_opens_what_it_replaced_in_a_card_over_it(browser, serve):
     expect(paragraph).to_have_count(1)
     expect(paragraph.locator(".lf-page-map-action-context")).to_have_text("v1 → v2")
     expect(paragraph).to_have_attribute(
-        "aria-label", re.compile(r"^Open change: .+, v1 → v2$")
+        "aria-label", re.compile(r"^Show change: .+, v1 → v2$")
     )
     page.keyboard.press("Escape")
     before = page.locator("#ret-cost-body").bounding_box()

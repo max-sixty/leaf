@@ -57,7 +57,7 @@ def test_a_page_obligation_that_settles_a_thread_carries_its_thread(page_dir, ca
 
     assert session_model.cmd_wait(page_dir) == 0
     _, header, _ = delivered(capsys)
-    assert [t["resolved"] for t in state_json(page_dir)["threads"]] == ["user"]
+    assert [t["resolved"] for t in state_json(page_dir, "--all")["threads"]] == ["user"]
     assert [t["id"] for t in header["threads"]] == ["c1"], json.dumps(header)
     message = header["threads"][0]["messages"][0]
     assert "text" not in message

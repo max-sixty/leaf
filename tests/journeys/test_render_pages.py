@@ -196,8 +196,9 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
             thread["id"]
             for thread in listed
             if thread["id"] in sample_threads
-            and thread["detached_from"]
-            and thread["detached_from"]["section"] not in page_ids
+            and thread["anchor"] is None
+            and thread["root"].get("anchor")
+            and thread["root"]["anchor"]["section"] not in page_ids
         }
         anchored = [
             thread["root"]

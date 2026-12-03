@@ -8,7 +8,12 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
-from interact_support import append_carried_log_record, response_reference, wait_for
+from interact_support import (
+    append_carried_log_record,
+    append_command,
+    response_reference,
+    wait_for,
+)
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -3522,17 +3527,18 @@ PICKED = leaf_page(
 
 
 def test_a_thread_on_a_removed_element_names_it_as_it_stood(browser, serve):
-    """A comment on a whole element records only its id. Once a version takes the
-    element away, the thread's head names it as it did while the element stood, from
-    the version the comment was made on, rather than by an id the user never saw. A
-    thread the user had resolved keeps its anchor through that version, and reads the
-    same once they reopen it."""
+    """A comment on a whole element records, on admission, what the element is in the
+    version the comment was made on. Once a version takes the element away, the
+    thread's head names it as it did while the element stood, rather than by an id the
+    user never saw. A thread the user had resolved keeps its anchor through that
+    version, and reads the same once they reopen it."""
     url = serve(PICKED)
     d = serve.page_dir
     option, note, reopened = (
-        append_carried_log_record(
+        append_command(
             d,
             {
+                "revision": 1,
                 "kind": "comment",
                 "author": "user",
                 "text": "Why lead with this?",

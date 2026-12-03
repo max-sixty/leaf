@@ -121,6 +121,131 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
     ), anchor
 
 
+def test_a_comment_on_a_markdown_table_taller_than_the_window_stands_in_sight(
+    browser, serve
+):
+    """A table is a target of its own however tall it is. A comment pointed at a row
+    far down it stands level with that row, as one pointed into any target does, and so
+    do the card and margin row it leaves; it still names the whole table by its words.
+    One Select mode names while the table's top has scrolled away waits at the window's
+    top, as one on a tall element does."""
+    rows = "".join(f"| r{n} | value {n} |\n" for n in range(1, 81))
+    text = f"Before.\n\n| Name | Value |\n| --- | --- |\n{rows}\nAfter.\n"
+    url = serve(
+        leaf_page(
+            "A tall table",
+            '<h1>A tall table</h1><lf-text-document id="document" '
+            'source="document-text" preview="markdown" label="Notes">'
+            "</lf-text-document>",
+        )
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "document-text", text)
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    table = page.locator("#document table")
+    row = table.get_by_role("row").nth(70)
+    row.scroll_into_view_if_needed()
+    rendered(page)
+    row.get_by_role("cell").first.click(modifiers=["Alt"])
+    field = page.locator(".lf-composer leaf-text")
+    expect(field).to_be_focused()
+    rendered(page)
+    at, box = row.bounding_box(), field.bounding_box()
+    assert table.bounding_box()["y"] < -900, table.bounding_box()
+    assert abs(box["y"] - at["y"]) <= 2 * at["height"], (box, at)
+    write(field, "Is this whole table right?")
+    with sending(page, "the comment on the table"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    [anchor] = [
+        event["anchor"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    assert anchor.get("datum") == "preview", anchor
+    assert anchor["quote"].startswith("Name Value r1 value 1"), anchor
+    assert anchor["quote"].endswith("r80 value 80"), anchor
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_visible()
+    rendered(page)
+    at = row.bounding_box()
+    assert abs(card.bounding_box()["y"] - at["y"]) <= 2 * at["height"], at
+    clusters = page.locator(".lf-margin-cluster").evaluate_all(
+        "rows => rows.map(row => row.getBoundingClientRect().top)"
+    )
+    assert any(abs(top - at["y"]) <= at["height"] for top in clusters), (clusters, at)
+    page.keyboard.press("Escape")
+    expect(card).to_be_hidden()
+
+    page.keyboard.press("s")
+    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+    # The table's hint stands at its start edge, level with the part of it that shows.
+    code = page.evaluate(
+        """() => {
+          const table = document.querySelector('#document table').getBoundingClientRect();
+          return [...document.querySelectorAll('.lf-target-picker-hint')]
+            .map(hint => [hint.getBoundingClientRect(), hint.dataset.lfHintCode])
+            .filter(([box]) => box.top >= Math.max(table.top, 0) && box.top < table.bottom)
+            .sort(([a], [b]) => Math.abs(a.right - table.left)
+                              - Math.abs(b.right - table.left))[0][1];
+        }"""
+    )
+    page.keyboard.type(code)
+    expect(field).to_be_focused()
+    rendered(page)
+    assert table.bounding_box()["y"] < 0, table.bounding_box()
+    box = field.bounding_box()
+    assert 0 <= box["y"] and box["y"] + box["height"] <= 900, box
+
+
+def test_a_picture_in_a_markdown_preview_is_a_target_named_by_its_path(browser, serve):
+    """A picture has no words for a comment to quote, so each picture in a Markdown
+    preview is a target of its own, named by the path the file gives it, and a later
+    picture of the same path by its count, where it would otherwise name the whole
+    preview."""
+    text = (
+        "See the chart ![A chart](chart.svg) and again ![The same chart](chart.svg).\n"
+    )
+    url = serve(
+        leaf_page(
+            "A chart",
+            '<h1>A chart</h1><lf-text-document id="document" '
+            'source="document-text" preview="markdown" label="Notes">'
+            "</lf-text-document>",
+        )
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "document-text", text)
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    context.route(
+        "**/chart.svg",
+        lambda route: route.fulfill(
+            content_type="image/svg+xml",
+            body='<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60">'
+            '<rect width="120" height="60" fill="teal"/></svg>',
+        ),
+    )
+    page = open_page(browser, url, context=context)
+    for name in ("A chart", "The same chart"):
+        page.locator("#document").get_by_role("img", name=name).click(modifiers=["Alt"])
+        write(page.locator(".lf-composer leaf-text"), f"Is {name.lower()} right?")
+        with sending(page, f"the comment on {name.lower()}"):
+            page.keyboard.press("ControlOrMeta+Enter")
+        # Its card stands by the picture it names, over the next one.
+        page.keyboard.press("Escape")
+    anchors = [
+        {key: event["anchor"].get(key) for key in ("datum", "identity", "quote")}
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    assert anchors == [
+        {"datum": "picture:chart.svg", "identity": "picture:chart.svg", "quote": None},
+        {
+            "datum": "picture:chart.svg#2",
+            "identity": "picture:chart.svg#2",
+            "quote": None,
+        },
+    ], anchors
+
+
 def test_a_written_markdown_passage_reads_rendered_over_its_exact_source(
     browser, serve
 ):

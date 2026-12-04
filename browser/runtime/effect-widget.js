@@ -1904,9 +1904,15 @@ export function defineWidget                                  (
       // connecting or drawing inside this one may be what its inputs read (`SEATED`),
       // read once the draw that connected it has committed, since a tree connects
       // what it draws before it takes away what that replaces.
+      // Each that arrives before that reading joins it.
+      let rereading = false;
       const within = (event       ) => {
-        if (!inputs || event.composedPath()[0] === this) return;
-        queueMicrotask(() => seatOf.get(this)?.reread());
+        if (!inputs || rereading || event.composedPath()[0] === this) return;
+        rereading = true;
+        queueMicrotask(() => {
+          rereading = false;
+          seatOf.get(this)?.reread();
+        });
       };
       this.addEventListener(CONNECT, within);
       this.addEventListener(SEATED, within);

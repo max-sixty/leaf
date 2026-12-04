@@ -71,11 +71,18 @@ the generation, so open tabs don't reload.
 
 ## Page protocol
 
-The page protocol is the version of what a page keeps across Leaf versions: the kernel
-event records in its log and the records Leaf keeps outside the page. Root `AGENTS.md`,
-"Pages across Leaf updates", says when it moves. A page's protocol is the number in its
-layer record's `format`, `leaf-layer/<protocol>`, which `page init` writes at the
-protocol of the Leaf running it.
+The page protocol, `$events.protocol` in `kernel-registry.json`, is Leaf's only version:
+a Leaf serves and writes only pages at its own number. Bump it for any logged event
+change the build refuses below, or wherever a Leaf at the current number would misread
+an event or persisted record that another Leaf at that number wrote, such as a logged
+value given a new meaning. A change to what the serving Leaf supplies keeps the number,
+even where it alters how a logged message draws or how a comment's quote resolves.
+Bumps are rare (perhaps one in five hundred commits), and once Leaf is released only a
+bump may break an existing page. While Leaf is in alpha, a page's own code and
+installed packages' modules may face public package API changes without a bump
+(`page check --render` and `package check --render` report broken modules). A page's
+protocol is the number in its layer record's `format`, `leaf-layer/<protocol>`, which
+`page init` writes at the protocol of the Leaf running it.
 
 Every reader of the layer record decides by that number before it reads a field
 (`registry.storage.layer_record`). At any number but this Leaf's, every page server

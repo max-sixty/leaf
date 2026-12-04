@@ -137,9 +137,20 @@ Leaf", says.
 ### One writer for each fact
 
 Each mutable fact has one authority and one writer in the browser. The application
-publisher, `applicationState` in `state/semantic-state.js`, combines authored state, the
-server's latest state and this tab's unresolved work into the one state every component
-reads (root `AGENTS.md`, "The document starts state; the log changes it"):
+publisher, `applicationState` in `state/semantic-state.js`, combines authored initial
+values, the server's latest reading and this tab's unresolved gestures into one
+immutable state (no renderer nodes, promises or DOM attributes) that components read
+through selectors and never write. Widgets draw complete state (unset and undecided
+values included), and undo never rebuilds a widget or replays authored actions into the
+DOM. Page widgets draw on actions up to the shown version (as `restated` leaves them);
+a widget in a thread message draws on its whole thread. Pending gestures add only what
+the gesture itself decides (an opened thread, the user's reply and its wait, a widget's
+own `awaits`, or a refused send's words) and never change workflow standing—not even as
+time passes—apart from a widget's own `awaits` until the server's reading arrives; on a
+refusal, the browser returns to the server's state. Focus, scroll, selection, open
+disclosures, drags and layout stay out of the log and live on their DOM node (carried
+across replacements by the replacement's key); unsent drafts also stay out of the log
+and are kept on the page server (`src/leaf/serving/drafts.py`):
 
 | Fact                                                                                                           | Authority                                                                                                                                                                                                                                                                                                                                                                                     |
 | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -403,6 +414,10 @@ waits on `pageReadiness`, through `wait_until_ready` in Python, rather than comb
 them itself.
 
 ## Working on the runtime
+
+On the largest `leaf-dev bench` page, the post-Effect target is 12 ms main-thread time
+per keystroke/wheel step and 100 ms to show a click's server reading; avoid quadratic
+collection walks and per-element forced layout passes ("Runtime ownership").
 
 An Effect UI view draws a change in its flush, a microtask after the call that asked for
 it and before the next frame, and outside the signal tracking of whatever asked

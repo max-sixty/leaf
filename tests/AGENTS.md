@@ -147,8 +147,17 @@ Find the tests that hold the behavior you changed, in any tier, and run them by 
 id or `-k`. Search for consumers of the changed API, selector or shared primitive,
 including tests whose files the change leaves untouched. Exercise its transitions as
 well as its resting states: a shared row can fit each occupant and still resize when
-one replaces another. Keep the selection focused on the plausible failures the change
-introduces, within the local limits in root `AGENTS.md`.
+one replaces another. Keep the selection focused on the plausible failures the change introduces. Several
+sessions share one machine, so local compute is often the bottleneck: run the focused
+tests covering what the change touches (and `pnpm run test:runtime` when it reaches the
+runtime), never `uv run pytest tests`, a whole browser test file, or a later tier
+(`--run-main`, `--run-nightly`, `tests/browser`, `tests/journeys`) by hand. Check CPU,
+memory pressure and other running suites before widening a selection or its parallelism.
+
+`pnpm run check` runs the three gates pre-commit and pytest don't cover: `worker/src/`
+TypeScript, `browser/types/` type check, and the bundle lock check. Both a PR and `wt
+merge` run it. Website delivery checks (site build, Worker dry-run deploy, `leaf-dev
+site verify website-worker`) run on PRs and in `publish-site`, not in `wt merge`.
 
 When an intentional behavior change replaces an expectation, update the affected
 tests in that change, preserving the user guarantees they still protect. The PR gate
@@ -189,7 +198,7 @@ the diff.
 
 GitHub Actions on Ubuntu 24.04 is the Linux authority: use the candidate's and base's
 workflow runs for Linux evidence, not a local container. A pull request's `test` job
-also runs the website's delivery checks (root `AGENTS.md`, "Working on the repository");
+also runs the website's delivery checks ("Selecting checks", above);
 use local Docker only to reproduce a concrete Worker or container failure.
 
 Subprocess tests invoke leaf through `LEAF_COMMAND`, and `bin/leaf` only where the

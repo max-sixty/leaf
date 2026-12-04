@@ -111,9 +111,10 @@ pnpm run test:evals
 
 ## Commands with consequences outside `.tmp/`
 
-- `leaf-dev site previews`, `site demo` and
-  `site media` publish images to `max-sixty/leaf-assets`; in the tree they change
-  only the pin in `.config/leaf-assets.json` and the README's image URLs.
+- `leaf-dev site previews`, `site demo` and `site media` publish images to
+  `max-sixty/leaf-assets`; in the tree they change only the pin in
+  `.config/leaf-assets.json` and the README's image URLs (`dev/leaf_dev/leaf_assets.py`
+  covers pin conflicts).
 - `worker/deploy-dev.sh` (`pnpm run deploy:dev`) deploys the checkout to the
   `leaf-website-dev` environment. Production deploys only through
   `.github/workflows/publish-site.yaml`; `worker/README.md` owns diagnostics.

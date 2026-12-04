@@ -87,9 +87,8 @@ when the change causes it: confirm an inherited failure against current `main` p
 `/tend-ci-runner:monitor-ci`, record that evidence in the review, and approve when the
 change has no other findings; "Run what the change needs" governs landing despite that
 failure. Where a test itself is at issue, `tests/AGENTS.md` says
-which boundary it belongs at. For a change that can alter browser startup, apply
-`AGENTS.md`'s **Working on the repository** performance rule to the head and base
-profiles from CI.
+which boundary it belongs at. For a change that can alter browser startup, apply `browser/AGENTS.md`'s
+**Leaf's interface** startup-bytes rule to the head and base profiles from CI.
 
 A CI repair that changes what a page draws, such as its CSS, layout or a widget's
 rendering, names in its description the states it changes on screen. Before the
@@ -324,8 +323,8 @@ policy, and the issue bar.
 
 ## Nightly: regular maintenance
 
-In the rolling survey, apply `AGENTS.md`'s "Regular maintenance" to each file
-you review. Propose a removal that takes a feature away in an issue for the
+In the rolling survey, apply `.claude/skills/developing-leaf/references/removals.md` to
+each file you review. Propose a removal that takes a feature away in an issue for the
 maintainer; a consolidation or delegation that keeps behavior is an ordinary fix.
 
 ## Review-runs: benchmark costs that grow

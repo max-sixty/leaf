@@ -1228,8 +1228,8 @@ def test_a_run_keeps_its_temporary_tree_out_of_the_candidate_payload(tmp_path):
 
 def test_the_payload_is_text():
     """Every tracked byte ships in every install and stays in history, so the tree
-    holds no screenshot, recording or other binary (`AGENTS.md`, "The install runs
-    this tree"). Screenshots came in under `notes/` twice, 5.6M of a probe's evidence
+    holds no screenshot, recording or other binary (`AGENTS.md`, "Repository map").
+    Screenshots came in under `notes/` twice, 5.6M of a probe's evidence
     and then 1.8M of a design study's before/after pairs, each by a maintainer's
     `git add` that no test of a tool's output path sees coming. An image lives in
     max-sixty/leaf-assets, at the path its reader looks for it, and evidence in
@@ -4745,8 +4745,8 @@ def bundled_script_metadata(script: Path) -> dict:
 
 def test_the_suite_pins_every_bundled_script_dependency():
     """A bundled script's header declares its dependencies and ships no lock, so
-    they follow the tree's dependency policy, a floor and no cap (AGENTS.md, "The
-    install runs this tree"), and the dev group repeats each one: `uv.lock` then pins
+    they follow the tree's dependency policy, a floor and no cap (`src/AGENTS.md`,
+    "Packaging"), and the dev group repeats each one: `uv.lock` then pins
     what the suite runs the script against, and the suite needs no network to run it.
     """
     pyproject = (PLUGIN_ROOT / "pyproject.toml").read_text()

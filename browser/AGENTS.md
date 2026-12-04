@@ -45,6 +45,25 @@ the check's credit, not here. Which specs should also bind other authors is stil
 settled. Leaf targets desktop first, so judge layout at a representative desktop
 viewport.
 
+Every UI option left to the user carries a picture of its result (a still pair, sketch,
+diagram or live sample). Whoever hands over or reviews a UI change both uses it and
+looks at it (`/developing-leaf`, "Review a UI change"), with a `/ui-sweep` pass for a
+theme or shared-control change. Every result a user reaches with a pointer must also be
+reachable by keyboard and touch (`runtime/dom/keyboard/AGENTS.md`, "Touch routes"),
+without a page-level binding per result; the route is owed to each result rather than
+each pointer gesture (dragging a thread card aside needs none, since Escape also
+uncovers the passage).
+
+For a change that can alter browser startup (runtime, stylesheets, or vendored
+bundles), compare base and head (`/developing-leaf`, "Compare checkout versions"). A
+change that adds work before the page first shows the server's state says what the user
+gains and why the work can't wait. A better look, a more immediate answer, or a step of
+the Effect move is gain enough: the maintainer weighs how Leaf looks and responds far
+above the bytes it loads. Take it and report the bytes rather than putting the trade to
+the maintainer or building machinery to save them. Saving bytes that don't load before
+that point (a lazy module's, a vendored file's, or the install's) doesn't by itself
+justify a change.
+
 ### The page holds still under the user's aim
 
 A change the user didn't make moves nothing they are reading, pointing at or typing into,

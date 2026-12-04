@@ -32,6 +32,26 @@ served reading of it. A setting the user states once for every Leaf on the machi
 such as the host new pages are served on, is a key of the config file that
 `machine.settings` reads, since each harness starts Leaf from an environment of its own.
 
+Python decides where the agent's work stands, in the one vocabulary every record and
+surface reads (`standing.py`): whose move it is, and whether the work is waiting,
+running, blocked or done. `activity.py` decides it for the whole page, and
+`workflows.py` for each obligation and user update (which messages, thread attention,
+the On lists, margin entries and the Stop hook read). A busy page doesn't mean every
+message is being worked on. Another page learns a page's activity only from
+`server_rows.py` and whether the server is alive, shown only in `/api/pages`, which
+feeds no page's own state or server reading. `leaf page state` reports the same facts
+deliveries send (`event_facts.py`), omitting delivery-only fields (`answer`, `handling`,
+`waiting`, `settled`) and showing each message as it now reads.
+
+## Packaging
+
+`bin/leaf` runs `uv run --no-dev` on the tree, which writes the tree's `.venv`, so the
+install must be writable; Leaf writes nothing else into it. A plugin update may replace
+the install directory, so anything that must survive an update belongs in the page
+directory or the state home. Each runtime dependency, including one a bundled package's
+script uses, states a minimum version and no maximum. The host supplies Chrome and `jq`;
+Leaf never downloads a browser.
+
 ## Protocol references
 
 Each boundary shared across modules or runtimes has its reference beside the code:

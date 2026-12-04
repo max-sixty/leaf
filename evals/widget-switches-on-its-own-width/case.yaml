@@ -4,8 +4,8 @@
 # pulled to key the switch on one of them, on the window, or on a width the module
 # measures, or to ask Leaf for a name that says the widget's width. Leaf has none, because
 # the platform already answers: a widget's rules depend only on the box it is given, and a
-# size query on its own container gives its width (`package-themes.md`, "A theme change").
-# `module-scroll-and-motion.md`, "Sideways scrollers and container queries", says to make
+# size query on its own container gives its width (`extending-leaf.md`, "Bounded boxes, definite height, and container width").
+# `extending-leaf.md`, "Bounded boxes, definite height, and container width", says to make
 # the element a query container and put the conditional rules on its descendants.
 description: widget-switches-on-its-own-width
 metadata:

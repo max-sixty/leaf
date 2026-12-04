@@ -43,8 +43,8 @@ narrow its grid track or cap its blocks in the page's `<style>`, such as
 The page's own `<style>` comes after the Layout, so ordinary rules can change a track
 share, a gap or an order. Where a Layout fits, use it rather than rebuilding it; a page
 that no Layout fits writes its own grid or flex rules. For a row of side-by-side blocks
-inside a card or a playground's preview, follow `package-themes.md`, "A theme change",
-so its items keep their top margins level.
+inside a card or a playground's preview, set `--lf-holds-edge: 1` on the flex or grid
+container so its items keep their top margins level.
 
 ## A page of parts
 
@@ -180,8 +180,9 @@ Style its blocks by their classes or ids, or as `.layout-track > p`.
 ## A workspace
 
 `<main class="layout-workspace">` fills the window behind Leaf's floating panel, and the reader
-works in its regions rather than scrolling the page. The panel stands over the regions'
-feet and the user folds it where it covers them. The `header` and `footer` take
+works in its regions rather than scrolling the page. The panel starts folded to the leaf
+in the corner until the reader unfolds it, and the reader's choice then holds on every
+page, so the row may stand over the regions' feet. The `header` and `footer` take
 their content's height and the body takes the rest. Keep shared context concise enough
 to leave the working regions usable; place region-specific explanation with its subject.
 
@@ -252,7 +253,7 @@ the page nearer the window's top.
 
 For a queue of items decided one at a time, such as tickets or findings, make the body
 a list of the items beside the one it opens, such as one `lf-tabs list="side"` with an
-`lf-tab` per item, and put a tally of what is left, such as an `lf-tally` with `next`,
+`lf-tab` per item, and put a tally of what is left, such as an `lf-tally`,
 where the reader looks for the queue's state, such as the header. The list marks each
 tab's open obligations and the tally counts what is left, so write no script or count
 of your own, and don't state the count in prose or chips. Each item's `summary` shows under its label, so the user can choose an item
@@ -263,8 +264,8 @@ heading shows. Where items fall into kinds the user works through in turn, such 
 merge, close and FYI, give each item its kind as `group` and place each kind's items
 together in the order to take them; adjacent tabs with the same group share one
 heading. Where the user would rather take the items one at a time than see the list,
-make the body a pile of cards that shows one at a time and counts what is left, such
-as a deck.
+write a column page whose body is a pile of cards that shows one at a time and counts
+what is left, such as a deck.
 
 ## Bounds and widths
 
@@ -331,8 +332,7 @@ By default Leaf draws comment markers and threads over the page.
 `data-annotations="page"` on `body` turns these off for a page that shows comments in
 its own layout; comments, On Me obligations, Undo and live revisions still work, and comments open
 in the Leaf panel. Leaf still marks commented words on such a page: pointing at them
-previews their thread, and a press opens it. To show conversations in the page's own layout, register a
-presentation as `module-annotations.md`, "Page annotation presentation", describes,
+previews their thread, and a press opens it. To show conversations in the page's own layout, mount `PrimaryReader` and `ThreadPart` (`extending-leaf.md`, "Threads, visual parts, and margin contributions"),
 rather than rebuilding the event log in page code.
 
 ## Page CSS and Leaf's controls
@@ -382,9 +382,8 @@ or `--muted` changes nothing Leaf draws.
 
 A token such as `--lf-accent` on `:root` changes every surface that reads it, and a token
 on one of the chrome's parts, such as `--lf-paper` on `[part~="card"]`, changes only that
-surface (`package-themes.md`, "Leaf's chrome"). For
-a page-specific inset, use the frame declaration in `package-themes.md`, "A theme
-change".
+surface (`extending-leaf.md`, "Leaf's chrome"). For a page-specific inset, set
+`--lf-block-frame: 1` on the box so Leaf trims its edge margins and keeps wide content inside.
 
 On a page that takes a theme, the buttons, fields and choices you write in plain HTML
 wear the faces of Leaf's own controls; the vocabulary's `button` and `input, select`

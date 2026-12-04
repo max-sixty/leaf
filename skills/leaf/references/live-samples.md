@@ -158,8 +158,8 @@ log. The iframe has an opaque origin: it cannot read the surrounding page's DOM 
 credentials. Generation happens in the parent; a sample cannot issue `Generate`.
 
 `source` and `template` are alternatives: `{template: "authored-template-id"}` mounts a
-declared template through the same API. `module-authoring.md`, "Contained examples and
-scoped appearance", gives `mountSample`'s `window` option and the host it returns. Reset
+declared template through the same API (`extending-leaf.md` points to `widget-api.ts` for
+`mountSample`'s `window` option and the host it returns). Reset
 starts a fresh child from the same source, and removing the iframe destroys its child.
 
 `ready` resolves after Leaf upgrades the interface and rejects if startup fails.

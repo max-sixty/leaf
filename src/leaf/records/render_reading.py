@@ -27,7 +27,7 @@ state`.
 A visual lists the parts it draws when the check reads it, so a part it finds only when
 asked for it, or draws only while a view of it is open, may be missing from the list
 and still be one the visual can show. Such a visual gives `find` or `reveal`
-(`module-annotations.md`, "Visual parts"), so the page puts a thread on a part missing
+(`extending-leaf.md`, "Threads, visual parts, and margin contributions"), so the page puts a thread on a part missing
 from the list on the whole visual until the visual draws it, and `thread create`
 admits the part rather than refusing it."""
 

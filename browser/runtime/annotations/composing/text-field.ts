@@ -1152,7 +1152,7 @@ class LeafText extends HTMLElement {
   }
 
   /** As a textarea's, a missing value writes no words: a widget may seed the box from
-   * a draft that doesn't exist yet (module-input.md, "Text entry and drafts"). The
+   * a draft that doesn't exist yet (extending-leaf.md, "Focus, step landings, and popovers"). The
    * words come in as the one change that tells them from the box's (`differing`), so
    * the caret and selection keep their place in the words around it, as another tab's
    * words arriving in a box the user is writing in must leave them. The next key types

@@ -16,7 +16,8 @@
  * panel's Next On Me does. It is a native button: Tab and Enter reach it, and a
  * finger taps it. Pressed by keyboard, focus is on the control outside the region, so
  * the walk counts from the obligation the user last went to there, else the first in sight,
- * else the region's start (panel/queue-walk.js says how). With none waiting it is disabled.
+ * else the region's start (panel/queue-walk.js says how). Once nothing in the region waits
+ * on the user, the button hides so a finished tally leaves only the count chip.
  *
  * An Effect UI component (runtime/effect-widget.js) draws the server's reading from props, in
  * the same nodes each time. Its room holds the widest words, both sides two digits
@@ -34,11 +35,11 @@ const TallyProps = Schema.Struct({
   region: Schema.NullOr(Schema.String),
   next: Schema.Boolean,
   ready: Schema.Boolean,
-  done: Schema.Boolean,
   generic: Schema.String,
   named: Schema.String,
   words: Schema.String,
   onUser: Schema.Number,
+  onAgent: Schema.Number,
 });
 const TallyMessage = UiSchema.TaggedEnum({ ClickedNext: {} });
 
@@ -54,7 +55,8 @@ export const Tally = Html.component({
       $.props.region ? $.run(Navigate.make({ to: { nextOnMeIn: $.props.region } })) : $,
   },
   view: (h) => {
-    const { ready, done, generic, named, words, next, onUser } = h.props;
+    const { ready, generic, named, words, next, onUser, onAgent } = h.props;
+    const tone = onUser ? "ok" : onAgent ? "accent" : undefined;
     return h.span
       .class("lf-tally-face")
       .attr("data-lf-gen", "1")
@@ -62,16 +64,16 @@ export const Tally = Html.component({
       .children(
         h.span
           .class("lf-tally-count lf-chip")
-          .attr("data-lf-tone", done ? "ok" : undefined)
+          .attr("data-lf-tone", tone)
           .children(
             h.span.class("lf-tally-room").attr("aria-hidden", "true").children(generic),
             h.span.class("lf-tally-room").attr("aria-hidden", "true").children(named),
             h.span.class("lf-tally-words").children(words),
           ),
-        next
+        next && (!ready || onUser > 0)
           ? h.button
               .attrs(pressAttributes("word", "lf-tally-next"))
-              .attr("disabled", !ready || !onUser ? "" : undefined)
+              .attr("disabled", !ready ? "" : undefined)
               .on("mousedown", () => undefined, { preventDefault: "always" })
               .on("click", TallyMessage.ClickedNext())
               .children("Next On Me")
@@ -106,11 +108,11 @@ defineWidget("lf-tally", Tally, {
       region: region ? address : null,
       next: element.hasAttribute("next"),
       ready,
-      done: Boolean(held.length && !count.open && !count.onUser),
       generic: tallyWords(widest, "the agent"),
       named: tallyWords(widest, agentName(get)),
       words: ready ? tallyWords(count, agentName(get)) : "",
       onUser: count.onUser,
+      onAgent: count.onAgent,
     };
   },
 });

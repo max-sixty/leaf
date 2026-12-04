@@ -6,6 +6,7 @@ import math
 import statistics
 from collections.abc import Container, Hashable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 
 import click
@@ -13,50 +14,50 @@ import click
 from leaf_dev.arms import Arm
 from leaf_dev.commands._bench.inputs import INPUTS
 from leaf_dev.commands._bench.profile import (
-    inclusive_ms,
     owners,
     show_marks,
     show_profile,
 )
 
-# The page size whose costs stand for the runtime's fixed work. Each exponent fits a
-# reading's growth above it, so it is a small fraction of the sizes fitted.
-BASE = 8
 # An exponent above this is superlinear growth. It stands halfway between linear and
-# quadratic: above BASE, linear growth fits about 1.07 over 64-256, and n log n 1.25.
+# quadratic: linear growth fits 1.0, and n log n about 1.2 over 32-256.
 SUPERLINEAR = 1.5
 # An exponent above this, halfway between constant and linear, is growth, where a
 # reading shouldn't grow with the page at all (`held`).
 GROWING = 0.5
 # How many of the largest sizes the exponent is fitted over.
-FITTED = 3
-# Where a reading grows by less than its floor above BASE, what little it grew is the
-# host's noise, and its exponent leaves that size out. A floor is a share of the BASE
-# page's load CPU from the same run. A slower machine slows that reading as much as
-# every other, so it fits the same sizes to the same exponent. Where the BASE page
-# loads in about 200 ms, the shares put a floor near 10 ms of CPU and near 50 ms of
-# elapsed time. Sizes and counts no machine's speed changes have
-# floors of their own.
-FLOOR_SHARES = {"cpu": 0.05, "elapsed": 0.25}
-COUNT_FLOORS = {"KB": 10, "requests": 1}
-# A held reading's floor is this share of its own reading on the BASE page, as a server
-# path's is its own (`server_floors`), and a held count's is at least one. A
-# keystroke's CPU is a few ms, less than the load's share, so a floor from the load
-# would hide its doubling, and a POST's 4 KB answer growing to 20 KB stays under the
-# fixed 10 KB.
-HELD_FLOOR_SHARE = 0.25
+FITTED = 4
+# The counts a reading may be, the measures with an exponent, each by the floor a
+# step's growth must reach for the step to be fitted (`exponent`). A floor leaves out
+# what the page does on its own clock, such as a frame's restyle or a timer's call,
+# which a longer window meets more of: a KB of answers, a request, the blocks of
+# script and the elements and boxes a frame or two restyles and lays out, and a pass.
+# A walk of the page grows by more between any two sizes fitted.
+COUNT_FLOORS = {
+    "KB": 1,
+    "requests": 1,
+    "blocks": 1000,
+    "styles": 16,
+    "passes": 1,
+    "boxes": 16,
+    "lines": 1000,
+}
+# The floor of a step's growth in a function's hottest block (`function_fits`). A walk
+# of a page of 32 sections, the smallest default size, grows by more between sizes.
+FUNCTION_FLOOR = 24
+# How many of a span's functions over its limit the report names, steepest first.
+NAMED = 8
 # Root `AGENTS.md`, "Responsiveness": a gesture shows the server's reading within this
 # many ms on the largest page.
 BUDGET_MS = 100
-# A function must take this long at the largest size to be listed as growing.
-GROWTH_FLOOR_MS = 20
 
 
 @dataclass
 class Record:
     """One round's readings of one page at one size from one arm, with the elements
-    the loaded page held, the inputs it lacked, and the paint pass's windows and what
-    the page started while left alone."""
+    the loaded page held, each span's functions by the runs of their hottest block
+    (`counting`), the inputs it lacked, and the paint pass's windows and what the
+    page started while left alone."""
 
     page: str
     size: int | None
@@ -65,29 +66,34 @@ class Record:
     engine: str
     elements: int = 0
     readings: dict[str, float] = field(default_factory=dict)
+    functions: dict[str, dict[str, float]] = field(default_factory=dict)
     missing: list[str] = field(default_factory=list)
     windows: list[dict] = field(default_factory=list)
     alone: dict = field(default_factory=dict)
 
 
 def held(reading: str, readings: Container[str]) -> bool:
-    """Whether `reading`, one of a page's `readings`, is one root `AGENTS.md`,
+    """Whether `reading`, one of a page's `readings`, is a count root `AGENTS.md`,
     "Responsiveness", holds to what its input changes and what the window shows, so
     that it doesn't grow with the page: the requests and bytes an input causes, and
-    the main-thread CPU of one the browser answers alone. An input that posted events
-    on the page, which its `event` reading shows, or an agent's write, brings the
-    server's reading of the page, and applying that may grow as computing it may. A
-    `whole` input's result is made of the page, so any of its readings may grow. A
-    reading names its input first, as `click event KB` does, the size of the answer
-    to the click's POST."""
+    the work of one the browser answers alone (`counting`). An input that posted
+    events on the page, which its `event KB` reading shows, or an agent's write,
+    brings the server's reading of the page, and applying that may grow as computing
+    it may. A `whole` input's result is made of the page, so any of its readings may
+    grow. Style and layout passes are held in every span, the load's included: each
+    pass can reach the whole page, so passes that grow with the page, as one forced
+    for each element does, cost its square. A reading names its input first, as
+    `click event KB` does, the size of the answers to the click's POSTs."""
     words = reading.split()
     name, measure = words[0], words[-1]
-    each = INPUTS.get(name)
-    if each is None or each.whole:
-        return False
-    if measure in COUNT_FLOORS:
+    if measure == "passes":
         return True
-    return measure == "cpu" and not each.agent and f"{name} event" not in readings
+    each = INPUTS.get(name)
+    if each is None or each.whole or measure not in COUNT_FLOORS:
+        return False
+    if measure in ("KB", "requests"):
+        return True
+    return not each.agent and f"{name} event KB" not in readings
 
 
 def limit(reading: str, readings: Container[str]) -> float:
@@ -96,41 +102,49 @@ def limit(reading: str, readings: Container[str]) -> float:
     return GROWING if held(reading, readings) else SUPERLINEAR
 
 
-def floor(reading: str, base: dict[str, float], readings: Container[str]) -> float:
-    """`reading`'s noise floor (`exponent`), from `base`, the BASE page's readings of
-    the same run: a share of its own for a held one, at least one of a count, a fixed
-    floor for any other size or count, and a share of the load's CPU for a time.
-    Without the load's CPU, a time has no floor, and so no exponent."""
-    measure = reading.rsplit(" ", 1)[-1]
-    if held(reading, readings):
-        own = HELD_FLOOR_SHARE * base[reading]
-        return max(own, 1) if measure in COUNT_FLOORS else own
-    if measure in COUNT_FLOORS:
-        return COUNT_FLOORS[measure]
-    share = FLOOR_SHARES["cpu" if measure == "cpu" else "elapsed"]
-    return share * base["load cpu"] if "load cpu" in base else math.inf
-
-
 def exponent(
-    sizes: list[int], costs: list[float], floor: float, fitted: int = FITTED
+    sizes: list[int],
+    counts: list[float],
+    floor: float,
+    fitted: int = FITTED,
+    *,
+    script: bool = False,
 ) -> float | None:
-    """The least-squares slope of log growth on log size over the `fitted` largest
-    sizes, where a cost's growth is what it adds to its cost at the first size,
-    BASE. A size whose growth is under `floor` is left out, its growth the host's
-    noise, and so is one that didn't grow, which a held reading's floor lets through
-    where the input cost nothing on the BASE page. With fewer than all but one of the
-    fitted sizes left, or fewer than two, there is no exponent: the two largest of
-    four server sizes stand 1.56 apart, and a slope across them reads a loaded host's
-    noise as growth."""
-    fixed = costs[0]
-    pairs = [
-        (math.log(n), math.log(c - fixed))
-        for n, c in list(zip(sizes, costs, strict=True))[-fitted:]
-        if c - fixed >= floor and c > fixed
-    ]
-    if len(pairs) < max(2, fitted - 1):
+    """The exponent k of a count's growth over the `fitted` largest `sizes`, as
+    a + b n^k grows, or None where it doesn't grow over all of them.
+
+    Each step from one size to the next grows by (c' - c) / (n' - n) per size, a rate
+    taken at the step's middle, (n + n') / 2, and the rates stand at the ratio of
+    their middles to the power k - 1, so k is one more than the least-squares slope of
+    the rates' logs on the middles'. Over sizes that double, that is the mean of the k
+    each two steps in a row give, so a jolt at one size moves k by half of what it
+    moves that pair's. A constant part cancels in each step's growth, so
+    k is the growing part's however large the fixed part, and exact for k of 1 and 2.
+    A step that grows by less than `floor` is what the page does on its own clock
+    (`COUNT_FLOORS`), so a count with such a step doesn't grow.
+
+    With `script`, the count is of the page's script, which a run's timing can
+    repeat: one pass more of the page's work, or one more tick of a timer, at one size
+    and not the next jolts the steps. 531, 787, 1,555 and 4,115 runs over 32-256,
+    linear work that took a pass more at 32 and 256 than at 64 and 128, read k = 1.7
+    from the steps. So a script count's k is also no more than its own growth gives,
+    log(c_last / c_first) over log(n_last / n_first), which reads 1.0 there. A pass
+    more at most doubles a count, which raises that by at most 0.33 over 32-256, so
+    linear script stays below SUPERLINEAR and constant script below GROWING. A fixed
+    part holds a count's own growth below k too, so a span's script shows a walk
+    through the function that walks, whose runs are mostly the walk's (`steepest`)."""
+    steps = list(pairwise(list(zip(sizes, counts, strict=True))[-fitted:]))
+    if len(steps) < 2 or any(grown - count < floor for (_, count), (_, grown) in steps):
         return None
-    return statistics.linear_regression(*zip(*pairs, strict=True)).slope
+    rates = [
+        (math.log((n + after) / 2), math.log((grown - count) / (after - n)))
+        for (n, count), (after, grown) in steps
+    ]
+    k = 1 + statistics.linear_regression(*zip(*rates, strict=True)).slope
+    (smallest, first), (largest, last) = steps[0][0], steps[-1][1]
+    if script and first > 0:
+        return min(k, math.log(last / first) / math.log(largest / smallest))
+    return k
 
 
 def interleaved[K](rounds: int, keys: Sequence[K]) -> Iterator[tuple[int, K]]:
@@ -145,8 +159,9 @@ def interleaved[K](rounds: int, keys: Sequence[K]) -> Iterator[tuple[int, K]]:
 
 def lowest[K: Hashable](readings: Iterable[tuple[K, dict[str, float]]]):
     """Each key's lowest reading of each cost, from `readings`, the rounds' readings
-    by key. A busy host adds time to a reading and never takes it away, so the lowest
-    is the nearest the host lets a reading come to the work alone."""
+    by key. A busy host adds time to a reading, and a run's timing can add work to a
+    count, and neither takes any away, so the lowest is the nearest the host lets a
+    reading come to the work alone."""
     least: dict[K, dict[str, float]] = {}
     for key, taken in readings:
         kept = least.setdefault(key, {})
@@ -155,11 +170,26 @@ def lowest[K: Hashable](readings: Iterable[tuple[K, dict[str, float]]]):
     return least
 
 
+def lowest_runs(records: list[Record]) -> dict[str, dict[str, float]]:
+    """Each span's functions by the lowest runs of their hottest block over
+    `records`, the rounds of one page at one size from one arm, as `lowest` takes a
+    count's. A round that didn't keep a function ran it fewer than `KEPT` times
+    (`counting`), so it counts as none there."""
+    rounds = [r.functions for r in records if r.functions]
+    spans = set.intersection(*(set(each) for each in rounds)) if rounds else set()
+    return {
+        span: {
+            function: min(each[span].get(function, 0) for each in rounds)
+            for function in set().union(*(each[span] for each in rounds))
+        }
+        for span in spans
+    }
+
+
 def label(reading: str) -> str:
+    measure = reading.rsplit(" ", 1)[-1]
     return (
-        reading
-        if reading.endswith(("KB", "requests", "elements", "events"))
-        else f"{reading} ms"
+        reading if measure in (*COUNT_FLOORS, "elements", "events") else f"{reading} ms"
     )
 
 
@@ -190,50 +220,76 @@ def table(
     return "\n".join(lines)
 
 
-def growth(
-    before: dict[str, float], after: dict[str, float], ratio: float, bound: float
-) -> list[str]:
-    """The functions whose inclusive ms grew with an exponent above `bound` from
-    `before` to `after`, profiles of the smallest and largest page, whose sizes stand
-    at `ratio`."""
-    grown = []
-    for name, ms in after.items():
-        if ms < GROWTH_FLOOR_MS or name.startswith(("(root)", "(program)", "(idle)")):
-            continue
-        was = before.get(name, 0)
-        slope = math.log(ms / was) / math.log(ratio) if was else math.inf
-        if slope > bound:
-            grown.append((ms, was, slope, name))
-    return [
-        f"  {was:8.0f} -> {ms:8.0f} ms  exponent {slope:5.2f}  {name}"
-        for ms, was, slope, name in sorted(grown, reverse=True)[:12]
-    ]
+def function_fits(
+    counted: dict, sizes: list, fitted: int = FITTED, *, script: bool = False
+) -> dict[str, list[tuple[float, list[float], str]]]:
+    """Each span's functions in `counted`, each of `sizes`' functions by span and
+    then by name with the runs of their hottest block, that have an exponent over the
+    `fitted` largest sizes (`exponent`, with `script` for a page's), steepest first,
+    each with its exponent, its runs at each size and its name. A function a span
+    didn't run at a size ran none of its blocks there."""
+    if len(sizes) < 3 or any(not counted.get(n) for n in sizes):
+        return {}
+    fits = {}
+    for span, functions in counted[sizes[-1]].items():
+        rows = []
+        for function in functions:
+            runs = [counted[n].get(span, {}).get(function, 0) for n in sizes]
+            slope = exponent(
+                [n or 0 for n in sizes], runs, FUNCTION_FLOOR, fitted, script=script
+            )
+            if slope is not None:
+                rows.append((slope, runs, function))
+        fits[span] = sorted(rows, reverse=True)
+    return fits
 
 
-def report_growth(
-    title: str, profiles: dict, ratio: float, readings: Container[str] = ()
-) -> None:
-    """Echo the functions that grew past the `limit` of what was profiled in each of
-    `profiles`, a pair of inclusive ms by function (smallest page, largest) by what
-    was profiled, on a page of `readings`."""
-    for name, (before, after) in profiles.items():
-        bound = limit(f"{name} cpu", readings)
-        if lines := growth(before, after, ratio, bound):
-            click.echo(f"{title} {name}: functions growing with exponent over {bound}")
-            click.echo("\n".join(lines) + "\n")
+def steepest(slopes: dict, fits: dict, measure: str) -> None:
+    """Raise each span's `measure` exponent in `slopes` to its steepest function's
+    in `fits` (`function_fits`), where that is steeper. A span's work grows as fast
+    as its steepest function's hottest block once the page is large enough for that
+    function to outweigh the rest: 49,000 blocks per section plus 175 per section
+    squared, which at 256 sections adds as much again, fits 1.3 over 32-256, and its
+    quadratic part 2.0."""
+    for span, rows in fits.items():
+        reading = f"{span} {measure}"
+        if rows and reading in slopes:
+            slopes[reading] = max(rows[0][0], slopes[reading] or rows[0][0])
+
+
+def echo_functions(title: str, fits: dict, measure: str, read: Container[str]):
+    """Echo the functions in `fits` (`function_fits`) whose growth is over their
+    span's `measure`'s limit among the readings `read`, steepest first."""
+    for span, rows in fits.items():
+        bound = limit(f"{span} {measure}", read)
+        if over := [row for row in rows if row[0] > bound][:NAMED]:
+            click.echo(
+                f"  {title}{span}: functions whose hottest block grows with exponent "
+                f"over {bound}, runs by size"
+            )
+            for slope, runs, function in over:
+                counts = "".join(f"{n:>9.0f}" for n in runs)
+                click.echo(f"  {counts} {slope:6.2f}!  {function}")
 
 
 def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool):
     """Echo one page's table, each reading's lowest over the rounds by size and arm,
-    with each arm's exponents where there are sizes to fit, then what the readings
-    leave out, and with `profile` where the time went."""
+    with each arm's exponents of its counts where there are sizes to fit, a span's
+    `blocks` at least its steepest function's (`steepest`), then the functions that
+    grow past their span's limit, what the readings leave out, and with `profile`
+    where the paint windows' time went."""
     name, engine = records[0].page, records[0].engine
     sizes = sorted({r.size for r in records}, key=lambda n: n or 0)
     least = lowest(((r.size, r.arm), r.readings) for r in records)
     for r in records:
-        least[r.size, r.arm]["elements"] = r.elements
-    readings = list(dict.fromkeys(r for values in least.values() for r in values))
-    readings.sort(key=lambda reading: reading != "elements")
+        # Only the CPU pass counts the elements, and it may take fewer rounds.
+        kept = least[r.size, r.arm]
+        kept["elements"] = max(kept.get("elements", 0), r.elements)
+    spans = ["elements", "load", *INPUTS]
+    readings = sorted(
+        dict.fromkeys(r for values in least.values() for r in values),
+        key=lambda reading: spans.index(reading.split()[0]),
+    )
     if not any(r.elements for r in records):
         readings.remove("elements")
     columns = [
@@ -246,27 +302,38 @@ def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool
     ]
     # Each arm's readings at any size, which decide what its limits are (`held`).
     seen = {arm: {r for n in sizes for r in least[n, arm]} for arm in arms}
-    fits = [
-        (
-            "exponent" if len(arms) == 1 else f"{arm} exp",
+    functions = {
+        arm: function_fits(
             {
-                reading: exponent(
-                    [n or 0 for n in sizes],
-                    [least[n, arm][reading] for n in sizes],
-                    floor(reading, least[sizes[0], arm], seen[arm]),
-                )
-                for reading in readings
-                if reading != "elements"
-                and all(reading in least[n, arm] for n in sizes)
+                n: lowest_runs([r for r in records if (r.size, r.arm) == (n, arm)])
+                for n in sizes
             },
-            seen[arm],
+            sizes,
+            script=True,
         )
         for arm in arms
-        if len(sizes) > 2
-    ]
+    }
+    # Only counts have exponents, and a run of times alone, as Firefox's, has none.
+    counted = [r for r in readings if r.rsplit(" ", 1)[-1] in COUNT_FLOORS]
+    fits = []
+    for arm in arms if len(sizes) > 2 and counted else ():
+        slopes = {
+            reading: exponent(
+                [n or 0 for n in sizes],
+                [least[n, arm][reading] for n in sizes],
+                COUNT_FLOORS[reading.rsplit(" ", 1)[-1]],
+                script=reading.endswith(" blocks"),
+            )
+            for reading in counted
+            if all(reading in least[n, arm] for n in sizes)
+        }
+        steepest(slopes, functions[arm], "blocks")
+        fits.append(("exponent" if len(arms) == 1 else f"{arm} exp", slopes, seen[arm]))
     rounds = 1 + max(r.round for r in records)
     title = f"{name} ({engine}), lowest of {rounds} rounds"
     click.echo(table(title, columns, readings, fits))
+    for arm, fitted in functions.items():
+        echo_functions(f"{arm} ", fitted, "blocks", seen[arm])
     if missing := sorted({m for r in records for m in r.missing}):
         click.echo(
             f"  missing, with nothing on the page they need: {', '.join(missing)}"
@@ -314,19 +381,6 @@ def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool
     click.echo()
     if not profile:
         return
-    if len(sizes) > 1:
-        timed = ["load", *(r.split()[0] for r in readings if r.endswith(" cpu"))]
-        for arm in arms:
-            ends = [run / f"{name}-{arm}-{n}" for n in (sizes[0], sizes[-1])]
-            report_growth(
-                f"{name} ({arm})",
-                {
-                    each: tuple(inclusive_ms(end, each) for end in ends)
-                    for each in timed
-                },
-                (sizes[-1] or 1) / (sizes[0] or 1),
-                seen[arm],
-            )
     for each in painted:
         by_arm = {
             arm: [

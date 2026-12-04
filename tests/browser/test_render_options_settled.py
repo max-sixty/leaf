@@ -10,6 +10,7 @@ from render_cases_interaction import (
     SETTLED_OBLIGATION_PAGE,
     live_url,
 )
+from render_cases_layout import token_colour
 from render_cases_navigation import (
     _publish,
     composer_quote,
@@ -58,6 +59,15 @@ def test_a_reconnected_settled_obligation_restores_its_comparison_reading(
     expect(page.locator("#transport .lf-settled-diff")).to_have_text("Δ1")
     expect(page.locator('[aria-controls="decision"] .lf-tabdiff')).to_have_text("Δ1")
     expect(page.locator('[aria-controls="notes"] .lf-tabdiff')).to_have_text("")
+    # Version-diff counts wear neutral chip ink/ground, never the user's green.
+    chip_bg = token_colour(page, "--lf-chip")
+    chip_ink = token_colour(page, "--lf-ink-2")
+    for chip in (
+        page.locator("#transport .lf-settled-diff"),
+        page.locator('[aria-controls="decision"] .lf-tabdiff'),
+    ):
+        expect(chip).to_have_css("background-color", chip_bg)
+        expect(chip).to_have_css("color", chip_ink)
 
     page.evaluate("""() => {
         window.detachedViews = document.getElementById('views');

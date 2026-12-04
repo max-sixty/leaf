@@ -23,7 +23,7 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 668
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 10902
+  delivery_clauses_distinct_total_chars: 10908
   typical_event_clause_chars:
     comment_untitled: 1839
     reply_titled: 1856
@@ -115,7 +115,7 @@ delivery_clauses_index:
       - {"required": ["suggestion"], "properties": {"suggestion": {"const": true}}}
     opening: A suggestion proposes exact replacement text. Apply it
   c06:
-    chars: 678
+    chars: 684
     applies_to: [handling.comment]
     when:
       - {"required": ["about"], "properties": {"about": {"const": "design"}}}

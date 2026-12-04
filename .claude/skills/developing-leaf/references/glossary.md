@@ -154,7 +154,7 @@ or an obligation (it stays ordinary English for a list item or a row of a list),
 | **Pane** | One reading region, usually in a workspace: an optional header, exactly one body element, an optional footer |
 | **Reading region** | A stable place on the page that navigation and reading-position recovery use |
 | **Effective reading scroller** | The scroll container that currently scrolls one reading region |
-| **Sticky header** | A sticky box of known height covering the top of its scroller, such as an `lf-diff` file header or a root `lf-tabs` strip (`module-scroll-and-motion.md`, "Sticky headers") |
+| **Sticky header** | A sticky box of known height covering the top of its scroller, such as an `lf-diff` file header or a root `lf-tabs` strip (`extending-leaf.md`, "Reading regions, sticky headers, motion, and notices") |
 | **Scroll behavior** | Whether a region's body scrolls on its own (`bounded`) or its container scrolls it (`flow`). The stylesheet decides it and the runtime reads it |
 
 A root `lf-tabs` and an embedded `lf-tabs` are the same element type; placement changes
@@ -234,7 +234,7 @@ and the row's link preview counts them in that order.
 | **To-do** | Work the agent owes until it ends (`todo` in the protocol) |
 | **Plan** | The agent's outline of the page's work (`plan` in the protocol): headings by depth, the goals, over steps that each name a to-do or obligation, which it arranges without owning; every state in it is read from those records |
 | **Tally** | `lf-tally`: how many of a region's obligations are still open and whose turn each is, “2 of 8 to answer · 1 on Claude”, with an optional Next On Me that walks the region's obligations waiting on the user |
-| **Deck** | `lf-deck`: cards worked through one at a time, each holding its own obligations. An answered card moves on by itself; **Later** leaves one waiting for the end of the pass and records nothing |
+| **Deck** | `lf-deck`: cards worked through one at a time, each holding its own obligations. An answered card moves to the next waiting card by itself; **Back** and **Next** step in authored order alongside clickable progress pips and **Summary** |
 | **Resend** | An update a harness handed back to the user to send again: its obligation stays in On Me, next actor the user, until they do |
 | **Done items** | The items that left either list, under a Done heading at the foot of the On view; resolved threads stand likewise under Resolved at the foot of Threads, folded to that heading until the user opens it. A widget may also call its own submit control Done, as a multiple-choice `lf-options` does |
 | **Navigation step** | One move to a destination, such as a thread's passage, an obligation, or the element a followed fragment link names. It clears any surface hiding the destination, then stays put if the user already sees it, or moves and adds a history entry (`records/history.js`) |

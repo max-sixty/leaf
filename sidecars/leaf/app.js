@@ -134,21 +134,27 @@
     const meta = document.createElement("div");
     meta.className = "meta";
 
-    if (page.on_user > 0) {
+    if (page.restarting) {
       const span = document.createElement("span");
-      span.className = "meta-on-me";
-      span.textContent = `On Me: ${page.on_user}`;
+      span.textContent = "Restarting…";
       meta.appendChild(span);
-    }
-    if (page.threads.unread > 0) {
-      const span = document.createElement("span");
-      span.className = "meta-unread";
-      span.textContent = `${page.threads.unread} unread`;
-      meta.appendChild(span);
-    } else if (page.threads.open > 0) {
-      const span = document.createElement("span");
-      span.textContent = `${page.threads.open} open`;
-      meta.appendChild(span);
+    } else {
+      if (page.on_user > 0) {
+        const span = document.createElement("span");
+        span.className = "meta-on-me";
+        span.textContent = `On Me: ${page.on_user}`;
+        meta.appendChild(span);
+      }
+      if (page.threads.unread > 0) {
+        const span = document.createElement("span");
+        span.className = "meta-unread";
+        span.textContent = `${page.threads.unread} unread`;
+        meta.appendChild(span);
+      } else if (page.threads.open > 0) {
+        const span = document.createElement("span");
+        span.textContent = `${page.threads.open} open`;
+        meta.appendChild(span);
+      }
     }
     const owner = document.createElement("span");
     owner.textContent = page.session_name || page.harness || "unclaimed";
@@ -190,6 +196,7 @@
     const title = $("title");
     const openLink = $("open-link");
     const frame = $("frame");
+    const restartingView = $("restarting-view");
     const listView = $("list-view");
     const emptySession = $("empty-session");
     const otherSection = $("other-section");
@@ -217,8 +224,21 @@
       }
 
       setHidden(listView, true);
-      setHidden(frame, false);
       const targetUrl = active.embed_url || active.url;
+      if (active.restarting && state.loadedEmbedUrl !== targetUrl) {
+        // Arrived mid-restart with no live document already loaded for this URL:
+        // avoid navigating the iframe into an unreachable port.
+        setHidden(frame, true);
+        if (state.loadedEmbedUrl) {
+          frame.src = "about:blank";
+          state.loadedEmbedUrl = "";
+        }
+        setHidden(restartingView, false);
+        return;
+      }
+
+      setHidden(restartingView, true);
+      setHidden(frame, false);
       if (state.loadedEmbedUrl !== targetUrl) {
         frame.src = targetUrl;
         state.loadedEmbedUrl = targetUrl;
@@ -230,6 +250,7 @@
     setHidden(tabs, true);
     setHidden(backBar, true);
     setHidden(frame, true);
+    setHidden(restartingView, true);
     if (state.loadedEmbedUrl) {
       frame.src = "about:blank";
       state.loadedEmbedUrl = "";

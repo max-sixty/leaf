@@ -139,6 +139,10 @@ const ICONS: Record<string, readonly SvgShape[]> = {
   search: [circle({ cx: "7", cy: "7", r: "3.75" }), path("m10 10 3 3")],
   send: SEND,
   sent: SEND,
+  sidebar: [
+    rect({ x: "2.25", y: "2.75", width: "11.5", height: "10.5", rx: "1.5" }),
+    path("M6.25 2.75v10.5"),
+  ],
   start: [path("M3.5 3v10M12.5 3.5 6 8l6.5 4.5z")],
   subtract: [path("M3 8h10")],
   unfold: [path("M3 8h10M5.5 5.25 8 2.75l2.5 2.5M5.5 10.75 8 13.25l2.5-2.5")],

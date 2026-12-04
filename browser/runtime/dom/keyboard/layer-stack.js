@@ -153,12 +153,12 @@ function keepExpanded(control                            , open         ) {
     keeps(control, "aria-expanded", String(open));
 }
 
+// Let go of each layer that closed. Its watch stops once it is out of the stack, since
+// a stopped watch says its layer left (`leave`).
 function prune() {
-  entries = entries.filter((entry) => {
-    if (entry.active()) return true;
-    entry.unwatch();
-    return false;
-  });
+  const closed = entries.filter((entry) => !entry.active());
+  entries = entries.filter((entry) => entry.active());
+  for (const entry of closed) entry.unwatch();
 }
 // Let go of each layer that closed, and move the readings of the layers.
 function settle() {
@@ -167,6 +167,7 @@ function settle() {
 }
 // A layer that left the page, let go of as it leaves (`pushNativeLayer`).
 function leave(left             ) {
+  if (!entries.includes(left)) return;
   entries = entries.filter((entry) => entry !== left);
   left.unwatch();
   moveLayers();

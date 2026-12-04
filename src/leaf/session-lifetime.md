@@ -391,9 +391,9 @@ session and the session has not ended (`service.claim_names_session`).
 
 Desktop Codex unloads an idle instance without ending the chat, so an existing chat
 keeps its server and adapter across inactivity and unload, and loses them only on
-archive, deletion or transfer. Its startup hook captures the chat's native
-transcript (`codex_transcript.py`), without which a new desktop start owns nothing
-(`sessions.chat_exists`).
+archive, deletion or transfer. A desktop claim requires the chat's validated
+native transcript (`codex_transcript.py`). A hook supplies its path or the claim
+finds it among Codex's live sessions.
 
 The adapter follows the session's page ownership, not the pages' declarations, and
 retires once ownership ends (`codex_run.py`).

@@ -451,8 +451,11 @@ export const skipped = (element: Element) => Boolean(skipper(element));
 // which the prepaint marks `data-lf-view` and hides; prepaint.js, `lfViews`). The
 // browser's find opens only the disclosure and the fold. Each is read from the markup,
 // whatever a stylesheet draws in its place: a package may keep a hidden fold's layout
-// and only make it invisible. An off-screen `content-visibility: auto` box is none of
-// them: it draws what it holds as the window nears it.
+// and only make it invisible. A popover alone is also asked its own `display`, which
+// the UA sheet sets to `none` as it closes, since a page may draw one in flow where it
+// stands as no popover, as a tab list's rail does from 44rem up (tabs.css). An
+// off-screen `content-visibility: auto` box is none of them: it draws what it holds as
+// the window nears it.
 export type Closing = "details" | "popover" | "until-found" | "view";
 // How `box` is closed where it hides `node`: each of those closed boxes it is, which for
 // a deck card that is also a shut disclosure is two. A closed disclosure hides what it
@@ -469,10 +472,15 @@ export const closings = (box: Element, node?: Node): Closing[] => {
     !(node && ownSummary(node))
   )
     found.push("details");
-  if (box.hasAttribute("popover") && !box.matches(":popover-open, dialog[open]"))
+  if (
+    box.hasAttribute("popover") &&
+    !box.matches(":popover-open, dialog[open]") &&
+    getComputedStyle(box).display === "none"
+  )
     found.push("popover");
+  // `hidden` is asked for its own values: a `<form>` answers it with a control so named.
   if (box.hidden === "until-found") found.push("until-found");
-  else if (box.hidden && box.hasAttribute("data-lf-view")) found.push("view");
+  else if (box.hidden === true && box.hasAttribute("data-lf-view")) found.push("view");
   return found;
 };
 // The closed box that hides `node` until the user opens it (`closings`), `node` itself

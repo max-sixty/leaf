@@ -31,7 +31,6 @@ import {
   anchorElement,
   anchorFor,
   anchorHolder,
-  anchorReaches,
   anchorReading,
   carriedAnchor,
   cutFrames,
@@ -322,10 +321,6 @@ export function readCarriersAndRegions(
     if (read.cuts.length)
       read.carrier ??= carriedAnchor(pageScroller) ?? anchorElement(targetBox(subject));
     read.lane = read.scroller === pageScroller ? root : null;
-    // The margin reaches no anchor in the top layer (`anchorReaches`), so a row in the
-    // root lane whose words an open popover holds stands by the lane's coordinates.
-    if (read.lane && read.carrier && !anchorReaches(read.carrier, root))
-      read.carrier = null;
     if (read.carrier) {
       const reading = carrierNames.get(read.carrier) ?? anchorReading(read.carrier);
       carrierNames.set(read.carrier, reading);

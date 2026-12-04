@@ -4962,10 +4962,11 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
 ):
     """Annotations whose target sits inside a closed box (a closed disclosure, an
     unchosen tab or part, a diff file closed again, or an `until-found` box laid out
-    unseen) stay withheld in the margin just like scrolled-away targets, as does a
-    thread whose quoted words a closed popover holds beside its drawn target. Opening
-    the box — directly or via the Threads panel — reveals the target and its margin
-    marker."""
+    unseen) stay withheld in the margin just like scrolled-away targets. Opening the box
+    — directly or via the Threads panel — reveals the target and its margin marker. A
+    thread whose quoted words a popover holds beside its drawn target stays withheld
+    whether the popover is closed or open, since the margin stands nothing beside the
+    top layer."""
     url = serve(
         leaf_page(
             "closed boxes",
@@ -4977,6 +4978,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
             "<p>Body behind summary.</p></details>"
             '<p id="tipped">Tipped <span id="tip" popover>Words a popover holds.</span>'
             "</p>"
+            '<p id="railed">Railed <span id="rail" popover>Words drawn in flow.</span></p>'
             '<details id="offers"><summary>Offers</summary><p>Plain words '
             '<lf-suggestion id="offer"><lf-old>two</lf-old><lf-new>three</lf-new>'
             "</lf-suggestion> follow.</p></details>"
@@ -4988,9 +4990,11 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
             '<lf-tab id="tab-two" label="Two"><p id="unchosen">Second tab.</p></lf-tab>'
             "</lf-tabs>"
             '<lf-diff id="patch" source="patch" collapsed></lf-diff>',
-            # A package may lay a closed box out unseen.
+            # A package may lay a closed box out unseen, and draw a popover in flow
+            # where it stands as none, as a tab list's rail does.
             head='<style>#laid[hidden="until-found"] '
-            "{ content-visibility: visible; visibility: hidden; }</style>",
+            "{ content-visibility: visible; visibility: hidden; }"
+            "#rail { display: inline; position: static; overflow: visible; }</style>",
         )
     )
     page_data_model.cmd_data_set(serve.page_dir, "patch", TWO_FILE_MANIFEST)
@@ -4999,6 +5003,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         {"section": "direct-fold", "quote": "Direct folded text."},
         {"section": "summary-fold", "quote": "Notes summary"},
         {"section": "tipped", "quote": "Words a popover holds."},
+        {"section": "railed", "quote": "Words drawn in flow."},
         {"section": "laid-note"},
         {"section": "unchosen"},
         {"section": "patch", "datum": '["first.py","new",1]'},
@@ -5038,10 +5043,12 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         diff_row = page.locator('.lf-margin-cluster[data-lf-margin-for^="id:patch/"]')
         expect(diff_row).to_be_attached()
         expect(diff_row).to_be_hidden()
-        # A quote inside `<summary>` itself stays visible while closed.
+        # A quote inside `<summary>` itself stays visible while closed, as does one in
+        # a popover the page draws.
         expect(
             page.locator('.lf-margin-cluster[data-lf-margin-for^="id:summary-fold/"]')
         ).to_be_visible()
+        expect(row("railed")).to_be_visible()
 
     with subtests.test(case="opening closed boxes reveals their annotations"):
         page.locator("#offers > summary").click()
@@ -5052,10 +5059,16 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         page.locator("#direct-fold > summary").click()
         expect(row("folded")).to_be_visible()
         expect(row("direct-fold")).to_be_visible()
-        page.locator("#tip").evaluate("tip => tip.showPopover()")
-        expect(row("tipped")).to_be_in_viewport()
-        page.locator("#tip").evaluate("tip => tip.hidePopover()")
+        # A pass while the popover stands open still finds no seat for its words.
+        page.locator("#tip").evaluate(
+            """tip => {
+              tip.showPopover();
+              tip.dispatchEvent(new Event('lf-layout', {bubbles: true}));
+            }"""
+        )
+        rendered(page)
         expect(row("tipped")).to_be_hidden()
+        page.locator("#tip").evaluate("tip => tip.hidePopover()")
         page.get_by_role("tab", name="Two").click()
         expect(row("unchosen")).to_be_visible()
         file.evaluate("details => { details.open = true; }")

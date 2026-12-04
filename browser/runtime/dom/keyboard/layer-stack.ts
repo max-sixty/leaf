@@ -269,6 +269,8 @@ HTMLElement.prototype.showPopover = function (options) {
 // focusDestination, which prevents native scrolling. Restoring the layer afterward
 // moves no focus. Authored scripts and packages keep the native methods, whose
 // openings this module hears all the same; this is the runtime's navigation contract.
+// A dialog that is a popover (`<dialog popover>`) opens as one unless it opens modally,
+// so its own `popovertarget` controls and light dismissal still close it.
 export function showNativeLayer(
   layer: HTMLDialogElement,
   options?: { source?: Element; modal?: boolean },
@@ -284,7 +286,10 @@ export function showNativeLayer(
   const withholdFocus = Boolean(document.documentElement.lfSample) && !layer.inert;
   if (withholdFocus) layer.inert = true;
   try {
-    if (layer instanceof HTMLDialogElement) {
+    if (
+      layer instanceof HTMLDialogElement &&
+      (modal || !layer.hasAttribute("popover"))
+    ) {
       if (modal) {
         if (source) seatModal(layer, source);
         layer.showModal();

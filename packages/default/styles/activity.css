@@ -66,7 +66,7 @@ lf-activity .lf-activity-what {
   color: var(--lf-ink-2);
 }
 /* A row's place: a widget it reached is a link, drawn as the page's links are
-   (reading.css), and a thread it reached a press among the line's words, the inline
+   (code-face.css), and a thread it reached a press among the line's words, the inline
    face (controls.css), which the feed only seats in its line. */
 lf-activity a[href].lf-activity-target {
   color: var(--lf-accent);

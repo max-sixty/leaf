@@ -1,6 +1,6 @@
 /* Each line of a code block in a box of its own, so the rows a long line wraps onto
    start two columns past that line's indent, behind a muted ↪ that says the row goes
-   on with the line above (reading.css, `pre`). The face wraps a block's long lines,
+   on with the line above (code-face.css, `pre`). The face wraps a block's long lines,
    and CSS has no selector for the rows a wrap makes and no way to indent each line by
    its own leading columns, so both need a box per line. The user chose the mark: it is
    how print (LaTeX's fvextra) and terminal editors (Emacs, Vim's `showbreak`) tell a

@@ -51,7 +51,7 @@ const LEAF_ONTO_PAGE = {
  * own, by their roles' classes, and a page's own (controls.css, "The faces of Leaf's
  * control roles"), which also take Leaf's departures from the library, the regions of
  * controls.css that draw them. A page's stand under markup's reading face, the theme's
- * input (reading.css), at no weight, so any rule of the page's own outranks them. They
+ * input (code-face.css, prose-face.css), at no weight, so any rule of the page's own outranks them. They
  * stand in the tier Leaf's own faces do rather than a layer below it, where the
  * layer's band (surfaces.css) would outrank the rule that moves a choice's ring from
  * its mark to its label.

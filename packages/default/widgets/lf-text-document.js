@@ -1534,7 +1534,7 @@ class Readings {
   }
 
   // Measured once drawn, since until then the host wears the source face
-  // (reading.css), and before the dressing lands, in the task that drew the document,
+  // (code-face.css), and before the dressing lands, in the task that drew the document,
   // so a reload on the Source tab moves nothing.
   measure() {
     if (this.listed) this.refit();

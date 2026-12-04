@@ -770,7 +770,7 @@ lf-trace-bookmark {
   z-index: 0;
 }
 /* The canvas frames its capture with its own border, so the capture wears no picture
- * face of its own (reading.css). */
+ * face of its own (prose-face.css). */
 .lf-trace-canvas img {
   border-radius: 0;
   box-shadow: none;

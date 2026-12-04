@@ -365,10 +365,9 @@ with `hidden="until-found"` + `beforematch`; never call `history.pushState`. Ani
   threads), `lf-overrides`, `lf-state`. Scope rules (`lf-tag .part`, `:host(lf-tag) .part`); avoid
   `!important`/inline styles; inline local sheets via `@import "./styles/part.css";`. For
   `authored(h)`, use `@scope (lf-tag) to ([data-lf-authored])` and separate selectors (not
-  `:is()`/`&` lists). Select themes first (`ui` supplies operational sans, controls, and
-  `<pre><code>` highlighting with `.reading-prose` for editorial blocks; `reading` adds full
-  editorial prose styling; no theme leaves browser defaults); check dark scheme in browser (`page
-  check --render` is light-only); use local fonts; use `wear` for overrides into `mountSample`.
+  `:is()`/`&` lists). Select themes first (`ui` for sans/controls/code + `.reading-prose`;
+  `reading` for prose; none for browser defaults); verify dark scheme in browser (`--render` is
+  light-only); use local fonts and `wear` for `mountSample` overrides.
 - **Tokens & box contracts**: see `browser/styles/tokens.css` and `$public-styling` (`leaf package
   check` warns on unset properties). Set `--lf-paper`, `--lf-ink`, `--lf-accent` (Leaf derives
   `--lf-card`, `--lf-muted`, `--lf-border`). Keep `--lf-ground` on solid surfaces (`background:

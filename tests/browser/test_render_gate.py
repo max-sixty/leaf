@@ -3543,7 +3543,7 @@ def test_a_table_held_open_by_a_cell_s_kept_spaces_is_reported_squeezed(
     `white-space: pre` cell ends in spaces holds the column open, and the prose beside
     it wraps, which is a squeezed table. A command written as inline <code> breaks
     inside its cell, so its table neither scrolls nor draws a finding. A code block
-    wraps its lines (reading.css, `pre`), so the reading names no code block, even one
+    wraps its lines (code-face.css, `pre`), so the reading names no code block, even one
     four tracks narrow at a phone's width."""
     tracks = "".join(
         f'<pre id="four-{n}"><code>const {n} = await fetchAll();</code></pre>'

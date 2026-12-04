@@ -527,7 +527,7 @@ def test_entering_the_column_or_go_to_restyles_no_cell_or_link_it_passes(
     changes nothing for. Two rules read a mark before such a subject, and each made
     one of these gestures restyle every element of a kind on the page: the fade beside
     a table's row names, which goes while focus is in the table, restyled every `th`
-    and `td` as focus entered or left `main` (reading.css, the sticky row names), and
+    and `td` as focus entered or left `main` (prose-face.css, the sticky row names), and
     the contents map's words, which show while the map is pointed at, focused or under
     Go-to, restyled every link then and as Go-to armed (toc.css). On a page of 30
     tables of 125 rows, that was 18,873 elements and about 50 ms in Chromium for each

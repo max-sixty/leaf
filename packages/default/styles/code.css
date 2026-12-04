@@ -48,7 +48,7 @@ lf-code > pre {
 .lf-code-frame {
   position: relative;
 }
-/* The source wears a code block's frame and type (reading.css, `pre`), which are the
+/* The source wears a code block's frame and type (code-face.css, `pre`), which are the
    widget's own whatever look the page takes. The gutter's ground runs the block's full
    height, notes included, so a note stands inside one block of code rather than cutting
    it in two. The lines paint the same ground in their own gutter cells, over a

@@ -139,7 +139,7 @@
  * value for each: `1` draws a frame, and `trim` only trims. The trim reads both.
  * `--lf-block-frame` inherits, so the reset inside holds the claim to the box's own
  * children; a nested frame outranks the reset, which is `*` in the lowest layer of its
- * tier (reading.css).
+ * tier (code-face.css, prose-face.css).
  *
  * Which child is at the edge is a question about the page's own blocks, and `:first-child`
  * is the DOM's answer to it. The two are the same only where no module has written
@@ -448,7 +448,7 @@ body {
  * lf-reset precede, so these declarations outrank every later layer, the page's and
  * Leaf's tiers above them, and every unlayered stylesheet declaration without reserving
  * a named layer custom CSS could append to. What ranks higher is what comes earlier: the
- * page's `reset`, lf-reset, markup's reading face (lf-theme.lf-reading-face, reading.css) and Web Awesome's
+ * page's `reset`, lf-reset, markup's reading face (lf-theme.lf-reading-face, code-face.css and prose-face.css) and Web Awesome's
  * tokens (lf-theme.lf-vendor), which state nothing important; and inline importance.
  *
  * The same rank makes `hidden` hide whatever display another rule states for the

@@ -574,7 +574,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * whose content reads otherwise states how wide the fade is
  * (--lf-more-fade, 24px) and how much of the content is left at the edge
  * (--lf-more-fade-to, none); lf-diagram's theme does, for a drawing. A box whose start
- * stands still while the rest scrolls under it, as a table's row names do (reading.css),
+ * stands still while the rest scrolls under it, as a table's row names do (prose-face.css),
  * fades nothing there (--lf-more-fade-start, 0px), since what stands at that edge is
  * whole, and marks where the scrolled content passes under it itself.
  *
@@ -770,7 +770,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * outranks both.
  *
  * A page's own controls wear these faces too, where its theme turns on markup's
- * reading face (reading.css): a button the word's, a submit button the commit's, a
+ * reading face (code-face.css, prose-face.css): a button the word's, a submit button the commit's, a
  * label around a radio or checkbox the choice's and a text field or select the
  * field's. The build draws them from the regions below marked `Face:`, onto those
  * elements, into vendor/page-controls.css (build/styles.mjs, `LEAF_ONTO_PAGE`), so each
@@ -1305,7 +1305,7 @@ input[data-lf-voice="leaf"]::placeholder {
    should have no edge, such as a transparent logo, sets the face's radius, shadow
    and forced-colours outline in its own rule, which outranks this one. The user chose
    this over leaving each page to frame its own captures, which most pages never did.
-   A picture in markup wears it with the reading face (reading.css); a box that
+   A picture in markup wears it with the prose face (prose-face.css); a box that
    declares `.lf-media-frame` wears it on any page. */
 .lf-media-frame,
 .lf-picture[data-lf-frame],

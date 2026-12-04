@@ -329,7 +329,7 @@ def test_a_run_with_nothing_to_break_on_stays_inside_the_box_holding_it(browser,
 
 
 def test_a_code_block_wraps_its_lines_whatever_holds_it(browser, serve, subtests):
-    """A code block shows each line whole without scrolling sideways (reading.css,
+    """A code block shows each line whole without scrolling sideways (code-face.css,
     `pre`): a line longer than the block wraps, and its later rows hang two characters
     past its indent, so they read as the rest of the line. A box that takes its width from its
     content gives the block its line's width, so a command shows on one row in a flex
@@ -395,7 +395,7 @@ def test_a_code_block_wraps_its_lines_whatever_holds_it(browser, serve, subtests
 
 
 def test_a_list_shows_the_markers_its_markup_asks_for(browser, serve):
-    """A list in the reading face keeps the markers its markup asks for (reading.css,
+    """A list in the reading face keeps the markers its markup asks for (prose-face.css,
     `ul`): an `ol` whose `type` is "A" or "i" shows letters or numerals, which prose
     may cite it by, and a list without one keeps the browser's markers at each depth,
     over a page's `reset` that clears them."""
@@ -432,7 +432,7 @@ def test_a_wrapped_row_hangs_from_its_line_s_indent_behind_a_mark(browser, serve
     """Each line of a code block stands in a box of its own (readings/code-lines.js), so the
     rows a long line wraps onto start two columns past that line's own indent, and the
     first of those columns holds a mark on each of them, which a line that fits never
-    shows (reading.css, `pre`). The boxes change no text: the block reads, selects and
+    shows (code-face.css, `pre`). The boxes change no text: the block reads, selects and
     copies as its source, a selection in it survives the boxing, a line indented by a
     tab starts where one indented by spaces to the same column does, and its wrapped
     rows count the tab at the block's own `tab-size`. A block where an element holds a newline before its

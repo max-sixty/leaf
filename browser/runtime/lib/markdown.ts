@@ -946,7 +946,7 @@ export function makeMarkdown(
   markdown.linkify.set({ fuzzyLink: false });
   // Each block of a message says how many blank lines stand before it in the source,
   // a quote's `>` aside, so the message spaces its blocks as the draft it was typed in
-  // showed them (reading.css, `data-lf-gap`). Three stand for any more. A file draws
+  // showed them (prose-face.css, `data-lf-gap`). Three stand for any more. A file draws
   // each run of blank lines as one gap, so its blocks say nothing, and a message's
   // spacing doesn't reach a file shown inside it, such as a draft's body.
   if (message)

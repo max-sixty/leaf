@@ -97,7 +97,8 @@ def test_nothing_lies_over_a_view_s_foot_but_new_reply(browser, serve):
     over it: not the line over the field, which would repeat where the words go, nor
     news arriving in it, which the view shows. At the view's end a long Threads list's
     last row stands just above its padding, and the last words of a long thread the user
-    types at the end of stand a message's gap above the field, as over a next message.
+    types at the end of stand half a message's gap above the field, filled by that
+    message's ground band.
     New reply alone stands at its foot, on the panel's ground and inside the view, clear
     of the user's own last turn while the answer to it waits below."""
     url = serve(LONG_PAGE, comments=12)
@@ -124,7 +125,7 @@ def test_nothing_lies_over_a_view_s_foot_but_new_reply(browser, serve):
         settled(page)
         foot = page.evaluate(FOOT, [parts, 0])
         assert foot["said"] == [], foot
-        room = foot["gap"] - foot["pad"] if gap else 0
+        room = foot["gap"] / 2 - foot["pad"] if gap else 0
         assert 0 <= foot["below"] - room < 10, foot
 
     open_threads(page)

@@ -576,11 +576,12 @@ leaf-composition-field,
   > leaf-text[data-lf-focus-visible] {
   outline: none;
 }
-/* A reply box stands where the thread's next message would, a message's gap under the
-   last one (surfaces.css). */
+/* A reply box meets the last message's half-gap band flush (surfaces.css), with no bare
+   paper strip between them. A formatting context keeps an attached shelf's top clearance
+   from collapsing into this gap. */
 .lf-thread-reply {
-  display: block;
-  margin-top: var(--lf-msg-gap);
+  display: flow-root;
+  margin-top: calc(var(--lf-msg-gap) / 2);
   min-width: 0;
 }
 :is(.lf-thread-reply, .lf-fab-bar, .lf-msg-editor) .lf-compose-field {
@@ -802,7 +803,7 @@ leaf-composition-field,
    padding while it holds the caret (floating-panel.css), so the card holds one frame
    and the box is its region the words go in: the box runs to the card's sides and foot
    (annotation-chrome.css, surfaces.css), and over the card's padding above the field,
-   inside the message's gap over it. The words take that band back in their padding,
+   meeting the last message's half-gap band flush. The words take that band back in their padding,
    and Send and Dictate in their insets, so they stand where they would in a box at the
    card's padding, while a press anywhere in the box reaches the words, and Send stands
    centred in it, its insets taken inside the box's own pixel border; its pictures
@@ -860,6 +861,9 @@ leaf-composition-field,
   }
 }
 :is(.lf-margin-preview, [data-lf-thread-surface]) .lf-thread-reply .lf-composer-media {
+  margin-block-start: calc(
+    var(--lf-media-gap) + var(--lf-mark-overhang) - var(--lf-media-room)
+  );
   padding-inline: calc(
     var(--lf-media-room) + var(--lf-thread-pad) + var(--lf-thread-text-inset)
   );

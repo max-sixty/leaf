@@ -22,7 +22,7 @@ from leaf.base.findings import Finding, Rejected, element_at, note
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
 from leaf.base.sessions import acting_turn
-from leaf.log.event_log import read_events
+from leaf.log.event_log import EventRefused, read_events
 from leaf.log.events import (
     active_summaries,
     build_threads,
@@ -48,7 +48,11 @@ from leaf.records.authored_checks.source import (
     moved_threads,
     source_advice,
 )
-from leaf.records.event_contracts import append_admitted, append_all_admitted
+from leaf.records.event_contracts import (
+    append_admitted,
+    append_all_admitted,
+    write_refusal,
+)
 from leaf.records.todos import TodoReading, normalize_gates
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_subject
@@ -705,6 +709,10 @@ def post_reply(
             check(page_dir, "reply", markup)
     posting_identity = message_identity() if identity is None else identity
     with PageTransaction(page_dir) as page:
+        # A page this Leaf may not write takes no reply, and its log, which this Leaf
+        # would misread, resolves no address (`presence.read_work`).
+        if refusal := write_refusal(page_dir):
+            raise EventRefused(refusal, {"kind": "reply"})
         if claimed_session is not None:
             claim = page.claim_of(claimed_session)
             if claim is None:

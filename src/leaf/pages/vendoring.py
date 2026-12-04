@@ -61,13 +61,14 @@ from leaf.base.service import (
 )
 from leaf.base.sessions import hooks_run_here
 from leaf.base.state import flocked
-from leaf.log.event_log import initialized, start_log
+from leaf.log.event_log import initialized, read_events, start_log
 from leaf.pages.hosting import (
     check_reuse_flags,
     check_servable,
     claim_for_harness,
     restarting_server,
 )
+from leaf.records.event_contracts import event_record_error
 from leaf.records.transaction import PageTransaction
 from leaf.source.layer import (
     checked_layer_inputs,
@@ -77,6 +78,7 @@ from leaf.source.layer import (
     named_package,
     package_files,
 )
+from leaf.source.registry.kernel import kernel_event_kinds
 from leaf.source.registry.storage import (
     IncompatibleLayer,
     layer_packages,
@@ -175,7 +177,9 @@ def renew_layer(
     `renew_for_serve`), the prompt hook
     serving the page again (`reconnect`), a hook that reads the session's pages
     (`renew_held`), or the restart of a page server that follows the session's copy
-    (`follow_copy`). A command that only reads the page leaves it as it is.
+    (`follow_copy`). It keeps a log only where this Leaf would read it rightly, and
+    refuses a page whose log holds an event the bump changed
+    (`_refuse_misread_log`). A command that only reads the page leaves it as it is.
     Only the session holding the page renews it, or any caller while no live
     session does: another session may still run the
     Leaf that initialized the page, which renewing would lock out of it, and its own
@@ -491,6 +495,7 @@ def _plan_page(
         except IncompatibleLayer as refused:
             if refused.findings[0].code == "newer-layer":
                 raise
+            _refuse_misread_log(page_dir)
     # A selection the caller names resolves where they run; the page's own, against
     # the copies it holds.
     named = selected is not None
@@ -521,6 +526,30 @@ def _plan_page(
         # A copy's new bytes change what an open document runs under.
         record = {**record, "generation": secrets.token_hex(16)}
     return _PagePlan(record, copied, record != previous, advice)
+
+
+def _refuse_misread_log(page_dir: Path) -> None:
+    """Refuse to take an older page to this Leaf's page protocol where this Leaf
+    would misread its log. A bump that changed how a kind is logged, or retired a
+    kind, leaves the log holding events this Leaf's contracts refuse
+    (`event_contracts.event_record_error`); read as this Leaf's, one such event can
+    raise in every reading of the page, or have a to-do the agent ended read as
+    owed. The page stays at its protocol instead, served as it was."""
+    contracts = kernel_event_kinds()
+    for event in read_events(page_dir):
+        kind = event.get("kind")
+        if kind not in contracts:
+            misread = f"`{kind}`, a kind this Leaf doesn't log"
+        elif finding := event_record_error(contracts[kind], event):
+            misread = f"`{kind}` {finding.values['field']}: {finding.values['error']}"
+        else:
+            continue
+        raise Refused(
+            "the page's log holds events this Leaf would misread, the first at seq "
+            f"{event['seq']} ({misread}). Its server keeps serving it, and `leaf "
+            f"page events {page_dir}` prints its log. To go on under this Leaf, "
+            "write the page into a new directory and hand over that page's URL."
+        )
 
 
 def _copies(selected: tuple[str, ...]) -> dict[str, Path]:

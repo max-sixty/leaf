@@ -88,10 +88,15 @@ Every reader of the layer record decides by that number before it reads a field
 (`registry.storage.layer_record`). At any number but this Leaf's, every page server
 and the append door refuse the page, and so does every command that reads the page's
 layer without renewing it, each naming the repair: a newer Leaf for a higher number,
-since no Leaf takes a page down, and `page init` under this Leaf for a lower one. The
-session holding a page at a lower number renews it at its first command that writes to
-the page or hook that reads its pages (`vendoring.renew_layer` says which do); a
-command that only reads the page leaves it and its server alone. A session's hooks and
+since no Leaf takes a page down, and `page init` under this Leaf for a lower one. A
+Leaf folds none of the log of a page at another number (`presence.read_work`), so its
+hooks, watch and adapters find no input or debt there rather than misread the page's
+events. The session holding a page at a lower number renews it at its first command
+that writes to the page or hook that reads its pages (`vendoring.renew_layer` says
+which do); a command that only reads the page leaves it and its server alone. Renewal
+keeps the page's log, and so refuses a page whose log holds an event this Leaf's
+contracts refuse: the page stays at its number, with the server that serves it, and
+the refusal tells the agent to write the page into a new directory. A session's hooks and
 watch run the copy of Leaf its harness loaded; `session-lifetime.md`, "Which Leaf runs
 a session", says what another Leaf may do to the pages the session holds.
 

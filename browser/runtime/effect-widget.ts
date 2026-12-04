@@ -1,92 +1,78 @@
 /* A widget written as an Effect UI component, on the protocol any custom element has
    with its host (extending-leaf.md): properties in, events out.
 
-   `defineWidget(tag, component, options)` defines `tag` as a plain custom element that
-   mounts `component` with `mountRoot` (`readings/effect-root.ts`). The authored children stay where
-   the author put them, for Leaf's revisions and for `inputs` to read, and the root
-   draws beside them:
+   `defineWidget(tag, component, options)` defines `tag` as a custom element and gives
+   its elements a seat in the Effect UI tree that draws them (readings/authored-tree.ts):
+   the page's tree, which Leaf's root draws from the page's source (records/leaf-root.ts),
+   or a tree of the element's own where no tree draws it, as on a page without Leaf, in
+   an agent's message, or where a script makes one. The seat draws the element's
+   children: a box the component draws in, then the children the author wrote.
 
-   - By default it draws in a box of its own before the authored children: a
-     `display: contents` `div` marked as words the source lacks (`data-lf-gen`), so
-     what it draws comes first in reading and focus order, as a tab strip comes before
-     its panels. The box passes on the height the widget is told to fill
-     (`--lf-full-height`), so what the view draws fills it as the widget would. A
-     widget that draws its authored children in their place hides them from its
-     stylesheet while it draws. lf-gloss.js decorates its authored children from
-     here: `inputs` hands it its phrase and words, and a Mount finds the card and tells
-     `update` what the user and the browser did to it. A view that shows all the
-     author's children in one place among what it draws, as a shadow root's `<slot>`
-     would, places `authored(h)` there (below), as lf-options.js places its options
-     between its settled row and its add cell. One that places chosen children in
-     several places, as lf-playground.js places the author's fields in the regions of
-     the `<form>` it draws, names each set by their places among the author's children
-     in an `Outlet` (below). Either way they stay the
-     author's words for every reading though the box is generated.
-   - With `shadow: true` it draws in an open shadow root of its own, mounted inside an
-     unmarked `display: contents` `div` appended beside `<style data-lf-gen="1">` (so
-     Effect UI's mount clears only its own box and leaves the theme `<style>` sibling
-     intact; shadow stylesheets should therefore use descendant combinators rather than
-     `:host >` against the view root). A `<slot>` the view draws shows the authored
-     children in place, and a bare slot shows them while a connection waits for its root.
-     A widget that draws on both sides of those children, or around them, draws its
-     controls around the slot and exposes them to the theme as shadow parts
-     (`part=` / `::part`). A page's own stylesheets stay in the document, so a widget in a page's
-     `page/` styles what its root draws through those parts or `options.styles` (CSS text
-     compiled once per tag and adopted into each instance's shadow root before first
-     paint).
+   - The box is a `display: contents` `div` marked as words the source lacks
+     (`data-lf-gen`, `data-lf-seat`), first among the element's children, so what the
+     view draws comes first in reading and focus order, as a tab strip comes before its
+     panels. It passes on the height the widget is told to fill (`--lf-full-height`).
+   - The author's children follow it, drawn by the tree as the author wrote them, so a
+     revision that edits inside them edits them there. A component that places them
+     itself spreads `authoredProps` into its props, gets their source as the `authored`
+     prop, and draws them where its view says: all of them with `authored(h, states)`,
+     or those at some places among them in each of several elements with `outlet(h,
+     element, places, states)`. Each place tells the seat which children it draws
+     (`Placements`), the seat stops drawing those among the element's own children, and
+     the place draws them in the same draw (`placing`), so a child stands in one place
+     at a time. Until then, as the element first stands, the seat draws them all where
+     the author wrote them, so the inputs read them there. A child no place draws stays
+     where the author wrote it. Either way they stay the author's words for every
+     reading though the box is generated, and `authoredChildren` gives them in the
+     author's order wherever they stand.
+   - A widget whose own code moves its author's children, as a board moves its cards
+     between columns, says so (`arranges`): the seat puts them among the element's
+     children as they were served, which the tree draws no part of, and puts them in
+     afresh where a revision changes them.
 
-   The slotted children stay in the document's tree, and what the root draws stands in
-   another, so nothing the browser keeps within one tree crosses between them: a
-   selection stops at the slot (Firefox selects only the slotted node, and Leaf can
-   quote another range than the one painted), a `<form>` the root draws owns no
-   slotted field, and an id the root names, as `for` or `aria-labelledby` does, finds no
-   authored node. So a widget whose drawing and the author's nodes must share one tree,
-   as a selection across both does, or a tab whose `aria-controls` names an authored
-   panel, draws in the light box. Where its drawing also wraps or interleaves those
-   nodes, as a `<form>` around the author's fields does, it places them in an `Outlet`,
-   as lf-code.ts places its authored notes between the lines it draws.
+   Trees of their own. A widget element no tree draws, as on a page without Leaf, in an
+   agent's message, or one a script makes, connects with no seat among its children;
+   a microtask later it draws a tree of its own over them, from their source, and that
+   tree closes a microtask after the element leaves the document, unless it has come
+   back. A move keeps it (`connectedMoveCallback`).
 
    Props. The component's Model holds only what the user is doing in the widget, such
-   as a drag under way or the panel they opened, and belongs to the root. A move keeps
-   the root, but an element still out of the document a microtask after it left
-   closes its root, and its next connection mounts a fresh one from `init` (Lifecycle,
-   below), as a reload does, and as a thread view's close and reopen do for the widgets
-   in an agent's message. So a widget keeps how the user set it to look, such as an
-   open panel, a step or a filter's words, in the tab, and the next root starts from
-   it (extending-leaf.md, "Where a widget keeps its state"): it marks the member that gives
+   as a drag under way or the panel they opened, and belongs to its seat, which stands
+   while the tree draws the element. A seat a tree stops drawing ends, as an element
+   that leaves the page or is replaced by a revision does, and the next one starts from
+   `init`, as a reload does. So a widget keeps how the user set it to look, such as an
+   open panel, a step or a filter's words, in the tab, and the next seat starts from it
+   (extending-leaf.md, "Where a widget keeps its state"): it marks the member that gives
    the choice `kept` (Members, below), and its `init` starts the Model from the `kept`
-   prop, as lf-code.ts does with its wrap. What Leaf knows arrives as props:
+   prop. What Leaf knows arrives as props:
 
    - `state`, the reading Leaf sets on a widget whose tag declares `verbs`, as the
      `state` property every widget gets (`widgetProps`). A new reading reaches the
-     component even when its fields have the same values as the previous reading.
-     Leaf owns the element's `state` property, so `inputs`, `properties` and `members`
-     name none.
-   - `kept`, what the tab held for the widget's kept members as the root started, by
-     member (`widgetProps`), and nothing for a member the tab held nothing for. The
-     root holds it for its whole life, so what Leaf keeps meanwhile draws nothing.
-   - What `options.inputs(element, { get, reread, signal })` returns. It is read
-     through one atom, so a reader it calls with `get`, such as `readObligations`,
-     gives the component new props when what it read moves. It reads the element's
-     attributes too: `init`, `update` and `view` know the element only through what it
-     returns (extending-leaf.md). `reread()` asks for it to be read again, for a change
-     no atom carries in what it reads, such as an authored node's attribute.
-     `extending-leaf.md`, "Connection and Effect lifetimes", describes when to use the signal. To
-     hold a reading while its growth would be seen, use `HoldReading` (below).
-     It returns data and no DOM node but the element itself: props compare by
-     `Equal.equals`, which would walk any other node through what its properties
-     reach, and the element, which `defineWidget` marks to compare by reference,
+     component even when its fields have the same values as the previous reading. Leaf
+     owns the element's `state` property, so `inputs`, `properties` and `members` name
+     none.
+   - `kept`, what the tab held for the widget's kept members as the seat started, by
+     member (`widgetProps`), and nothing for a member the tab held nothing for.
+   - What `options.inputs(element, { get, reread, signal })` returns, read through one
+     atom, so a reader it calls with `get` gives the component new props when what it
+     read moves. It reads the element's attributes and children too: the seat reads it
+     again as the source the tree draws the element from changes, as a revision changes
+     it, as the author's children arrive where the view places them, and as a widget
+     inside the element connects. `reread()` asks for it to be read again, for a change
+     no atom carries. It returns data and no DOM node but the element itself, which
      compares as itself.
-   - `options.properties`, names of properties the page's own code sets on the
-     element, which keeps what is set. Each is a prop of that name. An assigned
-     object is the same prop value only as itself.
+   - `authored` and `placing`, for a component whose props spread `authoredProps`: the
+     source of the author's children, which `authored` and `outlet` draw, and which of
+     them the seat has left to the view. A view may add elements of its own among them,
+     as a group adds the options a user wrote (`AuthoredStates`, `more`).
+   - `options.properties`, names of properties the page's own code sets on the element,
+     which keeps what is set. Each is a prop of that name.
 
-   Members. `options.members` names the properties of the element that give a value
-   of the widget's to what stands around it, each `{ set?, kept? }` under its name. A
-   member is the one way a widget names such a value: an output another widget binds
-   (extending-leaf.md, "Coordination and server commands"), a value a page's script reads or sets, and
-   what the tab keeps. The component reports their values, as one record by name, to
-   `Members`, an owner `defineWidget` puts over it in a root of its own (below):
+   Members. `options.members` names the properties of the element that give a value of
+   the widget's to what stands around it, each `{ set?, kept? }` under its name: an
+   output another widget binds (extending-leaf.md, "Coordination and server commands"),
+   a value a page's script reads or sets, and what the tab keeps. The component reports
+   their values, as one record by name, to `Members`, an owner its seat stands over it:
 
      reads: {
        members: {
@@ -97,377 +83,124 @@
      },
 
    `optional` lets the component stand with no owner, as in a Story test. The record
-   holds a value for each name `options.members` lists, and the element reads no
-   other; `defineWidget` throws for a widget with members whose component reads no
-   `Members`. A component with a writable member lists `MemberSets()` in its
-   `subscriptions`, the way a set reaches it.
+   holds a value for each name `options.members` lists; `defineWidget` throws for a
+   widget with members whose component reads no `Members`. A component with a writable
+   member lists `MemberSets()` in its `subscriptions`, the way a set reaches it.
 
-   - Reading one gives what the latest report gave. A value equal to the one before
-     is that one's object (`share`), so a reader told of a `change` reads nothing into
-     a member that didn't move. Out of the document a member gives what the closed
-     root last gave.
-   - Effect UI runs the report in the flush that draws a change to the Model or the
-     props, a microtask after the change, so code that reads a member in the task
-     that changed it, as a script reading back its own set does, reads the value from
-     before the change. An event the component emits reaches the element after that
-     flush, a microtask after the update that emitted it, so a listener reads each
-     member as the event says, as Leaf does for a verb that records a property
-     (extending-leaf.md, "Verbs, `state`, obligations, and bound data"). Where one task makes several changes,
-     each of their events reads the last.
+   - Reading one gives what the latest report gave. A value equal to the one before is
+     that one's object (`share`).
+   - Effect UI runs the report in the flush that draws a change, a microtask after it,
+     so code that reads a member in the task that changed it reads the value from before
+     the change. An event the component emits reaches the element after that flush.
    - Setting one sends the component the message its `set` returns, through its
-     `MemberSets`. A `set` throws a value the widget won't take, which the script
-     hears at its assignment; a message the Model ignores would tell it nothing. A
-     member with no `set` is read-only: assigning it throws in strict code, as
-     assigning any getter does. A set made while no root stands, or before its
-     `MemberSets` starts, waits for them, and the component takes the waiting sets in
-     the order they were made. A property or member the page set before the tag was
-     defined counts, so either module may load first.
-   - A member with neither `set` nor `kept` is an output. The element says `change` on
+     `MemberSets`. A `set` throws a value the widget won't take. A member with no `set`
+     is read-only. A set made while no seat stands, or before its `MemberSets` starts,
+     waits for them. A property or member the page set before the tag was defined
+     counts.
+   - A member with neither `set` nor `kept` is an output: the element says `change` on
      itself, an event that doesn't bubble, once a report has given one of them another
-     value, and a microtask after its root first stands where one gives a value.
-     `change` says that the value moved, which may be before the draw that shows it
-     commits. A member a script sets says nothing as it moves: the script that set it
-     knows, and what the user did to it the component says with an event of its own.
-     Nor does a kept member, whose reader is the tab. So lf-motion.ts's `currentTime`,
-     which moves at every frame of a playback, tells no reader of each frame, and
-     lf-diff.ts's kept filter tells none of each keystroke. Where a reader should hear
-     of an output less often than the Model moves, the report gives the coarser value.
-   - A `kept` member is what the tab keeps for the element's next root: its value, as
-     JSON, whenever a report gives another one. A report that gives `undefined` keeps
-     what the tab holds, as lf-motion.ts's clock does while it plays, which is kept as
-     it comes to rest. A record is kept an entry to a key, so a member that gives a
-     record of many entries, as lf-file-editor.ts gives a draft for each file, writes
-     only the entries that changed (state/tab-store.js). What a root starts with, the
-     report of its first draw, is not written: it is the widget's default or what the
-     tab already holds, and keeping a default would hide a later version's from this
-     tab. A set a script made before the root stood reaches it after that first draw,
-     so it is kept. A kept value that reads a prop is kept as the prop moves it, as
-     lf-activity.ts's presentation follows the history, so a member that should keep
-     only what the user chose reads the Model alone, and gives `undefined` until they
-     choose, as lf-code.ts's `wrap` does. An element with no id keeps nothing.
-   - A change made in the task that removes the element is kept, before the removal
-     or after it. Its report reaches the element in the flush that change queued, so
-     an element with members closes its root two microtasks after it leaves the
-     document, past that flush, where one with none closes it after one (Lifecycle,
-     below). This relies on Effect UI queuing its flush with `queueMicrotask` as the
-     change is made and reporting inside it; the runtime test of a change made as the
-     widget leaves fails where it doesn't.
-
-   The decisions behind this form, for a later change to weigh again:
-
-   - The component reports its members, the way Effect UI has a component tell an
-     owner above it a value. Reading each member's `get` off the Model after every
-     update that Effect UI's development message log records rests on a hook a
-     production build may drop. Effect UI's host `update` would have Leaf run a second
-     update after every message, and would split every widget with members into a
-     logic and a view; Atoms the widget writes would ask a write at every update that
-     changes one. The report costs each widget a second list of its members' names,
-     where `options.members` gives their options, and `MemberSets` where Leaf sets
-     one, since a message Leaf sends the root reaches only `Members`' root and not the
-     component under it.
-   - `change` follows `set` and `kept`, with no key of its own. Each reader of an
-     output in the tree, Leaf's binding (host/data.js) and a page's own listener,
-     reads a value it never sets and the tab doesn't keep, and a key saying so would
-     be one more thing each author gets right or wrong. A value that is both kept and
-     an output is two members the report gives the same value.
-   - A record is kept an entry to a key, where keeping it whole would move every
-     file's draft at each keystroke in one (root AGENTS.md, "Responsiveness"). The
-     member's author writes nothing for it.
+     value, and a microtask after its seat first draws where one gives a value.
+   - A `kept` member is what the tab keeps for the element's next seat: its value, as
+     JSON, whenever a report gives another one, a record an entry to a key
+     (state/tab-store.js). What a seat starts with, the report of its first draw, is not
+     written. An element with no id keeps nothing.
 
    `options.statics` are the class's static members Leaf reads off a widget's class,
-   such as `lfPatch` (extending-leaf.md, "Connection and Effect lifetimes") and `answered`
-   (extending-leaf.md).
+   such as `answered` (extending-leaf.md).
 
    Calls to Leaf. What the component asks of Leaf, such as recording a gesture, it
-   issues as a Command of Leaf's services (Services, below), which the mount provides
-   for this element. A Command starts in the task that issued it, so a
-   gesture's Command lands before the browser's next frame. The component's
-   events are for the page around it: each is a bubbling, composed `CustomEvent` named
-   by its lowercased tag, with the event as `detail`, as `BrowserHost.defineElement`
-   dispatches one.
+   issues as a Command of Leaf's services (Services, below), which the seat provides for
+   its element. A Command starts in the task that issued it. The component's events are
+   for the page around it: each is a bubbling, composed `CustomEvent` named by its
+   lowercased tag, with the event as `detail`.
 
    Services. This module also exports what a widget asks of or reads from Leaf, as
-   Command services (`Command.Service`) and read-only shared Atoms (`UiAtom.Shared`).
-   A component issues a Command service with `$.run(X.make(args))`, and reads a shared
-   Atom through `reads` (or a derived `Atom` / `UiAtom.family`). The element
-   `defineWidget` defines provides the live implementations (`host/leaf-services.js`,
-   `base/effect-runtime.js`) so calls and reads reach the Leaf that hosts that element.
-   A test or a story provides fakes instead (`X.toLayer(fn)`, `.shared(X, value)`), with
-   no page.
-
-   The services load in any document (portable-api.js), as this module does, so a
-   portable widget draws on a page without Leaf: `host/leaf-services.js` says what
-   they may import and what each does there.
-
-   Each service makes one of the widget protocol's calls (extending-leaf.md) or
-   does what a function of Leaf's does, as its entry says:
+   Command services (`Command.Service`) and read-only shared Atoms (`UiAtom.Shared`). The
+   seat provides the live implementations (`host/leaf-services.js`,
+   `base/effect-runtime.js`) and `WidgetHost`, the element it seats, which Leaf's own
+   Mounts read. A test or a story provides fakes instead. The services load in any
+   document (portable-api.js). Each makes one of the widget protocol's calls
+   (extending-leaf.md) or does what a function of Leaf's does:
 
    - `RecordAction` is `lf-action`. Its success is the delivery Leaf gives the event:
      `admitted` once the server admits it, `refused` where the server refuses it and
-     Leaf sets the server's state again, and `unrecorded` where nothing recorded it,
-     because the verb is unavailable or the page runs without Leaf. Leaf has set the
-     new `state` before the Command runs to its end, so a component that draws from
-     `state` maps the delivery to nothing. Pass either `attempt` (for an explicit
-     idempotent attempt id) or `draft` (the draft key in `records/draft-delivery.js`,
-     never both): with `draft`, the action travels under the draft's own attempt so a
-     resend after a reload is the same gesture, the draft reads empty while the action
-     travels, `refused` means the draft still holds words to retry, and `unrecorded`
-     means the draft holds none (such as after another tab sent or discarded them, or
-     off Leaf).
-   - `TakeBack` is `lf-undo`: it takes back the action in force for `verb`, or for
-     one of its units, and succeeds with the delivery as `RecordAction` does.
-   - `Navigate` takes the user to `to`, which is one of:
-     - `{obligation: id}`: the obligation with that id, where it is answered, as a
-       row of On Me does: an update or a to-do at its row, a question asked in words
-       at its message, and any other where the On Me walk would arrive. An obligation
-       the page no longer holds opens nothing.
-     - `{nextOnMeIn: region}`: the next obligation waiting on the user inside the
-       element the address `region` names, read from the widget's element as
-       `elementById` reads it, as `m` steps through On Me.
-     - `{datum, reference, success, missing, focus?}`: the datum `datum` names through
-       the element's reference attribute `reference` (features/anchor-travel.js,
-       `navigateToDatum`), announcing `success` or `missing`. Focus stays where the
-       user is, unless `focus` takes it to the datum, as a followed link takes it to
-       its destination.
+     Leaf sets the server's state again, and `unrecorded` where nothing recorded it.
+     Pass either `attempt` or `draft` (records/draft-delivery.js), never both.
+   - `TakeBack` is `lf-undo`, and succeeds with the delivery as `RecordAction` does.
+   - `Navigate` takes the user to `{obligation}`, `{nextOnMeIn}` or
+     `{datum, reference, success, missing, focus?}`.
    - `Announce` is `lf-announce`: words a listener should hear now.
-   - `ShowHeld` shows what the element's `HoldReading` mounts hold back, since the
-     reader asked to see it (held-news.js, `showHeldReadings`).
+   - `ShowHeld` shows what the element's `HoldReading` mounts hold back.
+   - `Generate`, `FetchFromConnection`, `ReadFile` and `SaveFile` ask the page's
+     server for an answer and send once, never retrying; each fails with an `Error`
+     whose message a widget can show.
+   - `PageSearch` and `Clock` are shared read-only Atoms (state/page-search.js,
+     state/presence.js).
 
-   Four services ask the page's server for an answer and send once, never retrying,
-   since a request may have had its effect, as a generation its charge. Each
-   succeeds with the answer, and fails in the error channel with an `Error` whose
-   message says why in words a widget can show, as where the page isn't live or Leaf
-   doesn't serve it:
-
-   - `Generate` asks the host's model for a response to `input`, under
-     `instructions`, matching the JSON Schema `schema` (llm-api.js).
-   - `FetchFromConnection` reads `path` from the origin the host granted the page as
-     `connection`, and succeeds with the upstream's `{status, headers, body}`, an
-     HTTP error included (http-api.js).
-   - `ReadFile` reads the file the page binds as `binding` (file-api.js, `readFile`).
-   - `SaveFile` writes `text` to that file only while it is still at `revision`. A
-     refusal in the server's words, which wrote nothing, is a success,
-     `{refused, current}`, and a failure means the save may have reached the file
-     (file-api.js, `saveFile`).
-
-   Shared read-only Effect UI Atoms (`UiAtom.Shared`), backed by the document's
-   `AtomRegistry` (base/effect-runtime.js), which widgets list in `reads` or
-   compose with `Atom.make` / `UiAtom.family`:
-
-   - `PageSearch` carries the document's live page search state
-     (`{open, query, finding, active, matches}`, with one `StaticRange` per match
-     in reading order, 1:1 with `active`; matches crossing a shadow boundary are
-     cross-tree `StaticRange`s; state/page-search.js).
-   - `Clock` carries the document's calibrated clock in epoch milliseconds
-     (state/presence.js). Off Leaf it samples local time on first read with no
-     background timer. Derive displayed labels or predicates through `UiAtom.family`
-     or `Atom.make` so a widget redraws only when its displayed reading changes.
-
-   Held readings. `HoldReading(args, { current, shown?, regions?, moves? })` defines
-   a Mount factory that holds a region's reading while growth would move what the
-   reader sees (records/thread/held-news.js) and emits `{ shown, pending }` as args,
-   viewport visibility, or `ShowHeld` change. Off Leaf it emits
-   `{ shown: current(args), pending: false }`.
+   Held readings. `HoldReading(args, { current, shown?, regions?, moves? })` defines a
+   Mount factory that holds a region's reading while growth would move what the reader
+   sees (records/thread/held-news.js).
 
    Types. `defineWidget` takes the component's own types, so the type check holds a
    widget to the props and calls above. `inputs` returns every prop except `state`,
-   and `kept`, as the `props` Schema types them, and may leave out only optional ones,
-   such as the `properties`. A prop named in `properties` that the Schema requires
-   still comes from `inputs`. A widget may have no `inputs` where every prop is
-   optional. A member's `set` returns a message. A member named as a property every element has, such as `id`, or as one
-   `declare` sets, would hide it from every reader of the element, Leaf's included, so
-   `defineWidget` throws for one. Each Command and
-   Mount whose requirement the component's type carries asks only for Leaf's services
-   or `Html.Host`. The check misses a prop `inputs` returns that the component lacks,
-   and it trusts the component's own type for `state`.
+   `kept` and `authored`, and may leave out only optional ones. A member named as a
+   property every element has would hide it from every reader, so `defineWidget`
+   throws for one.
 
-   A part of the component typed `any` drops its requirement from the component's
-   type. So `view` infers its `h` from the component, and a separate view function
-   takes its `h` as `Html.H<Msg>`. An update over an empty Model that returns
-   `$.model` in one branch and a step in another drops the step's requirement too: a
-   step is a `{}`, so the union keeps only the Model. Such an update returns `$` where
-   nothing changes.
+   Effects on its own nodes. The component focuses, scrolls, measures or selects a node
+   its view drew with Effect UI's `HtmlCommand`, on an `Html.ref`; Leaf's `Html.Host`
+   puts the user there as `focusDestination(node, "move")` does and reveals as Leaf's
+   `scrollIntoView` does (readings/effect-root.ts).
 
-   Effects on its own nodes. The component focuses, scrolls, measures or selects a
-   node its view drew with Effect UI's `HtmlCommand`, on an `Html.ref` the view
-   attached, which runs once the draw its update caused has committed. The element
-   mounts the component as every Effect UI view in Leaf is mounted
-   (readings/effect-root.ts), with Leaf's `Html.Host`, so `HtmlCommand.focus` puts the
-   user there as `focusDestination(node, "move")` does, which never scrolls the page,
-   lends a stop to a node that takes none and tells every reader of where the user is,
-   and `HtmlCommand.scrollIntoView` brings the node into view as Leaf's
-   `scrollIntoView` does, within this document. Effect UI's own host does the rest.
-
-   Declarations. A widget's keys, a scope, and its margin entries, a contribution whose
-   entries Leaf draws beside its element (extending-leaf.md, "Threads, visual parts, and margin contributions"), are what its view states with `Contribute` (below), from its Model,
-   and its outputs are members (Members, above). It sets each other member Leaf reads off its
-   element with `declare(node, declarations)` from a Mount, where `node` is one its view
-   drew. `DECLARED` lists those members, and `declare` refuses any other key. Each stands
-   on the element until the returned cleanup runs or the root closes, and a cleanup
-   withdraws only keys that call still owns, so an older Mount closing after a replacement
-   leaves the replacement intact. A Mount on a node the view drew for another widget, such
-   as a child widget's element, declares for this widget. Each call says `lf-layout`, so
-   Leaf reads them again, except `lfPreview`, which Leaf reads at each aim: `lf-layout`
-   would wake every geometry reader on the page for nothing, and `lf-preview` would show a
-   preview under a pointer that hasn't moved, so a widget whose standing preview changes
-   says `lf-preview` itself. A widget gives the Mount, as its args, what its declarations
-   read, and declares on each change of them (the Mount's `changes`), the one hook Effect
-   UI gives on a draw the component's own Model starts. After the draws the adapter starts,
-   from sets of `state`, an input or a member (Drawing, below), an element that declares
-   parts also says `lf-layout`. No draw is said to the keyboard: a row reads what the
-   view drew through `get`, as a row's selector follows the control it names through
-   every draw (`drawnControls`).
-   A member Leaf reads off a node the view draws, such as a row's `lfPreview`, the view
-   sets on that node with `.prop`.
+   Declarations. A widget's keys, a scope, and its margin entries are what its view
+   states with `Contribute` (below), from its Model, and its outputs are members. It
+   sets each other member Leaf reads off its element with `declare(node,
+   declarations)` from a Mount, where `node` is one its view drew. `DECLARED` lists
+   those members. Each stands until the returned cleanup runs or the seat ends, and a
+   cleanup withdraws only keys that call still owns. Each call says `lf-layout`, except
+   for `lfPreview`.
 
    Thread seats. The view draws each outlet a widget seats threads in as an empty element
-   with `ThreadSeat` (`runtime/threads.js`): Effect UI empties a node whose drawn children
-   all go, which would take Leaf's cards and the user's comment box with them. Unmounting
-   the seat or closing the root rescues any seated composer or reply editors synchronously
-   before the outlet node leaves the document.
+   with `ThreadSeat` (`runtime/threads.js`), which rescues any seated composer or reply
+   editors as the outlet leaves.
 
-   Drawing follows the protocol's "Drawing" rule. The root mounts once the element has
-   connected and the host has made its sets for this connection, so its first props hold
-   them all: as `connectedCallback` returns where no host cancels `lf-connect` or the
-   host made its sets inside it, and otherwise at the end of the host's pass that sets
-   `state`, a microtask later, which the pass waits on through the `pending-task` the
-   element dispatches for the mount. A property set earlier, as a sibling connecting
-   first may set one, waits for that mount. A later set of `state` or a property, or a
-   new reading of the inputs, that gives the props a field with a new value
-   (`Object.is`) starts a draw, which it announces with a `pending-task` as it is made,
-   so the host's pass that made the set waits for the draw. The root is given its props
-   once the publication that made the set has made all it makes (base/batched.js), so it
-   is given what one publication moves in one set of props, and the `pending-task`
-   settles once that set has drawn. A set made outside a publication, as a page script's
-   is, gives them at once. No draw starts on a failed root. Effect UI draws the set in
-   its flush, a microtask later and before the next frame, where the props differ, field
-   by field by `Equal.equals`, from those the root holds; where it finds the new field
-   equal, as a fresh but equal array an inputs reading returns, it draws nothing, and
-   the adapter's work after that draw runs for nothing. A member's message starts a draw
-   of its own. Effect UI draws every set made before its flush in that one flush, and a
-   later one in the next, so the adapter's work for its draws runs once, after the
-   latest of them has committed: it puts the user back where they stood at the latest of
-   those draws that found them in the widget (Focus, typed words and moves, below), and
-   says the draws (Declarations, above). A set or an input a Mount of the first draw
-   moves, as a declaration that registers the widget's thread surface moves the opener
-   its inputs read, reaches the root once it stands.
+   Drawing. A seat draws its widget once its element stands and the host has made its
+   sets for this connection: once the element has said `lf-connect` and, where the host
+   cancelled it, been set its `state`. A later set of `state` or a property, or a new
+   reading of the inputs, that gives the props a field with a new value (`Object.is`)
+   starts a draw, which the element announces with a `pending-task` as it is made, so the
+   host's pass that made the set waits for the draw. The seat is given its props once
+   the publication that made the set has made all it makes (base/batched.js), and Effect
+   UI draws them in its flush, a microtask later and before the next frame.
 
-   Focus, typed words and moves. A draw patches the nodes it keeps, so focus, a field's
-   words and its caret stay where they are, and a keyed node moved among its parent's
-   children moves with `moveBefore`, which keeps them too (the selection in a
-   contenteditable collapses, in every engine). A keyed node is matched only among its
-   parent's children, so a node a draw moves to another parent is a new node there,
-   with no focus or words, and a removed node takes focus with it. So:
+   Focus. Around the draws it starts, the seat holds the user's place by the key of the
+   drawn datum they are in (`data-lf-datum`): where they last stood, if that stands
+   again; else on their own node where it survived the draw; else on the datum now
+   carrying that key, else on the nearest one still drawn, and last on the widget's own
+   element, with a stop lent (readings/effect-root.ts, `keepAcross`). A draw the
+   component's own message starts has no hold, so where it removes or moves the user's
+   row, the update that does it says where the user goes, with `HtmlCommand.focus`.
+   A native disclosure's `open` is the browser's until a gesture makes the fold part of
+   the page's state: the view writes `open` as an attribute that doesn't change.
 
-   - Around the draws it starts (Drawing, above), the adapter holds the user's place
-     by the key of the drawn datum they are in (`data-lf-datum`, extending-leaf.md,
-     "Verbs, `state`, obligations, and bound data"), which the widget declares: where they last stood, if that
-     stands again, as where a nested widget's hold put them back; else on their own
-     node where it survived the draw; else on the datum now carrying that key among
-     the widget's own, else on the nearest one still drawn. It lands on the datum
-     itself, a stop lent where it is no control, never on a control in it chosen by its
-     look nor on the first one a boxless datum draws; where a datum takes no focus, it
-     tries the next node its key marks, then the next key's (`holdFocus`,
-     `alike: false`). The last
-     place it tries is the widget's own element, with a stop lent, as where a removal
-     empties its list or the user's node stood in none of the widget's datums. It puts
-     the user back only while their focus is lost, so a nested widget's hold and this
-     one need no order between them.
-   - A row the widget moves to another parent, and whose user should stay on their
-     control with their words and caret, it binds with `Component.childMany` and places through `h.children`. Its nodes
-     move with it, and the hold puts the user back on theirs.
-   - A draw the component's own message starts has no hold (Effect UI's limits,
-     below), so where it removes or moves the user's row, the update that does it
-     says where the user goes, with `HtmlCommand.focus` on a ref to the control they
-     go to (`.ref(Row.at(key))`). Without it they land on the body.
-   - On a retained move, the adapter restores the selection of a focused Leaf
-     editor inside the widget. The browser keeps focus and collapses the native
-     selection, so the editor writes back the caret it holds.
-   - A native disclosure's `open` is the browser's until a gesture makes the fold part
-     of the page's state (root AGENTS.md). The view writes `open` as an attribute that
-     doesn't change, which Effect UI writes only as the element arrives. A Mount hears
-     each fold with `toggle` and makes the widget's own folds through the node
-     (lf-call-diff.js, lf-toc.js). Leaf keeps the fold for the tab where the view
-     gives the disclosure `data-lf-open-key` (extending-leaf.md, "Where a widget keeps its state").
-
-   Failure. A root that fails, or inputs that throw, report the failure as the
-   element's `error` and show Leaf's failure box beside the authored children, which
-   stay visible: a shadow root that failed shows them through a bare slot. A later
-   successful reading of the inputs removes the box, and mounts the root where no
-   reading had succeeded yet; a failed root stands failed until
-   the element connects again. A failure the widget's own drawing reports, as a Mount
-   does with `failSoft`, stands until the adapter starts the next draw, from a set of
-   `state`, a property, an input or a member, which is the widget's next attempt: the
-   box goes as that draw starts, and comes back if it fails too.
-
-   Lifecycle. The element dispatches `lf-connect` each time it connects with no root, so
-   Leaf dresses its shadow root and makes its sets first; where Leaf cancels the event,
-   the element mounts once Leaf has set `state` for this connection. A connection that
-   finds a root standing, or still drawing its first view, keeps that root and
-   dispatches nothing. A descendant's `lf-connect` reads `inputs` again, since a
-   revision may have replaced the members they read. Moving the element keeps its root
-   (`connectedMoveCallback`), and leaving the document closes it a microtask later, as
-   `defineElement`'s elements do, or two for an element with members (Members, above).
-
-   Effect UI's limits that shape this module:
-
-   - Each element mounts its own root on the document's shared `BrowserHost.layer`
-     (`readings/effect-root.ts`). `defineElement` clears the element's children and knows
-     nothing of `lf-connect`, `inputs` or `members`, so Leaf defines its widgets here
-     instead.
-   - A root gives its owner no hook on a flush: `Renderer.Root`'s `send` and
-     `setProps` return nothing, the per-flush `commit` is the host's own, and Effect
-     UI's hooks on a commit, `Renderer.Refs` and an `HtmlCommand` on a ref, reach only
-     the component's own Commands and Mounts. So the adapter tells which of its sets
-     draw from what Effect UI compares and waits for them with the keeper that holds
-     the user's place across them (`keepAcross`, Drawing, above). It holds the user's
-     place and says the widget's layout only around the draws it starts, and a
-     draw from the component's own messages is said by the widget's Mount
-     (Declarations), and holds the user's place by no key. So the component says where
-     the user goes (Focus, typed words and moves, above). The report that reaches the
-     adapter at every flush of a widget with members (Members, above) could start both
-     for every draw, and doesn't: the hold reads every keyed row the widget draws while the user is in
-     one, and saying `lf-layout` wakes the readers that measure the widget, so each
-     would run at every keystroke in a widget that hears typing.
-     A report says nothing of when its flush commits, so work that reads what a draw
-     left would also still wait as the keeper does.
-     A bound row that asks to move issues `HtmlCommand.focus` on its own control,
-     since a ref reaches only the instance that issues the Command.
-   - `HtmlCommand` reaches its node through a ref, so it can't name the widget's
-     element or a node a Mount built; a Mount puts the user on those with
-     `focusDestination`. Its focus takes only `preventScroll`, so every focus it makes
-     is a `move`, a return included. Its reveal takes only `block`, `inline` and
-     `behavior`, so a reveal kept within one box (`within`) or taking in more than the
-     node (`including`), as a tab strip's is, goes through `scrollIntoView` from the
-     widget's own Command, which finds the node through `Renderer.Refs` once its
-     update's draw has committed (lf-tabs.js).
-   - A bound child moved to another parent keeps its nodes and the words in them,
-     but focus in it drops to the body: the kernel takes the nodes out of the old
-     parent before it puts them in the new one, and `insert` uses `moveBefore` only
-     within one parent. The adapter's hold puts the user back for a draw it starts;
-     for the component's own move, only the row's own `HtmlCommand.focus` does.
-   - A datum that is a host whose shadow root delegates focus hands the hold's focus to
-     its first control, open root or closed, as on main: the hold can't see past it.
-   - Where no datum takes focus, as where every row is boxless (`display: contents`),
-     the hold leaves the user on the widget's own element.
-   - Where a widget's own draw hides the user's node and a nested widget's later draw
-     in the same pass draws it anew, the outer hold runs first and leaves the user on
-     the outer widget or its row, one Tab from their control. Landing them on it would
-     take holds that restore after every draw of the pass, innermost first.
-   - A render that changes a node's attributes removes the ones it drops before it
-     sets the new ones (`patchAttrs`), so an `<a>` that trades `href` for `tabindex`
-     loses focusability for an instant and Chromium blurs it. A widget keeps such a
-     node focusable across both states (lf-activity.js, a row's target). */
+   Failure. A component that fails, or inputs that throw, report the failure as the
+   element's `error` and show Leaf's failure box after the element's children. A later
+   successful reading of the inputs removes the box, and draws the widget where no
+   reading had succeeded yet; a failed component stands failed until its seat starts
+   again. A failure the widget's own drawing reports, as a Mount does with `failSoft`,
+   stands until the seat starts its next draw. */
 import {
   Atom,
   type AtomRegistry,
   Cause,
   Command as UiCommand,
   Component,
+  Context,
   Effect,
   Equal,
   Exit,
   Html,
+  Layer,
   Mount,
   Option,
   Queue,
@@ -480,11 +213,18 @@ import {
 } from "/vendor/effect-ui.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { AUTHORED } from "./base/ui-marks.js";
-import { move } from "./dom/dom-move.js";
-import { adoptNodes, keepAcross, mountRoot } from "./readings/effect-root.js";
+import { keepAcross, mountRoot } from "./readings/effect-root.js";
+import {
+  Contents,
+  drawNodes,
+  registerSeat,
+  sealed,
+  sourceElement,
+  type SourceElement,
+  type SourceNode,
+} from "./readings/authored-tree.js";
 import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
-import { keeps } from "./lib/keeps.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import {
@@ -510,7 +250,13 @@ import { sameFields, share } from "./base/snapshot.js";
 import { keepMember, keptMembers } from "./state/tab-store.js";
 import { documentRuntime } from "./base/effect-runtime.js";
 import type { AtomRead } from "./base/state-atom.js";
-import { authoredHolder, drawsInto, holdsAuthored } from "./base/widget-roots.js";
+import {
+  drawsInto,
+  drewOwnTree,
+  holdsAuthored,
+  placeChildren,
+  placedChildren,
+} from "./base/widget-roots.js";
 import type { WidgetState } from "../types/domain.js";
 import type { ScopeOptions, WidgetCommandFields } from "./base/command-declaration.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
@@ -535,7 +281,7 @@ export type { WidgetState };
 const isWidgetState = (value: unknown): value is WidgetState =>
   value !== null && typeof value === "object";
 
-// What the tab held for a widget's kept members as its root started, by member.
+// What the tab held for a widget's kept members as its seat started, by member.
 type Kept = Readonly<Record<string, unknown>>;
 
 const isKept = (value: unknown): value is Kept =>
@@ -550,28 +296,56 @@ export const widgetProps = {
   kept: Schema.optional(strictRef<Kept>(isKept)),
 };
 
+const isSource = (value: unknown): value is readonly SourceNode[] => Array.isArray(value);
+
+/** The props of a component that draws the author's children itself, with `authored`
+ *  or `outlet`: their source, as the tree draws it, and which of them its seat has left
+ *  for the view to draw (Placing, below). Its props Schema spreads them. */
+export const authoredProps = {
+  authored: Schema.optional(strictRef<readonly SourceNode[]>(isSource)),
+  placing: Schema.optional(Schema.Any),
+};
+
+/** The element a seat seats and the box its view draws in, which Leaf's own Mounts read
+ *  where a view's node stands for the whole widget. Absent where no seat stands, as in
+ *  a Story. */
+export class WidgetHost extends Context.Service<
+  WidgetHost,
+  { readonly element: HTMLElement; readonly box: Element }
+>()("leaf/WidgetHost") {}
+
+const widgetHost = Effect.serviceOption(WidgetHost);
+
 // What a component's Commands, Mounts, and shared `UiAtom`s may ask for: Leaf's
 // services, the `Html.Host`, and the document's `AtomRegistry` (readings/effect-root.ts).
 type Provided = LeafServices | Html.Host | AtomRegistry.AtomRegistry;
 
-// What `inputs` returns: every prop except `state` and `kept`, which Leaf sets, for
-// each member of a union of props.
+// What `inputs` returns: every prop except `state`, `kept`, `authored` and `placing`,
+// which Leaf sets, for each member of a union of props.
 type Inputs<Props> = Props extends unknown
-  ? Omit<Props, "state" | "kept"> & { state?: never; kept?: never }
+  ? Omit<Props, "state" | "kept" | "authored" | "placing"> & {
+      state?: never;
+      kept?: never;
+      authored?: never;
+      placing?: never;
+    }
   : never;
 
 // The options of a widget whose component takes `Props` and hears `Msg`.
-// `inputs` may leave out optional props, such as the `properties`, which the page's
-// code may set. No member is named `state`, whose setter Leaf's sets reach.
 type WidgetOptions<Props, Msg> = {
-  shadow?: boolean;
-  styles?: string;
+  // The widget's own code moves its author's children, as a board moves its cards
+  // between its columns, so the seat puts them in the element as they were served, and
+  // in afresh where a revision changes them.
+  arranges?: boolean;
   statics?: Record<string, unknown>;
   inputs: (
     element: HTMLElement,
     reading: { get: AtomRead; reread: () => void; signal: AbortSignal },
   ) => NoInfer<Inputs<Props>>;
-  properties?: readonly Exclude<keyof Props & string, "state" | "kept">[];
+  properties?: readonly Exclude<
+    keyof Props & string,
+    "state" | "kept" | "authored" | "placing"
+  >[];
   members?: Record<string, { set?: (value: unknown) => Msg; kept?: boolean }> & {
     state?: never;
   };
@@ -600,19 +374,18 @@ const DECLARED = [
 /** What a widget states on its element for Leaf to read. */
 export type Declarations = Partial<Pick<HTMLElement, (typeof DECLARED)[number]>>;
 
-let mounts = 0;
-
-// Each standing root's container, a light or shadow box, to its element, which
-// `declare` finds from a node the root drew.
+// Each seat's box to the element it seats, which `declare` finds from a node the seat's
+// view drew.
 const elementOf = new WeakMap<Node, HTMLElement>();
-// Each live widget element's latest pending draw promise (`keepAcross.committed`), so
+// Each seated element's latest pending draw promise (`keepAcross.committed`), so
 // `HoldReading` waits for an owner's commit before settling a `ShowHeld` wake.
 const committedOf = new WeakMap<Element, () => Promise<void>>();
 // Each declared member on an element to the token of the call that last installed it,
-// so a Mount's cleanup withdraws only what it still owns and root close clears the rest.
+// so a Mount's cleanup withdraws only what it still owns and a seat's end clears the
+// rest.
 const declaredOn = new WeakMap<HTMLElement, Map<PropertyKey, symbol>>();
 
-// The widget whose root drew the nodes at `at` and below.
+// The widget whose seat drew the nodes at `at` and below.
 const drawerOf = (at: Node | null) => {
   while (at && !elementOf.has(at)) at = at.parentNode;
   return at ? elementOf.get(at) : undefined;
@@ -755,9 +528,10 @@ const ContributeMount = Mount.makeStream(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         const send = (message: unknown) => Queue.offerUnsafe(queue, message);
+        const widget = Option.getOrUndefined(yield* widgetHost);
         // The view's own node stands for the whole widget, its element included, so
         // the keys it draws there answer wherever the user is in the widget.
-        const at = elementOf.get(node.parentNode as Node) ?? node;
+        const at = widget && node.parentNode === widget.box ? widget.element : node;
         let installed: Element["lfCommands"] = null;
         const say = () =>
           at.dispatchEvent(
@@ -803,7 +577,7 @@ const ContributeMount = Mount.makeStream(
 
         // Off Leaf no application stands, and nothing draws a margin; a widget
         // quoted in an exhibit offers nothing to act on.
-        const element = drawerOf(node.parentNode);
+        const element = widget?.element;
         const register = mounted()?.registerContribution;
         const margins =
           !!element && !!register && !element.matches("[data-lf-exhibit] *");
@@ -907,9 +681,7 @@ const ContributeMount = Mount.makeStream(
  *  - `margin` is the widget's margin entries, a `DrawnContribution`, which Leaf draws
  *    beside the widget's element, in its margin cluster and in Page Map, wherever the
  *    Mount stands. A widget states one margin contribution, named by its element's
- *    tag and id, so an element with that id that replaces it, as a revision's may,
- *    names the same entries; another node's is refused while the first stands. A
- *    widget quoted in an exhibit states none.
+ *    tag and id. A widget quoted in an exhibit states none.
  *
  *  `Contribute` states each once the draw has committed, and again on each draw
  *  where it differs (`sameDrawn`), so rows and entries written as data state nothing
@@ -921,225 +693,277 @@ export const Contribute = ContributeMount as unknown as <Msg>(args: {
   readonly margin?: DrawnContribution<Msg> | undefined;
 }) => Mount.Issued<Msg, never, Element>;
 
-// The boxes the adapter puts among a light widget's children: the one its view draws
-// in and Leaf's failure box. They are told by identity, since an author's node may be
-// marked generated too, as a playground's output is once a script writes its words.
+// The boxes a seat puts among its element's children: the one its view draws in and
+// Leaf's failure box. They are told by identity, since an author's node may be marked
+// generated too, as a playground's output is once a script writes its words.
 const boxes = new WeakSet<Node>();
 
-// The order the author wrote each widget's children in, by the widget's element: each
-// child's place in it, and the outlets standing in the element's view.
-const authoredOrders = new WeakMap<
-  Element,
-  { places: Map<Node, number>; outlets: number }
->();
-
-const placeIn = (places: Map<Node, number>, node: Node) => places.get(node) ?? Infinity;
-
-/** An element a view drew for some of the author's children:
- *  `h.div.onMount(Outlet({ children }))`, where `children` are their places among the
- *  children the author wrote, in the order `authoredChildren` gives them, which
- *  `inputs` reads. It makes them the outlet's only children, follows them as each draw
- *  changes which, and gives them back to the widget's element as it leaves, each where
- *  the author wrote it among the children standing there. The view draws nothing inside an
- *  outlet, and an outlet that starts with children throws: Effect UI empties an
- *  element whose drawn children all go, which would drop the author's nodes and the
- *  words typed in them. The outlet marks itself the author's, so what it holds, bare
- *  words included, reads as the author's words for every reading though the box the
- *  view draws in is generated (readings/passages.js, `generatedOver`). It places them
- *  as Leaf's chrome adopts a retained node (readings/effect-root.ts, `adoptNodes`). */
-export const Outlet = Mount.make(
-  "Outlet",
-  { args: { children: Schema.Array(Schema.Number) } },
-  (outlet: Element, _args, changes) =>
-    Effect.gen(function* () {
-      const element = drawerOf(outlet.parentNode);
-      if (!element) throw new Error("Outlet: the outlet stands in no widget's root");
-      if (outlet.firstChild)
-        throw new Error(
-          "Outlet: the view drew inside an outlet, which holds only the author's nodes",
-        );
-      const order = authoredOrders.get(element) ?? { places: new Map(), outlets: 0 };
-      const { places } = order;
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          outlet.toggleAttribute(AUTHORED, true);
-          order.outlets += 1;
-          authoredOrders.set(element, order);
-        }),
-        () =>
-          Effect.sync(() => {
-            outlet.removeAttribute(AUTHORED);
-            order.outlets -= 1;
-            if (!order.outlets) authoredOrders.delete(element);
-          }),
-      );
-      // The nodes at the places each draw names, read as it names them.
-      const nodes = Stream.map(changes, ({ children }) => {
-        const authored = authoredChildren(element);
-        return { nodes: children.flatMap((place) => authored[place] ?? []) };
-      });
-      return yield* adoptNodes(outlet, nodes, {
-        // The order the author wrote the element's children in, recorded before the
-        // outlet takes any.
-        placing: () => {
-          for (const node of element.childNodes)
-            if (!boxes.has(node) && !places.has(node)) places.set(node, places.size);
-        },
-        release: (held) => {
-          for (const node of held) {
-            if (node.parentNode !== outlet) continue;
-            const place = placeIn(places, node);
-            const after = [...element.childNodes].find(
-              (child) => !boxes.has(child) && placeIn(places, child) > place,
-            );
-            move(element, node, after ?? null);
-          }
-        },
-      });
-    }),
-);
-
-/** What a view states on the children `authored` places, by each child's id: the
- *  attributes it writes, `undefined` taking one away, and the properties it sets, as a
- *  host sets `state`. A name a child isn't given is the author's, and stays as written. */
+/** What a view states on the children `authored` or `outlet` draw, by each child's
+ *  id: the attributes it writes, `undefined` taking one away, and the properties it
+ *  sets, as a host sets `state`. A name a child isn't given is the author's, and stays
+ *  as written. */
 export type AuthoredStates = {
   readonly attrs?: Readonly<
     Record<string, Readonly<Record<string, string | undefined>>>
   >;
   readonly props?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  // Elements the view draws after the author's own among them, as it would an
+  // author's child: an option the user added to a group (`Drawn`).
+  readonly more?: readonly Drawn[];
 };
 
-// What a child was last given of each property, so a draw that gives it the same data
-// sets nothing, and a child that arrives, as a revision's replacement does, is given all.
-const given = new WeakMap<Element, Map<string, unknown>>();
+/** An element a view draws among the author's children (`AuthoredStates`), as the
+ *  tree draws an author's: its tag, attributes and children, or its markup, and the
+ *  key that names it from one draw to the next. */
+export type Drawn =
+  | string
+  | {
+      readonly tag: string;
+      readonly key: string;
+      readonly attrs?: Readonly<Record<string, string>>;
+      readonly children?: readonly Drawn[];
+      readonly markup?: string;
+    };
 
-const stateChild = (child: Element, { attrs, props }: AuthoredStates) => {
-  for (const [name, value] of Object.entries(attrs?.[child.id] ?? {}))
-    keeps(child, name, value);
-  const had = given.get(child) ?? new Map<string, unknown>();
-  given.set(child, had);
-  for (const [name, value] of Object.entries(props?.[child.id] ?? {})) {
-    if (had.has(name) && share(had.get(name), value) === had.get(name)) continue;
-    had.set(name, value);
-    (child as unknown as Record<string, unknown>)[name] = value;
-  }
+// A drawn element as the tree draws it. Each draw of the view makes new values, so one
+// equal to the last draw's is that one, and the tree draws nothing for it.
+const drawnSources = new Map<string, { drawn: Drawn; source: SourceNode }>();
+const sourceOfDrawn = (drawn: Drawn): SourceNode => {
+  if (typeof drawn === "string") return drawn;
+  const held = drawnSources.get(drawn.key);
+  if (held && share(held.drawn, drawn) === held.drawn) return held.source;
+  const source = sealed({
+    tag: drawn.tag,
+    key: drawn.key,
+    attrs: Object.freeze({ ...drawn.attrs }),
+    children: sealed((drawn.children ?? []).map(sourceOfDrawn)),
+    ...(drawn.markup !== undefined && { markup: drawn.markup }),
+  });
+  drawnSources.set(drawn.key, { drawn, source });
+  return source;
+};
+
+// The author's child with what a view states on it, as the tree draws it.
+const stated = (node: SourceNode, { attrs, props }: AuthoredStates): SourceNode => {
+  if (typeof node === "string" || !node.attrs.id) return node;
+  const id = node.attrs.id;
+  const written = attrs?.[id];
+  const set = props?.[id];
+  if (!written && !set) return node;
+  const merged: Record<string, string> = { ...node.attrs };
+  for (const [name, value] of Object.entries(written ?? {}))
+    if (value === undefined) delete merged[name];
+    else merged[name] = value;
+  return sealed({ ...node, attrs: Object.freeze(merged), ...(set && { props: set }) });
 };
 
 // A frame's trim asks each block's parent whether it frames it (base.css,
-// `--lf-block-frame`). While the outlet holds every authored child, the box the view
+// `--lf-block-frame`). While the view places every authored child, the box the view
 // draws in has the widget's edges, so it passes on the widget's answer, and the trim
-// follows the edge down through the view to the outlet as it follows any wrapper.
-const FRAME_CLAIMS = [
-  "--lf-block-frame",
-  "--lf-frame-start",
-  "--lf-frame-end",
-  "--lf-holds-edge",
-];
+// follows the edge down through the view to the children as it follows any wrapper.
+const FRAME_CLAIMS = {
+  "--lf-block-frame": "inherit",
+  "--lf-frame-start": "inherit",
+  "--lf-frame-end": "inherit",
+  "--lf-holds-edge": "inherit",
+};
 
-// It holds them before the draw commits, so a Mount of the view, and focus the draw
-// places, find them standing in it. As the root closes they go back to the element,
-// before any failure box Leaf placed after them.
+// Records where the view placed the author's children it names, by their places, so
+// `authoredChildren` reads them there (base/widget-roots.js, `placeChildren`), and has
+// the widget's inputs read again as they arrive and as they change. The drawn children
+// are the holder's own, in order, past any node Leaf put among them (`data-lf-gen`).
 const HoldAuthored = Mount.make(
-  "Authored",
-  { args: { attrs: Schema.Unknown, props: Schema.Unknown }, beforeCommit: true },
-  (outlet: Element, args, changes) => {
-    let box: Node | null = outlet;
-    while (box && !elementOf.has(box)) box = box.parentNode;
-    const element = box && elementOf.get(box);
-    if (!(box instanceof HTMLElement) || !element)
-      throw new Error("authored: the outlet stands in no widget's root");
-    const frame = box.style;
-    if (outlet.firstChild)
-      throw new Error(
-        "authored: the view drew inside the outlet, which holds the author's",
+  "leaf/Authored",
+  { args: { places: Schema.Array(Schema.Number) } },
+  (holder: Element, _args, changes) =>
+    Effect.gen(function* () {
+      const widget = Option.getOrUndefined(yield* widgetHost);
+      if (!widget) return yield* Stream.runDrain(changes).pipe(Effect.as(Component.noop));
+      const { element } = widget;
+      let mine: readonly number[] = [];
+      yield* Effect.acquireRelease(
+        Effect.sync(() => holdsAuthored(element, holder)),
+        () =>
+          Effect.sync(() => {
+            holdsAuthored(element, null);
+            placeChildren(element, mine, new Map());
+          }),
       );
-    let states = args as AuthoredStates;
-    const state = (nodes: Iterable<Node>) => {
-      for (const node of nodes) if (node instanceof Element) stateChild(node, states);
-    };
-    // A child that arrives in the outlet, as a revision's replacement of one does, is
-    // given what the latest draw states. One a script adds to the element itself, as
-    // `append` does, joins the others at the outlet's end, as a slot would show it.
-    const arrivals = new MutationObserver((records) => {
-      for (const { target, addedNodes } of records)
-        if (target === outlet) state(addedNodes);
-        else
-          for (const node of addedNodes)
-            if (node.parentNode === element && !boxes.has(node)) move(outlet, node);
-    });
-    return Effect.suspend(() => {
-      // Held first, so a widget that reads its children while they move, as a nested
-      // widget's arrival asks it to, reads each once (`authoredChildren`).
-      holdsAuthored(element, outlet);
-      for (const name of FRAME_CLAIMS) frame.setProperty(name, "inherit");
-      for (const node of [...element.childNodes])
-        if (!boxes.has(node)) move(outlet, node);
-      arrivals.observe(outlet, { childList: true });
-      arrivals.observe(element, { childList: true });
-      state(outlet.childNodes);
-      return Stream.runForEach(Stream.drop(changes, 1), (next) =>
-        Effect.sync(() => {
-          states = next as AuthoredStates;
-          state(outlet.childNodes);
-        }),
-      );
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          arrivals.disconnect();
-          holdsAuthored(element, null);
-          for (const name of FRAME_CLAIMS) frame.removeProperty(name);
-          const failure = [...element.childNodes].find(
-            (node) => boxes.has(node) && node !== box,
-          );
-          for (const node of [...outlet.childNodes])
-            move(element, node, failure ?? null);
-        }),
-      ),
-      Effect.as(Component.noop),
-    );
-  },
+      return yield* Stream.runForEach(changes, ({ places }) =>
+        Effect.andThen(
+          afterCommit,
+          Effect.sync(() => {
+            const drawn = [...holder.childNodes].filter(
+              (node) => !(node instanceof Element && node.hasAttribute("data-lf-gen")),
+            );
+            const nodes = new Map<number, Node>();
+            places.forEach((place, at) => {
+              const node = drawn[at];
+              if (node) nodes.set(place, node);
+            });
+            placeChildren(element, mine, nodes);
+            mine = places;
+            seatOf.get(element)?.reread();
+          }),
+        ),
+      ).pipe(Effect.as(Component.noop));
+    }),
 );
+
+// What one place in a view reports of the author's children it draws there: the keys
+// of the elements, or that it draws them all (`authored`).
+type Placing = { readonly keys: readonly string[]; readonly all: boolean };
+const Placed = UiSchema.TaggedEnum({
+  Placed: { reports: Schema.Array(Schema.Any) },
+});
+
+// The owner a seat stands over the component of a widget whose view places its
+// author's children, which each place reports to, so the seat stops drawing as the
+// element's own children those the view places. Until the view has placed them, the
+// seat draws them all where the author wrote them, so the widget's inputs read them
+// there as they do any author's children.
+const Placements = Html.component({
+  name: "leaf/Placements",
+  model: Schema.Null,
+  message: Placed,
+  events: Placed,
+  shares: {
+    value: () => null,
+    schema: Schema.Null,
+    collects: {
+      schema: Schema.Any,
+      onChange: (reports) => Placed.Placed({ reports }),
+    },
+  },
+}).make({
+  init: () => null,
+  update: { Placed: ($, { reports }) => $.emit(Placed.Placed({ reports })) },
+  parts: () => ({}),
+});
+
+// The author's children a view draws in one place, with what it states on each.
+// It reports the children its place draws, `places`, and draws those its seat has left
+// to it, `nodes`, so a child stands in one place at a time.
+const AuthoredContent = Html.component({
+  name: "leaf/AuthoredContent",
+  props: Schema.Struct({ nodes: Schema.Any, places: Schema.Any }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    placed: {
+      owner: Placements,
+      optional: true,
+      report: (_model, props): Placing => props.places as Placing,
+    },
+  },
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    Contents(h, {
+      slots: {
+        content: drawNodes(
+          h as never,
+          h.props.nodes as readonly SourceNode[],
+        ) as never,
+      },
+    }),
+});
+
+const authoredOf = (h: { props: unknown }) =>
+  ((h.props as { authored?: readonly SourceNode[] }).authored ?? []) as readonly SourceNode[];
+// Which of the author's children the seat has left for the view to draw. Off a seat,
+// as in a Story, the view draws them all.
+const placingOf = (h: { props: unknown }): Placing =>
+  ((h.props as { placing?: Placing }).placing ?? { keys: [], all: true }) as Placing;
 
 /** Where a view places the children the author wrote in its widget, as a shadow root's
  *  `<slot>` showed them: `authored(h, states)` is an element the view places, and the
- *  element's authored children stand in it, in their order, while the root stands. It
- *  lays out nothing (`display: contents`), so they lay out as the widget's own children
- *  do, and it marks itself the author's (`data-lf-authored`), so its words read as the
- *  author's though the view's box is generated, and a widget's stylesheet stops its own
- *  rules there (`@scope (tag) to ([data-lf-authored])`). A revision that edits inside
- *  them edits them there, and as the root closes they go back to the element, in order.
- *  `states` names what the view states on each child (`AuthoredStates`), each draw's
- *  reaching every child, one that arrives later included. A view places one such
- *  element. */
+ *  author's children stand in it, in their order. It lays out nothing (`display:
+ *  contents`), so they lay out as the widget's own children do, and it marks itself the
+ *  author's (`data-lf-authored`), so its words read as the author's though the view's
+ *  box is generated, and a widget's stylesheet stops its own rules there (`@scope (tag)
+ *  to ([data-lf-authored])`). `states` names what the view states on each child
+ *  (`AuthoredStates`). The component's props declare `authored` (`authoredProps`). A
+ *  view places one such element. */
 export const authored = <Msg>(h: Html.H<Msg>, states: AuthoredStates = {}) =>
-  h.div
-    .style({ display: "contents" })
-    .attr(AUTHORED, "")
-    .onMount(HoldAuthored({ attrs: states.attrs ?? {}, props: states.props ?? {} }));
+  place(
+    h,
+    h.div.style({ display: "contents" }),
+    authoredOf(h).map((_, at) => at),
+    states,
+    true,
+  );
 
-// Internal service `defineWidget` provides so `HoldPresentation` dispatches
-// `pending-task` on the widget's element without taking `host` as a prop or adding a
-// service requirement to components (Story and Scene tests provide none).
+/** An element a view drew for some of the author's children: `outlet(h, element,
+ *  places)`, where `places` are their places among the children the author wrote, in
+ *  the order the `authored` prop gives them. The children stand in `element` as its
+ *  only children, marked the author's (`data-lf-authored`), with what `states` states
+ *  on each. The component's props declare `authored` (`authoredProps`). */
+export const outlet = <Msg, E>(
+  h: Html.H<Msg>,
+  element: E,
+  places: readonly number[],
+  states: AuthoredStates = {},
+): E => place(h, element, places, states, false);
+
+function place<Msg, E>(
+  h: Html.H<Msg>,
+  element: E,
+  places: readonly number[],
+  states: AuthoredStates,
+  all: boolean,
+): E {
+  const nodes = authoredOf(h);
+  const kept = places.filter((place) => nodes[place] !== undefined);
+  const placing = placingOf(h);
+  const left = new Set(placing.keys);
+  const released = kept.filter((place) => {
+    const node = nodes[place]!;
+    return placing.all || (typeof node !== "string" && left.has(node.key));
+  });
+  const drawn = [
+    ...released.map((place) => nodes[place]!),
+    ...(states.more ?? []).map(sourceOfDrawn),
+  ].map((node) => stated(node, states));
+  const reported: Placing = {
+    keys: kept.flatMap((place) => {
+      const node = nodes[place]!;
+      return typeof node === "string" ? [] : [node.key];
+    }),
+    all,
+  };
+  const holder = element as unknown as {
+    attr: (name: string, value: string) => typeof holder;
+    onMount: (issued: unknown) => typeof holder;
+    children: (...children: unknown[]) => E;
+  };
+  return holder
+    .attr(AUTHORED, "")
+    .onMount(HoldAuthored({ places: released }))
+    .children(
+      kept.length || drawn.length
+        ? AuthoredContent(h as never, {
+            key: `authored:${kept[0] ?? "more"}`,
+            props: { nodes: drawn, places: reported },
+          })
+        : null,
+    );
+}
+
+// Internal service a seat provides so `HoldPresentation` dispatches `pending-task` on
+// the widget's element without taking `host` as a prop or adding a service requirement
+// to components (Story and Scene tests provide none).
 class PresentationHost extends UiCommand.Service<PresentationHost>()(
   "leaf/PresentationHost",
   { args: { complete: Schema.Any } },
 ) {}
 
-// What the adapter hears of the tree of a widget with members: what the `Members`
-// owner collected, each event the component emits, and the component's failure.
-type Seat = {
-  readonly collected: (reports: ReadonlyArray<Record<string, unknown>>) => void;
-  readonly emitted: (event: { readonly _tag: string }) => void;
-  readonly failed: (cause: unknown) => void;
-};
-
-/** The owner `defineWidget` puts over the component of a widget with members, which
- *  reports their values to it as a record by name:
- *  `reads: { members: { owner: Members, optional: true, report: (model, props) =>
- *  ({ text: ... }) } }`. Each member's options (`kept`, `set`) stay in
- *  `defineWidget`'s `members`, and `optional` lets the component stand with no owner,
- *  as in a Story test (Members, above). */
+/** The owner a seat stands over the component of a widget with members, which reports
+ *  their values to it as a record by name: `reads: { members: { owner: Members,
+ *  optional: true, report: (model, props) => ({ text: ... }) } }`. Each member's
+ *  options (`kept`, `set`) stay in `defineWidget`'s `members`, and `optional` lets the
+ *  component stand with no owner, as in a Story test (Members, above). */
 const Collected = UiSchema.TaggedEnum({
   Collected: { reports: Schema.Array(Schema.Any) },
 });
@@ -1162,50 +986,7 @@ export const Members = Html.component({
   parts: () => ({}),
 });
 
-// The root of a widget with members: the `Members` owner over the widget's component,
-// which takes the root's `props`, and the `seat` the adapter hears both through.
-const reporting = (tag: string, component: Component.Any, shadow: boolean) => {
-  const child = component as unknown as (
-    h: unknown,
-    options: {
-      props: unknown;
-      onEmit: (event: { readonly _tag: string }) => undefined;
-      fallback: (result: {
-        readonly _tag: string;
-        readonly cause?: unknown;
-      }) => unknown;
-    },
-  ) => never;
-  return Html.component({
-    name: `${tag}:members`,
-    props: Schema.Struct({ props: Schema.Any, seat: Schema.Any }),
-    model: Schema.Null,
-    message: Schema.Never,
-  }).make({
-    init: () => null,
-    update: {},
-    view: (h) => {
-      const seat: Seat = h.props.seat;
-      return Members(h, {
-        onEmit: ({ reports }) => void seat.collected(reports),
-        view: () =>
-          child(h, {
-            props: h.props.props,
-            onEmit: (event) => void seat.emitted(event),
-            // Effect UI stands the fallback in the task the component fails in, where
-            // its `onFailure` comes a microtask later, so a set made after the failure
-            // in that task finds the root failed.
-            fallback: (result) => {
-              if (result._tag === "Failure") seat.failed(result.cause);
-              return shadow ? h.slot : h.span;
-            },
-          }),
-      });
-    },
-  });
-};
-
-// Gives the adapter the way to send the component of a widget with members a message.
+// Gives a seat the way to send the component of a widget with members a message.
 class SetsHost extends UiCommand.Service<SetsHost>()("leaf/SetsHost", {
   args: { emit: Schema.Any },
 }) {}
@@ -1233,8 +1014,8 @@ export const MemberSets = (): Subscription.Subscription<never> =>
  *  deferred arrival with Leaf (`readings/presentation.js`, `deferredArrival`) without
  *  blocking presentation (and is a no-op when no Leaf application is mounted). Both
  *  modes have distinct subscription identities so they may coexist under the same key,
- *  settle once the subscription leaves `subscriptions` or the root closes, and ask for
- *  no service off `defineWidget` (such as in a Story or Scene test). */
+ *  settle once the subscription leaves `subscriptions` or the seat ends, and ask for
+ *  no service off a seat (such as in a Story or Scene test). */
 export const HoldPresentation = (
   key?: Subscription.Deps,
   options?: { readonly until?: "presented" | "arrived" },
@@ -1268,9 +1049,9 @@ export type HolderViews = {
  *  "Where a widget keeps its state"):
  *
  *  - `members` is a live getter returning the current direct, registry-matched authored
- *    children without mutating DOM. Read it inside `inputs` (which `defineWidget` re-runs
- *    when child elements change, such as on a revision) or on demand — it is not a cached
- *    snapshot.
+ *    children without mutating DOM. Read it inside `inputs` (which the seat reads again
+ *    as the element's source changes, such as on a revision) or on demand — it is not a
+ *    cached snapshot.
  *  - `opening(fallback?)` returns prepaint's choice (fragment or tab's saved view), else
  *    `fallback` (the first member when omitted; pass `null` to leave none selected).
  *  - `show(member, leaving?)` commits synchronously (recording reading place, updating
@@ -1370,8 +1151,9 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
   type Args = UiCommand.ArgsOf<In>;
   const { current, shown: readShown, regions, moves } = options;
   const hasShown = readShown !== undefined;
-  // Preserve each owner's last accepted implicit baseline across disconnect/reconnect
-  // teardown so returning an element keeps its held reading until unseen or released.
+  // Preserve each owner's last accepted implicit baseline across a seat's end and the
+  // next one's start, so returning an element keeps its held reading until unseen or
+  // released.
   const rememberedBy = new WeakMap<Element, { readonly value: T }>();
   return Mount.makeStream(
     `HoldReading:${++nextHoldReading}`,
@@ -1389,7 +1171,7 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
             return;
           }
           let latest = initial;
-          const owner = drawerOf(node.parentNode) ?? node;
+          const owner = Option.getOrUndefined(yield* widgetHost)?.element ?? node;
           const wakes = yield* Queue.sliding<undefined>(1);
           let wakePending = false;
           let releasePending = false;
@@ -1474,44 +1256,80 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
   );
 }
 
-/** The child nodes the author wrote in `element`, in the order they wrote them: those
- *  `authored` holds, then any still standing in the element, else its own children but
- *  the box its view draws in and Leaf's failure box, with each node an `Outlet` holds
- *  back in its place. A widget's `inputs`
- *  reads its children so, since it reads again after a draw placed them in its outlets.
- *
- *  Each change of an outlet records the order of the children it finds standing in the
- *  element before it takes any, so the first change of the first outlet records every
- *  child the author wrote. A child added since, as a script may add one, comes after
- *  every child recorded before it, here and as an outlet gives its nodes back. The
- *  order lasts while an outlet stands: as the element leaves the document its root
- *  closes and its outlets give every node back in that order, and a revision replaces
- *  a widget that declares no `lfPatch`, so the next root records the order again. */
+// The author's children of an element a seat draws, as served: parsed from their
+// markup, in a document no page holds for what `authoredChildren` gives a widget's
+// inputs before its view has placed them, or in `into` for a widget that arranges them.
+const served = new WeakMap<readonly SourceNode[], Node[]>();
+const servedNodes = (nodes: readonly SourceNode[], into?: Document) => {
+  const built = into ? undefined : served.get(nodes);
+  if (built) return built;
+  const doc = into ?? document.implementation.createHTMLDocument("");
+  const template = doc.createElement("template");
+  template.innerHTML = nodes.map(markupOf).join("");
+  const parsed = [...template.content.childNodes];
+  if (!into) served.set(nodes, parsed);
+  return parsed;
+};
+const escapeText = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const VOID = new Set(
+  "area base br col embed hr img input link meta source track wbr".split(" "),
+);
+const RAW = new Set(["script", "style"]);
+const markupOf = (node: SourceNode): string => {
+  if (typeof node === "string") return escapeText(node);
+  const attrs = Object.entries(node.attrs)
+    .map(([name, value]) => ` ${name}="${escapeText(value).replace(/"/g, "&quot;")}"`)
+    .join("");
+  if (VOID.has(node.tag)) return `<${node.tag}${attrs}>`;
+  const inner =
+    node.markup ??
+    node.children
+      .map((child) =>
+        RAW.has(node.tag) && typeof child === "string" ? child : markupOf(child),
+      )
+      .join("");
+  return `<${node.tag}${attrs}>${inner}</${node.tag}>`;
+};
+
+/** The child nodes the author wrote in `element`, in the order they wrote them: where
+ *  its view places them (`authored`, `outlet`), there, else its own children but the
+ *  box its view draws in and Leaf's failure box. A child the view doesn't place, or
+ *  hasn't yet, reads as it was served, in a document no page holds. A widget's `inputs`
+ *  reads its children so, since its seat reads the inputs again as they arrive. */
 export function authoredChildren(element: Element): Node[] {
-  const children: Node[] = [...element.childNodes].filter((node) => !boxes.has(node));
-  const holder = authoredHolder(element);
-  if (holder !== element) return [...holder.childNodes, ...children];
-  const places = authoredOrders.get(element)?.places;
-  if (!places) return children;
-  const held = [...places.keys()].filter(
-    (node) =>
-      node.parentNode !== element &&
-      node.parentElement?.hasAttribute(AUTHORED) &&
-      element.contains(node),
+  const own = [...element.childNodes].filter(
+    (node) => !boxes.has(node) && node.nodeType !== Node.COMMENT_NODE,
   );
-  return [...children, ...held].sort((a, b) => {
-    const [x, y] = [placeIn(places, a), placeIn(places, b)];
-    return x === y ? 0 : x < y ? -1 : 1;
+  const seat = seatOf.get(element);
+  if (!seat?.places) return own;
+  // The children the seat draws where the author wrote them stand among the element's
+  // own, in order; the rest stand where the view placed them.
+  const children = seat.source().children;
+  const placing = leftOf.get(element) ?? NONE_PLACED;
+  const keys = new Set(placing.keys);
+  const placed = placedChildren(element);
+  const served = servedNodes(children);
+  let next = 0;
+  return children.map((node, at) => {
+    const drawnHere =
+      !placing.all && (typeof node === "string" || !keys.has(node.key));
+    return (drawnHere ? own[next++] : placed?.get(at)) ?? served[at]!;
   });
 }
 
-/** State `declarations` on the widget whose root drew `node`, until the returned
- *  cleanup runs or that root closes, and say them, so Leaf reads them again. Each key
+// Which of the author's children each element's seat last drew in its view's places
+// rather than among the element's own children.
+const leftOf = new WeakMap<Element, Placing>();
+const NONE_PLACED: Placing = { keys: [], all: false };
+
+/** State `declarations` on the widget whose seat drew `node`, until the returned
+ *  cleanup runs or that seat ends, and say them, so Leaf reads them again. Each key
  *  the cleanup withdraws is cleared only if this call still owns it, so an older Mount
  *  closing after a replacement leaves the replacement intact. */
 export function declare(node: Node, declarations: Declarations): () => void {
   const element = drawerOf(node.parentNode);
-  if (!element) throw new Error("declare: the node stands in no widget's root");
+  if (!element) throw new Error("declare: the node stands in no widget's seat");
   // Every own key, symbols included, since `Object.assign` copies those too.
   const keys = Reflect.ownKeys(declarations);
   const unread = keys.find(
@@ -1541,6 +1359,44 @@ export function declare(node: Node, declarations: Declarations): () => void {
   };
 }
 
+// What an element and the seat that draws its widget say to each other while the seat
+// stands: the element's sets reach the seat, and the seat reads the inputs again.
+type SeatLink = {
+  // Whether the component draws the author's children itself.
+  readonly places: boolean;
+  // The source the tree draws the element from now.
+  readonly source: () => SourceElement;
+  // `state` or a property moved.
+  readonly changed: () => void;
+  // Read the inputs again.
+  readonly reread: () => void;
+};
+const seatOf = new WeakMap<Element, SeatLink>();
+
+// What `inputs` read, or why it failed.
+type InputResult =
+  | { readonly ok: true; readonly value: Readonly<Record<string, unknown>> }
+  | { readonly ok: false; readonly error: unknown };
+
+// The element's sets, as a seat's Model holds them.
+type Given = {
+  readonly state: WidgetState | undefined;
+  readonly properties: Readonly<Record<string, unknown>>;
+  readonly inputs: InputResult | null;
+};
+
+let trees = 0;
+
+// A child a seat draws, called as Effect UI calls a component in a view.
+type SeatChild = (
+  h: unknown,
+  options: {
+    key: string;
+    props: Record<string, unknown>;
+    onEmit?: Record<string, (event: never) => unknown>;
+  },
+) => never;
+
 /** Define `tag` as a widget that draws `component`, an Effect UI HTML component whose
  *  props hold `state`, what `inputs` returns and the `properties`. */
 export function defineWidget<Props extends object, Model, Msg>(
@@ -1556,80 +1412,266 @@ export function defineWidget<Props extends object, Model, Msg>(
     unknown
   >,
   ...[
-    { shadow = false, styles, statics, inputs, properties = [], members = {} } = {},
+    { arranges = false, statics, inputs, properties = [], members = {} } = {},
   ]: Options<Props, Msg>
 ) {
-  if (styles !== undefined && !shadow)
-    throw new TypeError("defineWidget: styles requires shadow: true");
   const named = Object.entries(members);
-  // A widget with members mounts a root of the adapter's own, the `Members` owner over
-  // its component, which reports them there (Members, above).
+  // A widget with members stands the `Members` owner over its component, which reports
+  // them there (Members, above).
   const reported = named.length > 0;
-  const reads = (
-    component.definition as { reads?: Record<string, { owner?: unknown }> }
-  ).reads;
-  if (reported && !Object.values(reads ?? {}).some((read) => read.owner === Members))
+  const definition = component.definition as {
+    reads?: Record<string, { owner?: unknown }>;
+    props?: { fields?: Record<string, unknown> };
+  };
+  if (
+    reported &&
+    !Object.values(definition.reads ?? {}).some((read) => read.owner === Members)
+  )
     throw new TypeError(
       `defineWidget: ${tag} has members, so its component reads Members`,
     );
-  const rooted = (
-    reported ? reporting(tag, component as unknown as Component.Any, shadow) : component
-  ) as typeof component;
   for (const [name] of named)
     if (name in HTMLElement.prototype || (DECLARED as readonly string[]).includes(name))
       throw new TypeError(`defineWidget: every element has a property ${name}`);
+  // Whether the component draws the author's children itself (`authoredProps`).
+  const places = definition.props?.fields?.authored !== undefined;
   const keptNames = named.flatMap(([name, { kept }]) => (kept ? [name] : []));
-  let sheet: CSSStyleSheet | undefined;
-  if (styles !== undefined) {
-    sheet = new CSSStyleSheet();
-    sheet.replaceSync(styles);
-  }
-  type InputResult =
-    | { readonly ok: true; readonly value: Partial<Inputs<Props>> }
-    | { readonly ok: false; readonly error: unknown };
-  type WatchedInputs = {
-    readonly unwatch: () => void;
-    inputs: Partial<Inputs<Props>>;
-  };
-  type LivePhase = {
-    readonly tag: "live";
-    readonly scope: Scope.Closeable;
-    readonly container: HTMLDivElement;
-    readonly unwatch: (() => void) | undefined;
-    // The root, once its first draw has returned, and the props the adapter last gave
-    // it.
-    mounted?: { readonly root: Renderer.Root<Model, Msg, Props>; props: Props };
-    inputs: Partial<Inputs<Props>>;
-    // What keeps the user's place across each draw the adapter starts.
-    readonly keeper: ReturnType<typeof keepAcross>;
-    unread: boolean;
-    failed: boolean;
-    announced: boolean;
-    // The way to send the component a message while its `MemberSets` stands.
-    emit?: ((message: Msg) => void) | undefined;
-    // What the root of a widget with members hears its tree through, beside its props.
-    seat?: Seat;
-  };
-  // Each connection is in one of these phases; scheduled and deferred callbacks compare
-  // the phase object by identity so a callback from an older connection or root cannot
-  // act on a newer one:
-  // - `idle`: disconnected, or in the document before `connectedCallback` has run. The
-  //   callbacks of a subtree inserted at once run in tree order, so an earlier one may
-  //   have the host set this element's `state`. `freshState` records that set, which is
-  //   this connection's; the host makes no other.
-  // - `connecting`, `waiting-host`, `scheduled`, `waiting-inputs`: handshake and input
-  //   readiness before a root stands. `scheduled` may carry an already-running `inputs`
-  //   watch recovered from `waiting-inputs`.
-  // - `live`: one root-lifetime record, from `Effect.runSync(mountRoot)` drawing the
-  //   first view, before `root` stands, to teardown, so one identity covers fallback
-  //   errors, deferred disconnects, and teardown.
-  type Phase =
-    | { readonly tag: "idle"; freshState: boolean }
-    | { readonly tag: "connecting"; freshState: boolean }
-    | { readonly tag: "waiting-host" }
-    | { readonly tag: "scheduled"; watched?: WatchedInputs }
-    | { readonly tag: "waiting-inputs"; readonly unwatch: () => void }
-    | LivePhase;
+  const child = component as unknown as (
+    h: unknown,
+    options: {
+      props: unknown;
+      onEmit: (event: { readonly _tag: string }) => undefined;
+      fallback: (result: { readonly _tag: string; readonly cause?: unknown }) => unknown;
+    },
+  ) => never;
+
+  const SeatMessage = UiSchema.TaggedEnum({
+    Hosted: { element: Schema.Any, box: Schema.Any },
+    Gave: { given: Schema.Any },
+    Placed: { keys: Schema.Array(Schema.String), all: Schema.Boolean },
+  });
+  const SeatEvent = UiSchema.TaggedEnum({
+    Placed: { keys: Schema.Array(Schema.String), all: Schema.Boolean },
+  });
+  // The seat once its element stands: the element's sets and what its inputs read as
+  // messages, and the widget drawn from them. It tells the seat which of the author's
+  // children the view places.
+  const Seated = Html.component({
+    name: `${tag}:seated`,
+    props: Schema.Struct({
+      element: Schema.Any,
+      box: Schema.Any,
+      source: Schema.Any,
+      placed: Schema.Any,
+    }),
+    model: Schema.Struct({ given: Schema.Any, kept: Schema.Any }),
+    message: SeatMessage,
+    events: SeatEvent,
+  }).make({
+    init: ($) => ({
+      given: null,
+      kept: keptNames.length
+        ? keptMembers($.props.element as Element, keptNames)
+        : undefined,
+    }),
+    update: {
+      Hosted: ($) => $.model,
+      Gave: ($, { given }) => $.evolve({ given: () => given }),
+      Placed: ($, placing) => $.emit(SeatEvent.Placed(placing)),
+    },
+    subscriptions: ($) => [
+      Subscription.direct<undefined, typeof SeatMessage.Type>(
+        `${tag}:sets`,
+        [$.props.element],
+        undefined,
+        (_context, controls) =>
+          ($.props.element as InstanceType<typeof Widget>).seated(
+            $.props.box as Element,
+            () => $.props.source as SourceElement,
+            (given) => controls.emit(SeatMessage.Gave({ given })),
+          ),
+      ),
+      // A revision that changes what the tree draws the element from is read again.
+      Subscription.direct<undefined, typeof SeatMessage.Type>(
+        `${tag}:source`,
+        [$.props.source],
+        undefined,
+        () => ({
+          close: () => {},
+          start: () => seatOf.get($.props.element as Element)?.reread(),
+        }),
+      ),
+    ],
+    view: (h, model) => {
+      const given = model.given as Given | null;
+      const element = h.props.element as InstanceType<typeof Widget>;
+      if (!given?.inputs?.ok || !element.drawable(given))
+        return h.span.attr("hidden", "");
+      const props = {
+        ...given.inputs.value,
+        ...given.properties,
+        state: given.state,
+        ...(keptNames.length > 0 && { kept: model.kept }),
+        ...(places && {
+          authored: (h.props.source as SourceElement).children,
+          placing: h.props.placed,
+        }),
+      };
+      const options = {
+        props,
+        onEmit: (event: { readonly _tag: string }) => void element.said(event),
+        // Effect UI stands the fallback in the task the component fails in, where
+        // its `onFailure` comes a microtask later, so a set made after the failure
+        // in that task finds the seat failed.
+        fallback: (result: { readonly _tag: string; readonly cause?: unknown }) => {
+          if (result._tag === "Failure") element.fell(result.cause);
+          return h.span;
+        },
+      };
+      const drawn = () =>
+        reported
+          ? Members(h, {
+              onEmit: ({ reports }) => void element.collected(reports),
+              view: () => child(h, options),
+            })
+          : child(h, options);
+      if (!places) return drawn();
+      return Placements(h, {
+        onEmit: ({ reports }) => {
+          const placings = reports as readonly Placing[];
+          return SeatMessage.Placed({
+            keys: placings.flatMap(({ keys }) => keys),
+            all: placings.some(({ all }) => all),
+          });
+        },
+        view: drawn,
+      });
+    },
+  });
+
+  // Leaf's services for the element a seat seats.
+  const SeatedWidget = Component.provide(
+    Seated as never,
+    ((props: { element: InstanceType<typeof Widget>; box: Element }) =>
+      Layer.mergeAll(
+        Layer.succeed(WidgetHost, { element: props.element, box: props.box }),
+        Layer.effectContext(leafServices(props.element)(Effect.context<LeafServices>())),
+        Layer.succeed(SetsHost, ({ emit }: { emit: unknown }) =>
+          Effect.sync(() => props.element.memberSets(emit as never)),
+        ),
+        Layer.succeed(PresentationHost, ({ complete }: { complete: unknown }) =>
+          Effect.sync(() => {
+            props.element.dispatchEvent(new PendingTaskEvent(complete as Promise<void>));
+          }),
+        ),
+      )) as never,
+  ) as unknown as typeof Seated;
+
+  // Registers the box with the element the tree drew around it, and tells the seat
+  // that element stands. As each draw commits, it notes which of the author's children
+  // the seat left to the view (`authoredChildren`), and has the inputs read again,
+  // since they may read the children it moved.
+  const SeatBox = Mount.makeStream(
+    "leaf/SeatBox",
+    { args: { placed: Schema.Any, source: Schema.Any } },
+    (box: HTMLElement, _args, changes) =>
+      Stream.callback<typeof SeatMessage.Type>((queue) =>
+        Effect.gen(function* () {
+          const element = box.parentElement;
+          if (!element) return;
+          drawsInto(box, element);
+          elementOf.set(box, element);
+          boxes.add(box);
+          Queue.offerUnsafe(queue, SeatMessage.Hosted({ element, box }));
+          // The author's children of a widget that arranges them, as served, which
+          // its code then moves where it will.
+          let arranged: readonly Node[] = [];
+          let from: unknown = null;
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              for (const node of arranged) node.parentNode?.removeChild(node);
+            }),
+          );
+          yield* Stream.runForEach(changes, ({ placed, source }) =>
+            Effect.sync(() => {
+              if (source && source !== from) {
+                from = source;
+                for (const node of arranged) node.parentNode?.removeChild(node);
+                arranged = servedNodes((source as SourceElement).children, document);
+                element.append(...arranged);
+                seatOf.get(element)?.reread();
+              }
+              if (leftOf.get(element) === placed) return;
+              leftOf.set(element, placed as Placing);
+              seatOf.get(element)?.reread();
+            }),
+          );
+        }),
+      ),
+  );
+
+  // The seat: the box the component draws in, then the author's children the view
+  // doesn't place, each where the author wrote it.
+  const Seat = Html.component({
+    name: `${tag}:seat`,
+    props: Schema.Struct({ source: Schema.Any }),
+    model: Schema.Struct({ element: Schema.Any, box: Schema.Any, placed: Schema.Any }),
+    message: SeatMessage,
+  }).make({
+    init: () => ({ element: null, box: null, placed: NONE_PLACED }),
+    update: {
+      Hosted: ($, { element, box }) =>
+        $.evolve({ element: () => element, box: () => box }),
+      Gave: ($) => $.model,
+      Placed: ($, placing) => $.evolve({ placed: () => placing }),
+    },
+    view: (h, model) => {
+      const source = h.props.source as SourceElement;
+      const placed = model.placed as Placing;
+      const keys = new Set(placed.keys);
+      const own = placed.all
+        ? []
+        : source.children.filter(
+            (node) => typeof node === "string" || !keys.has(node.key),
+          );
+      return Contents(h, {
+        slots: {
+          content: [
+            h.div
+              .attr("data-lf-gen", "1")
+              .attr("data-lf-seat", "")
+              .style({
+                display: "contents",
+                "--lf-full-height": "inherit",
+                ...(placed.all && FRAME_CLAIMS),
+              })
+              .onMount(SeatBox({ placed, source: arranges ? source : null }) as never)
+              .children(
+                model.element
+                  ? (SeatedWidget as unknown as SeatChild)(h, {
+                      key: "seated",
+                      props: {
+                        element: model.element,
+                        box: model.box,
+                        source,
+                        placed,
+                      },
+                      onEmit: {
+                        Placed: (placing: Placing) => SeatMessage.Placed(placing),
+                      },
+                    })
+                  : null,
+              ),
+            ...(arranges ? [] : drawNodes(h as never, own)),
+          ] as never,
+        },
+      });
+    },
+  });
+
+  registerSeat(tag, (h, source) =>
+    Seat(h as never, { key: source.key, props: { source } }),
+  );
 
   const Widget = class extends HTMLElement {
     static {
@@ -1643,7 +1685,7 @@ export function defineWidget<Props extends object, Model, Msg>(
             if (value !== null && typeof value === "object")
               Equal.byReferenceUnsafe(value);
             this.#properties = { ...this.#properties, [name]: value };
-            if (this.#phase.tag === "live") this.#owe(this.#phase);
+            seatOf.get(this)?.changed();
           },
         });
       for (const [name, { set }] of named)
@@ -1654,20 +1696,19 @@ export function defineWidget<Props extends object, Model, Msg>(
           ...(set && {
             set(this: InstanceType<typeof Widget>, value: unknown) {
               const message = set(value);
-              const phase = this.#phase;
-              if (phase.tag === "live" && phase.failed) return;
-              if (phase.tag !== "live" || !phase.mounted || !phase.emit)
-                this.#held.push(message);
+              if (this.#failed) return;
+              if (!this.#emit) this.#held.push(message);
               else {
-                phase.emit(message);
+                this.#emit(message);
                 // A message can redraw the view though its update keeps the Model, as
                 // a Command it starts does for a view that asks `isRunning`, or fail it.
-                this.#redraws(phase);
+                this.#redraws();
               }
             },
           }),
         });
     }
+
     #state: WidgetState | undefined = undefined;
     #properties: Record<string, unknown> = {};
     // What each member gave at the latest report, which is what `change` was last
@@ -1675,34 +1716,35 @@ export function defineWidget<Props extends object, Model, Msg>(
     #values = new Map<string, unknown>();
     // Whether an output has moved since the element last said `change`.
     #moved = false;
-    // What the tab held for the kept members as this connection's root started, the
-    // root's `kept` prop, and what it holds for each as Leaf last read or wrote it.
-    #kept: Kept | undefined = undefined;
+    // What the tab holds for each kept member as Leaf last read or wrote it.
     #tab = new Map<string, unknown>();
-    // The messages `members` set while no root or `MemberSets` stood, which the next
+    // Whether the seat standing has reported its first draw's members.
+    #reported = false;
+    // The messages `members` set while no seat or `MemberSets` stood, which the next
     // to stand takes.
     #held: Msg[] = [];
-    // The failure box standing beside the authored children.
+    #emit: ((message: Msg) => void) | undefined = undefined;
+    // The failure box standing after the element's children.
     #failure: HTMLElement | undefined = undefined;
-    // The bare slot a shadow root shows while a connection waits for its root.
-    #waitingSlot: HTMLSlotElement | undefined = undefined;
-    #phase: Phase = { tag: "idle", freshState: false };
-    // Reads the inputs of the latest mount again, and nothing once that mount ends.
-    #reread = () => {};
+    // Whether the component failed, until its seat starts again.
+    #failed = false;
+    // Whether the host cancelled this connection's `lf-connect`, so it sets `state`.
+    #hosted = false;
+    // What keeps the user's place across each draw the seat starts, while one stands.
+    #keeper: ReturnType<typeof keepAcross> | null = null;
+    // Whether a draw the seat starts this task has been announced.
+    #announced = false;
+    // The tree of the element's own, where no tree draws it.
+    #tree: { close: () => void } | null = null;
 
     constructor() {
       super();
       // Props that hold the element compare it as itself (`inputs`), never field by
       // field, which would walk what its own properties reach.
       Equal.byReferenceUnsafe(this);
-      if (shadow) {
-        const root = this.attachShadow({ mode: "open" });
-        if (sheet) root.adoptedStyleSheets = [sheet];
-      }
       // A page may set a property before this module defines the tag, which leaves an
       // own property hiding the accessor. Each such value goes through its accessor
-      // instead, which keeps it for the mount: an element upgraded in the document
-      // mounts from `connectedCallback`.
+      // instead.
       const own = this as unknown as Record<string, unknown>;
       const settable = named.flatMap(([name, { set }]) => (set ? [name] : []));
       for (const name of ["state", ...properties, ...settable])
@@ -1711,9 +1753,7 @@ export function defineWidget<Props extends object, Model, Msg>(
           delete own[name];
           own[name] = value;
         }
-      // A `state` set before the upgrade is the page's, not Leaf's.
-      this.#phase = { tag: "idle", freshState: false };
-      // The box goes beside the authored children, which stay as they are.
+      // The box goes after the element's children, which stay as they are.
       placesFailure(this, (box) => {
         this.#failure?.remove();
         this.#failure = box;
@@ -1723,16 +1763,11 @@ export function defineWidget<Props extends object, Model, Msg>(
         return true;
       });
       // A listener on a shadow host sees itself as the target of an event from inside
-      // its root, so the element that connected is read off the path.
+      // its root, so the element that connected is read off the path. A widget
+      // connecting inside this one may be what its inputs read.
       this.addEventListener(CONNECT, (event) => {
         if (!inputs || event.composedPath()[0] === this) return;
-        const phase = this.#phase;
-        if (
-          phase.tag === "waiting-inputs" ||
-          (phase.tag === "scheduled" && phase.watched) ||
-          phase.tag === "live"
-        )
-          this.#reread();
+        seatOf.get(this)?.reread();
       });
     }
 
@@ -1742,463 +1777,201 @@ export function defineWidget<Props extends object, Model, Msg>(
     set state(value: WidgetState | undefined) {
       if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
       this.#state = value;
-      const phase = this.#phase;
-      switch (phase.tag) {
-        case "idle":
-        case "connecting":
-          if (this.isConnected) phase.freshState = true;
-          return;
-        case "waiting-host":
-          if (this.isConnected) this.#schedule();
-          return;
-        case "scheduled":
-        case "waiting-inputs":
-          return;
-        case "live":
-          this.#owe(phase);
-          return;
-      }
+      seatOf.get(this)?.changed();
     }
 
     connectedCallback() {
-      const phase = this.#phase;
-      if (phase.tag === "live") {
-        if (phase.mounted && !phase.announced) this.#drawn(phase);
-        return;
-      }
-      if (phase.tag !== "idle") return;
-      const connecting: Phase = { tag: "connecting", freshState: phase.freshState };
-      this.#phase = connecting;
-      const hosted = !this.dispatchEvent(
+      // The host drives the element from this event, and cancels it where it will set
+      // `state` (host/element-integration.js).
+      this.#hosted = !this.dispatchEvent(
         new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
       );
-      if (this.#phase !== connecting || !this.isConnected) return;
-      if (hosted && !connecting.freshState) {
-        this.#phase = { tag: "waiting-host" };
-        this.#waiting();
-        return;
-      }
-      this.#startMount();
+      if (this.#tree || this.#drawn()) return;
+      // A tree draws its elements' seats with them, so an element that connects with
+      // none is one no tree draws.
+      queueMicrotask(() => {
+        if (!this.isConnected || this.#tree || this.#drawn()) return;
+        this.#tree = mountOwnTree(this, sourceElement(this));
+        drewOwnTree(this);
+      });
     }
 
-    // With `moveBefore()`, a move calls only this, so the root stays.
+    // With `moveBefore()`, a move calls only this, so the seat stays.
     connectedMoveCallback() {
       placeFocusedEditorSelection(this);
-      if (
-        this.#phase.tag === "waiting-inputs" ||
-        (this.#phase.tag === "scheduled" && this.#phase.watched)
-      )
-        this.#reread();
     }
 
     disconnectedCallback() {
-      const phase = this.#phase;
-      switch (phase.tag) {
-        case "idle":
-          phase.freshState = false;
-          return;
-        case "connecting":
-        case "waiting-host":
-          this.#phase = { tag: "idle", freshState: false };
-          return;
-        case "scheduled": {
-          const unwatch = phase.watched?.unwatch;
-          this.#phase = { tag: "idle", freshState: false };
-          unwatch?.();
-          return;
-        }
-        case "waiting-inputs":
-          this.#phase = { tag: "idle", freshState: false };
-          phase.unwatch();
-          return;
-        case "live": {
-          const teardown = () => {
-            if (this.isConnected || this.#phase !== phase) return;
-            this.#teardown(phase);
-          };
-          // A change made later in this task reports in the flush it queues, after this
-          // microtask, so the teardown of a widget with members waits one more, past
-          // that flush (Members, above).
-          queueMicrotask(reported ? () => queueMicrotask(teardown) : teardown);
-          return;
-        }
-      }
+      const tree = this.#tree;
+      if (!tree) return;
+      queueMicrotask(() => {
+        if (this.isConnected || this.#tree !== tree) return;
+        this.#tree = null;
+        tree.close();
+      });
     }
 
-    // What `inputs` reads, or its thrown error: ownership is checked before reporting a
-    // failure, so an obsolete read cannot fault its replacement, and a failure stays on
-    // this widget rather than failing the atom it is read through, or the publication
-    // that moved an atom it reads.
-    #readInputs(get: AtomRead, reread: () => void, signal: AbortSignal): InputResult {
-      try {
-        return { ok: true, value: inputs?.(this, { get, reread, signal }) ?? {} };
-      } catch (error) {
-        return { ok: false, error };
-      }
+    // Whether a tree drew this element's seat.
+    #drawn() {
+      for (const node of this.children)
+        if (node.hasAttribute("data-lf-seat")) return true;
+      return false;
     }
 
-    #ownsWatch(source: () => void) {
-      const phase = this.#phase;
-      return (
-        (phase.tag === "waiting-inputs" && phase.unwatch === source) ||
-        (phase.tag === "scheduled" && phase.watched?.unwatch === source) ||
-        (phase.tag === "live" && phase.unwatch === source)
-      );
+    // Whether the component may draw from what the element was given: where the host
+    // cancelled `lf-connect`, once it has set `state`.
+    drawable(given: Given) {
+      return !this.#hosted || given.state !== undefined;
     }
 
-    #inputsChanged(source: () => void, result: InputResult) {
-      const phase = this.#phase;
-      switch (phase.tag) {
-        case "waiting-inputs":
-          if (phase.unwatch !== source) return;
-          if (!result.ok) {
-            failSoft(this, result.error);
-            return;
-          }
-          this.#mended();
-          this.#schedule({ unwatch: phase.unwatch, inputs: result.value });
-          return;
-        case "scheduled":
-          if (phase.watched?.unwatch !== source) return;
-          if (!result.ok) {
-            this.#phase = { tag: "waiting-inputs", unwatch: phase.watched.unwatch };
-            this.#waiting();
-            failSoft(this, result.error);
-            return;
-          }
-          phase.watched.inputs = result.value;
-          this.#mended();
-          return;
-        case "live":
-          if (phase.unwatch !== source) return;
-          if (!result.ok) {
-            phase.unread = true;
-            failSoft(this, result.error);
-            return;
-          }
-          phase.inputs = result.value;
-          // A reading after one that failed takes that failure's box away, even where the
-          // props it gives draw nothing new.
-          if (phase.unread && !phase.failed) this.#mended();
-          phase.unread = false;
-          this.#owe(phase);
-          return;
-      }
-    }
-
-    #props(currentInputs: Partial<Inputs<Props>>) {
-      return {
-        ...currentInputs,
-        ...this.#properties,
+    // The sets a seat gives its component: the element's `state` and properties, and
+    // what its inputs read, given as they move, keeping the user's place across each
+    // draw they start. Gives the seat what stands once it starts, and ends with it.
+    seated(box: Element, source: () => SourceElement, give: (given: Given) => void) {
+      this.#failed = false;
+      this.#reported = false;
+      const keeper = keepAcross(this, {
+        key: "data-lf-datum",
+        alike: false,
+        owns: (item) => drawerOf(item.parentNode) === this,
+        standIns: [this],
+      });
+      this.#keeper = keeper;
+      committedOf.set(this, () => keeper.committed());
+      this.#tab = new Map(Object.entries(keptMembers(this, keptNames)));
+      let inputsRead: InputResult | null = inputs ? null : { ok: true, value: {} };
+      const current = (): Given => ({
         state: this.#state,
-        ...(keptNames.length > 0 && { kept: this.#kept }),
-      } as Props;
-    }
-
-    // A set the host makes after `lf-connect` returns belongs to a pass of sets that is
-    // still running, so the mount waits for its end. Input recovery schedules outside the
-    // atom's listener too, so a Mount's first draw can still read the inputs again.
-    #schedule(watched?: WatchedInputs) {
-      const scheduled: Phase = watched
-        ? { tag: "scheduled", watched }
-        : { tag: "scheduled" };
-      this.#phase = scheduled;
-      const mounted = Promise.resolve().then(() => {
-        if (this.#phase !== scheduled) return;
-        if (scheduled.watched)
-          this.#mountRoot(scheduled.watched.inputs, scheduled.watched.unwatch);
-        else this.#startMount();
+        properties: this.#properties,
+        inputs: inputsRead,
       });
-      this.dispatchEvent(new PendingTaskEvent(mounted));
-    }
+      let given = current();
+      // Gives the seat the sets as they stand where they differ from those it holds,
+      // announcing the draw they start, once the publication that made them has made
+      // all it makes (base/batched.js).
+      const offer = () =>
+        owe(this, "props", () => {
+          const next = current();
+          if (sameFields(next, given)) return;
+          given = next;
+          // A draw the seat starts is the widget's next attempt, so a failure its
+          // drawing reported goes, and one this draw meets stands again (Failure,
+          // above).
+          if (!this.#failed && next.inputs?.ok) this.#mended();
+          give(next);
+          this.#redraws();
+        });
 
-    #startMount() {
-      if (!this.isConnected) {
-        this.#phase = { tag: "idle", freshState: false };
-        return;
-      }
-      if (!inputs) {
-        this.#mountRoot({}, undefined);
-        return;
-      }
-      // The inputs are read through one atom, which reads what they read through `get`:
-      // its first build is the reading the mount draws from, and each later one is
+      // The inputs, read through one atom, which reads what they read through `get`:
+      // its first build is the reading the seat draws from, and each later one is
       // something it read moving, or `reread`. A build's signal aborts as the next one
-      // replaces it, or as the subscription ends with the root. A root waits for a
-      // reading that succeeds, since one drawn from none would fail on props it never
-      // had.
-      const entry = this.#phase;
-      const registry = documentRuntime.registry;
-      // The latest build's reading, which also ends as the subscription does, since the
-      // registry drops the atom's node, and runs its finalizers, only later.
-      let reading: AbortController | null = null;
-      const inputsAtom = Atom.make((get): InputResult => {
-        const built = (reading = new AbortController());
-        get.addFinalizer(() => built.abort());
-        return this.#readInputs(get, reread, built.signal);
-      });
-      // `reread` reads this mount's inputs again, and does nothing once the mount has
-      // ended, as a listener its inputs left behind may still call it.
-      let ended = false;
-      const reread = () => {
-        if (!ended) registry.refresh(inputsAtom);
-      };
-      this.#reread = reread;
-      // A subscription builds the atom before it listens, so its listener hears only
-      // the readings after the first.
-      const unsubscribe = registry.subscribe(inputsAtom, (result) => {
-        if (this.#ownsWatch(unwatch)) this.#inputsChanged(unwatch, result);
-      });
-      const unwatch = () => {
-        ended = true;
-        unsubscribe();
-        reading?.abort();
-      };
-      const first = registry.get(inputsAtom);
-      if (this.#phase !== entry || !this.isConnected) {
-        unwatch();
-        return;
-      }
-      if (!first.ok) {
-        this.#phase = { tag: "waiting-inputs", unwatch };
-        this.#waiting();
-        failSoft(this, first.error);
-        return;
-      }
-      this.#mountRoot(first.value, unwatch);
-    }
-
-    #mountRoot(
-      initialInputs: Partial<Inputs<Props>>,
-      unwatch: (() => void) | undefined,
-    ) {
-      this.#mended();
-      this.#waitingSlot?.remove();
-      this.#waitingSlot = undefined;
-      const scope = Scope.makeUnsafe();
-      const container = this.#box();
-      elementOf.set(container, this);
-      this.#kept = keptMembers(this, keptNames);
-      this.#tab = new Map(Object.entries(this.#kept));
-      const live: LivePhase = {
-        tag: "live",
-        scope,
-        container,
-        unwatch,
-        inputs: initialInputs,
-        keeper: keepAcross(
-          this,
-          {
-            key: "data-lf-datum",
-            alike: false,
-            owns: (item) => drawerOf(item.parentNode) === this,
-            standIns: [this],
-          },
-          () => {
-            if (this.#phase !== live) return;
-            if (this.isConnected) this.#drawn(live);
-            else live.announced = false;
-          },
-        ),
-        unread: false,
-        failed: false,
-        announced: false,
-      };
-      this.#phase = live;
-      committedOf.set(this, () => live.keeper.committed());
-      // The component's failure, whether its root's own or, under `Members`, its own.
-      const fell = (cause: Cause.Cause<unknown>) => {
-        if (this.#phase === live) live.failed = true;
-        queueMicrotask(() => {
-          if (this.#phase === live) failSoft(this, Cause.squash(cause));
+      // replaces it, or as the seat ends. A reading that throws is the widget's failure,
+      // and the seat keeps the last that didn't.
+      let unwatch = () => {};
+      let reread = () => {};
+      // Linked before the first reading, which reads the author's children through it
+      // (`authoredChildren`).
+      const link: SeatLink = { places, source, changed: offer, reread: () => reread() };
+      seatOf.set(this, link);
+      if (inputs) {
+        const registry = documentRuntime.registry;
+        let reading: AbortController | null = null;
+        let ended = false;
+        const inputsAtom = Atom.make((get): InputResult => {
+          const built = (reading = new AbortController());
+          get.addFinalizer(() => built.abort());
+          try {
+            return {
+              ok: true,
+              value: inputs(this, { get, reread, signal: built.signal }) as Record<
+                string,
+                unknown
+              >,
+            };
+          } catch (error) {
+            return { ok: false, error };
+          }
         });
-      };
-      if (reported)
-        live.seat = {
-          collected: (reports) => {
-            if (this.#phase !== live || reports.length === 0) return;
-            // What the root starts with, the report of its first draw, is not kept.
-            this.#take(Object.assign({}, ...reports), live.mounted !== undefined);
-            if (live.mounted) this.#sayMoved();
-          },
-          // Said past the flush that reports the members (Members, above).
-          emitted: (event) => queueMicrotask(() => this.#emit(event)),
-          failed: (cause) => fell(cause as Cause.Cause<unknown>),
+        reread = () => {
+          if (!ended) registry.refresh(inputsAtom);
         };
-      let props: Props, root: Renderer.Root<Model, Msg, Props>;
-      try {
-        props = this.#props(live.inputs);
-        root = Effect.runSync(
-          mountRoot(rooted, this.#rootProps(live, props), container, {
-            key: `${tag}:${mounts++}`,
-            onEmit: (event) => this.#emit(event),
-            fallback: (failure, h) => {
-              fell(failure.cause);
-              return this.shadowRoot ? h.slot : h.span;
-            },
-          }).pipe(
-            Scope.provide(scope),
-            leafServices(this),
-            Effect.provideService(SetsHost, ({ emit }) =>
-              Effect.sync(() => {
-                live.emit = emit;
-                if (emit && live.mounted && this.#sendHeld(live)) this.#redraws(live);
-              }),
-            ),
-            Effect.provideService(PresentationHost, ({ complete }) =>
-              Effect.sync(() => {
-                this.dispatchEvent(new PendingTaskEvent(complete as Promise<void>));
-              }),
-            ),
-          ),
-        );
-      } catch (error) {
-        if (this.#teardown(live)) {
-          this.#waiting();
-          failSoft(this, error);
-        }
-        return;
+        const read = (result: InputResult) => {
+          if (ended) return;
+          if (!result.ok) return failSoft(this, result.error);
+          inputsRead = result;
+          offer();
+        };
+        const unsubscribe = registry.subscribe(inputsAtom, read);
+        unwatch = () => {
+          ended = true;
+          unsubscribe();
+          reading?.abort();
+        };
+        const first = registry.get(inputsAtom);
+        if (first.ok) inputsRead = first;
+        else failSoft(this, first.error);
+        given = current();
       }
-      live.mounted = { root, props };
-      // What the first draw reported is said once the root stands.
-      if (reported)
-        queueMicrotask(() => {
-          if (this.#phase === live) this.#sayMoved();
-        });
-      // A Mount the first draw started may have moved what the props read before the
-      // root stood to take it, and the messages held for the root read those props.
-      // Their draw is said once they have all reached the root.
-      const moved = this.#give(live);
-      const held = this.#sendHeld(live);
-      if (this.isConnected) this.#drawn(live);
-      if (moved || held) this.#redraws(live);
+      return {
+        start: () => give(given),
+        close: () => {
+          if (seatOf.get(this) === link) seatOf.delete(this);
+          unwatch();
+          keeper.cancel();
+          if (this.#keeper === keeper) this.#keeper = null;
+          committedOf.delete(this);
+          // Rescue any seated comment composer or live reply editors before the box
+          // leaves so focus, caret and unsent words survive synchronously.
+          mounted()?.releaseThreadSeats?.(box);
+          const own = this as unknown as Record<PropertyKey, unknown>;
+          for (const key of declaredOn.get(this)?.keys() ?? []) own[key] = undefined;
+          declaredOn.delete(this);
+          this.#emit = undefined;
+        },
+      };
     }
 
-    // Gives the component the messages `members` set while no root or `MemberSets`
-    // stood, in the order they were made, and returns whether there were any.
-    #sendHeld(live: LivePhase) {
-      if (!live.emit) return false;
-      const held = live.failed ? [] : this.#held;
+    // `MemberSets` standing, or gone.
+    memberSets(emit: ((message: Msg) => void) | undefined) {
+      this.#emit = emit;
+      if (!emit) return;
+      const held = this.#failed ? [] : this.#held;
       this.#held = [];
-      for (const message of held) live.emit(message);
-      return held.length > 0;
+      for (const message of held) emit(message);
+      if (held.length) this.#redraws();
     }
 
-    // Returns whether the element stayed idle after cleanup (false if cleanup reattached it).
-    #teardown(phase: LivePhase) {
-      // Rescue any seated comment composer or live reply editors before removing the
-      // container so focus, caret and unsent words survive teardown synchronously.
-      mounted()?.releaseThreadSeats?.(phase.container);
-      elementOf.delete(phase.container);
-      committedOf.delete(this);
-      phase.container.remove();
-      const own = this as unknown as Record<PropertyKey, unknown>;
-      for (const key of declaredOn.get(this)?.keys() ?? []) own[key] = undefined;
-      declaredOn.delete(this);
-      // Retire this owner before closing its scope and aborting its watch so a
-      // reattachment during cleanup connects cleanly once old resources are released.
-      const idle: Phase = { tag: "idle", freshState: false };
-      this.#phase = idle;
-      phase.keeper.cancel();
-      Effect.runFork(Scope.close(phase.scope, Exit.void));
-      phase.unwatch?.();
-      return this.#phase === idle;
+    // The draw a set starts, announced as it is made, so the host's pass that made the
+    // set waits for it, with the user's place kept across it (Focus, above).
+    #redraws() {
+      const keeper = this.#keeper;
+      if (!keeper) return;
+      const drawn = keeper.drawn();
+      if (this.#announced) return;
+      this.#announced = true;
+      queueMicrotask(() => (this.#announced = false));
+      this.dispatchEvent(new PendingTaskEvent(drawn));
     }
 
-    // While a connection waits for its root, its shadow root shows the authored
-    // children through a bare slot beside any theme style, as a light widget's stay in
-    // view.
-    #waiting() {
-      if (!this.shadowRoot || this.#waitingSlot?.parentNode === this.shadowRoot) return;
-      this.#waitingSlot = document.createElement("slot");
-      this.shadowRoot.append(this.#waitingSlot);
-    }
-
-    #mended() {
-      this.#failure?.remove();
-      this.#failure = undefined;
-    }
-
-    // The box a widget draws in, since Effect UI empties the container it mounts into.
-    // In light DOM it stands first, marked generated (`data-lf-gen="1"`) so revisions,
-    // passage readings and frame-edge trims keep it apart from the authored children
-    // placed after it (dom/dom-children.js, `order`). In a shadow root it stands beside
-    // `<style data-lf-gen="1">` without `data-lf-gen`, so mounts and teardowns leave the
-    // shared theme node untouched while the view's own words stay authored and frame-edge
-    // trims (`--lf-frame-start`, `--lf-frame-end`) pass through to its slots. It lays
-    // nothing out, so it passes on `--lf-full-height` (`layouts.css`).
-    #box() {
-      const box = document.createElement("div");
-      box.style.display = "contents";
-      box.style.setProperty("--lf-full-height", "inherit");
-      drawsInto(box, this);
-      if (this.shadowRoot) this.shadowRoot.append(box);
-      else {
-        box.setAttribute("data-lf-gen", "1");
-        boxes.add(box);
-        this.prepend(box);
-      }
-      return box;
-    }
-
-    // Gives the root the props as they stand where they differ from those it holds
-    // (Drawing, above), and says whether it did. Until the root stands, its first
-    // draw takes them at its end.
-    #give(phase: LivePhase) {
-      const props = this.#props(phase.inputs);
-      const { mounted } = phase;
-      // Props that hold the same value in each field (`sameFields`) are props Effect
-      // UI, comparing them field by field with `Equal.equals` (its Renderer's
-      // "compared shallowly"), draws nothing for. A field it finds equal though its
-      // value is new, as an inputs reading of a fresh but equal array, draws nothing
-      // too, and the adapter's work for it is spent; `Equal.equals` here would hash
-      // whole inputs where Effect UI stops at a differing primitive.
-      if (!mounted || phase.failed || sameFields(props, mounted.props)) return false;
-      mounted.props = props;
-      mounted.root.setProps(this.#rootProps(phase, props));
-      return true;
-    }
-
-    // What the root takes: the props, or a reporting widget's props beside its seat.
-    #rootProps(phase: LivePhase, props: Props) {
-      return (phase.seat ? { props, seat: phase.seat } : props) as Props;
-    }
-
-    // The draw that sets made since the root was last given its props start, which
-    // the first of them announced.
-    #owed: PromiseWithResolvers<void> | null = null;
-
-    // A set of `state` or a property, or a new reading of the inputs, that moves the
-    // props announces the draw it starts as it is made, inside the host's pass that
-    // made it, and the root is given its props once the publication has made all it
-    // makes, or at once outside one (Drawing, above).
-    #owe(phase: LivePhase) {
-      const { mounted } = phase;
-      if (this.#owed || !mounted || phase.failed) return;
-      if (sameFields(this.#props(phase.inputs), mounted.props)) return;
-      const owed = (this.#owed = Promise.withResolvers<void>());
-      this.dispatchEvent(new PendingTaskEvent(owed.promise));
-      owe(this, "props", () => {
-        this.#owed = null;
-        // The announced draw settles whatever the pass meets.
-        let drawn: Promise<void> | undefined;
-        try {
-          const now = this.#phase;
-          if (now.tag === "live" && this.#give(now)) drawn = this.#started(now);
-        } finally {
-          owed.resolve(drawn);
-        }
+    // The component's failure.
+    fell(cause: unknown) {
+      this.#failed = true;
+      queueMicrotask(() => {
+        if (this.#failed) failSoft(this, Cause.squash(cause as Cause.Cause<unknown>));
       });
     }
 
-    // Takes the members the `Members` owner collected. It notes where an output, a
-    // member with neither `set` nor `kept`, gives another value than the report before,
-    // for `#sayMoved`. A kept member that gives another value is kept, an entry at a
-    // time where it gives a record (state/tab-store.js), unless `keeps` is false, as
-    // for the report of a root's first draw (Members, above). A value JSON can't hold
-    // is the widget's failure.
-    #take(record: Record<string, unknown>, keeps: boolean) {
+    // What the `Members` owner collected. It notes where an output, a member with
+    // neither `set` nor `kept`, gives another value than the report before, for
+    // `#sayMoved`. A kept member that gives another value is kept, an entry at a time
+    // where it gives a record (state/tab-store.js), except in the report of the seat's
+    // first draw (Members, above). A value JSON can't hold is the widget's failure.
+    collected(reports: ReadonlyArray<Record<string, unknown>>) {
+      if (reports.length === 0) return;
+      const keeps = this.#reported;
+      this.#reported = true;
       try {
+        const record = Object.assign({}, ...reports) as Record<string, unknown>;
         for (const [name, { set, kept }] of named) {
           const was = this.#values.get(name);
           const now = share(was, record[name]);
@@ -2207,8 +1980,6 @@ export function defineWidget<Props extends object, Model, Msg>(
           this.#moved ||= !set && !kept;
           if (!kept || !keeps || now === undefined) continue;
           // An entry equal to the one the tab holds is that one, and is not written.
-          // The tab then holds the member's own objects, so the next report tells an
-          // unchanged entry by itself, without reading what it holds.
           const held = this.#tab.get(name);
           const next = share(held, now);
           if (next !== held) keepMember(this, name, held, next);
@@ -2217,6 +1988,9 @@ export function defineWidget<Props extends object, Model, Msg>(
       } catch (error) {
         failSoft(this, error);
       }
+      // What the first draw reported is said once the seat stands.
+      if (keeps) this.#sayMoved();
+      else queueMicrotask(() => this.#sayMoved());
     }
 
     // Says `change` once for the outputs that moved since the element last said it.
@@ -2226,42 +2000,50 @@ export function defineWidget<Props extends object, Model, Msg>(
       this.dispatchEvent(new Event("change"));
     }
 
-    // The root draws a change in Effect UI's flush, the microtask that `setProps` or
-    // `send` queued, and the work after the draws runs once, after the latest. Where
-    // those draws take away the node the user is on, they land on the datum now carrying
-    // its key, or the nearest one still drawn, and last on the widget's own element,
-    // with a stop lent, as where a removal empties the list (Focus, typed words and
-    // moves, above; readings/effect-root.js, `keepAcross`).
-    #redraws(phase: LivePhase) {
-      this.dispatchEvent(new PendingTaskEvent(this.#started(phase)));
+    #mended() {
+      this.#failure?.remove();
+      this.#failure = undefined;
     }
 
-    // The work after a draw the adapter has just started, called in the task that
-    // started it.
-    #started(phase: LivePhase) {
-      // A draw the adapter starts is the widget's next attempt, so a failure its drawing
-      // reported goes, and one this draw meets stands again (Failure, above).
-      if (!phase.failed && !phase.unread) this.#mended();
-      // The latest draw's work says the widget's layout (`#drawn`, given the keeper).
-      return phase.keeper.drawn();
-    }
-
-    // Said on the element, which declares the parts its shadow root draws.
-    #drawn(phase: LivePhase) {
-      phase.announced = true;
-      if (this.lfParts) layoutChanged(this);
-    }
-
-    #emit(event: { _tag: string }) {
-      this.dispatchEvent(
-        new CustomEvent(event._tag.toLowerCase(), {
-          detail: event,
-          bubbles: true,
-          composed: true,
-        }),
-      );
+    // An event the component emitted, said on the element past the flush that reports
+    // the members (Members, above).
+    said(event: { _tag: string }) {
+      const say = () =>
+        this.dispatchEvent(
+          new CustomEvent(event._tag.toLowerCase(), {
+            detail: event,
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      if (reported) queueMicrotask(say);
+      else say();
     }
   };
   Object.assign(Widget, statics);
   customElements.define(tag, Widget);
+
+  // A tree of the element's own, drawing its seat as the element's children in place of
+  // what it held.
+  const OwnTree = Html.component({
+    name: `${tag}:tree`,
+    props: Schema.Struct({ source: Schema.Any }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      Seat(h as never, { key: "own", props: { source: h.props.source } }) as never,
+  });
+  const mountOwnTree = (element: HTMLElement, source: SourceElement) => {
+    const scope = Scope.makeUnsafe();
+    element.replaceChildren();
+    Effect.runSync(
+      mountRoot(OwnTree as never, { source }, element, {
+        key: `${tag}:${++trees}`,
+      }).pipe(Scope.provide(scope)) as Effect.Effect<unknown>,
+    );
+    return { close: () => void Effect.runFork(Scope.close(scope, Exit.void)) };
+  };
 }

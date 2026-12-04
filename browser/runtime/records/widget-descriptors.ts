@@ -101,9 +101,27 @@ export function bindWidgetDescriptors(
   for (const { element, descriptor } of bindings) byElement.set(element, descriptor);
 }
 
+// The descriptors of the revision the page's tree drew last, by id, which an element it
+// drew takes as it first asks (records/leaf-root.js).
+let drawn: ReadonlyMap<string, WidgetDescriptor> = new Map();
+
+/** Give each element the page's tree draws from now on the descriptor its revision's
+ *  source captured under its id, unless it was bound one before. */
+export const drawDescriptors = (descriptors: ReadonlyMap<string, WidgetDescriptor>) =>
+  void (drawn = descriptors);
+
 export function widgetDescriptor(owner: Element) {
   const captured = byElement.get(owner);
   if (captured) return captured;
+  const staged = drawn.get(owner.id);
+  if (
+    staged &&
+    descriptorStillMatches(owner, staged) &&
+    document.body.contains(owner)
+  ) {
+    byElement.set(owner, staged);
+    return staged;
+  }
   // An element's descriptor is bound for its life, so a reader's paint doesn't follow
   // the adopted descriptors through this read.
   const replacement = untracked(adoptedDescriptors).get(owner.id);

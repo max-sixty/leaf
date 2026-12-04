@@ -435,6 +435,7 @@ async function boot() {
   async function startPage() {
     const [upgraded] = await Promise.all([
       upgradeWidgets({
+        initialDocument,
         buildReactionBar: () =>
           offlineInteractive
             ? undefined

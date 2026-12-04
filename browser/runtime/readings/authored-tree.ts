@@ -1,0 +1,215 @@
+/* Authored markup drawn as an Effect UI tree: the page's body, which Leaf's root draws
+   (records/leaf-root.ts), and any widget no tree draws, which draws one of its own
+   (effect-widget.ts, `defineWidget`).
+
+   The source. What the author wrote reaches a tree as plain values (`SourceNode`): each
+   element its tag, its attributes and its children, each text node a string. A view
+   draws them as they are, so the tree's nodes are the author's nodes, and a revision is
+   new source the tree reconciles with what stands. Each element carries a `key` that
+   names it across revisions: the source a revision brings keeps the key of the element
+   it rewrote (records/leaf-root.ts, `reviseSource`), so Effect UI keeps that element's
+   node, and an element the revision left alone keeps its very value, which a tree draws
+   again without reading it. Comments are no part of the source. These load in any
+   document, as effect-widget.ts does.
+
+   What a view leaves undrawn. An element whose content something other than a view
+   writes holds that content as markup (`markup`) and draws no children: a template,
+   whose content is a fragment no view reaches; MathML, which a view would draw in the
+   HTML namespace; and a code block or formula, whose words Leaf dresses into lines,
+   tokens and typeset forms (readings/code-dressing.js) that a view's text would fight.
+   The element's `HoldMarkup` Mount writes the markup as the element arrives and again
+   as a revision changes it, and tells `dressed` of each later write, so whoever dressed
+   the first dresses it again.
+
+   Widgets. An element whose tag a widget defines draws a seat in place of its children
+   (`registerSeat`, effect-widget.ts): the widget's component and the author's children
+   it shows, all drawn in this tree. A seat draws several nodes among its element's
+   children, as a tree draws several in its container, through `Contents`. */
+import {
+  Component,
+  Effect,
+  Equal,
+  Exit,
+  Html,
+  Mount,
+  Schema,
+  Scope,
+  Stream,
+  type Renderer,
+} from "/vendor/effect-ui.js";
+import { mountRoot } from "./effect-root.js";
+
+/** An element as its author wrote it (the header). */
+export type SourceElement = {
+  readonly tag: string;
+  readonly key: string;
+  readonly attrs: Readonly<Record<string, string>>;
+  readonly children: readonly SourceNode[];
+  readonly markup?: string | undefined;
+  // Properties a widget's view sets on a child it places (effect-widget.ts,
+  // `AuthoredStates`).
+  readonly props?: Readonly<Record<string, unknown>> | undefined;
+};
+export type SourceNode = SourceElement | string;
+
+const MATHML = "http://www.w3.org/1998/Math/MathML";
+
+/** Whether a view leaves `element`'s content undrawn, holding it as markup (the
+ *  header). */
+export const holdsMarkup = (element: Element) =>
+  element.localName === "template" ||
+  element.localName === "pre" ||
+  element.namespaceURI === MATHML ||
+  (element.localName === "code" && element.classList.contains("language-math"));
+
+let keys = 0;
+/** A key no element has held. */
+export const freshKey = () => `~${++keys}`;
+
+// Source values compare as themselves: a revision keeps the value of what it left alone,
+// and Effect UI's `Equal.equals` would otherwise walk every subtree a prop holds.
+export const sealed = <T extends object>(value: T): T => {
+  Equal.byReferenceUnsafe(value);
+  return Object.freeze(value);
+};
+
+/** The source of `element`, which stands in an inert document, with a fresh key for it
+ *  and each element under it, unless `keyOf` names one. */
+export function sourceElement(
+  element: Element,
+  keyOf: (element: Element) => string = freshKey,
+): SourceElement {
+  const attrs: Record<string, string> = {};
+  for (const { name, value } of element.attributes) attrs[name] = value;
+  const markup = holdsMarkup(element)
+    ? element instanceof HTMLTemplateElement
+      ? element.innerHTML
+      : element.innerHTML
+    : undefined;
+  return sealed({
+    tag: element.localName,
+    key: keyOf(element),
+    attrs: Object.freeze(attrs),
+    children:
+      markup === undefined ? sourceChildren(element.childNodes, keyOf) : NO_CHILDREN,
+    ...(markup !== undefined && { markup }),
+  });
+}
+
+const NO_CHILDREN: readonly SourceNode[] = Object.freeze([]);
+
+/** The source of `nodes`, elements and text, comments left out. */
+export function sourceChildren(
+  nodes: Iterable<Node>,
+  keyOf: (element: Element) => string = freshKey,
+): readonly SourceNode[] {
+  const children: SourceNode[] = [];
+  for (const node of nodes)
+    if (node.nodeType === Node.ELEMENT_NODE)
+      children.push(sourceElement(node as Element, keyOf));
+    else if (node.nodeType === Node.TEXT_NODE) children.push((node as Text).data);
+  return sealed(children);
+}
+
+// What a widget's tag draws in place of its element's children (effect-widget.ts).
+type SeatDrawing = (h: Html.H<never>, node: SourceElement) => unknown;
+const seats = new Map<string, SeatDrawing>();
+
+/** Draw `tag`'s elements' children with `draw`, as a widget's seat. */
+export const registerSeat = (tag: string, draw: SeatDrawing) => void seats.set(tag, draw);
+
+/** Whether a tree draws `tag`'s elements with a seat. */
+export const seated = (tag: string) => seats.has(tag);
+
+let dressAgain: (element: Element) => void = () => {};
+/** Hear each element whose markup a revision wrote again (the header). */
+export const dressed = (hear: (element: Element) => void) => void (dressAgain = hear);
+
+/** Writes the element's markup as it arrives, and again as it changes. */
+export const HoldMarkup = Mount.make(
+  "leaf/Markup",
+  { args: { markup: Schema.String }, beforeCommit: true },
+  (element: Element, _args, changes) => {
+    let written = false;
+    return Stream.runForEach(changes, ({ markup }) =>
+      Effect.sync(() => {
+        element.innerHTML = markup;
+        if (written) dressAgain(element);
+        written = true;
+      }),
+    ).pipe(Effect.as(Component.noop));
+  },
+);
+
+/** The views of `nodes` as `h` draws them. */
+export const drawNodes = (h: Html.H<never>, nodes: readonly SourceNode[]): unknown[] =>
+  nodes.map((node) => (typeof node === "string" ? node : drawElement(h, node)));
+
+const drawElement = (h: Html.H<never>, node: SourceElement): unknown => {
+  let element = h.el(node.tag).key(node.key).attrs(node.attrs);
+  for (const [name, value] of Object.entries(node.props ?? {}))
+    element = element.prop(name as never, value as never);
+  if (node.markup !== undefined)
+    return element.onMount(HoldMarkup({ markup: node.markup }) as never);
+  const seat = seats.get(node.tag);
+  if (seat) return element.children(seat(h, node) as never);
+  return element.children(...(drawNodes(h, node.children) as never[]));
+};
+
+/** Several nodes drawn where a view would draw one, as a tree draws the children of its
+ *  container and a seat its element's: `Contents(h, { slots: { content: [...] } })`. */
+export const Contents = Html.component({
+  name: "leaf/Contents",
+  model: Schema.Null,
+  message: Schema.Never,
+  slots: ["content"],
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => h.slots.content,
+});
+
+/** Leaf's root: the component a tree draws its source with. */
+export const LeafRoot = Html.component({
+  name: "leaf/Root",
+  props: Schema.Struct({ nodes: Schema.Any }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    Contents(h, {
+      slots: { content: drawNodes(h, h.props.nodes as readonly SourceNode[]) as never },
+    }),
+});
+
+let trees = 0;
+
+/** A tree that draws `nodes` as `container`'s children, in place of what it held, and
+ *  draws each later source `revise` gives it. `revise` returns once Effect UI has taken
+ *  the source, which it draws in its flush, a microtask later; `close` takes the drawn
+ *  nodes away. `failed` hears that the tree could not draw, as where a script took a
+ *  node it drew out of its place. */
+export function mountTree(
+  container: Element,
+  nodes: readonly SourceNode[],
+  failed: (cause: unknown) => void = () => {},
+) {
+  const scope = Scope.makeUnsafe();
+  container.replaceChildren();
+  const root: Renderer.Root<null, never, { nodes: readonly SourceNode[] }> =
+    Effect.runSync(
+      mountRoot(LeafRoot, { nodes }, container, {
+        key: `tree-${++trees}`,
+        fallback: (failure, h) => {
+          queueMicrotask(() => failed(failure.cause));
+          return h.span;
+        },
+      }).pipe(Scope.provide(scope)),
+    );
+  return {
+    revise: (next: readonly SourceNode[]) => root.setProps({ nodes: next }),
+    close: () => void Effect.runFork(Scope.close(scope, Exit.void)),
+  };
+}

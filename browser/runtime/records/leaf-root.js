@@ -1,0 +1,397 @@
+/* Compiled from leaf-root.ts by build/typescript.mjs; edit that file. */ /* Leaf's root: the page's body drawn as one Effect UI tree (readings/authored-tree.ts),
+   from the document its server sent, each widget in it a seat in that tree
+   (effect-widget.ts). Every view is drawn from one source, the first included, so a
+   revision is new source the tree reconciles with what stands, and Effect UI keeps
+   every node the revision left alone, with the focus, caret, selection, typed words
+   and highlights in it.
+
+   The first view. The browser paints the served HTML as it parses it. Once the page's
+   widget modules have loaded, `mountPage` draws the body from that same HTML, as the
+   version controller holds it (features/version-patch.js, `captureInitialDocument`),
+   in place of what the browser painted, and carries across what a user already did to
+   the painted nodes, as a reload's handoff does (records/carry.js).
+
+   A revision. `revisePage` gives the tree the source of the revision arriving. Each
+   element of it keeps the key of the element it rewrote, so Effect UI keeps that
+   element's node: an id names an element outright, an element the revision left alone
+   is pinned by its words, and the rest of each run of siblings pairs by kind
+   (dom/dom-children.js, `matchNodes`). An element the revision left alone keeps its
+   value whole, so the tree draws nothing under it, and an attribute that differs only
+   by the address each revision was delivered at keeps the value it has, so an image
+   the revision never touched never loads again. What the runtime wrote among an
+   element's classes stays where the author's change to them moves only the author's.
+   The revision presents as one region (`document:revision`): a ticket is taken before
+   the tree is given the source, and resolved once Effect UI's flush has committed, and
+   the document's readers then hear that it changed (`presentDocument`).
+
+   What each source node stands for. Once a draw has committed, each node of the source
+   is paired with the live node the tree drew for it (`pairs`, which comparisons and
+   readings of the page's own nodes read), each widget that reads its children as
+   passage parts is fenced (readings/passages.js, `fencePassageParts`), and each child a
+   widget's view places away from its element is held to that element as its authored
+   parent (records/projection/authored.js). A widget's view places its children after
+   its own draw, so they are paired as it places them (base/widget-roots.js,
+   `hearPlacements`). */
+import {
+  dressed,
+  freshKey,
+  holdsMarkup,
+  mountTree,
+  sealed,
+  sourceElement,
+
+
+} from "../readings/authored-tree.js";
+import { matchNodes,                  } from "../dom/dom-children.js";
+import {
+  attachApplicationPresentation,
+  presentDocument,
+} from "../state/semantic-state.js";
+import { declarationFor, upgrades } from "../state/registry.js";
+import { renderMarkdown } from "../lib/markdown.js";
+import { dataBody } from "../lib/data-body.js";
+import { fencePassageParts, LEAF_SURFACE } from "../readings/passages.js";
+import { hearPlacements, placedChildren } from "../base/widget-roots.js";
+import { pageLinks } from "./page-markdown.js";
+import { authoredParents } from "./projection/authored.js";
+import { captureCarry, restoreCarry } from "./carry.js";
+import { reloadAt } from "./history.js";
+import { paintDeclaredWords } from "./declared-words.js";
+
+// ---------- the source ----------
+
+// A declared Markdown body's `<pre>` drawn as its rendering, as delivery first paints
+// it (`mark_declared`), or null where `pre` is no such body.
+const markdownBody = (pre         , key        )                       => {
+  const holder = pre.parentElement;
+  if (pre.localName !== "pre" || !holder) return null;
+  if (declarationFor(holder)?.content !== "markdown") return null;
+  const words = dataBody(holder);
+  return sealed({
+    tag: "div",
+    key,
+    attrs: Object.freeze({ class: "lf-markdown-body", "data-lf-source-words": words }),
+    children: Object.freeze([]),
+    markup: renderMarkdown(words, pageLinks, false),
+  });
+};
+
+// The nodes a tree draws of a source parent: its elements and text, in order.
+const sourceNodes = (parent      )              =>
+  [...(parent instanceof HTMLTemplateElement ? parent.content : parent).childNodes].filter(
+    (node) => node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE,
+  );
+
+// The source of `parent`'s children with fresh keys throughout.
+const freshChildren = (parent      )                        =>
+  sealed(
+    sourceNodes(parent).map((node) =>
+      node.nodeType === Node.TEXT_NODE ? (node        ).data : freshTree(node           ),
+    ),
+  );
+const freshTree = (element         )                => {
+  const markdown = markdownBody(element, freshKey());
+  if (markdown) return markdown;
+  if (holdsMarkup(element)) return sourceElement(element);
+  return sealed({
+    tag: element.localName,
+    key: freshKey(),
+    attrs: attributesOf(element),
+    children: freshChildren(element),
+  });
+};
+const attributesOf = (element         ) => {
+  const attrs                         = {};
+  for (const { name, value } of element.attributes) attrs[name] = value;
+  return Object.freeze(attrs);
+};
+
+// Delivery writes the revision's own root into every page and media reference, so the
+// same `<img>` differs between two revisions that never touched it. A value read past
+// that root is the value; an inline classic script's `data:` file is padded to its line.
+const deferredScript = "data:text/javascript;charset=utf-8,";
+const unrooted = (value        , root               ) => {
+  if (value.startsWith(deferredScript)) {
+    value =
+      deferredScript + value.slice(deferredScript.length).replace(/^(?:%0A)+/, "");
+    if (root) value = value.split(encodeURIComponent(root)).join("%2F");
+  }
+  return root && value.includes(root) ? value.split(root).join("/") : value;
+};
+
+/** The two revisions' delivery roots, which their references are read past. */
+
+
+const sameValue = (held        , value        , roots       ) =>
+  unrooted(held, roots.held) === unrooted(value, roots.arriving);
+
+// Whether two source elements are spelled the same way, read past the address each
+// revision was delivered at. A template's markup is its content, which isn't among its
+// children, so it is compared too.
+function sameMarkup(before         , after         , roots       )          {
+  if (before.isEqualNode(after) && sameTemplates(before, after)) return true;
+  const strip = (element         , root               ) => {
+    const copy = element.ownerDocument.importNode(element, true);
+    if (!root) return copy;
+    for (const node of [copy, ...copy.querySelectorAll("*")]) {
+      if (node.matches("style, script"))
+        node.textContent = unrooted(node.textContent, root);
+      for (const attribute of node.attributes)
+        attribute.value = unrooted(attribute.value, root);
+    }
+    return copy;
+  };
+  const held = strip(before, roots.held);
+  const arriving = strip(after, roots.arriving);
+  return held.isEqualNode(arriving) && sameTemplates(held, arriving);
+}
+function sameTemplates(before         , after         )          {
+  const templates = (node         ) =>
+    [node, ...node.querySelectorAll("template")].filter(
+      (each) => each instanceof HTMLTemplateElement,
+    );
+  const held = templates(before);
+  const arriving = templates(after);
+  return (
+    held.length === arriving.length &&
+    held.every((template, at) =>
+      template.content.isEqualNode((arriving[at]                       ).content),
+    )
+  );
+}
+
+/** The source of `after`'s children, keeping each key and value the source of
+ *  `before`'s children, `held`, gave the element it rewrote (the header). `rewrote`
+ *  hears each element of `before` and the element of `after` that rewrites it. */
+export function reviseSource(
+  before      ,
+  held                       ,
+  after      ,
+  roots       ,
+  rewrote                                            = () => {},
+)                        {
+  const was = sourceNodes(before);
+  const now = sourceNodes(after);
+  const matches = matchNodes(was, now, Infinity);
+  const heldOf = new Map(was.map((node, at) => [node, held[at]]         ));
+  return sealed(
+    now.map((node) => {
+      if (node.nodeType === Node.TEXT_NODE) return (node        ).data;
+      const element = node           ;
+      const match = matches.get(element)                       ;
+      const prior = match && heldOf.get(match);
+      if (!match || !prior || typeof prior === "string") return freshTree(element);
+      if (sameMarkup(match, element, roots)) return prior;
+      rewrote(match, element);
+      const markdown = markdownBody(element, prior.key);
+      if (markdown) return markdown;
+      const attrs                         = {};
+      for (const { name, value } of element.attributes) {
+        const kept = prior.attrs[name];
+        attrs[name] = kept !== undefined && sameValue(kept, value, roots) ? kept : value;
+      }
+      if (holdsMarkup(element))
+        return sealed({
+          ...sourceElement(element, () => prior.key),
+          attrs: Object.freeze(attrs),
+        });
+      return sealed({
+        tag: element.localName,
+        key: prior.key,
+        attrs: Object.freeze(attrs),
+        children: reviseSource(match, prior.children, element, roots, rewrote),
+      });
+    }),
+  );
+}
+
+// ---------- what each source node stands for ----------
+
+// The live nodes standing for a source element's `count` children: where the widget's
+// view placed them, for a widget whose view places them (base/widget-roots.js), else
+// the element's own children past the nodes Leaf put among them.
+const liveChildren = (live         , count        )                       => {
+  const placed = placedChildren(live);
+  if (placed) return Array.from({ length: count }, (_, at) => placed.get(at));
+  return [...live.childNodes].filter(
+    (node) =>
+      (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.ELEMENT_NODE) &&
+      !(
+        node instanceof Element &&
+        (node.hasAttribute("data-lf-gen") ||
+          node.hasAttribute("data-lf-prepaint") ||
+          node.matches(LEAF_SURFACE))
+      ),
+  );
+};
+
+// Each live node to the source node the tree drew it from, so a widget's placed
+// children pair as its view places them, and a revision can say what it keeps.
+const sourceOf = new WeakMap            ();
+let pairing                     = null;
+
+// Pairs `source` with `live` and each source node under it with the live node the tree
+// drew for it, fencing each widget whose children are passage parts and holding each
+// child a widget's view placed to that widget (the header).
+function bind(source      , live      , pairs             ) {
+  pairs.pair(source, live);
+  sourceOf.set(live, source);
+  if (!(live instanceof Element) || !(source instanceof Element) || holdsMarkup(source))
+    return;
+  const held = sourceNodes(source);
+  const drawn = liveChildren(live, held.length);
+  const placed = placedChildren(live);
+  if (upgrades(live.localName)) {
+    if (!declarationFor(live)?.verbatim)
+      fencePassageParts(
+        live,
+        drawn.filter((node)                  => node instanceof Element),
+      );
+  }
+  held.forEach((node, at) => {
+    const peer = drawn[at];
+    if (!peer || peer.nodeType !== node.nodeType) return;
+    if (placed && peer instanceof Element) authoredParents.set(peer, live);
+    bind(node, peer, pairs);
+  });
+}
+
+hearPlacements((widget) => {
+  const source = sourceOf.get(widget);
+  if (pairing && source && widget.isConnected) return bind(source, widget, pairing);
+  // A widget in a tree of its own, as in an agent's message, holds what its view placed
+  // as the page's widgets do.
+  const placed = [...(placedChildren(widget)?.values() ?? [])].filter(
+    (node)                  => node instanceof Element,
+  );
+  for (const node of placed) authoredParents.set(node, widget);
+  if (upgrades(widget.localName) && !declarationFor(widget)?.verbatim)
+    fencePassageParts(widget, placed);
+});
+
+/** Whether drawing the revision whose body is `after` in place of the one whose body
+ *  is `before` keeps `node`: whether the revision keeps the element the tree drew
+ *  nearest over it, and every element over that one. A node the tree drew nothing over
+ *  is no part of the body it draws, and stays. */
+export function retains(
+  before         ,
+  after         ,
+  node                         ,
+  roots       ,
+) {
+  if (!node?.isConnected) return false;
+  let at              = node;
+  let drawn                  ;
+  while (at && !(drawn = sourceOf.get(at))) at = at.parentNode;
+  if (!drawn || drawn === before) return true;
+  const chain         = [];
+  for (let up              = drawn; up && up !== before; up = up.parentNode)
+    chain.unshift(up);
+  if (chain[0]?.parentNode !== before) return false;
+  let held       = before;
+  let wanted       = after;
+  for (const step of chain) {
+    const matches = matchNodes(sourceNodes(held), sourceNodes(wanted), Infinity);
+    const next = sourceNodes(wanted).find((node) => matches.get(node) === step);
+    if (!next) return false;
+    // A text node the revision rewrites is written in place, and an element it leaves
+    // alone keeps everything under it.
+    if (next instanceof Element && step instanceof Element && sameMarkup(step, next, roots))
+      return true;
+    held = step;
+    wanted = next;
+  }
+  return true;
+}
+
+// ---------- the page ----------
+
+
+let page              = null;
+
+/** Draw the body from `source`, the inert copy of the document as served, in place of
+ *  what the browser painted, and pair each source node with what the tree drew. */
+export function mountPage(source         , pairs             ) {
+  const body = document.body;
+  const carry = captureCarry(body, source);
+  const nodes = freshChildren(source);
+  // A tree that can't draw a revision, as where a page's script took a node it drew out
+  // of its place, is drawn afresh by reloading the page, which carries what the user was
+  // doing as any reload Leaf asks for does (records/history.js).
+  const tree = mountTree(body, nodes, () => reloadAt(new URL(location.href)));
+  pairing = pairs;
+  bind(source, body, pairs);
+  restoreCarry(carry.records)();
+  // A block whose markup a revision writes again is dressed again, as the first was.
+  dressed((element) => void paintDeclaredWords(element));
+  page = { tree, nodes };
+}
+
+/** Draw the revision whose body is `after` in place of the one whose body is `before`,
+ *  and pair each node of `after` with the live node standing for it once the tree has
+ *  drawn it. Resolves once the tree has drawn it and the region has presented. */
+export async function revisePage(
+  before         ,
+  after         ,
+  pairs             ,
+  roots       ,
+) {
+  if (!page) throw new Error("leaf: the page's root stands nowhere");
+  const current = page;
+  // The classes the runtime wrote on each element whose authored classes the revision
+  // changes, put back once the tree has written the author's.
+  const kept                        = [];
+  const nodes = reviseSource(before, current.nodes, after, roots, (was, now) => {
+    const held = was.getAttribute("class");
+    const live = pairs.get(was);
+    if (!live || held === now.getAttribute("class")) return;
+    const authored = new Set(held?.split(/\s+/));
+    const own = [...live.classList].filter((token) => !authored.has(token));
+    if (own.length) kept.push([live, own]);
+  });
+  const region = attachApplicationPresentation("document:revision");
+  try {
+    const ticket = region.present();
+    current.nodes = nodes;
+    current.tree.revise(nodes);
+    // Effect UI draws the source in its flush, a microtask after it is given; a
+    // microtask queued after the call that queued it runs once that flush has
+    // committed.
+    await Promise.resolve();
+    for (const [live, own] of kept) live.classList.add(...own);
+    bind(after, document.body, pairs);
+    ticket.resolve(undefined);
+    await ticket.ready;
+    void presentDocument();
+  } finally {
+    region.disconnect();
+  }
+}
+
+/** Page-script rule A: the server serves each script the body holds inert
+ *  (`revision_delivery.inert_page_scripts`), and each runs here once, in document
+ *  order, after the root's first draw and before the page interface first stands. A
+ *  copy runs in the drawn script's place, so `document.currentScript` and its
+ *  neighbours are where the author wrote them, then leaves, so the tree holds only what
+ *  it drew. A revision runs nothing. */
+export async function runPageScripts() {
+  for (const drawn of document.body.querySelectorAll                   (
+    'script[type="text/x-leaf-inert"]',
+  )) {
+    const live = document.createElement("script");
+    for (const { name, value } of drawn.attributes)
+      if (name !== "type" && name !== "data-lf-type") live.setAttribute(name, value);
+    if (drawn.dataset.lfType) live.type = drawn.dataset.lfType;
+    live.text = drawn.text;
+    // A script from a file, as delivery makes every classic one, runs after insertion
+    // and says so (`load`, or `error`), so the next waits for it and order holds. An
+    // inline module says nothing as it runs, so it runs as a module always does, once
+    // what it imports has loaded.
+    const ran = live.src
+      ? new Promise((done) => (live.onload = live.onerror = done))
+      : null;
+    drawn.before(live);
+    await ran;
+    live.remove();
+  }
+}

@@ -408,7 +408,6 @@ export const FileTree = Html.component({
 });
 
 defineWidget("lf-file-tree", FileTree, {
-  shadow: true,
   properties: ["value"],
   members: { closed: { kept: true } },
   inputs: (element) => ({

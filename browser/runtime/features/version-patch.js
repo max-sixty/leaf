@@ -1,21 +1,14 @@
-/* Compiled from version-patch.ts by build/typescript.mjs; edit that file. */ /* Authored document baselines, inert revision document loading, and in-place DOM
- * patching rules for live revision activation (`features/version.js`).
+/* Compiled from version-patch.ts by build/typescript.mjs; edit that file. */ /* Authored document baselines, inert revision document loading, and the authored share
+ * of the document's roots and head, which a live revision activation replaces
+ * (`features/version.js`); Leaf's root draws the body (records/leaf-root.js).
  *
- * Served identity is captured before upgrade: upgraded DOM cannot supply those
- * baselines. The patch retains unchanged widgets and recaptures replaced widgets
- * against the arriving source. A widget whose class declares
- * `static lfPatch = "members"` is patched inside its members instead, while the
- * revision keeps its shell.
+ * Served identity is captured before Leaf's root draws the body: a drawn DOM cannot
+ * supply those baselines.
  */
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { SourcePairs, tree } from "../dom/dom-children.js";
-
-import { authoredHolder } from "../base/widget-roots.js";
+import { SourcePairs } from "../dom/dom-children.js";
 import { keeps } from "../lib/keeps.js";
-import { under } from "../lib/shadow-tree.js";
-import { LEAF_SURFACE, inPage, pageDocument } from "../readings/passages.js";
-import { layerRoot } from "../state/context.js";
-import { registry, upgrades } from "../state/registry.js";
+import { LEAF_SURFACE, pageDocument } from "../readings/passages.js";
 import { runtimeRootState } from "../state/root-state.js";
 
 
@@ -137,6 +130,7 @@ export function captureInitialDocument() {
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),
     authoredHtmlAttributes: authoredAttributes(document.documentElement),
+    authoredBodyAttributes: authoredAttributes(source),
     source,
     pairs,
   };
@@ -176,7 +170,7 @@ export function dropRevisionDocument(revision        ) {
   revisionDocuments.delete(revision);
 }
 
-// ---------- live revision patching ----------
+// ---------- the document's roots ----------
 // What the outgoing revision wrote on a root and the arriving one does not comes off,
 // what the arriving one writes differently goes on, and what both write is left
 // in place. These roots are `html` and `body`, where a class or attribute that comes
@@ -264,177 +258,4 @@ export function activateHead(
   }
   marker.content = String(revision.revision);
   return nextHeadNodes;
-}
-
-export const upgraded = (element         ) => upgrades(element.localName);
-
-// Every element under a root in document order, including inert template contents.
-export function* elementsWithin(root         )                     {
-  const inner = root instanceof HTMLTemplateElement ? root.content : root;
-  for (const child of inner.children) {
-    yield child;
-    yield* elementsWithin(child);
-  }
-}
-
-// Two source elements spelled the same way once the address each revision was
-// delivered at is read out of them. Delivery writes the revision's own root into every
-// page and media reference, so the same `<img>` differs between two revisions that
-// never touched it. Any attribute may name media; comparison removes only the
-// exact delivery root rather than keeping a second list of resource attributes.
-// Script and style bodies use that same rule without reclassifying their content.
-const deferredScript = "data:text/javascript;charset=utf-8,";
-const unrooted = (value        , root               ) => {
-  if (value.startsWith(deferredScript)) {
-    // revision_delivery defers inline classics as URL-encoded source, padded to
-    // their document line. That diagnostic padding is not the script's identity.
-    value =
-      deferredScript + value.slice(deferredScript.length).replace(/^(?:%0A)+/, "");
-    if (root) value = value.split(encodeURIComponent(root)).join("%2F");
-  }
-  return root && value.includes(root) ? value.split(root).join("/") : value;
-};
-
-// One attribute, read the same way: an address that differs only by the revision it
-// was delivered under is the same address, and the page keeps the one it has, which
-// is still served because revisions are immutable.
-const sameValue = (
-  held        ,
-  value        ,
-  authoredRoot               ,
-  arrivingRoot               ,
-) => unrooted(held, authoredRoot) === unrooted(value, arrivingRoot);
-
-// A <template>'s markup is its content, which isn't among its children, so
-// isEqualNode passes two templates whose content differs, and a revision that
-// rewrites only that content would leave the page holding the old one.
-function sameTemplates(
-  before                            ,
-  after                            ,
-)          {
-  const templates = (node                            ) =>
-    [node, ...node.querySelectorAll("template")].filter(
-      (each) => each instanceof HTMLTemplateElement,
-    );
-  const held = templates(before);
-  const arriving = templates(after);
-  return (
-    held.length === arriving.length &&
-    held.every((template, at) => {
-      const other = arriving[at]                       ;
-      return (
-        template.content.isEqualNode(other.content) &&
-        sameTemplates(template.content, other.content)
-      );
-    })
-  );
-}
-
-function sameAuthoredMarkup(
-  before         ,
-  after         ,
-  authoredRoot               ,
-  arrivingRoot               ,
-) {
-  if (before.isEqualNode(after) && sameTemplates(before, after)) return true;
-  const strip = (element         , root               ) => {
-    const copy = element.ownerDocument.importNode(element, true);
-    if (!root) return copy;
-    for (const node of [copy, ...elementsWithin(copy)]) {
-      if (node.matches("style, script"))
-        node.textContent = unrooted(node.textContent, root);
-      for (const attribute of node.attributes)
-        attribute.value = unrooted(attribute.value, root);
-    }
-    return copy;
-  };
-  const held = strip(before, authoredRoot);
-  const arriving = strip(after, arrivingRoot);
-  return held.isEqualNode(arriving) && sameTemplates(held, arriving);
-}
-
-// A widget's module says how a revision reaches it, as its class's static `lfPatch`
-// (extending-leaf.md, "Connection and Effect lifetimes"). The module of every widget standing in the
-// page has run by the time a patch asks: startup awaits each import before the state
-// feed starts, and an activation awaits the arriving revision's (`prepareActivation`).
-// A `members` container retains authored markup while the inputs its renderer
-// consumes stay the same. A structured member list, or a declared `views` list,
-// consumes its direct members' identities and attributes, and the face a member
-// opens with: a leading <template>, whose markup the list draws in place of the
-// member's label (lf-tabs.js). A template's markup is its content, which isn't
-// among its children, so the shell carries that content. A markup container
-// without views consumes only its own attributes: the patch owns its evidence,
-// including native attributes. A widget that draws its content itself
-// (`content` `data`, `markdown` or `empty`) reads the text a revision would edit,
-// so a revision that changes it replaces it whatever its class declares.
-const shell = (element         , members         ) => {
-  const copy = element.ownerDocument.importNode(element, false);
-  if (members)
-    for (const child of element.childNodes) {
-      const face = child instanceof Element ? child.firstElementChild : null;
-      const member = child.cloneNode(false);
-      if (face instanceof HTMLTemplateElement && member instanceof Element)
-        member.append(face.content.cloneNode(true));
-      copy.append(member);
-    }
-  return copy;
-};
-
-const reachesMembers = (
-  before         ,
-  after         ,
-  authoredRoot               ,
-  arrivingRoot               ,
-) => {
-  const entry = registry[before.localName];
-  const content = entry?.content;
-  if (
-    !entry ||
-    customElements.get(before.localName)?.lfPatch !== "members" ||
-    (content !== "members" && content !== "markup")
-  )
-    return false;
-  const members = content === "members" || entry.views !== undefined;
-  return sameAuthoredMarkup(
-    shell(before, members),
-    shell(after, members),
-    authoredRoot,
-    arrivingRoot,
-  );
-};
-
-// Preparation and installation use the same matching, widget ownership, and resource
-// equality. A retained subject is proved through every containing owner, not by an
-// id or matching markup alone.
-export function patchRules(
-  doc          ,
-  {
-    authoredRoot,
-    sourcePairs,
-  }                                                           ,
-)                 {
-  const arrivingRoot = layerRoot(doc);
-  return {
-    pairs: sourcePairs,
-    // Body owns page content and shares its DOM with runtime surfaces. A source
-    // descendant still owns everything removed with it, including an inline
-    // runtime editor; only the body's shared boundary excludes Leaf's surfaces.
-    contains: (node, owner) =>
-      owner === pageDocument() ? inPage(node) : under(node, owner),
-    declared: upgraded,
-    // `main` holds nearly all of a page's content, so a page module that moves or
-    // replaces one of its children is patched around rather than rebuilding the page
-    // beneath the user.
-    traversed: (element) =>
-      element.localName === "main" && element.parentElement === pageDocument(),
-    // A widget whose view holds its authored children in an outlet (`authored`,
-    // effect-widget.js) is patched inside that outlet, as it would be inside itself.
-    holder: (element) => tree(authoredHolder(element)),
-    reaches: (before, after) =>
-      reachesMembers(before, after, authoredRoot, arrivingRoot),
-    same: (before, after) =>
-      sameAuthoredMarkup(before, after, authoredRoot, arrivingRoot),
-    sameValue: (held, value) => sameValue(held, value, authoredRoot, arrivingRoot),
-    diffWork: Infinity,
-  };
 }

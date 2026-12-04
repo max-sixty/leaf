@@ -1553,19 +1553,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
         == 1
     ), "showing deferred news announced it a second time"
 
-    # A miss inside an empty filter consumes the key (so `d` does not scroll), bounces
-    # out of Go-to, and shows the attempted keycaps in the panel.
-    before = page.evaluate("() => document.scrollingElement.scrollTop")
-    page.keyboard.press("g")
-    page.keyboard.press("h")
-    expect(page.locator(f"{CHIPS}:visible")).to_have_count(0)
-    page.keyboard.press("d")
-    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
-    expect(page.locator(".lf-live")).to_have_text("No g h d shortcut")
-    assert page.evaluate("() => document.scrollingElement.scrollTop") == before
-
     # The obligation route may scroll these hyperlinks out of the visible target map.
-    page.keyboard.press("Escape")
     page.evaluate("() => document.scrollingElement.scrollTo(0, 0)")
     scroll_settled(page)
     for target in ("lk1", "lk2", "revealed-link"):

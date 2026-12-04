@@ -122,11 +122,11 @@ export const railStands = (main                 = layoutBox()) => {
   return shellRight() - proseRect(main).right >= width;
 };
 // Whether the window is wide enough for floating thread cards: wider than a phone's
-// 640px breakpoint (`base.css`, `@media screen and (max-width: 640px)`;
-// `annotation-theme.css`, `@media screen and (width > 640px)`). Above it, desktop
+// 40rem breakpoint (`base.css`, `@media screen and (width <= 40rem)`;
+// `annotation-theme.css`, `@media screen and (width > 40rem)`). Above it, desktop
 // sidecars, split windows and tablets keep margin cards beside or above/below their
 // targets; at or below it, every thread opens in the floating panel.
-const cardWindow = matchMedia("(width > 640px)");
+const cardWindow = matchMedia("(width > 40rem)");
 export const windowHoldsCard = () => cardWindow.matches;
 
 // A page of parts' title scrolls within its fixed column. Declare that

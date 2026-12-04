@@ -12,7 +12,7 @@ lf-motion:not(:defined)::before {
   display: block;
   block-size: calc(var(--lf-motion-toolbar-height) + var(--lf-sp-3));
 }
-@container (max-width: 30rem) {
+@container (width <= 30rem) {
   lf-motion:not(:defined)::before {
     --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
   }
@@ -79,7 +79,7 @@ lf-motion:not(:defined)::before {
   :scope [part~="play"] {
     --lf-icon-action-face: var(--lf-motion-control-height);
   }
-  @container (max-width: 30rem) {
+  @container (width <= 30rem) {
     :scope [part~="controls"] {
       --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
       grid-template-columns: auto 1fr auto;

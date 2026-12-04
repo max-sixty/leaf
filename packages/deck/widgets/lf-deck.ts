@@ -90,6 +90,13 @@ const ARRIVE_MS = 280;
 const RETURN_MS = 220;
 const SETTLE_MS = 250;
 const FLOOR = "data-lf-deck-floor";
+const CardMark = Schema.Literals(["", "waiting", "agent", "done"]);
+const PIP_STATES: Record<typeof CardMark.Type, string> = {
+  "": "",
+  done: "answered",
+  agent: "waiting on agent",
+  waiting: "waiting",
+};
 const TOUCH_CONTROLS =
   "button, a, input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=button], [role=radio], [role=checkbox], [data-lf-offer]";
 
@@ -110,7 +117,7 @@ const CardReading = Schema.Struct({
   waiting: Schema.optional(Schema.String),
   waitingIds: Schema.optional(Schema.Array(Schema.String)),
   recap: Schema.optional(Schema.NullOr(RecapEntry)),
-  mark: Schema.String,
+  mark: CardMark,
 });
 const Reading = Schema.NullOr(
   Schema.Struct({
@@ -637,56 +644,6 @@ const WatchDeck = Mount.makeStream(
             // A press on card text focuses the card (not the outer deck), so arrows,
             // obligation digits and comments act on the open card without adding a Tab stop.
             markCardStops();
-            // Mark the sticky bar with `data-lf-stuck` while scrolled past the deck's
-            // top so CSS draws a bottom hairline only when card content slides beneath it.
-            // Re-evaluate root and sticky inset on resize so workspace breakpoint changes
-            // and late-measured sticky headers stay in sync.
-            const sentinel = bar.previousElementSibling;
-            if (
-              sentinel instanceof HTMLElement &&
-              sentinel.classList.contains("lf-deck-sentinel") &&
-              typeof IntersectionObserver === "function"
-            ) {
-              const scrollerOf = (start: Element): Element | null => {
-                for (let at: Element | null = start; at; at = at.parentElement) {
-                  if (at === document.scrollingElement) return null;
-                  if (/^(auto|scroll)$/.test(getComputedStyle(at).overflowY)) return at;
-                }
-                return null;
-              };
-              let stuck: IntersectionObserver | null = null;
-              let lastRoot: Element | null | undefined;
-              let lastInset = -1;
-              const syncStuck = () => {
-                const root = scrollerOf(host);
-                const inset = Math.ceil(parseFloat(getComputedStyle(bar).top) || 0);
-                if (stuck && root === lastRoot && inset === lastInset) return;
-                stuck?.disconnect();
-                lastRoot = root;
-                lastInset = inset;
-                stuck = new IntersectionObserver(
-                  ([entry]) => {
-                    if (!entry) return;
-                    const above =
-                      !entry.isIntersecting &&
-                      entry.boundingClientRect.top <= (entry.rootBounds?.top ?? 0) + 1;
-                    keeps(bar, "data-lf-stuck", above ? "" : null);
-                  },
-                  { root, rootMargin: `${-inset}px 0px 0px 0px`, threshold: 0 },
-                );
-                stuck.observe(sentinel);
-              };
-              syncStuck();
-              const stuckSizes = sizeObserver(syncStuck);
-              stuckSizes.observe(host);
-              stuckSizes.observe(document.documentElement);
-              window.addEventListener("resize", syncStuck, { signal });
-              signal.addEventListener("abort", () => {
-                stuckSizes.disconnect();
-                stuck?.disconnect();
-                keeps(bar, "data-lf-stuck", null);
-              });
-            }
             signal.addEventListener("abort", () => {
               for (const card of lentCards)
                 if (card.getAttribute("tabindex") === "-1")
@@ -1015,13 +972,12 @@ export const Deck = Html.component({
       return requestMove($, nextStep(open, $.props.cards), "step");
     },
     Review: ($) => requestMove($, firstWaiting($.props.reading) ?? 0, "step"),
-    Jump: ($, { card }) => {
-      const { open } = $.model;
-      if (card === open) return $;
-      if (card === null) return requestMove($, null, "step");
-      if (card < 0 || card >= $.props.cards) return $;
-      return requestMove($, card, open !== null && card < open ? "back" : "step");
-    },
+    Jump: ($, { card }) =>
+      requestMove(
+        $,
+        card,
+        card !== null && $.model.open !== null && card < $.model.open ? "back" : "step",
+      ),
     SwitchedCard: ($, { id }) => {
       const move = $.model.move;
       return move?.id === id ? openCard($, move.next, $.props.reading) : $;
@@ -1128,26 +1084,14 @@ export const Deck = Html.component({
     const position = open === null ? "Summary" : `${open + 1} of ${cards}`;
     const countWords = reading?.count ? `${position} · ${reading.count}` : position;
     const count = h.span.class("lf-deck-count").attr("role", "status");
-    const pipLabel = (index: number, mark: string) => {
+    const pipLabel = (index: number, mark: typeof CardMark.Type) => {
       const title = reading?.cards[index]?.recap?.name;
-      const state =
-        mark === "done"
-          ? "answered"
-          : mark === "agent"
-            ? "waiting on agent"
-            : mark === "waiting"
-              ? "waiting"
-              : "";
       const named = title
         ? `Card ${index + 1} of ${cards}: ${title}`
         : `Card ${index + 1} of ${cards}`;
+      const state = PIP_STATES[mark];
       return state ? `${named} (${state})` : named;
     };
-    const hereMark = (current: boolean) =>
-      h.span
-        .class("lf-deck-pip-here")
-        .attr("aria-hidden", "true")
-        .attr("data-lf-current", current ? "" : undefined);
     const summaryPress = h.button
       .attrs(pressAttributes("word", "lf-deck-summary"))
       .attr("aria-pressed", open === null ? "true" : "false")
@@ -1176,19 +1120,23 @@ export const Deck = Html.component({
           ).children(
             Array.from({ length: cards }, (_, index) => {
               const mark = reading?.cards[index]?.mark ?? "";
-              const current = index === open;
-              const pipBar = h.span
-                .class("lf-deck-pip-bar")
-                .attr("aria-hidden", "true")
-                .attr("data-lf-state", mark);
+              const current = index === open ? "step" : undefined;
+              const pipMark = h.span
+                .class("lf-deck-pip-mark")
+                .attr("aria-hidden", "true");
               if (exhibit)
-                return h.span.class("lf-deck-pip").children(hereMark(current), pipBar);
+                return h.span
+                  .class("lf-deck-pip")
+                  .attr("aria-current", current)
+                  .attr("data-lf-state", mark)
+                  .children(pipMark);
               return h.button
                 .attrs(pressAttributes("inline", "lf-deck-pip"))
                 .attr("aria-label", pipLabel(index, mark))
-                .attr("aria-current", current ? "step" : undefined)
+                .attr("aria-current", current)
+                .attr("data-lf-state", mark)
                 .on("click", Msg.Jump({ card: index }))
-                .children(hereMark(current), pipBar);
+                .children(pipMark);
             }),
           ),
           (returning
@@ -1250,7 +1198,6 @@ export const Deck = Html.component({
         .children(review),
       rows.length ? h.ol.class("lf-deck-recap").children(rows) : null,
     );
-    const sentinel = h.div.class("lf-deck-sentinel").attr("aria-hidden", "true");
     return h.div
       .ref(Drawing)
       .class("lf-deck-drawing")
@@ -1277,7 +1224,7 @@ export const Deck = Html.component({
           },
         }),
       )
-      .children(sentinel, bar, end);
+      .children(bar, end);
   },
 });
 

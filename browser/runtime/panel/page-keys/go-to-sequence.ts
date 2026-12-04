@@ -861,7 +861,6 @@ export function createGoToSequence({
       layer: goToHintLayer,
       read: visibleCandidates,
       kept: (candidate) => targetFilter.peek()?.matches(candidate) ?? true,
-      prefix: () => [...sequencePrefix(readAtom), ...filterKeys(readAtom)],
       identity: (candidate) => candidate.member,
       layout: (candidates) =>
         candidates.map((candidate) => ({
@@ -879,7 +878,7 @@ export function createGoToSequence({
         setGoToSequence(false);
         candidate.go();
       },
-      onMiss: bounceMiss,
+      onMiss: (key) => bounceMiss([...sequenceKeys(readAtom), key]),
       words: {
         describe: (candidate) => `${candidate.kind}, ${saysOf(candidate)}`,
         all: "All go-to hints.",
@@ -1051,7 +1050,7 @@ export function createGoToSequence({
         // and a hidden one reports the miss too.
         keys: (get) => [
           ...new Set([
-            ...(atGoToTargets(get) ? GO_TO_HINT_KEYS : HINT_KEYS),
+            ...(hints.prefix(get) ? HINT_KEYS : GO_TO_HINT_KEYS),
             ...get(pageCodes.atom),
           ]),
         ],
@@ -1183,36 +1182,21 @@ export function createGoToSequence({
 
   const goToSequenceActive = () => armed.peek();
 
-  // Whether `binding` could become a `pageCode` once the map is read, so `onGoToMiss`
-  // pays for a synchronous viewport scan only on fast page-keyed presses (`g /`, `g .`,
-  // `g 1`) rather than on every root miss (`g i`, `g Z`).
-  const mayWearPageKey = (binding: string) =>
-    Boolean(
-      pageKeys &&
-      wearable(binding) &&
-      ([...pageKeys.controls.values()].some((keys) => keys.includes(binding)) ||
-        [...pageKeys.commands.values()].some((keys) => keys.includes(binding))),
-    );
-
   function bounceMiss(steps: readonly string[]) {
     setGoToSequence(false);
     hints.reportMiss(steps);
   }
 
-  // Any unavailable or unbound Go-to character press — at the root, inside a filter, or
-  // mid-prefix — bounces out of Go-to without firing an unrelated page command and
-  // briefly names the attempted shortcut in the panel using standard keycaps. Reading the
-  // map on a potentially worn page key lets a fast press (`g /`, `g .`, `g 1`) typed
-  // before `armingDrawn` still land.
-  function onGoToMiss(binding: string): boolean {
-    if (!pageCodes.peek().includes(binding) && mayWearPageKey(binding)) hints.ready();
+  // Reading the map before checking `pageCodes` lets a fast page-keyed press (`g /`,
+  // `g .`, `g 1`) typed before `armingDrawn` still land.
+  function onGoToMiss(binding: string) {
+    hints.ready();
     const key = spell(binding);
     if (pageCodes.peek().includes(binding)) {
       hints.type(key);
-      return true;
+      return;
     }
     bounceMiss([...sequenceKeys(readAtom), key]);
-    return true;
   }
 
   pageScope("go to", GO_TO_SCOPE);

@@ -13,8 +13,8 @@
      (`--lf-full-height`), so what the view draws fills it as the widget would. A
      widget that draws its authored children in their place hides them from its
      stylesheet while it draws. lf-gloss.js decorates its authored children from
-     here: `inputs` hands it the author's nodes, and a Mount listens to them and tells
-     `update` what the user and the browser did to them. A view that shows all the
+     here: `inputs` hands it its phrase and words, and a Mount finds the card and tells
+     `update` what the user and the browser did to it. A view that shows all the
      author's children in one place among what it draws, as a shadow root's `<slot>`
      would, places `authored(h)` there (below), as lf-options.js places its options
      between its settled row and its add cell. One that places chosen children in

@@ -641,7 +641,7 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite";
 // draft and moves no words into it. Rejected: an explicit Comment on
 // another target, or `c` into a thread, moving the unsent words there. Words move when
 // their box is gone (`moveToPage`), or when parked from or restored into the page's
-// draft (`swapPageDraft`).
+// draft (`moveDraft`).
 // - `page`: the page's own comment (`PAGE_DRAFT`, unlisted) or a saved page comment
 //   (`pageDraftContext`, listed under Drafts);
 // - `comment`: a comment on a passage or element, under its anchor's key
@@ -744,6 +744,9 @@ export const maskSentAttempt = (ctx: string, attempt: string) => {
 export const unmaskSentAttempt = (ctx: string, attempt: string) => {
   if (sentAttempts.get(ctx) === attempt) sentAttempts.delete(ctx);
 };
+// The draft this document still masks `attempt` in, if any.
+export const maskedContext = (attempt: string) =>
+  [...sentAttempts].find(([, masked]) => masked === attempt)?.[0];
 
 const unsettledDraftRecord = (ctx: string) => {
   const record = rawDraftRecord(ctx);
@@ -825,10 +828,10 @@ export const clearDraft = (ctx: string) => {
   return settleDraft(ctx, current.attempt);
 };
 // Words whose box is gone move into another draft (`moveToPage`), joining any held
-// reply already there. Both `moveDraft` and `swapPageDraft` write the destination and
-// settle the source immediately: the destination's non-durable copy stays carried by
-// normal writes, `adopt` (which merges another tab's concurrent generation via
-// `bothWords`), and `WAITING_DRAFTS`.
+// reply already there. `moveDraft` writes the destination and settles the source
+// immediately: the destination's non-durable copy stays carried by normal writes,
+// `adopt` (which merges another tab's concurrent generation via `bothWords`), and
+// `WAITING_DRAFTS`.
 export function moveDraft(from: string, to: string, text: string): string | null {
   const source = activeDraftRecord(from);
   if (!source || from === to) return null;
@@ -838,27 +841,6 @@ export function moveDraft(from: string, to: string, text: string): string | null
   saveDraft(to, text, undefined, held);
   if (settleDraft(from, source.attempt)) tellRecord(from);
   return activeDraftRecord(to)?.text ?? text;
-}
-// Move a page draft (`from`) into `to` — optionally parking `to`'s current words into
-// `parkTo` — settling `from` immediately under the same rule as `moveDraft`, without
-// merging `to`'s previous refused reply onto `from`.
-export function swapPageDraft(
-  from: string,
-  to: string,
-  parkTo: string | null = null,
-): { text: string; parked: boolean } | null {
-  const source = activeDraftRecord(from);
-  if (!source || from === to) return null;
-  const current = activeDraftRecord(to);
-  const parked = Boolean(parkTo && current?.text.trim());
-  if (parked && parkTo && current)
-    saveDraft(parkTo, current.text, undefined, current.held ?? null);
-  saveDraft(to, source.text, undefined, source.held ?? null);
-  settleDraft(from, source.attempt);
-  tellRecord(from);
-  const text = activeDraftRecord(to)?.text ?? source.text;
-  tellDraft(to, text);
-  return { text, parked };
 }
 export const loadDraft = (ctx: string) => activeDraftRecord(ctx);
 export const draftContexts = () => [...draftCache.keys()];

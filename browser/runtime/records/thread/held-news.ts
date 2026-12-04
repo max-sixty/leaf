@@ -125,8 +125,9 @@
    No first paint can size such a region, so a widget keeps its rows closed until the
    reader opens them through that control, as the activity feed's disclosure does
    (`packages/default/widgets/lf-activity.ts`). The conversation
-   workspace (`examples/corpus.page/widgets/lf-conversation-workspace.js`) is a known
-   exception: it draws its lists at first paint, with "Lists current" as the control.
+   workspace (`examples/developer/feature-gallery.page/widgets/lf-conversation-workspace.js`)
+   is a known exception: it draws its lists at first paint, with "Show updated lists" as
+   the control.
    A fixed-height box that scrolls the rows is no answer: a scroller shows no edge until
    it is scrolled, so nothing tells the reader a row is cut off. */
 import { counted } from "../../lib/words.js";

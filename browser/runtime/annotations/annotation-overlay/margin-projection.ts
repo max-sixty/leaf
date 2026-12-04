@@ -31,7 +31,7 @@
    else an enclosing one's), never those of a target inside it: a thread on an obligation's
    options shows from the options, not from the obligation (`threadEntryAt`).
 
-   The card stands on windows wider than a phone's 640px breakpoint
+   The card stands on windows wider than a phone's 40rem breakpoint
    (readings/content-layout.js, `windowHoldsCard`), whether or not the margin rail stands,
    and only while the user hasn't chosen the floating panel for threads
    (records/thread/threads-in-panel.js), but for a route to the card itself, as Back to an entry
@@ -45,9 +45,9 @@
    taking the user to the passage itself. A card open as a narrowing window crosses that
    floor goes there too (`yieldPreview`), and a widening one gives the thread back to a
    card under the cards choice (destination.js, `returnToPage`). The user chose keeping
-   cards down to 640px (so desktop sidecars and split windows keep submitted comments
+   cards down to 40rem (so desktop sidecars and split windows keep submitted comments
    beside their targets without jumping into the bottom panel) over requiring room for the
-   margin rail, while keeping the bottom panel at phone widths (`<= 640px`). Keeping cards
+   margin rail, while keeping the bottom panel at phone widths (`<= 40rem`). Keeping cards
    from 641px to 957px means a tall card placed above or below a full-width target can
    shift back over its target's top border and pin when vertical room runs out. On a
    phone, the panel's cost is that it covers most of the

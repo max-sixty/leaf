@@ -2170,7 +2170,7 @@ def test_the_agents_own_comment_is_not_printed_back_to_it(page_dir):
     published(page_dir)
     assert comment(page_dir, "--quote", "Ship dark", "--text", "x").exit_code == 0
     assert page_state(page_dir)["pending"] == 0
-    assert hook_transport_model.remedies(hook_transport_model.read_plans("")) == []
+    assert hook_transport_model.remedies(hook_transport_model.read_plans("")[0]) == []
 
 
 def test_resolve_closes_a_thread_the_way_the_panel_does(page_dir, monkeypatch):

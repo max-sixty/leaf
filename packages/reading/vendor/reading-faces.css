@@ -629,7 +629,7 @@ td:where(:not([align])) {
   text-align: start;
 }
 
-@media screen and (max-width: 640px) {
+@media screen and (width <= 40rem) {
   th,
   td {
     padding-inline: 8px;

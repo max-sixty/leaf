@@ -618,14 +618,9 @@ export function dispatchKey(ev: KeyboardEvent, waiting: boolean = false) {
         scope.onMiss &&
         (!scope.claims || scope.claims(binding))
       ) {
-        if (ev.repeat) {
-          ev.preventDefault();
-          return true;
-        }
-        if (scope.onMiss(binding)) {
-          ev.preventDefault();
-          return true;
-        }
+        if (!ev.repeat) scope.onMiss(binding);
+        ev.preventDefault();
+        return true;
       }
       nearer.past(scope);
     }

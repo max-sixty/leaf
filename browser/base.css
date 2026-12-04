@@ -79,9 +79,10 @@
    Widgets with `content: markup` or `members` can admit authored flow; data-only,
    empty, and inline widgets do not automatically owe a frame declaration.
 
-   The shared style query trims the outer margins of the first and last non-generated
-   children inside a frame. It ignores `GENERATED` because a positioned pick mark or
-   clipped spoken word must not become the visible content edge. The trim follows the
+   The shared style query trims the outer margins of the first non-generated child and
+   the last child inside a frame, and of a widget's outlet that only generated children
+   follow. It ignores `GENERATED` there because a positioned pick mark or clipped spoken
+   word must not become the visible content edge. The trim follows the
    edge down through each first or last child, so a wrapper needs no declaration; a box
    that draws its own inset declares its own frame and trims its own edge the same way.
 
@@ -144,8 +145,9 @@
  * is the DOM's answer to it. The two are the same only where no module has written
  * anything. A widget's drawn box is prepended to its children, a quiet word for a
  * screen reader is placed before an element's words, and an option's block reference
- * follows its words, and each would take the trim off the block the user sees. So both
- * edges skip generated children.
+ * follows its words, and each would take the trim off the block the user sees. So the
+ * start edge skips generated children, as the end edge does in a widget's outlet
+ * (rendered.css).
  * The generated markers are the same pair the anchor pass reads (`GENERATED`, readings/passages.js),
  * because it is the same question: which of these words are the page's. That also
  * dissolves the sample's two arrangements into one, its "quoted ·" note being a
@@ -683,7 +685,7 @@ main {
   }
 }
 /* A phone's vertical rhythm is a fact about the device, so this asks the window. */
-@media screen and (max-width: 640px) {
+@media screen and (width <= 40rem) {
   :root {
     --lf-page-pad-start: 28px;
     --lf-page-pad-end: calc(72px + var(--lf-safe-bottom));

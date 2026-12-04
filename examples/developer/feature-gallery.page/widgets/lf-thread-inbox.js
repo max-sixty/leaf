@@ -57,7 +57,7 @@ const styles = `@layer lf-base {
   .reply-form { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .conflict { margin:0; font-size:12px; color:var(--lf-danger, var(--lf-ink)); }
   .empty { margin:0; color:var(--lf-muted); }
-  @container (width < 520px) {
+  @container (width < 32.5rem) {
     .panes { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,9rem) minmax(0,1fr); gap:10px; }
   }
 }

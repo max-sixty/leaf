@@ -87,6 +87,7 @@ from leaf.agents.delivery import (
 )
 from leaf.base.codex_transcript import reverse_transcript_lines
 from leaf.base.harnesses.base import Harness
+from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.sessions import renew_turn, session_record, start_session_turn, turn_open
 from leaf.base.state import (
     Record,
@@ -678,7 +679,7 @@ def offer_hook_delivery(
         return None, expected
     for page_dir in owned_pages(session_id):
         try:
-            with PageTransaction(page_dir) as page:
+            with reading_page(), PageTransaction(page_dir) as page:
                 if page.active_claim is None or page.active_claim["id"] != session_id:
                     continue
                 with flocked(lock):
@@ -687,7 +688,8 @@ def offer_hook_delivery(
                     expected = renew_turn(expected)
                     if batch := deliverable(page, received=received):
                         append_batch(session_id, page_dir, page, batch)
-        except FileNotFoundError:
+        except (FileNotFoundError, PageUnreadable):
+            # A page this Leaf can't read is the hooks' to name (`hook_transport`).
             continue
     with flocked(lock):
         records = delivery_records(session_id)

@@ -89,7 +89,7 @@ from leaf.base.leases import (
 )
 from leaf.base.loaded_copy import CopyReplaced
 from leaf.base.page_memory import memory_of
-from leaf.base.refusals import Refused
+from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.schema import SKILL_FILE
 from leaf.base.sessions import (
     advance_turn,
@@ -463,12 +463,14 @@ def _lines(sid: str, page_dir, looked: dict) -> list[dict]:
     from leaf.source.page_inputs import page_reading
 
     try:
-        stamp = page_reading(page_dir)
-        kept = looked.get(page_dir)
-        if kept is not None and kept[0] == stamp:
-            return kept[2]
-        requests, after = look(sid, page_dir, kept[1] if kept is not None else None)
-    except FileNotFoundError:
+        with reading_page():
+            stamp = page_reading(page_dir)
+            kept = looked.get(page_dir)
+            if kept is not None and kept[0] == stamp:
+                return kept[2]
+            requests, after = look(sid, page_dir, kept[1] if kept is not None else None)
+    except (FileNotFoundError, PageUnreadable):
+        # A page gone, or one the hooks name as unreadable (`hook_transport`).
         looked.pop(page_dir, None)
         return []
     looked[page_dir] = (stamp, after, requests)

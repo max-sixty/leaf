@@ -264,7 +264,7 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
             page, [queued_comment], phase="queued", session=sid
         )
 
-    plans = hook_transport.read_plans(sid)
+    plans = hook_transport.read_plans(sid)[0]
     assert len(plans) == 1
     assert plans[0].acknowledged == []
     hook_transport.pick_up_acknowledged(sid, plans)
@@ -294,7 +294,7 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
     # Transfer page to Codex session `sid`.
     record_claim(page_dir, id=sid, harness="codex", agent="Codex")
     sessions_model.prompt_turn(sid, "t-codex-2")
-    plans2 = hook_transport.read_plans(sid)
+    plans2 = hook_transport.read_plans(sid)[0]
     assert len(plans2) == 1
     assert all(item["input"] != transferred["id"] for item in plans2[0].acknowledged)
     hook_transport.pick_up_acknowledged(sid, plans2)

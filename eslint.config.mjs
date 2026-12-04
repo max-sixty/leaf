@@ -2379,6 +2379,16 @@ export default [
       "leaf-css/no-has-focus": "error",
       "leaf-css/has-sibling-rare-subject": "error",
       "leaf-css/layout-style-isolation": "error",
+      "leaf-css/responsive-query": "error",
+    },
+  },
+  {
+    // Widgets and Layouts adapt to the box that holds them rather than the viewport's
+    // width (`browser/AGENTS.md`, `extending-leaf.md`). Viewport height `@media` stays
+    // allowed because `inline-size` containers cannot answer height queries.
+    files: ["browser/layouts.css", "packages/*/**/*.css"],
+    rules: {
+      "leaf-css/responsive-query": ["error", { disallowMediaWidth: true }],
     },
   },
   {
@@ -2457,13 +2467,15 @@ export default [
     },
   },
   {
-    // Authored site and example stylesheets follow the no-rounded-side-edge rule too.
+    // Authored site and example stylesheets follow the no-rounded-side-edge and
+    // responsive-query rules too.
     files: ["docs/**/*.css", "examples/**/*.css"],
     plugins: { css, "leaf-css": cssPlugin },
     language: "css/css",
     languageOptions: cssLanguageOptions,
     rules: {
       "leaf-css/no-rounded-side-edge": "error",
+      "leaf-css/responsive-query": "error",
     },
   },
 ];

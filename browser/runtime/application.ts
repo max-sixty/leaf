@@ -918,7 +918,7 @@ function createApplication({
   // Goes to an obligation by its id, which is also its row's on an On list: an
   // update's or a to-do's at its row's arrival, a question asked in words at its
   // message, and any other where the walk would.
-  const openObligation = (id: string, options?: { from?: Element | null }) => {
+  const openObligation = (id: string, from?: Element | null) => {
     const item = readObligations(readAtom).byId.get(id);
     if (!item) return Promise.resolve(false);
     if (hasObligationSource(item, "update") || hasObligationSource(item, "todo"))
@@ -929,7 +929,7 @@ function createApplication({
         part: "message",
       });
     }
-    return queueWalk.goToObligation(item, options);
+    return queueWalk.goToObligation(item, from);
   };
 
   if (offlineInteractive) applicationState.setHostAvailable(false);

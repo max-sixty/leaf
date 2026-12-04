@@ -342,7 +342,7 @@ export const leafServices =
           const application = mounted();
           if (!application) return;
           if ("obligation" in to)
-            void application.openObligation(to.obligation, { from: element });
+            void application.openObligation(to.obligation, element);
           else if ("nextOnMeIn" in to)
             void application.nextObligation({ within: to.nextOnMeIn, from: element });
           else

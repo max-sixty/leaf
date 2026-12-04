@@ -194,7 +194,11 @@ export function foldBlock(
   return played;
 }
 
-/** Play a transient WAAPI animation without fill, tracked in `active` for reduced motion. */
+/** Play a transient WAAPI animation that leaves nothing filled once it ends, tracked in
+ *  `active` for reduced motion. It fills backwards: Chrome can resolve an animation's
+ *  start time a fraction of a millisecond after the frame that first draws it, and an
+ *  animation without fill applies no effect before its start, so that frame would draw
+ *  the element at its destination and the next one back at the first keyframe. */
 export function tweenMotion(
   el: Element,
   keyframes: Keyframe[] | PropertyIndexedKeyframes,
@@ -202,7 +206,7 @@ export function tweenMotion(
   onEnd?: (anim: Animation) => void,
 ): Animation | null {
   if (!motionPlays() || duration <= 0) return null;
-  const anim = el.animate(keyframes, { duration, easing });
+  const anim = el.animate(keyframes, { duration, easing, fill: "backwards" });
   active.add(anim);
   const done = () => {
     active.delete(anim);

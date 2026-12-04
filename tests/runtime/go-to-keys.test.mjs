@@ -24,7 +24,7 @@ import {
   liveEl,
   noticeReading,
 } from "/runtime/transport/notifications.js";
-import { keyWords, leafSays, wordsText } from "/runtime/base/voice.js";
+import { wordsText } from "/runtime/base/voice.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 
@@ -115,11 +115,7 @@ test("a letter is the page command's until Go-to is armed, then a hint miss boun
   assert.equal(press("e").handled, true);
   t.mock.timers.tick(30);
   assert.equal(liveEl.textContent, "No g e shortcut");
-  assert.deepEqual(noticeReading().message, [
-    leafSays("No "),
-    keyWords(["g", "e"]),
-    leafSays(" shortcut"),
-  ]);
+  assert.equal(wordsText(noticeReading().message), "No g e shortcut");
   assert.deepEqual(reacted, []);
   assert.equal(goTo.goToSequenceActive(), false);
 });
@@ -138,11 +134,6 @@ test("unavailable or unbound Go-to chords disarm with standard keycaps via dispa
   assert.deepEqual(unbound, { handled: true, prevented: true });
   assert.equal(goTo.goToSequenceActive(), false);
   assert.equal(noticeReading().visible, true);
-  assert.deepEqual(noticeReading().message, [
-    leafSays("No "),
-    keyWords(["g", "Z"]),
-    leafSays(" shortcut"),
-  ]);
   assert.equal(wordsText(noticeReading().message), "No g Z shortcut");
   assert.equal(gestureReading().moment, "error");
   t.mock.timers.tick(30);

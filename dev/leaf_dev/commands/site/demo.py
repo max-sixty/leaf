@@ -259,7 +259,7 @@ class DemoWaiter:
             payload = {}
         elif hooked:
             payload = freeze_delivery(
-                [plan.batch for plan in read_plans(harness.session) if plan.batch]
+                [plan.batch for plan in read_plans(harness.session)[0] if plan.batch]
             )
             record = session_record(harness.session)
             assert record is not None

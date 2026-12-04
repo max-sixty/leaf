@@ -161,7 +161,8 @@ function owned() {
   if (!ownerWatch) {
     ownerWatch = watchKind(ownerKind, [], {
       arrive: (element) => {
-        hearAround(element);
+        // An owner whose watches have all stopped enrolls nothing as it moves.
+        if (owners.get(element)?.size) hearAround(element);
         notifyOwners(element, "connect");
       },
       leave: (element) => notifyOwners(element, "disconnect"),

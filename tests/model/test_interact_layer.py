@@ -1228,8 +1228,8 @@ def test_a_run_keeps_its_temporary_tree_out_of_the_candidate_payload(tmp_path):
 
 def test_the_payload_is_text():
     """Every tracked byte ships in every install and stays in history, so the tree
-    holds no screenshot, recording or other binary (`AGENTS.md`, "The install runs
-    this tree"). Screenshots came in under `notes/` twice, 5.6M of a probe's evidence
+    holds no screenshot, recording or other binary (`AGENTS.md`, "Repository map").
+    Screenshots came in under `notes/` twice, 5.6M of a probe's evidence
     and then 1.8M of a design study's before/after pairs, each by a maintainer's
     `git add` that no test of a tool's output path sees coming. An image lives in
     max-sixty/leaf-assets, at the path its reader looks for it, and evidence in

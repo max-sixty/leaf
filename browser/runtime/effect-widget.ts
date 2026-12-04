@@ -874,6 +874,11 @@ export const authored = <Msg>(h: Html.H<Msg>, states: AuthoredStates = {}) =>
  *  the order the `authored` prop gives them. The children stand in `element` as its
  *  only children, marked the author's (`data-lf-authored`), with what `states` states
  *  on each. The component's props declare `authored` (`authoredProps`). */
+// What names an author's child in a placement: an element's key, or a text's place
+// among the children, which has no key of its own.
+const placeKey = (node: SourceNode, place: number) =>
+  typeof node === "string" ? `#${place}` : node.key;
+
 export const outlet = <Msg, E>(
   h: Html.H<Msg>,
   element: E,
@@ -892,19 +897,15 @@ function place<Msg, E>(
   const kept = places.filter((place) => nodes[place] !== undefined);
   const placing = placingOf(h);
   const left = new Set(placing.keys);
-  const released = kept.filter((place) => {
-    const node = nodes[place]!;
-    return placing.all || (typeof node !== "string" && left.has(node.key));
-  });
+  const released = kept.filter(
+    (place) => placing.all || left.has(placeKey(nodes[place]!, place)),
+  );
   const drawn = [
     ...released.map((place) => nodes[place]!),
     ...(states.more ?? []).map(sourceOfDrawn),
   ].map((node) => stated(node, states));
   const reported: Placing = {
-    keys: kept.flatMap((place) => {
-      const node = nodes[place]!;
-      return typeof node === "string" ? [] : [node.key];
-    }),
+    keys: kept.map((place) => placeKey(nodes[place]!, place)),
     all,
   };
   const holder = element as unknown as {
@@ -1651,9 +1652,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       const keys = new Set(placed.keys);
       const own = placed.all
         ? []
-        : source.children.filter(
-            (node) => typeof node === "string" || !keys.has(node.key),
-          );
+        : source.children.filter((node, place) => !keys.has(placeKey(node, place)));
       return Contents(h, {
         slots: {
           content: [
@@ -1750,6 +1749,8 @@ export function defineWidget<Props extends object, Model, Msg>(
     #failed = false;
     // Whether the host cancelled this connection's `lf-connect`, so it sets `state`.
     #hosted = false;
+    // Whether the element left the document since it last connected.
+    #away = false;
     // What keeps the user's place across each draw the seat starts, while one stands.
     #keeper: ReturnType<typeof keepAcross> | null = null;
     // Whether a draw the seat starts this task has been announced.
@@ -1801,6 +1802,12 @@ export function defineWidget<Props extends object, Model, Msg>(
     }
 
     connectedCallback() {
+      // An element whose seat still stands as it comes back, moved within a task, is
+      // the one the host already drives, so it says nothing, and reads its inputs
+      // again where it now stands.
+      const moved = this.#away && this.#seat !== null;
+      this.#away = false;
+      if (moved) return seatOf.get(this)?.reread();
       // The host drives the element from this event, and cancels it where it will set
       // `state` (host/element-integration.js).
       this.#hosted = !this.dispatchEvent(
@@ -1812,12 +1819,15 @@ export function defineWidget<Props extends object, Model, Msg>(
       this.#tree = mountOwnTree(this);
     }
 
-    // With `moveBefore()`, a move calls only this, so the seat stays.
+    // With `moveBefore()`, a move calls only this, so the seat stays, and the inputs
+    // are read again where the element now stands.
     connectedMoveCallback() {
       placeFocusedEditorSelection(this);
+      seatOf.get(this)?.reread();
     }
 
     disconnectedCallback() {
+      this.#away = true;
       const tree = this.#tree;
       if (!tree) return;
       queueMicrotask(() => {

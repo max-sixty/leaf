@@ -196,9 +196,9 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
     return devLog ? Effect.provideService(mounted, MessageLog, devLog) : mounted;
   });
 
-// Runs `then` once the draw a `setProps` or `send` just started has committed, where
-// no view transition holds the commit back (above).
-const afterDraw = <T>(then: () => T | PromiseLike<T>): Promise<T> =>
+/** Runs `then` once the draw a `setProps` or `send` just started has committed, where
+ *  no view transition holds the commit back (above). */
+export const afterDraw = <T>(then: () => T | PromiseLike<T>): Promise<T> =>
   Promise.resolve().then(then);
 
 type Keep = NonNullable<Parameters<typeof holdFocus>[1]> & {

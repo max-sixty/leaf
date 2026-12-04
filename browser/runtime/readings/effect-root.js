@@ -196,9 +196,9 @@ export const mountRoot =                               (
     return devLog ? Effect.provideService(mounted, MessageLog, devLog) : mounted;
   });
 
-// Runs `then` once the draw a `setProps` or `send` just started has committed, where
-// no view transition holds the commit back (above).
-const afterDraw =    (then                          )             =>
+/** Runs `then` once the draw a `setProps` or `send` just started has committed, where
+ *  no view transition holds the commit back (above). */
+export const afterDraw =    (then                          )             =>
   Promise.resolve().then(then);
 
 

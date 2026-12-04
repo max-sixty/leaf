@@ -43,6 +43,7 @@ import {
   type SourceNode,
 } from "../readings/authored-tree.js";
 import { matchNodes, type SourcePairs } from "../dom/dom-children.js";
+import { afterDraw } from "../readings/effect-root.js";
 import {
   attachApplicationPresentation,
   presentDocument,
@@ -354,12 +355,10 @@ export async function revisePage(
     const ticket = region.present();
     current.nodes = nodes;
     current.tree.revise(nodes);
-    // Effect UI draws the source in its flush, a microtask after it is given; a
-    // microtask queued after the call that queued it runs once that flush has
-    // committed.
-    await Promise.resolve();
-    for (const [live, own] of kept) live.classList.add(...own);
-    bind(after, document.body, pairs);
+    await afterDraw(() => {
+      for (const [live, own] of kept) live.classList.add(...own);
+      bind(after, document.body, pairs);
+    });
     ticket.resolve(undefined);
     await ticket.ready;
     void presentDocument();

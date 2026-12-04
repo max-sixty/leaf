@@ -2756,7 +2756,7 @@ def consume_pending_input(session_id):
 
     batches = [
         plan.batch
-        for plan in hook_transport.read_plans(session_id)
+        for plan in hook_transport.read_plans(session_id)[0]
         if plan.batch and plan.harness.hooks_carry()
     ]
     if not batches:

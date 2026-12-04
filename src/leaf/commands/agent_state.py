@@ -34,7 +34,7 @@ from pathlib import Path
 from leaf.agents.clerk import page_facts
 from leaf.agents.delivery import current_responses
 from leaf.base.files import revision_path
-from leaf.base.refusals import Refused
+from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.schema import DATA_DIR
 from leaf.base.server import running_server
 from leaf.base.standing import is_open
@@ -139,16 +139,16 @@ def cmd_page_state(
 def turn_end_facts(session_id: str) -> list[dict]:
     """What the turn-end check's fork is shown of each page `session_id` holds
     (`clerk.page_facts`), each page read in one transaction. A page this Leaf can't
-    read is left out: one whose files are gone, and one at another page protocol
+    read is left out: one whose files are gone, one at another page protocol
     (`registry.storage.layer_record`), where this Leaf could write nothing the fork
-    finds."""
+    finds, and one whose reading fails (`refusals.PageUnreadable`)."""
     facts = []
     for page_dir in owned_pages(session_id):
         try:
-            with PageTransaction(page_dir) as page:
+            with reading_page(), PageTransaction(page_dir) as page:
                 state = page_state(page_dir, page.events)
                 facts.append(page_facts(page_dir, state, page.events))
-        except (FileNotFoundError, IncompatibleLayer):
+        except (FileNotFoundError, IncompatibleLayer, PageUnreadable):
             continue
     return facts
 

@@ -13,7 +13,7 @@ import {
   renderedOrdering,
 } from "/runtime/lib/shadow-tree.js";
 import { stepFrom } from "/runtime/records/current-target.js";
-import { threadPlace } from "/runtime/records/thread/placement.js";
+import { pageFiling, threadPlace } from "/runtime/records/thread/placement.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 
 // <main><p first/><section><p held/></section><x-widget>#shadow<p inner-a/><p inner-b/></x-widget><p last/></main>
@@ -212,4 +212,17 @@ test("a thread on another thread's message keeps its order whether or not it is 
   } finally {
     document.body.replaceChildren();
   }
+});
+
+// A filing of the page, read once at a time, as a press of `m` or a preview reads one,
+// files the page once, and again only once the page is presented (`pageFiling`).
+test("a filing of the page read once at a time files it again only as the page is presented", async () => {
+  const { presentDocument } = await import("/runtime/state/semantic-state.js");
+  let filed = 0;
+  const filing = pageFiling(() => ++filed);
+  assert.equal(readAtom(filing), 1);
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(readAtom(filing), 1, "a later task reads the filing it made");
+  await presentDocument();
+  assert.equal(readAtom(filing), 2);
 });

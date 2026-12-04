@@ -285,7 +285,7 @@ test("a heading's section is walked through declared shadow trees and their slot
   shadowStage(topic, [...around.content.childNodes]);
   topic.innerHTML = `<h3>Slotted topic</h3><p id="slotted-words">Its words.</p>`;
   assert.equal(
-    partOver(document.getElementById("slotted-words"))?.textContent,
+    partOver(readAtom, document.getElementById("slotted-words"))?.textContent,
     "Slotted topic",
   );
   assert.equal(
@@ -381,7 +381,7 @@ test("a place with no name of its own is named by the part it stands in, as On M
   /** @param {string} markup @param {string} name @param {string} part */
   const named = (markup, name, part) => {
     assert.equal(previewed(markup).parts[0]?.join(":"), `name:${name}`);
-    const over = partOver(document.getElementById("it"));
+    const over = partOver(readAtom, document.getElementById("it"));
     assert.equal(
       over?.matches("h1, h2, h3, h4, h5, h6") ? "heading" : over?.localName,
       part,

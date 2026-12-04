@@ -114,7 +114,7 @@ import {
 import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { threadIn } from "../records/thread/focus.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
-import { partOverWith, resolveThreadPlace } from "../records/thread/placement.js";
+import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { userChoice } from "../state/storage.js";
@@ -245,11 +245,11 @@ export function createQueueWalk({
   };
 
   // An item's seat: its stop, the element the stop stands at (`pagePlace`) and the
-  // heading over that element (`partOverWith`).
+  // heading over that element (`partOver`).
   const seatFor = (get: AtomRead, item: QueueItem): Seat => {
     const stop = queueStop(item);
     const place = pagePlace(get, stop);
-    return { stop, place, heading: place ? partOverWith(get, place) : null };
+    return { stop, place, heading: place ? partOver(get, place) : null };
   };
   // Each item's seat, one atom for each item, which On Me's groups and rows and the
   // walk's stops share, and which follows what `seatFor` reads through `get`.
@@ -421,6 +421,8 @@ export function createQueueWalk({
   }
   // The walk's stops in On Me's order, and in page order whatever On Me's grouping, each
   // read once where the walk reads it (`readAtom`).
+  // Each stays alive once read, so a press of `m`, or a move of focus the walk hears,
+  // reads them again only once something they read moves.
   const stopsAtom = Atom.make((get) =>
     stopsAmong(
       get,
@@ -432,10 +434,10 @@ export function createQueueWalk({
         new Set(),
       ).flatMap((group) => group.items),
     ),
-  );
+  ).pipe(Atom.keepAlive);
   const pageStopsAtom = Atom.make((get) =>
     stopsAmong(get, inWalkOrder(get(queuesAtom).on_user, seatsWith(get))),
-  );
+  ).pipe(Atom.keepAlive);
 
   // The stops of a walk within `region`: every On Me stop whose queue item `region`
   // holds (`readObligations(get, region).user`), in page order whatever On Me's grouping,

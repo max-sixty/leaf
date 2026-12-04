@@ -7,9 +7,9 @@
  * compact working spacing, and Leaf's native controls and `<pre><code>` highlighting
  * (`./vendor/ui-faces.css`, generated from the canonical kernel sources by
  * `build/styles.mjs`). Editorial prose rules stay off unless a region takes class
- * `reading-prose`. Unlike the retired `.density-working` override, `ui` leaves Leaf's
- * UI type tokens (`--lf-t-5`, `--lf-t-6`, `--lf-t-working-label`) at full size so pane
- * headers, badges and controls stay legible. */
+ * `reading-prose`. `ui` leaves Leaf's UI type tokens (`--lf-t-5`, `--lf-t-6`,
+ * `--lf-t-working-label`) at full size so pane headers, badges and controls stay
+ * legible. */
 
 @import "./vendor/ui-faces.css";
 

@@ -590,7 +590,7 @@ what every element needs. Check: `leaf-css/selector-subject-key` (ESLint).
   never reaches Leaf's elements; a page restyles Leaf on purpose through the theme's
   tokens. The kernel's rules name no class a page coins for itself either, so a page's
   own `.button` or `.choice` keeps its author's look. A page's own controls take Leaf's
-  faces by element, where its theme turns on markup's reading face, never by writing
+  faces by element, where its theme imports Leaf's control faces, never by writing
   Leaf's names (`styles/components/controls.css`, "The faces of Leaf's control
   roles"); the `lf-` classes a page may write are those a kernel idiom declares, such
   as `lf-scroll` or `lf-tag`, which `page check` therefore lets it write. An idiom's

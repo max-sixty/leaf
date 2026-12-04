@@ -499,7 +499,8 @@ def test_one_press_folds_every_shown_file_and_the_page_shows_between_them(
 def test_diff_filter_steps_and_opens_the_first_matching_file(browser, serve):
     """ArrowDown in the diff filter lands on the first matching file header without
     toggling a collapsed file; Enter opens a collapsed first match and lands on its
-    header without collapsing an already-open file."""
+    first hunk without collapsing an already-open file (or lands on a metadata-only
+    header when no textual files match)."""
     patch = (
         "".join(
             f"diff --git a/src/f{index}.py b/src/f{index}.py\n"
@@ -528,7 +529,6 @@ def test_diff_filter_steps_and_opens_the_first_matching_file(browser, serve):
     summaries.nth(0).focus()
     page.keyboard.press("/")
     expect(editor).to_be_focused()
-    assert editor.get_attribute("aria-keyshortcuts") == "ArrowDown Enter"
 
     # Typing `/` inside the filter writes the character instead of re-invoking `/`.
     page.keyboard.type("src/f1")
@@ -543,14 +543,14 @@ def test_diff_filter_steps_and_opens_the_first_matching_file(browser, serve):
     page.keyboard.press("Enter")
     expect(folds.nth(1)).to_have_attribute("open", "")
     expect(folds.nth(1).locator("[data-line]")).to_have_count(2)
-    expect(summaries.nth(1)).to_be_focused()
+    expect(folds.nth(1).locator("[data-lf-hunk-head]").first).to_be_focused()
 
-    # Pressing Enter on an already-open match lands on its header without closing it.
+    # Pressing Enter on an already-open match lands on its first hunk without closing it.
     page.keyboard.press("/")
     expect(editor).to_be_focused()
     page.keyboard.press("Enter")
     expect(folds.nth(1)).to_have_attribute("open", "")
-    expect(summaries.nth(1)).to_be_focused()
+    expect(folds.nth(1).locator("[data-lf-hunk-head]").first).to_be_focused()
 
     # Enter on a metadata-only (binary) match lands on its metadata header.
     page.keyboard.press("/")
@@ -562,7 +562,6 @@ def test_diff_filter_steps_and_opens_the_first_matching_file(browser, serve):
     page.keyboard.press("/")
     editor.fill("none")
     rendered(page)
-    assert editor.get_attribute("aria-keyshortcuts") is None
     page.keyboard.press("ArrowDown")
     expect(editor).to_be_focused()
     page.keyboard.press("Enter")

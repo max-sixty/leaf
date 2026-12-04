@@ -21,7 +21,9 @@ import {
 import { iconSvg } from "../lib/icon-paths.js";
 import { CopyMenuRow, menuRow } from "./menu-row.js";
 import {
+  ListboxRef,
   ObserveFeedbackFnSchema,
+  optionAttrs,
   PanelRowRef,
   statusNodes,
   StatusWord,
@@ -174,18 +176,7 @@ const renderRow = <Msg>(
   selectedKey: string | null,
 ) => {
   const selected = combobox && item.key === selectedKey;
-  const optionAttrs = (disabled = false) =>
-    combobox
-      ? {
-          role: "option",
-          ...(disabled
-            ? {}
-            : {
-                "aria-selected": String(selected),
-                "data-lf-selected": String(selected),
-              }),
-        }
-      : {};
+  const option = (disabled = false) => optionAttrs(combobox, selected, disabled);
   switch (item.kind) {
     case "rule":
       return h.hr
@@ -209,7 +200,7 @@ const renderRow = <Msg>(
       )
         .key(item.key)
         .ref(PanelRowRef.at(item.key))
-        .attrs(optionAttrs(item.disabled))
+        .attrs(option(item.disabled))
         .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
         .attr("data-lf-row", "errors")
         .attr("data-lf-opens", "")
@@ -222,7 +213,7 @@ const renderRow = <Msg>(
       ])
         .key(item.key)
         .ref(PanelRowRef.at(item.key))
-        .attrs(optionAttrs(item.disabled))
+        .attrs(option(item.disabled))
         .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
         .attr("data-lf-row", `group:${item.name}`)
         .attr("data-lf-opens", "")
@@ -251,7 +242,7 @@ const renderRow = <Msg>(
       ])
         .key(item.key)
         .ref(PanelRowRef.at(item.key))
-        .attrs(optionAttrs(item.disabled))
+        .attrs(option(item.disabled))
         .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
         .attr("data-lf-row", item.row)
         .attr("data-lf-command", item.command ?? undefined)
@@ -263,7 +254,7 @@ const renderRow = <Msg>(
       return menuRow(h, item.name, h.span.class("lf-fp-value").children("Thread"))
         .key(item.key)
         .ref(PanelRowRef.at(item.key))
-        .attrs(optionAttrs())
+        .attrs(option())
         .attr("data-lf-walk-key", item.key)
         .attr("data-lf-row", `thread:${item.threadKey}`)
         .on("click", onEvent(MenuViewEvents.PressedThread({ key: item.threadKey })));
@@ -277,7 +268,7 @@ const renderRow = <Msg>(
       )
         .key(item.key)
         .ref(PanelRowRef.at(item.key))
-        .attrs(optionAttrs())
+        .attrs(option())
         .attr("data-lf-walk-key", item.key)
         .prop("lfPreview", item.note ? () => ({ detail: [item.note] }) : null)
         .on(
@@ -332,7 +323,6 @@ export const menuView = <Msg>(
           .class("lf-rows-empty")
           .children("No row, thread or version matches.")
       : null;
-  const findSelected = combobox && selectedKey === "find-commands";
   const rowNodes = [
     ...rows.map((item) => renderRow(h, item, onEvent, combobox, selectedKey)),
     searchQuery !== null
@@ -345,15 +335,7 @@ export const menuView = <Msg>(
       ? menuRow(h, `Search commands for “${searchQuery}”`)
           .key("find-commands")
           .ref(PanelRowRef.at("find-commands"))
-          .attr("role", combobox ? "option" : undefined)
-          .attr(
-            "aria-selected",
-            combobox ? (findSelected ? "true" : "false") : undefined,
-          )
-          .attr(
-            "data-lf-selected",
-            combobox ? (findSelected ? "true" : "false") : undefined,
-          )
+          .attrs(optionAttrs(combobox, combobox && selectedKey === "find-commands"))
           .attr("data-lf-walk-key", "find-commands")
           .on(
             "click",
@@ -369,6 +351,7 @@ export const menuView = <Msg>(
       combobox
         ? h.div
             .key("options")
+            .ref(ListboxRef)
             .class("lf-fp-menu-rows")
             .attr("role", "listbox")
             .attr("aria-label", "Menu")

@@ -37,7 +37,7 @@
    match, Up on the first row and `/` anywhere in the map return to the search, Escape
    clears a live search before closing the dialog, and a row's Enter is its own press.
    The view declares these keys on the nodes
-   it draws (dom/keyboard/scopes.ts, `standKeys`), and the rows they reach are the
+   it draws (dom/keyboard/scopes.ts, `DeclareKeys`), and the rows they reach are the
    ones the search shows, read from the groups rather than from the list as drawn. A
    finger opens the map on its first row rather than in the search, since focusing the
    search raises a soft keyboard over the list the finger came to tap. So a row a
@@ -78,12 +78,11 @@ import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.j
 import { focusDestination, focused } from "../dom/focus.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import {
+  DeclareKeys,
   paintKeys,
-  paintKeysWithin,
   standKeys,
 
 } from "../dom/keyboard/scopes.js";
-import { paintCloseRequests } from "../dom/keyboard/close-requests.js";
 import { pressCommand } from "../dom/keyboard/dispatch.js";
 import { coarsePointer } from "../base/pointer.js";
 import {
@@ -347,71 +346,47 @@ const searchKeys =
       },
     ],
   });
-// The map's own scope on the dialog, stood once while the map has entries: the walk over
-// the rows, `/` to return to the search, and Escape to clear a live query before the
-// dialog's own cancel closes it. Calling `paintCloseRequests()` whenever `filtered`
-// flips retires Leaf's CloseWatcher at once so a rapid second Escape reaches the dialog
-// (dom/keyboard/close-requests.ts).
-const MapKeys = Mount.makeStream(
-  "PageMap.keys",
-  { args: { filtered: Schema.Boolean } },
-  (
-    body             ,
-    initial                       ,
-    changes                                      ,
-  ) =>
-    Stream.callback     ((queue) =>
-      Effect.gen(function* () {
-        const host = body.parentElement ?? body;
-        let filtered = initial.filtered;
-        const send = (message     ) => void Queue.offerUnsafe(queue, message);
-        const withdraw = standKeys(
-          body,
-          () => ({
-            at: host,
-            title: "In the Page Map",
-            rows: [
-              ...walkKeys({
-                id: "map",
-                noun: "Entry",
-                plural: "entries",
-                step: (binding) =>
-                  send(PageMapMessage.Walked({ binding, from: focusedStop() })),
-              }),
-              {
-                id: "map.search.focus",
-                keys: ["/"],
-                title: "find in Page Map",
-                run: () => send(PageMapMessage.FocusedSearch()),
-              },
-              {
-                id: "map.search.clear",
-                keys: ["Escape"],
-                title: "clear search",
-                when: () => filtered,
-                run: () => send(PageMapMessage.ClearedSearch()),
-              },
-            ],
-          }),
-          send,
-        );
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            withdraw();
-            paintCloseRequests();
-          }),
-        );
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            if (next.filtered === filtered) return;
-            filtered = next.filtered;
-            paintKeysWithin(host);
-            paintCloseRequests();
-          }),
-        );
+// The map's own scope on the dialog: the walk over the rows, `/` to return to search,
+// and Escape clearing a live query before closing the dialog. Both Escape rows share
+// one scope with mutually exclusive liveness so `escapeTakesAStep()` stays live across
+// the transition and a rapid second Escape closes the dialog without waiting a frame.
+const MAP_KEYS                    = (body, send) => {
+  const hasQuery = () =>
+    Boolean(body.querySelector                  (".lf-page-map-search input")?.value);
+  return {
+    at: body.parentElement ?? body,
+    title: "In the Page Map",
+    rows: [
+      ...walkKeys({
+        id: "map",
+        noun: "Entry",
+        plural: "entries",
+        step: (binding) =>
+          send(PageMapMessage.Walked({ binding, from: focusedStop() })),
       }),
-    ),
-);
+      {
+        id: "map.search.focus",
+        keys: ["/"],
+        title: "find in Page Map",
+        run: () => send(PageMapMessage.FocusedSearch()),
+      },
+      {
+        id: "map.search.clear",
+        keys: ["Escape"],
+        title: "clear search",
+        when: hasQuery,
+        run: () => send(PageMapMessage.ClearedSearch()),
+      },
+      {
+        id: "map.close",
+        keys: ["Escape"],
+        title: "close Page Map",
+        when: () => !hasQuery(),
+        run: () => send(PageMapMessage.PressedClose()),
+      },
+    ],
+  };
+};
 
 // Each step of the walk lands on the row it names (`walk`), and the panel says where it
 // stands among the rows the search shows (`stops`) for as long as the walk stands, as
@@ -651,7 +626,7 @@ export const PageMap = Html.component({
     const stops = stopsOf(groups, query);
     const body = h.div.class("lf-page-map-body");
     return (
-      hasEntries ? body.onMount(MapKeys({ filtered: model.query !== "" })) : body
+      hasEntries ? body.onMount(DeclareKeys({ declared: MAP_KEYS })) : body
     ).children(
       h.div
         .class("lf-dialog-head")

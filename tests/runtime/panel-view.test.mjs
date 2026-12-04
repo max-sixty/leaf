@@ -23,6 +23,7 @@ import {
 import { PressNews } from "/runtime/records/thread/held-news.js";
 import { timeOfDay } from "/runtime/state/presence.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
+import { settleHtmlCommands } from "./story-commands.mjs";
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = (overrides = {}) => ({
@@ -79,9 +80,6 @@ const scene = (props, steps) =>
         listSearching,
         hasStops: optionKeys.length > 0,
         activeKey,
-        searchFocused: false,
-        openingKey: props.stage?.openingKey ?? null,
-        step: 0,
       }),
     );
     if (props.stage !== null) {
@@ -1155,6 +1153,36 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
   });
 });
 
+const threadsStage = (openingKey, names, searched = false) => ({
+  openingKey,
+  route: "threads",
+  threadId: null,
+  rises: false,
+  body: {
+    kind: "threads",
+    props: {
+      drafts: [],
+      open: names.map(([key, name]) => ({
+        key,
+        heading: { pending: false, name, titled: true },
+        unread: false,
+        resolved: false,
+        userTurn: false,
+        status: null,
+        resolvedAge: null,
+      })),
+      openCount: names.length,
+      resolved: [],
+      hasResolved: false,
+      resolvedCount: 0,
+      resolvedOpen: false,
+      searched,
+      phase: "ready",
+      callbacks: null,
+    },
+  },
+});
+
 test("story: combobox search steps cycle Menu and Threads matches and guard no-ops", () => {
   story(
     baseProps({
@@ -1192,32 +1220,23 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
     (s) => {
       // With a non-empty query, stops[0] ("versions") is active by default, so stepping
       // forward lands on "find-commands" and wraps back to "versions".
-      s.send({ _tag: "SteppedSearch", direction: 1 });
-      assert.deepEqual(s.model.searchSelection, {
-        key: "find-commands",
-        mode: "menu",
-        openingKey: "m-2",
-        query: "ver",
-        step: 1,
-      });
-
-      s.send({ _tag: "SteppedSearch", direction: 1 });
-      assert.deepEqual(s.model.searchSelection, {
-        key: "versions",
-        mode: "menu",
-        openingKey: "m-2",
-        query: "ver",
-        step: 2,
-      });
-
-      s.send({ _tag: "SteppedSearch", direction: -1 });
-      assert.deepEqual(s.model.searchSelection, {
-        key: "find-commands",
-        mode: "menu",
-        openingKey: "m-2",
-        query: "ver",
-        step: 3,
-      });
+      const step = (direction) => {
+        s.send({ _tag: "SteppedSearch", direction });
+        const scrolled = settleHtmlCommands(s);
+        return [s.model.searchSelection?.key, scrolled];
+      };
+      assert.deepEqual(step(1), [
+        "find-commands",
+        [["HtmlCommand.scrollIntoView", "FloatingPanel.row[find-commands]"]],
+      ]);
+      assert.deepEqual(step(1), [
+        "versions",
+        [["HtmlCommand.scrollIntoView", "FloatingPanel.row[versions]"]],
+      ]);
+      assert.deepEqual(step(-1), [
+        "find-commands",
+        [["HtmlCommand.scrollIntoView", "FloatingPanel.row[find-commands]"]],
+      ]);
 
       s.send({ _tag: "LeftField" });
       const [{ command: leaveCmd }] = [...s.pending];
@@ -1232,121 +1251,57 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
     baseProps({
       searchMode: "threads",
       query: "",
-      stage: {
-        openingKey: "t-search",
-        route: "threads",
-        threadId: null,
-        rises: false,
-        body: {
-          kind: "threads",
-          props: {
-            drafts: [],
-            open: [
-              {
-                key: "t-first",
-                heading: { pending: false, name: "First match", titled: true },
-                unread: false,
-                resolved: false,
-                userTurn: false,
-                status: null,
-                resolvedAge: null,
-              },
-              {
-                key: "t-last",
-                heading: { pending: false, name: "Last match", titled: true },
-                unread: false,
-                resolved: false,
-                userTurn: false,
-                status: null,
-                resolvedAge: null,
-              },
-            ],
-            openCount: 2,
-            resolved: [],
-            hasResolved: false,
-            resolvedCount: 0,
-            resolvedOpen: false,
-            searched: false,
-            phase: "ready",
-            callbacks: null,
-          },
-        },
-      },
+      stage: threadsStage("t-search", [
+        ["t-first", "First match"],
+        ["t-last", "Last match"],
+      ]),
     }),
     (s) => {
       s.send({ _tag: "SteppedSearch", direction: -1 });
       assert.equal(s.model.searchSelection?.key, "t-last");
+      assert.deepEqual(settleHtmlCommands(s), [
+        ["HtmlCommand.scrollIntoView", "FloatingPanel.row[t-last]"],
+      ]);
       s.send({ _tag: "SteppedSearch", direction: 1 });
       assert.equal(s.model.searchSelection?.key, "t-first");
-      // Leaving search clears any empty-query step so reopening search starts clean.
-      s.send({ _tag: "ChangedSearchFocus", focused: true });
-      s.send({ _tag: "ChangedSearchFocus", focused: false });
+      assert.deepEqual(settleHtmlCommands(s), [
+        ["HtmlCommand.scrollIntoView", "FloatingPanel.row[t-first]"],
+      ]);
+      s.send({ _tag: "UpdatedQuery", value: "first" }).emitted({
+        _tag: "UpdatedQuery",
+        value: "first",
+      });
       assert.equal(s.model.searchSelection, null);
     },
   );
 
   // Outside list search or with empty stops, SteppedSearch is a no-op.
-  story(baseProps({ searchMode: "page", stage: null }), (s) => {
-    s.send({ _tag: "SteppedSearch", direction: 1 });
-    assert.equal(s.model.searchSelection, null);
-  });
-  story(baseProps({ searchMode: "threads", stage: null }), (s) => {
-    s.send({ _tag: "SteppedSearch", direction: 1 });
-    assert.equal(s.model.searchSelection, null);
-  });
-  story(baseProps({ searchMode: "menu", stage: null }), (s) => {
-    s.send({ _tag: "SteppedSearch", direction: 1 });
-    assert.equal(s.model.searchSelection, null);
-  });
+  for (const searchMode of ["page", "threads", "menu"]) {
+    story(baseProps({ searchMode, stage: null }), (s) => {
+      s.send({ _tag: "SteppedSearch", direction: 1 });
+      assert.equal(s.model.searchSelection, null);
+    });
+  }
 });
 
-test("mountChrome marks active combobox row with data-lf-selected and ariaActiveDescendantElement while search is focused", async () => {
+test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaActiveDescendantElement", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = mountChrome(FloatingPanelView, host);
   try {
-    const threadsStage = {
-      openingKey: "t-live",
-      route: "threads",
-      threadId: null,
-      rises: false,
-      body: {
-        kind: "threads",
-        props: {
-          drafts: [],
-          open: [
-            {
-              key: "t-1",
-              heading: { pending: false, name: "Eval lean", titled: true },
-              unread: false,
-              resolved: false,
-              userTurn: false,
-              status: null,
-              resolvedAge: null,
-            },
-            {
-              key: "t-2",
-              heading: { pending: false, name: "Eval broad", titled: true },
-              unread: false,
-              resolved: false,
-              userTurn: false,
-              status: null,
-              resolvedAge: null,
-            },
-          ],
-          openCount: 2,
-          resolved: [],
-          hasResolved: false,
-          resolvedCount: 0,
-          resolvedOpen: false,
-          searched: true,
-          phase: "ready",
-          callbacks: null,
-        },
-      },
-    };
     await root.draw(
-      baseProps({ searchMode: "threads", query: "eval", stage: threadsStage }),
+      baseProps({
+        searchMode: "threads",
+        query: "eval",
+        stage: threadsStage(
+          "t-live",
+          [
+            ["t-1", "Eval lean"],
+            ["t-2", "Eval broad"],
+          ],
+          true,
+        ),
+      }),
     );
     const input = host.querySelector("input.lf-fp-search");
     const listbox = host.querySelector('.lf-fp-stage [role="listbox"]');
@@ -1354,27 +1309,16 @@ test("mountChrome marks active combobox row with data-lf-selected and ariaActive
     assert.ok(listbox);
     assert.equal(input?.getAttribute("role"), "combobox");
     assert.equal(input?.getAttribute("aria-haspopup"), "listbox");
-    assert.equal(input?.getAttribute("aria-controls"), null);
     assert.deepEqual(input.ariaControlsElements, [listbox]);
     assert.equal(rows[0].getAttribute("role"), "option");
-    assert.equal(rows[0].getAttribute("aria-selected"), "false");
-    assert.equal(rows[0].getAttribute("data-lf-selected"), "false");
-
-    input.focus();
-    await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(rows[0].getAttribute("aria-selected"), "true");
-    assert.equal(rows[0].getAttribute("data-lf-selected"), "true");
+    assert.equal(rows[1].getAttribute("aria-selected"), "false");
     assert.equal(input.ariaActiveDescendantElement, rows[0]);
-
-    input.blur();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.equal(rows[0].getAttribute("aria-selected"), "false");
-    assert.equal(rows[0].getAttribute("data-lf-selected"), "false");
-    assert.equal(input.ariaActiveDescendantElement, null);
 
     await root.draw(baseProps({ searchMode: "page", query: "eval", stage: null }));
     assert.equal(input?.getAttribute("role"), null);
     assert.equal(input.ariaControlsElements, null);
+    assert.equal(input.ariaActiveDescendantElement, null);
   } finally {
     root.close();
     host.remove();

@@ -10,7 +10,7 @@ import { pressAttributes } from "../lib/controls.js";
 import { actionSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
 import { WatchCopy } from "../transport/copy-control.js";
-import { PanelRowRef } from "./panel-helpers.js";
+import { optionAttrs, PanelRowRef } from "./panel-helpers.js";
 
 export const menuRow =      (
   h             ,
@@ -57,15 +57,7 @@ export const CopyMenuRow =      (
   menuRow(h, `Copy ${label}`, actionSvg(h, "copy", "lf-fp-copy-icon"))
     .key(key)
     .ref(PanelRowRef.at(key))
-    .attr("role", combobox ? "option" : undefined)
-    .attr(
-      "aria-selected",
-      combobox && !disabled ? (selected ? "true" : "false") : undefined,
-    )
-    .attr(
-      "data-lf-selected",
-      combobox && !disabled ? (selected ? "true" : "false") : undefined,
-    )
+    .attrs(optionAttrs(combobox, selected, disabled))
     .attr("data-lf-walk-key", disabled ? undefined : key)
     .attr("data-lf-row", row)
     .disabled(disabled)

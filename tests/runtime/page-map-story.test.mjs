@@ -101,13 +101,6 @@ test("the walk steps over the rows the search shows, passing a status by", () =>
     assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
   }));
 
-test("FocusedSearch focuses the search input without clearing the query", () =>
-  story((s) => {
-    s.send({ _tag: "Searched", query: "plan" }).send({ _tag: "FocusedSearch" });
-    assert.equal(s.model.query, "plan");
-    assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
-  }));
-
 test("clearing the search empties the query and returns focus to the search input", () =>
   story((s) => {
     s.send({ _tag: "Searched", query: "plan" }).send({ _tag: "ClearedSearch" });

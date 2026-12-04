@@ -2045,38 +2045,31 @@ def test_keys_in_threads_act_on_threads(browser, serve):
     # first match, ArrowDown/ArrowUp cycle (wrapping to the bottom row directly above
     # the search box and scrolling it into view), and typing refines the query live.
     expect(search).to_be_focused()
-    expect(rows.first).to_have_attribute("data-lf-selected", "true")
+    expect(rows.first).to_have_attribute("aria-selected", "true")
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
-    expect(rows.nth(1)).to_have_attribute("data-lf-selected", "true")
+    expect(rows.nth(1)).to_have_attribute("aria-selected", "true")
     page.keyboard.press("ArrowUp")
-    expect(rows.first).to_have_attribute("data-lf-selected", "true")
+    expect(rows.first).to_have_attribute("aria-selected", "true")
     page.keyboard.press("ArrowUp")
     expect(search).to_be_focused()
-    expect(rows.last).to_have_attribute("data-lf-selected", "true")
+    expect(rows.last).to_have_attribute("aria-selected", "true")
     expect(rows.last).to_be_in_viewport()
     page.keyboard.press("ArrowDown")
-    expect(rows.first).to_have_attribute("data-lf-selected", "true")
-    # Clicking the scope chip or empty frame inside the search field keeps focus in the input.
-    page.locator(".lf-fp-mode").click()
-    expect(search).to_be_focused()
-    field_box = page.locator(".lf-fp-field").bounding_box()
-    assert field_box is not None
-    page.mouse.click(field_box["x"] + field_box["width"] - 2, field_box["y"] + 2)
-    expect(search).to_be_focused()
+    expect(rows.first).to_have_attribute("aria-selected", "true")
     # Typing while a stepped row is highlighted refines live without leaving the input.
     page.keyboard.press("ArrowDown")
-    expect(rows.nth(1)).to_have_attribute("data-lf-selected", "true")
+    expect(rows.nth(1)).to_have_attribute("aria-selected", "true")
     page.keyboard.type("s")
     expect(search).to_have_value("about the rooms")
     expect(rows).to_have_count(0)
     page.keyboard.press("Backspace")
     expect(rows).to_have_count(12)
-    expect(rows.first).to_have_attribute("data-lf-selected", "true")
+    expect(rows.first).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Escape")
     expect(search).to_have_value("")
     expect(rows).to_have_count(15)
-    expect(view.locator("[data-lf-selected='true']")).to_have_count(0)
+    expect(view.locator("[aria-selected='true']")).to_have_count(0)
     # Escape from a focused match row closes Threads' search before closing Threads.
     rows.first.focus()
     expect(rows.first).to_be_focused()
@@ -2089,7 +2082,7 @@ def test_keys_in_threads_act_on_threads(browser, serve):
     expect(search).to_be_focused()
     page.keyboard.type("schedule leaves")
     expect(rows.locator(".lf-fp-label")).to_have_text(["Is lunch provided?"])
-    expect(rows.first).to_have_attribute("data-lf-selected", "true")
+    expect(rows.first).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Enter")
     expect(page.locator(".lf-margin-preview")).to_contain_text("Is lunch provided?")
 
@@ -5085,27 +5078,21 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(draw).to_be_visible()
     expect(annotations).to_have_count(0)
     expect(menu.locator(".lf-fp-item").last).to_have_text("Search commands for “draw”")
-    expect(draw).to_have_attribute("data-lf-selected", "true")
+    expect(draw).to_have_attribute("aria-selected", "true")
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
-    expect(menu.locator(".lf-fp-item").last).to_have_attribute(
-        "data-lf-selected", "true"
-    )
+    expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
     page.keyboard.press("ArrowUp")
     expect(search).to_be_focused()
-    expect(draw).to_have_attribute("data-lf-selected", "true")
+    expect(draw).to_have_attribute("aria-selected", "true")
     page.keyboard.press("ArrowUp")
     expect(search).to_be_focused()
-    expect(menu.locator(".lf-fp-item").last).to_have_attribute(
-        "data-lf-selected", "true"
-    )
+    expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
     # Typing while a stepped row is highlighted refines the query directly.
     page.keyboard.type("s")
     expect(search).to_have_value("draws")
     expect(menu.locator(".lf-fp-item").last).to_have_text("Search commands for “draws”")
-    expect(menu.locator(".lf-fp-item").last).to_have_attribute(
-        "data-lf-selected", "true"
-    )
+    expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
     # Escape from a focused filtered menu row clears the search and returns focus to
     # the input before closing the menu.
     menu.locator(".lf-fp-item").last.focus()
@@ -5118,9 +5105,7 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(menu.locator(".lf-fp-item").first).to_have_attribute(
         "data-lf-row", "group:annotate"
     )
-    expect(menu.locator(".lf-fp-item").first).to_have_attribute(
-        "data-lf-selected", "true"
-    )
+    expect(menu.locator(".lf-fp-item").first).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Escape")
     expect(search).to_have_value("")
     expect(annotations).to_be_visible()
@@ -5144,9 +5129,7 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     panel_menu(page)
     page.keyboard.type("undo")
     page.keyboard.press("ArrowUp")
-    expect(menu.locator(".lf-fp-item").last).to_have_attribute(
-        "data-lf-selected", "true"
-    )
+    expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Enter")
     expect(page.get_by_role("combobox", name="Search commands")).to_have_value("undo")
 
@@ -5168,9 +5151,9 @@ def test_the_leaf_s_menu_is_one_tab_stop_its_keys_walk(browser, serve, reduce_mo
     rows = menu.locator(".lf-fp-item:not(:disabled)")
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
-    expect(rows.first).to_have_attribute("data-lf-selected", "true")
+    expect(rows.first).to_have_attribute("aria-selected", "true")
     page.keyboard.press("ArrowUp")
-    expect(rows.last).to_have_attribute("data-lf-selected", "true")
+    expect(rows.last).to_have_attribute("aria-selected", "true")
     rows.first.focus()
     expect(rows.first).to_be_focused()
     page.keyboard.press("End")

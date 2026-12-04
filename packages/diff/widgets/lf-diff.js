@@ -1213,7 +1213,6 @@ export const DiffMessage = UiSchema.TaggedEnum({
   PressedSearchKey: {},
   PressedClearFilter: {},
   PressedLeaveFilter: {},
-  PressedOpenFirstFile: {},
   PressedFoldAll: {},
   FoldedAll: { paths: Schema.Array(Schema.String), open: Schema.Boolean },
   ToggledFile: { path: Schema.String, open: Schema.Boolean },
@@ -1684,32 +1683,6 @@ export const Land = Command.make(
       const refs = yield* Renderer.Refs;
       const body = Option.getOrNull(yield* refs.lookup(BodyRef));
       const words = body && landOn(body, unit, path, key, every);
-      return words ? DiffMessage.Landed({ words }) : Component.noop;
-    }),
-);
-
-/** Open the first matching file if closed, and land on its header. */
-export const OpenFirstFile = Command.make(
-  "OpenFirstDiffFile",
-  {
-    args: {
-      path: Schema.String,
-      open: Schema.Boolean,
-      every: Schema.Boolean,
-    },
-  },
-  ({ path, open, every }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const body = Option.getOrNull(yield* refs.lookup(BodyRef));
-      if (!body) return Component.noop;
-      if (open) {
-        const fold = fileIn(body, path)?.querySelector                    (
-          ":scope > .lf-diff-fold",
-        );
-        if (fold && !fold.open) fold.open = true;
-      }
-      const words = landOn(body, "file", path, "", every);
       return words ? DiffMessage.Landed({ words }) : Component.noop;
     }),
 );
@@ -2636,7 +2609,8 @@ function tools(h   , derived         , query        ) {
   };
   // Exact-element scope on the filter input so ArrowDown and Enter stand ahead of
   // text-entry claims: ArrowDown lands on the first matching file header without
-  // toggling it, and Enter opens that file if collapsed and lands on its header.
+  // toggling it, and Enter reuses the hunk walk (opening a collapsed match and landing
+  // on its first hunk, or landing on the file header when only metadata files match).
   const searchKeys                         = {
     title: "In a diff review's filter",
     rows: [
@@ -2654,7 +2628,10 @@ function tools(h   , derived         , query        ) {
         title: "open first file",
         travels: true,
         when: shown > 0,
-        message: DiffMessage.PressedOpenFirstFile(),
+        message: DiffMessage.PressedStep({
+          unit: folds.length > 0 ? "hunk" : "file",
+          back: false,
+        }),
       },
     ],
   };
@@ -3242,24 +3219,6 @@ export const Diff = Html.component({
     PressedClearFilter: ($) =>
       $.evolve({ query: "", hold: "" }).run(ReturnFocus.make({ toSearch: true })),
     PressedLeaveFilter: ($) => $.run(ReturnFocus.make({ toSearch: false })),
-    PressedOpenFirstFile: ($) => {
-      const first = derive($.props, $.model).shown[0];
-      if (!first) return $.model;
-      const open = first.textual && !first.open;
-      const step = open
-        ? $.evolve({
-            folds: { ...$.model.folds, [first.path]: true },
-            rendered: inView($.props, $.model, [first.path]),
-          })
-        : $;
-      return step.run(
-        OpenFirstFile.make({
-          path: first.path,
-          open,
-          every: $.props.singleFile,
-        }),
-      );
-    },
     PressedFoldAll: ($) =>
       $.run(
         FoldAll.make({

@@ -3,6 +3,7 @@ formatting shared by browser and server reads, plus browser page reporting (`rep
 """
 
 import math
+import statistics
 from collections.abc import Container, Hashable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
@@ -113,17 +114,17 @@ def exponent(
     a + b n^k grows, or None where it doesn't grow over all of them.
 
     Each step from one size to the next grows by (c' - c) / (n' - n) per size, a rate
-    taken at the step's middle, (n + n') / 2, and the rates of two steps in a row
-    stand at the ratio of their middles to the power k - 1. A constant part cancels in
-    each step's growth, so k is the growing part's however large the fixed part, and
-    exact for k of 1 and 2. Of the pairs of steps, the lowest k counts. A step that
-    grows by less than `floor` is what the page does on its own clock
+    taken at the step's middle, (n + n') / 2, and the rates stand at the ratio of
+    their middles to the power k - 1, so k is one more than the least-squares slope of
+    the rates' logs on the middles'. A constant part cancels in each step's growth, so
+    k is the growing part's however large the fixed part, and exact for k of 1 and 2.
+    A step that grows by less than `floor` is what the page does on its own clock
     (`COUNT_FLOORS`), so a count with such a step doesn't grow.
 
     With `script`, the count is of the page's script, which a run's timing can
     repeat: one pass more of the page's work, or one more tick of a timer, at one size
     and not the next jolts the steps. 531, 787, 1,555 and 4,115 runs over 32-256,
-    linear work that took a pass more at 32 and 256 than at 64 and 128, read k = 1.6
+    linear work that took a pass more at 32 and 256 than at 64 and 128, read k = 1.7
     from the steps. So a script count's k is also no more than its own growth gives,
     log(c_last / c_first) over log(n_last / n_first), which reads 1.0 there. A pass
     more at most doubles a count, which raises that by at most 0.33 over 32-256, so
@@ -137,10 +138,7 @@ def exponent(
         (math.log((n + after) / 2), math.log((grown - count) / (after - n)))
         for (n, count), (after, grown) in steps
     ]
-    k = min(
-        1 + (rate - earlier) / (middle - before)
-        for (before, earlier), (middle, rate) in pairwise(rates)
-    )
+    k = 1 + statistics.linear_regression(*zip(*rates, strict=True)).slope
     (smallest, first), (largest, last) = steps[0][0], steps[-1][1]
     if script and first > 0:
         return min(k, math.log(last / first) / math.log(largest / smallest))

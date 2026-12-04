@@ -1015,7 +1015,9 @@ def comparison_view(url):
 
 
 def holding(page, held, count, what):
-    """Wait until `held` has collected `count` requests the route put there."""
+    """Wait until `held` has collected `count` requests the route put there. Call it
+    before reading the list, since the ledger counts a send before the route's
+    handler runs."""
     deadline = time.monotonic() + render_checks_model.SERVED_TIMEOUT_MS / 1000
     while len(held) < count:
         if time.monotonic() >= deadline:
@@ -1349,7 +1351,9 @@ def wait_for_check_api(page, predicate: str, arg=None, **kwargs):
 # tests/AGENTS.md, "Test-made noise". A refused event
 # request remains unresolved, deliberately: the outbox keeps its attempt and retries.
 def refuse(route):
-    """Stop this request with nothing for the page's console to report."""
+    """Stop this request with nothing for the page's console to report. A route that
+    keeps refusing `**/api/state*` meets the page's endless retries; `CutOff` holds
+    state reads."""
     route.abort("aborted")
 
 
@@ -1359,7 +1363,10 @@ def refuse(route):
 def fetch_whole_state(route, **fetch):
     """Fetch this state read, or this event with the state its answer carries, as a
     whole reading; return the response and its body. `fetch` overrides the request
-    as `Route.fetch` takes it."""
+    as `Route.fetch` takes it. While a route fetches and withholds an event's answer,
+    freshness reads still name the append, so a test attaches its listeners before the
+    fetch, and releases held routes with `page.unroute_all(behavior="wait")`, or
+    `"ignoreErrors"` in failure cleanup that may still hold requests."""
     headers = {
         name: value
         for name, value in route.request.headers.items()
@@ -2911,7 +2918,9 @@ def primed(browser, prepare):
     The wrapper preserves the supplied browser's instrumentation and real version;
     contexts have no version and are used only by callers that do not need one.
     `prepare` installs external controls such as routes. Use `browser.unwatched`
-    when the product call itself must report an intentionally faulty page."""
+    when the product call itself must report an intentionally faulty page. A raw or
+    `browser.unwatched` page isn't set up for a route added after it navigates, so its
+    routes go in here."""
 
     def new_page(**kwargs):
         page = browser.new_page(**kwargs)

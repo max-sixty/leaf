@@ -1,9 +1,8 @@
 # Packages
 
-`../skills/leaf/references/extending-leaf.md` owns the package contract, what a behavior
-module must do, the public browser API, and the interface goals other authors' packages get.
-`../browser/AGENTS.md` holds the browser-wide rules a module must keep, including "Leaf's
-interface", which binds the bundled packages, and "Renderers", which Effect UI widgets follow.
+`../skills/leaf/references/extending-leaf.md` owns the package contract, and
+`../browser/AGENTS.md` the browser-wide rules a bundled package keeps ("Leaf's
+interface", "Renderers").
 
 ## A widget's need of Leaf
 
@@ -57,7 +56,6 @@ Each capability a package leans on Leaf for takes one form:
 | Leaf's look for a part the widget draws        | A control built by its role, or a class                | "Commands and keyboard routes"                        |
 | A part of an element Leaf builds in the widget | A class on that part                                   | "Focus, step landings, and popovers"                  |
 
-Standard HTML, CSS, and browser APIs belong to the platform, not Leaf's interface, and
-nor does `/runtime/lib/` (shared web code). Scroll and sticky-header custom properties
-are under "Reading regions, sticky headers, motion, and notices", and resolved-thread
-parts under "Threads, visual parts, and margin contributions".
+Scroll and sticky-header custom properties are under "Reading regions, sticky
+headers, motion, and notices", and resolved-thread parts under "Threads, visual parts,
+and margin contributions".

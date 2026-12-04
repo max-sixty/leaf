@@ -242,11 +242,15 @@ leaf-text.lf-fab-input,
  *
  * The end edge is the last child, rather than the last child the check passes, except
  * for a widget's outlet (`data-lf-authored`), which holds the author's children before
- * the controls the widget draws after them, such as a card's Move to buttons. Counting
- * from the end on every element would make Firefox restyle the whole page on each
- * insertion into `main` (browser/AGENTS.md, "What a style rule costs"), and the
- * outlet's key keeps that count to outlets. So an author's frame whose last child
- * fails the check, as a trailing `template` does, keeps its last block's end margin.
+ * the controls the widget draws after them, such as a card's Move to buttons. Once
+ * Firefox has asked a position counted from the end of a box's children, such as
+ * `:nth-last-child()` or `:last-of-type`, it restyles the box and everything in it
+ * whenever a child is inserted or removed; a position counted from the start restyles
+ * the later siblings and everything in them, and `:last-child` only the children at the
+ * edge. Counting from the end on every element would make Firefox restyle the whole
+ * page on each insertion into `main`, and the outlet's key keeps that count to
+ * outlets. So an author's frame whose last child fails the check, as a trailing
+ * `template` does, keeps its last block's end margin.
  * The start edge keeps its unkeyed position, which costs Firefox the restyle of the
  * later siblings on each insertion: the box a widget without an outlet prepends
  * (effect-widget.js, `#box`) and a suggestion's quiet word stand first outside any

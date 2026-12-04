@@ -104,8 +104,8 @@ lf-text-document .lf-text-document-run > *::before {
 /* Syntax colour on a listing's text (lf-text-document.js, `tokenHighlight`): one
    highlight for each colour of the token theme (build/entries/syntax/entry.mjs,
    `leafTheme`), named by its variable. A test holds this list to the theme's. Each
-   rule names the rows, whose text is all these ranges paint (browser/AGENTS.md,
-   "What a style rule costs"). */
+   rule names the rows, whose text is all these ranges paint (browser/runtime/marks.css
+   says why). */
 lf-text-document .lf-text-document-run > *::highlight(lf-token-syn-comment) {
   color: var(--lf-syn-comment);
 }
@@ -153,8 +153,8 @@ lf-text-document .lf-text-document-run:only-child {
   .lf-text-document-run {
   content-visibility: visible;
   /* Each row's rule names the run as its ancestor, which lets Chromium pass over the
-     rule for an element outside one (browser/AGENTS.md, "A rule costs only the
-     elements it could style"); `&::before` nested in `& > *` names none. */
+     rule for an element outside one (`leaf-css/selector-subject-key`); `&::before`
+     nested in `& > *` names none. */
   & > * {
     counter-increment: none;
   }

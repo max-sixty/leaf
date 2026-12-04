@@ -2376,8 +2376,10 @@ export default [
       "leaf-css/no-rounded-side-edge": "error",
       "leaf-css/has-typed-subject": "error",
       "leaf-css/no-has-focus": "error",
-      // Firefox files no `[class…]` selector under a class name (browser/AGENTS.md,
-      // "What a style rule costs").
+      // Firefox can't file an attribute selector on `class` under a class name. So a
+      // `:has()` that reads one, such as `[class^="layout-"]`, directly or through a
+      // nested rule's `&`, is asked again on every class change below it, and Firefox
+      // restyles everything its anchors hold. Name the classes instead.
       "css/selector-complexity": ["error", { disallowAttributes: ["class"] }],
       "leaf-css/has-sibling-rare-subject": "error",
       "leaf-css/layout-style-isolation": "error",
@@ -2429,8 +2431,7 @@ export default [
     rules: { "leaf-css/theme-lifts": "off" },
   },
   {
-    // Page-side sheets composed into documents (`browser/AGENTS.md`, "A rule costs only
-    // the elements it could style"), including imported vendor sheets such as
+    // Page-side sheets composed into documents, including imported vendor sheets such as
     // `browser/styles/vendor/webawesome-theme.css` and `page-controls.css`.
     files: PAGE_SIDE_SHEETS,
     plugins: { css, "leaf-css": cssPlugin },

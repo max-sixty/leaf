@@ -308,8 +308,7 @@
    outline is, so a drawing's own stroke rules leave the mark standing while it shows;
    its words keep their own.
    `svg` stands as an ancestor of its own, by which Chromium passes over these rules
-   outside a drawing (browser/AGENTS.md, "A rule costs only the elements it could
-   style"). */
+   outside a drawing (`leaf-css/selector-subject-key`). */
 :where(svg)
   :where(:not(foreignObject *)):where(
     [data-lf-aimed],

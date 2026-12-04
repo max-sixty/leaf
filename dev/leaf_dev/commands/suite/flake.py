@@ -89,7 +89,10 @@ RESULTS = ("passed", "failed", "error", "skipped", "not run")
     "--cpu-throttle",
     "throttle",
     type=click.FloatRange(min=1),
-    help="Slow every Chromium page the tests open this many times.",
+    help=(
+        "Slow every Chromium page the tests open this many times. Rates from 6 to 20"
+        " have reproduced CI-only findings; try more than one."
+    ),
 )
 def flake(
     selection: tuple[str, ...],

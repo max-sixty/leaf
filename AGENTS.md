@@ -366,10 +366,18 @@ Actions, so other instructions neither repeat this file's rules nor send their r
 back to them, though they may point to a detail it holds. A session that changes or
 reviews an area also reads that area's `AGENTS.md`. A skill reaches only the sessions
 that load it, and subagents and Tend's runs often don't load one. So an `AGENTS.md`
-holds the instructions whose
-omission could let a change break something: goals, invariants that span modules,
-who owns what, the criteria a change or review is judged by, and the checks to run,
-each stated as a goal rather than as steps. Instructions for one kind of task, such
+holds the instructions whose omission could let a change break something: goals,
+invariants that span modules, who owns what, the criteria a change or review is
+judged by, and the checks to run, each stated as a goal rather than as steps.
+
+Every session that works in an area reads the whole of its `AGENTS.md`, so an area's
+file holds only what most changes there must weigh. A trap that only some changes
+meet, such as an engine behavior that makes a style rule costly, is explained where
+those changes meet it: in the comment of the check that refuses it, or in the header
+of the module whose code avoids it. The area's `AGENTS.md` names the goal the trap
+would break and the check that guards it.
+
+Instructions for one kind of task, such
 as previewing a page, proving a visible change or landing, go in a project skill
 such as `/developing-leaf`, since a session that misses them does the task slower or
 worse but breaks nothing. They don't go in the shipped `/leaf` skill. A procedure

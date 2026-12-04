@@ -83,15 +83,16 @@ lf-options {
   --lf-options-row-width: initial;
   --lf-missing-add: initial;
   --lf-missing-cells: initial;
-  /* A picked row's or cell's ground: the card a step toward the settled colour, deeper
-   * than the aim's wash (below), so a pick still shows where the focus ring covers its
-   * ring and a digit takes its check, but no deeper than keeps the muted words an
-   * option holds, such as its mark's word and a § reference, at 4.5:1 on it
-   * (tokens.css, `--lf-muted`). Rejected: the settled tint, the chips' ground, which
-   * stands no deeper than the aim's wash and differs from it only in chroma, so over a
-   * whole card it reads as khaki on the reading theme's paper, and it hides the card's
-   * own chips. */
-  --lf-picked-ground: color-mix(in srgb, var(--lf-card) 85%, var(--lf-ink-2));
+  /* A picked row's or cell's ground: the user's green wash in light and a lifted dark
+   * sage in dark, keeping --lf-muted words above 4.5:1 (tokens.css) and staying
+   * lighter than --lf-chip in light so tags and inline code keep their contrast against
+   * the card. Hue separates a pick from the neutral aim wash when keyboard focus covers
+   * the border and a digit replaces the check. The user chose sage green with a 1.5px
+   * --lf-ok contour over neutral grey, ink blue, and monochrome alternatives. */
+  --lf-picked-ground: light-dark(
+    var(--lf-ok-wash),
+    color-mix(in oklab, var(--lf-card) 86%, var(--lf-ok))
+  );
   container-type: inline-size;
 }
 /* Options are read as lines of text, so the group keeps the reading measure as its
@@ -305,10 +306,9 @@ lf-options:has(
     }
   }
 }
-/* A pick stands on the picked ground (above) in every form, edged in the settled
- * colour, since the ground alone stands about 1.5:1 against the card: a card standing
- * alone by the border it has, a row standing alone and a live cell, joined or apart, by
- * a ring inside its edge (below). */
+/* A pick stands on the picked ground (above) in every form, edged in the user's
+ * green (`--lf-ok`): a card standing alone by the border it has, a row standing alone
+ * and a live cell, joined or apart, by a 1.5px ring inside its edge (below). */
 @container style(--lf-joined: 0) {
   @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
     :scope:has(
@@ -317,7 +317,7 @@ lf-options:has(
     ) {
       :is(&, & :where([data-lf-authored])) > lf-option[selected] {
         --lf-ground: var(--lf-picked-ground);
-        border-color: var(--lf-ink-2);
+        border-color: var(--lf-ok);
         background: var(--lf-ground);
       }
     }
@@ -485,8 +485,8 @@ lf-options:has(
    * runtime/lib/icon-paths.js), so the option's ground shows through the check. A ✓
    * glyph needed a type size of its own, 8px, to stand clear of the ring. */
   :scope[selected] [part~="mark"]::before {
-    border-color: var(--lf-ink-2);
-    background: var(--lf-ink-2);
+    border-color: var(--lf-ok);
+    background: var(--lf-ok);
     mask:
       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E")
         center / 9px no-repeat,
@@ -656,10 +656,10 @@ lf-options:has(
         background-color: var(--lf-ground);
       }
       /* The aim wash: the cell under the pointer or the keyboard deepens toward the ink,
-       * which reads in both palettes. A pick keeps its ground: it already stands deeper
-       * than the wash, and washing it deeper would take its muted words below 4.5:1
-       * (tokens.css, `--lf-muted`). The fill is not transitioned, since the tokens
-       * change when the palette flips and every cell would animate between them. */
+       * which reads in both palettes. A pick keeps its sage ground, since washing it
+       * toward neutral ink would muddy the tint. The fill is not transitioned, since
+       * the tokens change when the palette flips and every cell would animate between
+       * them. */
       :is(&, & :where([data-lf-authored]))
         > lf-option:not([selected])[data-lf-control-focus] {
         --lf-ground: color-mix(in srgb, var(--lf-fill) 92%, var(--lf-ink));
@@ -673,7 +673,7 @@ lf-options:has(
        * (above). */
       :is(&, & :where([data-lf-authored])) > lf-option[selected] {
         --lf-fill: var(--lf-picked-ground);
-        box-shadow: inset 0 0 0 2px var(--lf-ink-2);
+        box-shadow: inset 0 0 0 1.5px var(--lf-ok);
       }
       /* The control owns focus at row scale: the mark's ring stays off and the row
        * draws an inset ring (below). */
@@ -1137,7 +1137,7 @@ lf-options:has(
       :is(&, & :where([data-lf-authored])) > lf-option[selected] {
         --lf-ground: var(--lf-picked-ground);
         background: var(--lf-ground);
-        box-shadow: inset 0 0 0 2px var(--lf-ink-2);
+        box-shadow: inset 0 0 0 1.5px var(--lf-ok);
       }
     }
   }

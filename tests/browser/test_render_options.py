@@ -934,7 +934,7 @@ def test_each_shape_of_obligation_leads_with_its_question_and_joins_its_cells(
             )
 
     with subtests.test("a picked cell rings every side alike"):
-        # A pick rings its cell in the settled colour, inside the joined frame. A hairline cast
+        # A pick rings its cell in the user's green (`--lf-ok`), inside the joined frame. A hairline cast
         # over the next cell lay over the ring's lower edge and left it half as thick as
         # the other three, reading as the grey divider rather than the pick's edge;
         # standing the pick above its neighbours only moved the cut onto the pick above
@@ -954,7 +954,7 @@ def test_each_shape_of_obligation_leads_with_its_question_and_joins_its_cells(
                  const context = document.createElement('canvas')
                    .getContext('2d', {willReadFrequently: true});
                  const probe = document.body.appendChild(document.createElement('i'));
-                 probe.style.color = 'var(--lf-ink-2)';
+                 probe.style.color = 'var(--lf-ok)';
                  const paints = [
                    getComputedStyle(probe).color,
                    getComputedStyle(document.querySelector('#c-redis')).backgroundColor,

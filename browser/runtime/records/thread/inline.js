@@ -216,7 +216,8 @@ class ThreadSeat {
         () => this.#repaint(),
       );
     const prior = this.#shown;
-    const shown = this.#held ? this.#held.hold(model) : model;
+    const candidate = this.#held?.prepare(model) ?? null;
+    const shown = candidate ? candidate.reading : model;
     const foot = shown.response ? this.#response() : null;
     this.#shown = shown;
     const added = shown.threads.filter(
@@ -301,6 +302,10 @@ class ThreadSeat {
     };
     this.#place = place;
     place();
+    // What the seat drew is the baseline its held news reads the next reading against,
+    // and a release it drew is shown once its views' draws commit (thread-card.js,
+    // `committed`).
+    candidate?.commit(Promise.all(drawn.map(({ view }) => view.committed())));
     let immediate = false;
     for (const [key, retirement] of this.#folding) {
       if (retirement.played) continue;

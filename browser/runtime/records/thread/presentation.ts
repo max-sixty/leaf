@@ -136,13 +136,17 @@ export function createThreadPresentation({
   const composingAtom = Atom.make(surfaceView.composition.active).pipe(
     Atom.withEquality(sameFields),
   );
-  // The saved comment drafts, each by its context and the words it is about, which
-  // placement places. A reply's or a rewrite's draft is about no place on the page, so
-  // one starting or ending, as a reply's first words do, moves nothing here.
+  // The saved comment drafts, each by its context, the words it is about, which
+  // placement places, and its drawing, which the page's ink draws (`drawingPaint`,
+  // which still reads the drawings itself as it paints). A reply's or a rewrite's draft
+  // is about no place on the page, so one starting or ending, as a reply's first words
+  // do, moves nothing here.
   const savedAtom = Atom.make((get) =>
     get(draftsAtom).flatMap((draft) => {
       const anchor = draftAnchor(draft);
-      return anchor ? [{ context: draft.context, anchor }] : [];
+      if (!anchor || draft.part !== "comment") return [];
+      const drawing = draft.payload?.drawing ?? null;
+      return [{ context: draft.context, anchor, drawing }];
     }),
   ).pipe(Atom.withEquality(alike));
   // The region's reading, each field one value the paint draws from, so a reading that
@@ -233,7 +237,7 @@ export function createThreadPresentation({
       };
       placeTargets();
       const primaryPreparation = primary?.owner.isConnected
-        ? primary.reader.prepare(context, collection, abort.signal)
+        ? primary.reader.prepare(context, collection, reading.document, abort.signal)
         : null;
 
       const primaryCandidate =
@@ -282,17 +286,15 @@ export function createThreadPresentation({
       // rather than when the whole pass settles. The margin's claim for what this
       // commit moved lands when this stretch's batch ends, so its commit is read a
       // microtask later. A margin owing no repaint has already committed; one that
-      // repaints commits in the pipeline pass that follows. Continuity may reveal a
-      // route needing this very presenter, and never joins the ticket it is completing.
-      // Once the user is placed, a thread the primary held as the last resort goes
-      // back to the page where the page now draws its place
-      // (records/thread/destination.js, `returnToPage`). A pass that a write in its own
-      // commit superseded leaves both to the pass that supersedes it, which holds where
-      // the user is as that commit left them.
-      if (!current()) return;
-      void Promise.resolve()
-        .then(marginCommitted)
-        .then(() => continueReplies(restorePlace))
+      // repaints commits in the pipeline pass that follows. A claim that supersedes this
+      // pass before then, a write in its own commit included, ends it there, and the
+      // pass that supersedes it holds where the user is as this one left them.
+      // Continuity may reveal a route needing this very presenter, and never joins the
+      // ticket it is completing. Once the user is placed, a thread the primary held as
+      // the last resort goes back to the page where the page now draws its place
+      // (records/thread/destination.js, `returnToPage`).
+      yield* Effect.promise(() => Promise.resolve().then(marginCommitted));
+      void continueReplies(restorePlace)
         .then(returnToPage)
         .catch((error) => reportPageError(error, `Reply continuation failed`));
       yield* Effect.promise(() => whenWidgetsPresented(readerWidgets));

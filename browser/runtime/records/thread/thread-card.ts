@@ -1013,9 +1013,7 @@ export class ThreadView {
       this.#quoted.set(model.source);
       this.#quoteEffect ??= this.#followQuote();
     });
-    const unread = this.#unreadSeat
-      ? (threadNamed(model.key)?.unread.length ?? 0) > 0
-      : null;
+    const unread = this.#unreadSeat ? model.source.unread.length > 0 : null;
     drawHead?.({
       resolved: model.resolved,
       news: model.news ?? null,

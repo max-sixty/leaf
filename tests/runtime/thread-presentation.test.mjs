@@ -6,7 +6,10 @@ import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import {
   applicationState,
   attachWidgetPresentation,
+  regionPresenter,
+  whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
+import { createThreadDestinations } from "/runtime/records/thread/destination.js";
 import { createThreadPresentation } from "/runtime/records/thread/presentation.js";
 import { registerThreadSeat } from "/runtime/records/thread/surfaces.js";
 import { showHeld } from "/runtime/records/thread/held-news.js";
@@ -92,7 +95,11 @@ const surfaceView = {
 // The page's thread presenter with every capability but the ones a test watches
 // standing still: `passes` counts the passes that began, and `returns` the times a
 // pass, once drawn, asked the primary reader to give its last-resort threads back.
-function threadPresenter({ readDraft = () => CLOSED_DRAFT, finishPlacement } = {}) {
+function threadPresenter({
+  readDraft = () => CLOSED_DRAFT,
+  finishPlacement,
+  marginCommitted = () => Promise.resolve(),
+} = {}) {
   const counts = { passes: 0, returns: 0 };
   const presenter = createThreadPresentation({
     surfaceView: {
@@ -115,7 +122,7 @@ function threadPresenter({ readDraft = () => CLOSED_DRAFT, finishPlacement } = {
     },
     threadAt: () => null,
     travellingTo: () => false,
-    marginCommitted: () => Promise.resolve(),
+    marginCommitted,
     read: {
       begin() {
         counts.passes++;
@@ -153,6 +160,16 @@ function seatOn(id) {
     },
   };
 }
+// Whether `promise` has settled once the tasks queued now have run.
+const settledNow = async (promise) => {
+  let settled = false;
+  void promise.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  await turns();
+  return settled;
+};
 const turns = async (count = 10) => {
   for (let turn = 0; turn < count; turn++)
     await new Promise((resolve) => globalThis.setImmediate(resolve));
@@ -220,6 +237,11 @@ test("held news a page seat shows waits for no widget the primary reader holds",
   assert.ok(shown, "the seat holds news of the thread");
   await shown;
   assert.equal(drawn(), true);
+  // The thread's presentation still stands until the widget is prepared.
+  const presented = whenApplicationPresented();
+  assert.equal(await settledNow(presented), false);
+  preparation.resolve();
+  assert.equal(await settledNow(presented), true);
 });
 
 // A seat reads the replies being written in the presenter's reading, and no draw writes
@@ -270,9 +292,27 @@ test("a reply's saved words claim no thread pass, and a comment draft's do", asy
   saveDraft(reply, "A reply being written");
   await turns();
   assert.equal(counts.passes - passes, 0);
-  saveDraft(comment, "A comment being written", { anchor: { section: page.owner.id } });
+  const anchor = { section: page.owner.id };
+  saveDraft(comment, "A comment being written", { anchor });
   await turns();
   assert.equal(counts.passes - passes, 1);
+  // The page's ink draws the comment's drawing, so another tab's stroke on it, or its
+  // removal, claims a pass too.
+  const stroke = (x) => ({
+    target: "element",
+    strokes: [
+      [
+        [x, 0],
+        [x, 1],
+      ],
+    ],
+  });
+  saveDraft(comment, "A comment being written", { anchor, drawing: stroke(0) });
+  await turns();
+  assert.equal(counts.passes - passes, 2);
+  saveDraft(comment, "A comment being written", { anchor, drawing: null });
+  await turns();
+  assert.equal(counts.passes - passes, 3);
 });
 
 // Continuity and the last-resort return follow the pass that drew last: a pass that a
@@ -296,5 +336,80 @@ test("a pass superseded by a write in its own commit leaves continuity to the ne
   await presenter.present();
   await turns();
   assert.deepEqual(counts, { passes: 2, returns: 1 });
-  assert.equal(counts.returns, 1);
+});
+
+// A pass superseded while it waits for the margin to commit what it moved ends there,
+// and only the pass that supersedes it carries the user on and gives threads back.
+test("a pass superseded while the margin commits leaves continuity to the next", async (t) => {
+  applicationState.setPhase("ready");
+  const page = seatOn("margin-wait-seat");
+  serve([threadOf(page.owner.id, [said("mw1", page.owner.id)])]);
+  const margins = [];
+  let ended = false;
+  const { presenter, counts } = threadPresenter({
+    marginCommitted: () => {
+      // The presenter outlives the test, and its later passes wait on nothing.
+      if (ended) return Promise.resolve();
+      const committed = Promise.withResolvers();
+      margins.push(committed);
+      return committed.promise;
+    },
+  });
+  t.after(() => {
+    ended = true;
+    page.end();
+  });
+  void presenter.present();
+  await turns();
+  assert.equal(margins.length, 1);
+  void presenter.present();
+  await turns();
+  assert.equal(margins.length, 2);
+  for (const committed of margins) committed.resolve();
+  await turns();
+  assert.deepEqual(counts, { passes: 2, returns: 1 });
+});
+
+// A route to a message a seat holds back waits for the seat to draw it, which a failing
+// stage elsewhere in the page's presentation neither delays nor fails.
+test("a route to a held message lands though another stage fails meanwhile", async (t) => {
+  boxesOnScreen(t);
+  applicationState.setPhase("ready");
+  const page = seatOn("route-seat");
+  const first = said("rt1", page.owner.id);
+  serve([threadOf(page.owner.id, [first])]);
+  const { presenter } = threadPresenter();
+  let failing = false;
+  const sibling = regionPresenter({
+    region: "probe-failing-sibling",
+    reading: () => ({}),
+    paint: () => {
+      if (failing) throw new Error("another stage failed");
+    },
+  });
+  const destinations = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAtWith: () => null,
+    scrollToThread: async () => true,
+    revealThread: async () => true,
+    arrive: async () => true,
+  });
+  t.after(() => {
+    sibling.disconnect();
+    page.end();
+  });
+  await presenter.present();
+  const reply = said("rt2", page.owner.id, { author: "agent", seq: 2 });
+  serve([threadOf(page.owner.id, [first, reply])]);
+  await turns();
+  assert.equal(page.owner.querySelector('[data-lf-message="rt2"]'), null);
+  failing = true;
+  void sibling.present().catch(() => {});
+  const landed = await destinations.openPageThread("rt2", {
+    part: "message",
+    focus: false,
+    travel: false,
+  });
+  assert.equal(landed, page.owner.querySelector('[data-lf-message="rt2"]'));
+  assert.ok(landed);
 });

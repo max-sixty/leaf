@@ -141,6 +141,7 @@ import { isReaction, messageKey, turns } from "../../state/thread/model.js";
 import { threadIdNamed, threadStateAtom } from "./state.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { runtime } from "../../state/context.js";
+import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { onCurrentLocation, focused } from "../../dom/focus.js";
 import {
   onReadingInterrupted,
@@ -646,11 +647,13 @@ export class HeldNews {
   #changed;
   // The reading last drawn, the one each reading is read against; the threads it draws
   // holding news; the threads whose news the user asked to see, which the next reading
-  // draws as they stand, each settled once a drawn reading has taken it; and each
-  // thread's key by its id.
+  // draws as they stand, each settled once that reading is on screen; the wait `show`
+  // gives for a thread while the draw it asked for runs; and each thread's key by its
+  // id.
   #shown: HeldCollection | null = null;
   #holds: Set<string> = new Set();
   #released: Map<string, PromiseWithResolvers<void>> = new Map();
+  #waiting: Map<string, Promise<unknown>> = new Map();
   #keys: Map<string, string> = new Map();
   #stopWatching: (() => void) | null = null;
 
@@ -672,15 +675,9 @@ export class HeldNews {
   // The reading to draw from `reading`, the seat's whole reading of its threads. The first
   // reading drawn from the read log is what the seat shows on arrival, so none of it is
   // news; one drawn before the log is read, or while the server is away, is no baseline
-  // either.
-  hold<R extends HeldInput>(reading: R) {
-    const candidate = this.prepare(reading);
-    candidate.commit();
-    return candidate.reading;
-  }
-
-  // Required presenters prepare before yielding to package layout. Only the
-  // candidate actually painted becomes the baseline for the next comparison.
+  // either. Only the candidate actually drawn becomes the baseline for the next
+  // comparison (`commit`), which its drawer says once it has drawn, and gives the draw
+  // that puts it on screen (`drawn`), so a release it takes settles once it shows.
   prepare<R extends HeldInput>(reading: R) {
     const read = reading.ready;
     if (!read || !readingIsContinuous()) this.#forget();
@@ -695,15 +692,20 @@ export class HeldNews {
     else this.#stop();
     return {
       reading: shown,
-      commit: () => {
+      commit: (drawn: PromiseLike<unknown> = Promise.resolve()) => {
         // A release issued while this candidate awaited paint belongs to the next
         // reading. Consume only the intents this candidate actually drew.
+        const taken: PromiseWithResolvers<void>[] = [];
         for (const [key, release] of released)
           if (this.#released.get(key) === release) {
             this.#released.delete(key);
-            release.resolve();
+            taken.push(release);
           }
         this.#shown = read ? shown : null;
+        const settle = () => {
+          for (const release of taken) release.resolve();
+        };
+        if (taken.length) void Promise.resolve(drawn).then(settle, settle);
       },
     };
   }
@@ -753,24 +755,33 @@ export class HeldNews {
     return Object.freeze({ ...reading, threads: Object.freeze(threads) });
   }
 
-  // Shows what the seat holds of the thread `id`, and gives the draw that shows it: it
-  // settles once a reading the seat draws takes the release, or the draw this call asks
-  // for ends without drawing it. Null where the seat holds nothing of the thread.
+  // Shows what the seat holds of the thread `id`, and gives the wait for the draw that
+  // shows it, which settles once a reading the seat draws takes the release and is on
+  // screen, or once the draw this asked for ends without drawing it. Callers while that
+  // draw runs share its wait; a call after it asks for another. Null where the seat
+  // holds nothing of the thread.
   show(id: string): Promise<unknown> | null {
     const key = this.#keys.get(id);
     if (key === undefined || !this.#holds.has(key)) return null;
-    const asked = this.#released.get(key);
-    if (asked) return asked.promise;
-    const release = Promise.withResolvers<void>();
-    this.#released.set(key, release);
+    const waiting = this.#waiting.get(key);
+    if (waiting) return waiting;
+    let release = this.#released.get(key);
+    if (!release) this.#released.set(key, (release = Promise.withResolvers()));
     // A thread held while the user acts in it has a newer reading on its way, which
     // draws it as it stands; drawing the one held now would show a state that reading
-    // replaces in the same task.
-    if (gesturedOn(readAtom(threadStateAtom).gestured, id)) return release.promise;
-    const drawing = this.#changed();
+    // replaces in the same task. That reading's draw is the page's pass under way, if
+    // one is.
+    const drawing = gesturedOn(readAtom(threadStateAtom).gestured, id)
+      ? whenDocumentPresented()
+      : this.#changed();
     if (!drawing) return Promise.resolve();
     const settled = () => {};
-    return Promise.race([release.promise, drawing.then(settled, settled)]);
+    const wait = Promise.race([release.promise, drawing.then(settled, settled)]);
+    this.#waiting.set(key, wait);
+    void wait.then(() => {
+      if (this.#waiting.get(key) === wait) this.#waiting.delete(key);
+    });
+    return wait;
   }
 
   // Draws the seat again where it holds the thread `id`, so the thread's rule for a

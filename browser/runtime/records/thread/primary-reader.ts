@@ -11,7 +11,6 @@ import { MessageAlone } from "./transcript.js";
 import { createReplyView } from "./replies.js";
 import { keeps } from "../../lib/keeps.js";
 import { generatedElement } from "../../dom/widget-elements.js";
-import { applicationState } from "../../state/semantic-state.js";
 import { elementById } from "../../readings/passages.js";
 import {
   OWN_SAY_ROW,
@@ -305,10 +304,12 @@ export function createPrimaryReader(
     rewrites.clear();
   };
   // The pass reads `collection` by `context` (inline.js), whose fields its paint draws
-  // by too.
+  // by too, and which of its messages' widgets are threads' by the document the pass
+  // presents (`descriptors`).
   function prepare(
     context: SurfaceContext,
     collection: PrimaryCollection,
+    { descriptors }: Pick<SemanticDocument, "descriptors">,
     signal: AbortSignal,
   ) {
     const current = ++generation;
@@ -379,7 +380,7 @@ export function createPrimaryReader(
         // Resolves once the reader has drawn, with the widgets of the messages it drew,
         // which the presentation waits for apart from its words (presentation.js).
         paint: async () => {
-          const widgets = await paint(context.agent, current, () => {
+          const widgets = await paint(context.agent, descriptors, current, () => {
             if (!active || current !== generation || abort.signal.aborted) return;
             candidate.commit();
             for (const item of nominations) {
@@ -461,6 +462,7 @@ export function createPrimaryReader(
   };
   async function paint(
     agent: string,
+    descriptors: SemanticDocument["descriptors"],
     current: number,
     drawn: () => void,
   ): Promise<readonly string[]> {
@@ -674,7 +676,7 @@ export function createPrimaryReader(
     passDrawn();
     // Which widgets the presentation waits for is read once: a widget arriving is no
     // change to what the reader drew.
-    return threadWidgets(applicationState.peek().document.descriptors).filter((id) =>
+    return threadWidgets(descriptors).filter((id) =>
       renderedUnder(elementById(id), owner),
     );
   }

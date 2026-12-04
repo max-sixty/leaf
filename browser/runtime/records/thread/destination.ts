@@ -229,14 +229,16 @@ export function createThreadDestinations({
   arrive: Arrive;
   preview?: ThreadPreview | null;
 }) {
-  let activeOpen: AbortController | null = null;
+  // The primary reader's open under way, one at a time, and the thread it opens, which
+  // goes nowhere else until the user has landed in it (`returnToPage`).
+  let activeOpen: { abort: AbortController; key: string } | null = null;
   let returning = false;
   let returnAgain = false;
   // The keys of the threads the primary was handed as the last resort (`request.last`),
   // which nothing on the page drew when they were asked for.
   const lastResort = new Set<string>();
   const cancelOpen = () => {
-    activeOpen?.abort();
+    activeOpen?.abort.abort();
   };
   // Where placement puts a thread, and whether the page draws it there, read through
   // `get` by a view, or through the mirrors where a travel reads them once.
@@ -414,9 +416,13 @@ export function createThreadDestinations({
       last: boolean,
       resort = last,
     ) {
-      activeOpen?.abort();
+      activeOpen?.abort.abort();
       const abort = new AbortController();
-      activeOpen = abort;
+      const open = { abort, key: thread.key };
+      activeOpen = open;
+      const ended = () => {
+        if (activeOpen === open) activeOpen = null;
+      };
       const cancelled = aborted(abort.signal);
       const whileCurrent = <T>(work: T | PromiseLike<T>) =>
         Promise.race([work, cancelled]);
@@ -442,7 +448,10 @@ export function createThreadDestinations({
       // Decline is synchronous, leaving `lastResort` and any standing primary view
       // unchanged, so the page's drawing opens in the gesture's own task (`onPage`),
       // and a fallback to `last` transitions directly.
-      if (result === false && !drawn) return mayPresent() ? DECLINED : null;
+      if (result === false && !drawn) {
+        ended();
+        return mayPresent() ? DECLINED : null;
+      }
       if (resort) lastResort.add(thread.key);
       else if (!holds) lastResort.delete(thread.key);
       // The reader shows the thread, so the card standing beside another thread's
@@ -464,7 +473,7 @@ export function createThreadDestinations({
         void revealThread(id, intent);
       const ready =
         result && typeof result === "object" && "then" in result ? result : null;
-      return taken(ready);
+      return taken(ready).finally(ended);
       // The reader takes the thread: its layout, then its drawing of it.
       async function taken(ready: PromiseLike<void> | null) {
         if (ready) await whileCurrent(ready);
@@ -735,18 +744,20 @@ export function createThreadDestinations({
         if (!selected || !lastResort.size) return;
         for (const key of [...lastResort]) {
           const thread = threadNamed(key);
-          if (!thread) {
+          // A thread the primary is still opening goes back once the user has landed
+          // in it, at a pass after that.
+          if (activeOpen?.key === key) continue;
+          // A view the user has put away holds nothing to give back.
+          const drawing = selected.reader.destination(key, { part: "thread" });
+          if (!thread || !drawing?.checkVisibility()) {
             lastResort.delete(key);
             continue;
           }
-          // A view out of sight, as one the user put away or one still opening
-          // (`inPrimary`), gives nothing back while it stays so. Nor does a resolved
-          // thread's: the page draws one only in a seat's Resolved disclosure, or in a
-          // card while a reply is being written in it
+          // Nor does a resolved thread go back: the page draws one only in a seat's
+          // Resolved disclosure, or in a card while a reply is being written in it
           // (features/annotation-inventory.js, `threadHasDiscussion`), and the reply
           // being written is the one the primary holds. It goes back once reopened.
-          const drawing = selected.reader.destination(key, { part: "thread" });
-          if (!drawing?.checkVisibility() || thread.resolved) continue;
+          if (thread.resolved) continue;
           await openPageThread(thread.id, {
             part: "thread",
             focus:

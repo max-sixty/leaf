@@ -196,8 +196,8 @@ export function createMarginRoving({
   }
 
   // The row focus stands on, which the stop stays on while it does (`syncRoving`).
-  const focusedRow = () => {
-    const at = focused(readAtom);
+  const focusedRow = (get: AtomRead = readAtom) => {
+    const at = focused(get);
     return at instanceof HTMLElement && at.matches(".lf-margin-marker") ? at : null;
   };
   let rovedRow: HTMLElement | null = null;

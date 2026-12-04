@@ -20,7 +20,6 @@ import {
 } from "/runtime/dom/keyboard/scopes.js";
 import {
   commandKeysNow,
-  commandKeysNowWith,
   controlKeys,
   paintCoreControls,
   paintedReaching,
@@ -250,7 +249,7 @@ test("the keys a control and a command say follow the preference and the control
   keys(owner, "Quick", [
     { id: "probe.quick", title: "Char", keys: ["q"], control: button },
   ]);
-  const view = Atom.make((get) => commandKeysNowWith(get, "probe.quick"));
+  const view = Atom.make((get) => commandKeysNow(get, "probe.quick"));
   const stop = registry.mount(view);
   try {
     reflectFirstScopes();
@@ -260,7 +259,7 @@ test("the keys a control and a command say follow the preference and the control
     assert.deepEqual(
       [
         controlKeys(paintedReaching(), button),
-        commandKeysNow("probe.quick"),
+        commandKeysNow(readAtom, "probe.quick"),
         registry.get(view),
       ],
       [[["q"]], ["q"], ["q"]],
@@ -269,7 +268,7 @@ test("the keys a control and a command say follow the preference and the control
     assert.deepEqual(
       [
         controlKeys(paintedReaching(), button),
-        commandKeysNow("probe.quick"),
+        commandKeysNow(readAtom, "probe.quick"),
         registry.get(view),
       ],
       [[], [], []],
@@ -279,7 +278,7 @@ test("the keys a control and a command say follow the preference and the control
     paintKeys();
     reflectKeys();
     assert.deepEqual(
-      [controlKeys(paintedReaching(), button), commandKeysNow("probe.quick")],
+      [controlKeys(paintedReaching(), button), commandKeysNow(readAtom, "probe.quick")],
       [[], []],
     );
     // A view hears what the frame finds in the document once a frame paints it.
@@ -382,11 +381,12 @@ test("a read of the painted keys keeps its value where nothing it paints moved, 
 });
 
 test("asking for a command's keys keeps nothing", async () => {
-  commandKeysNow("probe.none");
+  commandKeysNow(readAtom, "probe.none");
   reflectKeys();
   for (let turn = 0; turn < 3; turn++) await settled();
   const before = readings();
-  for (let index = 0; index < 20; index++) commandKeysNow(`probe.none-${index}`);
+  for (let index = 0; index < 20; index++)
+    commandKeysNow(readAtom, `probe.none-${index}`);
   await settled();
   assert.equal(readings(), before);
 });
@@ -412,7 +412,7 @@ test("a press and a frame ask a page scope's predicates as they stand, with no m
     dispatchKey(new window.KeyboardEvent("keydown", { key: "F8", cancelable: true }));
   const reached = () => reachingNow().commands.has("probe.placed");
   // A view following the command's keys hears the state no atom holds from the frame.
-  const view = Atom.make((get) => commandKeysNowWith(get, "probe.placed"));
+  const view = Atom.make((get) => commandKeysNow(get, "probe.placed"));
   const stop = registry.mount(view);
   try {
     reflectFirstScopes();
@@ -449,6 +449,46 @@ test("a reading of the layers through get reads a modal as it stands once it has
   dialog.showModal();
   assert.equal(modal(readAtom), true);
   assert.deepEqual(heard, [true]);
+});
+
+// A web component's own roots are no stage: a modal its script opens two such roots
+// deep leaves the layers with a host's removal, and closes there as anywhere.
+test("a reading of the layers lets go of a modal in nested roots no stage holds as it closes or leaves", async (t) => {
+  const outer = document.createElement("div");
+  const outerRoot = outer.attachShadow({ mode: "open" });
+  const inner = outerRoot.appendChild(document.createElement("div"));
+  const dialog = inner
+    .attachShadow({ mode: "closed" })
+    .appendChild(document.createElement("dialog"));
+  document.body.append(outer);
+  const modal = (get) => nativeLayers(get).some((layer) => layer.kind === "modal");
+  const reading = Atom.make(modal);
+  const stop = registry.subscribe(reading, () => {});
+  t.after(() => {
+    stop();
+    outer.remove();
+  });
+  dialog.showModal();
+  assert.equal(registry.get(reading), true);
+  const closed = new Promise((resolve) =>
+    dialog.addEventListener("close", resolve, { once: true }),
+  );
+  dialog.close();
+  await closed;
+  assert.equal(registry.get(reading), false);
+  dialog.showModal();
+  assert.equal(registry.get(reading), true);
+  // An observer made after the stack's hears the removal after it.
+  const removed = new Promise((resolve) => {
+    const observer = new MutationObserver(() => {
+      observer.disconnect();
+      resolve();
+    });
+    observer.observe(outerRoot, { childList: true, subtree: true });
+  });
+  inner.remove();
+  await removed;
+  assert.equal(registry.get(reading), false);
 });
 
 test("a press reads the page's selection as it stands, and a reaction follows its selectionchange", (t) => {
@@ -599,7 +639,7 @@ test("a frame that paints the keys it last painted wakes no view of a command's 
   let reads = 0;
   const view = Atom.make((get) => {
     reads += 1;
-    return commandKeysNowWith(get, "probe.unreached");
+    return commandKeysNow(get, "probe.unreached");
   });
   const stop = registry.subscribe(view, () => {});
   try {

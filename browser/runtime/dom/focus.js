@@ -633,14 +633,20 @@ export function publishReturn(at                ) {
   publish(at, "return");
 }
 
-// A landing at the reading (`landAtReading`) puts the user at nothing: its readers hear
-// where the user reads, then every reading of where the user is moves, as a move. A
-// landing reader that throws is reported, as any reader is.
-export function publishReadingLanding(beforePublish            ) {
+// A landing at the reading (`landAtReading`) puts the user at nothing: each of its
+// readers hears `at`, where the user reads, or nothing where the landing threw before
+// it landed, then every reading of where the user is moves, as a move, to where the
+// landing left them, which is nowhere unless it threw before letting go. A landing
+// reader that throws is reported, as any reader is.
+export function publishReadingLanding(
+  readers                                    ,
+  at                ,
+) {
   placements += 1;
   lastLocation = null;
-  tell(beforePublish);
-  publish(null, "move");
+  if (at) for (const read of readers) tell(() => read(at));
+  const left = deepFocus();
+  publish(left === document.body ? null : left, "move");
 }
 
 // One move fires once at the document and again at each stage it crosses into.

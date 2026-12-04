@@ -28,15 +28,15 @@ import {
 } from "../base/voice.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
-import { currentLocationIn, focused } from "../dom/focus.js";
+import { currentLocationIn } from "../dom/focus.js";
 import { letGo } from "../dom/focus-layers.js";
-import { documentHoldsKeysAtom, inputCount, readCaret } from "../dom/focus-targets.js";
+import { inputCount, readCaret } from "../dom/focus-targets.js";
 import {
   advertisesKeys,
   spell,
   titleOf as rowTitle,
 } from "../dom/keyboard/bindings.js";
-import { commandKeysNow, commandKeysNowWith } from "../dom/keyboard/control-keys.js";
+import { commandKeysNow } from "../dom/keyboard/control-keys.js";
 import {
   escapeInvocation,
   innermostStance,
@@ -112,17 +112,13 @@ const REOPEN_THREAD             = {
   command: "thread.resolution.reopen",
 };
 
-// The keys that would make the press's command: through `get` for a reading of the field
-// that follows it (control-keys.js, `commandKeysNowWith`), and as they stand
-// (`commandKeysNow`) for a press or a preview, which reads the field once, with no `get`,
-// and for each ask of a box. The field's end shows the press with them, and shows no
-// press without them, as on a touchscreen or with the caret in a box.
-const pressKeys = (press            , get           ) =>
-  press.command === null
-    ? []
-    : get
-      ? commandKeysNowWith(get, press.command)
-      : commandKeysNow(press.command);
+// The keys that would make the press's command, read through `get` (control-keys.js,
+// `commandKeysNow`): a reading of the field that follows it follows them, and a press, a
+// preview or an ask of a box reads them as they stand. The field's end shows the press
+// with them, and shows no press without them, as on a touchscreen or with the caret in
+// a box.
+const pressKeys = (press            , get          ) =>
+  press.command === null ? [] : commandKeysNow(get, press.command);
 
 // A notice's press, or a page's own (`pagePress`), stands at the field's end as
 // `pressReading` reads it (annotations/composing/input.js, `BoxPress`): its action's
@@ -135,7 +131,7 @@ const pressKeys = (press            , get           ) =>
 export const pressReading = (press            )           => ({
   word: actionName(press.action),
   get keys() {
-    return pressKeys(press);
+    return pressKeys(press, readAtom);
   },
   run: press.run ?? (() => press.command !== null && pressCommand(press.command)),
 });
@@ -149,24 +145,18 @@ const NO_STANDING                      = new Set();
 // `says` is what the surface's own words say of where the user stands: the page field's
 // say each fact `standing` does (`STANDING`), so a notice about one of them is left to
 // those words, unless the field's end shows its press, which those words don't say. The
-// end shows it only with a key that would make it now (control-keys.js,
-// `commandKeysNowWith`), so never on a touchscreen. A walk over its list says its place
-// alone; the folded leaf's peek and a thread's field say none.
-function passingFacts(says                     , get           ) {
-  const read = get ?? readAtom;
-  const notice = read(noticeReadingAtom);
-  const { goTo, walk } = read(statusContextAtom);
-  let offers = false;
-  if (notice.press !== null) {
-    read(documentHoldsKeysAtom);
-    if (notice.about !== null && says.has(notice.about)) focused(read);
-    offers = pressKeys(notice.press, get).length > 0;
-  }
+// end shows it only with a key that would make it now (`pressKeys`), so never on a
+// touchscreen. A walk over its list says its place alone; the folded leaf's peek and a
+// thread's field say none.
+function passingFacts(says                     , get          ) {
+  const notice = get(noticeReadingAtom);
+  const { goTo, walk } = get(statusContextAtom);
+  const offers = notice.press !== null && pressKeys(notice.press, get).length > 0;
   const said = notice.about !== null && !offers && says.has(notice.about);
   return {
     notice: notice.visible && !said ? notice : null,
     goTo,
-    step: walk && read(answeringStepAtom) ? walkWords(walk, says) : null,
+    step: walk && get(answeringStepAtom) ? walkWords(walk, says) : null,
   };
 }
 
@@ -174,7 +164,7 @@ function passingFacts(says                     , get           ) {
 // hears it (`passingFacts`), on the page, as field-readings.js orders it
 // (`passingWords`), or null. The user asked that whatever is not anchored to the page
 // stand at the panel rather than against the window.
-export function passing(get           ) {
+export function passing(get           = readAtom) {
   return passingWords({ thread: false, ...passingFacts(NO_STANDING, get) });
 }
 
@@ -426,7 +416,9 @@ export function createFieldController({
   const reopenPress = ()           => ({
     word: actionName(REOPEN_THREAD.action),
     get keys() {
-      return currentLocationIn(readAtom, host) ? pressKeys(REOPEN_THREAD) : [];
+      return currentLocationIn(readAtom, host)
+        ? pressKeys(REOPEN_THREAD, readAtom)
+        : [];
     },
     run: () => {
       if (currentLocationIn(readAtom, host) && REOPEN_THREAD.command !== null)
@@ -442,23 +434,22 @@ export function createFieldController({
     key               ,
     input                ,
     drawn                     = null,
-    get           ,
+    get           = readAtom,
   ) {
-    const read = get ?? readAtom;
-    const thread = key ? threadByKey(key, read(threadStateAtom)) : null;
+    const thread = key ? threadByKey(key, get(threadStateAtom)) : null;
     // A retained field can repaint between a thread leaving the reading and its route
     // being retired. Its native row survives that interval, not its turn.
     if (key && !thread) return ABSENT;
     const page = !key;
     const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
-    const error = fieldError(read);
+    const error = fieldError(get);
     return readField({
       thread: !page,
-      keys: advertisesKeys(read),
-      writing: writesInWith(read, input),
+      keys: advertisesKeys(get),
+      writing: writesInWith(get, input),
       error: error && {
         message: error.message,
-        press: error.press?.stands(read) ? pressReading(error.press) : null,
+        press: error.press?.stands(get) ? pressReading(error.press) : null,
       },
       selected: page && selectedWords ? excerptWords(selectedWords.quote, 60) : null,
       notice: notice && {
@@ -468,12 +459,12 @@ export function createFieldController({
       },
       goTo,
       step,
-      still: stanceStands(read),
-      standing: () => (page ? standing(read) : []),
+      still: stanceStands(get),
+      standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
-      status: () => getStatus(read).summaryParts,
-      close: () => stanceClose(read),
-      pagePress: () => pagePress(read),
+      status: () => getStatus(get).summaryParts,
+      close: () => stanceClose(get),
+      pagePress: () => pagePress(get),
       threadPress: () => ((drawn ?? thread)?.resolved ? reopenPress() : null),
     });
   }

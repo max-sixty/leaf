@@ -54,10 +54,16 @@ gives nothing beyond what the agent's next attempt would give.
 
 A reasonable choice is the agent's to make. Leaf helps it choose well and reflects
 back what a choice does, and refuses only input that would break a guarantee
-whatever the agent meant. Some choices harm the user only in some cases, as an edit
-that relabels an option the user already picked can. Leaf accepts such a choice and
-tells the agent what the choice did, rather than refusing every choice of that kind
-to stop the worst one. Nor does Leaf's code make such a choice in the agent's place,
+whatever the agent meant. In particular, do not block or warn against standard web
+platform features (`localStorage`, `<form>`, `<button>`, CSS Grid/Flex, inline
+scripts) on an authored page just because an author might misuse them where a Leaf
+primitive belongs: they have legitimate uses for client-side UI state and layout, and
+policing them gets in the authoring agent's way (a widget module keeps its state as
+`skills/leaf/references/module-state.md` says). Some choices harm the user only in some
+cases, as an edit that relabels an option the user already picked can. Leaf accepts
+such a choice and tells the agent what the choice did, rather than refusing every
+choice of that kind to stop the worst one. Nor does Leaf's code make such a choice in
+the agent's place,
 even where a fork of the agent acts for it, as in writing a thread's summary. The
 code offers evidence, such as the range of messages it suggests folding into the
 summary; the instructions state the goal; and the agent or the fork judges the case.
@@ -127,22 +133,15 @@ with:
   once and relies on them everywhere, so the maintainer keeps the whole set in
   view. A smaller change within one of these tasks, such as what one press of
   Escape closes, is the change's own to weigh.
-- **Growing the package interface.** Expanding what package authors must learn and
-  follow ("Keep the package interface small"). `uv run leaf-dev interface --base`
-  lists added and removed names, not option, type, or rule changes. Changes that
-  leave authors with no more to learn and follow are the change's own to weigh:
-  shrinking the interface, narrowing a contract to drop an unused case, clarifying
-  existing behavior in prose, renaming, or adding a sibling in an existing family
-  such as a theme token. Modest additions — a new option or field on an existing
-  API, reshaping an existing rule, or a single small addition within an existing
-  kind — land without waiting on the maintainer once an independent review (Tend on
-  a pull request, or an independent reviewer when landing without one) confirms the
-  tradeoff against `packages/AGENTS.md`, "A widget's need of Leaf". Name the
-  addition and why nothing smaller covers it in the commit as a call the maintainer
-  may reverse. Substantial growth waits for the maintainer: a new kind of interface
-  (`module-authoring.md`, "The interface"), a new Leaf element, a new public module,
-  a new data contract, or a broad addition. A modest addition a reviewer declines
-  to approve also waits for the maintainer.
+- **Growing the package interface.** Expanding the package interface's cardinality
+  or complexity ("Keep the package interface small"). Shrinking or clarifying it,
+  renaming, or adding a sibling in an existing family (such as a theme token) is the
+  change's own to weigh. Adding a new interface kind, Leaf element, public module,
+  or data contract waits for the maintainer; other growth waits unless an
+  independent review (Tend on a pull request, or an independent reviewer when
+  landing without one) confirms nothing smaller works (`packages/AGENTS.md`, "A
+  widget's need of Leaf"). The commit names the addition and why nothing smaller
+  works, as a call the maintainer may reverse.
 - **Complicating the core.** Adding to the browser runtime or the server a
   mechanism that later changes there must reason about, such as a mode or state
   several modules read, a special case spread across owners, or a queue with
@@ -603,7 +602,8 @@ advice rather than Leaf's, so it may name any widget.
 A package leans on Leaf only through the package interface: the keys of an element
 declaration, the widget protocol, Leaf's own elements, the data contracts Leaf's
 packages declare, the public modules and the names each exports, and the styling
-names the references declare, with the rules for using all of these. The public
+names `$public-styling` in `kernel-registry.json` declares (and the idiom classes in
+`browser/registry.json`), with the rules for using all of these. The public
 modules are those the kernel registry lists in `$public-modules` outside the library:
 Leaf's own, such as `widget-api.js` and `effect-widget.js`, and the dependencies Leaf
 serves, such as Effect UI. Another author's package has nothing else, so Leaf's
@@ -613,12 +613,11 @@ that calls nothing of Leaf's (`browser/runtime/AGENTS.md`, "The library of share
 web code"), so a helper there that takes a step several widgets or views repeat adds
 nothing an author has to learn. The interface sprawls through additions that each
 look reasonable alone, and every later change keeps each one working, so Leaf keeps
-it small and coherent. Its size is how much an author has to learn and follow: how
-many names and rules it holds, and how complex each one is. So one name with which
-Leaf does some work itself can leave authors less to learn than a rule that every
-widget needing the work follows. A change meets a widget's need with the smallest
-interface it can, and `packages/AGENTS.md`, "A widget's need of Leaf", says what it
-weighs.
+it small and coherent. Prioritize parsimony of the interface; keep its cardinality
+low. One name with which Leaf does some work itself can leave authors less to learn
+than a rule that every widget needing the work follows. A change meets a widget's
+need with the smallest interface it can, and `packages/AGENTS.md`, "A widget's need
+of Leaf", says what it weighs.
 
 A smaller interface is worth a small visible difference. Where a name's work is to
 keep a look, a first paint or a behaviour exactly as it was, the name goes, and the
@@ -730,8 +729,11 @@ makes Leaf harder to develop than it is worth:
   the file you're reading, so search for them as **What it repeats** says.
 - **A mechanism a dependency or the platform already provides.** Delegate it ("Use
   dependencies").
-- **What the package interface could lose.** `uv run leaf-dev interface` lists every
-  name with its form and what uses it. Look at a function one bundled widget calls, a
+- **What the package interface could lose.** Inspect the canonical contract files
+  (`browser/runtime/widget-api.ts`, `browser/runtime/effect-widget.ts`,
+  `browser/runtime/threads.ts`, `browser/runtime/kernel-registry.json`,
+  `browser/styles/tokens.css`, `browser/registry.json`, `src/leaf/base/schema.py`)
+  and their callers. Look at a function one bundled widget calls, a
   key one declaration sets, a styling name one sheet reads, a name that says what
   HTML or another name already says, and a rule that every widget with some need
   follows. Where moving the promise into Leaf, or the code into the library or the

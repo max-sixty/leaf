@@ -1,13 +1,13 @@
-/* Every export of widget-api.js is a supported package capability. These checks
-   keep that surface and its authoring references together: module-authoring.md lists
-   every export under the section that describes it ("Functions"), and the checks hold
-   that list to the exports and each entry to its section. The module loader, exercised
-   by browser tests, owns whether a package's imports actually exist.
+/* Every export of widget-api.js, effect-widget.js, and threads.js is a supported
+   package capability. This one-way stale-doc check ensures that helpers and imports
+   named in the authoring references actually exist as exports, without forcing every
+   export into a markdown index. The module loader, exercised by browser tests, owns
+   whether a package's imports actually exist.
 
    The library of shared web code (browser/runtime/lib/) is not part of that surface:
-   each module documents itself, and the references name only its directory. The one
-   check here holds the list that admits a package's import of a library module to
-   the directory. */
+   each module documents itself, and the references name only its directory. The check
+   here holds the list that admits a package's import of a library module to the
+   directory. */
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -44,7 +44,7 @@ const scripts = (dir) => {
   return [...seen].sort();
 };
 
-// widget-api.js's exports, the portable ones it re-exports whole included.
+// A public runtime module's exports, any `export *` re-exports included.
 function surface(module = "widget-api.js") {
   const program = parseModule(readModule(join(ROOT, "browser/runtime", module)));
   const exports = new Set();
@@ -74,14 +74,17 @@ function codeOf(text) {
 }
 
 function referenceCode() {
-  const text = readdirSync(REFERENCES)
-    .filter((name) => /^module-.*\.md$/.test(name))
-    .map((name) => read(join(REFERENCES, name)))
-    .join("\n");
-  const { blocks, spans, code } = codeOf(text);
+  const refNames = readdirSync(REFERENCES)
+    .filter((name) => name.endsWith(".md"))
+    .sort();
+  const allDocsText = [
+    read(join(SKILL, "SKILL.md")),
+    ...refNames.map((name) => read(join(REFERENCES, name))),
+  ].join("\n");
+  const allBlocks = codeOf(allDocsText).blocks;
   const importedFrom = (modulePath) =>
     new Set(
-      blocks.flatMap((block) =>
+      allBlocks.flatMap((block) =>
         [...block.matchAll(/import\s*\{([^}]*)\}\s*from\s*"([^"]+)"/g)]
           .filter((found) => found[2] === modulePath)
           .flatMap((found) => found[1].split(",").map((name) => name.trim()))
@@ -91,6 +94,12 @@ function referenceCode() {
   const imported = importedFrom(API);
   const importedEffectWidget = importedFrom(EFFECT_WIDGET_API);
   const importedThreads = importedFrom(THREADS_API);
+
+  const moduleRefText = refNames
+    .filter((name) => /^(?:module-.*|extending-leaf)\.md$/.test(name))
+    .map((name) => read(join(REFERENCES, name)))
+    .join("\n");
+  const { spans, code } = codeOf(moduleRefText);
   // Names the reference's own code gives as an object's key or shorthand, or defines
   // as a method in an example: an option or hook a widget supplies. A method's head
   // stands on one line, so a span that calls a helper does not read as a method
@@ -107,45 +116,6 @@ function referenceCode() {
       .map((found) => found[1]),
   );
   return { spans, code, imported, importedEffectWidget, importedThreads, members };
-}
-
-// The index of functions in module-authoring.md, "Functions": each list item names a
-// section and the exports that section describes, under a line naming the file that
-// holds the section.
-function functionIndex() {
-  const text = read(join(REFERENCES, "module-authoring.md"));
-  const start = text.indexOf("\n### Functions\n");
-  const index = text.slice(start, text.indexOf("\n### ", start + 1));
-  const entries = [];
-  let file = "module-authoring.md";
-  for (const part of index.split(/\n\n+/)) {
-    if (part.startsWith("In this file")) file = "module-authoring.md";
-    file = part.match(/^In \[(module-[a-z-]+\.md)\]/)?.[1] ?? file;
-    // An item's lines join, so a title or a list of names that wraps reads whole.
-    for (const item of part.split(/\n(?=- )/)) {
-      const entry = item.replace(/\s+/g, " ").match(/^- "([^"]+)": (.*)$/);
-      if (!entry) continue;
-      const names = [...entry[2].matchAll(/`([A-Za-z_$][\w$]*)`/g)];
-      entries.push({ file, heading: entry[1], names: names.map((name) => name[1]) });
-    }
-  }
-  return entries;
-}
-
-// A section of a reference: from its heading to the next heading of its level or
-// above, outside code blocks.
-function sectionOf(file, heading) {
-  const section = [];
-  let level = 0;
-  let fenced = false;
-  for (const line of read(join(REFERENCES, file)).split("\n")) {
-    if (line.startsWith("```")) fenced = !fenced;
-    const depth = fenced ? 0 : (line.match(/^(#+) /)?.[1].length ?? 0);
-    if (level && depth && depth <= level) break;
-    if (!level && depth && line.slice(depth + 1) === heading) level = depth;
-    if (level) section.push(line);
-  }
-  return level ? section.join("\n") : null;
 }
 
 // The names runtime modules export, and every name the runtime reads or defines as a
@@ -204,36 +174,6 @@ test("a page or package may import every module of the library", () => {
   );
 });
 
-test("the function index lists every public export once", () => {
-  assert.deepEqual(
-    functionIndex()
-      .flatMap((entry) => entry.names)
-      .toSorted(),
-    [...surface()].toSorted(),
-    'module-authoring.md, "Functions", lists exactly the exports of widget-api.js',
-  );
-});
-
-test("each indexed function is described in the section its entry names", () => {
-  const missing = [];
-  for (const { file, heading, names } of functionIndex()) {
-    const section = sectionOf(file, heading);
-    if (section === null) {
-      missing.push(`${file} has no section "${heading}"`);
-      continue;
-    }
-    const words = new Set(codeOf(section).code.match(/[A-Za-z_$][\w$]*/g));
-    for (const name of names)
-      if (!words.has(name))
-        missing.push(`${file}, "${heading}", names no ${name} in its code`);
-  }
-  assert.deepEqual(
-    missing,
-    [],
-    "each index entry points at the section that describes its functions",
-  );
-});
-
 test("every helper the module references call is exported", () => {
   const exported = surface();
   const effectWidgetExported = surface("effect-widget.js");
@@ -262,18 +202,18 @@ test("every helper the module references call is exported", () => {
   assert.deepEqual(
     [...reference.imported].filter((name) => !exported.has(name)),
     [],
-    "the module references' examples import these from widget-api.js, which does not export them",
+    "the references' examples import these from widget-api.js, which does not export them",
   );
   assert.deepEqual(
     [...reference.importedEffectWidget].filter(
       (name) => !effectWidgetExported.has(name),
     ),
     [],
-    "the module references' examples import these from effect-widget.js, which does not export them",
+    "the references' examples import these from effect-widget.js, which does not export them",
   );
   assert.deepEqual(
     [...reference.importedThreads].filter((name) => !threadsExported.has(name)),
     [],
-    "the module references' examples import these from threads.js, which does not export them",
+    "the references' examples import these from threads.js, which does not export them",
   );
 });

@@ -169,7 +169,9 @@ def execute(
         (evidence / "instructions.txt").write_text(context)
     with scratch(payload) as cwd:
         page, state = cwd / "page", cwd / "state"
-        images = stage_task_files(metadata["case"].split("/", 1)[0], cwd)
+        images = stage_task_files(
+            metadata.get("files") or metadata["case"].split("/", 1)[0], cwd
+        )
         inputs = (
             {
                 str(

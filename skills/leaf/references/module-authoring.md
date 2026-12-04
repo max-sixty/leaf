@@ -45,10 +45,11 @@ a reply or dialog), test `.lf-chrome` with `closestAcross` from
 
 ### Functions
 
-Every export of `widget-api.js` is indexed here under the section that describes it.
-Each function's full contract is in the header of the module `widget-api.js` re-exports
-it from; functions acting on the DOM take their element first, after the `get` a
-reader takes (`module-reading.md`, "Reading the page").
+Key exports of `widget-api.js` are grouped here by topic;
+`browser/runtime/widget-api.ts` (along with `effect-widget.ts` and `threads.ts`) is the
+canonical list of exports. Each function's full contract is in the header of the module
+`widget-api.js` re-exports it from; functions acting on the DOM take their element first,
+after the `get` a reader takes (`module-reading.md`, "Reading the page").
 
 In this file:
 

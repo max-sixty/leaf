@@ -2,8 +2,10 @@
  * with its Next On Me beside it. The count's room stacks the widest labels the count
  * can take in one cell with the words, giving the chip its width, so a changing count
  * moves neither the control nor what follows. Until the page's first reading is in,
- * the tally keeps its room and shows nothing; once every obligation is answered the chip takes
- * the ok tone (`.lf-chip[data-lf-tone="ok"]`). */
+ * the tally keeps its room and shows nothing; the chip wears the user's ok tone while
+ * any obligation waits on the user, the agent's accent tone while only the agent owes
+ * an answer, and neutral ink once settled or with none waiting (tokens.css, "Leaf's own
+ * marks"). */
 lf-tally {
   display: inline-flex;
   align-items: center;

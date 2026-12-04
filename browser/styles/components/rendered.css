@@ -251,11 +251,11 @@ leaf-text.lf-fab-input,
  * page on each insertion into `main`, and the outlet's key keeps that count to
  * outlets. So an author's frame whose last child fails the check, as a trailing
  * `template` does, keeps its last block's end margin.
- * In Chromium, a box whose last child no longer is one restyles with everything in it,
- * so the end edge also passes over the chrome root's children, which stand at no
- * frame's edge: the root's last box holds every block's controls, such as each code
- * block's Copy, and without the check opening any chrome restyled them all
- * (test_code_copy_reads_sources_before_positioning_many_controls).
+ * In Chromium, once a child stops being its parent's last child, it is restyled with
+ * everything inside it. The chrome root's children stand at no frame's edge, so the end
+ * edge skips them too: the root's last box holds every block's controls, such as each
+ * code block's Copy, and every chrome box appended after it would otherwise restyle
+ * them all (test_code_copy_reads_sources_before_positioning_many_controls).
  * The start edge keeps its unkeyed position, which costs Firefox the restyle of the
  * later siblings on each insertion: the box a widget without an outlet prepends
  * (effect-widget.js, `#box`) and a suggestion's quiet word stand first outside any

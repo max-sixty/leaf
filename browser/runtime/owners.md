@@ -153,7 +153,7 @@ names what a package answers with the browser's own call instead.
 | What a thread says when pointed at, on its passage mark and its margin entry                          | `records/thread/messages.js` `threadPreview`                                           |
 | The clock time behind an age, and what an age previews                                                | `state/presence.js` `clockTime`, `agePreview`                                          |
 | An age kept current in a page, a message or a widget's template: the `lf-age` element                 | `age.js`                                                                               |
-| When a message was said: how long ago within the hour, then its time and day                          | `state/presence.js` `saidAt`                                                           |
+| When a message was said: how long ago within the hour, then its time and day                          | `state/presence.js` `Said`                                                             |
 | A time of day as the reader's platform writes it                                                      | `state/presence.js` `timeOfDay`                                                        |
 | The keys that press a control from where the user is                                                  | `dom/keyboard/control-keys.js` `controlKeys`                                           |
 | The keys the command hints label a control with from where the user is                                | `readings/key-badges/command-hints.js` `drawnKeys`                                     |

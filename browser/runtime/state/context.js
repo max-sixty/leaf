@@ -147,6 +147,8 @@ const viewPart = selectPart((root) => root.effective.view);
 const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
 const unresolvedPart = selectPart((root) => root.unresolved);
 const livePart = selectPart((root) => root.document.live);
+const phasePart = selectPart((root) => root.phase);
+const documentPart = selectPart((root) => root.document);
 
 export const runtimeAtoms = Object.freeze({
   active: activePart.atom,
@@ -162,6 +164,8 @@ export const runtimeAtoms = Object.freeze({
   view: viewPart.atom,
   undo: undoPart.atom,
   unresolved: unresolvedPart.atom,
+  phase: phasePart.atom,
+  document: documentPart.atom,
 });
 
 const part = {
@@ -175,7 +179,7 @@ const part = {
   seq: readPart((root) => root.authoritative?.browser.basis.through_seq ?? null),
   reading: readPart((root) => root.authoritative?.reading ?? null),
   state: statePart.read,
-  phase: readPart((root) => root.phase),
+  phase: phasePart.read,
   versions: versionsPart.read,
   seen: seenPart.read,
   workflows: readPart((root) => root.effective.workflows),

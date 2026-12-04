@@ -14,6 +14,7 @@
    the next for as long as what it is made from holds still (`keptEntry`), so a reader
    learns whether an entry changed by comparing the two. */
 import { share } from "../base/snapshot.js";
+import { mirrored } from "../base/state-atom.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { replyIsEditing } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
@@ -529,7 +530,7 @@ export function createAnnotationInventory({
   // A resolved thread leaves the margin, unless a reply is being written in it: saved
   // words and an editing session are distinct, and only an active session keeps it.
   const threadHasDiscussion = (thread              ) =>
-    !thread.resolved || replyIsEditing(threadKey(thread));
+    !thread.resolved || replyIsEditing(mirrored, threadKey(thread));
 
   // A command's subject does not depend on whether an overlay or exact widget seat
   // has realized its discussion. Attachment place and pointed row share the same

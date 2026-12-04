@@ -645,6 +645,178 @@ test("a declining returnToPage does not abort an in-flight primary route", async
   workspace.remove();
 });
 
+// A primary that takes a thread as the last resort, its view shown once `opening`
+// resolves, or at once where there is none, and drawn once `updating` resolves, which
+// throws as it is asked while `throwing()` says so; and a page that draws the thread
+// once `pageDraws()` says so. The returned `pageRequests` are the primary's notices
+// that the page took a thread.
+function lastResortRouter({
+  opening = null,
+  updating = Promise.resolve(),
+  throwing = () => false,
+  pageDraws,
+}) {
+  const workspace = document.createElement("section");
+  const view = document.createElement("div");
+  const card = document.createElement("article");
+  let shown = false;
+  view.checkVisibility = () => shown;
+  workspace.append(view);
+  document.body.append(workspace, card);
+  const pageRequests = [];
+  const primary = {
+    owner: workspace,
+    open: (_key, request) => {
+      if (request.page) pageRequests.push(request);
+      if (!request.last) return false;
+      if (throwing()) throw new Error("the reader failed");
+      if (!opening) {
+        shown = true;
+        return undefined;
+      }
+      return opening.then(() => {
+        shown = true;
+      });
+    },
+    reader: {
+      update: () => updating,
+      destination: () => view,
+      ownsDestination: (node) => node === view,
+    },
+  };
+  const router = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAtWith: () => null,
+    primaryPresentation: () => primary,
+    preview: {
+      open: () => (pageDraws() ? { presented: Promise.resolve(true) } : null),
+      close: () => {},
+      focusTarget: () => card,
+      accompanied: () => null,
+      control: () => null,
+    },
+  });
+  const end = () => {
+    workspace.remove();
+    card.remove();
+  };
+  return { router, view, pageRequests, end };
+}
+
+// Each thread pass asks `returnToPage`, so one that runs while the primary is still
+// opening a thread as the last resort, its view not yet shown, leaves the thread to go
+// back to the page once the page draws it.
+test("a thread pass during the primary's last-resort open leaves the thread to return to the page", async () => {
+  const { readThreads } = await import("/runtime/records/thread/state.js");
+  const thread = readThreads().threads[0];
+  assert.equal(thread.resolved, null);
+  const opening = Promise.withResolvers();
+  let pageDraws = false;
+  const { router, view, pageRequests, end } = lastResortRouter({
+    opening: opening.promise,
+    pageDraws: () => pageDraws,
+  });
+  try {
+    const opened = router.openPageThread(thread.id, { focus: false });
+    await afterTask();
+    await router.returnToPage();
+    opening.resolve();
+    assert.equal(await opened, view);
+    pageDraws = true;
+    await router.returnToPage();
+    assert.deepEqual(
+      pageRequests.map(({ page }) => page),
+      [true],
+    );
+  } finally {
+    end();
+  }
+});
+
+// A pass while the primary is still opening a thread it shows at once, as the floating
+// panel does, leaves the thread there though the page could draw it now: the user lands
+// where they asked to go, and the open's end then gives the thread back to the page.
+test("a thread pass during the primary's last-resort open waits for the user to land", async () => {
+  const { readThreads } = await import("/runtime/records/thread/state.js");
+  const thread = readThreads().threads[0];
+  assert.equal(thread.resolved, null);
+  const updating = Promise.withResolvers();
+  let pageDraws = false;
+  const { router, view, pageRequests, end } = lastResortRouter({
+    updating: updating.promise,
+    pageDraws: () => pageDraws,
+  });
+  try {
+    const opened = router.openPageThread(thread.id, { focus: false });
+    await afterTask();
+    pageDraws = true;
+    await router.returnToPage();
+    assert.deepEqual(pageRequests, []);
+    updating.resolve();
+    assert.equal(await opened, view);
+    await afterTask();
+    assert.deepEqual(
+      pageRequests.map(({ page }) => page),
+      [true],
+    );
+  } finally {
+    end();
+  }
+});
+
+// A primary that throws as it is asked to open a thread it already holds as the last
+// resort leaves no open under way, so the next pass gives the thread back.
+test("a primary that throws as it opens a thread leaves it to return to the page", async () => {
+  const { readThreads } = await import("/runtime/records/thread/state.js");
+  const thread = readThreads().threads[0];
+  assert.equal(thread.resolved, null);
+  let throwing = false;
+  let pageDraws = false;
+  const { router, view, pageRequests, end } = lastResortRouter({
+    throwing: () => throwing,
+    pageDraws: () => pageDraws,
+  });
+  try {
+    assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
+    throwing = true;
+    await assert.rejects(router.openPageThread(thread.id, { focus: false }));
+    throwing = false;
+    pageDraws = true;
+    await router.returnToPage();
+    assert.deepEqual(
+      pageRequests.map(({ page }) => page),
+      [true],
+    );
+  } finally {
+    end();
+  }
+});
+
+// The page draws a resolved thread in a card only while a reply is being written in it,
+// and the reply being written in a thread the primary holds as the last resort is the
+// primary's, so the thread stays there until it reopens.
+test("a resolved thread the primary holds as the last resort stays there", async () => {
+  const { applicationState } = await import("/runtime/state/semantic-state.js");
+  const { readThreads } = await import("/runtime/records/thread/state.js");
+  applicationState.adopt(servedReading("suggestion accepted"));
+  const thread = readThreads().threads[0];
+  assert.ok(thread.resolved);
+  let pageDraws = false;
+  const { router, view, pageRequests, end } = lastResortRouter({
+    opening: Promise.resolve(),
+    pageDraws: () => pageDraws,
+  });
+  try {
+    assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
+    // A reply begun in the primary's view has the page draw the thread too.
+    pageDraws = true;
+    await router.returnToPage();
+    assert.deepEqual(pageRequests, []);
+  } finally {
+    end();
+  }
+});
+
 test("a primary reader returning a thenable waits for layout before update and destination", async () => {
   const { readThreads } = await import("/runtime/records/thread/state.js");
   const thread = readThreads().threads[0];
@@ -1044,42 +1216,46 @@ test("HoldReading passes current through with pending false when no Leaf app is 
   }
 });
 
+// A seat's whole reading of one thread, its opening saying `text`, as a seat hands its
+// held news (held-news.js, `HeldNews.prepare`).
+const HELD_BASE = servedThread([
+  {
+    id: "opening",
+    seq: 1,
+    kind: "comment",
+    author: "user",
+    text: "old",
+    body: { text: "old" },
+  },
+]);
+const heldReading = (text) => {
+  const source = {
+    ...HELD_BASE,
+    msgs: HELD_BASE.msgs.map((message) => ({
+      ...message,
+      text,
+      body: { ...message.body, text },
+    })),
+  };
+  source.root = source.msgs[0];
+  const descriptor = (source) => ({
+    id: source.id,
+    key: source.id,
+    source,
+    messages: source.msgs,
+    resolved: source.resolved,
+    summaries: source.summaries,
+    reread: (held) => descriptor(held),
+  });
+  return { threads: [descriptor(source)], ready: true, gestured: [] };
+};
+
 test("prepared thread readings consume only their own held-news release", async () => {
   const { HeldNews } = await import("/runtime/records/thread/held-news.js");
+  const reading = heldReading;
   for (const earlier of [false, true])
     assert.equal(
       await (async (earlier) => {
-        const base = servedThread([
-          {
-            id: "opening",
-            seq: 1,
-            kind: "comment",
-            author: "user",
-            text: "old",
-            body: { text: "old" },
-          },
-        ]);
-        const reading = (text) => {
-          const source = {
-            ...base,
-            msgs: base.msgs.map((message) => ({
-              ...message,
-              text,
-              body: { ...message.body, text },
-            })),
-          };
-          source.root = source.msgs[0];
-          const descriptor = (source) => ({
-            id: source.id,
-            key: source.key,
-            source,
-            messages: source.msgs,
-            resolved: source.resolved,
-            summaries: source.summaries,
-            reread: descriptor,
-          });
-          return { threads: [descriptor(source)] };
-        };
         const owner = document.createElement("section");
         document.body.append(owner);
         const held = new HeldNews(
@@ -1088,7 +1264,7 @@ test("prepared thread readings consume only their own held-news release", async 
           () => {},
         );
         const options = { row: false };
-        held.hold(reading("old"), options);
+        held.prepare(reading("old"), options).commit();
         if (earlier) held.release();
         const pending = held.prepare(reading("new"), options);
         held.release();
@@ -1106,6 +1282,90 @@ test("prepared thread readings consume only their own held-news release", async 
       })(earlier),
       true,
     );
+});
+
+// A seat holding news of a thread, whose draw `draw()` gives each time the seat is asked
+// to draw again, counted in `draws`.
+async function heldSeat(draw) {
+  const { HeldNews } = await import("/runtime/records/thread/held-news.js");
+  const owner = document.createElement("section");
+  document.body.append(owner);
+  const counts = { draws: 0 };
+  const held = new HeldNews(
+    owner,
+    () => ({ node: owner, newsMoves: () => true }),
+    () => {
+      counts.draws++;
+      return draw();
+    },
+  );
+  held.prepare(heldReading("old")).commit();
+  held.prepare(heldReading("new")).commit();
+  const end = () => {
+    held.dispose();
+    owner.remove();
+  };
+  return { held, counts, id: HELD_BASE.id, end };
+}
+// Whether `promise` has settled once the microtasks queued now have run.
+const settledNow = async (promise) => {
+  let settled = false;
+  void promise.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  await afterTask();
+  return settled;
+};
+
+// A release whose draw ended without drawing it is asked again by the next call, and
+// every caller while a draw runs shares its wait, which settles as that draw ends.
+test("held news asks again for a draw that ended without showing it", async () => {
+  let draw = Promise.withResolvers();
+  const { held, counts, id, end } = await heldSeat(() => draw.promise);
+  try {
+    const first = held.show(id);
+    const second = held.show(id);
+    assert.equal(counts.draws, 1);
+    draw.reject(new Error("the draw failed"));
+    assert.equal(await settledNow(Promise.all([first, second])), true);
+    draw = Promise.withResolvers();
+    const again = held.show(id);
+    assert.equal(counts.draws, 2);
+    draw.resolve();
+    assert.equal(await settledNow(again), true);
+  } finally {
+    end();
+  }
+});
+
+// A release the seat made itself, as a change of view does (`release`), still asks for
+// the draw that shows it when the user asks to see the news.
+test("held news the seat released itself is drawn when the user asks for it", async () => {
+  const { held, counts, id, end } = await heldSeat(() => Promise.resolve());
+  try {
+    held.release();
+    assert.equal(await settledNow(held.show(id)), true);
+    assert.equal(counts.draws, 1);
+  } finally {
+    end();
+  }
+});
+
+// A release settles once the reading that takes it is on screen: the draw its drawer
+// says puts it there (`commit`), not the commit itself.
+test("held news shows once the draw that takes its release is on screen", async () => {
+  const { held, id, end } = await heldSeat(() => new Promise(() => {}));
+  try {
+    const shown = held.show(id);
+    const drawn = Promise.withResolvers();
+    held.prepare(heldReading("new")).commit(drawn.promise);
+    assert.equal(await settledNow(shown), false);
+    drawn.resolve();
+    assert.equal(await settledNow(shown), true);
+  } finally {
+    end();
+  }
 });
 
 test("held news keeps a reaction taken back elsewhere as it was drawn", async () => {
@@ -1141,9 +1401,9 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
       messages: source.msgs,
       resolved: source.resolved,
       summaries: source.summaries,
-      reread: descriptor,
+      reread: (held) => descriptor(held),
     });
-    return { threads: [descriptor(source)] };
+    return { threads: [descriptor(source)], ready: true, gestured: [] };
   };
   const owner = document.createElement("section");
   document.body.append(owner);
@@ -1152,7 +1412,7 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
     () => ({ node: owner, newsMoves: () => true }),
     () => {},
   );
-  held.hold(reading(false), { row: false });
+  held.prepare(reading(false), { row: false }).commit();
   const next = held.prepare(reading(true), { row: false });
   const drawn = next.reading.threads[0].source;
   const mark = drawn.msgs.find(({ id }) => id === "mark");
@@ -1236,24 +1496,41 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
     owner.remove();
   });
   const never = new AbortController().signal;
-  await reader.prepare(collection(), never).paint();
+  // What the reader draws by: a page that has read the log, with no gesture in flight.
+  const CONTEXT = { agent: "the agent", ready: true, gestured: [] };
+  await reader.prepare(CONTEXT, collection(), NO_DOCUMENT, never).paint();
   assert.equal(drawn.length, 1);
 
   for (const abandoned of ["superseded", "cancelled"]) {
     intent = abandoned;
     const cancellation = new AbortController();
     deferred = Promise.withResolvers();
-    const pending = reader.prepare(collection("Never drawn"), cancellation.signal);
+    const pending = reader.prepare(
+      CONTEXT,
+      collection("Never drawn"),
+      NO_DOCUMENT,
+      cancellation.signal,
+    );
     deferred = null;
     intent = "later navigation";
     const count = drawn.length;
     let accepted;
     if (abandoned === "superseded")
-      accepted = reader.prepare(collection("Drawn answer"), never);
+      accepted = reader.prepare(
+        CONTEXT,
+        collection("Drawn answer"),
+        NO_DOCUMENT,
+        never,
+      );
     else cancellation.abort();
     assert.equal(await pending, null);
     assert.equal(drawn.length, count);
-    accepted ??= reader.prepare(collection("Drawn answer"), never);
+    accepted ??= reader.prepare(
+      CONTEXT,
+      collection("Drawn answer"),
+      NO_DOCUMENT,
+      never,
+    );
     const painted = accepted.paint();
     // The callback follows the thread's draw, and the draws that move the widgets of
     // its messages, before asynchronous preparation.
@@ -1262,7 +1539,7 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
     assert.equal(drawn.at(-1).captured, "later navigation");
     assert.match(drawn.at(-1).text, /Drawn answer/);
     await painted;
-    await reader.prepare(collection(), never).paint();
+    await reader.prepare(CONTEXT, collection(), NO_DOCUMENT, never).paint();
   }
 });
 
@@ -1326,7 +1603,10 @@ test("Copy gives an authored message's Markdown, its HTML included, after the pu
     new Map(),
     [],
   );
-  const message = messageReading(thread.root, { workflows: [] });
+  const message = messageReading(thread.root, {
+    agent: "the agent",
+    workflows: [],
+  });
   assert.equal(message.markdown, text);
 });
 
@@ -1352,7 +1632,11 @@ test("the widgets of every drawing's messages stand before settling resolves", a
       [],
     );
     return (authoredRank) =>
-      messageReading(thread.root, { authoredRank, workflows: [] });
+      messageReading(thread.root, {
+        agent: "the agent",
+        authoredRank,
+        workflows: [],
+      });
   };
   const first = await read("settling-first");
   const second = await read("settling-second");

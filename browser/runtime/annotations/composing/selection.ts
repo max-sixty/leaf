@@ -23,7 +23,7 @@
    The response surface (annotations/composing/surface.js) constructs the command owner with its bar's
    commands and boot's travel, delivery, and repaint capabilities. Importing this module exposes only passive nodes and live draft
    readings. mount binds the field and its controls after those owners exist. */
-import { createStateAtom } from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
 import { responseAction } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction } from "../../lib/controls.js";
@@ -240,11 +240,11 @@ const pendingDrawing = createStateAtom<DraftDrawing | null>(null, { equals: alik
 export const composerOpen = boxOpen.read;
 export const composerOpenAtom = boxOpen.atom;
 export const composerAbout = pendingAbout.read;
-export const composerDraft = (): ThreadDraft => ({
-  open: boxOpen.read(),
-  anchor: pendingAnchor.read(),
-  about: pendingAbout.read(),
-  drawing: pendingDrawing.read(),
+export const composerDraft = (get: AtomRead): ThreadDraft => ({
+  open: get(boxOpen.atom),
+  anchor: get(pendingAnchor.atom),
+  about: get(pendingAbout.atom),
+  drawing: get(pendingDrawing.atom),
 });
 
 // The words of the element a comment was pointed at, as the passage that finds them

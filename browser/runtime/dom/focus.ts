@@ -646,10 +646,13 @@ export function publishReturn(at: Element | null) {
   publish(at, "return");
 }
 
+// A landing at the reading (`landAtReading`) puts the user at nothing: its readers hear
+// where the user reads, then every reading of where the user is moves, as a move. A
+// landing reader that throws is reported, as any reader is.
 export function publishReadingLanding(beforePublish: () => void) {
   placements += 1;
   lastLocation = null;
-  beforePublish();
+  tell(beforePublish);
   publish(null, "move");
 }
 

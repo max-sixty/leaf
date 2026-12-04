@@ -1451,3 +1451,50 @@ test("landAtReading publishes null as a synchronous move and voids pending holds
   first.replaceWith(fresh);
   assert.equal(restore(fresh), false);
 });
+
+test("a landing at the reading that throws still moves readings to where it left the user", async () => {
+  const { declareReading, landAtReading, onLanding } =
+    await import("/runtime/dom/focus-layers.js");
+  const { box, first } = scene();
+  const block = document.createElement("p");
+  block.textContent = "Reading block paragraph.";
+  box.prepend(block);
+  declareReading(() => block);
+  focusDestination(first, "move");
+  heard.length = 0;
+  // The landing moves the user off the field to nothing, and then fails.
+  first.blur = function () {
+    window.HTMLElement.prototype.blur.call(this);
+    throw new Error("a landing that fails");
+  };
+  try {
+    assert.throws(() => landAtReading(first), /a landing that fails/);
+  } finally {
+    delete first.blur;
+  }
+  assert.equal(document.activeElement, document.body);
+  assert.equal(focused(readAtom), document.body);
+  follows();
+  assert.deepEqual(heard, [[null, "move"]]);
+
+  // A reader of the landing that throws is reported, and the readings still move.
+  focusDestination(first, "move");
+  heard.length = 0;
+  const reported = [];
+  const report = globalThis.reportError;
+  globalThis.reportError = (error) => reported.push(error.message);
+  const stop = onLanding(() => {
+    throw new Error("a landing reader that fails");
+  });
+  try {
+    landAtReading(first);
+  } finally {
+    stop();
+    globalThis.reportError = report;
+    declareReading(() => null);
+  }
+  assert.deepEqual(reported, ["a landing reader that fails"]);
+  assert.equal(focused(readAtom), document.body);
+  follows();
+  assert.deepEqual(heard, [[null, "move"]]);
+});

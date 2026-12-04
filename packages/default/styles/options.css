@@ -90,7 +90,7 @@ lf-options {
    * the border and a digit replaces the check. The user chose sage green with a 1.5px
    * --lf-ok contour over neutral grey, ink blue, and monochrome alternatives. */
   --lf-picked-ground: light-dark(
-    color-mix(in srgb, var(--lf-ok-tint) 52%, var(--lf-paper)),
+    var(--lf-ok-wash),
     color-mix(in oklab, var(--lf-card) 86%, var(--lf-ok))
   );
   container-type: inline-size;

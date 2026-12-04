@@ -289,16 +289,17 @@ rules read them, and a theme restates one it wants otherwise:
 | `--lf-link-underline`                                | A link's underline, which stands `--lf-link-underline-offset` below its words                              |
 | `--lf-offer-hover-shadow`                            | The wash under a press the pointer is over, as an inset `box-shadow`                                       |
 | `--lf-ok-tint`, `--lf-warn-tint`, `--lf-danger-tint` | A status's ground, from the paper and that status's colour, which an added and a removed line stand on too |
+| `--lf-ok-wash`                                       | The lighter ground behind the user's marks and picked options, between `--lf-ok-tint` and `--lf-paper`     |
 | `--lf-hi-tint`                                       | The ground of a highlighted line                                                                           |
 
 Leaf's own marks wear these roles rather than tokens of their own, so a theme recolours
 a mark by setting its role. The user's marks wear `--lf-ok`: focus, the location ring,
-the aim, a thread in their turn, an unread dot on what waits on them, and what is On
-Me, whose count on the leaf carries `--lf-paper` digits on `--lf-ok-ink`. The agent's
-wear `--lf-accent`: a thread's marker, the agent at work and an unread dot for other
-agent news. What changed since the version compared wears `--lf-muted`, and what the
-user chose or finished wears `--lf-ink-2`, with `--lf-ink` words on `--lf-chip`. A pin
-wears a margin entry's paper, `--lf-border` and the status inks.
+the aim, a thread in their turn, an unread dot on what waits on them, a picked option,
+and what is On Me, whose count on the leaf carries `--lf-paper` digits on `--lf-ok-ink`.
+The agent's wear `--lf-accent`: a thread's marker, the agent at work and an unread dot
+for other agent news. What changed since the version compared wears `--lf-muted`, and
+finished controls (Done, Reopen, panel answers) wear `--lf-ink-2`, with `--lf-ink` words
+on `--lf-chip`. A pin wears a margin entry's paper, `--lf-border` and the status inks.
 
 Type, space and shape:
 

@@ -93,7 +93,7 @@ def test_claimant_turn_and_escape_interrupt_releases_in_hand():
             "turn_opened": iso(0),
             "turn_closed": None,
             "live_turn": None,
-            "status": {"state": "waiting", "ts": iso(0)},
+            "status": {"state": "open", "ts": iso(0)},
             **overrides,
         }
 

@@ -5,7 +5,9 @@
  *
  * A column is one arm, a version of the root text: `head` is this working tree's, and
  * `base` is the text at the merge base with the local `main`, declared only where it
- * differs from `head`. A row is one situation in `situations.json`.
+ * differs from `head`. A row is one situation in `situations.json`, or in the file
+ * `ROOT_GUIDANCE_SITUATIONS` names, which holds a change's own situations while it
+ * scores them.
  *
  * This is a JavaScript config because the arms are read from the tree.
  */
@@ -42,7 +44,12 @@ const arms = {
 };
 if (arms.base === arms.head) delete arms.base;
 
-const situations = JSON.parse(readFileSync(path.join(HERE, "situations.json"), "utf8"));
+const readSituations = (file) => JSON.parse(readFileSync(file, "utf8"));
+const scored = process.env.ROOT_GUIDANCE_SITUATIONS;
+const situations = [
+  ...readSituations(path.join(HERE, "situations.json")),
+  ...(scored ? readSituations(path.resolve(ROOT, scored)) : []),
+];
 
 export default {
   description: `Root guidance on ${git("describe", "--always", "--dirty").trim()}${

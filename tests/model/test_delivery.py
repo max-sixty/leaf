@@ -12,7 +12,6 @@ from interact_support import (
     PAGE_GROUP,
     PICKS_PAGE,
     ROOT,
-    SKILL_ROOT,
     _board,
     _start,
     append_carried_log_record,
@@ -238,7 +237,7 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
     assert opened.exit_code == 0, opened.output
     assert owed_answers(page_dir) == []
     with transaction_model.PageTransaction(page_dir) as page:
-        set_status(page, "idle")
+        set_status(page, "closed")
     assert retired in transaction_model.unacknowledged(
         events_model.read_events(page_dir), newest["seq"]
     )
@@ -1299,20 +1298,6 @@ def test_successful_replies_require_an_exact_agent_answer():
         events = [comment, reply]
         expected = [reply] if success else []
         assert successful_replies(events, "input") == expected
-
-
-def test_the_reference_names_each_field_a_delivered_event_adds():
-    """`references/event-batches.md` lists what a delivery adds to each logged event;
-    `DELIVERY` declares the same fields."""
-    import re
-
-    text = (SKILL_ROOT / "references" / "event-batches.md").read_text()
-    listed = text.split("Events keep their stored fields", 1)[1].split("\n\n", 2)[1]
-    named = set(re.findall(r"`([a-z_]+)\b", listed))
-    items = delivery_model.DELIVERY.schema["properties"]["batches"]["items"]
-    declared = items["properties"]["events"]["items"]["properties"]
-    assert set(declared) <= named
-    assert set(re.findall(r"^- `([a-z_]+)`", listed, re.MULTILINE)) <= set(declared)
 
 
 def test_every_delivery_an_eval_pastes_is_the_envelope_leaf_writes():

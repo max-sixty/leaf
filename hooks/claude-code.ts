@@ -227,9 +227,9 @@ type Listing = { pages: Leaf[]; do: Instruction[] };
 // (`activity.py`), in Claude Code's theme: the tone the page's Leaf panel paints its
 // leaf (`.lf-dot` in chrome.css, `toneOf` in state/activity-words.js), muted where no
 // session holds the page or the agent closed it.
-function toneOf({ presence, state, reason }: Leaf["activity"]) {
-  if (state === "running" || reason === "terminal") return "suggestion";
-  if (presence === "here") return state === "blocked" ? "warning" : "success";
+function toneOf({ presence, state }: Leaf["activity"]) {
+  if (state === "running") return "suggestion";
+  if (presence === "here") return state === "stalled" ? "warning" : "success";
   return presence === "away" ? "warning" : "inactive";
 }
 
@@ -239,11 +239,11 @@ function toneOf({ presence, state, reason }: Leaf["activity"]) {
  * (`leafRow` in state/activity-words.js) says more, such as when the agent last checked
  * in; this module can't import it, since its graph reaches the page's framework and
  * Lit by the server's absolute paths, which no module loader here resolves. */
-function statusOf({ presence, state, reason, detail }: Leaf["activity"]) {
+function statusOf({ presence, state, detail }: Leaf["activity"]) {
   const stated = (word: string) => (detail ? `${word} — ${detail}` : word);
   // The agent's own sentence, or none: the tone of the word Leaf says it works.
-  if (state === "running" || reason === "terminal") return detail;
-  if (presence === "here") return state === "blocked" ? stated("Quiet") : "";
+  if (state === "running") return detail;
+  if (presence === "here") return state === "stalled" ? stated("Quiet") : "";
   return presence === "away" ? "Away" : "";
 }
 

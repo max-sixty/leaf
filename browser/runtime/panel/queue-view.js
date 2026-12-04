@@ -57,8 +57,10 @@ import {
 const PlanFace = Schema.Literals([
   "waiting",
   "running",
+  "stalled",
+  "later",
+  "on_hold",
   "done",
-  "blocked",
   "failed",
   "dropped",
 ]);

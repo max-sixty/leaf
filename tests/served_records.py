@@ -91,7 +91,7 @@ BOTH_SIDES = (
         "parent": "e4",
         "responds": "e4",
         "text": "On it after CI.",
-        "todo": "Rebuild the chart",
+        "todo": {"title": "Rebuild the chart"},
     },
     {"kind": "comment", "text": "Retitle it."},
     {
@@ -418,7 +418,7 @@ def build() -> dict:
                         "parent": "e2",
                         "responds": "e2",
                         "text": "Rebuilding it.",
-                        "todo": "Rebuild the chart",
+                        "todo": {"title": "Rebuild the chart"},
                     },
                     {
                         "kind": "reply",
@@ -427,15 +427,15 @@ def build() -> dict:
                         "session": "served-records",
                         "parent": "e2",
                         "text": "And checking the colours.",
-                        "todo": "Check the colours",
+                        "todo": {"title": "Check the colours"},
                     },
                     {
-                        "kind": "todo_end",
+                        "kind": "todo_status",
                         "author": "agent",
                         "agent": "Agent",
                         "session": "served-records",
                         "todo": "e4",
-                        "outcome": "done",
+                        "state": "done",
                         "detail": "Matched the theme",
                     },
                 ),
@@ -448,7 +448,7 @@ def build() -> dict:
 # a start's line stays current for (`activity.WORKING_GRACE`).
 HELD = {
     **UNCLAIMED,
-    "status": {"state": "working", "ts": NOW},
+    "status": {"state": "open", "ts": NOW},
     "listening": True,
     "session_alive": True,
     "claim_session": "served-records",

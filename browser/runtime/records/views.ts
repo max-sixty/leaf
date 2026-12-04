@@ -148,7 +148,7 @@ function show(
   const left =
     switched && previous?.id && member.id && inPageFlow(holder) ? previous : null;
   const swap = () => {
-    const from = pageScroller.scrollTop;
+    const from = left ? pageScroller.scrollTop : 0;
     if (left) leave(holder, left);
     window.lfViews.keep(holder, member, leaving);
     shown.set(holder, member);

@@ -427,7 +427,7 @@ def document_lines(n: int) -> str:
 
 def documents(n: int) -> int:
     """How many documents `side_documents(n)` holds: the one shown, one in a closed
-    tab for each eight of `n`, and one more, so the BASE page has the two closed tabs
+    tab for each eight of `n`, and one more, so a page of 8 has the two closed tabs
     `reveal` opens and 256 holds about thirty."""
     return 2 + n // 8
 

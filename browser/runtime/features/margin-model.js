@@ -354,8 +354,8 @@ export const unreadOnUser = (items                           ) =>
 // paints as its status: whose turn it is; the workflow its progress decoration paints
 // while the thread waits on the agent, saying that workflow's word (`workflowWord`);
 // and its line, the thread's word wherever no such receipt says it, else how many of
-// its messages the user has not read. A blocked receipt, such as a response
-// that failed, paints no progress (`progressFace`), so the line says its word.
+// its messages the user has not read. A stalled receipt, or one waiting on a dialog in
+// the terminal, paints no progress (`progressFace`), so the line says its word.
 export function threadMarks(thread              , agent        ) {
   const attention = threadAttention(thread, agent);
   const onUser = attention?.turn === "user";
@@ -364,7 +364,9 @@ export function threadMarks(thread              , agent        ) {
   // The thread's word, said by whoever says it (`threadAttention`), or Leaf's count of
   // what it holds unread.
   const line =
-    (attention && (!receipt || receipt.state === "blocked") && attention.word) ||
+    (attention &&
+      (!receipt || receipt.state === "stalled" || receipt.reason !== null) &&
+      attention.word) ||
     (unread ? leafSays(`${unread} unread`) : null);
   return {
     userAttention: onUser

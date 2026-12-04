@@ -24,7 +24,7 @@
      such as a thread card a walk lands on or a pointer rests in, previews no name of its
      own, since its words are what the user reads.
    - An element declares what pointing at it adds as its `lfPreview(route)`
-     (module-previews.md). On a control its lines stand under the control's own name and
+     (extending-leaf.md). On a control its lines stand under the control's own name and
      keys, and its name replaces the accessible name where that says more than the face
      should; `keys` are presses the control's own chips leave out, as a grip's activation
      keys or the keys of a Go-to door, each the bindings of its steps, which the face

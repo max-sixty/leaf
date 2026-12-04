@@ -50,14 +50,14 @@ nobody's move, even where a later reply reopens the thread, until a message asks
 under its id (`question_ids`) or the resolve is taken back. That is how the agent ends
 one the user answered on another surface, or that no longer applies, so the thread reads
 as settled wherever it shows. The user asked for this over an agent end of its own
-(`todo_end` on the question's id, read as answered elsewhere or dropped with the agent's
+(`todo_status` on the question's id, read as answered elsewhere or dropped with the agent's
 note), which added an ending, a line under the question and a Done row, and left threads
 it ended open. A page widget's question the user answered elsewhere, as in chat, is
 retired by a revision that stops its `awaits.when` matching, as `settled` does an
 `lf-options`: markup answers nothing."""
 
 from bisect import bisect_right
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from math import inf
 
 from leaf.base import standing
@@ -141,7 +141,7 @@ def update_obligation(
     event id, `subject` the thread or widget it stands on. Open while someone owes it
     a move, done once `answer`, the reply that answered it, stands. Its prompt
     names no words of its own: a row reads its thread's or widget's name. `activity`
-    adds how far the agent has got with an open one (`seen`, `line`, `workflow`)."""
+    adds how far the agent has got with an open one (`seen`, `workflow`)."""
     return {
         "id": f"update:{source}",
         "source": {"kind": "update", "id": source, "subject": subject},
@@ -179,7 +179,7 @@ def gesture_answers(
     """Each widget's word on whether its obligation is answered: widget id → the newest
     word said of it. Each of the widget's actions in force in `projection`, and the
     user's undo of one, carries its `answered`, which the widget worked out in the
-    browser as the gesture left its state (`module-state.md`, "Declared widget state"),
+    browser as the gesture left its state (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"),
     so this reads the word and decides nothing again. A version note that marks the
     widget or an element inside it `restated` asks again: it says the question is open,
     and so does an action made on an earlier version that arrives after it. The user's
@@ -219,26 +219,29 @@ def gesture_answers(
     return said
 
 
-def anchors_with_agent(threads: dict) -> list[dict]:
+def anchors_with_agent(threads: dict) -> list[tuple[dict, str]]:
     """The anchors of threads holding a turn the agent has not answered
-    (`events.owed_turns`).
+    (`events.owed_turns`), each paired with that newest owed turn's update id.
 
     An open obligation such a thread is about is the agent's turn rather than the user's:
     the user has said something about it and waits on the answer, so it leaves
     their list until the agent answers, through the user's resolve, which takes the
     thread off their list and settles nothing the agent owes. Once the agent replies,
-    the obligation returns to On Me even if that reply opens a `--todo`: a to-do never
-    implicitly hides an On Me decision. The comment is not an answer, since the widget's
-    state is untouched, and the obligation stays open, its controls live. The browser receives
-    the lists this leaves rather than deciding again, so On Me's count and `page state`
-    cannot disagree about whose turn it is.
+    the obligation returns to On Me unless an open to-do names it in `gates`
+    (`apply_todo_gates`).
+    The comment is not an answer, since the widget's state is untouched, and the
+    obligation stays open, its controls live. The browser receives the lists this
+    leaves rather than deciding again, so On Me's count and `page state` cannot
+    disagree about whose turn it is.
 
     Which kind of thread does not enter into it: a seat's, a quote on the obligation's
     words, a design note, or one the agent opened that the user has answered."""
     return [
-        anchor
+        (anchor, f"update:{turns[-1]['id']}")
         for thread in threads.values()
-        if owed_turns(thread) and (anchor := thread["anchor"]) and anchor.get("section")
+        if (turns := owed_turns(thread))
+        and (anchor := thread["anchor"])
+        and anchor.get("section")
     ]
 
 
@@ -335,13 +338,42 @@ def waiting_about(
     return about
 
 
-def discussed(records: list[dict], anchors: list[dict], within: dict) -> None:
-    """Hand each open obligation discussed by `anchors` (`discussed_by`) to the agent."""
+def _add_gate(record: dict, gate: str) -> None:
+    """Record an open gater (`update:<id>` or to-do id) on an open widget obligation
+    and hand its turn to the agent."""
+    if not is_open(record) or record["next_actor"] is None:
+        return
+    if gate not in record["gated_by"]:
+        record["gated_by"].append(gate)
+    if record["next_actor"] == "user":
+        record["next_actor"] = "agent"
+
+
+def discussed(
+    records: list[dict], anchors: list[tuple[dict, str]], within: dict
+) -> None:
+    """Hand each open obligation discussed by `anchors` (`discussed_by`) to the agent,
+    recording each thread's owed update id in `gated_by`."""
     about = discussed_by(records, within)
-    for anchor in anchors:
+    for anchor, gate in anchors:
         for record in about(anchor):
-            if record["next_actor"] == "user":
-                record["next_actor"] = "agent"
+            _add_gate(record, gate)
+
+
+def apply_todo_gates(records: list[dict], owed_todos: Sequence[dict]) -> None:
+    """Hand each open widget obligation explicitly named in an open to-do's `gates`
+    to the agent, recording each gating to-do id in `gated_by`."""
+    gaters: dict[str, list[str]] = {}
+    for todo in owed_todos:
+        for target in todo.get("gates") or ():
+            gaters.setdefault(target, []).append(todo["id"])
+    if not gaters:
+        return
+    for record in records:
+        if record["source"]["kind"] != "widget":
+            continue
+        for todo_id in gaters.get(record["id"], ()):
+            _add_gate(record, todo_id)
 
 
 class _ObligationReducer:
@@ -462,6 +494,7 @@ class _ObligationReducer:
                     if has_content
                     else None,
                     "end": None,
+                    "gated_by": [],
                     **stands,
                 }
             )
@@ -481,15 +514,18 @@ def page_obligation_readings(
     settled_away: set[str] | None = None,
     revision: int | None = None,
     events: list | None = None,
+    owed_todos: Sequence[dict],
 ) -> dict:
-    """Obligations in one document basis; a discussion changes attention, not answer:
-    an obligation a thread with the agent is about is the agent's
-    (`anchors_with_agent`)."""
+    """Obligations in one document basis; a discussion or explicit to-do gate changes
+    attention, not answer: an obligation a thread with the agent is about
+    (`anchors_with_agent`), or that an open to-do names in `gates` (`apply_todo_gates`),
+    is the agent's with those gater ids in `gated_by`."""
     reducer = _ObligationReducer(
         sources, projection, byid, spk, registry, dropped, revision, events
     )
     records = reducer.inventory(settled_away or set())
     discussed(records, anchors_with_agent(threads), within)
+    apply_todo_gates(records, owed_todos)
     return collection(records)
 
 
@@ -499,12 +535,14 @@ def thread_obligation_readings(
     threads: dict,
     *,
     reading: ThreadMarkupReading,
+    owed_todos: Sequence[dict],
 ) -> dict:
     """Message and thread widget obligations retain inventory when their thread closes,
     with no next actor. While the thread is open, a user turn after the message
-    that asks hands the obligation to the agent until the agent answers that turn,
-    as a thread anchored on a page obligation does (`anchors_with_agent`). That turn
-    instead answers a message obligation, whether it says words or an emoji."""
+    that asks, or an open to-do naming the widget in `gates`, hands the obligation to
+    the agent until the agent answers that turn or closes the to-do, as on a page
+    obligation (`anchors_with_agent`, `apply_todo_gates`). That turn instead answers a
+    message obligation, whether it says words or an emoji."""
     reducer = _ObligationReducer(
         obligation_sources(reading.structure, registry),
         reading.projection,
@@ -575,7 +613,8 @@ def thread_obligation_readings(
         # agent owes after it, such as one a user's edit up the thread opens, leaves it
         # theirs.
         elif not in_words and turn is not None and turn["seq"] > asked:
-            record["next_actor"] = "agent"
+            _add_gate(record, f"update:{turn['id']}")
+    apply_todo_gates(records, owed_todos)
     return collection(records)
 
 

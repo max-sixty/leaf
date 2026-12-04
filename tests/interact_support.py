@@ -101,8 +101,6 @@ ROOT = Path(__file__).parent.parent
 # The checkout and the payload a harness installs are one tree; PLUGIN_ROOT still
 # names the role a path plays — "what a harness runs" — for the tests built on that.
 PLUGIN_ROOT = ROOT
-# The skill contains agent instructions; application resources belong to the plugin.
-SKILL_ROOT = PLUGIN_ROOT / "skills" / "leaf"
 COMMAND_HUB_PACKAGE = ROOT / "tests" / "fixtures" / "packages" / "work"
 # The complete shipped vocabulary, in the order `page init` composes it for an example.
 # Read from examples/layer.json rather than listed here, because a floor that names its
@@ -1914,10 +1912,10 @@ def neighbour_page(directory, title=None, dead=False, published=True, port=59999
 
 
 def declare_idle(page_dir):
-    """Write the page's `idle` declaration directly, past `leaf page close`'s refusal
-    over unanswered moves, for a test whose subject is what an idle page does."""
+    """Write the page's `closed` declaration directly, past `leaf page close`'s refusal
+    over unanswered moves, for a test whose subject is what a closed page does."""
     with transaction_model.PageTransaction(page_dir) as page:
-        return set_status(page, "idle")
+        return set_status(page, "closed")
 
 
 def declared(page_dir):
@@ -1927,7 +1925,7 @@ def declared(page_dir):
     return declaration(events_model.read_events(page_dir))
 
 
-def declare(page_dir, state="waiting", *, ts=None, **voice):
+def declare(page_dir, state="open", *, ts=None, **voice):
     """Seed the agent's declaration as the log holds it, a `status` event, for a test
     of how a page reads it: `state`, dated `ts` (now by default) and
     spoken in `voice` (`agent`, `session`). Raw, so a test can date it in the past;
@@ -1996,10 +1994,10 @@ def end_work(page_dir):
             append_carried_log_record(
                 page_dir,
                 {
-                    "kind": "todo_end",
+                    "kind": "todo_status",
                     "author": "agent",
                     "todo": task["id"],
-                    "outcome": "done",
+                    "state": "done",
                 },
             )
 
@@ -2356,7 +2354,11 @@ def session_process(spawn):
 
     It reads a pipe this worker holds, and so ends when the worker does however
     the worker ends: the write end closing is EOF, and a killed run would
-    otherwise leave both this and the server watching it running."""
+    otherwise leave both this and the server watching it running. The test releases
+    it by closing the pipe. A process that waits for a file the test has yet to
+    write, or polls in a loop, outlives a worker that dies or burns CPU while it
+    waits. To check a new held process, make the test fail right after starting it,
+    then confirm with `pgrep -fl <tmp_path>` that nothing it started still runs."""
     return lambda: spawn(
         [sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
     )

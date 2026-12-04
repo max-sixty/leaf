@@ -1068,6 +1068,48 @@ def test_pin_cover_leaves_hidden_panel_contents_unmeasured(browser, serve):
     assert page.evaluate("hiddenCoverReads") == []
 
 
+def test_a_pin_keeps_clear_of_a_controls_focus_box_face(browser, serve):
+    """A pin on an answered `lf-options` in a workspace pane keeps off every `lf-option`
+    tile's full clickable face (`--lf-focus-box`), rather than sliding past the tiny
+    checkbox mark and landing inside an option tile."""
+    source = leaf_page(
+        "Workspace choice pin",
+        '<div id="split">'
+        '<lf-pane id="side" label="List"><div><p>Item 1</p></div></lf-pane>'
+        '<lf-pane id="detail" label="Detail"><div id="detail-body">'
+        "<h2>Ticket</h2><p>Summary of the ticket.</p>"
+        '<lf-group id="ticket-ask" label="Record disposition">'
+        '<h3 id="ticket-ask-h">Record disposition</h3>'
+        '<lf-options id="ticket-choice" across closed>'
+        '<lf-option id="opt-refund">Refund</lf-option>'
+        '<lf-option id="opt-fix" recommended>Fix</lf-option>'
+        '<lf-option id="opt-escalate">Escalate</lf-option>'
+        '<lf-option id="opt-close">Close</lf-option>'
+        "</lf-options></lf-group></div></lf-pane></div>",
+        head=regions_side_by_side("split"),
+        layout="workspace",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 800)
+    page.locator("#opt-fix").click()
+    pin = page.locator('.lf-margin-cluster[data-lf-margin-for="ticket-choice"]')
+    expect(pin).to_have_attribute("data-lf-place", "pin")
+    expect(pin).to_be_visible()
+    margins_laid_out(page)
+    reading = page.evaluate("""() => {
+      const box = (el) => {
+        const r = el.getBoundingClientRect();
+        return {left: r.left, top: r.top, right: r.right, bottom: r.bottom};
+      };
+      return {
+        pin: box(document.querySelector('.lf-margin-cluster[data-lf-margin-for="ticket-choice"]')),
+        options: [...document.querySelectorAll('#ticket-choice lf-option')].map(o => ({id: o.id, box: box(o)})),
+      };
+    }""")
+    for option in reading["options"]:
+        assert not _meets(reading["pin"], option["box"]), (reading["pin"], option)
+
+
 # Every margin row's place and box, in the margin's order.
 SEATS = """() => [...document.querySelectorAll('[data-lf-margin-for]')].map((row) => {
   const box = row.getBoundingClientRect();

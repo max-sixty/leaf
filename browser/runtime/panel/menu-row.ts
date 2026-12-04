@@ -33,6 +33,8 @@ export interface CopyMenuRowOptions<Msg> {
   readonly copies: string;
   readonly disabled: boolean;
   readonly title: string | null;
+  readonly combobox?: boolean;
+  readonly selected?: boolean;
   readonly onCopy: Msg;
   readonly onError: Msg;
 }
@@ -46,6 +48,8 @@ export const CopyMenuRow = <Msg>(
     copies,
     disabled,
     title,
+    combobox = false,
+    selected = false,
     onCopy,
     onError,
   }: CopyMenuRowOptions<Msg>,
@@ -53,6 +57,15 @@ export const CopyMenuRow = <Msg>(
   menuRow(h, `Copy ${label}`, actionSvg(h, "copy", "lf-fp-copy-icon"))
     .key(key)
     .ref(PanelRowRef.at(key))
+    .attr("role", combobox ? "option" : undefined)
+    .attr(
+      "aria-selected",
+      combobox && !disabled ? (selected ? "true" : "false") : undefined,
+    )
+    .attr(
+      "data-lf-selected",
+      combobox && !disabled ? (selected ? "true" : "false") : undefined,
+    )
     .attr("data-lf-walk-key", disabled ? undefined : key)
     .attr("data-lf-row", row)
     .disabled(disabled)

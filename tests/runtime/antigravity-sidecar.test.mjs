@@ -125,9 +125,22 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
             url: "http://127.0.0.1:41004/?t=abc",
             on_user: null,
             threads: null,
+            restarting: false,
             harness: "antigravity",
             claim_session: "conv-1",
             session_name: null,
+            session_alive: true,
+          },
+          {
+            page: "/tmp/p5",
+            title: "Restarting Page",
+            url: "http://127.0.0.1:41005/?t=abc",
+            on_user: null,
+            threads: null,
+            restarting: true,
+            harness: "antigravity",
+            claim_session: "conv-1",
+            session_name: "Review PR",
             session_alive: true,
           },
         ],
@@ -140,10 +153,14 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
 
       const result = await readSessionPages("conv-1", { launcher: fakeLauncher });
       assert.equal(result.conversationId, "conv-1");
-      assert.equal(result.pages.length, 1);
+      assert.equal(result.pages.length, 2);
       assert.equal(result.pages[0].title, "Design Review");
       assert.equal(result.pages[0].on_user, 2);
+      assert.equal(result.pages[0].restarting, false);
       assert.deepEqual(result.pages[0].threads, { open: 3, unread: 1 });
+      assert.equal(result.pages[1].title, "Restarting Page");
+      assert.equal(result.pages[1].restarting, true);
+      assert.equal(result.pages[1].embed_url, "http://127.0.0.1:41005/?t=abc");
       assert.equal(result.otherPages.length, 1);
       assert.equal(result.otherPages[0].title, "Other Plan");
       assert.equal(result.otherPages[0].session_name, "Other task");
@@ -257,6 +274,47 @@ EOF
       const refreshed = await readSessionPages("conv-1", opts);
       assert.equal(invocations(), 4);
       assert.equal(refreshed.pages[0].title, "First");
+
+      // A snapshot with a restarting page uses cacheMs instead of quietCacheMs so
+      // restart completion or failure settles promptly even without a rows/ write.
+      const restartingLauncher = join(root, "leaf-restarting");
+      const restartCountFile = join(root, "restart-count");
+      writeFileSync(
+        restartingLauncher,
+        `#!/bin/sh
+echo x >> "${restartCountFile}"
+cat <<'EOF'
+${JSON.stringify({
+  pages: [
+    {
+      page: "/tmp/p1",
+      title: "First",
+      url: "http://127.0.0.1:41001/?t=abc",
+      on_user: null,
+      threads: null,
+      restarting: true,
+      harness: "antigravity",
+      claim_session: "conv-1",
+      session_name: "Conv 1",
+      session_alive: true,
+    },
+  ],
+})}
+EOF
+`,
+      );
+      chmodSync(restartingLauncher, 0o755);
+      const rOpts = { ...opts, launcher: restartingLauncher };
+      clock = 30_000;
+      const r1 = await readSessionPages("conv-1", rOpts);
+      assert.equal(r1.pages[0].restarting, true);
+      clock = 33_000; // past cacheMs (2000), still well inside quietCacheMs (10000)
+      await readSessionPages("conv-1", rOpts);
+      assert.equal(
+        readFileSync(restartCountFile, "utf-8").trim().split("\n").filter(Boolean)
+          .length,
+        2,
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -290,13 +348,18 @@ EOF
       "",
     );
     const appSource = readFileSync(join(SIDECAR_DIR, "app.js"), "utf-8");
-    const pageEntry = (id, title, { on_user = 0, unread = 0 } = {}) => ({
+    const pageEntry = (
+      id,
+      title,
+      { on_user = 0, unread = 0, restarting = false } = {},
+    ) => ({
       page: `/tmp/${id}`,
       title,
       url: `http://127.0.0.1:4100${id}/?t=abc`,
       embed_url: `http://127.0.0.1:4100${id}/?t=abc`,
       on_user,
       threads: { open: unread, unread },
+      restarting,
       harness: "antigravity",
       claim_session: "conv-1",
       session_name: "Review",
@@ -431,6 +494,91 @@ EOF
         assert.equal(win.document.getElementById("bar").hidden, true);
         assert.equal(win.document.getElementById("list-view").hidden, false);
         assert.equal(win.document.getElementById("frame").src, "about:blank");
+      } finally {
+        win.close();
+      }
+    }
+
+    // Already-open iframe stays mounted across a server restart, then unloads on explicit stop.
+    {
+      let snap = {
+        conversationId: "conv-1",
+        pages: [pageEntry(1, "Design Review", { on_user: 1 })],
+        otherPages: [],
+        etag: "r1",
+      };
+      const { win, triggerPoll } = await mount(() => snap);
+      try {
+        const frame = win.document.getElementById("frame");
+        const restartingView = win.document.getElementById("restarting-view");
+        const listView = win.document.getElementById("list-view");
+        assert.equal(frame.hidden, false);
+        assert.equal(frame.src, "http://127.0.0.1:41001/?t=abc");
+
+        // Server restarts on the same port: keep the live iframe untouched.
+        snap = {
+          conversationId: "conv-1",
+          pages: [pageEntry(1, "Design Review", { restarting: true })],
+          otherPages: [],
+          etag: "r2",
+        };
+        await triggerPoll();
+        assert.equal(frame.hidden, false);
+        assert.equal(frame.src, "http://127.0.0.1:41001/?t=abc");
+        assert.equal(restartingView.hidden, true);
+        assert.equal(listView.hidden, true);
+
+        // Server comes back live: iframe remains loaded without reloading src.
+        snap = {
+          conversationId: "conv-1",
+          pages: [pageEntry(1, "Design Review", { on_user: 1 })],
+          otherPages: [],
+          etag: "r3",
+        };
+        await triggerPoll();
+        assert.equal(frame.hidden, false);
+        assert.equal(frame.src, "http://127.0.0.1:41001/?t=abc");
+
+        // Explicit stop removes the page: iframe unloads to about:blank and list view appears.
+        snap = { conversationId: "conv-1", pages: [], otherPages: [], etag: "r4" };
+        await triggerPoll();
+        assert.equal(frame.hidden, true);
+        assert.equal(frame.src, "about:blank");
+        assert.equal(restartingView.hidden, true);
+        assert.equal(listView.hidden, false);
+      } finally {
+        win.close();
+      }
+    }
+
+    // Opening the sidecar mid-restart shows the restarting view and loads the iframe once ready.
+    {
+      let snap = {
+        conversationId: "conv-1",
+        pages: [pageEntry(1, "Design Review", { restarting: true })],
+        otherPages: [],
+        etag: "m1",
+      };
+      const { win, triggerPoll } = await mount(() => snap);
+      try {
+        const frame = win.document.getElementById("frame");
+        const restartingView = win.document.getElementById("restarting-view");
+        const listView = win.document.getElementById("list-view");
+        assert.equal(restartingView.hidden, false);
+        assert.equal(frame.hidden, true);
+        assert.equal(frame.src, "");
+        assert.equal(listView.hidden, true);
+
+        snap = {
+          conversationId: "conv-1",
+          pages: [pageEntry(1, "Design Review", { on_user: 0 })],
+          otherPages: [],
+          etag: "m2",
+        };
+        await triggerPoll();
+        assert.equal(restartingView.hidden, true);
+        assert.equal(frame.hidden, false);
+        assert.equal(frame.src, "http://127.0.0.1:41001/?t=abc");
       } finally {
         win.close();
       }

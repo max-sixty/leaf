@@ -389,11 +389,11 @@ _BATCH = object_schema(
         ),
     },
     {
-        "held": described(
+        "on_hold": described(
             "The agent's open to-dos on the page whose work waits on something it "
             "named (`todos`, `waiting_on`), each its `id`, the `text` naming the work "
             "and its `waiting_on`, so the input that ends a wait arrives beside it. A "
-            "`when` clause reads it on each of the batch's events as `held`. Absent "
+            "`when` clause reads it on each of the batch's events as `on_hold`. Absent "
             "where none waits.",
             {
                 "type": "array",
@@ -408,10 +408,10 @@ DELIVERY = Record(
     "delivery",
     described(
         "The immutable envelope `leaf delivery read` prints "
-        "(`references/event-batches.md`), in the state home's "
+        "(`references/conversation-loop.md`), in the state home's "
         "`deliveries/<id>.json`: the updates that need the agent's attention, one batch per page. Registry "
         "`when` clauses read its events, with an event's thread digest as `thread` "
-        "and its batch's `held` as `held` (`registry.contract.event_clauses`).",
+        "and its batch's `on_hold` as `on_hold` (`registry.contract.event_clauses`).",
         object_schema(
             {
                 "id": described(
@@ -433,7 +433,7 @@ DELIVERY = Record(
             },
         ),
     ),
-    since=71,
+    since=73,
 )
 DELIVERY_ID = re.compile(r"[0-9a-f]{16}")
 
@@ -449,13 +449,23 @@ def new_delivery_id() -> str:
     return secrets.token_hex(8)
 
 
-def delivery_pointer_prompt(delivery_id: str) -> str:
-    """The immutable input pointer shared by queued input and hook reminders."""
+def delivery_pointer_xml(delivery_id: str) -> str:
+    """The fenced `<leaf-delivery>` pointer block for `delivery_id`."""
     delivery = ElementTree.Element(
         "leaf-delivery", {"id": delivery_id, "operation": "delivery read"}
     )
     pointer = ElementTree.tostring(delivery, encoding="unicode")
     return f"```xml\n{pointer}\n```"
+
+
+def delivery_pointer_prompt(delivery_id: str) -> str:
+    """The immutable input pointer for a single delivery, with its read and
+    acknowledgement instruction."""
+    return (
+        f"{delivery_pointer_xml(delivery_id)}\n"
+        f"Run `leaf delivery read {delivery_id}`, follow any `next` command, "
+        "and confirm receipt with its `acknowledge` command."
+    )
 
 
 # The words that open a delivery's context inline.
@@ -553,7 +563,7 @@ def batch_data(
     from it, by the page's work (`presence.read_work`), `work` where the caller has
     already read it. `whole` carries each thread whole
     (`thread_context.batch_threads`). The batch lists the page's to-dos that wait
-    on something (`held`) whatever its input, since Leaf reads nothing from a wait's
+    on something (`on_hold`) whatever its input, since Leaf reads nothing from a wait's
     words and so can't tell which input ends one."""
     from leaf.agents.presence import read_work
     from leaf.base.leases import lane_up
@@ -638,7 +648,7 @@ def batch_data(
         if _users_reply_in_a_thread(event) and event["id"] in settled:
             entry["settled"] = settled[event["id"]]
         captured.append(entry)
-    held = [
+    on_hold = [
         {"id": todo["id"], "text": todo["prompt"]["text"], "waiting_on": waits}
         for todo in work.durable.log.owed
         if (waits := todo["waiting_on"])
@@ -659,7 +669,7 @@ def batch_data(
         "page": str(page_dir),
         "claim": transaction.delivery_owner,
         "through_seq": max(event["seq"] for event in batch),
-        **({"held": held} if held else {}),
+        **({"on_hold": on_hold} if on_hold else {}),
         "threads": digests,
         "events": captured,
     }
@@ -721,7 +731,7 @@ def handled(
     page's `registry` declares.
 
     A clause's `when` reads the event, the answer it owes, its thread's digest
-    and the batch's `held`, so each event is told only its own case and the answer
+    and the batch's `on_hold`, so each event is told only its own case and the answer
     it owes."""
     from leaf.source.registry.contract import event_clauses
 
@@ -749,7 +759,11 @@ def handled(
             else {}
         )
         digest = next((digests[c] for c in event["threads"] if c in digests), None)
-        read = {**entry, **owed, **({"held": batch["held"]} if "held" in batch else {})}
+        read = {
+            **entry,
+            **owed,
+            **({"on_hold": batch["on_hold"]} if "on_hold" in batch else {}),
+        }
         if digest is not None:
             read["thread"] = digest
         clauses = event_clauses(read, registry)
@@ -830,7 +844,7 @@ def freeze_delivery(
 
 def stored_delivery(delivery_id: str) -> dict | None:
     """The envelope with this id, or None where this Leaf reads none. An envelope
-    names its `format` to whoever reads it (`references/event-batches.md`)."""
+    names its `format` to whoever reads it (`references/conversation-loop.md`)."""
     payload = DELIVERY.read(delivery_path(delivery_id))
     return DELIVERY.stored(payload) if payload is not None else None
 

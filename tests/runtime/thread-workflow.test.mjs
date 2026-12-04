@@ -38,9 +38,9 @@ for (const { id, events, turns } of TURN_CASES)
 const SENT = { state: "waiting", reason: null, seen: false };
 const DELIVERED = { state: "waiting", reason: null, seen: true };
 const WORKING = { state: "running", reason: null, seen: true };
-const ANSWERED = { state: "done", reason: null, seen: true };
-const HANDED_BACK = { state: "blocked", reason: "failed", seen: true };
-const blocked = (reason) => ({ state: "blocked", reason, seen: true });
+const TERMINAL = { state: "running", reason: "terminal", seen: true };
+const HANDED_BACK = { state: "waiting", reason: "handed_back", seen: true };
+const stalled = (reason) => ({ state: "stalled", reason, seen: true });
 
 // A workflow for an input in the thread `root` opened, which serves the record of the
 // reply the agent owes it.
@@ -125,10 +125,10 @@ const said = (workflowAt) => {
   return word && [word.text, word.voice];
 };
 
-test("workflow words say each step of an input and why it is blocked", () => {
-  assert.deepEqual(said(workflow("ended", blocked("stopped"))), ["Stopped", "leaf"]);
-  assert.deepEqual(said(workflow("stale", blocked("quiet"))), ["Gone quiet", "leaf"]);
-  assert.deepEqual(said(workflow("dialog", blocked("terminal"))), [
+test("workflow words say each step of an input and why it is stalled", () => {
+  assert.deepEqual(said(workflow("ended", stalled("stopped"))), ["Stopped", "leaf"]);
+  assert.deepEqual(said(workflow("stale", stalled("quiet"))), ["Gone quiet", "leaf"]);
+  assert.deepEqual(said(workflow("dialog", TERMINAL)), [
     "Waiting in the terminal",
     "leaf",
   ]);
@@ -144,9 +144,9 @@ test("workflow words say each step of an input and why it is blocked", () => {
 // Until the agent has an update it can say nothing of it, so Leaf says the update waits
 // for the agent, sent or still sending, and again once it is late. Leaf says everything
 // it observes of the update's way, in its own voice; the agent's voice relays what it
-// reliably did: starting the update and answering it.
+// reliably did: starting the update.
 test("Leaf says what it observes of an update, and the agent only what it did", () => {
-  const late = workflow("late", { ...blocked("undelivered"), seen: false });
+  const late = workflow("late", { ...stalled("undelivered"), seen: false });
   const words = Object.fromEntries(
     Object.entries({
       sending: local("pending:send"),
@@ -161,13 +161,6 @@ test("Leaf says what it observes of an update, and the agent only what it did", 
     delivered: ["Delivered", "leaf"],
     working: ["On it", "agent"],
   });
-  // An answer says nothing on its message, which already shows it, but names its word
-  // where it is asked for, as a title does.
-  assert.equal(said(workflow("answered", ANSWERED)), null);
-  assert.deepEqual(
-    workflowWord(workflow("answered", ANSWERED), "Claude", { answered: true }),
-    { text: "Answered", voice: "agent" },
-  );
   assert.deepEqual(said(late), ["Still queued for Claude", "leaf"]);
 });
 
@@ -196,7 +189,7 @@ test("an update the agent is at work on reads On it whether or not a turn took i
   }
   assert.equal(progressFace(workflow("delivered", DELIVERED)), "delivered");
   assert.equal(progressFace(workflow("sent", SENT)), null);
-  const late = workflow("late", { ...blocked("undelivered"), seen: false });
+  const late = workflow("late", { ...stalled("undelivered"), seen: false });
   assert.deepEqual(said(late), ["Still queued for Claude", "leaf"]);
   assert.equal(progressFace(late), null);
 });
@@ -265,12 +258,12 @@ test("a to-do whose start stopped keeps its last line on the thread, no longer l
   const running = working({ state: "running", reason: null });
   assert.deepEqual(
     [running.words, running.live, running.condition],
-    [served.line.text, true, null],
+    [served.start.text, true, null],
   );
-  const stopped = working({ state: "blocked", reason: "stopped" });
+  const stopped = working({ state: "stalled", reason: "stopped" });
   assert.deepEqual(
     [stopped.words, stopped.live, stopped.condition],
-    [served.line.text, false, { text: "Stopped", voice: "leaf" }],
+    [served.start.text, false, { text: "Stopped", voice: "leaf" }],
   );
 });
 
@@ -312,13 +305,13 @@ test("a thread an open to-do holds waits on the agent in the to-do's words", () 
     workflow: null,
   });
   // One the agent deferred to Later says so until started or promoted.
-  assert.deepEqual(attention(todo({ state: "waiting", lane: "later" })).word, {
+  assert.deepEqual(attention(todo({ state: "later" })).word, {
     text: "Later",
     voice: "agent",
   });
   // One the agent named its work waiting on says so until a start takes it up.
   assert.deepEqual(
-    attention(todo({ lane: "on_hold", waiting_on: "Whose Words" })).word,
+    attention(todo({ state: "on_hold", waiting_on: "Whose Words" })).word,
     {
       text: "Waiting on Whose Words",
       voice: "agent",
@@ -329,8 +322,17 @@ test("a thread an open to-do holds waits on the agent in the to-do's words", () 
     voice: "agent",
   });
   // A start that went quiet says so in Leaf's voice, as an update's does.
-  assert.deepEqual(attention(todo({ state: "blocked", reason: "quiet" })).word, {
+  assert.deepEqual(attention(todo({ state: "stalled", reason: "quiet" })).word, {
     text: "Gone quiet",
+    voice: "leaf",
+  });
+  // A terminal dialog or handed-back reason uses Leaf's reason word too.
+  assert.deepEqual(attention(todo({ state: "running", reason: "terminal" })).word, {
+    text: "Waiting in the terminal",
+    voice: "leaf",
+  });
+  assert.deepEqual(attention(todo({ state: "waiting", reason: "handed_back" })).word, {
+    text: "Not answered",
     voice: "leaf",
   });
 });
@@ -420,8 +422,8 @@ test("a pending reply shows on its message and leaves whose turn it is to the lo
   // The update the harness handed back, which the user sends again.
   const resend = owed(failed, {
     next_actor: "user",
-    state: "blocked",
-    reason: "failed",
+    state: "waiting",
+    reason: "handed_back",
   });
   const thread = servedThread(
     [{ id: "root", kind: "comment", author: "agent", text: "Which one?", ts: "now" }],

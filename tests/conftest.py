@@ -44,8 +44,9 @@ from leaf_dev.page_fixtures import package_selection_args
 __all__ = ["LEAF_COMMAND"]
 
 # The canonical subprocess command: this checkout, on this environment's
-# interpreter. Tests of a particular installed harness invoke that payload's own
-# `bin/leaf`.
+# interpreter. A subprocess test invokes leaf through it, and `bin/leaf` only where
+# the launcher itself is the subject, as a test of a particular installed harness
+# invokes that payload's own.
 LEAF_COMMAND = list(SOURCE_LEAF_COMMAND)
 
 # A `claude`, a `codex` and a `pi` that fail at once. Page servers ask the claimant's
@@ -134,7 +135,9 @@ def pytest_runtest_teardown(item):
     directory or takes a signal changes it for every later test in the worker, which
     then passes or fails on the order the run took. Nothing puts the process back
     between tests, so a test changes it through `monkeypatch`, and code a test calls in
-    process leaves it to its process's entry point (tests/AGENTS.md, "Fixtures")."""
+    process leaves it to its process's entry point, such as a container's `main` or the
+    suite's `pytest_configure` (`commands_leave_the_workers_signals` keeps a command's
+    signals out of the worker where a test runs its entry point in process)."""
     result = yield
     before, after = item.stash[_PROCESS_STATE], _process_state()
     was, now = before.pop("environment"), after.pop("environment")
@@ -500,6 +503,10 @@ def pytest_collection_modifyitems(config, items):
     """Broad discovery runs the tests whose `run_tier` is the first and the tiers its
     flags reach; explicit selections run what they name. Tests marked `network`
     require an explicit selection or the nightly run, even when their source changes.
+    So without external network access, after setup, this runs every tier but those,
+    with uv kept on its cache; the suite still needs loopback sockets:
+
+        UV_OFFLINE=1 uv run pytest tests --run-nightly -m 'not network'
 
     A change that moves a browser behaviour usually edits the test that holds it, so both
     landing gates add the tests of either later tier whose own source the change

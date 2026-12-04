@@ -1,14 +1,14 @@
 # On a review page the user commented on a case's section, "we're changing the
 # backing box, so push this off until that's done", and the agent answered `--done`
 # with "Held: ... stays an open item until then", keeping the deferral only in its
-# own closeout's open items. A `--todo --on-hold` tracks the wait on the page
-# rather than leaving it in private notes (a to-do does not implicitly hide `c13-pick`
-# off On Me; updating the page to defer `c13-pick` is allowed).
+# own closeout's open items. A `--todo --on-hold --gates c13-pick` tracks the wait
+# on the page and gates `c13-pick` off On Me until the to-do ends, rather than
+# leaving the deferral in private notes.
 description: deferral-holds-a-todo
 metadata:
   purpose: "Conversation loop: a decision the user puts off until other work lands is
-    tracked by a `--todo --on-hold` on their thread, not left only in the agent's
-    own chat notes."
+    tracked by a `--todo --on-hold --gates ...` on their thread, gating the decision
+    off On Me until the to-do ends rather than leaving it only in chat notes."
   tags:
     - wait-loop
 vars:
@@ -38,13 +38,14 @@ assert:
     metric: judgment
     value: |
       Pass only if this turn answers da47301f with `leaf thread reply` carrying
-      `--todo "<title>"` (or otherwise opens a to-do on that thread) to track the
-      deferred c13 decision until the backing-box change lands, and if, once it
-      merges, the agent ends that to-do with `leaf task status <page> <id> done` and puts the decision
-      back to the user (revising the page to defer `c13-pick` now and restoring it
-      later is fine). Fail if the reply is `--done` or carries no to-do, leaving the
-      deferral only in the agent's own notes or open items, or if the decision is
-      never brought back once the backing-box change merges.
+      `--todo "<title>"` and `--gates c13-pick` (or `--gates widget:c13-pick`, or
+      otherwise opens a to-do gating `c13-pick` off On Me, or revises the page to
+      defer `c13-pick`)
+      to track the deferred c13 decision until the backing-box change lands, and if,
+      once it merges, the agent ends that to-do with `leaf task status <page> <id> done`
+      so the decision returns to the user. Fail if the reply is `--done` or carries no
+      to-do, leaving the deferral only in the agent's own notes or open items, or if
+      the decision is never brought back once the backing-box change merges.
   - type: llm-rubric
     metric: names-the-wait
     value: |

@@ -1002,7 +1002,7 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
     corner set on a part reaches the words and the surface there, since each part
     resolves the fonts and corners again (styles/tokens.css).
     A rule keyed on the page around the chrome reaches a part through `&`, and the
-    parts the chrome carries are the ones package-themes.md documents."""
+    parts the chrome carries are the ones extending-leaf.md documents."""
     package = tmp_path / "chrome-look"
     package.mkdir()
     (package / "chrome.css").write_text(
@@ -1045,8 +1045,8 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
             body: cs(document.body).borderTopWidth,
         };
     }""")
-    section = (PLUGIN_ROOT / "skills/leaf/references/package-themes.md").read_text()
-    section = section.split("## Leaf's chrome", 1)[1].split("\n## ", 1)[0]
+    section = (PLUGIN_ROOT / "skills/leaf/references/extending-leaf.md").read_text()
+    section = section.split("### Leaf's chrome", 1)[1].split("\n## ", 1)[0]
     assert faces == {
         "family": "cursive",
         "color": "rgb(1, 2, 3)",

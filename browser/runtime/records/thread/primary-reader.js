@@ -617,7 +617,7 @@ export function createPrimaryReader(
     for (const { item, view, reading } of drawing) {
       if (view.kind === "thread") {
         if (item.kind === "thread") {
-          // Only what a nomination may ask of its thread (module-annotations.md), so
+          // Only what a nomination may ask of its thread (extending-leaf.md), so
           // nothing else it passed reaches the view, as a margin card's own head line
           // would move the package's element into the thread (thread-card.js,
           // `CardOutlets`).

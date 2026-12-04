@@ -1,6 +1,6 @@
 """A pressed control keeps its face while its gesture travels, and takes the next press.
 
-The rule is root `AGENTS.md`'s ("The document starts state; the log changes it"): a
+The rule is root `AGENTS.md`'s ("Responsiveness"): a
 gesture draws its own result in the task that handles it, and a disabled control,
 spinner or delivery status is not that result. A widget that keeps its own record of
 a send in flight breaks it twice: the control under the pointer flickers to a busy

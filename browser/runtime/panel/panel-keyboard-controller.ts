@@ -9,7 +9,7 @@
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
      open view or row.
 
-   Row walking, On tab turning, Versions column switching, menu-search keys, and
+   Row walking, On tab turning, Versions column switching, list-search keys, and
    comment-field Escape live declaratively in `FloatingPanelView` (`panel-view.ts`). */
 import { afterScript } from "../base/rendering.js";
 import { landingNode, type Arrival } from "../dom/arrival-plan.js";
@@ -166,6 +166,8 @@ export interface PanelKeyboardControllerOptions {
   getOpenItem: () => string | null;
   getQuery: () => string;
   clearQuery: () => void;
+  threadsSearching: () => boolean;
+  clearMenuSearch: () => void;
   getQueueTab: () => "you" | "agent";
   open: (route: PanelRoute) => unknown;
   openOnList: (tab: "you" | "agent") => void;
@@ -189,6 +191,8 @@ export function createPanelKeyboardController({
   getOpenItem,
   getQuery,
   clearQuery,
+  threadsSearching,
+  clearMenuSearch,
   getQueueTab,
   open,
   openOnList,
@@ -246,6 +250,10 @@ export function createPanelKeyboardController({
     const trail = getTrail();
     const top = trail.at(-1);
     if (!top) return null;
+    if (top.view === "threads" && threadsSearching())
+      return { root: host, title: "close search", out: closeThreadSearch };
+    if (top.view === "menu" && getQuery().trim())
+      return { root: host, title: "clear search", out: clearMenuSearch };
     if (trail.at(-2)?.view === "menu")
       return { root: host, title: "back to menu", out: back };
     if (top.view === "menu")

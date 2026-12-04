@@ -2,7 +2,7 @@
 
 The log says what is owed (`obligations`, `workflows`, `todos`). This module adds what
 only the claim, the turn and the harness can say, and is the one producer of `running`
-and `blocked` (`standing`): for each update's delivery, each update's record and each
+and `stalled` (`standing`): for each update's delivery, each update's record and each
 to-do, and for the page.
 
 The evidence, each dated by when it was written: the agent's declaration, the newest
@@ -12,10 +12,10 @@ and closed; a pickup proves a delivery; the harness's own record says what its
 session is doing.
 
 The page's reading is the agent's side of all of it, in the same words: `running`
-while its turn is at work, `blocked` when what it had in hand has stopped or gone
-quiet, when its turn waits on the user in its own window (`terminal`), or when nothing
-takes input and an owed update is stranded, which it says in that update's own reason;
-`waiting` while it owes something nobody is on, `done` when it owes nothing. Its
+while its turn is at work (including while waiting on the user in its own window,
+`terminal`), `stalled` when what it had in hand has stopped or gone quiet or when
+nothing takes input and an owed update is stranded, which it says in that update's own
+reason; `waiting` while it owes something nobody is on, `done` when it owes nothing. Its
 `next_actor` is whose move changes that: the user's for a dialog in the terminal and
 for an update only a nudge will move. `presence` says whether anyone is there to take
 input: `here`, `away` between turns, `gone` when no session holds the page, `closed`
@@ -48,23 +48,23 @@ def undeclared() -> dict:
     """The status of a page whose agent has declared nothing, such as one before any
     `leaf page open` or a copy a host serves: no work under way and nothing ended, so
     the page is open for feedback and a wait keeps watching it."""
-    return {"state": "waiting"}
+    return {"state": "open"}
 
 
 def declaration(events: list) -> dict:
     """The agent's declaration about the page: the state and time of the newest
     `status` event in `events`, or `undeclared` before the first.
 
-    Work taken in hand reopens a page the agent had closed: `idle` says it was done
-    with the page, and every watcher stands down for an idle page. So a start after
-    an `idle` (`todos.start_reading`) reads as a bare `waiting` from that start on.
+    Work taken in hand reopens a page the agent had closed: `closed` says it was done
+    with the page, and every watcher stands down for a closed page. So a start after
+    a `closed` (`todos.start_reading`) reads as a bare `open` from that start on.
     It has no event of its own, since a declaration puts down every start before
     it."""
     reopened = None
     for event in reversed(events):
         if event["kind"] == "status":
-            if event["state"] == "idle" and reopened is not None:
-                return {"state": "waiting", "ts": reopened["ts"]}
+            if event["state"] == "closed" and reopened is not None:
+                return {"state": "open", "ts": reopened["ts"]}
             return {key: event[key] for key in ("state", "ts")}
         if start_reading(event):
             reopened = event
@@ -269,7 +269,7 @@ def todo_progress_seq(todo: dict, progress_seqs: dict[str, int] | None = None) -
     """The newest progress seq on `todo`: its newest `start`/`todo_status`, else creation."""
     return max(
         todo["seq"],
-        todo["line"]["seq"] if todo.get("line") else 0,
+        todo["start"]["seq"] if todo.get("start") else 0,
         (progress_seqs or {}).get(todo["id"], 0),
     )
 
@@ -300,9 +300,9 @@ def left_owed(state: dict, reminded: Callable[[str, int], bool]) -> list[dict]:
 def due_todos(
     state: dict, reminded: Callable[[str, int], bool] | None = None
 ) -> list[dict]:
-    """Open to-dos in the `active` commitment lane that are not currently running
-    (never started, or whose `start` lease lapsed to `stopped` or `quiet`), excluding
-    `later`, `on_hold`, and `terminal` (waiting on a terminal dialog).
+    """Open to-dos that are ready or stalled (`waiting` or `stalled`: never started,
+    or whose `start` lease lapsed to `stopped` or `quiet`), excluding `running`
+    (including `terminal`), `later`, and `on_hold`.
 
     When `reminded` is given, leaves out to-dos already named to a prompt since their
     newest progress (`todo_progress_seq`)."""
@@ -310,9 +310,7 @@ def due_todos(
     return [
         todo
         for todo in state["activity"]["todos"]
-        if todo["lane"] == "active"
-        and todo["state"] != "running"
-        and todo["reason"] != "terminal"
+        if todo["state"] in {"waiting", "stalled"}
         and (
             reminded is None
             or not reminded(todo["id"], todo_progress_seq(todo, progress_seqs))
@@ -514,12 +512,13 @@ def _stand_workflows(
     moment the reading changes at.
 
     A start that stands is the agent at work. One gone quiet or dropped leaves the
-    update `blocked`, `stopped` where it no longer holds what it took in hand
+    update `stalled`, `stopped` where it no longer holds what it took in hand
     (`start_holds`) and `quiet` where nothing says. Without a start, an update a turn
     took in waits while that turn runs; once it was seen to end with an answer still
     owed (`owed`, the records the agent owes) the update is `stopped`, and taken in by
     any other turn, `quiet`. One no harness has carried is `undelivered` past the
-    pickup grace. A waiting update a progress message of the agent's came after
+    pickup grace. One a harness gave up on stands `waiting` with reason `handed_back`
+    on the user. A waiting update a progress message of the agent's came after
     (`on_it`, `work_state.lined`), as the line a line fork posts, is at work.
     Nobody holding the page has nothing in hand, so an unheld page's updates read from
     their delivery alone.
@@ -533,19 +532,19 @@ def _stand_workflows(
     left = []
     for raw in evidence:
         item = dict(raw)
-        start = item.pop("held_by")
+        start = item.pop("start")
         pickup = item.pop("pickup")
         state, reason, seen = "waiting", None, pickup == "opened"
         handling = False
         if item.pop("handed_back"):
-            state, reason, seen = "blocked", "failed", True
+            state, reason, seen = "waiting", "handed_back", True
         elif start is not None and held:
             quiet, dropped = _start_age(start, present, now, turn)
             aging[item["id"]] = (start, quiet, dropped)
             item["ts"] = start["ts"]
             seen = True
             if quiet:
-                state, reason = "blocked", "stopped" if dropped else "quiet"
+                state, reason = "stalled", "stopped" if dropped else "quiet"
             else:
                 state = "running"
         else:
@@ -558,7 +557,7 @@ def _stand_workflows(
                 )
                 handling = in_turn and turn.running
                 if not handling and item["obligation"] in owed:
-                    state = "blocked"
+                    state = "stalled"
                     reason = (
                         "stopped" if in_turn and turn.ended is not None else "quiet"
                     )
@@ -566,7 +565,7 @@ def _stand_workflows(
             elif pickup is None:
                 sent.append(item["ts"])
                 if _quiet(item["ts"], now, PICKUP_GRACE):
-                    state, reason = "blocked", "undelivered"
+                    state, reason = "stalled", "undelivered"
             if state == "waiting" and item["input"] in on_it:
                 state = "running"
         item.update(
@@ -599,24 +598,25 @@ def _stand_todos(
 ) -> tuple[list[dict], dict[str, tuple[dict, bool, bool]]]:
     """Say where each open to-do stands as an update a start holds does, and return
     beside them, for each to-do a start ran on, that start and how quiet and whether
-    dropped it is. A to-do nothing has started waits; one whose start went quiet or
-    was dropped is `blocked` and keeps the line it last said. Nobody holding the page
-    has nothing in hand, so an unheld page's to-dos wait with no line."""
+    dropped it is. A to-do nothing has started keeps its durable state (`waiting`,
+    `later`, or `on_hold`); one whose start went quiet or was dropped is `stalled` and
+    keeps the line it last said. Nobody holding the page has nothing in hand, so an
+    unheld page's to-dos keep their durable state with no start."""
     result = []
     aging = {}
     for raw in todos:
         todo = dict(raw)
-        start = todo["line"]
+        start = todo["start"]
         if start is not None and held:
             quiet, dropped = _start_age(start, present, now, turn)
             aging[todo["id"]] = (start, quiet, dropped)
             todo["state"], todo["reason"] = (
-                ("blocked", "stopped" if dropped else "quiet")
+                ("stalled", "stopped" if dropped else "quiet")
                 if quiet
                 else ("running", None)
             )
         else:
-            todo["line"] = None
+            todo["start"] = None
         result.append(todo)
     return result, aging
 
@@ -682,7 +682,7 @@ def canonical_activity(
     status = present["status"]
     declared = declared_at(present, events)
     turn = claimant_turn(present, declared, now)
-    closed = status["state"] == "idle"
+    closed = status["state"] == "closed"
     # What the harness observed the agent doing now: its own word that the turn waits
     # on the user in its window, or its word that the session is busy. Claude Code
     # says busy while a turn runs, outside its dialogs, whatever the agent has started
@@ -744,7 +744,7 @@ def canonical_activity(
     ] + [(start, (quiet, dropped)) for start, quiet, dropped in todo_aging.values()]
 
     # A dialog in the agent's own window holds whatever its turn has in hand: the
-    # user's answer there is the move that frees it.
+    # user's answer there is the move that frees it, while the turn stays `running`.
     terminal = bool(observed and observed["kind"] == AWAITING_USER)
     if terminal:
         for item in (*workflows, *todos):
@@ -755,7 +755,7 @@ def canonical_activity(
                 and start.get("session") == present.get("claim_session")
                 and start.get("turn") == present["turn"]
             ):
-                item["state"], item["reason"] = "blocked", "terminal"
+                item["reason"] = "terminal"
 
     # Every moment at which some belief above lapses, each as a moment and the
     # grace that runs from it. Status age and the turn's ending can change ownership
@@ -793,7 +793,7 @@ def canonical_activity(
     stranded = [
         item
         for item in obligations
-        if item["state"] == "blocked" and item["reason"] in STRANDED
+        if item["state"] == "stalled" and item["reason"] in STRANDED
     ]
 
     # `presence` reads this wherever it asks whether anyone is there; a watch
@@ -834,25 +834,25 @@ def canonical_activity(
         latest = max(handling, key=lambda item: item.get("delivery_seq") or 0)
         state, ts, dropped = "running", latest["ts"], False
     elif attended and in_hand:
-        # Items still in hand whose turn has gone quiet or ended: the page is blocked
+        # Items still in hand whose turn has gone quiet or ended: the page is stalled
         # on the newest one's line.
         start, (_, dropped) = max(in_hand, key=lambda pair: pair[0]["seq"])
-        state, detail, ts = "blocked", start["text"], start["ts"]
+        state, detail, ts = "stalled", start["text"], start["ts"]
         detail_source = {"event_id": start["id"], "item": start["item"]}
     elif presence == "here":
         dropped = False
     working = state == "running"
     if working and terminal:
-        state, reason = "blocked", "terminal"
+        reason = "terminal"
     elif not working:
-        # The stranded update the page is blocked on where nothing is in hand: the
+        # The stranded update the page is stalled on where nothing is in hand: the
         # page says why in that update's own reason, as its thread does.
         lead = None
         if presence != "here" and stranded:
-            state = "blocked"
+            state = "stalled"
             if not in_hand:
                 lead = max(stranded, key=strength)
-        if state == "blocked":
+        if state == "stalled":
             reason = "stopped" if dropped else lead["reason"] if lead else "quiet"
         if dropped:
             # A belief that lapsed is dated by when it lapsed, not by the start's own
@@ -872,7 +872,7 @@ def canonical_activity(
         if state == "done"
         else "user"
         if reason == "terminal"
-        or (state == "blocked" and stranded and presence != "here")
+        or (state == "stalled" and stranded and presence != "here")
         else "agent"
     )
 
@@ -905,7 +905,7 @@ def canonical_activity(
         "observed": (observed.get("detail", "") if observed and working else ""),
         "observed_kind": observed["kind"] if observed and working else None,
         "counts": {
-            kind: counts[kind] for kind in ("running", "waiting", "blocked", "unseen")
+            kind: counts[kind] for kind in ("running", "waiting", "stalled", "unseen")
         },
         "ts": ts,
         "next_transition_at": min(deadlines).isoformat() if deadlines else None,

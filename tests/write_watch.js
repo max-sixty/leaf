@@ -14,10 +14,19 @@
 // markers while updating real content, so comment-only restoration is not judged.
 // Such a rendered write still costs a style pass and a repaint, of the whole document while
 // a CSS highlight holds a range, so code writes only what changed
-// (browser/runtime/AGENTS.md).
+// (browser/runtime/lib/keeps.js).
 //
 // Each finding is reported once per document: a writer that fires every frame would
 // otherwise bury the report under its own repetitions.
+//
+// Fix what it reports rather than consuming it. Fix a DOM writer with
+// `runtime/lib/keeps.js`. The runtime's scroll writes go through `setScroll`
+// (`runtime/dom/arrivals.js`), which never writes one that moves nothing, and a stop
+// goes through `stopWhereItStands`; a package's `scrollTo` that may name the position
+// its box holds asks `scrollMoves` first (`runtime/lib/scroll-range.js`). A write that
+// must restate, as a vendored component's does, joins `EXPECTED` or `EXPECTED_SCROLLS`
+// below with its reason; a test that reads the page by changing it and putting it back
+// does so inside `lfUnwatched`.
 //
 // While `window.lfWrites` is an array, every write is also appended to it, numbered by
 // `window.lfWriteStep`, for a test that reads what a gesture wrote (scroll_writes).
@@ -525,10 +534,16 @@
       );
   // Scroll writes that move nothing on purpose, as `EXPECTED` lists DOM writes:
   // CodeMirror's measure puts back the scroll its height map anchors, which the browser
-  // clamps at the editor's end, and a landing or a glide stops a scroll the browser
-  // drives, which this watch can't see (dom/arrivals.js, `stopWhereItStands`).
+  // clamps at the editor's end; Effect UI's controlled-input value setter restores
+  // `scrollLeft` and `scrollTop` after restoring selection on a focused input (such as
+  // Escape clearing a focused search box), including when both offsets are zero; and a
+  // landing or a glide stops a scroll the browser drives, which this watch can't see
+  // (dom/arrivals.js, `stopWhereItStands`).
   const EXPECTED_SCROLLS = [
     (by) => /vendor\/(?:codemirror|file-editor)\./.test(by[0]),
+    (by, box) =>
+      /vendor\/effect-ui\.js:/.test(by[0]) &&
+      (box.localName === "input" || box.localName === "textarea"),
     (by) => /^stopWhereItStands\b.*\bruntime\/dom\/arrivals\.js:/.test(by[0]),
   ];
   // Run one scroll write to `box`, `options` saying how it moves.
@@ -546,7 +561,7 @@
     if (
       box.scrollLeft === scrollLeft &&
       box.scrollTop === scrollTop &&
-      !EXPECTED_SCROLLS.some((expected) => expected(by))
+      !EXPECTED_SCROLLS.some((expected) => expected(by, box))
     ) {
       const finding = { code: "unmoved-scroll", node: place(box), how, by };
       const key = JSON.stringify(finding);

@@ -52,7 +52,7 @@ REVIVAL_CHECK_S = 5
 
 
 def set_status(page: PageTransaction, state: str) -> dict:
-    """Append the page's `waiting` or `idle` declaration, a `status` event in the
+    """Append the page's `open` or `closed` declaration, a `status` event in the
     posting session's voice that `activity.declaration` reads, and return the record.
 
     The work the agent has in hand is no status: it is the log's `start` events, and
@@ -67,19 +67,36 @@ def set_status(page: PageTransaction, state: str) -> dict:
 
 def cmd_waiting(page_dir: Path) -> dict:
     """Keep the page open for feedback, which puts down every start that stands
-    (`todos.item_starts`), and return the declaration's record. The updates still
-    owed an answer, which the page goes on showing over it, are noted with the
-    command that answers each."""
+    (`todos.item_starts`), and return the declaration's record with a compact
+    summary of where the page stands (`on_user`, `on_agent`, `source_error`). The
+    updates still owed an answer, which the page goes on showing over it, are
+    noted with the command that answers each."""
     from leaf.records.revisioning import activate_source
+    from leaf.serving.served_state.context import read_page
+    from leaf.serving.served_state.page import read_served_page
 
     with PageTransaction(page_dir) as page:
-        activate_source(page_dir, transaction=page)
-        status = set_status(page, "waiting")
-        owed = read_work(page_dir, page.events).obligations
+        activation = activate_source(page_dir, transaction=page)
+        status = set_status(page, "open")
+        context = read_page(page_dir, page.events)
+        served = read_served_page(context).state
+        owed = context.work.obligations
     if owed:
         answers = [answer_command(item["answer"], page_dir) for item in owed]
         note(Finding("page-open-owes", values={"answers": answers}))
-    return status
+    active = served["active"]
+    view = (
+        served["browser"]["views"][str(active["revision"])]
+        if active is not None and served["browser"] is not None
+        else None
+    )
+    queues = view["queues"] if view is not None else {"on_user": [], "on_agent": []}
+    return {
+        **status,
+        "on_user": len(queues["on_user"]),
+        "on_agent": len(queues["on_agent"]),
+        "source_error": activation.error,
+    }
 
 
 def cmd_idle(page_dir: Path) -> dict:
@@ -135,7 +152,7 @@ def cmd_idle(page_dir: Path) -> dict:
                 '`leaf task status <page> <id> done --text "<where the result is>"`, or '
                 '`leaf task status <page> <id> dropped --text "<why>"`.'
             )
-        return set_status(page, "idle")
+        return set_status(page, "closed")
 
 
 class PageTick(NamedTuple):
@@ -454,7 +471,7 @@ class Watch:
         page_dir = page.page_dir
         watch_state = page.watch_state(self.harness)
         status = page.status
-        live = status["state"] != "idle"
+        live = status["state"] != "closed"
         from leaf.agents.delivery import deliverable
 
         work = read_work(page_dir, page.events) if watch_state != "lost" else None

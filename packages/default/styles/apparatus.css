@@ -1,5 +1,5 @@
 /* The apparatus face, for this package's words: the core states the same rule for
- * the page's elements (reading.css) and its idioms (idioms.css), and every package restates it for the labels its own
+ * the page's elements (prose-face.css) and its idioms (idioms.css), and every package restates it for the labels its own
  * widgets wear. One rule per package, because what counts as apparatus is a judgement,
  * and a judgement made per
  * widget is a dozen chances to answer it differently. Each label's own rule names its
@@ -11,7 +11,7 @@
  * numbers a report moves between versions are all here — a board's column label or
  * a screenshot's source label — and in the sans's own figures each rewrite resizes
  * the chip the number is set in, and moves whatever stands after it. The core's copy
- * of this rule (reading.css) carries the norm it answers. */
+ * of this rule (prose-face.css) carries the norm it answers. */
 .lf-shotcap,
 lf-column::before,
 lf-column > .lf-column-name,

@@ -3,7 +3,7 @@
 The current contracts live in
 [threads](../skills/leaf/references/threads.md),
 [session lifetime](../src/leaf/session-lifetime.md), and
-[the module Thread API](../skills/leaf/references/module-annotations.md#widget-local-thread-placement).
+[the module Thread API](../skills/leaf/references/extending-leaf.md#threads-visual-parts-and-margin-contributions).
 
 ## Independent jobs, delegation, and continuation
 

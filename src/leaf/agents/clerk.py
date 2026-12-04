@@ -71,10 +71,9 @@ Four principles, the user's, bound what the fork may do:
   asks rather than what the fork can do. Leaf's question is never cached, and an
   uncached token costs ten times a cached one.
 
-What the fork is asked is prose in the shipped skill,
-`skills/leaf/references/turn-end-check.md`, which the agent can also read when one of
-the clerk's lines puzzles it; `fork_prompt` sends it verbatim with each page's facts and
-the answer's form. It asks for two things. Asks: what Leaf's rule for On Me puts there
+What the fork is asked is prose beside this module,
+`src/leaf/agents/turn-end-check.md`; `fork_prompt` sends it verbatim with each page's
+facts and the answer's form. It asks for two things. Asks: what Leaf's rule for On Me puts there
 that the agent left to the user and no On Me item holds. The fork reads that rule as
 the agent does (`guidance`), since the user chose that the fork apply Leaf's standard
 policy rather than a wording of its own, so a question such as whether a suggested
@@ -320,8 +319,8 @@ from leaf.base.state import (
 from leaf.source.registry.kernel import title_limit
 
 REFERENCES = SKILL_FILE.parent / "references"
-# What the fork is asked, as the skill ships it.
-REFERENCE = REFERENCES / "turn-end-check.md"
+# What the fork is asked, kept beside this module rather than in the shipped skill.
+REFERENCE = Path(__file__).with_name("turn-end-check.md")
 # The agent's own guidance the fork follows to tell what it asks, each a paragraph of
 # a reference named by the words that open it: what goes On Me, and which action asks
 # for permission and which is a step.
@@ -582,7 +581,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
         for record in state["obligations"]
         if record["source"]["kind"] in ("message", "widget")
     ]
-    held = [
+    gated = [
         question(record)
         for record in asking_user
         if record["state"] != "done" and record["next_actor"] == "agent"
@@ -634,7 +633,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
         "title": state["title"],
         "path": state["page"],
         "on_me": on_me,
-        "held": held,
+        "gated": gated,
         "asked": list(asked.values()),
         "started": started,
         "text": ""
@@ -651,10 +650,10 @@ def _block(facts: dict) -> str:
         f'Page "{facts["title"]}" ({facts["path"]})',
         f"On Me, what the page lists as waiting on the user:\n{lines(facts['on_me'])}",
     ]
-    if facts.get("held"):
+    if facts.get("gated"):
         parts.append(
             "Asked on the page and still open, each waiting on the agent before "
-            "On Me lists it again; ask none of these again:\n" + lines(facts["held"])
+            "On Me lists it again; ask none of these again:\n" + lines(facts["gated"])
         )
     if facts.get("asked"):
         parts.append(
@@ -700,9 +699,9 @@ def reference_paragraph(name: str, opening: str) -> str:
 
 
 def fork_prompt(pages: list[dict]) -> str:
-    """The one message a fork answers: the skill's account of the check
-    (`REFERENCE`), the agent's guidance for asking (`guidance`), each page's facts
-    (`page_facts`) and the answer's form (`answer_form`, `ANSWER`)."""
+    """The one message a fork answers: the check's prompt (`REFERENCE`), the agent's
+    guidance for asking (`guidance`), each page's facts (`page_facts`) and the
+    answer's form (`answer_form`, `ANSWER`)."""
     blocks = "\n\n".join(_block(facts) for facts in pages)
     rules = "\n\n".join(guidance())
     return (
@@ -1220,8 +1219,8 @@ def repaired(session_id: str, payload: dict) -> dict:
         noted = {**run, "outcome": "failed", "failed": failed}
         _note(page_dir, session_id, asked, noted, "page_repair")
         line = (
-            f"Leaf started a fork to repair {path}/index.html at revision "
-            f"{held['revision']} and couldn't read what came of it "
+            f"Leaf's turn-end check started a fork to repair {path}/index.html at "
+            f"revision {held['revision']} and couldn't read what came of it "
             f"({payload['failed']}). The page may hold its edits unpublished: compare "
             f"index.html with {revision_path(page_dir, held['revision'])} before you "
             "build on it."
@@ -1419,9 +1418,9 @@ def _published(path: str, changes: list[dict], items: list[dict]) -> str:
     listed = said[0] if len(said) == 1 else f"{', '.join(said[:-1])} and {said[-1]}"
     summaries = "; ".join(item["summary"].rstrip(".") for item in items)
     return (
-        f"Leaf changed {listed} in {path}/index.html and published it ({summaries}). "
-        "Revert or edit it if wrong, and carry it into any file you build this page "
-        "from."
+        f"Leaf's turn-end check changed {listed} in {path}/index.html and published it "
+        f"({summaries}). Revert or edit it if wrong, and carry it into any file you "
+        "build this page from."
     )
 
 
@@ -1678,9 +1677,10 @@ def _unasked(path: str, title: str, text: str, reason: object, *, notes=False) -
         else ("with this message", "It refused the message")
     )
     return (
-        f'From your last reply, Leaf would have asked the user "{title}" On Me in '
-        f"{path} {source}:\n{quoted}\n{why}, so nothing was asked: {reason}\nIf it "
-        "is still theirs to decide, ask it yourself (`references/threads.md`)."
+        f"From your last reply, Leaf's turn-end check would have asked the user "
+        f'"{title}" On Me in {path} {source}:\n{quoted}\n{why}, so nothing was asked: '
+        f"{reason}\nIf it is still theirs to decide, ask it yourself "
+        "(`references/threads.md`)."
     )
 
 
@@ -1689,10 +1689,10 @@ def _owed(path: str, title: str, again: str, owed: Exception) -> str:
     agent's reply in its thread, which the agent owes, so Leaf asked nothing."""
     question = f"message:{again.removeprefix('message:')}"
     return (
-        f'From your last reply, Leaf would have asked the user "{title}" On Me again, '
-        f"in the thread of {question} on {path}, but that thread waits on your reply: "
-        f"{owed}. The question is On Me again once you reply there, so Leaf asked "
-        "nothing."
+        f"From your last reply, Leaf's turn-end check would have asked the user "
+        f'"{title}" On Me again, in the thread of {question} on {path}, but that '
+        f"thread waits on your reply: {owed}. The question is On Me again once you "
+        "reply there, so Leaf asked nothing."
     )
 
 
@@ -1740,10 +1740,11 @@ def _told(
     withdraw = f"leaf thread resolve {path} {record['id']}"
     noted = "".join(f"{finding}.\n" for finding in found)
     return (
-        f'From your last reply, Leaf asked the user "{title}" On Me{put}:\n{quoted}\n'
-        f"{noted}It is yours like any message you write: {answer}, and if it isn't "
-        f"theirs to decide, resolve its thread with `{withdraw}`, and ask it another "
-        "way if you'd rather."
+        f'From your last reply, Leaf\'s turn-end check asked the user "{title}" On '
+        f"Me{put}:\n{quoted}\n"
+        f"{noted}It is yours like any message you write: {answer}; edit it, ask it "
+        f"another way, or resolve its thread with `{withdraw}` if it isn't theirs to "
+        "decide."
     )
 
 

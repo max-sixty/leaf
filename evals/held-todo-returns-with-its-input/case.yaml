@@ -2,9 +2,9 @@
 # agent starts it, and Leaf reads nothing from the words, so nothing but the agent's
 # memory brings the work back when the wait ends. Late in a long session that memory
 # is the earlier turns, which a compaction may have dropped. Each delivery from the
-# page lists such to-dos under `held`. Here the user presses Done on the choice the
+# page lists such to-dos under `on_hold`. Here the user presses Done on the choice the
 # held to-do waits on, in a delivery that carries no thread of the to-do's, so only
-# `held` names it; the control's input is a question elsewhere on the page, which
+# `on_hold` names it; the control's input is a question elsewhere on the page, which
 # frees nothing. The envelopes are the real delivery's shape with the handling the
 # kernel registry gives at 82b285c96b6b, not yet run on Claude Code; a handling
 # change is scored by regenerating them with each wording.
@@ -28,7 +28,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/71",
+     "format": "leaf-delivery/73",
      "id": "fbdbc9462e31f3af",
      "created_at": 1795728309.725555,
      "acknowledge": null,
@@ -44,7 +44,7 @@ vars:
         "h3": "If you need clarification, ask in a thread on the picked option. To take the pick back in a later version, mark the picked option `restated` and say why in the version note.",
         "h4": "This action owes no answer of its own.",
         "h5": "It answers the page's obligation, which waits on you until the markup records the answer. Before starting the work it selects or unblocks, name it with `leaf task status <page> <event-id> running --text \"<the work, in a line>\"`; then do it and write the answer into the markup. Once the work is done, make the question a record of the decision (`references/authoring-revisions.md`, \"Keep the current page current\"), such as an `lf-options` marked `settled` with what came of it beside it, and stamp a version. An option the user added needs no writing in; the page keeps it where the user put it.",
-        "h6": "Your to-dos in the batch's `held` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that to-do: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a to-do this input doesn't free."
+        "h6": "Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that to-do: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a to-do this input doesn't free."
        },
        "events": [
         {
@@ -131,7 +131,7 @@ vars:
          }
         }
        ],
-       "held": [
+       "on_hold": [
         {
          "id": "32ea2e94",
          "text": "Take up the card's top line",
@@ -173,7 +173,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/71",
+         "format": "leaf-delivery/73",
          "id": "8aadb8b5d073ad9c",
          "created_at": 1795728309.7274828,
          "acknowledge": null,
@@ -204,7 +204,7 @@ variants:
             "h1": "The thread has no title yet. Name its subject with `--title \"<a few words>\"` on your reply.",
             "h2": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved edit and makes it live before posting. The declaration says whose move your answer leaves, which completing what was asked doesn't settle. `--obligation` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply on On Me even where the decision itself is already there. When your answer asks a question with listable choices, put them in your reply instead of `--obligation`, in a widget that asks, such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice: the user answers with a press, and the choice waits on them by itself (`references/threads.md`, \"Ask for a pick\"). `--todo \"<what you owe>\"` when it is yours beyond this turn, with `--later` for deferred work or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move. `--no-reply` (no text) to settle quietly when no message is needed, as for 👍 or \"thanks!\".",
             "h3": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or section, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`).",
-            "h4": "Your to-dos in the batch's `held` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that to-do: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a to-do this input doesn't free."
+            "h4": "Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that to-do: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a to-do this input doesn't free."
            },
            "events": [
             {
@@ -241,7 +241,7 @@ variants:
              }
             }
            ],
-           "held": [
+           "on_hold": [
             {
              "id": "32ea2e94",
              "text": "Take up the card's top line",

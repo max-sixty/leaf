@@ -10,10 +10,10 @@
  * (`watchRootHeaders`, started at installation) hears both.
  *
  * A header the page itself fixes or sticks at the window's top is the page's: Leaf
- * doesn't look for it, and the page gives its targets `scroll-margin-top`
- * (page-layout.md). Rejected: hit-testing the window's top for such a header and
- * starting Leaf's sticky-header slot below it, a reading on every layout, resize and
- * scroll end for the few pages with one (the user's decision). */
+ * doesn't look for it, and the page clears it with `scroll-padding-top` on the root
+ * or `scroll-margin-top` on its targets. Rejected: hit-testing the window's top for
+ * such a header and starting Leaf's sticky-header slot below it, a reading on every
+ * layout, resize and scroll end for the few pages with one (the user's decision). */
 import { afterScript } from "../base/rendering.js";
 import { sizeObserver } from "../lib/frame-pass.js";
 import { watchArrivals } from "./arrivals.js";

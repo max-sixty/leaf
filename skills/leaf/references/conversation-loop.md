@@ -25,6 +25,41 @@ overflow. They are context, not a substitute for `leaf page check --render`
 (`page-checkpoints.md`, "Pre-handover review"). An empty list means no browser has
 reported, and a region on screen does not mean the user read it.
 
+## Delivered event batches
+
+When a delivery arrives as a pointer, follow its read command and each `next` command
+until every part is in context, then run the `acknowledge` command on the last part when
+non-null (`acknowledge: null` means your harness already confirmed it; rereading does not
+confirm it). Confirming marks updates **Delivered**; it does not answer them.
+
+Process every event in every batch in order, following the `handling` clauses it names
+(clause ids apply within the batch only). Reread current state when later input could
+change the work. Input you already handled is a retry: do not repeat its repository
+edits or external actions. `DELIVERY` in `src/leaf/agents/delivery.py` declares every
+envelope field; key semantics:
+
+- `says` / `names`: `says` holds the words of what the user pressed as written on that
+  page (unchanged by later rewording; Done on an `lf-options` lists picked options, or
+  nothing if none). `names` maps those elements (and visible elements in `viewing`) by
+  id to their declared `label` or heading, else full words.
+- `was` / `unsent`: `was` holds replaced words on a message edit (empty `text` means
+  deletion; `suggestion: true` means `text` is the exact proposed replacement). `unsent`
+  on a thread message or edit anchored in or sent by a widget holds the user's
+  unsubmitted widget work (such as playground settings) as it stood when they wrote;
+  page state may already hold later work.
+- `answer` / `elided` / `on_hold`: `answer` names the owed response (`kind: "reply"` via
+  `leaf thread reply <answer.ref>`, or `kind: "markup"` via the stamped revision
+  `handling` names — a reply does not replace a markup answer; events without `answer`
+  owe nothing). Long or `resolve`-only thread digests omit middle or settled messages
+  and report `elided`; read the full thread with `leaf page state <page> <message>`
+  (paginated with `--after`). `on_hold` lists your `on_hold` to-dos; when a batch ends what
+  one waits on, start it with `leaf task status <page> <id> running --text "<work>"`
+  even if the event owes no answer. `leaf page state` prints these event fields except
+  `waiting`, `settled`, `answer`, and `handling` after compaction.
+
+Manual `leaf wait` waits only on pages this session holds (`serving-pages.md`, "Resuming
+a persistent or foreign page"), exiting `0` with input or `2` with a diagnostic.
+
 ## When to write
 
 When a comment asks for work, post one line in its thread saying what you are about
@@ -175,10 +210,13 @@ the `<todo>` above.
 The to-do keeps the thread on your list until you end it,
 even after the user resolves the thread or your session ends. A turn's own message cannot
 open one. Handing the work to another session, a background job, or a later turn is
-such a promise too; a `--done` reply would tell the user nothing more is coming. When the user puts a decision off until other work lands, track that wait with
-`--todo ... --on-hold "<what>"` (`threads.md`), or `--todo ... --later` for work
-deferred until you pick it up; update the page if the decision should leave On Me — a
-to-do never implicitly hides an On Me decision. Move an already-open or started to-do
+such a promise too; a `--done` reply would tell the user nothing more is coming. When a
+decision of the user's waits on that work, or the user puts a decision off until other
+work lands, name its widget with `--gates <id>` (repeatable; `<id>` or `widget:<id>`)
+beside `--todo`, on `leaf task create`, or on `leaf task status`. The decision leaves
+On Me while the to-do is open and returns when you end it. Add `--on-hold "<what>"`
+(`threads.md`) when the work waits on something you don't control, or `--later` when it
+waits for you to pick it up. Move an already-open or started to-do
 between lanes with `leaf task status <page> <todo> later`,
 `leaf task status <page> <todo> on-hold --text "<what>"`, or
 `leaf task status <page> <todo> active` (each clears any active start; `later` and
@@ -263,10 +301,12 @@ from events. A row names its obligation or to-do by `id`, and in `also` the othe
 obligations the user answers at the same place: an answer of yours in a thread about a
 widget's question rides on that widget's row. An obligation's record in
 `obligations` holds its `prompt`, its `answer` once given, its `next_actor` and where
-it stands: `state` is `waiting`, `running`, `blocked` or `done`, `reason` says why a
-blocked one is, such as `stopped` once the turn that had it ended, and `outcome` how a
-done one ended. A widget's obligation takes its answer from the widget's state. A to-do is a record there too (`source.kind` `todo`), its title as `prompt.text` and
-the start in force on it as `line`. By default, `leaf page state <page>` omits
+it stands: `state` is `waiting`, `running`, `stalled`, `later`, `on_hold` or `done`,
+`reason` says what the state leaves out (such as `stopped` once the turn that had it
+ended, or `terminal` while a dialog waits in the agent's window), and `outcome` how a
+done one ended. A widget's obligation takes its answer from the widget's state. A to-do
+is a record there too (`source.kind` `todo`), its title as `prompt.text` and the start
+in force on it as `start`. By default, `leaf page state <page>` omits
 finished (`done`) obligations and settled resolved threads (reporting their counts
 under `omitted`); pass `--all` when you need finished history.
 `activity.obligations` lists each answer you owe as its record's `id` beside the

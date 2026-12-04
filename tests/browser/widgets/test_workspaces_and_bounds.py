@@ -361,9 +361,16 @@ def test_a_workspace_reaches_the_window_foot_and_leaves_nothing_to_scroll(
     assert abs(geometry["mainBottom"] - geometry["windowBottom"]) <= 1, geometry
     assert geometry["footerTop"] - geometry["paneBottom"] <= 1, geometry
     assert page.evaluate("document.scrollingElement.scrollHeight <= innerHeight + 1")
+    panel = page.locator(".lf-floating-panel")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
     page.locator("body").focus()
     page.keyboard.press(".")
-    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    assert page.locator("main").evaluate(
+        "node => Math.abs(node.getBoundingClientRect().bottom - innerHeight) <= 1"
+    )
+    page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
     assert page.locator("main").evaluate(
         "node => Math.abs(node.getBoundingClientRect().bottom - innerHeight) <= 1"
     )
@@ -775,6 +782,12 @@ def test_a_workspace_s_last_reading_region_ends_at_the_workspace_s_end(
     )
     if container == "pane":
         resized(page, 900, 500)
+        # Unfold the panel so keyboard travel proves it clears an expanded row.
+        page.locator("body").focus()
+        page.keyboard.press(".")
+        expect(page.locator(".lf-floating-panel")).to_have_attribute(
+            "data-lf-rest", "row"
+        )
         page.get_by_role("link", name="Record decision").click()
         scroll_settled(page, scroller)
         # The current ask wears its digits, which stand over each card's mark, so the

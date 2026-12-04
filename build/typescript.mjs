@@ -22,7 +22,9 @@
  * freshness of this tree's outputs, or of a copy's such as a `leaf-dev` arm, without
  * writing; `node build/typescript.mjs --list` prints the `.ts` module paths;
  * `pnpm run build:browser` writes them too, and `pnpm run check:browser` refuses a
- * stale, diverged or orphaned one.
+ * stale, diverged or orphaned one. A merge or rebase can bring a change to a compiled
+ * `.js` from a branch that predates its `.ts`; carry that change into the `.ts`
+ * before rebuilding, since the rebuild would drop it.
  */
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";

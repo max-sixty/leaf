@@ -329,7 +329,7 @@ function workingMessage(
   const runningLine = running && hasWorkflowLine(running) ? running : null;
   const stopped = workflows.find(
     (workflow)                                                    =>
-      workflow.state === "blocked" &&
+      workflow.state === "stalled" &&
       workflow.reason !== null &&
       STOPPED.has(workflow.reason) &&
       Boolean(workflow.detail),
@@ -337,9 +337,9 @@ function workingMessage(
   // The line of the start on a to-do of the agent's on the thread: one running, else
   // one that stopped or went quiet, which keeps the line it last said.
   const todos = thread.obligations.filter((item) => item.source.kind === "todo");
-  const todo = todos.find(inHand)?.line ?? null;
+  const todo = todos.find(inHand)?.start ?? null;
   const stoppedTodo =
-    todos.find((item) => item.state === "blocked" && item.line) ?? null;
+    todos.find((item) => item.state === "stalled" && item.start) ?? null;
 
 
 
@@ -382,10 +382,10 @@ function workingMessage(
               condition: workflowWord(stopped, agent),
               agent: stopped.agent,
             }
-          : stoppedTodo?.line
+          : stoppedTodo?.start
             ? {
-                words: stoppedTodo.line.text,
-                position: stoppedTodo.line.seq,
+                words: stoppedTodo.start.text,
+                position: stoppedTodo.start.seq,
                 live: false,
                 condition: todoWord(stoppedTodo),
                 agent: null,

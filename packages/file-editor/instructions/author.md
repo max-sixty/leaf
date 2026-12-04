@@ -1,92 +1,45 @@
 Use `--package file-editor` when the reader should edit UTF-8 files on the machine
-serving the page: a config, a prompt, code or any file another tool reads as it
-stands. Bind each file explicitly; the browser receives each file's label and
-contents, never its absolute path.
+serving the page: a config, a prompt, code, or any file another tool reads as it stands.
+Bind each file explicitly with `leaf file bind`; the browser receives each file's label
+(its path below the deepest common folder of all bound files, printed by `file bind`)
+and contents, never its absolute path.
 
-```bash
-leaf page init --package reading --package file-editor PAGE
-leaf file bind PAGE notes ./research-notes.md
-```
+## Multi-file navigation and deep links
 
-```html
-<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>
-```
+When an editor lists several bindings, the first opens first; pair it with `lf-file-tree`
+(`for="<editor-id>"`) to let the reader switch files. A link to `#<editor-id>:<binding>`
+opens that file, and `#<editor-id>:<binding>:<line>` places the caret at that line's
+start so notes can point to specific lines. Double-clicking a word in a Markdown preview
+bound to the editor with `for` places the caret on that word's line.
 
-Name several bindings to edit several files in one editor, one open at a time; the
-first opens first. Select `file-tree` too and place a navigator whose `for` names the
-editor: it lists the files and opens the one the reader picks. A link to
-`#<editor-id>:<binding>` opens that file as well, and `#<editor-id>:<binding>:<line>`
-puts the caret at the start of that line, so a note can point at the line it is
-about. Double-clicking a word in a Markdown preview bound to the editor with `for`
-puts the caret at the start of that word's line.
+## Live readings and `text-document` binding
 
-```bash
-leaf page init --package reading --package file-editor --package file-tree PAGE
-leaf file bind PAGE values deploy/values.yaml
-leaf file bind PAGE alerts deploy/alerts.yaml
-leaf file bind PAGE runbook docs/runbook.md
-```
+A reading paired beside the editor — such as `<lf-text-document for="<editor-id>"
+preview="markdown">` in an adjacent workspace pane, or a diff against committed text —
+binds the editor with `for` and follows unsaved typing about half a second after the
+reader pauses, across whichever file is open. Each binding id is also a page data source
+holding the on-disk file (`source="<binding>"` shows every write from any writer).
+Comments on a reading or its Source tab name the file; the editor's own lines take no
+comments because typing changes them under the comment.
 
-```html
-<lf-file-tree id="files" for="config-editor" aria-label="Deploy files"></lf-file-tree>
-<lf-file-editor id="config-editor" binding="values alerts runbook"></lf-file-editor>
-```
+## Autosave, conflicts, and surgical edits
 
-Each file is labelled by its path below the deepest folder holding every file the
-page binds, here `deploy/values.yaml`, `deploy/alerts.yaml` and `docs/runbook.md`;
-`leaf file bind` prints the label it gives.
+Edits save automatically while typing and when switching files. External writes highlight
+changed lines and merge non-overlapping edits; overlapping edits keep the reader's draft
+and show a conflict status line with resolution choices.
 
-A reading of the file beside its editor, such as a Markdown preview or a diff against
-its committed text, binds the editor with `for`. The editor holds the open file's name
-and its text as the reader has it, saved or not, as its `text` output, so the reading
-follows the typing about half a second after the reader stops, and whichever file an
-editor of several has open. A preview takes a double-click on a word to the editor. A
-Markdown file beside its rendered copy, where the reader comments on passages or
-suggests new wording, takes two elements, each in a pane of a workspace so both fill
-the window's height:
+Edit a bound file surgically with a patch or edit tool against its current contents,
+never by rewriting the whole file from an earlier read: a full rewrite overwrites words
+the reader saved since your read and resets the editor's Undo history. Edits change the
+file outside Leaf's action history (editor Undo is an ordinary edit that saves too); use
+`lf-code` for files the reader should not change.
 
-```html
-<lf-file-editor id="readme-editor" binding="readme"></lf-file-editor>
-<lf-text-document
-  id="readme-rendered"
-  for="readme-editor"
-  preview="markdown"
-></lf-text-document>
-```
+## Scope, unbinding, and export
 
-Each binding is also a data source of the page, under the binding's id, holding the
-file as it stands on disk. A widget on a page with no editor binds the file with
-`source`, as `source="readme"`, and shows each write to it, whoever makes it. A
-comment on a reading of the file, or on the numbered lines of its Source tab, names
-the file. The editor's own lines take no comments, since typing changes them under
-the comment.
-
-Tell the reader that edits save automatically. The editor saves as the reader types
-and saves a file the moment the reader opens another. It shows a change written
-elsewhere, by you or another program, and marks the lines it changed until the
-reader edits them. It takes such a change in on other lines than the reader's unsaved
-edit; where the two touch the same lines, it keeps the draft and reports the conflict
-in its own status line with the choices that resolve it.
-
-Change a bound file with a tool that edits the file as it stands, such as a harness's
-edit tool, rather than writing the whole file from a copy you read earlier. Such a
-write puts back words the reader has saved since your read, and the editor's Undo
-can't return them, since a write from elsewhere starts its undo history afresh.
-
-Edits change the file itself, outside Leaf's action history, and Undo in the editor is
-an ordinary edit that saves too. Show a file the reader should not change with `lf-code`
-instead.
-
-`leaf file bind` records the binding in the page's directory, and only the local Leaf
-server serving that page can use it. A file inside the page's directory is bound by
-its path from there, so a copy of the page edits its own copy. Withdraw that page's
-access when it is no longer needed:
-
-```bash
-leaf file unbind PAGE notes
-```
-
-Unbinding leaves the file and its saved edits intact. Later reads find no file and
-saves are refused, including from an already-open editor. An exported page shows the
-editor as unavailable, and a stamped revision is read-only. Use `lf-code` with the
-exact source when the reader needs a copy that travels with the page.
+`leaf file bind` records bindings in the page directory and works only on the local Leaf
+server serving that page (files inside the page directory bind relative to it, so a copy
+edits its own copy). Withdraw access when no longer needed with
+`leaf file unbind PAGE BINDING`: the file and saved edits stay intact, while later reads
+and saves are refused (including from open editors). An exported page shows the editor
+as unavailable, and a stamped revision is read-only; use `lf-code` when a copy must
+travel with the page.

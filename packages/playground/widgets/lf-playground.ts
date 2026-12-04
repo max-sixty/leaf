@@ -475,7 +475,7 @@ function fieldOf(name: string, controls: readonly FieldControl[]): Field {
 
 // ---------- reading Leaf's state ----------
 
-/** A verb's reading off `state`, in the shape module-state.md gives. */
+/** A verb's reading off `state`, in the shape extending-leaf.md gives. */
 function verbOf(state: WidgetState | undefined, verb: "tune" | "choose") {
   const reading = state?.[verb];
   return reading && "action" in reading ? reading : null;

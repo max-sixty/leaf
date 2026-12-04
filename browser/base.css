@@ -53,7 +53,7 @@
    A floor asks about the room its rule governs. Native block flow and wrapping flex
    layout arrange the reading column, sidebars and notes before modules load. Widgets
    ask their own container; device typography asks the window
-   (references/package-themes.md).
+   (references/extending-leaf.md).
 
    Text may break at any character needed to keep the page inside its column.
    `overflow-wrap` is inherited from the page. Any token that must remain one unit, such
@@ -79,9 +79,10 @@
    Widgets with `content: markup` or `members` can admit authored flow; data-only,
    empty, and inline widgets do not automatically owe a frame declaration.
 
-   The shared style query trims the outer margins of the first and last non-generated
-   children inside a frame. It ignores `GENERATED` because a positioned pick mark or
-   clipped spoken word must not become the visible content edge. The trim follows the
+   The shared style query trims the outer margins of the first non-generated child and
+   the last child inside a frame, and of a widget's outlet that only generated children
+   follow. It ignores `GENERATED` there because a positioned pick mark or clipped spoken
+   word must not become the visible content edge. The trim follows the
    edge down through each first or last child, so a wrapper needs no declaration; a box
    that draws its own inset declares its own frame and trims its own edge the same way.
 
@@ -142,11 +143,13 @@
  *
  * Which child is at the edge is a question about the page's own blocks, and `:first-child`
  * is the DOM's answer to it. The two are the same only where no module has written
- * anything: a pick mark is appended and positioned out of the flow, a quiet word is
- * clipped and inserted after the title, and each of them takes the trim off the block the
- * user can actually see — so a settled option would keep a paragraph's margin under its
- * last paragraph and a block change over its first, in exactly the widgets that build
- * the most chrome.
+ * anything. A widget's drawn box is prepended to its children, a quiet word for a
+ * screen reader is clipped and placed before an element's words, and an option's block
+ * reference follows its words. Each of them would take the trim off the block the user
+ * can actually see. So the start edge skips generated children, and the end edge skips them after a
+ * widget's outlet (`data-lf-authored`), the box holding the author's blocks, which the
+ * widget's controls follow. Elsewhere the end edge is the last child (rendered.css says
+ * why).
  * The generated markers are the same pair the anchor pass reads (`GENERATED`, readings/passages.js),
  * because it is the same question: which of these words are the page's. That also
  * dissolves the sample's two arrangements into one, its "quoted ·" note being a
@@ -196,7 +199,7 @@
   initial-value: 0;
 }
 /* A bounded widget names its inner scroller on its host. Nested bounds choose their
- * own scroller, so the selector does not inherit (package-themes.md). */
+ * own scroller, so the selector does not inherit (extending-leaf.md). */
 @property --lf-bound-box {
   syntax: "*";
   inherits: false;

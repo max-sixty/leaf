@@ -918,7 +918,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/threads.md",
         "skills/leaf/references/harnesses.md",
         "skills/leaf/references/page-checkpoints.md",
-        "skills/leaf/references/packages.md",
+        "skills/leaf/references/extending-leaf.md",
         "skills/leaf/references/page-authoring.md",
         "skills/leaf/references/page-behavior.md",
         "skills/leaf/references/page-layout.md",

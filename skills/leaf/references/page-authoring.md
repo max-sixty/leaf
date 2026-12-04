@@ -142,16 +142,14 @@ Choose the Layout after the content: `layout-column` supports a sequence of view
 including wide diagrams and comparisons; `layout-sidebar` keeps context beside a
 working region; `layout-workspace` lets the user work within one screen. A Layout is a
 class on `main`. `page-layout.md` owns their geometry, custom arrangements, bounds,
-tiles, and pages with tabs or parts. Use a workspace when the page's whole task
-happens in one view whose height changes as the user works, such as a stack of cards
-taken one at a time. When that view is part of a report, keep it in the report's flow.
+tiles, and pages with tabs or parts.
 
 A dashboard the reader glances at keeps its working state in the first window, since
 a glance doesn't scroll.
 Keep each relevant setting or status, its evidence and the reader's next action together
 in that window, and spend as little of it as the page allows on the title, the premise
 and supporting reading. By default that means a title and premise of a line or two,
-`--package ui` (`package-themes.md`, "A page's theme"), and the working surface
+`--package ui` (`extending-leaf.md`, "Cascade layers, sheets, and tokens"), and the working surface
 first, with supporting reading below it or in later parts. A workspace fills the window
 from the title's left edge; a dashboard whose detail the reader may read on down is
 usually a `layout-sidebar` page with its regions side by side, so they share the window
@@ -202,8 +200,7 @@ mockup or a page the user brings, selects no theme instead, leaving `ui` and `re
 its packages, so it starts from the browser's defaults, its tables, code blocks and
 controls included, and none of the theme shows through its rules; Leaf's widgets,
 idioms, threads and panel keep their own faces either way.
-`leaf package list` names the other themes a page can select (`package-themes.md`, "A
-page's theme"). Page CSS stands above every theme rule
+`leaf package list` names the other themes a page can select. Page CSS stands above every theme rule
 without `!important` or extra specificity, and an element rule of its own, such as
 `table`, `code` or `blockquote`, replaces only the properties it names, so set the rest
 too wherever the theme's would show through. Wrapping elements the theme already
@@ -216,8 +213,7 @@ palette: `--lf-paper` for the ground, `--lf-ink` for text and `--lf-accent` for
 links. Leaf steps the neutral colours of every surface from the first two,
 and the page's own rules read them too: `--lf-card`, `--lf-field`, `--lf-muted`,
 `--lf-rule` and `--lf-border`. The faces are `--lf-serif` for prose, `--lf-sans` for
-labels and controls and `--lf-mono` for code, and `--lf-r` sets every corner
-(`package-themes.md`, "Theme tokens", lists every token). A palette made for one
+labels and controls and `--lf-mono` for code, and `--lf-r` sets every corner. A palette made for one
 scheme also sets `color-scheme: light` or `dark`, so the tokens it leaves alone take
 that scheme's values. `--lf-col` sets the reading column's width, and `ui` sets tighter
 working spacing steps (`--lf-sp-1` to `--lf-sp-5`).
@@ -272,7 +268,7 @@ leaf page instructions <page> --use lf-options --use .lf-lede | jq -r '.author /
 Both `$instructions` and `leaf page instructions` return a JSON map from audience to
 text. When you or an agent you assign takes another role a package names, such as a
 contract's `producer` or a `coordinator`, read that audience's text; `--contract`
-selects a data contract directly (`packages.md`, "Package contract").
+selects a data contract directly.
 
 ## Document scaffold
 
@@ -321,8 +317,7 @@ Show source snippets as `<pre><code class="language-javascript">…</code></pre>
 put the same block inside a code excerpt with numbered lines for a walkthrough. Name
 the actual language from `$languages.names` or a bundled grammar's alias, such as
 `language-js` and `language-sh`. Leaf colours a native `<pre><code class="language-…">` block on pages wearing the `ui`
-or `reading` theme, and inside Leaf-rendered Markdown and threads (`package-themes.md`,
-"A page's theme"); on an unthemed page, author code blocks keep the author's own styling. Format example code with the language's usual indentation and line breaks,
+or `reading` theme, and inside Leaf-rendered Markdown and threads; on an unthemed page, author code blocks keep the author's own styling. Format example code with the language's usual indentation and line breaks,
 even where it reached you with several statements or fields packed onto a line, and keep
 it working when you reformat it. Quote source verbatim when quoting it.
 Data in a language Leaf colours, such as JSON a tool returned, goes in a code block
@@ -348,8 +343,7 @@ scroll in the box needs `max-width: none`. For a box that scrolls vertically, se
 `page-layout.md`, "Bounds and widths".
 
 Leaf fits an image or SVG to its container on every page. On a page that wears the
-reading face, as a page in the `reading` theme does (`package-themes.md`, "A page's
-theme"), Leaf also wraps a `<pre>`'s long lines, and a table's columns size to their
+reading face, as a page in the `reading` theme does, Leaf also wraps a `<pre>`'s long lines, and a table's columns size to their
 content. It puts each line of a `<pre>` in a `<span data-lf-pre-line>`, so the rows a line wraps onto
 hang from its indent behind a mark; a selector such as `pre span` reaches those spans
 too. A block whose columns must line up past its container's width, such as a diagram

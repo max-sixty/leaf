@@ -345,7 +345,7 @@ svg[data-lf-icon] {
 }
 /* A popover a control opens over the page, such as a menu of choices or a card of
    details, wears one face while it is open: the raised surfaces' ground (`--lf-card`),
-   which it names as its ground for its opaque controls (package-themes.md), a border
+   which it names as its ground for its opaque controls (extending-leaf.md), a border
    that sets it apart from the page in either scheme, and the shadow of what opens over
    the page (`--lf-raise-2`, tokens.css). A popover takes the face with the `lf-popover`
    class, and its own rule sets only its place, size and padding. The rule has no

@@ -1,6 +1,6 @@
 {
   "$public-modules": {
-    "description": "The module paths a page or package may import. Admission, linting and bundling read this list. module-authoring.md describes the capabilities of Leaf's own modules. The paths under `/runtime/lib/` are the library of shared web code, every module of that directory, each described in its own header (browser/runtime/AGENTS.md, \"The library of shared web code\").",
+    "description": "The module paths a page or package may import. Admission, linting and bundling read this list. extending-leaf.md describes the capabilities of Leaf's own modules. The paths under `/runtime/lib/` are the library of shared web code, every module of that directory, each described in its own header (browser/runtime/AGENTS.md, \"The library of shared web code\").",
     "paths": [
       "/vendor/effect-ui.js",
       "/runtime/widget-api.js",
@@ -467,7 +467,7 @@
               }
             }
           },
-          "text": "A design comment is about how the page looks or behaves. Its anchor's `section` is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome, such as `lf-composer`. `part`, when present, describes the control, region or picture the user clicked. Fix it in this page's source. If the behavior belongs to a package's widget, or the user asks for a wider fix, change the package and take the change into the page as the Leaf skill's `references/packages.md` says, and note the package change on the stamp. A fix to Leaf itself is the user's to raise; offer to file it (SKILL.md, \"Improve Leaf through use\"). Your reply names the stamped version that carries the fix."
+          "text": "A design comment is about how the page looks or behaves. Its anchor's `section` is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome, such as `lf-composer`. `part`, when present, describes the control, region or picture the user clicked. Fix it in this page's source. If the behavior belongs to a package's widget, or the user asks for a wider fix, change the package and take the change into the page as the Leaf skill's `references/extending-leaf.md` says, and note the package change on the stamp. A fix to Leaf itself is the user's to raise; offer to file it (SKILL.md, \"Improve Leaf through use\"). Your reply names the stamped version that carries the fix."
         },
         {
           "when": {

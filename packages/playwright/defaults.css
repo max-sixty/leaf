@@ -20,7 +20,7 @@ lf-trace {
   border-radius: var(--lf-r);
   padding: var(--lf-sp-3);
   /* A solid surface, so it names its ground, and its opaque parts, the sticky heading
-     among them, paint it (package-themes.md). */
+     among them, paint it (extending-leaf.md). */
   --lf-ground: var(--lf-paper);
   background: var(--lf-ground);
   font: var(--lf-font-ui);

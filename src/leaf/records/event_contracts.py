@@ -280,7 +280,7 @@ def held_comment_error(event: dict, page_by_id: dict, registry: dict):
     A comment holds the widget it is about and nothing inside it: a widget on the
     page, which its anchor names with no passage, datum or part. Which widgets offer
     a hold is their modules' to say, on the outlet each returns for itself
-    (`module-annotations.md`, "Widget-local Thread placement"), so the page's
+    (`extending-leaf.md`, "Threads, visual parts, and margin contributions"), so the page's
     vocabulary declares nothing here for admission to read."""
     target = event.get("holds")
     if not target:

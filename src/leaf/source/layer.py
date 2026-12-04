@@ -637,8 +637,8 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
 
 
 def portable_sheet(inputs: list[Path], tags: list[str]) -> bytes:
-    """The look a page without Leaf links for the widgets it runs (module-authoring.md,
-    "A widget that also runs off Leaf"), served as the layer's portable.css.
+    """The look a page without Leaf links for the widgets it runs (extending-leaf.md,
+    "Widgets that also run off Leaf"), served as the layer's portable.css.
 
     It holds the kernel's tokens, Web Awesome's (its theme's custom properties) and
     Leaf's values for them, since the faces Leaf takes from that library read them,

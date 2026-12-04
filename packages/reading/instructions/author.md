@@ -7,4 +7,4 @@ For operational surfaces — workspaces, dashboards, queues, and interactive too
 select `ui` instead, or select no theme when the page carries its own complete design.
 
 A theme that builds on this one is selected after it and states only what it changes
-(`references/package-themes.md`, "A page's theme").
+(`references/extending-leaf.md`, "Themes, styling, and Leaf's chrome").

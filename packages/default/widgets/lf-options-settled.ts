@@ -5,7 +5,7 @@
  * many of the group's parts changed, so a change can't hide behind the collapse.
  *
  * The row wears a button's role and `aria-expanded`, so Leaf answers its keys as it
- * does every disclosure's (module-input.md, "How scopes compose"). It is a span rather
+ * does every disclosure's (extending-leaf.md, "Commands and keyboard routes"). It is a span rather
  * than a button so its words stay selectable in WebKit (`selectableAttributes`). */
 import type { Html } from "/vendor/effect-ui.js";
 import { selectableAttributes } from "/runtime/lib/controls.js";

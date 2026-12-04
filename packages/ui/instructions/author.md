@@ -10,4 +10,4 @@ you want editorial headings, blockquotes, scrolling tables, and disclosures in t
 region without affecting surrounding panes or trees.
 
 A theme that builds on this one is selected after it (`--package ui --package ./brand`)
-and states only what it changes (`references/package-themes.md`, "A page's theme").
+and states only what it changes (`references/extending-leaf.md`, "Cascade layers, sheets, and tokens").

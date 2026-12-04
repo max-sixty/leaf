@@ -6,8 +6,7 @@
  *
  * Every name starts with `--lf-`, so none meets a name a page or its framework coins
  * (`leaf-css/property-prefix`). The ones a page, theme or package may rely on
- * are those the references name (skills/leaf/references/package-themes.md, "Theme
- * tokens"), and Leaf's examples, instructions and bundled packages use no other; the
+ * are those the references name (skills/leaf/references/extending-leaf.md, "Cascade layers, sheets, and tokens"), and Leaf's examples, instructions and bundled packages use no other; the
  * rest are Leaf's own and change freely. */
 /* The times of motion, registered so each computes to a time a script can read
    (runtime/lib/motion-timing.js, `motionTime`) as a stylesheet reads it with `var()`. */
@@ -884,7 +883,7 @@
 }
 /* The values Leaf derives from a theme's roles and no theme restates, declared on the
    root and again on each of the chrome's parts, so a role a theme or page sets on a part
-   reaches them there (package-themes.md, "Leaf's chrome"). A custom property resolves
+   reaches them there (extending-leaf.md, "Leaf's chrome"). A custom property resolves
    where it is declared, so declared on the root alone, each would keep the root's
    reading on every part. The focus band keeps the root's reading (--lf-focus-shadow,
    above): no part draws it, and a part's --lf-focus-ring stays the one ring there. */
@@ -1020,7 +1019,7 @@ html:not([data-lf-live]) {
 /* The root supplies the ground a widget's opaque controls paint (`--lf-ground`) to the
  * page's body and Leaf's chrome after it alike: the page's own (`--lf-paper`), which is
  * the canvas the browser draws until a theme or the page sets another
- * (package-themes.md). */
+ * (extending-leaf.md). */
 :root {
   --lf-ground: var(--lf-paper);
 }

@@ -137,11 +137,12 @@
    sequential sequence: spaces separate alternatives. A sequence's destination is reached
    only once its first key is pressed, so the complete route stays in the keyboard command
    reference. A predicate or cell reads its state through `get`, so this projection and
-   the visible surfaces follow it together; a press and a frame ask it as it stands.
-   One that reads the page as presented reads the presentation through `get`
-   as well (state/semantic-state.js, `documentChangesAtom`); one that reads other state
-   of the document is followed at the next press or frame, and its writer can ask for
-   that frame at once by calling `paintKeys`, or saying `lf-commands` (scopes.js). */
+   the visible surfaces follow it together; a press asks it as it stands. One that
+   reads the page as presented reads the presentation through `get` as well
+   (state/semantic-state.js, `documentChangesAtom`); one that reads other state of the
+   document is read again at the next press, and the surfaces follow it once its writer
+   says it moved, by calling `paintKeys` or saying `lf-commands`, or a command runs
+   (scopes.js, `takeChanges`). */
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
@@ -254,9 +255,14 @@ export const submitBindings = () =>
 // for — a field's send key, the contextual key that enters it, a control's binding
 // badge, a menu's shortcut, a preview's chip — asks this rather than the pointer. A map
 // the user armed from a keyboard (Go-to, the target picker) is an answer, not an advert,
-// and draws whenever this document holds keyboard focus.
-export const advertisesKeys = (get: AtomRead) =>
-  !coarsePointer.matches && get(documentHoldsKeysAtom);
+// and draws whenever this document holds keyboard focus. The pointer is the browser's,
+// read as it stands and followed through `get` from its `change`.
+const pointerMoves = invalidation();
+coarsePointer.addEventListener("change", () => invalidate(pointerMoves));
+export const advertisesKeys = (get: AtomRead) => {
+  get(pointerMoves);
+  return !coarsePointer.matches && get(documentHoldsKeysAtom);
+};
 // Speech keeps every declared modifier explicit. A compact keycap may show Shift+t as T,
 // which is the keyboard's face, while a listener needs the physical press because many
 // speech configurations do not distinguish letter case. The maintainer chose to keep that
@@ -291,9 +297,9 @@ export const word = <
 ): T => (typeof cell === "function" ? cell(get) : cell);
 // A predicate a declaration writes, a scope's `at`, `when` or `ready` or a row's or
 // route's `when` or `ready`, is asked by whoever reads it, with the `get` that reading
-// holds. A press and a frame's paint ask it with `readAtom`, so it answers from what
-// stands at that moment, the document and a package's own state included. A reading
-// that follows it, as an element's reflection or a button's claim (scopes.js), asks it
+// holds. A press asks it with `readAtom`, so it answers from what stands at that
+// moment, the document and a package's own state included. A reading that follows it,
+// as the painted keys (control-keys.js) or an element's reflection (scopes.js), asks it
 // inside its own atom, which reads again when something the predicate read through
 // `get` moves, and when a writer marks what the predicate reads outside it (scopes.js,
 // `paintKeys`, `lf-commands`). Nothing keeps a predicate's answer

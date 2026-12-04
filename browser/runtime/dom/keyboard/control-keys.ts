@@ -158,14 +158,10 @@ export function commandBindingsNow(id: string) {
 }
 /** Those bindings, each spelled as a key chip spells it, read through `get`: as they
  * stand for a press, a preview or a box's paint, which reads with `readAtom`, and
- * followed by a view, through each atom they read and the painted reading (`painting`),
- * which moves for what no atom holds as the frame reads it again, and only as some key
- * does, so a frame that finds the keys it found wakes no view. The view's own reading
- * keeps it still where these keys stay the same. */
-export const commandKeysNow = (get: AtomRead, id: string) => {
-  get(painting);
-  return bindingsNow(get, id).map(spell);
-};
+ * followed by a view through each atom they read, so a frame that finds the keys it
+ * found wakes no view. */
+export const commandKeysNow = (get: AtomRead, id: string) =>
+  bindingsNow(get, id).map(spell);
 
 /** The dispatcher's reachable bindings from where the user is now, each control they
  * press and the bindings that run each command, by its id. A surface about to take the
@@ -223,11 +219,13 @@ export function reachingNow() {
 }
 // The reading the frame paints, kept between the moves of what it read, and moving only
 // as what it paints does: each control's and each command's keys, the badges they are
-// worn on and the rows the hints route. A move asks for the frame that paints it, unless
-// the pass running now is still to read it. The pass reads it again once, as the state
-// it reads that no atom holds stands then, such as a package's own, and hands it to each
-// painter of keys (application.js). A row whose predicate throws is reported, and the
-// frame keeps painting what it last painted.
+// worn on and the rows the hints route. It follows what its rows read through `get`, and
+// what they read outside it as a mark or a command's run moves the scopes' readings
+// (scopes.js, `takeChanges`), so a package's own state moves it as the package says its
+// keys changed (`lf-commands`). A move asks for the frame that paints it, unless the
+// pass running now is still to read it, and the pass hands it to each painter of keys
+// (application.js). A row whose predicate throws is reported, and the frame keeps
+// painting what it last painted.
 const sameList = (a: Iterable<unknown>, b: Iterable<unknown>) => {
   const [mine, other] = [[...a], [...b]];
   return other.length === mine.length && mine.every((each, at) => each === other[at]);
@@ -271,15 +269,13 @@ const painting = Atom.make((get) => {
 // a pass is the pass's to paint: nothing after its key-paint step moves what the reading
 // reads (application.js).
 let follow: Following | null = null;
-/** The reading the frame paints (`painting`), read again as the document now stands. A
- * subscription made here has just read it. */
+/** The reading the frame paints (`painting`), once the marks made since the last pass
+ * are taken. */
 export function paintedReaching() {
   settleKeys();
-  const held = follow;
-  follow = following(held, painting, () => {
+  follow = following(follow, painting, () => {
     if (!repaintPass()) repaint();
   });
-  if (follow === held) documentRuntime.registry.refresh(painting);
   return documentRuntime.registry.get(painting);
 }
 /** The keys that press `control` in `reaching`, each as its chip spells it. */

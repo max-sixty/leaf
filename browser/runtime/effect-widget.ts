@@ -1825,10 +1825,12 @@ export function defineWidget<Props extends object, Model, Msg>(
       });
       // A listener on a shadow host sees itself as the target of an event from inside
       // its root, so the element that connected is read off the path. A widget
-      // connecting or drawing inside this one may be what its inputs read (`SEATED`).
+      // connecting or drawing inside this one may be what its inputs read (`SEATED`),
+      // read once the draw that connected it has committed, since a tree connects
+      // what it draws before it takes away what that replaces.
       const within = (event: Event) => {
         if (!inputs || event.composedPath()[0] === this) return;
-        seatOf.get(this)?.reread();
+        queueMicrotask(() => seatOf.get(this)?.reread());
       };
       this.addEventListener(CONNECT, within);
       this.addEventListener(SEATED, within);

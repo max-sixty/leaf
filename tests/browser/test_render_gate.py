@@ -1,6 +1,5 @@
 """Browser-gate, arrival, layout, and layer integration tests."""
 
-import difflib
 import itertools
 import json
 import re
@@ -1991,7 +1990,7 @@ def surface_findings(page):
 RESIZE_PATH = (*range(1200, 439, -160), 440)
 
 
-def resize_findings(page, path, engine_gap=None):
+def resize_findings(page, path):
     """What a page says at a width depends on the width, not on the widths it passed
     through: a page taken through a resize and back says at each width on the way back
     what it said there on the way out, including accessible controls and their layout,
@@ -2006,13 +2005,7 @@ def resize_findings(page, path, engine_gap=None):
 
     Unlike a scroll, a resize lays the whole page out again and repaints it, so what it
     writes at each step costs nothing beside that; a write that restates what stood is
-    failed wherever it happens (`write_watch.js`).
-
-    `engine_gap(before, after)` excuses a line the return trip replaced, given the
-    line as it read on the way out and as it reads now: a difference
-    `notes/browser-support.md` records as the engine's own. Only a line replaced
-    one for one can be excused, so a line that appears or disappears still fails, and
-    the comparison at each later width still runs."""
+    failed wherever it happens (`write_watch.js`)."""
     assert page.viewport_size["width"] == path[0]
 
     def at_width(width):
@@ -2050,7 +2043,7 @@ def resize_findings(page, path, engine_gap=None):
     resized(page, path[0], 900)
     said = {width: at_width(width) for width in path}
     for width in path[-2::-1]:
-        if changes := unexcused_changes(said[width], at_width(width), engine_gap):
+        if changes := state_changes(said[width], at_width(width)):
             # Hand the page on at the width it opened at, as a whole journey does.
             resized(page, path[0], 900)
             return [
@@ -2058,23 +2051,6 @@ def resize_findings(page, path, engine_gap=None):
                 + "\n".join(changes[:12])
             ]
     return []
-
-
-def unexcused_changes(before, after, engine_gap):
-    """`state_changes(before, after)`, less each line replaced one for one, at the
-    same place in the reading, by a line `engine_gap(old, new)` excuses."""
-    if engine_gap is None:
-        return state_changes(before, after)
-    changes = []
-    opcodes = difflib.SequenceMatcher(None, before, after).get_opcodes()
-    for tag, i1, i2, j1, j2 in opcodes:
-        if tag == "equal":
-            continue
-        old, new = before[i1:i2], after[j1:j2]
-        if len(old) == len(new) and all(map(engine_gap, old, new)):
-            continue
-        changes += [f"-{line}" for line in old] + [f"+{line}" for line in new]
-    return changes
 
 
 def untouched_resize_findings(page):

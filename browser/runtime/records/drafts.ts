@@ -43,9 +43,10 @@
    (`hearDrafts`). A served document arrives with the drafts it was served with
    (`lf-drafts`), so a box opens on its words before any look.
 
-   A draft generation is `{attempt, text, payload?, held?}` while active and
-   `{attempt, settled: true}` after settlement. Its attempt is minted when an edit
-   creates the generation, not on Send, and is reused by every tab that sends it.
+   A draft generation has an attempt, its text and any payload. A reply the draft
+   holds carries its own attempt (`heldAttempt`), which a settlement carries with
+   the draft's attempt. An edit mints the draft's attempt, which every tab that
+   sends that generation reuses.
    A refusal does not mint a new attempt. Pressing Send again re-evaluates the same
    attempt against current server state. A new edit, including replacing text with the
    same characters, creates a new attempt. A successful send settles only the exact

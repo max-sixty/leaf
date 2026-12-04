@@ -358,10 +358,8 @@ def mark_declared(
     tree = turbohtml.parse(source, scripting=True, source_locations=True)
     index = source_index(source)
     edits = []
-    for element in tree.find_all(True):
-        location = element.source_location
-        if location is None or element.closest("template") is not None:
-            continue
+
+    def marks_of(element) -> dict:
         declaration = (
             registry.get(element.tag, {}) if is_element_name(element.tag) else {}
         )
@@ -396,6 +394,18 @@ def mark_declared(
                 for name, aria in (("role", role), ("aria-label", attrs.get("label"))):
                     if name not in attrs:
                         marks[name] = aria
+        return marks
+
+    for element in tree.find_all(True):
+        location = element.source_location
+        if location is None or element.closest("template") is not None:
+            continue
+        declaration = (
+            registry.get(element.tag, {}) if is_element_name(element.tag) else {}
+        )
+        marks = marks_of(element)
+        if reach := _reach(element, marks, marks_of):
+            marks["data-lf-reach"] = reach
         if marks:
             edits.append((attribute_insertion(element, index), _attributes(marks)))
         # Declared Markdown words first paint as the rendering their module will draw.
@@ -412,6 +422,41 @@ def mark_declared(
                 )
             )
     return splice(source, [(offset, offset, text) for offset, text in edits])
+
+
+def _flow(element, marks: Mapping) -> bool:
+    """Whether the element is a flow: its blocks stand in the flow around it."""
+    if "data-lf-flow" in marks:
+        return True
+    classes = element_attrs(element).get("class", "").split()
+    return (
+        element.tag in {"section", "article", "details"}
+        and "data-lf-space" not in marks
+        and not any(name.startswith("layout-") for name in classes)
+    )
+
+
+def _reach(element, marks: Mapping, marks_of: Callable) -> str | None:
+    """How far a flow's box grows round the blocks that break out of it: `available`
+    when one takes the room on both sides, `wide` when one only grows after the prose,
+    from its own children and those of the flows standing in it."""
+    if not _flow(element, marks):
+        return None
+    found = set()
+    stack = [element]
+    while stack:
+        for child in stack.pop().children:
+            if not isinstance(child, turbohtml.Element):
+                continue
+            child_marks = marks_of(child)
+            space = child_marks.get("data-lf-space")
+            if "layout-sidebar" in element_attrs(child).get("class", "").split():
+                space = "available"
+            if space in {"wide", "available"}:
+                found.add(space)
+            elif _flow(child, child_marks):
+                stack.append(child)
+    return "available" if "available" in found else next(iter(found), None)
 
 
 @dataclass(frozen=True)

@@ -572,87 +572,18 @@
          * is its whole room, since its columns set its width. A block breaks out only
          * where it stands directly in a flow, so a flow counts its own children and
          * those of the flows standing in it, and not a block a plain wrapper keeps in
-         * the column. Each `:has()` names those flows by their kinds, never by `&`, which
-         * would carry the flow's `layout-` class test into it: Firefox asks a `:has()`
-         * that reads the class attribute again on every class change on the page, and
-         * restyles each flow it asks, hidden tabs included. */
-        > section:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
-        > article:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
-        > details:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
-        > [data-lf-flow] {
-          &:where(section):has(
-              > [data-lf-space="wide"],
-              > :is(section, article, details, [data-lf-flow])
-                > [data-lf-space="wide"],
-              :is(section, article, details, [data-lf-flow])
-                > :is(section, article, details, [data-lf-flow])
-                > [data-lf-space="wide"]
-            ),
-          &:where(article):has(
-              > [data-lf-space="wide"],
-              > :is(section, article, details, [data-lf-flow])
-                > [data-lf-space="wide"],
-              :is(section, article, details, [data-lf-flow])
-                > :is(section, article, details, [data-lf-flow])
-                > [data-lf-space="wide"]
-            ),
-          &:where(details):has(
-              > [data-lf-space="wide"],
-              > :is(section, article, details, [data-lf-flow])
-                > [data-lf-space="wide"],
-              :is(section, article, details, [data-lf-flow])
-                > :is(section, article, details, [data-lf-flow])
-                > [data-lf-space="wide"]
-            ),
-          &:where([data-lf-flow]):has(
-              > [data-lf-space="wide"],
-              > :is(section, article, details, [data-lf-flow])
-                > [data-lf-space="wide"],
-              :is(section, article, details, [data-lf-flow])
-                > :is(section, article, details, [data-lf-flow])
-                > [data-lf-space="wide"]
-            ) {
-            margin-inline: 0
-              calc(-1 * max(0px, min(var(--lf-wide) - 100%, var(--lf-free-end))));
-            padding-inline: 0 max(0px, min(var(--lf-wide) - 100%, var(--lf-free-end)));
-          }
-          &:where(section):has(
-              > :is([data-lf-space="available"], .layout-sidebar),
-              > :is(section, article, details, [data-lf-flow])
-                > :is([data-lf-space="available"], .layout-sidebar),
-              :is(section, article, details, [data-lf-flow])
-                > :is(section, article, details, [data-lf-flow])
-                > :is([data-lf-space="available"], .layout-sidebar)
-            ),
-          &:where(article):has(
-              > :is([data-lf-space="available"], .layout-sidebar),
-              > :is(section, article, details, [data-lf-flow])
-                > :is([data-lf-space="available"], .layout-sidebar),
-              :is(section, article, details, [data-lf-flow])
-                > :is(section, article, details, [data-lf-flow])
-                > :is([data-lf-space="available"], .layout-sidebar)
-            ),
-          &:where(details):has(
-              > :is([data-lf-space="available"], .layout-sidebar),
-              > :is(section, article, details, [data-lf-flow])
-                > :is([data-lf-space="available"], .layout-sidebar),
-              :is(section, article, details, [data-lf-flow])
-                > :is(section, article, details, [data-lf-flow])
-                > :is([data-lf-space="available"], .layout-sidebar)
-            ),
-          &:where([data-lf-flow]):has(
-              > :is([data-lf-space="available"], .layout-sidebar),
-              > :is(section, article, details, [data-lf-flow])
-                > :is([data-lf-space="available"], .layout-sidebar),
-              :is(section, article, details, [data-lf-flow])
-                > :is(section, article, details, [data-lf-flow])
-                > :is([data-lf-space="available"], .layout-sidebar)
-            ) {
-            margin-inline: calc(-1 * max(0px, var(--lf-free-start)))
-              calc(-1 * max(0px, var(--lf-free-end)));
-            padding-inline: max(0px, var(--lf-free-start))
-              max(0px, var(--lf-free-end));
-          }
+         * the column. Delivery paints that reach on the flow (`data-lf-reach`), since a
+         * `:has()` asking it here would restyle the flow's whole subtree in Firefox on
+         * every insertion inside it, as a widget makes many while it draws. */
+        > [data-lf-reach="wide"] {
+          margin-inline: 0
+            calc(-1 * max(0px, min(var(--lf-wide) - 100%, var(--lf-free-end))));
+          padding-inline: 0 max(0px, min(var(--lf-wide) - 100%, var(--lf-free-end)));
+        }
+        > [data-lf-reach="available"] {
+          margin-inline: calc(-1 * max(0px, var(--lf-free-start)))
+            calc(-1 * max(0px, var(--lf-free-end)));
+          padding-inline: max(0px, var(--lf-free-start)) max(0px, var(--lf-free-end));
         }
       }
     }

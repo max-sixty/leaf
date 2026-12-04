@@ -123,7 +123,7 @@ def test_diff_focus_distinguishes_pointer_and_keyboard_and_survives_shaded_rows(
         if scrolled:
             page.keyboard.press("ArrowRight")
             page.wait_for_function(
-                "document.querySelector('#patch').shadowRoot.querySelector('code').scrollLeft > 0"
+                "document.getElementById('diff-viewport').scrollLeft > 0"
             )
         edges = mark_edges(page, "diff-viewport", ring_ink)
         assert all(min(widths) >= 1 for widths in edges.values()), edges

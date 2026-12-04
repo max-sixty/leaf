@@ -87,7 +87,7 @@ def test_an_unbound_diff_draws_and_clears_a_host_value(browser, serve):
           window.drawings = [];
           diff.addEventListener('drawn', event => drawings.push({
             value: event.detail.value,
-            marks: [...diff.shadowRoot.querySelectorAll('[data-lf-datum]')]
+            marks: [...diff.querySelectorAll('[data-lf-datum]')]
               .map(node => node.dataset.lfDatum),
           }));
           const drawn = new Promise((resolve) =>
@@ -157,7 +157,7 @@ def test_a_rewrite_reads_its_deletions_above_its_additions(browser, serve):
     )
     page.wait_for_function("() => document.querySelector('lf-diff.lf-rendered')")
     sides = page.evaluate("""() => [
-      ...document.querySelector('#rewrite').shadowRoot.querySelectorAll('[data-lf-datum]'),
+      ...document.querySelector('#rewrite').querySelectorAll('[data-lf-datum]'),
     ].map(row => JSON.parse(row.dataset.lfDatum)).filter(d => d.length === 3)
       .map(([, side, line]) => `${side}${line}`)""")
     assert sides == [f"old{n}" for n in range(1, 5)] + [
@@ -281,7 +281,7 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
         sizes = page.evaluate("""() => {
           const size = (el) => getComputedStyle(el).fontSize;
           const code = (id) => document.getElementById(id)
-            .shadowRoot.querySelector('code[data-code]');
+            .querySelector('code[data-code]');
           const relative = document.getElementById('relative-font');
           return {
             text: size(relative.parentElement),
@@ -329,12 +329,12 @@ def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve)
         "() => document.querySelectorAll('lf-diff.lf-rendered').length === 5"
     )
     added = page.evaluate("""() => [...document.querySelectorAll('lf-diff')].map(
-      diff => diff.shadowRoot.querySelector('[data-line][data-line-type="change-addition"]')
+      diff => diff.querySelector('[data-line][data-line-type="change-addition"]')
         .textContent)""")
     assert added == [paragraph] * 5, [len(line) for line in added]
     modes = page.evaluate("""() => Object.fromEntries(
       [...document.querySelectorAll('lf-diff')].map(diff => {
-        const code = diff.shadowRoot.querySelector('code[data-code]');
+        const code = diff.querySelector('code[data-code]');
         return [diff.id, code.scrollWidth > code.clientWidth + 1];
       })
     )""")
@@ -384,7 +384,7 @@ PINNED_IN_BOX = """async (id) => {
     const box = document.getElementById(id);
     box.scrollTop = 400;
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const head = box.querySelector('lf-diff').shadowRoot
+    const head = box.querySelector('lf-diff')
         .querySelector('.lf-diff-file > details > summary');
     const edge = box.getBoundingClientRect().top + box.clientTop;
     return {
@@ -476,7 +476,7 @@ def test_a_pinned_file_name_stands_under_a_page_box_stuck_at_the_same_edge(
         ),
     )
     page.wait_for_function(
-        "() => document.querySelector('#patch').shadowRoot?.querySelector('.lf-diff-line')"
+        "() => document.querySelector('#patch')?.querySelector('.lf-diff-line')"
     )
     page.evaluate(
         """() => scrollBy({ behavior: 'instant',
@@ -484,7 +484,7 @@ def test_a_pinned_file_name_stands_under_a_page_box_stuck_at_the_same_edge(
     )
     box = page.locator("#control").bounding_box()
     head = page.evaluate(
-        """() => document.querySelector('#patch').shadowRoot
+        """() => document.querySelector('#patch')
             .querySelector('.lf-diff-file > details > summary').getBoundingClientRect().top"""
     )
     assert abs(head - box["y"]) < box["height"], (
@@ -496,7 +496,7 @@ def test_a_pinned_file_name_stands_under_a_page_box_stuck_at_the_same_edge(
         "the press missed the control"
     )
     assert page.evaluate(
-        """() => document.querySelector('#patch').shadowRoot
+        """() => document.querySelector('#patch')
             .querySelector('.lf-diff-file > details').open"""
     ), "the press folded the file under the control"
 
@@ -531,8 +531,8 @@ def test_a_diff_pins_to_its_page_tab_panel_or_past_an_option_card(browser, serve
         f"""async () => {{
         const tab = await ({PINNED_IN_BOX})('tab');
         const diff = document.getElementById('in-option');
-        const head = diff.shadowRoot.querySelector('.lf-diff-file > details > summary');
-        const rows = [...diff.shadowRoot.querySelectorAll('[data-line]')];
+        const head = diff.querySelector('.lf-diff-file > details > summary');
+        const rows = [...diff.querySelectorAll('[data-line]')];
         rows[40].scrollIntoView({{block: 'start', behavior: 'instant'}});
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         return {{
@@ -706,7 +706,7 @@ def test_filtering_a_diff_keeps_its_field_and_toolbar_controls_fixed(browser, se
     geometry = """host => Object.fromEntries(
       ['.lf-diff-search', '.lf-diff-progress']
         .map(selector => {
-          const node = host.shadowRoot.querySelector(selector);
+          const node = host.querySelector(selector);
           if (!node) return [selector, null];
           const {x, y, width, height} = node.getBoundingClientRect();
           return [selector, {x, y, width, height}];
@@ -762,13 +762,12 @@ def test_a_diff_refresh_keeps_the_readers_inspection(browser, serve):
     scroll_settled(page)
     reading = """() => {
       const diff = document.querySelector('lf-diff');
-      const root = diff.shadowRoot;
       return {scroll: scrollY,
-              files: [...root.querySelectorAll('.lf-diff-file:not([hidden])')]
+              files: [...diff.querySelectorAll('.lf-diff-file:not([hidden])')]
                 .map(file => file.dataset.lfPath),
-              open: [...root.querySelectorAll('details.lf-diff-fold')]
+              open: [...diff.querySelectorAll('details.lf-diff-fold')]
                 .map(details => details.open),
-              focus: diff.shadowRoot.activeElement?.className,
+              focus: document.activeElement?.className,
               top: diff.lfDataDatum('[\"app/handlers.py\",\"new\",81]').getBoundingClientRect().top};
     }"""
     before = page.evaluate(reading)
@@ -802,7 +801,7 @@ def test_a_changed_diff_file_keeps_its_sideways_reader(browser, serve):
       const diff = document.querySelector('lf-diff');
       const row = diff.lfDataDatum('[\"app/handlers.py\",\"new\",81]');
       return {scroll: scrollY, sideways: row.closest('code').scrollLeft,
-              focus: diff.shadowRoot.activeElement?.dataset.lfDatum};
+              focus: document.activeElement?.dataset.lfDatum};
     }"""
     page.locator('lf-diff [data-lf-datum=\'["app/handlers.py","new",81]\']').evaluate(
         "row => { row.closest('code').scrollLeft = 200; }"
@@ -973,7 +972,7 @@ def test_a_diff_of_a_file_and_its_committed_text_follows_the_typing(
         page.keyboard.type(" edited")
     expect(diff.locator(".lf-diff-head")).to_contain_text("notes.md")
     expect(diff.locator(".lf-diff-line")).to_have_count(8)
-    sides = diff.evaluate("""d => [...d.shadowRoot.querySelectorAll('[data-lf-datum]')]
+    sides = diff.evaluate("""d => [...d.querySelectorAll('[data-lf-datum]')]
       .map(row => JSON.parse(row.dataset.lfDatum)).filter(d => d.length > 2)
       .map(([, side, line]) => `${side}${line}`)""")
     assert sides == [
@@ -1564,7 +1563,7 @@ def test_a_diff_keeps_the_file_named_while_its_hunks_go_past_and_lands_below_tha
     )
     page.evaluate(
         """() => {
-            const file = document.querySelector('lf-diff').shadowRoot
+            const file = document.querySelector('lf-diff')
                 .querySelector('details');
             file.scrollIntoView({ block: 'start' });
             window.scrollBy(0, 200);
@@ -1593,7 +1592,7 @@ def test_a_diff_keeps_the_file_named_while_its_hunks_go_past_and_lands_below_tha
     # the file's.
     page.evaluate(
         """(slot) => {
-            const file = document.querySelector('lf-diff').shadowRoot
+            const file = document.querySelector('lf-diff')
                 .querySelector('.lf-diff-file').getBoundingClientRect();
             window.scrollBy(0, file.bottom - slot + 15);
         }""",
@@ -1698,9 +1697,9 @@ def test_tab_onto_a_seat_under_the_pinned_file_name_brings_it_out(browser, serve
     rendered(page)
     read = page.evaluate(
         """() => {
-        const root = document.getElementById('patch').shadowRoot;
+        const root = document.getElementById('patch');
         const head = root.querySelector('.lf-diff-file > details > summary');
-        const focused = root.activeElement;
+        const focused = document.activeElement;
         return {beside: focused?.matches('.lf-diff-thread-outlet .lf-compose-dictate'),
                 top: focused?.getBoundingClientRect().top,
                 head: head.getBoundingClientRect().bottom};
@@ -1814,7 +1813,7 @@ def test_a_diff_in_a_pane_pins_the_file_name_at_the_pane_top_and_lands_below_it(
     # fall outside that box and its upper run under the header, and the row would show
     # no ring.
     row_ring = page.evaluate(f"""() => {{
-        const at = document.querySelector('lf-diff').shadowRoot.activeElement;
+        const at = document.activeElement;
         return ({_RING_WITHIN})(at, at.closest('code'));
     }}""")
     # Its right run is the row's end, as far off as the file's longest line, which the
@@ -1920,7 +1919,7 @@ def test_horizontal_wheel_reaches_the_diff_reader(
             page.wait_for_function(
                 """host => { const patch = document.querySelector(`#patch-${host}`);
                 const box = host === 'wide' ? document.querySelector('#reader-wide') :
-                patch.shadowRoot.querySelector('code[data-code]'); return box.scrollLeft > 0; }""",
+                patch.querySelector('code[data-code]'); return box.scrollLeft > 0; }""",
                 arg=host,
             )
             assert reader.evaluate("el => el.scrollLeft") > 0
@@ -1988,18 +1987,14 @@ def test_a_backward_hunk_step_from_the_diff_itself_opens_one_file_and_lands_in_i
             diff.focus();
         }"""
     )
-    assert page.evaluate("() => document.activeElement.localName") == "lf-diff"
-    assert (
-        page.evaluate(
-            "() => document.querySelector('lf-diff').shadowRoot.activeElement"
-        )
-        is None
-    ), "the current location in this test has no focus inside the diff"
+    assert page.evaluate("() => document.activeElement.localName") == "lf-diff", (
+        "the current location in this test has no focus inside the diff"
+    )
 
     page.keyboard.press("[")
     page.wait_for_function(
         """() => {
-            const at = document.querySelector('lf-diff').shadowRoot.activeElement;
+            const at = document.activeElement;
             return at && at.dataset.line !== undefined;
         }"""
     )
@@ -2007,8 +2002,7 @@ def test_a_backward_hunk_step_from_the_diff_itself_opens_one_file_and_lands_in_i
     assert landed["line"] == "200", f"the last file's last hunk starts at 200: {landed}"
     assert landed["path"] == "app/routes.py", landed
     opened = page.evaluate(
-        "() => document.querySelector('lf-diff').shadowRoot"
-        ".querySelectorAll('details[open]').length"
+        "() => document.querySelector('lf-diff').querySelectorAll('details[open]').length"
     )
     assert opened == 1, f"the step opened files it never reached: {opened} open"
 
@@ -2046,7 +2040,7 @@ def test_a_phone_keeps_the_diff_file_name_and_the_sticky_header_height(
     page.wait_for_function("() => document.querySelector('lf-diff.lf-rendered')")
     head = page.evaluate(
         """() => {
-        const head = document.querySelector('lf-diff').shadowRoot
+        const head = document.querySelector('lf-diff')
             .querySelector('summary');
         const path = head.querySelector('.lf-diff-path');
         const bases = [...path.querySelectorAll('.lf-diff-base')];
@@ -2237,13 +2231,13 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     page.keyboard.press("Enter")
     expect(note).to_be_visible()
     expect(page.locator("lf-diff [data-line]")).to_have_count(3)
-    # Each note stays in the author's markup, shown through a slot under its line.
+    # Each note stands in an outlet of its own under its line.
     placement = page.locator("lf-diff-note").evaluate_all("""notes => notes.map(note => ({
       id: note.id,
-      datum: note.assignedSlot?.previousElementSibling
+      datum: note.closest('.lf-diff-note-outlet')?.previousElementSibling
         ?.querySelector('[data-lf-datum]')?.dataset.lfDatum,
       width: note.getBoundingClientRect().width,
-      reader: note.assignedSlot.closest('code').getBoundingClientRect().width,
+      reader: note.closest('code').getBoundingClientRect().width,
     }))""")
     assert {row["id"]: json.loads(row["datum"]) for row in placement} == {
         "old-note": ["app.py", "old", 2],
@@ -2270,7 +2264,8 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
         }""",
             landed,
         )
-    # Keep the authored object itself through a replacement, not just a copied label.
+    # The note keeps its node through a replacement that moves it from under its line
+    # to its file's foot, so what the reader holds in it, such as a selection, holds.
     held = note.element_handle()
     page_data_model.cmd_data_set(
         serve.page_dir,
@@ -2284,7 +2279,7 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     )
     told(page)
     rendered(page)
-    expect(note).to_have_attribute(
+    expect(page.locator(".lf-diff-note-outlet:has(> #new-note)")).to_have_attribute(
         "data-lf-unmatched", "app.py · new 2 — line unavailable"
     )
     assert held.evaluate("node => node.isConnected")
@@ -2335,7 +2330,7 @@ def test_two_reveals_in_one_task_draw_both_hidden_lines(browser, serve):
               waits.then(() =>
                 window.revealed.push([
                   key,
-                  Boolean(diff.shadowRoot.querySelector(`[data-lf-datum='${key}']`)),
+                  Boolean(diff.querySelector(`[data-lf-datum='${key}']`)),
                 ]),
               );
           }
@@ -2555,7 +2550,7 @@ def test_keyboard_fold_turns_its_chevron_without_a_transition(browser, serve):
     )
     page.evaluate("""() => {
       window.__lfFoldTransitions = [];
-      const root = document.querySelector('lf-diff').shadowRoot;
+      const root = document.querySelector('lf-diff');
       root.addEventListener('transitionrun', (event) => {
         if (event.pseudoElement === '::before')
           window.__lfFoldTransitions.push(event.propertyName);
@@ -2641,7 +2636,7 @@ def test_clicking_a_diff_line_keeps_diff_keys_and_tab_order(browser, serve):
     expect(page.locator("#patch .lf-search-input")).to_be_focused()
     # Dragging across a diff line still selects its text.
     ends = page.evaluate("""() => {
-      const root = document.querySelector('#patch').shadowRoot;
+      const root = document.querySelector('#patch');
       const line = root.querySelector('[data-lf-path="alpha.py"] div[data-lf-line]');
       const range = document.createRange();
       range.selectNodeContents(line);

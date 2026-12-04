@@ -32,6 +32,7 @@ from render_cases_layout import mark_edges, token_colour
 from render_cases_navigation import (
     TWICE_PAGE,
 )
+from render_cases_widgets import SHADOW_VISUAL_LAYER, SHADOW_VISUAL_WIDGETS
 from render_harness import (
     CARRIED_PAGE,
     EXAMPLE_PACKAGES,
@@ -2709,7 +2710,7 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
     browser, serve, subtests
 ):
     """A task on a widget follows an id through declared shadow roots. This stages an
-    authored prose widget the way a future `shadow` vocabulary member may. Crossing
+    authored prose widget the way a `shadow` widget may. Crossing
     that supported boundary must not turn the shared local line back into an unstyled
     block, and its ending must reach the same tree: the lookup already promises to find
     it there, and the cleanup cannot leave the provisional line behind after the server
@@ -2718,9 +2719,15 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
         '<lf-diff id="patch">',
         '<lf-board id="shadow-work"><lf-column id="shadow-now" label="Now">\n'
         '  <lf-card id="shadow-card" label="Check the shard"><strong>Check the shard</strong></lf-card>\n'
-        '</lf-column></lf-board>\n<lf-diff id="patch">',
+        "</lf-column></lf-board>\n"
+        '<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>\n'
+        '<lf-diff id="patch">',
     )
-    url = serve(work_page)
+    url = serve(
+        work_page,
+        layer_registry=SHADOW_VISUAL_LAYER,
+        layer_widgets=SHADOW_VISUAL_WIDGETS,
+    )
     page = open_page(browser, url, pin=True)
     d = serve.page_dir
 
@@ -2731,7 +2738,7 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
     display = work_button.evaluate("el => getComputedStyle(el).display")
 
     page.evaluate(
-        """() => document.getElementById('patch').shadowRoot.append(
+        """() => document.getElementById('shadow-visual').shadowRoot.append(
             document.getElementById('shadow-card'))"""
     )
     expect(work_button).to_have_count(1)

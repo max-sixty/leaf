@@ -401,9 +401,9 @@
    * share. Only a block standing directly in a column or flow reads the room, so every
    * other box sets it back to zero, and a flow inside a plain wrapper, such as a `div`,
    * stays within the wrapper rather than breaking out as one standing in the column
-   * does. A section that draws a frame is a flow all the same: its box grows round a
-   * wide block in it (the reach, below), which runs over the frame's border and
-   * padding, as the render check reports (`outside-frame`).
+   * does. A flow's box stays where block flow puts it, so a block that breaks out stands
+   * past its edges, and a section that draws a frame is a flow all the same: a wide
+   * block in it runs out past the frame, as the render check reports (`outside-frame`).
    *
    * A rule whose subject is a flow names each kind as a selector of its own, the
    * exceptions in a `:where()` that weighs nothing, and a rule nested under them names
@@ -462,27 +462,6 @@
     &:where([data-lf-flow]):dir(rtl) {
       --lf-free-start: var(--lf-free-right);
       --lf-free-end: var(--lf-free-left);
-    }
-    /* A flow's box holds the blocks standing in it, so a flow that otherwise keeps a
-     * measure gives it up once one of them, or one in a flow in it, asks for more room,
-     * in a column or in a sidebar page's wider body. */
-    &:where(section):has(
-        > :is([data-lf-space], .layout-sidebar),
-        & > :is([data-lf-space], .layout-sidebar)
-      ),
-    &:where(article):has(
-        > :is([data-lf-space], .layout-sidebar),
-        & > :is([data-lf-space], .layout-sidebar)
-      ),
-    &:where(details):has(
-        > :is([data-lf-space], .layout-sidebar),
-        & > :is([data-lf-space], .layout-sidebar)
-      ),
-    &:where([data-lf-flow]):has(
-        > :is([data-lf-space], .layout-sidebar),
-        & > :is([data-lf-space], .layout-sidebar)
-      ) {
-      max-inline-size: none;
     }
   }
   @property --lf-breakout {
@@ -584,72 +563,6 @@
         &:dir(rtl) > table[data-lf-space="available"] {
           right: calc(50% + (var(--lf-free-start) + var(--lf-free-end)) / 2);
           translate: 50%;
-        }
-        /* A flow's box grows into the room on each side as far as the blocks in it
-         * break out, so its focus ring and every mark drawn round it enclose them.
-         * Padding grows the box and an equal negative margin keeps the content box at
-         * the prose, so the blocks in it resolve their room as before. A wide block
-         * reaches a width from the prose's start edge, within the room. A table's reach
-         * is its whole room, since its columns set its width. A block breaks out only
-         * where it stands directly in a flow, so a flow counts its own children and
-         * those of the flows standing in it, and not a block a plain wrapper keeps in
-         * the column. */
-        > section:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
-        > article:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
-        > details:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
-        > [data-lf-flow] {
-          --lf-wide-reach: 0px;
-          --lf-reach-start: 0px;
-          --lf-reach-end: min(var(--lf-wide-reach) - 100%, var(--lf-free-end));
-          &:where(section):has(> [data-lf-space="wide"], & > [data-lf-space="wide"]),
-          &:where(article):has(> [data-lf-space="wide"], & > [data-lf-space="wide"]),
-          &:where(details):has(> [data-lf-space="wide"], & > [data-lf-space="wide"]),
-          &:where([data-lf-flow]):has(
-              > [data-lf-space="wide"],
-              & > [data-lf-space="wide"]
-            ) {
-            --lf-wide-reach: var(--lf-wide);
-          }
-          &:where(section):has(
-              > :is([data-lf-space="available"], .layout-sidebar),
-              & > :is([data-lf-space="available"], .layout-sidebar)
-            ),
-          &:where(article):has(
-              > :is([data-lf-space="available"], .layout-sidebar),
-              & > :is([data-lf-space="available"], .layout-sidebar)
-            ),
-          &:where(details):has(
-              > :is([data-lf-space="available"], .layout-sidebar),
-              & > :is([data-lf-space="available"], .layout-sidebar)
-            ),
-          &:where([data-lf-flow]):has(
-              > :is([data-lf-space="available"], .layout-sidebar),
-              & > :is([data-lf-space="available"], .layout-sidebar)
-            ) {
-            --lf-reach-start: var(--lf-free-start);
-            --lf-reach-end: var(--lf-free-end);
-          }
-          &:where(section):has(
-              > :is([data-lf-space], .layout-sidebar),
-              & > :is([data-lf-space], .layout-sidebar)
-            ),
-          &:where(article):has(
-              > :is([data-lf-space], .layout-sidebar),
-              & > :is([data-lf-space], .layout-sidebar)
-            ),
-          &:where(details):has(
-              > :is([data-lf-space], .layout-sidebar),
-              & > :is([data-lf-space], .layout-sidebar)
-            ),
-          &:where([data-lf-flow]):has(
-              > :is([data-lf-space], .layout-sidebar),
-              & > :is([data-lf-space], .layout-sidebar)
-            ) {
-            margin-inline: calc(-1 * max(0px, var(--lf-reach-start)))
-              calc(-1 * max(0px, var(--lf-reach-end)));
-            padding-inline: max(0px, var(--lf-reach-start))
-              max(0px, var(--lf-reach-end));
-          }
         }
       }
     }

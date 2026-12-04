@@ -833,11 +833,10 @@ lf-options:has(
    *
    * The row's width is the author's too: options take the lf-options' width, which its
    * `data-width` widens (the `lf-options` instructions say which a row needs).
-   * Rejected: widening a row of three to 18rem a card here. A question's box grows
-   * round a block marked `data-lf-space`, which
-   * delivery paints from `data-width`, so a row this sheet widened stood past the box
-   * and its arrival ring cut through the third card; and a card holding a picture
-   * needs more than the 18rem a card of words does, which only the author sees.
+   * Rejected: widening a row of three to 18rem a card here. A row wider than the
+   * question's box stands past it, and its arrival ring cuts through the third card;
+   * and a card holding a picture needs more than the 18rem a card of words does, which
+   * only the author sees.
    *
    * Each column's floor chooses between the two. While the width holds every option at
    * its minimum width (`--lf-options-cell-min`), the floor is one option's share of the

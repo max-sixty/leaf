@@ -29,6 +29,43 @@ export const holdsAuthored = (widget: Element, outlet: Element | null) =>
 export const authoredHolder = (element: Element): Element =>
   holders.get(element) ?? element;
 
+// Where a widget's view placed each of its author's children, by its place among them.
+const placements = new WeakMap<Element, Map<number, Node>>();
+let hearPlacing: (widget: Element) => void = () => {};
+
+/** Where `widget`'s view placed each of its author's children it places, by the child's
+ *  place among them, or undefined where its view places none. */
+export const placedChildren = (widget: Element): ReadonlyMap<number, Node> | undefined =>
+  placements.get(widget);
+
+/** Note where `widget`'s view now places some of its author's children: `drop`, the
+ *  places it placed before and places no longer, and `nodes`, each place it places and
+ *  the node standing there. */
+export function placeChildren(
+  widget: Element,
+  drop: readonly number[],
+  nodes: ReadonlyMap<number, Node>,
+) {
+  let placed = placements.get(widget);
+  if (!placed) placements.set(widget, (placed = new Map()));
+  for (const place of drop) placed.delete(place);
+  for (const [place, node] of nodes) placed.set(place, node);
+  if (!placed.size) placements.delete(widget);
+  hearPlacing(widget);
+}
+
+/** Hear each widget whose view placed its author's children anew. */
+export const hearPlacements = (hear: (widget: Element) => void) =>
+  void (hearPlacing = hear);
+
+let hearTree: (widget: Element) => void = () => {};
+
+/** Note that `widget`, which no tree drew, drew a tree of its own over its children. */
+export const drewOwnTree = (widget: Element) => hearTree(widget);
+
+/** Hear each widget that drew a tree of its own. */
+export const hearOwnTrees = (hear: (widget: Element) => void) => void (hearTree = hear);
+
 /** The widget whose view drew `node`, or null where no widget's view did. */
 export function drawingWidget(node: Node): Element | null {
   for (let at = composedParentNode(node); at; at = composedParentNode(at)) {

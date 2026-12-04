@@ -20,11 +20,13 @@ import {
   attachApplicationPresentation,
   readApplication,
   whenApplicationPresented,
-  whenWidgetsPresented,
 } from "../state/semantic-state.js";
 import { rememberAuthoredParents, stageAuthoredStates } from "./projection/authored.js";
-import { bindWidgetDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js";
+import { hearOwnTrees } from "../base/widget-roots.js";
+import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js";
 import { fencePassageParts } from "../readings/passages.js";
+import { mountPage, runPageScripts } from "./leaf-root.js";
+
 import {
   offlineInteractive,
   runtimeModule,
@@ -36,22 +38,22 @@ import { widgetImports } from "../state/widget-imports.js";
 /* Registry loading and the one initial widget-upgrade lifecycle.
 
    A page loads what it uses. `importWidgetModules` is the one import-on-demand door: it takes
-   the markup about to be upgraded, imports each declared tag standing in it once per
+   the markup about to be drawn, imports each declared tag standing in it once per
    tab. Shared dependency preparation loads shadow rules where the scope
    holds or declares creation of a `shadow` widget, alongside any declared Markdown parser. Three
    boundaries introduce markup and all three use it — startup with the document, a
    version activation with the incoming authored body, and the state application with the
    markup an agent's reply carries, ahead of the panel building a body. Each of them
-   names the tags it needs, so nothing imports on a mutation after the element is already
-   connected. A module whose own payload is large (`lf-diff`'s renderer) imports it on
-   first render for the same reason. `missingUpgrades` therefore reports the page's own
-   widgets; that a declared module exists at all stays `package check`'s. An offline
-   export embeds only the widget modules these boundaries can ask for
+   names the tags it needs, so every widget the page's tree draws has its seat
+   (records/leaf-root.js). A module whose own payload is large (`lf-diff`'s renderer)
+   imports it on first render for the same reason. `missingUpgrades` therefore reports
+   the page's own widgets; that a declared module exists at all stays `package check`'s.
+   An offline export embeds only the widget modules these boundaries can ask for
    (`_module_urls` in `exporting.py`), so a new boundary is one it has to read too.
 
-   Preloading a revision leaves its authored document intact; only copied arrival nodes
-   are formatted, after typed initial values and descriptors are captured and before
-   connection. Startup and thread messages format after their own source capture.
+   Preloading a revision leaves its authored document intact; the page's tree draws a
+   declared Markdown body as its rendering (records/leaf-root.js). Thread messages
+   format after their own source capture.
 
    Required widget imports reject through the startup or activation boundary; a missing
    module cannot count as a completed upgrade. */
@@ -73,6 +75,13 @@ export function rememberPassageParts(
       fencePassageParts(live, [...root.children].map(original));
     }
 }
+
+// A widget no tree drew, as in an agent's message, draws its children in a tree of its
+// own, in place of the ones its message held, so they hold the readings those did.
+hearOwnTrees((widget) => {
+  rememberAuthoredParents(widget);
+  rememberPassageParts(widget);
+});
 
 // The one import-on-demand door: a page loads the modules its own markup uses and no
 // others. The vocabulary is the layer's and the page is one document in it, so
@@ -125,78 +134,43 @@ export async function importWidgets(scope       ) {
   await importWidgetModules(scope);
 }
 
-// The upgrade lifecycle for the whole authored body, at startup: read it while it is
-// still what its author wrote, import what its tags declare, and paint its declared words.
-async function installDocument(scope         ) {
+// The body drawn by Leaf's root from the document as served (records/leaf-root.js),
+// once the modules its widgets need have loaded, and the page's own scripts run once
+// over that drawing; then what the drawing owes the document: the watchers that paint
+// what arrives, the dressing pass over the body and the reading that is of the document
+// rather than of the markup, where the keyboard can reach. Authored state was already
+// captured from source markup before anything drew it.
+async function installDocument(captured               ) {
   const presentation = attachApplicationPresentation("document:installation");
   try {
+    const { source } = captured;
+    if (!source) throw new Error("The initial document has no authored root");
+    await preloadWidgets(source);
+    mountPage(source, captured.pairs);
+    await runPageScripts();
+    const scope = document.body;
     watchNativeContent();
     watchQuietWords();
     watchPanes();
     watchCodeBlocks();
     watchHeadingLinks();
     watchRootHeaders();
-    await importWidgets(scope);
-    await settle(presentation, scope, [scope], whenApplicationPresented);
+    const presenting = presentation.present();
+    presenting.resolve(paintDeclaredWords(scope));
+    await presenting.ready;
+    await whenApplicationPresented();
+    reachScrollers(scope);
   } finally {
     presentation.disconnect();
   }
 }
 
-// The same lifecycle for a revision patched into the document a user is in.
-// What arrives is scattered through the page rather than being one subtree, so each step
-// takes the nodes it applies to. The pre-upgrade readings belong to each arrival, before
-// insertion hands a widget's children to its controller, so `patch` makes them as it goes
-// and answers with the roots it brought. Dressing the page instead of those would
-// re-tokenize a code block no revision touched and hand its spans back as new nodes,
-// which is the user's own page rebuilt under them. Modules are asked for earlier still,
-// off the arriving document, so the install spends nothing on a fetch.
-//
-// A patch runs inside the state turn that brought the revision, and that answer may
-// carry more than the revision: a data replacement for a widget the revision left
-// in place reaches that widget only after the turn adopts the answer. So the patch
-// waits for the widgets it brought and for its own dressing, never for the whole
-// application — that wait would be on a renderer whose turn cannot come until this one
-// returns, and a page that stops there has stopped answering with nothing said.
-export async function patchDocument                                                   (
-  scope         ,
-  patch         ,
-) {
-  const presentation = attachApplicationPresentation("document:patch");
-  try {
-    const { roots, widgets, ...result } = patch();
-    await settle(presentation, scope, roots, () => whenWidgetsPresented(widgets));
-    return result;
-  } finally {
-    presentation.disconnect();
-  }
-}
-
-// What arriving markup owes the document once it stands in it: the dressing passes over
-// each root, then the reading that is of the document rather than of the markup: where
-// the keyboard can reach. Authored state was already captured from source markup
-// before any module could turn that input into presentation. `presented` is the wait
-// each caller owes: the whole application at startup, the widgets it brought for a patch.
-async function settle(
-  presentation                                                  ,
-  scope         ,
-  arrived           ,
-  presented                        ,
-) {
-  const painted = Promise.all(arrived.map(paintDeclaredWords));
-  const presenting = presentation.present();
-  presenting.resolve(painted);
-  await presenting.ready;
-  await presented();
-  reachScrollers(scope);
-}
-
-/** The authored document as the page first stood, and the live node each of its
- * nodes became (features/version-patch.js, `InitialDocument`). */
-export async function prepareDocument(captured
 
 
- ) {
+/** The authored document as the page first stood, read before anything draws it: the
+ *  registry, and the typed initial state and descriptors its source captures, which
+ *  each widget Leaf's root draws takes (records/leaf-root.js). */
+export async function prepareDocument(captured               ) {
   // A revision asset, whose headers may be cached from an earlier release
   // (`admitResponse`). The initial state read answers for the server, and the
   // registry's own `$layer` for its layer.
@@ -207,9 +181,6 @@ export async function prepareDocument(captured
   if (!sameLayer(registry.$layer.generation)) return false;
   const scope = captured.source;
   if (!scope) throw new Error("The initial document has no authored root");
-  const original = (node         ) => captured.pairs.require(node);
-  rememberPassageParts(scope, original);
-  rememberAuthoredParents(scope, null, original);
   const descriptors = stageWidgetDescriptors(scope);
   const authored = stageAuthoredStates(scope);
   const prior = readApplication().document;
@@ -219,22 +190,19 @@ export async function prepareDocument(captured
     authored: new Map([...prior.authored, ...authored]),
     descriptors: new Map([...prior.descriptors, ...descriptors.descriptors]),
   });
-  bindWidgetDescriptors(
-    descriptors.bindings.map(({ element, descriptor }) => ({
-      element: original(element),
-      descriptor,
-    })),
-  );
+  drawDescriptors(descriptors.descriptors);
   return true;
 }
 
 export async function upgradeWidgets({
+  initialDocument,
   buildReactionBar,
 }
+
 
  ) {
   revealLayer();
   buildReactionBar();
-  await installDocument(document.body);
+  await installDocument(initialDocument);
   return true;
 }

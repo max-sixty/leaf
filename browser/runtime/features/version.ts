@@ -11,9 +11,9 @@
  * controller keeps travel and activation, which do. `features/version-picker.js` owns
  * the picker commands and immutable presentation model, `features/version-comparison.js`
  * owns the pure block-level diffing, painted-source construction, and redline engine,
- * `features/version-patch.js` owns authored baselines and DOM patch retention rules,
- * and `features/version-continuity.js` owns reading/editing continuity and reload
- * handoff.
+ * `features/version-patch.js` owns authored baselines and the authored share of the
+ * document's roots and head, `records/leaf-root.js` draws each revision's body, and
+ * `features/version-continuity.js` owns reading/editing continuity and reload handoff.
  *
  * `changeCard` / `toggleChangeCard` open what a change replaced on request.
  * `changesSince` counts a comparison's changes without marking them.
@@ -24,15 +24,14 @@
  *
  * Executable identity (`revision_artifact.py`) selects the install. An unchanged layer
  * generation, page declarations, module graph and script elements permit an in-place
- * patch; changed executable inputs require a fresh document. Prose, styles, and media
- * can change without reloading.
+ * revision, which Leaf's root draws; changed executable inputs require a fresh document.
+ * Prose, styles, and media can change without reloading.
  *
- * Composition defers a reload or a patch that would discard an active native editor
+ * Composition defers a reload or a revision that would discard an active native editor
  * or change a selected passage/comment's complete authored anchor scope. A forced fresh-
  * document reload also defers while the user is focused in a text input or composer, or
  * composing with an IME, and triggers once focus leaves (`dom/focus.js`, `whenNotTyping`).
- * Runtime chrome stays outside the authored patch and follows its own editor
- * continuation. Unresolved delivery defers either install.
+ * Runtime chrome stays outside the drawn body and follows its own editor continuation. Unresolved delivery defers either install.
  * Ending composition releases its hold on the next heartbeat (or as focus leaves for a
  * deferred reload); Open latest, which the floating panel's field offers at its end
  * while it says the page is an older version, and the leaf's menu's row for the latest,
@@ -47,7 +46,7 @@ import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
-import { SourcePairs, patchRetains, patchTree } from "../dom/dom-children.js";
+import { SourcePairs } from "../dom/dom-children.js";
 import { isTyping, whenNotTyping } from "../dom/focus.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import type { Scope } from "../dom/keyboard/bindings.js";
@@ -60,24 +59,18 @@ import { keeps } from "../lib/keeps.js";
 import { under } from "../lib/shadow-tree.js";
 import { counted } from "../lib/words.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
-import { authored, leafSurface, pageDocument } from "../readings/passages.js";
+import { elementById, pageDocument } from "../readings/passages.js";
 import { captureCarry, restoreCarry } from "../records/carry.js";
 import { reloadAt } from "../records/history.js";
-import { formatDeclaredMarkdown } from "../records/page-markdown.js";
-import {
-  rememberAuthoredParents,
-  stageAuthoredStates,
-} from "../records/projection/authored.js";
+import { retains, revisePage } from "../records/leaf-root.js";
+import { stageAuthoredStates } from "../records/projection/authored.js";
 import type { replyDestination } from "../records/thread/focus.js";
 import {
-  bindWidgetDescriptors,
+  drawDescriptors,
   stageWidgetDescriptors,
+  widgetDescriptor,
 } from "../records/widget-descriptors.js";
-import {
-  patchDocument,
-  preloadWidgets,
-  rememberPassageParts,
-} from "../records/widget-loader.js";
+import { preloadWidgets } from "../records/widget-loader.js";
 import { LIVE_ROOT, PAGE_ROOT, layerRoot, runtime } from "../state/context.js";
 import { servedExecutable } from "../state/document-identity.js";
 import { documentChangesAtom, readApplication } from "../state/semantic-state.js";
@@ -100,12 +93,8 @@ import {
   activateHead,
   captureInitialDocument,
   dropRevisionDocument,
-  elementsWithin,
-  pairSources,
-  patchRules,
   replaceAuthoredAttributes,
   revisionDocument,
-  upgraded,
 } from "./version-patch.js";
 import type { InitialDocument } from "./version-patch.js";
 import {
@@ -518,9 +507,11 @@ export function createVersionController({
   let {
     authoredHeadNodes,
     authoredHtmlAttributes,
+    authoredBodyAttributes,
     source: authoredSource,
   } = initialDocument;
-  // Every revision pairs its own source here; a superseded source's pairs leave with it.
+  // Every revision pairs its own source here (records/leaf-root.js); a superseded
+  // source's pairs leave with it.
   const sourcePairs = initialDocument.pairs;
   versionSource = () => ({ source: authoredSource, pairs: sourcePairs });
   // The delivery root removed when comparing this revision with the next.
@@ -591,110 +582,51 @@ export function createVersionController({
     if (comparedFrom !== null) setDiff(false);
     const live = pageDocument();
     const outgoing = authoredSource;
-    // Capture before replacing nodes, using the outgoing source as the baseline.
+    // Capture before the tree draws, using the outgoing source as the baseline: what a
+    // node the revision replaces held goes to its replacement under the same id.
     const source = pageDocument(doc);
     const carry = captureCarry(live, outgoing);
     const arrivingRoot = layerRoot(doc);
-    const rules = patchRules(doc, { authoredRoot, sourcePairs });
     dropRevisionDocument(target.revision);
-
-    // A node with nothing over it is inside a template's content fragment, where a page
-    // may hold authored markup and `elementOver` has no element to answer with. Nothing
-    // there is the runtime's.
-    const isAuthored = authored(live);
-    const generated = (node: Node) =>
-      (node.nodeType === Node.ELEMENT_NODE || node.parentElement !== null) &&
-      (Boolean(leafSurface(node)) || !isAuthored(node));
-    // Step 5 of the startup order, for the markup this revision brings: read while it is
-    // still what its author wrote, because connecting a widget is what hands its children
-    // to a controller. The nodes read here are the nodes that end up in the page, and the
-    // roots among them are what the install dresses.
-    const arrived: Element[] = [];
-    const arrivedDescriptors = new Map();
     const prior = readApplication().document;
-    // The arriving revision's source is the complete page baseline. Capture it before
-    // insertion can connect a custom element and turn authored input into presentation.
-    rememberAuthoredParents(source);
+    // The arriving revision's source is the complete page baseline, captured before the
+    // tree draws it and a module turns authored input into presentation.
     const sourceAuthored = stageAuthoredStates(source);
     const sourceDescriptors = stageWidgetDescriptors(source, {
       kind: "page",
       revision: target.revision,
     });
-    // Elements whose attributes the patch rewrote in place. What a dressing pass reads
-    // off an attribute — a word an element says, the language of a code block — is
-    // owed again, and these are the roots the install dresses beside the arrivals.
-    const touched: Element[] = [];
-    const arrive = (node: Node, parent: Node) => {
-      const arriving = document.importNode(node, true);
-      pairSources(node, arriving, sourcePairs);
-      if (arriving instanceof Element) {
-        rememberPassageParts(arriving);
-        // Keep authored parentage for later passage readings. Widget identity was
-        // already captured from the complete incoming source, where every enclosing
-        // owner is present; copied arrivals bind that same reading before connection.
-        rememberAuthoredParents(
-          arriving,
-          parent instanceof Element ? parent : parent.parentElement,
-        );
-        const bindings = [];
-        for (const element of [arriving, ...arriving.querySelectorAll("[id]")]) {
-          const descriptor = sourceDescriptors.descriptors.get(element.id);
-          if (!descriptor) continue;
-          bindings.push({ element, descriptor });
-          arrivedDescriptors.set(element.id, descriptor);
-        }
-        // Bind the actual arrival before insertion can synchronously connect its
-        // custom element. The publisher still holds the outgoing document until the
-        // patch and matching server reading are admitted together, so this descriptor
-        // cannot borrow the old widget's semantic state during preparation.
-        bindWidgetDescriptors(bindings);
-        formatDeclaredMarkdown(arriving);
-        arrived.push(arriving);
-      }
-      return arriving;
-    };
-
-    const { restoreCarryScroll } = await patchDocument(live, () => {
-      authoredHtmlAttributes = replaceAuthoredAttributes(
-        document.documentElement,
-        doc.documentElement,
-        authoredHtmlAttributes,
-      );
-      // Delivery states each revision's page Layout on its root, where the Layout reads
-      // its body's geometry, so the arriving revision's comes across with it.
-      keeps(
-        document.documentElement,
-        "data-lf-layout",
-        doc.documentElement.getAttribute("data-lf-layout"),
-      );
-      authoredHeadNodes = activateHead(doc, target, authoredHeadNodes);
-      // The patch pairs what it walks into, and what it is handed stands outside that
-      // walk: `body` is the one node whose pairing has to be stated rather than found,
-      // and the revision after this one is the patch that reads it.
-      sourcePairs.set(source, live);
-      patchTree(outgoing, source, {
-        ...rules,
-        arrive,
-        generated,
-        touched: (element) => touched.push(element),
-      });
-      const restoreCarryScroll = restoreCarry(
-        carry.records,
-        carry.held,
-        currentIntent.handoff,
-      );
-      pruneScopedElements();
-      // The roots the install dresses, and the widgets among the arrivals whose
-      // rendering and preparation it waits for: what this patch brought, and only that.
-      return {
-        restoreCarryScroll,
-        roots: [...arrived, ...touched],
-        widgets: arrived
-          .flatMap((root) => [root, ...elementsWithin(root)])
-          .filter((element) => upgraded(element) && element.id)
-          .map((element) => element.id),
-      };
+    // A widget the tree draws anew takes the arriving source's descriptor; one it keeps
+    // keeps the one bound to its element.
+    drawDescriptors(sourceDescriptors.descriptors);
+    authoredHtmlAttributes = replaceAuthoredAttributes(
+      document.documentElement,
+      doc.documentElement,
+      authoredHtmlAttributes,
+    );
+    authoredBodyAttributes = replaceAuthoredAttributes(
+      document.body,
+      source,
+      authoredBodyAttributes,
+    );
+    // Delivery states each revision's page Layout on its root, where the Layout reads
+    // its body's geometry, so the arriving revision's comes across with it.
+    keeps(
+      document.documentElement,
+      "data-lf-layout",
+      doc.documentElement.getAttribute("data-lf-layout"),
+    );
+    authoredHeadNodes = activateHead(doc, target, authoredHeadNodes);
+    await revisePage(outgoing, source, sourcePairs, {
+      held: authoredRoot,
+      arriving: arrivingRoot,
     });
+    const restoreCarryScroll = restoreCarry(
+      carry.records,
+      carry.held,
+      currentIntent.handoff,
+    );
+    pruneScopedElements();
     authoredSource = source;
     authoredRoot = arrivingRoot;
     const nextAuthored = new Map(
@@ -703,15 +635,14 @@ export function createVersionController({
       ),
     );
     for (const [id, value] of sourceAuthored) nextAuthored.set(id, value);
-    // The incoming source owns page order. Retained controllers keep the descriptor
-    // identity captured with their live node; new or rewritten nodes use the incoming
-    // source's capture. Thread documents follow the page in log order.
+    // The incoming source owns page order. A widget the tree kept keeps the descriptor
+    // bound to its element; one it drew anew took the incoming source's capture.
+    // Thread documents follow the page in log order.
     const descriptors = new Map();
-    for (const [id, incoming] of sourceDescriptors.descriptors)
-      descriptors.set(
-        id,
-        arrivedDescriptors.get(id) ?? prior.descriptors.get(id) ?? incoming,
-      );
+    for (const [id, incoming] of sourceDescriptors.descriptors) {
+      const live = elementById(id, pageDocument());
+      descriptors.set(id, (live && widgetDescriptor(live)) ?? incoming);
+    }
     for (const [id, descriptor] of prior.descriptors)
       if (descriptor.document.kind === "thread") descriptors.set(id, descriptor);
     return {
@@ -837,14 +768,12 @@ export function createVersionController({
         activates(
           (node) =>
             // Installation turns a selected comparison off and back on, and its marks
-            // can own the comment’s rendered subject independently of the authored patch.
+            // can own the comment’s rendered subject independently of the drawn body.
             readAtom(selectedBaseAtom) === null &&
-            patchRetains(
-              outgoing,
-              source,
-              node,
-              patchRules(doc, { authoredRoot, sourcePairs }),
-            ),
+            retains(outgoing, source, node, {
+              held: authoredRoot,
+              arriving: layerRoot(doc),
+            }),
         ),
       install: () => {
         cancelReloadWait?.();

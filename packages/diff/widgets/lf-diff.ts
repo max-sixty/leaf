@@ -3377,7 +3377,6 @@ function threadsForSection(
 }
 
 defineWidget("lf-diff", Diff, {
-  shadow: true,
   // The patch text or file manifest, set by whoever hosts the widget: Leaf from the
   // bound source (the registry's `inputs.document.property`), or from the written
   // `<pre>`; null while a bound source has none. In its place, a file's two texts,

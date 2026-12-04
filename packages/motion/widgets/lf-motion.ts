@@ -59,6 +59,7 @@ import {
 import {
   Contribute,
   authored,
+  authoredProps,
   authoredChildren,
   defineWidget,
   Members,
@@ -81,6 +82,7 @@ const decodeClock = Schema.decodeUnknownOption(Clock);
 
 const MotionProps = Schema.Struct({
   ...widgetProps,
+  ...authoredProps,
   duration: Schema.Number,
   label: Schema.String,
   renderFrame: Schema.optional(Schema.Any),

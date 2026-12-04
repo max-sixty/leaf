@@ -115,8 +115,7 @@ function containedSpace() {
         breaksOut(holder)
       )
         return [];
-      if (getComputedStyle(holder).getPropertyValue("--lf-flow").trim() !== "1")
-        holders.push(at(holder));
+      if (!holder.hasAttribute("data-lf-flow")) holders.push(at(holder));
     }
     return [];
   });

@@ -15,6 +15,7 @@ import functools
 import ipaddress
 import json
 import logging
+import os
 import secrets
 import shlex
 import socket
@@ -1078,16 +1079,19 @@ def restarting_server(
     kept. So the service stays stopped, and says so.
 
     Nor does it come back over a stop made during the block. The disabled record
-    this writes carries a mark of its own, which any other stop replaces, and the
-    service is enabled again only while the mark is still there. The mark stays on
-    the record while `start_server` brings the replacement up (so `presence.page_list`
-    recognizes the restart across bind waits such as macOS `TIME_WAIT`) until the new
-    server's commit replaces the record, and is cleared if the block or start fails.
-    The start that follows is a revival, "only if still enabled", so a stop after that
-    is kept too. A start the server then refuses, or one not ready by `deadline`, a
-    `time.monotonic()` reading, leaves the service enabled and down, as a dead
-    server is, for a watching `leaf wait` to revive or report. The next start or stop
-    overwrites any mark left by a killed restart.
+    this writes carries a mark (`<pid>:<token>`), which any other stop replaces,
+    and the service is enabled again only while the mark is still there. The mark
+    stays on the record while `start_server` brings the replacement up (so
+    `presence.page_list` recognizes the restart across bind waits such as macOS
+    `TIME_WAIT`) until the new server's commit replaces the record, and is cleared
+    if the block or start fails. Readers treat the mark as live only while the
+    named pid still runs or `SERVER_LOCK` is held, so a killed restart reads as
+    stopped rather than stuck restarting. The start that follows is a revival,
+    "only if still enabled", so a stop after that is kept too. A start the server
+    then refuses, or one not ready by `deadline`, a `time.monotonic()` reading,
+    leaves the service enabled and down, as a dead server is, for a watching
+    `leaf wait` to revive or report. The next start or stop overwrites any mark
+    left by a killed restart.
     """
     service = read_service(page_dir)
     # A server runs over a record this version cannot read, as one an older Leaf
@@ -1108,7 +1112,7 @@ def restarting_server(
     persistent = service["lifetime"] == "persistent"
     held = page_claim(page_dir)
     comes_back = persistent or claim_is_active(held)
-    mark = secrets.token_hex(8) if comes_back else None
+    mark = f"{os.getpid()}:{secrets.token_hex(8)}" if comes_back else None
 
     def clear_restart() -> None:
         if not mark:

@@ -210,7 +210,9 @@ def test_a_restart_for_another_session_refuses_a_held_page_before_it_stops(
     assert service["enabled"] and "restart" not in service
 
 
-def test_page_list_tracks_restarting_across_restart_phases(tmp_path, monkeypatch):
+def test_page_list_tracks_restarting_across_restart_phases(
+    tmp_path, monkeypatch, dead_pid
+):
     """`leaf page list` reports `restarting: True` with the recorded URL across every
     phase of `restarting_server` (stopped with restart mark, enabled while the
     replacement server binds, and freshly bound before `RowPublisher` writes its first
@@ -318,6 +320,32 @@ def test_page_list_tracks_restarting_across_restart_phases(tmp_path, monkeypatch
     assert observed["persistent_during_start"]["restarting"] is True
     assert observed["persistent_during_start"]["url"] == p_url
     assert "restart" not in read_record(persistent / "service.json")
+    assert p_key not in by_page()
+
+    # 4. A leftover mark from a killed restarter reads as stopped (and lets
+    # live_servers drop its stale row) unless a detached replacement holds SERVER_LOCK.
+    write_record(
+        persistent / "service.json",
+        {**p_service, "enabled": False, "restart": f"{dead_pid}:deadmark"},
+    )
+    RowPublisher(persistent, p_service["server_id"]).refresh()
+    assert p_key not in by_page()
+    assert not rows_model.ROW.file(rows_model.row_path(persistent)).exists()
+
+    # Same dead restarter pid, but a detached replacement holds SERVER_LOCK (binding):
+    # still reads as restarting until that lease drops or commits.
+    lease = hosting_model._take_server_lease(persistent)
+    try:
+        write_record(
+            persistent / "service.json",
+            {**p_service, "enabled": True, "restart": f"{dead_pid}:deadmark"},
+        )
+        RowPublisher(persistent, p_service["server_id"]).refresh()
+        binding = by_page()[p_key]
+        assert binding["restarting"] is True
+        assert binding["url"] == p_url
+    finally:
+        leases_model.release_lease(lease)
     assert p_key not in by_page()
 
 

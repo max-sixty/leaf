@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from leaf.base.files import file_stamp, latest_revision
 from leaf.base.harness import claim_harness
 from leaf.base.leases import lock_is_held, wait_is_live, waiter_lease_path
+from leaf.base.machine import pid_alive
 from leaf.base.page_memory import memo
 from leaf.base.rows import ROW, read_row, row_path
 from leaf.base.schema import SERVER_LOCK, UNNAMED_AGENT
@@ -170,11 +171,34 @@ def other_leaves(page_dir: Path) -> list:
     return [entry for candidate, entry in live_leaves() if candidate != own]
 
 
+def _restart_mark_live(page_dir: Path, mark: str) -> bool:
+    """Whether a `hosting.restarting_server` mark (`<pid>:<token>`) still has a
+    live owner: either a replacement process holding `SERVER_LOCK` (e.g. during
+    bind wait) or the restarter pid recorded in the mark."""
+    if lock_is_held(page_dir / SERVER_LOCK):
+        return True
+    head, sep, _ = mark.partition(":")
+    return bool(
+        sep
+        and head.isascii()
+        and head.isdigit()
+        and int(head) > 0
+        and pid_alive(int(head))
+    )
+
+
 def _restarting_service(page_dir: Path):
-    """The page's service record while `hosting.restarting_server` holds a restart
-    mark on it, or None."""
+    """The page's service record while a live `hosting.restarting_server` holds a
+    restart mark on it, or None."""
     service = read_service(page_dir)
-    return service if service and service.get("restart") else None
+    if not service:
+        return None
+    mark = service.get("restart")
+    return (
+        service
+        if isinstance(mark, str) and _restart_mark_live(page_dir, mark)
+        else None
+    )
 
 
 def _page_restarting(page_dir: Path) -> tuple[bool, str | None]:

@@ -139,6 +139,36 @@ def test_a_sample_starts_without_its_host_s_saved_chrome(browser, serve):
     expect(child.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
 
 
+def test_workspace_starts_folded_while_document_starts_as_row_until_chosen(
+    browser, serve
+):
+    """With no saved chrome preference, a workspace starts folded to the leaf so it
+    clears full-viewport panes while a document starts as the row. A saved preference
+    still wins on either layout."""
+    workspace_url = serve(
+        leaf_page(
+            "Workspace arrival", "<h1>Workspace</h1><p>Body.</p>", layout="workspace"
+        )
+    )
+    workspace_page = open_page(browser, workspace_url)
+    expect(workspace_page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    # Unfolding saves `row`, which persists across reloads on the workspace.
+    workspace_page.locator("body").focus()
+    workspace_page.keyboard.press(".")
+    expect(workspace_page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    workspace_page.reload(wait_until="load")
+    wait_until_ready(workspace_page)
+    expect(workspace_page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    workspace_page.close()
+
+    document_url = serve(
+        leaf_page("Document arrival", "<h1>Document</h1><p>Body.</p>", layout="column")
+    )
+    document_page = open_page(browser, document_url)
+    expect(document_page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    document_page.close()
+
+
 def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve):
     """A data renderer runs after the initial page dressing, and a link it draws wears
     the mark after a link that leaves the page while its href leaves it, as the page's

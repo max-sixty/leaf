@@ -45,17 +45,30 @@ fresh Leaf authors produce better pages. Load `/developing-leaf` for repository 
    - Do not count task-specific layout snippets pasted into package docs, or tweaks to
      eval/report machinery, as hill-climb wins. Fix an eval blocker only far enough to
      unblock the product experiment.
-4. **Confirm on fresh authors and keep handoff brief.** Re-run fresh Leaf authors on the
-   affected task and one dissimilar task against the HTML control (or `--base`). Keep the
-   change only when rendered behavior and interaction feel clearly improve. Hand off
-   directly—**what broke and why, what changed in Leaf, what happened on fresh authors,
-   and direct links to the live pages or a single-screen side-by-side capture.** Do not
-   build multi-tab campaign reports unless the user asks for one.
+4. **Confirm on fresh authors and deliver a live Leaf triage report.** Re-run fresh Leaf
+   authors on the affected task and one dissimilar task against the HTML control (or
+   `--base`). Keep a change only when rendered behavior and interaction feel clearly
+   improve. End every cycle by rendering and serving a compact Leaf page with
+   `leaf-dev eval report --review ... --output-url ...` (serving `evidence/` on a tethered
+   static server so every saved output opens live in one click; see `evals/README.md`,
+   "Render a report"). Make the page a first-class triage surface rather than a summary
+   with a couple of On Mes tacked onto the end:
+   - **Suggested changes (primary triage surface):** list every candidate next change or
+     open UX call that needs maintainer judgment (core UX, tradeoffs, bigger ideas; use
+     side tabs or a deck once there are several so the maintainer can whizz through them).
+     Each item pairs the motivating defect (screenshot and link to the saved output that
+     surfaced it) with concrete visual previews or same-scale wireframes of the options,
+     their code cost, and an `<lf-options>` decision so the maintainer can pick, refine,
+     or comment in place.
+   - **Changes already made & scorecard:** compact baseline-vs-current pair verdicts, the
+     PR link, and before/after visual comparisons (`<lf-eval-cite before=... after=...>`
+     plus targeted crops) so the maintainer can preview what landed alongside the live
+     Outputs tab.
 
 ## Scoping a run
 
-With no run limit, finish one complete cycle and put the live before/after pages in front
-of the user so their taste steers the next cycle before spending more tokens. For longer
+With no run limit, finish one complete cycle and put that live triage report in front of
+the user so their taste steers the next cycle before spending more tokens. For longer
 runs, fan out across distinct tasks or competing hypotheses rather than repeating `n=2`
 splits on one prompt tweak; check in once a real product fix lands or if a pattern points
 to a larger design call.

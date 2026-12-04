@@ -13,8 +13,9 @@
  *   user folds it from the leaf's menu or with `.`, or by a pointer with the small round
  *   button that rides the box's top-left corner while the pointer is near it and no
  *   view's head line holds that corner. It folds itself where focus lands on a place
- *   the row alone would hide (`giveWay`). A
- *   press on the leaf unfolds it, and it stays as it was left across pages (`rest`).
+ *   the row alone would hide (`giveWay`). Workspaces start folded to the leaf and
+ *   document layouts start as the row; a press on the leaf unfolds it, and either stays
+ *   as it was left across pages (`rest`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being
  *   read. The next exposure, including a return from a hidden tab, reads the current

@@ -42,7 +42,12 @@
 import { focusDestination, onCurrentLocation } from "../focus.js";
 import { Atom, Effect, Mount, Queue, Stream } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { readAtom,               } from "../../base/state-atom.js";
+import {
+  following,
+  readAtom,
+
+
+} from "../../base/state-atom.js";
 import {
   ariaShortcuts,
   availabilityOwners,
@@ -238,7 +243,7 @@ function reflectionOf(source              ) {
       atom: Atom.make((get) => readingOf(get, source)).pipe(
         Atom.withEquality(sameReading),
       ),
-      stop: null,
+      follow: null,
     };
     reflections.set(source, reflection);
   }
@@ -344,15 +349,15 @@ function reflect(source              , readAgain = true) {
 }
 function follow(source              , reflection            ) {
   if (stands(source)) {
-    reflection.stop ??= registry.subscribe(reflection.atom, (reading) => {
+    reflection.follow = following(reflection.follow, reflection.atom, (reading) => {
       if (reflected === source) return;
       if (reflecting) return apply(source, reading);
       movedSources.add(source);
       if (!keyPass) repaint();
     });
-  } else if (reflection.stop) {
-    reflection.stop();
-    reflection.stop = null;
+  } else if (reflection.follow) {
+    reflection.follow.stop();
+    reflection.follow = null;
   }
 }
 // Write a source's reading out: the buttons it names, and an element's keys. A refusal
@@ -436,7 +441,7 @@ const claimed                          = new WeakMap();
 function releaseButton(control         ) {
   const claim = claimed.get(control);
   if (!(control instanceof HTMLButtonElement) || !claim) return;
-  claim.stop?.();
+  claim.follow?.stop();
   claim.unwatch();
   claimed.delete(control);
   const { disabled, ariaDisabled } = claim.baseline;
@@ -456,9 +461,9 @@ let reflectedButton                 = null;
 function reflectButton(control                   , readAgain = true) {
   const claim = claimed.get(control);
   if (!claim) return;
-  if (!control.isConnected && claim.stop) {
-    claim.stop();
-    claim.stop = null;
+  if (!control.isConnected && claim.follow) {
+    claim.follow.stop();
+    claim.follow = null;
   }
   // What a mark moved, as a button's own `disabled`, is read again.
   reflectedButton = control;
@@ -467,8 +472,8 @@ function reflectButton(control                   , readAgain = true) {
   } finally {
     reflectedButton = null;
   }
-  if (control.isConnected && !claim.stop)
-    claim.stop = registry.subscribe(claim.atom, () => {
+  if (control.isConnected)
+    claim.follow = following(claim.follow, claim.atom, () => {
       if (reflectedButton === control) return;
       movedButtons.add(control);
       if (!keyPass) repaint();
@@ -488,8 +493,8 @@ function claimButton(control                   ) {
       },
       disconnect() {
         const claim = claimed.get(control);
-        claim?.stop?.();
-        if (claim) claim.stop = null;
+        claim?.follow?.stop();
+        if (claim) claim.follow = null;
       },
     });
     claimed.set(control, {
@@ -498,7 +503,7 @@ function claimButton(control                   ) {
         ariaDisabled: control.getAttribute("aria-disabled"),
       },
       atom,
-      stop: null,
+      follow: null,
       unwatch,
     });
     registered = true;
@@ -1320,7 +1325,7 @@ export function projectControlShortcuts(read                              ) {
 // An element heard while it stands is read again (`reflect`), in the pass that asks, so
 // it asks for no frame of its own; any other has its keys read once.
 export function reflectElementShortcuts(element         ) {
-  if (reflections.get(element)?.stop) return reflectReported(element);
+  if (reflections.get(element)?.follow) return reflectReported(element);
   try {
     keeps(
       element,

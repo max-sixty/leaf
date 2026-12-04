@@ -50,6 +50,28 @@ export const mirrored           =    (atom              ) => {
   return read()     ;
 };
 
+// Every write Leaf's code makes to the registry, a state atom's or an invalidation's,
+// which may run inside a Preact `effect` or `computed`: the write joins the batch it runs
+// in (batched.js), and the readings it rebuilds at once subscribe no Preact reader around
+// it to the signals they read.
+const write = (apply            ) => untracked(() => batched(apply));
+
+/** A subscription of `listener` to `atom`, kept as long as the registry holds what it
+ *  follows. A reset of the registry (`documentRuntime.close()`) takes every node and its
+ *  listeners away, so a follower hands back the subscription it holds where it would
+ *  follow, and gets it back while it stands, or else a new one. */
+
+export function following   (
+  held                  ,
+  atom              ,
+  listener                    ,
+  registry                            = documentRuntime.registry,
+)            {
+  if (held && registry.getNodes().get(atom) === held.node) return held;
+  const stop = registry.subscribe(atom, listener);
+  return { node: registry.getNodes().get(atom), stop };
+}
+
 
 
 
@@ -73,15 +95,9 @@ export function createStateAtom   (
   // that reads it once looks at its value rather than building a node and dropping it.
   const readonlyAtom               = Atom.make((get) => get(writable));
   let disposed = false;
-  let mountedNode          = null;
-  let unmount                      = null;
+  let mounted                   = null;
   const ensureMounted = () => {
-    if (disposed) return;
-    const current = registry.getNodes().get(readonlyAtom);
-    if (current !== undefined && current === mountedNode) return;
-    unmount?.();
-    unmount = registry.mount(readonlyAtom);
-    mountedNode = registry.getNodes().get(readonlyAtom) ?? null;
+    if (!disposed) mounted = following(mounted, readonlyAtom, () => {}, registry);
   };
   ensureMounted();
   const mirror = signal(0);
@@ -99,15 +115,14 @@ export function createStateAtom   (
       if (equals(registry.get(writable), next)) return false;
       batch(() => {
         mirror.value = mirror.peek() + 1;
-        untracked(() => batched(() => registry.set(writable, next)));
+        write(() => registry.set(writable, next));
       });
       return true;
     },
     dispose: () => {
       disposed = true;
-      unmount?.();
-      unmount = null;
-      mountedNode = null;
+      mounted?.stop();
+      mounted = null;
     },
   });
 }
@@ -139,8 +154,7 @@ export const invalidation = ()               => Atom.make(0);
 /** Have every reading that follows `moved` read again. */
 export function invalidate(moved              ) {
   const { registry } = documentRuntime;
-  if (registry.getNodes().has(moved))
-    batched(() => registry.update(moved, (n) => n + 1));
+  if (registry.getNodes().has(moved)) write(() => registry.update(moved, (n) => n + 1));
 }
 
 /** An invalidation for each node: `of(node)` is the node's, made as a reading first

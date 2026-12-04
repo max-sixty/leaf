@@ -489,22 +489,19 @@ export function createObligationView({
     readable                            ,
     within = false,
   ) {
-    if (within) {
-      return whereGlidesLand(scrollersOf(region), () => {
-        const band = landingBand(box);
-        if (!band) return false;
-        const { top } = shownBox(region);
-        return top >= band.top && top < band.bottom;
-      });
-    }
     return (
       whereGlidesLand(scrollersOf(region), () => {
         const band = landingBand(box);
-        return !!band && shownBox(region).top >= band.top;
+        if (!band) return false;
+        const { top } = shownBox(region);
+        return top >= band.top && (!within || top < band.bottom);
       }) &&
-      readable(item) &&
-      readable(source) &&
-      actionsOf(record).every(({ control }) => readable(presentedControl(control)))
+      (within ||
+        (readable(item) &&
+          readable(source) &&
+          actionsOf(record).every(({ control }) =>
+            readable(presentedControl(control)),
+          )))
     );
   }
 

@@ -21,16 +21,13 @@ test("a playground reads its own fields and leaves quoted and generated fields a
   const host = await playground(
     "quoted-fields-drawing",
     `
-    <aside><input name="tone" value="quiet">
-      <fieldset data-local><input type="radio" name="view-case" value="short" checked></fieldset>
-    </aside>
+    <aside><input name="tone" value="quiet"></aside>
     <lf-sample data-lf-exhibit>
       <input name="tone" value="quoted"><input type="checkbox" name="quoted" checked>
     </lf-sample>
     <form><input name="case" value="small"></form>
     <div data-lf-gen="1"><input type="range" name="time" value="0"></div>
     <select name="speed" data-lf-gen="1"><option value="1">1</option></select>
-    <div data-local><input name="local-note" value="scratch"><output for="tone"></output></div>
     <lf-playground-output><output for="tone"></output>
       <lf-sample data-lf-exhibit><lf-playground id="quoted-output-drawing">
         <input name="tone" value="quoted"><input name="inner-tone" value="independent">
@@ -195,7 +192,7 @@ test("same-named button does not shadow a field, clearing instruction restores a
     <aside>
       <button type="button" name="tone" value="noise">Noise</button>
       <label>Tone <input name="tone" value="calm"></label>
-      <label data-local>Local <input name="local-x" value="1"><div popover><output for="tone">stale</output></div></label>
+      <form method="dialog"><label>Local <input name="local-x" value="1"><div popover><output for="tone">stale</output></div></label></form>
     </aside>
     <div id="cand-list">
       <article id="cand-a">
@@ -224,9 +221,9 @@ test("same-named button does not shadow a field, clearing instruction restores a
     assert.equal(host.values.tone, "loud");
     assert.equal(toneInput.value, "loud");
 
-    // #3: popover moved out of label[data-local] stays local, so its <output for> is not synced.
+    // Popover moved beside a label inside `<form method="dialog">` stays in that form.
     assert.equal(
-      host.querySelector('[data-lf-local] output[for="tone"]').textContent,
+      host.querySelector('form[method="dialog"] output[for="tone"]').textContent,
       "stale",
     );
 

@@ -2151,22 +2151,26 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
     browser, serve
 ):
     """With `controls="toolbar"`, `<aside>` renders in reading order as a sticky
-    full-width top bar above a frameless stage with actions docked inline, `[data-local]`
-    controls stay out of submitted values and survive Reset, inline radio fieldsets share
-    the segmented toggle face with `aria-pressed` buttons, and `[popover]` detail cards
-    open below while leaving candidate-body selection working."""
+    full-width top bar above a frameless stage with actions docked inline, page-local
+    `<form method="dialog">` controls inside `<aside>` stay out of submitted values and
+    survive Reset, inline radio fieldsets share the segmented toggle face with
+    `aria-pressed` buttons, and `[popover]` detail cards open below while leaving
+    candidate-body selection working."""
     source = leaf_page(
         "Toolbar playground",
         """<lf-group id="tb-ask" label="Which thin-layout design should tabs use?">
   <h2>Which thin-layout design should tabs use?</h2>
   <lf-playground id="tb-playground" controls="toolbar" submit-label="Build selected" data-width="available">
     <aside>
-      <div data-local id="tb-inspect">
+      <form method="dialog" id="tb-inspect">
         <button type="button" id="tb-width-narrow" aria-pressed="true">588</button>
         <button type="button" id="tb-width-wide" aria-pressed="false">900</button>
-        <label><input type="radio" name="local-case" value="short" /> Short</label>
-        <label><input type="radio" name="local-case" value="long" checked /> Long</label>
-      </div>
+        <fieldset id="tb-case">
+          <legend>Case</legend>
+          <label id="tb-case-short"><input type="radio" name="local-case" value="short" /> Short</label>
+          <label id="tb-case-long"><input type="radio" name="local-case" value="long" checked /> Long</label>
+        </fieldset>
+      </form>
       <fieldset id="tb-cutoff">
         <legend>
           Thin cutoff
@@ -2259,14 +2263,14 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
     assert 0 <= stuck_box["y"] <= 20
     expect(submit).to_be_in_viewport()
 
-    # Reset restores submitted fields while leaving `[data-local]` controls alone.
-    page.locator('input[name="local-case"][value="short"]').check()
+    # Reset restores submitted fields while leaving `<form method="dialog">` controls alone.
+    page.locator("#tb-case-short").click()
     page.locator("#tb-cutoff-42").click()
     playground.locator(".lf-playground-reset").click()
     expect(page.locator('#tb-cutoff-45 input[type="radio"]')).to_be_checked()
     expect(page.locator('input[name="local-case"][value="short"]')).to_be_checked()
 
-    # `[data-local]` controls are excluded from submitted values.
+    # `<form method="dialog">` controls are excluded from submitted values.
     page.locator("#tb-cutoff-42").click()
     with sending(page, "the toolbar configuration"):
         submit.click()

@@ -462,6 +462,13 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
   :where(:scope > div) {
     flex-wrap: wrap;
   }
+  :where(:scope form) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lf-sp-1) var(--lf-sp-2);
+    margin: 0;
+  }
   :where(
     :scope
       label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))

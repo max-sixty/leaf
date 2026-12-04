@@ -1,11 +1,13 @@
 Use `lf-playground` when the user compares live candidates, tunes a configuration, or
-does both. Put it in the `lf-group` whose `label` asks the question
-(`references/authoring-on-me.md`, "On the page"), and give it room with
-`data-width="available"` (or place the group as a workspace body;
-`references/page-layout.md`). Use `lf-options` for a fixed choice needing no controls
-or composed preview, comments/`lf-diff` for prose or source critique, and before/after
-captures for static visible changes. Keep single-page scripts inline; reusable widgets
-belong in a package (`references/packages.md`).
+does both. A playground can have just one choice: the candidate to build — write each
+candidate in the preview with its own radio so the user selects the actual example
+rather than a separate selector or mirroring presets in `<aside>`. Put it in the
+`lf-group` whose `label` asks the question (`references/authoring-on-me.md`, "On the
+page"), and give it room with `data-width="available"` (or place the group as a
+workspace body; `references/page-layout.md`). Use `lf-options` for a fixed choice
+needing no controls or composed preview, comments/`lf-diff` for prose or source
+critique, and before/after captures for static visible changes. Keep single-page scripts
+inline; reusable widgets belong in a package (`references/packages.md`).
 
 ## Shape the instrument
 
@@ -26,8 +28,9 @@ Build a playground as a design tool rather than a settings form:
 
 ## Layout and controls
 
-Put shared controls in a direct `<aside>` child so Leaf keeps them sticky and docks
-Reset, Instruction, and Submit beside them:
+Put shared tuning or inspection controls in a direct `<aside>` child so Leaf keeps them
+sticky and docks Reset, Instruction, and Submit beside them (never duplicate candidate
+selection in `<aside>`; omit `<aside>` when there are no shared controls):
 
 - **Toolbar (`controls="toolbar"`):** Use when candidates need the full width. `<aside>`
   renders as a sticky top bar above a frameless stage, where inline `<fieldset>` radios
@@ -35,9 +38,11 @@ Reset, Instruction, and Submit beside them:
   toggles share one segmented toggle face.
 - **Right rail (default):** Omit `controls` for multi-parameter tuning forms so
   `<aside>` sits in a sticky right rail (stacking sticky on top on narrow screens).
-- **Per-item controls:** When tuning several independent items against measurements,
-  put each item's controls beside its row in the preview and keep only shared settings
-  in `<aside>`.
+- **Per-item controls:** When tuning several independent items against supplied
+  measurements, start with one comparison row per item in the preview — keeping prior
+  and working settings, outcomes, and supplied alternatives' outcomes together beside
+  its controls (and preserving that comparison in the final record) — and keep only
+  shared settings in `<aside>`.
 
 When 4+ tall visual candidates stack past one viewport and seeing their overall shape
 move together matters (for example across a scrubbed width), add a `1:1` / `Overview`
@@ -77,30 +82,32 @@ toggle (`button[aria-pressed]`) in the toolbar:
 
 Wrap the real component, document, or generated output rather than redrawing it in
 markup; load companion assets from `vendor/` or `leaf page media`
-(`references/authoring-evidence.md`). Use realistic product copy inside previews and
-keep prototype commentary outside.
+(`references/authoring-evidence.md`). Show each candidate's controls and distinguishing
+states directly (naming a control in prose does not show it), wire interactions where
+trying them tells more than static states, use realistic product copy for visible and
+accessible text, and keep prototype commentary outside.
 
 When changing an existing interface, include today's state as a labeled baseline, copy
 unchanged controls, words, icons, tokens, and states from product files, and change
 only what is under review — never substitute emoji or Unicode symbols for icons. Mount
-interactive components through their real entry point (or `<lf-sample window>` for
-whole-page/Leaf-interface candidates; `references/live-samples.md`) so listeners, focus,
-and lifecycle remain live. For animation comparisons, compose `lf-motion` inside the
-preview as `motion`'s author instructions describe.
+interactive components through their real entry point so listeners, focus, and lifecycle
+remain live. Embed whole-page or Leaf-interface candidates in `<lf-sample window>`
+inside the playground's preview (`references/live-samples.md`), keeping comparison
+labels and outer controls outside the samples. For animation comparisons, compose
+`lf-motion` inside the preview as `motion`'s author instructions describe.
 
 ## Fields, CSS reflection, and output
 
 Submitted fields are native `input`, `select`, or `textarea` elements with lowercase
-hyphenated `name`s (`[a-z0-9-]`). Mark page-local inspection controls (test cases,
-viewport scrubbers, zoom toggles) or their container with `data-local` (using distinct
-radio `name`s from submitted fields) so they stay sticky inside `<aside>` without
-joining submitted values; switching a case keeps the configuration, applying a preset
-keeps the case, and every candidate shows the same case. Include data in submitted
-configuration only when editing that data is the task. Range/number inputs submit
-numbers, checkboxes submit booleans, `<select multiple>` submits an array, other fields
-submit strings, and unchecked radio groups submit `null`. Give every label, fieldset,
-radio label, candidate card, and preset an `id` so comments anchor to it. Place
-`<output for="NAME">` beside its `<label>`, not inside it.
+hyphenated `name`s (`[a-z0-9-]`). Put page-local inspection controls (test cases,
+viewport scrubbers) in a `<form method="dialog">` of their own (which sits inline inside
+a toolbar `<aside>`) so they stay outside submitted values; switching a case keeps the
+configuration, applying a preset keeps the case, and every candidate shows the same
+case. Include data in submitted configuration only when editing that data is the task.
+Range/number inputs submit numbers, checkboxes submit booleans, `<select multiple>`
+submits an array, other fields submit strings, and unchecked radio groups submit `null`.
+Give every label, fieldset, radio label, candidate card, and preset an `id` so comments
+anchor to it. Place `<output for="NAME">` beside its `<label>`, not inside it.
 
 From first paint (and mirrored onto `<lf-sample>` roots), Leaf reflects each field onto
 `lf-playground` as `--playground-NAME` (numbers bare, text quoted for `content`) and
@@ -119,11 +126,14 @@ From first paint (and mirrored onto `<lf-sample>` roots), Leaf reflects each fie
 where the change goes, and how to verify it afterward. After submitting, the button
 reads **Undo choice** while values and instruction match the saved choice; editing
 either restores submit, and Undo withdraws the choice while keeping working values.
-Unsubmitted `tune` edits reach thread messages as `unsent`.
+Unsubmitted `tune` edits reach thread messages as `unsent`
+(`references/conversation-loop.md#delivered-event-batches`); any value out of range for
+the message's revision shows as that field's authored value.
 
 After applying a submitted configuration, author each field at the chosen value so the
-playground stays open as a record; Reset returns to that record while further edits
-read as working values.
+playground stays open as a record beside what came of the choice; keep the recorded
+configuration identifiable when exploring further, label a changed preview as the
+working configuration, and let Reset return to the record.
 
 ## Stateful previews
 
@@ -162,12 +172,20 @@ so first paint waits and slices re-declare on reconnect:
 ```
 
 To replace Leaf's action bar, write `<button type="submit">` and optional
-`<button type="reset">` inside `lf-playground`. For structured values, point `contract`
-on `lf-playground` at a `$data.contracts` entry in `page/registry.json`. Store
-user-edited data (rows, graph nodes) as one view-independent slice with stable keys,
-dispatch `lf-layout` after geometry changes, and keep native inputs mounted without
-rewriting unchanged values.
+`<button type="reset">` inside `lf-playground`. Because `lf-playground-preset` sets only
+form fields, offer slice presets as buttons inside the slice editor that write the
+preset's whole value in one gesture (one Undo step) with `aria-pressed` on the matching
+button. For structured values, point `contract` on `lf-playground` at a `$data.contracts`
+entry in `page/registry.json`.
+
+Store user-edited data (filter rows, graph nodes) as one view-independent slice with
+stable item keys, relations by endpoint keys rather than position or color, and one
+decision per item reported as accepted, rejected, or undecided in display-independent
+order; convert canvas/SVG pointer input to model coordinates with a matching keyboard
+route, give each item a stable element `id` for Design mode, keep native inputs mounted
+without rewriting unchanged values, and dispatch `lf-layout` after geometry changes.
 
 Before handoff, verify comparison, submission, Reset, reload, and `leaf page export
 --runtime`: previews and measurements match values, the standalone instruction makes
-sense on its own, and decisions survive Reset and reload.
+sense on its own, focus lands cleanly after adding/removing rows, and decisions survive
+filtering, reordering, Reset, and reload.

@@ -114,12 +114,7 @@ lf-deck[data-lf-deck-flying] {
   button.lf-deck-pip:hover > .lf-deck-pip-mark::after {
     transform: scaleY(1.35);
   }
-  button.lf-deck-pip:hover:not(
-      [data-lf-state="waiting"],
-      [data-lf-state="agent"],
-      [data-lf-state="done"]
-    )
-    > .lf-deck-pip-mark::after {
+  button.lf-deck-pip[data-lf-state=""]:hover > .lf-deck-pip-mark::after {
     background: var(--lf-muted);
   }
 }

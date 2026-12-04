@@ -91,7 +91,6 @@ function promoteSavedPageDraft(
   const moved = moveDraft(ctx, PAGE_DRAFT, source.text);
   if (moved === null) return null;
   tellDraft(PAGE_DRAFT, moved);
-  for (const view of editorsForContext(PAGE_DRAFT)) view.own?.();
   const place: WritingPlace = {
     context: PAGE_DRAFT,
     selection: selection ?? [moved.length, moved.length],

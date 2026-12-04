@@ -301,7 +301,7 @@ const publicRuntimeImports = {
   patterns: [
     {
       regex: `^/runtime/(?!(?:${publicRuntimeModules})$)`,
-      message: "Use the public package API described in module-authoring.md.",
+      message: "Use the public package API described in extending-leaf.md.",
     },
     {
       regex: "^\\.{1,2}/(?:.*/)?runtime/",
@@ -321,7 +321,7 @@ const publicRuntimeSyntax = [
   },
   {
     selector: `ImportExpression[source.value=/^\\/runtime\\//]:not(${publicRuntimePaths.map((path) => `[source.value="${path}"]`).join(", ")})`,
-    message: "Use the public package API described in module-authoring.md.",
+    message: "Use the public package API described in extending-leaf.md.",
   },
   {
     selector: "ImportExpression[source.value=/^\\.{1,2}\\/(?:.*\\/)?runtime\\//]",

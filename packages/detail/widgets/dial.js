@@ -96,7 +96,7 @@
  * minutes on each ⋯.
  *
  * The sheets are the dial's preview: the dial draws them, and Leaf times them and puts
- * them away. The tag declares `draws-preview` (module-previews.md), so Leaf keeps its
+ * them away. The tag declares `draws-preview` (extending-leaf.md), so Leaf keeps its
  * own preview face unseen and hangs the sheets once the pointer has rested a short
  * while rather than after a tooltip's dwell, since the maintainer asked that what is
  * part of the dial answer the pointer at once. Leaf's preview stands clear of the

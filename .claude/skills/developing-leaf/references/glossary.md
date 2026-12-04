@@ -154,7 +154,7 @@ or an obligation (it stays ordinary English for a list item or a row of a list),
 | **Pane** | One reading region, usually in a workspace: an optional header, exactly one body element, an optional footer |
 | **Reading region** | A stable place on the page that navigation and reading-position recovery use |
 | **Effective reading scroller** | The scroll container that currently scrolls one reading region |
-| **Sticky header** | A sticky box of known height covering the top of its scroller, such as an `lf-diff` file header or a root `lf-tabs` strip (`module-scroll-and-motion.md`, "Sticky headers") |
+| **Sticky header** | A sticky box of known height covering the top of its scroller, such as an `lf-diff` file header or a root `lf-tabs` strip (`extending-leaf.md`, "Reading regions, sticky headers, motion, and notices") |
 | **Scroll behavior** | Whether a region's body scrolls on its own (`bounded`) or its container scrolls it (`flow`). The stylesheet decides it and the runtime reads it |
 
 A root `lf-tabs` and an embedded `lf-tabs` are the same element type; placement changes

@@ -179,7 +179,7 @@ def gesture_answers(
     """Each widget's word on whether its obligation is answered: widget id → the newest
     word said of it. Each of the widget's actions in force in `projection`, and the
     user's undo of one, carries its `answered`, which the widget worked out in the
-    browser as the gesture left its state (`module-state.md`, "Declared widget state"),
+    browser as the gesture left its state (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"),
     so this reads the word and decides nothing again. A version note that marks the
     widget or an element inside it `restated` asks again: it says the question is open,
     and so does an action made on an earlier version that arrives after it. The user's

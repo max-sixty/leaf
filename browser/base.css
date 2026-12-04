@@ -53,7 +53,7 @@
    A floor asks about the room its rule governs. Native block flow and wrapping flex
    layout arrange the reading column, sidebars and notes before modules load. Widgets
    ask their own container; device typography asks the window
-   (references/package-themes.md).
+   (references/extending-leaf.md).
 
    Text may break at any character needed to keep the page inside its column.
    `overflow-wrap` is inherited from the page. Any token that must remain one unit, such
@@ -196,7 +196,7 @@
   initial-value: 0;
 }
 /* A bounded widget names its inner scroller on its host. Nested bounds choose their
- * own scroller, so the selector does not inherit (package-themes.md). */
+ * own scroller, so the selector does not inherit (extending-leaf.md). */
 @property --lf-bound-box {
   syntax: "*";
   inherits: false;

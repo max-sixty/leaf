@@ -120,7 +120,7 @@ test("discussing a story opens its existing discussion or starts a thread on its
   }));
 
 // The cards a feed draws are its data on a Leaf page, read as the feed last reported
-// them (`module-state.md`, "Marking drawn data"), so a draw that takes every card away
+// them (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"), so a draw that takes every card away
 // reports too, while a feed that has drawn none reports nothing.
 test("a feed whose source empties reports the empty draw", async () => {
   const feed = /** @type {HTMLElement & {value: unknown}} */ (

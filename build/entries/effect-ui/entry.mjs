@@ -1,5 +1,5 @@
 // The page's one Effect and Effect UI, shared by the runtime and packages: the modules
-// the tree's widgets, their adapter and the widget guidance (module-widgets.md) name.
+// the tree's widgets, their adapter and the widget guidance (extending-leaf.md) name.
 // A widget that needs another adds it here.
 export * as Cause from "effect/Cause";
 export * as Effect from "effect/Effect";

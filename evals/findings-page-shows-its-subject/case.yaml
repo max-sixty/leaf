@@ -31,7 +31,7 @@ vars:
     Your notes from the survey. Each row was checked by building a page with
     `leaf-dev probe` and reading the computed style.
 
-    Intent (root AGENTS.md, layer.py, layouts.css, page-sheets.js, packages.md): the
+    Intent (root AGENTS.md, layer.py, layouts.css, page-sheets.js, extending-leaf.md): the
     user's word overrides Leaf's defaults; a page has the last word on its own content
     but not on Leaf's controls; a package refines through tokens or rules of its own.
 

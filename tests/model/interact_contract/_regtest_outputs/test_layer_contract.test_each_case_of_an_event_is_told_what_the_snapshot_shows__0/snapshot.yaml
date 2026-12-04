@@ -150,7 +150,7 @@
 #    This comment fits in one reading, shown here as the wait prints it:
 #
 #      {
-#        "format": "leaf-delivery/73",
+#        "format": "leaf-delivery/74",
 #        "id": "e8417b8a",
 #        "created_at": 1790046750.29,
 #        "acknowledge": "If the output was cut off, reread it with `leaf delivery read e8417b8a` and follow any `next` commands. Then, before any other work, start `leaf delivery ack e8417b8a && leaf wait` as the next background task, which confirms this delivery and waits for the next. If you forward the delivery instead of handling it, acknowledge once it arrives where you sent it.",
@@ -1224,14 +1224,14 @@ pick on the page:
         a choice back in a later version, mark it `restated` and say why in the
         version note.
     - text: >-
-        It answers the page's obligation, which waits on you until the markup records
-        the answer. Before starting the work it selects or unblocks, name it with
-        `leaf task status <page> <event-id> running --text "<the work, in a line>"`;
-        then do it and write the answer into the markup. Once the work is done,
-        make the question a record of the decision (`references/authoring-revisions.md`,
-        "Keep the current page current"), such as an `lf-options` marked `settled`
-        with what came of it beside it, and stamp a version. An option the user
-        added needs no writing in; the page keeps it where the user put it.
+        It answers the page's obligation, which waits on you until a stamped version
+        takes the answer in. Before starting the work it selects or unblocks, name
+        it with `leaf task status <page> <event-id> running --text "<the work, in
+        a line>"`; then do it. Once the work is done, write into the markup what
+        the event's `answer.holds` lists, such as `selected` on the picked `lf-option`;
+        show the question as decided (`references/authoring-revisions.md`, "Keep
+        the current page current"), such as by marking its `lf-options` `settled`
+        with what came of it beside it; and stamp a version.
 
 option the user added:
   event:
@@ -1278,14 +1278,14 @@ pick on a page with a held to-do:
         a choice back in a later version, mark it `restated` and say why in the
         version note.
     - text: >-
-        It answers the page's obligation, which waits on you until the markup records
-        the answer. Before starting the work it selects or unblocks, name it with
-        `leaf task status <page> <event-id> running --text "<the work, in a line>"`;
-        then do it and write the answer into the markup. Once the work is done,
-        make the question a record of the decision (`references/authoring-revisions.md`,
-        "Keep the current page current"), such as an `lf-options` marked `settled`
-        with what came of it beside it, and stamp a version. An option the user
-        added needs no writing in; the page keeps it where the user put it.
+        It answers the page's obligation, which waits on you until a stamped version
+        takes the answer in. Before starting the work it selects or unblocks, name
+        it with `leaf task status <page> <event-id> running --text "<the work, in
+        a line>"`; then do it. Once the work is done, write into the markup what
+        the event's `answer.holds` lists, such as `selected` on the picked `lf-option`;
+        show the question as decided (`references/authoring-revisions.md`, "Keep
+        the current page current"), such as by marking its `lf-options` `settled`
+        with what came of it beside it; and stamp a version.
     - when: {"required": ["on_hold"]}
       text: >-
         Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on`
@@ -1341,14 +1341,14 @@ pick a thread's open question is about:
         thread still waits on them: `leaf thread resolve <page> <message>`, the
         message being its id after `message:`. Leave one that still needs the user.
     - text: >-
-        It answers the page's obligation, which waits on you until the markup records
-        the answer. Before starting the work it selects or unblocks, name it with
-        `leaf task status <page> <event-id> running --text "<the work, in a line>"`;
-        then do it and write the answer into the markup. Once the work is done,
-        make the question a record of the decision (`references/authoring-revisions.md`,
-        "Keep the current page current"), such as an `lf-options` marked `settled`
-        with what came of it beside it, and stamp a version. An option the user
-        added needs no writing in; the page keeps it where the user put it.
+        It answers the page's obligation, which waits on you until a stamped version
+        takes the answer in. Before starting the work it selects or unblocks, name
+        it with `leaf task status <page> <event-id> running --text "<the work, in
+        a line>"`; then do it. Once the work is done, write into the markup what
+        the event's `answer.holds` lists, such as `selected` on the picked `lf-option`;
+        show the question as decided (`references/authoring-revisions.md`, "Keep
+        the current page current"), such as by marking its `lf-options` `settled`
+        with what came of it beside it; and stamp a version.
 
 decided suggestion:
   event:
@@ -1372,14 +1372,14 @@ decided suggestion:
         a choice back in a later version, mark it `restated` and say why in the
         version note.
     - text: >-
-        It answers the page's obligation, which waits on you until the markup records
-        the answer. Before starting the work it selects or unblocks, name it with
-        `leaf task status <page> <event-id> running --text "<the work, in a line>"`;
-        then do it and write the answer into the markup. Once the work is done,
-        make the question a record of the decision (`references/authoring-revisions.md`,
-        "Keep the current page current"), such as an `lf-options` marked `settled`
-        with what came of it beside it, and stamp a version. An option the user
-        added needs no writing in; the page keeps it where the user put it.
+        It answers the page's obligation, which waits on you until a stamped version
+        takes the answer in. Before starting the work it selects or unblocks, name
+        it with `leaf task status <page> <event-id> running --text "<the work, in
+        a line>"`; then do it. Once the work is done, write into the markup what
+        the event's `answer.holds` lists, such as `selected` on the picked `lf-option`;
+        show the question as decided (`references/authoring-revisions.md`, "Keep
+        the current page current"), such as by marking its `lf-options` `settled`
+        with what came of it beside it; and stamp a version.
 
 pick inside a thread:
   event:

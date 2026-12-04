@@ -48,10 +48,11 @@ envelope field; key semantics:
   unsubmitted widget work (such as playground settings) as it stood when they wrote;
   page state may already hold later work.
 - `answer` / `elided` / `on_hold`: `answer` names the owed response (`kind: "reply"` via
-  `leaf thread reply <answer.ref>`, or `kind: "markup"` via the stamped revision
-  `handling` names — a reply does not replace a markup answer; events without `answer`
-  owe nothing). Long or `resolve`-only thread digests omit middle or settled messages
-  and report `elided`; read the full thread with `leaf page state <page> <message>`
+  `leaf thread reply <answer.ref>`, or `kind: "markup"` via a stamped version whose
+  markup holds what `answer.holds` lists — a reply does not replace a markup answer;
+  events without `answer` owe nothing). Long or `resolve`-only thread digests omit
+  middle or settled messages and report `elided`; read the full thread with
+  `leaf page state <page> <message>`
   (paginated with `--after`). `on_hold` lists your `on_hold` to-dos; when a batch ends what
   one waits on, start it with `leaf task status <page> <id> running --text "<work>"`
   even if the event owes no answer. `leaf page state` prints these event fields except
@@ -311,9 +312,10 @@ finished (`done`) obligations and settled resolved threads (reporting their coun
 under `omitted`); pass `--all` when you need finished history.
 `activity.obligations` lists each answer you owe as its record's `id` beside the
 `answer` that settles it: the reply to write, with the `ref` its delivery gave where
-you can still use it, or the action a stamped version must record. Recover what you
-owe there when no delivery is at hand. The user's unsent drafts and tabs on older versions
-are not in this reading.
+you can still use it, or the action a stamped version takes in, with its `holds`
+(`authoring-revisions.md`, "Honor user state"). Recover what you owe there when no
+delivery is at hand. The user's unsent drafts and tabs on older versions are not in this
+reading.
 Check `source` for an invalid or missing `index.html` before taking an empty list as a
 clean handoff.
 

@@ -1092,11 +1092,12 @@ def test_a_page_pick_holds_the_turn_until_the_markup_records_it(
     claimed, printing, capsys
 ):
     """A pick on a page obligation is owed a version that writes it in. The delivery says
-    so, the Stop hook and `idle` hold the agent to it, and the stamped version whose
-    markup records the pick settles it — one rule, read by every consumer. An edit
-    to a draft that asks nothing is carried by the log and owes nothing: it keeps a
-    receipt that reports its delivery, which no count, Stop or `idle` reads, and the
-    next version retires it without writing the edit in."""
+    so, naming the markup that records it, the Stop hook and `idle` hold the agent to
+    it in the same words, and the stamped version whose markup records the pick
+    settles it — one rule, read by every consumer. Marking the group `settled` doesn't
+    record the pick. An edit to a draft that asks nothing is carried by the log and
+    owes nothing: it keeps a receipt that reports its delivery, which no count, Stop
+    or `idle` reads, and the next version retires it without writing the edit in."""
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice">').replace(
         "</section>", '<lf-draft id="note"><pre>Blue room.</pre></lf-draft></section>'
     )
@@ -1145,7 +1146,18 @@ def test_a_page_pick_holds_the_turn_until_the_markup_records_it(
     )
     state = state_json(claimed)
     [workflow] = owed(state)
-    assert workflow["answer"] == {"kind": "markup", "action": picked["id"]}
+    assert workflow["answer"] == {
+        "kind": "markup",
+        "action": picked["id"],
+        "holds": [
+            {
+                "kind": "attribute",
+                "attr": "selected",
+                "unit": "choice",
+                "on": ["backfill-first"],
+            }
+        ],
+    }
     assert state["activity"]["counts"] == {
         "running": 0,
         "waiting": 0,
@@ -1161,21 +1173,29 @@ def test_a_page_pick_holds_the_turn_until_the_markup_records_it(
         "answer"
     ]
     told = [batch["handling"][ref] for ref in event["handling"]]
-    assert any("such as an `lf-options` marked `settled`" in text for text in told)
+    assert any("`answer.holds`" in text for text in told)
     receive_through(claimed, last_deliverable_seq(claimed))
 
-    assert f"records action {picked['id']}" in _stop(capsys)
+    owes = "`selected` on exactly `backfill-first` among `choice`'s own members"
+    assert owes in _stop(capsys)
     refused = _idle(claimed)
     assert refused.exit_code == 1
-    assert f"records action {picked['id']}" in refused.output
+    assert owes in refused.output
     # Started as the work the pick selects, it lets the turn end while that work
     # runs, and still owes the version.
     assert _start(claimed, picked["id"], "building it").exit_code == 0
     assert _stop(capsys) is None
-    assert f"records action {picked['id']}" in _idle(claimed).output
+    assert owes in _idle(claimed).output
+
+    settled = source.replace(
+        '<lf-options id="choice">', '<lf-options id="choice" settled>'
+    )
+    (claimed / "index.html").write_text(settled)
+    assert stamp(claimed, "Backfill leads").exit_code == 0
+    assert owes in _idle(claimed).output
 
     (claimed / "index.html").write_text(
-        source.replace(
+        settled.replace(
             '<lf-option id="backfill-first" label="Backfill first">',
             '<lf-option id="backfill-first" label="Backfill first" selected>',
         )
@@ -1189,9 +1209,10 @@ def test_a_page_pick_holds_the_turn_until_the_markup_records_it(
 
 def test_a_pick_of_an_added_option_settles_without_writing_the_option_in(claimed):
     """An option the user added stands in its group from the log, where the user put
-    it, so no version has to place it in the markup. A pick of it is owed a stamped
-    version all the same, and a version that leaves the option out settles it; a
-    version still marking an authored option `selected` does not."""
+    it, so no version has to place it in the markup, and the owed answer asks for none.
+    A pick of it is owed a stamped version all the same, and a version that leaves the
+    option out settles it; a version still marking an authored option `selected` does
+    not."""
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice">').replace(
         '<lf-option id="flag-first" label="Flag first">',
         '<lf-option id="flag-first" label="Flag first" selected>',
@@ -1214,8 +1235,14 @@ def test_a_pick_of_an_added_option_settles_without_writing_the_option_in(claimed
                 "answered": answered,
             },
         )
-    assert {"kind": "markup", "action": picked["id"]} in [
-        workflow["answer"] for workflow in owed(state_json(claimed))
+    assert [workflow["answer"] for workflow in owed(state_json(claimed))] == [
+        {
+            "kind": "markup",
+            "action": picked["id"],
+            "holds": [
+                {"kind": "attribute", "attr": "selected", "unit": "choice", "on": []}
+            ],
+        }
     ]
 
     (claimed / "index.html").write_text(source.replace("Ship dark.", "Ship it dark."))
@@ -1236,8 +1263,9 @@ def test_a_pick_of_an_added_option_settles_without_writing_the_option_in(claimed
 
 def test_done_hands_over_a_pick_the_markup_must_still_record(claimed):
     """Done finishes a multiple-choice answer without replacing it: the version that
-    takes the answer in still marks the authored picks `selected`, beside an added option
-    that stays the log's, and a version without them leaves the answer owed."""
+    takes the answer in still marks the authored picks `selected`, as the owed answer
+    on Done says, beside an added option that stays the log's, and a version without
+    them leaves the answer owed."""
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice" multiple>')
     (claimed / "index.html").write_text(source)
     publish(claimed)
@@ -1259,7 +1287,18 @@ def test_done_hands_over_a_pick_the_markup_must_still_record(claimed):
             },
         )
     [workflow] = owed(state_json(claimed))
-    assert workflow["answer"] == {"kind": "markup", "action": done["id"]}
+    assert workflow["answer"] == {
+        "kind": "markup",
+        "action": done["id"],
+        "holds": [
+            {
+                "kind": "attribute",
+                "attr": "selected",
+                "unit": "choice",
+                "on": ["flag-first"],
+            }
+        ],
+    }
 
     (claimed / "index.html").write_text(source.replace("Ship dark.", "Ship it dark."))
     assert stamp(claimed, "Forgot the pick").exit_code == 0
@@ -1325,7 +1364,10 @@ def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
     finished = state_json(claimed)
     assert obligations_on_user(finished) == []
     [workflow] = owed(finished)
-    assert workflow["answer"] == {"kind": "markup", "action": done["id"]}
+    assert (workflow["answer"]["kind"], workflow["answer"]["action"]) == (
+        "markup",
+        done["id"],
+    )
     delivery = delivery_through(claimed, done["seq"])
     [batch] = delivery_model.read_delivery(delivery)["batches"]
     assert [event["id"] for event in batch["events"]] == [done["id"]]

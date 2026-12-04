@@ -21,13 +21,10 @@ import {
   findWritingPlace,
   isSavedPageDraft,
   keepWritingPlace,
-  latestSavedPageDraft,
   loadDraft,
   moveDraft,
   noticeDraftKept,
   pageDraftContext,
-  saveDraft,
-  swapPageDraft,
   tellDraft,
 } from "./drafts.js";
 import {
@@ -69,57 +66,40 @@ function moveToPage(ctx        ) {
 
 // Park the floating panel's live page draft under a saved `page:<id>` context so the
 // panel field empties while its words stay selectable in Threads → Drafts.
-export function parkPageDraft(
-  raw        ,
-  selection               = readCaret(firstEditorForContext(PAGE_DRAFT)?.input ?? null),
-)                {
-  if (!raw.trim()) return null;
+export function parkPageDraft(selection              )                {
+  const current = loadDraft(PAGE_DRAFT);
+  if (!current?.text.trim()) return null;
   const target = pageDraftContext(randomId());
-  if (!swapPageDraft(PAGE_DRAFT, target)) {
-    saveDraft(target, raw);
-    tellDraft(PAGE_DRAFT, null);
-  }
+  if (moveDraft(PAGE_DRAFT, target, current.text) === null) return null;
   forgetWritingPlace(PAGE_DRAFT);
   keepWritingPlace({ context: target, selection, generation: randomId() });
   return target;
-}
-
-// Pop the latest saved `page:<id>` draft back into `PAGE_DRAFT` without parking
-// anything (used when the panel box is empty).
-export function popPageDraft()                      {
-  const ctx = latestSavedPageDraft();
-  if (!ctx) return null;
-  return promoteSavedPageDraft(ctx, findWritingPlace(ctx)?.selection ?? null);
 }
 
 function promoteSavedPageDraft(
   ctx        ,
   selection              ,
 )                      {
-  const editor = firstEditorForContext(PAGE_DRAFT);
-  const currentSelection = readCaret(editor?.input ?? null) ?? atEnd(PAGE_DRAFT);
-  const parkedContext = pageDraftContext(randomId());
-  const swapped = swapPageDraft(ctx, PAGE_DRAFT, parkedContext);
-  if (!swapped) {
+  const source = loadDraft(ctx);
+  if (!source) {
     forgetWritingPlace(ctx);
     return null;
   }
-  if (swapped.parked) {
-    keepWritingPlace({
-      context: parkedContext,
-      selection: currentSelection,
-      generation: randomId(),
-    });
-  }
+  const editor = firstEditorForContext(PAGE_DRAFT);
+  const currentSelection = readCaret(editor?.input ?? null) ?? atEnd(PAGE_DRAFT);
+  const parked = parkPageDraft(currentSelection);
+  const moved = moveDraft(ctx, PAGE_DRAFT, source.text);
+  if (moved === null) return null;
+  tellDraft(PAGE_DRAFT, moved);
   for (const view of editorsForContext(PAGE_DRAFT)) view.own?.();
   const place               = {
     context: PAGE_DRAFT,
-    selection: selection ?? [swapped.text.length, swapped.text.length],
+    selection: selection ?? [moved.length, moved.length],
     generation: randomId(),
   };
   keepWritingPlace(place);
   forgetWritingPlace(ctx);
-  if (swapped.parked) noticeDraftKept();
+  if (parked) noticeDraftKept();
   return place;
 }
 
@@ -148,7 +128,6 @@ export function createWritingResume({
 
   {
   const holdsBox = (ctx        ) => {
-    if (isSavedPageDraft(ctx)) return hasEditorsForContext(PAGE_DRAFT);
     const host = findDraftHost(ctx);
     if (host) return host.holds ? host.holds(ctx) : true;
     return hasEditorsForContext(ctx);

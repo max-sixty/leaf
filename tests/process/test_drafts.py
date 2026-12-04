@@ -70,6 +70,77 @@ def test_a_store_keeps_its_identity_until_its_file_is_replaced(tmp_path):
     assert replaced["drafts"] == {}
 
 
+def test_a_late_write_leaves_cancelled_words_put_away(tmp_path):
+    assert _write(tmp_path, [], "a1", "Cancelled words")["written"]
+    cancelled = drafts_model.write_draft(
+        tmp_path,
+        {
+            "context": "general",
+            "expect": ["a1"],
+            "record": {"attempt": "a1", "settled": True},
+        },
+    )
+    assert cancelled["record"] is None
+
+    retry = _write(tmp_path, [], "a1", "Cancelled words")
+    assert retry["settled"]
+    assert retry["record"] is None
+    assert retry["version"] == cancelled["version"]
+    assert drafts_model.read_drafts(tmp_path)["drafts"] == {}
+
+    new = _write(tmp_path, ["a1"], "a2", "New words")
+    assert new["written"]
+    retry = _write(tmp_path, ["a2"], "a1", "Cancelled words")
+    assert retry["settled"]
+    assert retry["record"] == new["record"]
+    assert retry["version"] == new["version"]
+    assert drafts_model.read_drafts(tmp_path)["drafts"]["general"] == new["record"]
+
+
+def test_cancelling_a_draft_keeps_a_reply_a_later_refusal_returns(tmp_path):
+    def cancel(held_attempt):
+        return drafts_model.write_draft(
+            tmp_path,
+            {
+                "context": "general",
+                "expect": ["a1"],
+                "record": {
+                    "attempt": "a1",
+                    "settled": True,
+                    "heldAttempt": held_attempt,
+                },
+            },
+        )
+
+    assert _write(tmp_path, [], "a1", held="Reply", heldAttempt="reply-1")["written"]
+    assert cancel("reply-1")["record"] is None
+    assert _write(tmp_path, [], "a1", held="Reply", heldAttempt="reply-1")["settled"]
+
+    returned = _write(tmp_path, [], "a1", held="Reply", heldAttempt="reply-2")
+    assert returned["written"]
+    assert cancel("reply-1")["record"] == returned["record"]
+    assert _write(tmp_path, ["a1"], "a1")["record"] == returned["record"]
+    assert cancel("reply-2")["record"] is None
+    assert _write(tmp_path, [], "a1", held="Reply", heldAttempt="reply-2")["settled"]
+
+
+def test_a_cancel_preserves_a_held_reply_missing_from_the_tab_s_edit(tmp_path):
+    before = _write(
+        tmp_path, [], "a1", held="A reply the other tab kept", heldAttempt="reply-1"
+    )
+    cancel = drafts_model.write_draft(
+        tmp_path,
+        {
+            "context": "general",
+            "expect": ["a1"],
+            "record": {"attempt": "a2", "settled": True},
+        },
+    )
+    assert cancel["record"] == before["record"]
+    assert _write(tmp_path, ["a1"], "a2")["settled"]
+    assert drafts_model.read_drafts(tmp_path)["drafts"]["general"] == before["record"]
+
+
 def test_admitting_a_send_settles_the_generation_it_carries(server, page_dir):  # noqa: F811
     """The send settles its own generation in every tab and device, and only that one."""
     publish(page_dir)

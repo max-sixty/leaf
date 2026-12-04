@@ -21,6 +21,11 @@ remove), so the store holds only what the user is writing; words a tab types ove
 generation settled elsewhere start the draft again, since they are the user's newer
 words.
 
+The store remembers the generations it put away without a send, so a late save of
+one comes back as settled alongside whatever draft stands now. A refusal can add a
+reply to a draft without changing its send attempt. The store remembers which held
+reply went with the discarded words, so it can keep a reply that arrived later.
+
 Only the log records which generations were sent, and the store asks it
 (`admitted_attempts`): a generation whose attempt the log admitted is settled. The
 first reading or write after a send drops that generation and moves the store's
@@ -66,6 +71,9 @@ _ATTEMPT = described(
     "The generation's attempt, which its send carries into the log.",
     {"type": "string", "minLength": 1, "maxLength": 128},
 )
+_HELD_ATTEMPT = described(
+    "The generation of a reply this draft holds apart from its own words.", _ATTEMPT
+)
 _ACTIVE = object_schema(
     {
         "attempt": _ATTEMPT,
@@ -78,14 +86,16 @@ _ACTIVE = object_schema(
             {"type": "object"},
         ),
         "held": described(
-            "A reply a refusal handed back to the draft whose message opens its "
-            "thread.",
+            "A reply a refusal handed back to the draft whose message opens its thread.",
             {"type": "string"},
         ),
+        "heldAttempt": _HELD_ATTEMPT,
     },
 )
+_ACTIVE["dependentRequired"] = {"held": ["heldAttempt"], "heldAttempt": ["held"]}
 _SETTLED = object_schema(
-    {"attempt": _ATTEMPT, "settled": described("Sent or put away.", {"const": True})}
+    {"attempt": _ATTEMPT, "settled": described("Sent or put away.", {"const": True})},
+    {"heldAttempt": _HELD_ATTEMPT},
 )
 _VERSION = {"type": "integer", "minimum": 0}
 _STORED = {**_ACTIVE, "properties": {**_ACTIVE["properties"], "version": _VERSION}}
@@ -110,10 +120,15 @@ DRAFTS = Record(
                     "generation the log admitted no longer is.",
                     {"type": "object", "additionalProperties": _STORED},
                 ),
+                "cancelled": described(
+                    "Draft generations put away unsent, keyed by attempt and the "
+                    "attempt of any held reply.",
+                    {"type": "object", "additionalProperties": {"const": True}},
+                ),
             },
         ),
     ),
-    since=51,
+    since=73,
 )
 _WRITE = {
     "type": "object",
@@ -134,7 +149,7 @@ _WRITE = {
 
 def no_drafts() -> dict:
     """A new store, under an identity of its own: version 0 holds no drafts."""
-    return {"store": secrets.token_hex(16), "version": 0, "drafts": {}}
+    return {"store": secrets.token_hex(16), "version": 0, "drafts": {}, "cancelled": {}}
 
 
 def _change[T](
@@ -203,22 +218,55 @@ def read_drafts(page_dir: Path) -> dict:
     }
 
 
+def _cancelled_keys(record: dict) -> set[str]:
+    """A discard covers the draft's own words and any reply it held."""
+    attempt = record["attempt"]
+    prefix = f"{len(attempt)}:{attempt}:"
+    keys = {prefix}
+    if held := record.get("heldAttempt"):
+        keys.add(f"{prefix}{held}")
+    return keys
+
+
 def write_draft(page_dir: Path, payload: dict) -> dict:
     """Take a tab's generation where it replaces one it names, and answer with
-    the context's record as the store now holds it: `written` says whether that is
-    the tab's. ValueError for a write of the wrong shape."""
+    the context's record as the store now holds it. `written` says the write was
+    taken. `settled` says the store already put away the offered generation.
+    ValueError for a write of the wrong shape."""
     if error := schema_error(_WRITE, payload):
         raise ValueError(f"invalid draft: {error}")
     context, expect, record = payload["context"], payload["expect"], payload["record"]
-    if not record.get("settled") and admitted_attempts(page_dir, [record["attempt"]]):
+    attempt = record["attempt"]
+    admitted = bool(admitted_attempts(page_dir, [attempt]))
+    if admitted and not record.get("settled"):
         record = {"attempt": record["attempt"], "settled": True}
 
-    def change(stored: dict) -> tuple[bool, tuple[bool, dict | None]]:
+    def change(stored: dict) -> tuple[bool, tuple[bool, bool, dict | None]]:
         changed = _settle_sent(page_dir, stored)
         current = stored["drafts"].get(context)
+        cancelled = stored["cancelled"]
+        keys = _cancelled_keys(record)
+        if not admitted and keys <= cancelled.keys():
+            return changed, (False, True, current)
+
         written = current is None or current["attempt"] in expect
-        if written:
+        put_away = record.get("settled") and not admitted
+        added = set()
+        if put_away:
+            if (
+                current
+                and current.get("heldAttempt")
+                and current["heldAttempt"] != record.get("heldAttempt")
+            ):
+                written = False
+            if written and current:
+                keys |= _cancelled_keys(current)
+            added = keys - cancelled.keys()
+            cancelled.update(dict.fromkeys(added, True))
+
+        if written or added:
             stored["version"] += 1
+        if written:
             if record.get("settled"):
                 stored["drafts"].pop(context, None)
                 current = None
@@ -227,11 +275,12 @@ def write_draft(page_dir: Path, payload: dict) -> dict:
                     **record,
                     "version": stored["version"],
                 }
-        return written or changed, (written, current)
+        return written or bool(added) or changed, (written, False, current)
 
-    stored, (written, current) = _change(page_dir, change)
+    stored, (written, settled, current) = _change(page_dir, change)
     return {
         "written": written,
+        **({"settled": True} if settled else {}),
         "store": stored["store"],
         "version": stored["version"],
         "record": current,

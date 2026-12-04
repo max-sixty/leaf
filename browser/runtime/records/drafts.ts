@@ -123,14 +123,16 @@ export type ActiveDraft = {
   text: string;
   payload?: DraftPayload;
   held?: string;
+  heldAttempt?: string;
   settled?: never;
 };
 type SettledDraft = {
   attempt: string;
   settled: true;
+  held?: never;
+  heldAttempt?: string;
   text?: never;
   payload?: never;
-  held?: never;
 };
 type DraftRecord = ActiveDraft | SettledDraft;
 type DraftsReading = ServedDraftsAnswer;
@@ -268,6 +270,7 @@ const sameDraftRecord = (left: DraftRecord | null, right: DraftRecord | null) =>
     left.settled === right.settled &&
     left.text === right.text &&
     left.held === right.held &&
+    left.heldAttempt === right.heldAttempt &&
     alike(left.payload, right.payload));
 // Tell a draft's views the draft as its boxes read it (`loadDraft`). Hearing the
 // server tells the views of each draft it changes once it has written them all, so a
@@ -313,21 +316,29 @@ function adopt(
   record: DraftRecord | null,
   store: string,
   version: number,
+  putAway?: DraftRecord,
 ) {
   const copy = draftCache.get(ctx);
   const mine =
     copy &&
+    copy.record !== putAway &&
     !(copy.durable && copy.store === store) &&
     !copy.record.settled &&
     sentAttempts.get(ctx) !== copy.record.attempt
       ? copy.record
       : null;
   if (copy && mine && record && !record.settled) {
-    const text = bothWords(record.text, mine.text);
+    const retiredOpening = record.attempt === putAway?.attempt;
+    const text = retiredOpening ? mine.text : bothWords(record.text, mine.text);
     const held = bothWords(record.held, mine.held);
     if (text !== record.text || held !== (record.held ?? "")) {
       draftCache.set(ctx, { ...copy, stored: record.attempt, store, version });
-      saveDraft(ctx, text, mine.payload ?? record.payload, held || null);
+      saveDraft(
+        ctx,
+        text,
+        mine.payload ?? (retiredOpening ? undefined : record.payload),
+        held || null,
+      );
       if (writingPlace?.context === ctx)
         keepWritingPlace({ ...writingPlace, selection: atEnd(ctx) });
       return true;
@@ -356,17 +367,14 @@ let heard: { store: string | null; version: number } = { store: null, version: 0
 let reading: Promise<void> | null = null;
 // Take a reading of the server's drafts. A draft this document heard of from the same
 // store at the reading's version or later keeps what it has, as the reading may have
-// been taken before a write this document's answer already told it of. A draft whose
-// words still wait to reach the server keeps them over the generation they replace,
-// none, or one they supersede (`superseded`), and anything else, which another tab or
-// device wrote later, takes them in (`adopt`).
+// been taken before a write this document's answer already told it of. Pending words
+// go to the store before merging with another tab's draft. Only the write answer
+// says whether the pending generation was put away in the meantime.
 //
 // A copy heard from another store, as a reload's from before a new leaf.page release
 // started a store of its own, has a version that orders nothing here. Its words, or
-// its settlement, go into this store where it holds nothing for their draft or a
-// generation they replace (`replaces`), whether the earlier store held them or not.
-// Any other generation it holds takes in those words, which this store never took,
-// and stands over the settlement.
+// its settlement, go to this store, with permission to replace a generation this
+// document knows (`replaces`). On a conflict the answer carries the newer draft.
 function hearReading({ store, version, drafts }: DraftsReading) {
   if (store !== heard.store || version > heard.version) heard = { store, version };
   const news: string[] = [];
@@ -374,28 +382,28 @@ function hearReading({ store, version, drafts }: DraftsReading) {
     const incoming = drafts[ctx] ?? null;
     const copy = draftCache.get(ctx);
     if (copy && copy.store !== store) {
-      if (incoming && !replaces(ctx, copy, incoming.attempt)) {
-        if (adopt(ctx, recordOf(incoming), store, incoming.version)) news.push(ctx);
-      } else
-        draftCache.set(ctx, {
-          ...copy,
-          stored: incoming?.attempt ?? null,
-          store,
-          version: incoming?.version ?? version,
-          durable: incoming
-            ? sameDraftRecord(recordOf(incoming), copy.record)
-            : Boolean(copy.record.settled),
-        });
+      draftCache.set(ctx, {
+        ...copy,
+        stored:
+          incoming && replaces(ctx, copy, incoming.attempt) ? incoming.attempt : null,
+        store,
+        version: incoming?.version ?? version,
+        durable: incoming
+          ? sameDraftRecord(recordOf(incoming), copy.record)
+          : Boolean(copy.record.settled),
+      });
       continue;
     }
     if (copy && (incoming ? incoming.version <= copy.version : version < copy.version))
       continue;
     if (copy && !copy.durable) {
-      if (incoming === null || incoming.attempt === copy.stored) continue;
-      if (superseded(ctx, copy, incoming.attempt)) {
+      if (
+        incoming &&
+        incoming.attempt !== copy.stored &&
+        superseded(ctx, copy, incoming.attempt)
+      )
         draftCache.set(ctx, { ...copy, stored: incoming.attempt });
-        continue;
-      }
+      continue;
     }
     if (adopt(ctx, recordOf(incoming), store, incoming?.version ?? version))
       news.push(ctx);
@@ -411,6 +419,11 @@ export function hearDrafts({ store, version }: DraftsNews) {
   writeWaiting();
   if (reading || (store === heard.store && version <= heard.version)) return;
   if (version === 0) return hearReading({ store, version, drafts: {} });
+  readDrafts();
+}
+
+function readDrafts() {
+  if (reading) return;
   reading = fetch(pageUrl("api/drafts"), { headers: layerHeaders() })
     .then(async (response) => {
       if (!admitResponse(response))
@@ -546,9 +559,7 @@ addEventListener("pagehide", () => {
   tabStore.set(WAITING_DRAFTS, waiting.length ? JSON.stringify(waiting) : null);
 });
 // What the page this tab reloaded left waiting, taken once. Any other arrival in the
-// tab, such as a return through history, can come long after its writes landed, and
-// the server keeps no record of words put away since, so a replay then would stand
-// them up again.
+// tab, such as a return through history, may have newer drafts of its own.
 function takeWaitingDrafts() {
   const left = tabStore.get(WAITING_DRAFTS);
   tabStore.set(WAITING_DRAFTS, null);
@@ -577,36 +588,46 @@ export const draftsWaiting = () =>
 function heardWrite(
   ctx: string,
   sent: DraftRecord,
-  { written, store, version, record }: DraftWriteAnswer,
+  { written, settled, store, version, record }: DraftWriteAnswer,
 ) {
-  if (written && !inherited.get(ctx)?.has(sent.attempt)) inherited.delete(ctx);
+  const acknowledged = written || settled === true;
+  if (acknowledged && !inherited.get(ctx)?.has(sent.attempt)) inherited.delete(ctx);
   const copy = draftCache.get(ctx);
   // A reading of this store taken since may already have said more than this answer
   // does; a copy heard from another store orders nothing against it.
   if (!copy || (copy.store === store && copy.version > version)) return;
+  // A newer read may have skipped this context while its write was pending.
+  if (store === heard.store && heard.version > version) {
+    if (reading) void reading.then(readDrafts);
+    else readDrafts();
+  }
   const held = recordOf(record);
-  const own = written || Boolean(held && replaces(ctx, copy, held.attempt));
-  if (!own) {
-    if (adopt(ctx, held, store, record?.version ?? version)) tellRecord(ctx);
+  const own =
+    written || (settled && !held) || Boolean(held && replaces(ctx, copy, held.attempt));
+  const takesNewReply =
+    held?.heldAttempt && held.heldAttempt !== copy.record.heldAttempt;
+  if (!own || (settled && held && (copy.record === sent || takesNewReply))) {
+    if (adopt(ctx, held, store, record?.version ?? version, settled ? sent : undefined))
+      tellRecord(ctx);
     return;
   }
   // A write that was the only change since the reading this document took leaves it
   // holding the next one, which a look need not read again.
   if (written && store === heard.store && version === heard.version + 1)
     heard = { store, version };
-  // Words the log already took, whose write reached the server after their event, are
-  // settled there (`drafts.py`, `sent`), and here too unless typed over since.
-  const spoken = written && !held && !sent.settled && copy.record === sent;
+  // A late write of sent or discarded words settles this copy unless it was edited
+  // while the answer was out.
+  const putAway = acknowledged && !held && !sent.settled && copy.record === sent;
   draftCache.set(ctx, {
     ...copy,
-    record: spoken ? { attempt: sent.attempt, settled: true } : copy.record,
+    record: putAway ? { attempt: sent.attempt, settled: true } : copy.record,
     stored: held && !held.settled ? held.attempt : null,
     store,
     version: copy.store === store ? Math.max(copy.version, version) : version,
-    durable: copy.durable || (written && copy.record === sent),
+    durable: copy.durable || (acknowledged && copy.record === sent),
     ours: new Set(),
   });
-  if (spoken) tellRecord(ctx);
+  if (putAway) tellRecord(ctx);
 }
 
 type DraftPart = "page" | "comment" | "reply" | "rewrite";
@@ -754,7 +775,11 @@ const keepDraft = (ctx: string, record: DraftRecord) => {
 export const settleDraft = (ctx: string, attempt: string) => {
   const current = rawDraftRecord(ctx);
   if (!current || current.settled || current.attempt !== attempt) return null;
-  const record: SettledDraft = { attempt, settled: true };
+  const record: SettledDraft = {
+    attempt,
+    settled: true,
+    ...(current.heldAttempt ? { heldAttempt: current.heldAttempt } : {}),
+  };
   keepDraft(ctx, record);
   return record;
 };
@@ -763,13 +788,16 @@ export const saveDraft = (
   text: string,
   payload?: DraftPayload,
   held: string | null | undefined = carriedHeld(ctx),
-) =>
-  keepDraft(ctx, {
+) => {
+  const previous = rawDraftRecord(ctx);
+  const heldAttempt = held === previous?.held ? previous?.heldAttempt : undefined;
+  return keepDraft(ctx, {
     attempt: randomId(),
     text,
     ...(payload === undefined ? {} : { payload }),
-    ...(held ? { held } : {}),
+    ...(held ? { held, heldAttempt: heldAttempt ?? randomId() } : {}),
   });
+};
 // A reply a refusal handed back to the draft whose message opened its thread
 // (`keepRefusedWords`) is part of that draft: every edit of it keeps the reply, and
 // whatever moves the draft moves the reply with it (`moveDraft`). A generation in
@@ -783,11 +811,11 @@ const carriedHeld = (ctx: string) => {
 };
 // Set the held reply on the draft's current generation without minting another: the
 // refused attempt stays the one a resend re-evaluates.
-export const holdReply = (ctx: string, held: string) => {
+export const holdReply = (ctx: string, held: string, heldAttempt: string) => {
   const current = activeDraftRecord(ctx);
   if (!current) return false;
-  const { held: _, ...rest } = current;
-  keepDraft(ctx, held ? { ...rest, held } : rest);
+  const { held: _, heldAttempt: _attempt, ...rest } = current;
+  keepDraft(ctx, held ? { ...rest, held, heldAttempt } : rest);
   return true;
 };
 export const clearDraft = (ctx: string) => {

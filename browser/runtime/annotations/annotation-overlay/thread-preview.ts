@@ -1314,7 +1314,6 @@ export function createThreadPreview({
         ? select({ ...current, entry, choice, item: selected })
         : current;
     Object.assign(session, { entry, choice, item: selected });
-    cardRevision.set(cardRevision.peek() + 1);
     syncShownThread();
     session.reading = session.transcript && {
       input: inputCount(),
@@ -1364,6 +1363,8 @@ export function createThreadPreview({
       session.arriving = transcript !== null;
       if (transcript) showArrival(session, transcript);
     }
+    // The keys that ask what the card holds read it as built.
+    cardRevision.set(cardRevision.peek() + 1);
   }
 
   function stepPreviewThread(step: number) {
@@ -1541,10 +1542,7 @@ export function createThreadPreview({
     keeps(preview, "inert", null);
     openLayer(preview);
     buildThreadCard(entry, choice, session, selected.id);
-    const positioned = placedThreadPreview(session);
-    // The keys that ask what the card holds read it as built.
-    cardRevision.set(cardRevision.peek() + 1);
-    return positioned;
+    return placedThreadPreview(session);
   }
 
   function refresh(

@@ -149,7 +149,6 @@
    as well (state/semantic-state.js, `documentChangesAtom`); one that reads other state
    of the document is followed at the next press or frame, and its writer can ask for
    that frame at once by calling `paintKeys`, or saying `lf-commands` (scopes.js). */
-import { Atom } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
@@ -357,11 +356,10 @@ const preferenceMoves = createStateAtom(0);
 document.addEventListener("lf-keyboard-preference", () =>
   preferenceMoves.set(preferenceMoves.peek() + 1),
 );
-const quick = Atom.make((get) => {
+export const quickShortcuts = (get: AtomRead = readAtom) => {
   get(preferenceMoves.atom);
   return window.lfKeyboard.quick;
-});
-export const quickShortcuts = (get: AtomRead = readAtom) => get(quick);
+};
 export const setQuickShortcuts = (on: boolean) => window.lfKeyboard.setQuick(on);
 export const isCharacterBinding = (binding: string) => {
   const { key, mods } = parsed(binding);

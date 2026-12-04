@@ -1171,7 +1171,9 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
       return {bar, strip, panel};
     }""")
     assert geometry["panel"]["width"] == pytest.approx(geometry["bar"]["width"], abs=1)
-    assert geometry["strip"]["top"] == pytest.approx(geometry["bar"]["bottom"] + 4, abs=1)
+    assert geometry["strip"]["top"] == pytest.approx(
+        geometry["bar"]["bottom"] + 4, abs=1
+    )
     assert geometry["strip"]["bottom"] <= 800
 
     thin_tabs = thin.locator("#queue").get_by_role("tab")

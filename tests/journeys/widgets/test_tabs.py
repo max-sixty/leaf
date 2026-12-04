@@ -449,7 +449,9 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
         if strip == "#queue":
             # A thin side list stays a vertical column inside its overlay drawer.
             page.locator("#queue > [data-lf-gen] .lf-tabbar-toggle").click()
-            drawer = page.locator(f"{strip} > [data-lf-gen] .lf-tabstrip").evaluate(mark)
+            drawer = page.locator(f"{strip} > [data-lf-gen] .lf-tabstrip").evaluate(
+                mark
+            )
             assert drawer["flow"] == "column", drawer
             assert drawer["filled"] and drawer["contoured"], drawer
             assert drawer["rule"] == 0 and drawer["nameRule"] == 0, drawer

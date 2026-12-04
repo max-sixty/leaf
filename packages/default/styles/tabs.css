@@ -224,10 +224,7 @@ lf-tabs[data-lf-views] > lf-tab {
 @position-try --lf-tabstrip-above {
   position-area: block-start span-inline-end;
   margin: var(--lf-landing-room) 0 4px;
-  max-block-size: min(
-    32rem,
-    max(12rem, calc(100% - var(--lf-landing-room) - 4px))
-  );
+  max-block-size: min(32rem, max(12rem, calc(100% - var(--lf-landing-room) - 4px)));
 }
 @position-try --lf-tabstrip-below-fit {
   position-area: block-end span-inline-end;

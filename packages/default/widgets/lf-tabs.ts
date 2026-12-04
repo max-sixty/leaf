@@ -1055,10 +1055,7 @@ export const TabSet = Html.component({
       const next = opened($.props, $.model, id, "press", pointer);
       if (!next) return $.model;
       return $.model.drawerOpen
-        ? $.set(next.model).run(
-            next.command,
-            HideDrawer.make({ restoreFocus: true }),
-          )
+        ? $.set(next.model).run(next.command, HideDrawer.make({ restoreFocus: true }))
         : $.set(next.model).run(next.command);
     },
     SteppedToTab: ($, { id }) => {
@@ -1070,15 +1067,14 @@ export const TabSet = Html.component({
       if (ids.length === 0) return $.model;
       const at = $.model.open === null ? -1 : ids.indexOf($.model.open);
       const id =
-        ids[at < 0 ? (by > 0 ? 0 : ids.length - 1) : (at + by + ids.length) % ids.length];
+        ids[
+          at < 0 ? (by > 0 ? 0 : ids.length - 1) : (at + by + ids.length) % ids.length
+        ];
       if (id === undefined) return $.model;
       const next = opened($.props, $.model, id, "press", false);
       if (!next) return $.model;
       return $.model.drawerOpen
-        ? $.set(next.model).run(
-            next.command,
-            HideDrawer.make({ restoreFocus: false }),
-          )
+        ? $.set(next.model).run(next.command, HideDrawer.make({ restoreFocus: false }))
         : $.set(next.model).run(next.command);
     },
     DrawerChanged: ($, { open }) => {
@@ -1091,10 +1087,7 @@ export const TabSet = Html.component({
       const next = opened($.props, $.model, id, "reveal", false);
       if (!next) return $.model;
       return $.model.drawerOpen
-        ? $.set(next.model).run(
-            next.command,
-            HideDrawer.make({ restoreFocus: false }),
-          )
+        ? $.set(next.model).run(next.command, HideDrawer.make({ restoreFocus: false }))
         : $.set(next.model).run(next.command);
     },
     FocusedTab: ($, { id }) =>

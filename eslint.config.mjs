@@ -2378,6 +2378,7 @@ export default [
       "leaf-css/has-typed-subject": "error",
       "leaf-css/no-has-focus": "error",
       "leaf-css/has-sibling-rare-subject": "error",
+      "leaf-css/has-named-anchor": "error",
       "leaf-css/layout-style-isolation": "error",
       "leaf-css/responsive-query": "error",
     },

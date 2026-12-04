@@ -866,20 +866,12 @@
    * grid draws the frame with a 1px gap, and each pane trades its own border for a 1px
    * ring outside its box, so neighbours' rings fill the gap as one line and an empty
    * cell shows the page's ground. A pane a body widget generates
-   * (`data-lf-generated`) is that widget's region, so neither is drawn for it. */
+   * (`data-lf-generated`) is that widget's region, so neither is drawn for it. Delivery
+   * paints which of a box's children are panes the page wrote (`data-lf-panes`,
+   * `_panes` in `src/leaf/serving/revision_delivery.py`, which says why no `:has()`
+   * asks it here). */
   :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace
-    :not([data-lf-reading-role="pane"] > *):has(
-      > [data-lf-reading-role="pane"]:not([data-lf-generated])
-    ):not(
-      :has(
-        > :not(
-          [data-lf-reading-role="pane"]:not([data-lf-generated]),
-          script,
-          style,
-          template
-        )
-      )
-    ) {
+    [data-lf-panes="only"]:not([data-lf-reading-role="pane"] > *) {
     gap: 1px;
     border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r);
@@ -957,9 +949,7 @@
        * panes, and passes the height on, so a pane above a row of two splits the window
        * with that row. A body widget lays out its own tracks. */
       :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace
-        :not([data-lf-reading-role="pane"] > *):has(
-          > [data-lf-reading-role="pane"]:not([data-lf-generated])
-        ) {
+        [data-lf-panes]:not([data-lf-reading-role="pane"] > *) {
         grid-auto-rows: minmax(0, 1fr);
         min-block-size: 0;
         --lf-full-height: 1;

@@ -769,7 +769,7 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
         for element in body.find_all(True)
     }
     assert marks[("header", "banner")] == {"data-lf-space": "wide"}
-    assert marks[("main", None)] == {}
+    assert marks[("main", None)] == {"data-lf-panes": "some"}
     assert marks[("lf-zone", "queue")] == {"data-lf-reading-role": "pane"}
     assert marks[("lf-label", None)] == {"data-lf-inline": ""}
     assert marks[("lf-board", "board")] == {"data-lf-space": "available"}
@@ -793,6 +793,7 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
     } == {"queue": ("region", "Queue"), "kit": ("group", "Field kit")}
     for mark in (
         ' data-lf-space="wide"',
+        ' data-lf-panes="some"',
         ' data-lf-space="wide"',
         ' data-lf-reading-role="pane" role="region" aria-label="Queue"',
         ' data-lf-reading-role="group" role="group"',
@@ -985,6 +986,35 @@ def test_a_flow_is_painted_with_the_reach_of_the_blocks_breaking_out_of_it():
         "deep-inner": "wide",
         "deep-wrapped": None,
         "plain": None,
+    }
+
+
+def test_a_box_is_painted_with_which_of_its_children_are_panes():
+    """A workspace frames a box that holds only panes as a grid of them and gives every
+    box holding one a height to share, so delivery says which of a box's children are
+    panes: a script beside them doesn't count, and a pane deeper down is its own box's."""
+    source = (
+        '<main class="layout-workspace"><div id="grid">'
+        '<lf-pane id="a" label="A"><p>A</p></lf-pane>'
+        '<lf-pane id="b" label="B"><p>B</p></lf-pane><script></script></div>'
+        '<div id="mixed"><lf-pane id="c" label="C"><p>C</p></lf-pane>'
+        '<div id="row"><lf-pane id="d" label="D"><p>D</p></lf-pane></div></div>'
+        '<div id="none"><p>E</p></div></main>'
+    )
+    delivered = mark_declared(source, {"lf-pane": {"reading-role": "pane"}})
+    panes = {
+        element.attrs["id"]: element.attrs.get("data-lf-panes")
+        for element in SourceDocument(delivered).tree.find_all(id=True)
+    }
+    assert panes == {
+        "grid": "only",
+        "a": None,
+        "b": None,
+        "mixed": "some",
+        "c": None,
+        "row": "only",
+        "d": None,
+        "none": None,
     }
 
 

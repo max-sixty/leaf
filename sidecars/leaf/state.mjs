@@ -99,18 +99,21 @@ export function partitionPages(rawPages, conversationId = "") {
   const otherPages = [];
   for (const item of Array.isArray(rawPages) ? rawPages : []) {
     if (!item || typeof item.url !== "string" || !item.url) continue;
-    // Closed or unrowed pages carry `on_user: null` even if their server still runs.
-    if (typeof item.on_user !== "number") continue;
+    const restarting = Boolean(item.restarting);
+    // Closed or unrowed pages carry `on_user: null` even if their server still runs;
+    // keep live pages and pages actively restarting at their recorded URL.
+    if (typeof item.on_user !== "number" && !restarting) continue;
     const entry = {
       page: String(item.page || ""),
       title: String(item.title || basename(String(item.page || ""))),
       url: item.url,
       embed_url: loopbackEmbedUrl(item.url),
-      on_user: item.on_user,
+      on_user: typeof item.on_user === "number" ? item.on_user : 0,
       threads: {
         open: Number(item.threads?.open) || 0,
         unread: Number(item.threads?.unread) || 0,
       },
+      restarting,
       harness: item.harness || null,
       claim_session: item.claim_session || null,
       session_name: item.session_name || null,
@@ -217,8 +220,11 @@ function readRawPages({ launcher, env, timeout, cacheMs, quietCacheMs, now }) {
   const state =
     quietCacheMs > cacheMs ? watchStateHome(env) : { version: 0, allWatched: false };
   const entry = _listCache.get(cacheKey);
+  const hasRestarting = entry?.pages?.some((p) => p?.restarting);
   const ttl =
-    state.allWatched && entry?.version === state.version ? quietCacheMs : cacheMs;
+    state.allWatched && entry?.version === state.version && !hasRestarting
+      ? quietCacheMs
+      : cacheMs;
   if (entry?.pages && now() < entry.fetchedAt + ttl) {
     return Promise.resolve(entry.pages);
   }

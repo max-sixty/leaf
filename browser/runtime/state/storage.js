@@ -32,7 +32,7 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope;
 // arranged. The stores reach this tab or this browser. What another browser or the agent
 // must read is none of the three: it goes in the log, which every tab already follows,
 // such as a playground's settings before the user submits them, or for unsent words, the
-// page's drafts. The skill's `module-state.md`, "Where a widget keeps its state", tells
+// page's drafts. The skill's `extending-leaf.md`, "Where a widget keeps its state", tells
 // package authors which kind of state goes where.
 //
 // Values are the store's own vocabulary, strings and null, so nothing here has an

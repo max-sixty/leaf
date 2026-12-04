@@ -198,8 +198,7 @@ mockup or a page the user brings, selects no theme instead, leaving `reading` ou
 its packages, so it starts from the browser's defaults, its tables, code blocks and
 controls included, and none of the theme shows through its rules; Leaf's widgets,
 idioms, threads and panel keep their own faces either way.
-`leaf package list` names the other themes a page can select (`package-themes.md`, "A
-page's theme"). Page CSS stands above every theme rule
+`leaf package list` names the other themes a page can select. Page CSS stands above every theme rule
 without `!important` or extra specificity, and an element rule of its own, such as
 `table`, `code` or `blockquote`, replaces only the properties it names, so set the rest
 too wherever the theme's would show through. Wrapping elements the theme already
@@ -208,8 +207,7 @@ interaction to express.
 
 On a themed page, wrap content that has its own design in a box that sets
 `--lf-reading-face: initial`. The reading face then stays out of the box, and the
-controls in it keep the browser's look, as on a page that selects no theme
-(`package-themes.md`, "A page's theme").
+controls in it keep the browser's look, as on a page that selects no theme.
 
 Restyle the whole page through the theme's tokens on `:root` rather than rules on
 `body`, so Leaf's widgets, threads and panel follow the page. Three colours carry a
@@ -217,8 +215,7 @@ palette: `--lf-paper` for the ground, `--lf-ink` for text and `--lf-accent` for
 links. Leaf steps the neutral colours of every surface from the first two,
 and the page's own rules read them too: `--lf-card`, `--lf-field`, `--lf-muted`,
 `--lf-rule` and `--lf-border`. The faces are `--lf-serif` for prose, `--lf-sans` for
-labels and controls and `--lf-mono` for code, and `--lf-r` sets every corner
-(`package-themes.md`, "Theme tokens", lists every token). A palette made for one
+labels and controls and `--lf-mono` for code, and `--lf-r` sets every corner. A palette made for one
 scheme also sets `color-scheme: light` or `dark`, so the tokens it leaves alone take
 that scheme's values. `--lf-col` sets the reading column's width, and the spacing
 steps `--lf-sp-1` to `--lf-sp-5` tighten under `density-working`.
@@ -273,7 +270,7 @@ leaf page instructions <page> --use lf-options --use .lf-lede | jq -r '.author /
 Both `$instructions` and `leaf page instructions` return a JSON map from audience to
 text. When you or an agent you assign takes another role a package names, such as a
 contract's `producer` or a `coordinator`, read that audience's text; `--contract`
-selects a data contract directly (`packages.md`, "Package contract").
+selects a data contract directly.
 
 ## Document scaffold
 
@@ -323,8 +320,7 @@ put the same block inside a code excerpt with numbered lines for a walkthrough. 
 the actual language from `$languages.names` or a bundled grammar's alias, such as
 `language-js` and `language-sh`. Leaf colours a native block only where the reading
 face reaches it: the `reading` theme turns it on, and a page with no theme sets
-`--lf-reading-face: 1` on a box around the `<pre>` (`package-themes.md`, "A page's
-theme"). Format example code with the language's usual indentation and line breaks,
+`--lf-reading-face: 1` on a box around the `<pre>`. Format example code with the language's usual indentation and line breaks,
 even where it reached you with several statements or fields packed onto a line, and keep
 it working when you reformat it. Quote source verbatim when quoting it.
 Data in a language Leaf colours, such as JSON a tool returned, goes in a code block
@@ -350,8 +346,7 @@ scroll in the box needs `max-width: none`. For a box that scrolls vertically, se
 `page-layout.md`, "Bounds and widths".
 
 Leaf fits an image or SVG to its container on every page. On a page that wears the
-reading face, as a page in the `reading` theme does (`package-themes.md`, "A page's
-theme"), Leaf also wraps a `<pre>`'s long lines, and a table's columns size to their
+reading face, as a page in the `reading` theme does, Leaf also wraps a `<pre>`'s long lines, and a table's columns size to their
 content. It puts each line of a `<pre>` in a `<span data-lf-pre-line>`, so the rows a line wraps onto
 hang from its indent behind a mark; a selector such as `pre span` reaches those spans
 too. A block whose columns must line up past its container's width, such as a diagram

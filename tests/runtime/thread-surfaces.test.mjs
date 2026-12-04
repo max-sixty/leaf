@@ -10,13 +10,9 @@ import {
   seatHold,
   seatThreads,
 } from "/runtime/records/thread/surfaces.js";
-import { surfaceContext } from "/runtime/records/thread/inline.js";
+import { keptRepliesAtom, surfaceContext } from "/runtime/records/thread/inline.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
-import {
-  beginReplyAt,
-  dismissReply,
-  replySessionsAtom,
-} from "/runtime/records/thread/replies.js";
+import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
 import { showHeld } from "/runtime/records/thread/held-news.js";
 import { tickClock } from "/runtime/state/presence.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
@@ -101,7 +97,6 @@ const context = {
   agent: "the agent",
   ready: true,
   gestured: [],
-  editing: new Set(),
 };
 // Placement putting every thread `on` the element it names, and the comment box nowhere.
 const placedOn = (owner, only = null) => ({
@@ -282,10 +277,11 @@ test("when duplicate seats exist for one datum, a visible outlet is preferred ov
 });
 
 // A region that seats `collection`'s threads in the outlets of `owner`, the threads
-// placed on it, as the thread presenter does, through a presenter of its own, its
-// reading holding what the seats draw by (`surfaceContext`, the replies being written), which a
-// seat asks to draw again as it shows the news it holds. A change to `collection`
-// claims the region, as a publication would.
+// placed on it, as the thread presenter does, through a presenter of its own, which a
+// seat asks to draw again as it shows the news it holds. Its reading holds what the
+// seats draw by (`surfaceContext`) and the replies in threads a seat keeps open for
+// them (`keptRepliesAtom`). A change to `collection` claims the region, as a
+// publication would.
 function seatingRegion(name, owner, collection) {
   const commands = {
     ...surfaceCommands({ finishPlacement() {} }),
@@ -301,19 +297,13 @@ function seatingRegion(name, owner, collection) {
     reading: (get) => ({
       collection: get(collection.atom),
       ...surfaceContext(get),
-      editing: get(replySessionsAtom),
+      keptReplies: get(keptRepliesAtom),
     }),
     // The seats take their threads after the paint waits, as the thread presenter's
     // do after its primary reader's preparation (records/thread/presentation.js).
-    paint: async ({ collection: { threads }, agent, ready, gestured, editing }) => {
+    paint: async ({ collection: { threads }, agent, ready, gestured }) => {
       await null;
-      seatThreads(
-        { threads },
-        placements,
-        null,
-        { agent, ready, gestured, editing },
-        commands,
-      );
+      seatThreads({ threads }, placements, null, { agent, ready, gestured }, commands);
     },
   });
   return {

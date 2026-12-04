@@ -29,13 +29,14 @@ import { holdFocus } from "../../dom/focus-holds.js";
 import { focused, focusDestination, currentLocationIn } from "../../dom/focus.js";
 import { HeldNews } from "./held-news.js";
 import { landSent } from "./landing.js";
-import { releaseReplies, repliesTo } from "./replies.js";
+import { releaseReplies, repliesTo, replySessionsAtom } from "./replies.js";
 import { threadStateAtom } from "./state.js";
 import { passOn } from "../../dom/user-intent.js";
 import { foldBlock } from "../../dom/motion.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { runtimeAtoms } from "../../state/context.js";
-import type { AtomRead } from "../../base/state-atom.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import type {
   ThreadCommands,
   ThreadReading,
@@ -62,14 +63,27 @@ export const surfaceContext = (get: AtomRead): SurfaceContext => ({
   gestured: get(threadStateAtom).gestured,
 });
 
-/** What a seat in the page's flow draws its threads by: the surface context, and the
- * replies being written (replies.js, `replySessionsAtom`), whose threads it keeps among
- * its open ones while it shows them resolved. Whether it shows a thread resolved is its
- * own held news's to say (held-news.js), so it reads every reply, not only those of
- * threads the log says are resolved. */
-export type SeatContext = SurfaceContext & { editing: ReadonlySet<string> };
+const sameKeys = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+  a.size === b.size && [...a].every((key) => b.has(key));
+// The threads the seats keep among their open ones only for the reply being written in
+// them, by key: shown resolved, out of their Resolved disclosures. Written as the seats
+// commit.
+const keptForReplies = createStateAtom<ReadonlySet<string>>(new Set(), {
+  equals: sameKeys,
+});
+/** Those of the threads the seats keep open for a reply whose reply still stands. The
+ * thread presenter's reading follows it, so the reply ending folds its thread into its
+ * seat's Resolved disclosure. A seat reads the replies being written as it draws
+ * (`ThreadSeat.present`), and a reply starting or ending anywhere else changes nothing
+ * it draws until its thread's settlement moves, which claims a pass itself. */
+export const keptRepliesAtom = Atom.make((get): ReadonlySet<string> => {
+  const sessions = get(replySessionsAtom);
+  return new Set(
+    [...get(keptForReplies.atom)].filter((key) => repliesTo(sessions, key)),
+  );
+}).pipe(Atom.withEquality(sameKeys));
 
-type SeatReading = Omit<SeatContext, "agent"> & {
+type SeatReading = Omit<SurfaceContext, "agent"> & {
   threads: readonly ThreadReading[];
   response: boolean;
   surface?: string;
@@ -87,16 +101,15 @@ type SeatFold = {
 };
 const seats = new WeakMap<Element, ThreadSeat>();
 const activeSeats = new Set<ThreadSeat>();
-// No thread a reply is being written in, as for the margin's card, which keeps no
-// Resolved disclosure.
-const NONE: ReadonlySet<string> = new Set();
 const EMPTY: SeatReading = Object.freeze({
   threads: Object.freeze([]),
   response: false,
   ready: false,
   gestured: Object.freeze([]),
-  editing: NONE,
 });
+// The threads every seat keeps open for a reply, as the seats last committed them.
+const publishKept = () =>
+  void keptForReplies.set(new Set([...activeSeats].flatMap((seat) => [...seat.kept])));
 let activeBatch: SeatBatch | null = null;
 
 class ResolvedThreads {
@@ -138,6 +151,9 @@ class ThreadSeat {
   #resolved: ResolvedThreads | null = null;
   #folding: Map<string, SeatFold> = new Map();
   #settled = new Set();
+  // The threads the seat shows resolved but keeps among its open ones, for the reply
+  // being written in them (`keptRepliesAtom`).
+  kept: ReadonlySet<string> = new Set();
   #place = () => {};
   #model: SeatReading = EMPTY;
   #shown: SeatShowing = EMPTY;
@@ -231,13 +247,19 @@ class ThreadSeat {
         releaseReplies(view.node);
         view.retire();
       }
-    const settled = shown.threads.filter(
-      (thread) =>
-        thread.surface !== "margin" &&
-        thread.resolved &&
-        (!repliesTo(model.editing, thread.key) || this.#settled.has(thread.key)),
+    // Whether the seat shows a thread resolved is its held news's to say, so it reads
+    // the reply of every thread it shows that way, not only of those the log resolved.
+    const sessions = readAtom(replySessionsAtom);
+    const shownResolved = shown.threads.filter(
+      (thread) => thread.surface !== "margin" && thread.resolved,
+    );
+    const settled = shownResolved.filter(
+      (thread) => !repliesTo(sessions, thread.key) || this.#settled.has(thread.key),
     );
     this.#settled = new Set(settled.map(({ key }) => key));
+    this.kept = new Set(
+      shownResolved.flatMap(({ key }) => (this.#settled.has(key) ? [] : [key])),
+    );
     // The disclosure owns semantic placement immediately. Only the old room stays
     // outside it while folding, inert so no outgoing control remains actionable.
     if (!settled.length) this.#resolved = null;
@@ -401,6 +423,7 @@ class ThreadSeat {
       }
     }
     this.#connected ||= this.node.isConnected;
+    publishKept();
   }
   retain(restoreFocus: ReturnType<typeof holdFocus>) {
     this.present(this.#committed);
@@ -436,7 +459,7 @@ function seatReading(
   threads: readonly ThreadRecord[],
   surface: string,
   commands: ThreadCommands,
-  { agent, ...context }: SeatContext,
+  { agent, ...context }: SurfaceContext,
   response: unknown,
 ): SeatReading {
   return Object.freeze({
@@ -456,7 +479,7 @@ export function renderThreadSurface(
     composition: { outlet: () => Element | null; node: () => HTMLElement };
     repaint: () => Promise<unknown>;
   },
-  context: SeatContext,
+  context: SurfaceContext,
   response: unknown = null,
 ) {
   const editor = () =>
@@ -481,9 +504,7 @@ export function renderMarginThread(
   repaint: () => Promise<unknown>,
 ) {
   return seatFor(host, commands, () => null, outlets, repaint)
-    .present(
-      seatReading([thread], "margin", commands, { ...context, editing: NONE }, false),
-    )
+    .present(seatReading([thread], "margin", commands, context, false))
     .filter(({ descriptor }) => descriptor.key === threadKey(thread))
     .map(({ view }) => ({
       transcript: view.transcript,
@@ -506,6 +527,7 @@ export function commitThreadSeats(batch: SeatBatch) {
       activeSeats.delete(seat);
       seats.delete(seat.node);
     }
+  publishKept();
 }
 // A seat whose host has left the document, as a margin card's thread does once the
 // card draws another, goes at once rather than at the next draw's prune
@@ -517,6 +539,7 @@ export function pruneThreadSeat(host: Element) {
   if (!seat?.prune()) return;
   activeSeats.delete(seat);
   seats.delete(seat.node);
+  publishKept();
 }
 export function retainThreadSeats(batch: SeatBatch) {
   if (activeBatch !== batch) return;

@@ -368,7 +368,7 @@
     width: 12px;
     height: 12px;
   }
-  @media (max-width: 420px) {
+  @media (width <= 26.25rem) {
     .lf-fp-mode-word {
       display: none;
     }
@@ -853,7 +853,7 @@
   .lf-fp-head-expand {
     flex: none;
   }
-  @media (width <= 600px) {
+  @media (width <= 37.5rem) {
     .lf-fp-head-expand {
       display: none;
     }
@@ -2072,7 +2072,7 @@
     }
   }
 
-  @media screen and (width <= 480px) {
+  @media screen and (width <= 30rem) {
     .lf-floating-panel {
       --lf-fp-gutter: 20px;
     }

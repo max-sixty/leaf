@@ -383,10 +383,10 @@ def render_passes(page: Page, act: Callable[[], object]) -> list[tuple[str, int]
     """Each style and layout pass Chromium ran while `act` ran, in order, as its trace
     records them: `("style", n)` for a style pass (`UpdateLayoutTree`) that computed
     the styles of n elements, and `("layout", n)` for a layout pass (`Layout`) that laid
-    out n boxes because something had changed them (`dirtyObjects`). A count is the
-    same however fast the host runs, so it bounds what a change reaches rather than
-    how long it takes. The trace records every tab, so the page is the only one
-    working while `act` runs."""
+    out n boxes because something had changed them (`dirtyObjects`). A slow host
+    scarcely changes a count, so it bounds what a change reaches rather than how long
+    it takes. The trace records every tab, so the page is the only one working while
+    `act` runs."""
     browser = page.context.browser
     assert browser is not None
     browser.start_tracing(page=page, categories=["devtools.timeline"])

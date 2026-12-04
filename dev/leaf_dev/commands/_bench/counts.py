@@ -1,7 +1,7 @@
 """Chromium's counts of the work a span of a page's life causes, for `leaf-dev bench`
 (`counting`). A busy host slows the page but scarcely changes what it counts: a
-count moves only where the runtime's own timing splits work into more passes or lands
-a timer in the span, which `exponent` reads past.
+count moves only where the runtime's own timing splits work into one pass more or
+lands a timer's tick in the span (`exponent`).
 
 - `blocks`: the blocks of script V8 ran, in every script the page's own server
   served, as V8's block coverage counts them: each call of a function, and each run
@@ -20,8 +20,9 @@ it, its calls or a loop's turns. Root `AGENTS.md`, "Responsiveness", names the w
 of one collection for each member of another as a cost that grows with the square of
 the page, and such a walk shows as one function whose hottest block grows that fast,
 however many functions whose blocks grow with the page alone stand beside it in the
-span's `blocks`. A function is named as a CPU profile names it (`leaf_dev.profiles`),
-by its name, its file and its line, so it keeps its name across sizes and arms.
+span's `blocks`. A function is named by its name, its file and its line
+(`function_name`), as a CPU profile names it, so it keeps its name across sizes and
+arms; a function in the page's inline script is named by its offset in the script.
 
 No count sees the work inside one call into the browser: matching a selector against
 an element, a `querySelectorAll` walking the document, a hit test or a paint. A cost
@@ -36,6 +37,7 @@ from bisect import bisect_left
 from collections import Counter
 from collections.abc import Callable
 from contextlib import contextmanager
+from urllib.parse import urlsplit
 
 from playwright.sync_api import Page
 
@@ -100,7 +102,7 @@ def counting(page: Page, origin: str):
                     # its functions are named by offset.
                     where, at = (
                         ("inline", f"@{start}")
-                        if url == page.url
+                        if urlsplit(url).path == urlsplit(page.url).path
                         else (url, line(url, start))
                     )
                     hottest[function_name(function["functionName"], where, at)] += most

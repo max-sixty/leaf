@@ -5,7 +5,6 @@
 import json
 import statistics
 import time
-from collections import Counter
 from collections.abc import Sequence
 from contextlib import contextmanager, nullcontext
 from functools import partial
@@ -116,7 +115,8 @@ def cpu_pass(
                 missing.append(name)
                 continue
             posts.clear()
-            readings |= per_input(current, name, read)
+            windows = per_input(current, name, read)
+            readings[f"{name} cpu"] = statistics.fmean(w["cpu"] for w in windows)
             if posts:
                 readings[f"{name} event"] = statistics.median(p["ms"] for p in posts)
     return elements, readings, missing
@@ -126,12 +126,14 @@ def count_pass(
     browser, bench: BenchPage, inputs: Sequence[str]
 ) -> tuple[dict[str, float], dict[str, dict[str, float]], list[str]]:
     """Chromium's counts of the work of the page's load and of each of `inputs`
-    (`counting`), each input's the mean of its count, with each span's functions by
+    (`counting`), with each span's functions by
     the runs of their hottest block, and the inputs the page lacks. The load counts
-    until the page's main thread goes quiet, as the CPU pass's does (`idle_rate`), and
-    each of an input's windows until the page holds what its server now holds
-    (`told`), so the work an input leaves the server to answer counts in its own
-    window however long the answer takes."""
+    until the page's main thread goes quiet, as the CPU pass's does (`idle_rate`).
+    Each sample of an input counts in a window of its own, until the page holds what
+    its server now holds (`told`), so the work an input leaves the server to answer
+    counts in its own window however long the answer takes. An input's count is the
+    lowest of its samples', as a function's runs are: a timer of the page's own, such
+    as the clock that redraws every age, runs in some windows and not in others."""
     address = urlsplit(bench.served.address)
     with (
         tab(browser) as page,
@@ -150,14 +152,14 @@ def count_pass(
         counts, load_functions = counted(loaded)
         readings = {f"load {measure}": n for measure, n in counts.items()}
         functions = {"load": load_functions}
-        hottest: Counter[str] = Counter()
+        kept: list[dict[str, float]] = []
 
         def read(_: str, act) -> dict[str, float]:
             """`act`'s counts, and the size of the answers to the event POSTs it
             made, where it made any."""
             posted = len(page.evaluate(EVENT_POSTS))
-            counts, each = counted(lambda: (act(), told(page)))
-            hottest.update(each)
+            counts, hottest = counted(lambda: (act(), told(page)))
+            kept.append(hottest)
             if posts := page.evaluate(EVENT_POSTS)[posted:]:
                 counts["event KB"] = sum(post["kb"] for post in posts)
             return counts
@@ -167,18 +169,25 @@ def count_pass(
             if not holds(current, name):
                 missing.append(name)
                 continue
-            hottest.clear()
-            readings |= per_input(current, name, read)
+            kept.clear()
+            windows = per_input(current, name, read, apart=True)
+            readings |= {
+                f"{name} {measure}": min(w.get(measure, 0) for w in windows)
+                for measure in set().union(*windows)
+            }
             functions[name] = {
-                function: n / INPUTS[name].count for function, n in hottest.items()
+                function: min(each.get(function, 0) for each in kept)
+                for function in set().union(*kept)
             }
     return readings, functions, missing
 
 
-def per_input(tab: Tab, name: str, read) -> dict[str, float]:
-    """Input `name`'s mean of each reading over its count (`Input`), where
-    `read(name, act)` makes `act`, the input's samples in one window, and returns
-    what it read of the window by measure."""
+def per_input(tab: Tab, name: str, read, *, apart: bool = False) -> list[dict]:
+    """Each window input `name`'s samples are read in (`Input`), what it read by
+    measure per sample, where `read(name, act)` makes `act`, the window's samples, and
+    returns what it read of the window. An input that takes its samples together
+    takes them in one window, or with `apart` in a window each, without leaving the
+    mode its preparation entered between them."""
     each = INPUTS[name]
     page = tab.page
     goals: Goals = {}
@@ -206,16 +215,18 @@ def per_input(tab: Tab, name: str, read) -> dict[str, float]:
     tab.sample = 0
     if not each.each:
         goals = each.ready(tab)
-    totals: Counter[str] = Counter()
-    for samples, after in [(1, 0)] * each.count if each.each else [(each.count, 600)]:
+    windows = []
+    together = [(each.count, 600)] if not (each.each or apart) else []
+    for samples, after in together or [(1, 0)] * each.count:
         if each.each:
             goals = each.ready(tab)
-        totals.update(read(name, partial(run, samples, after)))
+        taken = read(name, partial(run, samples, after))
+        windows.append({measure: n / samples for measure, n in taken.items()})
         if each.each:
             each.leave(tab)
     if not each.each:
         each.leave(tab)
-    return {f"{name} {measure}": n / each.count for measure, n in totals.items()}
+    return windows
 
 
 def paint_pass(

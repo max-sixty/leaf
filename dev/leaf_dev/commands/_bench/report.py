@@ -102,30 +102,34 @@ def limit(reading: str, readings: Container[str]) -> float:
 
 
 def exponent(
-    sizes: list[int], counts: list[float], floor: float, fitted: int = FITTED
+    sizes: list[int],
+    counts: list[float],
+    floor: float,
+    fitted: int = FITTED,
+    *,
+    script: bool = False,
 ) -> float | None:
     """The exponent k of a count's growth over the `fitted` largest `sizes`, as
-    a + b n^k grows, or None where it doesn't grow over all of them: the lowest of
-    two readings of k, which agree for such a count.
+    a + b n^k grows, or None where it doesn't grow over all of them.
 
-    - The growth of its steps: each step from one size to the next grows by
-      (c' - c) / (n' - n) per size, a rate taken at the step's middle, (n + n') / 2,
-      and the rates of two steps in a row stand at the ratio of their middles to the
-      power k - 1. A constant part cancels in each step's growth, so this reads the
-      growing part's k however large the fixed part, exact for k of 1 and 2. Of the
-      pairs of steps, the lowest k counts.
-    - The count's own growth over the sizes, log(c_last / c_first) over
-      log(n_last / n_first), which a fixed part holds below k.
+    Each step from one size to the next grows by (c' - c) / (n' - n) per size, a rate
+    taken at the step's middle, (n + n') / 2, and the rates of two steps in a row
+    stand at the ratio of their middles to the power k - 1. A constant part cancels in
+    each step's growth, so k is the growing part's however large the fixed part, and
+    exact for k of 1 and 2. Of the pairs of steps, the lowest k counts. A step that
+    grows by less than `floor` is what the page does on its own clock
+    (`COUNT_FLOORS`), so a count with such a step doesn't grow.
 
-    A run's timing can add a pass to the page's work at one size and not the next,
-    which jolts the steps: 531, 787, 1,555 and 4,115 runs over 32-256, linear work
-    that took a pass more at 32 and 256 than at 64 and 128, read k = 1.6 from the
-    steps and 1.0 from the count's own growth. A pass more at most doubles a count,
-    which raises its own growth's k by at most 0.33 over 32-256, so a linear count
-    stays below SUPERLINEAR and a constant one below GROWING, while a walk inside a
-    walk reads 2.0 both ways. A step that grows by less than `floor` is what the page
-    does on its own clock (`COUNT_FLOORS`), so a count with such a step doesn't
-    grow."""
+    A page's `script` is what its own timing repeats: a run's timing can add a pass
+    of the page's work, or a tick of a timer, at one size and not the next, which
+    jolts the steps. 531, 787, 1,555 and 4,115 runs over 32-256, linear work that
+    took a pass more at 32 and 256 than at 64 and 128, read k = 1.6 from the steps.
+    So script's k is also no more than the count's own growth gives,
+    log(c_last / c_first) over log(n_last / n_first): 1.0 there. A pass more at most
+    doubles a count, which raises that by at most 0.33 over 32-256, so linear script
+    stays below SUPERLINEAR and constant script below GROWING. A fixed part holds the
+    count's own growth below k, so a walk shows in the script of a function of its
+    own, whose count the walk makes (`steepest`)."""
     steps = list(pairwise(list(zip(sizes, counts, strict=True))[-fitted:]))
     if len(steps) < 2 or any(grown - count < floor for (_, count), (_, grown) in steps):
         return None
@@ -133,17 +137,14 @@ def exponent(
         (math.log((n + after) / 2), math.log((grown - count) / (after - n)))
         for (n, count), (after, grown) in steps
     ]
+    k = min(
+        1 + (rate - earlier) / (middle - before)
+        for (before, earlier), (middle, rate) in pairwise(rates)
+    )
     (smallest, first), (largest, last) = steps[0][0], steps[-1][1]
-    own = (
-        math.log(last / first) / math.log(largest / smallest) if first > 0 else math.inf
-    )
-    return min(
-        own,
-        *(
-            1 + (rate - earlier) / (middle - before)
-            for (before, earlier), (middle, rate) in pairwise(rates)
-        ),
-    )
+    if script and first > 0:
+        return min(k, math.log(last / first) / math.log(largest / smallest))
+    return k
 
 
 def interleaved[K](rounds: int, keys: Sequence[K]) -> Iterator[tuple[int, K]]:
@@ -220,13 +221,13 @@ def table(
 
 
 def function_fits(
-    counted: dict, sizes: list, fitted: int = FITTED
+    counted: dict, sizes: list, fitted: int = FITTED, *, script: bool = False
 ) -> dict[str, list[tuple[float, list[float], str]]]:
     """Each span's functions in `counted`, each of `sizes`' functions by span and
     then by name with the runs of their hottest block, that have an exponent over the
-    `fitted` largest sizes (`exponent`), steepest first, each with its exponent, its
-    runs at each size and its name. A function a span didn't run at a size ran none
-    of its blocks there."""
+    `fitted` largest sizes (`exponent`, with `script` for a page's), steepest first,
+    each with its exponent, its runs at each size and its name. A function a span
+    didn't run at a size ran none of its blocks there."""
     if len(sizes) < 3 or any(not counted.get(n) for n in sizes):
         return {}
     fits = {}
@@ -234,7 +235,9 @@ def function_fits(
         rows = []
         for function in functions:
             runs = [counted[n].get(span, {}).get(function, 0) for n in sizes]
-            slope = exponent([n or 0 for n in sizes], runs, FUNCTION_FLOOR, fitted)
+            slope = exponent(
+                [n or 0 for n in sizes], runs, FUNCTION_FLOOR, fitted, script=script
+            )
             if slope is not None:
                 rows.append((slope, runs, function))
         fits[span] = sorted(rows, reverse=True)
@@ -246,7 +249,7 @@ def steepest(slopes: dict, fits: dict, measure: str) -> None:
     in `fits` (`function_fits`), where that is steeper. A span's work grows as fast
     as its steepest function's hottest block once the page is large enough for that
     function to outweigh the rest: 49,000 blocks per section plus 175 per section
-    squared, which at 256 sections adds as much again, fits 1.3 over 32-256, and its
+    squared, which at 256 sections adds as much again, fits 1.2 over 32-256, and its
     quadratic part 2.0."""
     for span, rows in fits.items():
         reading = f"{span} {measure}"
@@ -304,6 +307,7 @@ def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool
                 for n in sizes
             },
             sizes,
+            script=True,
         )
         for arm in arms
     }
@@ -316,6 +320,7 @@ def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool
                 [n or 0 for n in sizes],
                 [least[n, arm][reading] for n in sizes],
                 COUNT_FLOORS[reading.rsplit(" ", 1)[-1]],
+                script=reading.endswith(" blocks"),
             )
             for reading in counted
             if all(reading in least[n, arm] for n in sizes)

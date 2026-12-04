@@ -82,7 +82,7 @@ import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
 import {
-  agentName,
+  agentAtom,
   documentChangesAtom,
   pageClaimedAtom,
 } from "../../state/semantic-state.js";
@@ -313,7 +313,7 @@ export const LISTED_NAME = 60;
 // and how many messages it holds, each said by whoever says it, less the part `said`,
 // which what it describes already says.
 function threadStands(thread: ThreadRecord, said: string | null) {
-  const attention = threadAttention(thread, agentName());
+  const attention = threadAttention(thread, readAtom(agentAtom));
   const detail = attention?.turn === "agent" ? attention.workflow?.detail : null;
   const unread = thread.unread.length;
   return {

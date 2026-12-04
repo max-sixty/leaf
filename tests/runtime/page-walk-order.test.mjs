@@ -14,6 +14,7 @@ import {
 } from "/runtime/lib/shadow-tree.js";
 import { stepFrom } from "/runtime/records/current-target.js";
 import { threadPlace } from "/runtime/records/thread/placement.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 
 // <main><p first/><section><p held/></section><x-widget>#shadow<p inner-a/><p inner-b/></x-widget><p last/></main>
 function page() {
@@ -201,7 +202,7 @@ test("a thread on another thread's message keeps its order whether or not it is 
     { id: "on-reply", anchor: { section: "in-reply" } },
   ];
   const order = () =>
-    byRenderedOrder(threads, (thread) => threadPlace(thread, () => null)).map(
+    byRenderedOrder(threads, (thread) => threadPlace(readAtom, thread, () => null)).map(
       (thread) => thread.id,
     );
   try {

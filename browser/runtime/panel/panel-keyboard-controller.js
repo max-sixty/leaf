@@ -38,7 +38,7 @@ import { renderedUnder, under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusPlace } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
-import { agentNameWith } from "../state/semantic-state.js";
+import { agentName } from "../state/semantic-state.js";
 import { announce } from "../transport/notifications.js";
 import {
   FOLD,
@@ -53,6 +53,7 @@ import {
 } from "./panel-routes.js";
 import { tabLabel } from "./queue-controller.js";
 
+import { threadStateAtom } from "../records/thread/state.js";
 
 
 
@@ -360,7 +361,7 @@ export function createPanelKeyboardController({
       scope: doorScope(views.queue, onMeShown),
     },
     agent: {
-      name: (get          ) => tabLabel("agent", agentNameWith(get)),
+      name: (get          ) => tabLabel("agent", agentName(get)),
       shows: agentShown,
       press: () => openOnList("agent"),
       scope: doorScope(views.queue, agentShown),
@@ -407,8 +408,8 @@ export function createPanelKeyboardController({
   };
   // Whether `where` stands in the place of the thread the view shows.
   const ownPassage = (where                 ) => {
-    const thread = threadOf(getTrail(readAtom).at(-1));
-    const place = thread ? placedThread(thread.id)?.place : null;
+    const thread = threadOf(getTrail(readAtom).at(-1), readAtom(threadStateAtom));
+    const place = thread ? placedThread(readAtom, thread.id)?.place : null;
     const holder = placeHolder(where);
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };

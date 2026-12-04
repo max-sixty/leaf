@@ -163,7 +163,7 @@ import { standsIn, visualAt } from "../../readings/anchor-resolution.js";
 import { paintTrace } from "../../readings/target-paint.js";
 import { outlineChange } from "../../features/margin-bars.js";
 
-import { threadNamed } from "../../records/thread/state.js";
+import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { draftPreview, threadPreview } from "../../records/thread/messages.js";
 import { draftsAtom } from "../../records/drafts.js";
@@ -793,7 +793,9 @@ export function createMarginProjection({
             ? (route) =>
                 threadPreview(
                   choice.items.map(
-                    (item) => threadNamed(item.thread.id) ?? item.thread,
+                    (item) =>
+                      threadNamed(item.thread.id, readAtom(threadStateAtom)) ??
+                      item.thread,
                   ),
                   route === "focus" && choice.items.length === 1
                     ? spokenContext(choice)
@@ -1334,7 +1336,12 @@ export function createMarginProjection({
       closePreview();
       return;
     }
-    if (standsIn(threadNamed(id)?.anchor, placedThread(id))) {
+    if (
+      standsIn(
+        threadNamed(id, readAtom(threadStateAtom))?.anchor,
+        placedThread(readAtom, id),
+      )
+    ) {
       void openPageThread(id);
       return;
     }
@@ -1373,7 +1380,7 @@ export function createMarginProjection({
   function followCardThread(selected: NonNullable<PreviewSelection>) {
     const id = selected.choice.items.find((item) => item.id === selected.threadItem)
       ?.thread.id;
-    const thread = id ? threadNamed(id) : undefined;
+    const thread = id ? threadNamed(id, readAtom(threadStateAtom)) : undefined;
     if (
       id &&
       !carryingThreadPlace(focused(readAtom)) &&
@@ -1632,7 +1639,7 @@ export function createMarginProjection({
   // A package's reading names its id only within its contribution, so a thread is
   // found among an entry's threads alone.
   const threadEntry = (id: string) => {
-    const itemId = marginThreadItem(threadNamed(id));
+    const itemId = marginThreadItem(threadNamed(id, readAtom(threadStateAtom)));
     return pageInventory.find((candidate) =>
       threadReading(candidate)?.items.some((item) => item.id === itemId),
     );
@@ -1654,7 +1661,7 @@ export function createMarginProjection({
       card?: boolean;
     } = {},
   ) {
-    const itemId = marginThreadItem(threadNamed(id));
+    const itemId = marginThreadItem(threadNamed(id, readAtom(threadStateAtom)));
     const entry = threadEntry(id);
     if (!entry || designModeActive()) return null;
     const choice = threadReading(entry);

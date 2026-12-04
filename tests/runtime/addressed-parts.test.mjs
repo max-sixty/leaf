@@ -19,6 +19,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import { fragmentKey, fragmentUrl } from "/runtime/base/anchor-coordinate.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import {
   addressedElements,
   addressedFocus,
@@ -200,17 +201,17 @@ test("an address in an agent's message names its message's element before the pa
   const [message, page] = document.querySelectorAll("section");
   const from = document.querySelector("b");
 
-  assert.equal(elementNamed("twice"), page);
-  assert.equal(elementNamed("twice", page), page);
-  assert.equal(elementNamed("#twice", from), message);
-  assert.equal(elementNamed("twice", from), message);
+  assert.equal(elementNamed(readAtom, "twice"), page);
+  assert.equal(elementNamed(readAtom, "twice", page), page);
+  assert.equal(elementNamed(readAtom, "#twice", from), message);
+  assert.equal(elementNamed(readAtom, "twice", from), message);
   // An id the page lacks names what a reply Leaf draws holds.
-  assert.equal(elementNamed("only-said"), from);
+  assert.equal(elementNamed(readAtom, "only-said"), from);
   // What the message doesn't hold, the page does, a widget's key included.
-  assert.equal(elementNamed("film:frame:two", from), source);
+  assert.equal(elementNamed(readAtom, "film:frame:two", from), source);
   // A bare address keeps each `%` it spells; a fragment spells one encoded.
-  assert.equal(elementNamed("100%")?.localName, "p");
-  assert.equal(elementNamed("#100%25")?.localName, "p");
+  assert.equal(elementNamed(readAtom, "100%")?.localName, "p");
+  assert.equal(elementNamed(readAtom, "#100%25")?.localName, "p");
 });
 
 // A plot of three points, drawn as one line, that draws a mark for a point when asked

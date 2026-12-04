@@ -31,14 +31,13 @@ test("Thread destinations without a page preview retain canonical targets and sh
   document.body.append(owner);
   const destinations = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAtWith: (_get, id) =>
-      id === thread.dataset.lfThread ? { place: owner } : null,
+    placedAt: (_get, id) => (id === thread.dataset.lfThread ? { place: owner } : null),
   });
   control.focus();
   assert.equal(destinations.threadHere(readAtom), thread);
   assert.equal(destinations.threadAtCurrentLocation(readAtom), thread.dataset.lfThread);
-  assert.equal(destinations.threadTarget(thread.dataset.lfThread), owner);
-  assert.equal(destinations.threadTarget("detached"), null);
+  assert.equal(destinations.threadTarget(readAtom, thread.dataset.lfThread), owner);
+  assert.equal(destinations.threadTarget(readAtom, "detached"), null);
   assert.equal(destinations.threadFocusTarget(thread.dataset.lfThread), null);
   owner.remove();
 });
@@ -425,7 +424,7 @@ test("attention names the outstanding question rather than the latest message", 
 
 test("superseding a blocked primary destination completes its prior navigation", async () => {
   const { applicationState } = await import("/runtime/state/semantic-state.js");
-  const { readThreads } = await import("/runtime/records/thread/state.js");
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   applicationState.identify(1);
   applicationState.captureDocument({
     ...applicationState.read().document,
@@ -434,7 +433,7 @@ test("superseding a blocked primary destination completes its prior navigation",
     descriptors: new Map(),
   });
   applicationState.adopt(servedReading("suggestion closes a thread"));
-  const id = readThreads().threads[0].id;
+  const id = readAtom(threadCollectionAtom).threads[0].id;
   assert.equal(
     await (async () => {
       const workspace = document.createElement("section");
@@ -452,7 +451,7 @@ test("superseding a blocked primary destination completes its prior navigation",
         },
       };
       const router = createThreadDestinations({
-        placedAtWith: () => null,
+        placedAt: () => null,
         primaryPresentation: () => primary,
       });
       const firstNavigation = router.openPageThread(id, { focus: false });
@@ -471,8 +470,8 @@ test("superseding a blocked primary destination completes its prior navigation",
 
 test("a thread the primary declines and nothing on the page shows is asked of it again, last", async () => {
   // The page the test before admitted, whose reading holds one thread.
-  const { readThreads } = await import("/runtime/records/thread/state.js");
-  const id = readThreads().threads[0].id;
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const id = readAtom(threadCollectionAtom).threads[0].id;
   const workspace = document.createElement("section");
   const view = document.createElement("div");
   workspace.append(view);
@@ -494,7 +493,7 @@ test("a thread the primary declines and nothing on the page shows is asked of it
   };
   const router = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAtWith: () => null,
+    placedAt: () => null,
     primaryPresentation: () => primary,
   });
   const landed = await router.openPageThread(id, { focus: false });
@@ -504,8 +503,8 @@ test("a thread the primary declines and nothing on the page shows is asked of it
 });
 
 test("a primary reader receives request.page only once the page commits to showing a thread", async () => {
-  const { readThreads } = await import("/runtime/records/thread/state.js");
-  const thread = readThreads().threads[0];
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const thread = readAtom(threadCollectionAtom).threads[0];
   const workspace = document.createElement("section");
   const view = document.createElement("div");
   const card = document.createElement("article");
@@ -529,7 +528,7 @@ test("a primary reader receives request.page only once the page commits to showi
   };
   const fallbackRouter = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAtWith: () => null,
+    placedAt: () => null,
     primaryPresentation: () => fallbackPrimary,
     preview: {
       open: () => null,
@@ -564,7 +563,7 @@ test("a primary reader receives request.page only once the page commits to showi
   };
   const previewRouter = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAtWith: () => null,
+    placedAt: () => null,
     primaryPresentation: () => previewPrimary,
     preview: {
       open: () => ({ presented: presented.promise }),
@@ -590,8 +589,8 @@ test("a primary reader receives request.page only once the page commits to showi
 });
 
 test("a declining returnToPage does not abort an in-flight primary route", async () => {
-  const { readThreads } = await import("/runtime/records/thread/state.js");
-  const thread = readThreads().threads[0];
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const thread = readAtom(threadCollectionAtom).threads[0];
   const workspace = document.createElement("section");
   const view = document.createElement("div");
   view.checkVisibility = () => true;
@@ -622,7 +621,7 @@ test("a declining returnToPage does not abort an in-flight primary route", async
   };
   const router = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAtWith: () => null,
+    placedAt: () => null,
     primaryPresentation: () => primary,
     preview: {
       open: () => null,
@@ -687,7 +686,7 @@ function lastResortRouter({
   };
   const router = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAtWith: () => null,
+    placedAt: () => null,
     primaryPresentation: () => primary,
     preview: {
       open: () => (pageDraws() ? { presented: Promise.resolve(true) } : null),
@@ -708,8 +707,8 @@ function lastResortRouter({
 // opening a thread as the last resort, its view not yet shown, leaves the thread to go
 // back to the page once the page draws it.
 test("a thread pass during the primary's last-resort open leaves the thread to return to the page", async () => {
-  const { readThreads } = await import("/runtime/records/thread/state.js");
-  const thread = readThreads().threads[0];
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const thread = readAtom(threadCollectionAtom).threads[0];
   assert.equal(thread.resolved, null);
   const opening = Promise.withResolvers();
   let pageDraws = false;
@@ -738,8 +737,8 @@ test("a thread pass during the primary's last-resort open leaves the thread to r
 // panel does, leaves the thread there though the page could draw it now: the user lands
 // where they asked to go, and the open's end then gives the thread back to the page.
 test("a thread pass during the primary's last-resort open waits for the user to land", async () => {
-  const { readThreads } = await import("/runtime/records/thread/state.js");
-  const thread = readThreads().threads[0];
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const thread = readAtom(threadCollectionAtom).threads[0];
   assert.equal(thread.resolved, null);
   const updating = Promise.withResolvers();
   let pageDraws = false;
@@ -768,8 +767,8 @@ test("a thread pass during the primary's last-resort open waits for the user to 
 // A primary that throws as it is asked to open a thread it already holds as the last
 // resort leaves no open under way, so the next pass gives the thread back.
 test("a primary that throws as it opens a thread leaves it to return to the page", async () => {
-  const { readThreads } = await import("/runtime/records/thread/state.js");
-  const thread = readThreads().threads[0];
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const thread = readAtom(threadCollectionAtom).threads[0];
   assert.equal(thread.resolved, null);
   let throwing = false;
   let pageDraws = false;
@@ -798,9 +797,9 @@ test("a primary that throws as it opens a thread leaves it to return to the page
 // primary's, so the thread stays there until it reopens.
 test("a resolved thread the primary holds as the last resort stays there", async () => {
   const { applicationState } = await import("/runtime/state/semantic-state.js");
-  const { readThreads } = await import("/runtime/records/thread/state.js");
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   applicationState.adopt(servedReading("suggestion accepted"));
-  const thread = readThreads().threads[0];
+  const thread = readAtom(threadCollectionAtom).threads[0];
   assert.ok(thread.resolved);
   let pageDraws = false;
   const { router, view, pageRequests, end } = lastResortRouter({
@@ -819,8 +818,8 @@ test("a resolved thread the primary holds as the last resort stays there", async
 });
 
 test("a primary reader returning a thenable waits for layout before update and destination", async () => {
-  const { readThreads } = await import("/runtime/records/thread/state.js");
-  const thread = readThreads().threads[0];
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const thread = readAtom(threadCollectionAtom).threads[0];
   const workspace = document.createElement("section");
   const view = document.createElement("div");
   workspace.append(view);
@@ -848,7 +847,7 @@ test("a primary reader returning a thenable waits for layout before update and d
   };
   const router = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAtWith: () => null,
+    placedAt: () => null,
     primaryPresentation: () => primary,
   });
 
@@ -862,8 +861,8 @@ test("a primary reader returning a thenable waits for layout before update and d
 });
 
 test("cancelOpen aborts an in-flight primary thread navigation", async () => {
-  const { readThreads } = await import("/runtime/records/thread/state.js");
-  const thread = readThreads().threads[0];
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const thread = readAtom(threadCollectionAtom).threads[0];
   const workspace = document.createElement("section");
   const view = document.createElement("div");
   workspace.append(view);
@@ -886,7 +885,7 @@ test("cancelOpen aborts an in-flight primary thread navigation", async () => {
   };
   const router = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAtWith: () => null,
+    placedAt: () => null,
     primaryPresentation: () => primary,
   });
 

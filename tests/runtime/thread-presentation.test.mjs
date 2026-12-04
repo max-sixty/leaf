@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createStateAtom } from "/runtime/base/state-atom.js";
+import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import {
   applicationState,
@@ -14,7 +14,7 @@ import { createThreadPresentation } from "/runtime/records/thread/presentation.j
 import { registerThreadSeat } from "/runtime/records/thread/surfaces.js";
 import { showHeld } from "/runtime/records/thread/held-news.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
-import { threadNamed } from "/runtime/records/thread/state.js";
+import { threadNamed, threadStateAtom } from "/runtime/records/thread/state.js";
 import {
   clearDraft,
   commentContext,
@@ -252,7 +252,7 @@ test("a thread resolved while its reply is written in a seat is drawn in one pas
   const page = seatOn("self-write-seat");
   const root = said("sw1", page.owner.id);
   serve([threadOf(page.owner.id, [root])]);
-  const { key } = threadNamed(root.id);
+  const { key } = threadNamed(root.id, readAtom(threadStateAtom));
   const { presenter, counts } = threadPresenter();
   const folded = () =>
     Boolean(page.owner.querySelector('[data-lf-thread="sw1"]')?.closest("details"));
@@ -278,7 +278,7 @@ test("a reply begun or put away claims a thread pass only in a resolved thread",
   const page = seatOn("session-seat");
   const root = said("ss1", page.owner.id);
   serve([threadOf(page.owner.id, [root])]);
-  const { key } = threadNamed(root.id);
+  const { key } = threadNamed(root.id, readAtom(threadStateAtom));
   const { presenter, counts } = threadPresenter();
   const folded = () =>
     Boolean(page.owner.querySelector('[data-lf-thread="ss1"]')?.closest("details"));
@@ -315,7 +315,7 @@ test("a reply's saved words claim no thread pass, and a comment draft's do", asy
   const page = seatOn("saved-words-seat");
   const root = said("sv1", page.owner.id);
   serve([threadOf(page.owner.id, [root])]);
-  const { key } = threadNamed(root.id);
+  const { key } = threadNamed(root.id, readAtom(threadStateAtom));
   const { presenter, counts } = threadPresenter();
   const reply = replyContext(key);
   const comment = commentContext("saved-words");
@@ -427,7 +427,7 @@ test("a route to a held message lands though another stage fails meanwhile", asy
   });
   const destinations = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAtWith: () => null,
+    placedAt: () => null,
     scrollToThread: async () => true,
     revealThread: async () => true,
     arrive: async () => true,

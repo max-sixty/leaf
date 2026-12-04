@@ -32,7 +32,6 @@
  */
 import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
 import { batch, computed, signal, untracked } from "/vendor/signals-core.js";
-import { mirrorAtom } from "./state-atom.js";
 import { batched } from "./batched.js";
 
 
@@ -320,7 +319,6 @@ export function createApplicationPublisher                               (
     rootMirror.value;
     return registry.get(rootAtom);
   };
-  mirrorAtom(rootAtom, readRoot);
   return Object.freeze({
     atom: rootAtom                           ,
     read: readRoot,
@@ -381,7 +379,6 @@ export function createApplicationPublisher                               (
         });
       });
       const read = ()               => selected.value;
-      mirrorAtom(selectedAtom, read);
       const reading                                = Object.freeze({
         atom: selectedAtom,
         read,

@@ -133,13 +133,8 @@ import { deleted, editable } from "../../state/thread/model.js";
 import { openMessageEditIn } from "./message-edit.js";
 import { authoredHolder } from "./messages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
-import { placedThreadWith } from "./placement.js";
-import {
-  createStateAtom,
-  mirrored,
-
-  readAtom,
-} from "../../base/state-atom.js";
+import { placedThread } from "./placement.js";
+import { createStateAtom,                readAtom } from "../../base/state-atom.js";
 import { documentChangesAtom } from "../../state/semantic-state.js";
 import { reportPageError } from "../../transport/layer-client.js";
 import { prepareNavigationStep } from "../history.js";
@@ -205,7 +200,7 @@ import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 
 
 export function createThreadDestinations({
-  placedAtWith = placedThreadWith,
+  placedAt = placedThread,
   primaryPresentation = () => null,
   threadIdsAt,
   scrollToThread,
@@ -213,9 +208,6 @@ export function createThreadDestinations({
   arrive,
   preview = null,
 }
-
-
-
 
 
 
@@ -248,16 +240,12 @@ export function createThreadDestinations({
     activeOpen?.abort.abort();
   };
   // Where placement puts a thread, and whether the page draws it there, read through
-  // `get` by a view, or through the mirrors where a travel reads them once.
-  const placedAt = (id        ) => placedAtWith(mirrored, id);
-  const threadTargetWith = (get          , id        ) =>
-    placedAtWith(get, id)?.place ?? null;
-  const threadTarget = (id        ) => threadTargetWith(mirrored, id);
-  const placeDrawnWith = (get          , id        ) => {
-    const place = threadTargetWith(get, id);
+  // `get` by a view, or once with `readAtom` where a travel reads them.
+  const threadTarget = (get          , id        ) => placedAt(get, id)?.place ?? null;
+  const placeDrawn = (get          , id        ) => {
+    const place = threadTarget(get, id);
     return place !== null && visibleTargetParts(place).length > 0;
   };
-  const placeDrawn = (id        ) => placeDrawnWith(mirrored, id);
   // The thread the user is at, the one every thread key acts on: the thread they hold,
   // else the one conversation drawn with the place they stand at, which is one place
   // with it (glossary, Current target). The preview accompanying the place draws one,
@@ -274,7 +262,9 @@ export function createThreadDestinations({
     const ids = threadIdsAt(get, active);
     const drawn = [
       shown,
-      ...ids.map((id) => surfaceFocusTarget(id, { part: "thread" })),
+      ...ids.map((id) =>
+        surfaceFocusTarget(id, get(threadStateAtom), { part: "thread" }),
+      ),
     ]
       .filter((thread) => thread !== null)
       .filter((thread) => ids.some((id) => id === drawnThreadId(thread)));
@@ -313,7 +303,7 @@ export function createThreadDestinations({
     id        ,
     { part = null, page = false }                                        = {},
   ) => {
-    const thread = threadNamed(id);
+    const thread = threadNamed(id, readAtom(threadStateAtom));
     const presentation = primaryPresentation();
     const primary =
       !page && thread && presentation?.owner.isConnected
@@ -321,7 +311,7 @@ export function createThreadDestinations({
         : null;
     const candidates = [
       primary,
-      surfaceFocusTarget(id, { part }),
+      surfaceFocusTarget(id, readAtom(threadStateAtom), { part }),
       preview?.focusTarget(id, { part }),
     ].filter((candidate) => candidate != null);
     return candidates.find(presented) ?? candidates[0] ?? null;
@@ -376,7 +366,7 @@ export function createThreadDestinations({
     const departure = navigationStep && history ? prepareNavigationStep() : null;
     const standing = primaryPresentation();
     const selected = standing?.owner.isConnected ? standing : null;
-    const thread = threadNamed(id);
+    const thread = threadNamed(id, readAtom(threadStateAtom));
     const primary = selected && thread ? { selected, thread } : null;
     if (selected && !primary) return null;
     // Notify the primary reader with `request.page` once the page commits to showing a
@@ -409,12 +399,12 @@ export function createThreadDestinations({
     // page doesn't show it, as in a file the user closed or a line a diff's search
     // hides, so travel has the widget show the part (`onPage`, `inPrimary`).
     const partUndrawn = () => {
-      const anchor = threadNamed(id)?.anchor;
-      const placement = placedAt(id);
+      const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
+      const placement = placedAt(readAtom, id);
       return Boolean(
         placement &&
         (anchor?.datum || anchor?.visual) &&
-        (awaitsDrawing(anchor, placement) || !placeDrawn(id)),
+        (awaitsDrawing(anchor, placement) || !placeDrawn(readAtom, id)),
       );
     };
     // The registered primary reader, asked to show the thread: `last` says nothing on the
@@ -542,7 +532,10 @@ export function createThreadDestinations({
           ),
         );
         if (!reached) return null;
-        if (thread.anchor && (navigationStep || (scroll && placeDrawn(thread.id))))
+        if (
+          thread.anchor &&
+          (navigationStep || (scroll && placeDrawn(readAtom, thread.id)))
+        )
           await whileCurrent(
             scrollToThread(thread.id, {
               part: null,
@@ -580,7 +573,7 @@ export function createThreadDestinations({
       const openSurface = async () => {
         // A passive continuation keeps the reader's chosen file, tab or disclosure.
         // Its hidden outlet cannot be the route without revealing that subject again.
-        const surface = surfaceFocusTarget(id, { part });
+        const surface = surfaceFocusTarget(id, readAtom(threadStateAtom), { part });
         if (!scroll && (!surface || !presented(surface))) return DECLINED;
         if (preview) intent.handoff(preview.close);
         dismissPrimary();
@@ -593,12 +586,18 @@ export function createThreadDestinations({
           if (!(await scrollToThread(id, { part, focus, intent, departure })))
             return null;
         } else if (focus === false) {
-          if (scroll) await reveal(surfaceFocusTarget(id, { part }), intent).ready;
+          if (scroll)
+            await reveal(
+              surfaceFocusTarget(id, readAtom(threadStateAtom), { part }),
+              intent,
+            ).ready;
           if (!mayPresent()) return null;
         } else if (
           !(await arrive(
             () => {
-              const current = surfaceFocusTarget(id, { part });
+              const current = surfaceFocusTarget(id, readAtom(threadStateAtom), {
+                part,
+              });
               return (
                 current && {
                   where: current,
@@ -613,17 +612,18 @@ export function createThreadDestinations({
           ))
         )
           return null;
-        return surfaceFocusTarget(id, { part });
+        return surfaceFocusTarget(id, readAtom(threadStateAtom), { part });
       };
-      if (surfaceFocusTarget(id, { part })) return openSurface();
+      if (surfaceFocusTarget(id, readAtom(threadStateAtom), { part }))
+        return openSurface();
       // A card stands beside its passage while the passage is drawn
       // (`commentAttachment`), and a card with nowhere to stand never places. A navigation step
       // reveals the passage as it arrives. A thread opened where the user is reveals
       // it here, opening the tab or disclosure that holds it, unless the caller keeps
       // every scroller still, since a tab switch scrolls its strip. A passage that stays
       // hidden leaves the thread to the primary reader.
-      const place = preview && !navigationStep ? threadTarget(id) : null;
-      if (place && scroll && !placeDrawn(id)) {
+      const place = preview && !navigationStep ? threadTarget(readAtom, id) : null;
+      if (place && scroll && !placeDrawn(readAtom, id)) {
         await reveal(place, intent).ready;
         if (!mayPresent()) return null;
       }
@@ -632,7 +632,7 @@ export function createThreadDestinations({
 
 
         = { opened: null };
-      if (preview && (!place || placeDrawn(id)))
+      if (preview && (!place || placeDrawn(readAtom, id)))
         intent.handoff(() => {
           invocation.opened = preview.open(id, { origin, card });
         });
@@ -703,7 +703,7 @@ export function createThreadDestinations({
     const shown = await onPage();
     if (page) {
       if (shown && shown !== DECLINED) return shown;
-      if (!shown || !navigationStep || !placeDrawn(id)) return null;
+      if (!shown || !navigationStep || !placeDrawn(readAtom, id)) return null;
       const control = focus ? (preview?.control(id) ?? null) : null;
       const arrived = await scrollToThread(id, {
         part: null,
@@ -712,10 +712,10 @@ export function createThreadDestinations({
         departure,
       });
       if (!arrived) return null;
-      if (focus && surfaceFocusTarget(id, { part })) {
+      if (focus && surfaceFocusTarget(id, readAtom(threadStateAtom), { part })) {
         const seated = await arrive(
           () => {
-            const current = surfaceFocusTarget(id, { part });
+            const current = surfaceFocusTarget(id, readAtom(threadStateAtom), { part });
             return (
               current && {
                 where: current,
@@ -728,9 +728,9 @@ export function createThreadDestinations({
         );
         if (!seated) return null;
         dismissPrimary();
-        return surfaceFocusTarget(id, { part });
+        return surfaceFocusTarget(id, readAtom(threadStateAtom), { part });
       }
-      if (!control) return threadTarget(id);
+      if (!control) return threadTarget(readAtom, id);
       intent.handoff(() => focusDestination(control, "move"));
       return control;
     }
@@ -762,7 +762,7 @@ export function createThreadDestinations({
         const selected = standing?.owner.isConnected ? standing : null;
         if (!selected || !lastResort.size) return;
         for (const key of [...lastResort]) {
-          const thread = threadNamed(key);
+          const thread = threadNamed(key, readAtom(threadStateAtom));
           // A thread the primary is still opening goes back once the user has landed
           // in it, as the open ends.
           if (activeOpen?.key === key) {
@@ -807,7 +807,7 @@ export function createThreadDestinations({
       intent = retainUserIntent(),
     }                                                   = {},
   ) {
-    const held = placedAt(id)?.messageTarget;
+    const held = placedAt(readAtom, id)?.messageTarget;
     if (!held) return null;
     const { message, element } = held;
     const shown = await openPageThread(message, {
@@ -844,7 +844,7 @@ export function createThreadDestinations({
     const route = threadDraft(context);
     if (!route) return null;
     const { part, name } = route;
-    const thread = threadNamed(name);
+    const thread = threadNamed(name, readAtom(threadStateAtom));
     if (!thread) return null;
     if (part === "reply")
       return openPageThread(thread.id, {
@@ -868,7 +868,7 @@ export function createThreadDestinations({
   // taken back while an answer stands on it, which opens no editor.
   function threadHolding(context        ) {
     const route = threadDraft(context);
-    const thread = route ? threadNamed(route.name) : null;
+    const thread = route ? threadNamed(route.name, readAtom(threadStateAtom)) : null;
     if (!thread || route?.part !== "rewrite") return thread;
     const message = thread.msgs.find(({ id }) => id === route.name);
     return message && editable(message) && !deleted(message) ? thread : null;
@@ -897,13 +897,12 @@ export function createThreadDestinations({
       if (!thread) return true;
       get(documentChangesAtom);
       return lastResort.has(key)
-        ? placeDrawnWith(get, thread.id)
-        : threadTargetWith(get, thread.id) !== null;
+        ? placeDrawn(get, thread.id)
+        : threadTarget(get, thread.id) !== null;
     },
     threadFocusTarget,
     threadHere,
     threadAtCurrentLocation,
     threadTarget,
-    threadTargetWith,
   };
 }

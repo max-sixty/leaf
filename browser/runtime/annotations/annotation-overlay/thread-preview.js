@@ -202,9 +202,9 @@ import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { drawnThreadsWithId } from "../../records/thread/selectors.js";
-import { placedThreadWith } from "../../records/thread/placement.js";
+import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
-import { threadIdNamed } from "../../records/thread/state.js";
+import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
 import { threadKey } from "../../state/thread/model.js";
 import {
   anchorLabel,
@@ -327,7 +327,7 @@ const CUT_EDGES = [
 export function createThreadPreview({
   inventory,
   renderMarginThread,
-  placedAt = (id) => placedThreadWith(readAtom, id),
+  placedAt = placedThread,
   openPageThread,
   openInPanel,
   onClose,
@@ -931,7 +931,7 @@ export function createThreadPreview({
       };
     }
     const thread = threadCardThread(session);
-    const placed = placedAt(thread.id);
+    const placed = placedAt(readAtom, thread.id);
     const words = !point && thread.anchor?.quote ? passageGeometry(placed) : null;
     const place = commentAttachment({
       target,
@@ -1602,7 +1602,7 @@ export function createThreadPreview({
   }
 
   function focusTarget(name        , { part = null }                        = {}) {
-    const id = threadIdNamed(name);
+    const id = threadIdNamed(name, readAtom(threadStateAtom));
     const thread = drawnThreadsWithId(previewList, id)[0];
     return thread ? threadFocusDestination(thread, { part, message: name }) : null;
   }

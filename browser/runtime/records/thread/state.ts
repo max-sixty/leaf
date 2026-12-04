@@ -1,18 +1,20 @@
-/* Thread readers select the application root, independent of panel rendering. */
+/* Thread readers select the application root, independent of panel rendering. A reader
+   reads the threads through `get`, or once with `readAtom`. */
 import { applicationState, selectPart } from "../../state/semantic-state.js";
+import type { Atom } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../../base/state-atom.js";
 
 const threadPart = selectPart((root) => root.effective.thread);
 export const threadStateAtom = threadPart.atom;
-export const threadState = threadPart.read;
+export type ThreadState = Atom.Type<typeof threadStateAtom>;
 const collectionPart = selectPart((root) => root.effective.thread.collection);
 export const threadCollectionAtom = collectionPart.atom;
-export const readThreads = collectionPart.read;
-export const threadList = () => readThreads().threads;
+export type ThreadCollection = Atom.Type<typeof threadCollectionAtom>;
+export const threadList = (get: AtomRead) => get(threadCollectionAtom).threads;
 // The threads whose anchor names each section, filed from the threads alone, so a
 // reader asking for a section's threads reads no placement and nothing of the page,
 // and a change to the page leaves the lists standing. Filed again only as the threads
-// move (`select`), and followed through `get` or through its mirror.
+// move (`select`).
 export const threadsBySection = applicationState.select((thread) => {
   const filed = new Map<string, (typeof thread.collection.threads)[number][]>();
   for (const held of thread.collection.threads) {
@@ -36,13 +38,14 @@ export const NO_OPEN_THREADS = "No open threads";
 export const THREADS_OFFLINE =
   "Current threads are unavailable while the server is offline";
 
-// The thread a name names: its key, its id, one of its messages' ids, or this tab's
-// attempt at one (`threadNames`), as the publisher indexed them when the threads
+// The thread a name names in `state`: its key, its id, one of its messages' ids, or this
+// tab's attempt at one (`threadNames`), as the publisher indexed them when the threads
 // arrived.
-export function threadNamed(name: string, state = threadState()) {
+export function threadNamed(name: string, state: ThreadState) {
   const { collection, named } = state;
   const at = named.get(name);
   return at === undefined ? null : (collection.threads[at] ?? null);
 }
 // The logged id of the thread `name` names, else the name as given.
-export const threadIdNamed = (name: string) => threadNamed(name)?.id ?? name;
+export const threadIdNamed = (name: string, state: ThreadState) =>
+  threadNamed(name, state)?.id ?? name;

@@ -14,6 +14,7 @@
 import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readAtom } from "/runtime/base/state-atom.js";
 
 import { createAnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
 import { kept } from "/runtime/state/kept.js";
@@ -183,7 +184,7 @@ test("placement stands where a fresh resolution does, after every change", async
         const early = next() < 0.5;
         if (early) {
           stage(host);
-          placement.pendingAt();
+          placement.pendingAt(readAtom);
         }
         if (old) old.replaceWith(host);
         else document.querySelector("main")?.append(host);
@@ -192,9 +193,9 @@ test("placement stands where a fresh resolution does, after every change", async
     };
     const kinds = Object.keys(changes);
     const placedNow = () => ({
-      threads: threads.map((thread) => where(placement.placedAt(thread.id))),
-      draft: where(placement.pendingAt()),
-      saved: where(placement.savedAt("kept")),
+      threads: threads.map((thread) => where(placement.placedAt(readAtom, thread.id))),
+      draft: where(placement.pendingAt(readAtom)),
+      saved: where(placement.savedAt(readAtom, "kept")),
     });
     // A reading kept from placement (state/kept.js, `kept`), which no change leaves older
     // than placement, a saved draft's placement included.
@@ -207,12 +208,12 @@ test("placement stands where a fresh resolution does, after every change", async
       if (next() < 0.5) await new Promise((done) => setTimeout(done, 0));
       for (const [at, thread] of threads.entries())
         assert.deepEqual(
-          where(placement.placedAt(thread.id)),
+          where(placement.placedAt(readAtom, thread.id)),
           where(fresh(anchors[at] ?? thread.anchor)),
           `seed ${seed}, step ${step} (${kind}), thread ${at}`,
         );
       assert.deepEqual(
-        where(placement.savedAt("kept")),
+        where(placement.savedAt(readAtom, "kept")),
         where(fresh(saved)),
         `seed ${seed}, step ${step} (${kind}), the saved draft`,
       );
@@ -222,7 +223,7 @@ test("placement stands where a fresh resolution does, after every change", async
         `seed ${seed}, step ${step} (${kind}), a reading kept from placement`,
       );
       assert.deepEqual(
-        where(placement.pendingAt()),
+        where(placement.pendingAt(readAtom)),
         where(fresh(drafted)),
         `seed ${seed}, step ${step} (${kind}), the draft`,
       );
@@ -263,18 +264,18 @@ test("placement keeps a range over a passage's words, a thread's and the draft's
       saved: [],
     });
   read();
-  const [placed] = placement.placedAt("t").ranges;
-  const [drafted] = placement.pendingAt().ranges;
+  const [placed] = placement.placedAt(readAtom, "t").ranges;
+  const [drafted] = placement.pendingAt(readAtom).ranges;
   assert.equal(String(placed), "one file per tenant");
   assert.equal(String(drafted), "side by side");
   read();
-  assert.equal(placement.placedAt("t").ranges[0], placed);
-  assert.equal(placement.pendingAt().ranges[0], drafted);
+  assert.equal(placement.placedAt(readAtom, "t").ranges[0], placed);
+  assert.equal(placement.pendingAt(readAtom).ranges[0], drafted);
   // Words taken out of the passage itself leave the draft on what held them.
   const words = /** @type {Text} */ (document.getElementById("b")?.firstChild);
   words.data = "Both exports run.";
-  assert.equal(placement.pendingAt()?.status, "fallback");
-  assert.equal(placement.pendingAt()?.place, document.getElementById("b"));
+  assert.equal(placement.pendingAt(readAtom)?.status, "fallback");
+  assert.equal(placement.pendingAt(readAtom)?.place, document.getElementById("b"));
   document.body.replaceChildren();
 });
 
@@ -306,7 +307,7 @@ test("a saved draft on a part the picture draws later stands on the part at the 
     });
   try {
     read();
-    const savedPlace = kept(() => placement.savedAt("kept"));
+    const savedPlace = kept(() => placement.savedAt(readAtom, "kept"));
     assert.equal(savedPlace()?.element, plot);
     assert.equal(savedPlace()?.label, "x 1");
     drawn = true;
@@ -340,7 +341,7 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
     read([{ context: "kept", anchor: { section: "a", quote: "one file per tenant" } }]);
     const words = /** @type {Text} */ (document.getElementById("a")?.firstChild);
     words.data = "The nightly export keeps nothing.";
-    assert.equal(placement.savedAt("kept")?.status, "fallback");
+    assert.equal(placement.savedAt(readAtom, "kept")?.status, "fallback");
     read([]);
     await new Promise((done) => setTimeout(done, 0));
     assert.deepEqual(heard, []);
@@ -359,8 +360,7 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
   const { applicationState } = await import("/runtime/state/semantic-state.js");
   const { anchorPlacement } =
     await import("/runtime/records/thread/anchor-placement.js");
-  const { resolveThreadPlaceWith } =
-    await import("/runtime/records/thread/placement.js");
+  const { resolveThreadPlace } = await import("/runtime/records/thread/placement.js");
   Object.assign(registry, {
     "lf-suggestion": { inline: true },
     $decisions: {
@@ -416,12 +416,12 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
     actionAnchor: null,
     saved: [],
   });
-  const place = Atom.make((get) => resolveThreadPlaceWith(get, thread));
+  const place = Atom.make((get) => resolveThreadPlace(get, thread));
   let latest;
   const stop = documentRuntime.registry.subscribe(place, (value) => (latest = value), {
     immediate: true,
   });
-  const placed = () => where(anchorPlacement.placedAt(thread.id));
+  const placed = () => where(anchorPlacement.placedAt(readAtom, thread.id));
   try {
     assert.equal(placed()?.[0]?.[0].data, "old-unique-phrase");
     decide("accept");

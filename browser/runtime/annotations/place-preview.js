@@ -68,7 +68,7 @@ import { addressableWord } from "../lib/element-word.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { obligationEnding } from "../records/obligations/answer.js";
 import { readObligations } from "../records/obligations/place.js";
-import { mirrored } from "../base/state-atom.js";
+import { readAtom } from "../base/state-atom.js";
 import { hasObligationSource } from "../state/obligations/source.js";
 import {
   authoredScope,
@@ -86,7 +86,7 @@ import {
   readingUnder,
 } from "../readings/passages.js";
 import { declarationFor, registry } from "../state/registry.js";
-import { readPart } from "../state/semantic-state.js";
+import { selectPart } from "../state/semantic-state.js";
 import {
   conversationsAbout,
   headingAfter,
@@ -391,7 +391,7 @@ function membersPart(element         , parts        ) {
   return true;
 }
 
-const widgetStates = readPart((root) => root.effective.widgets);
+const widgetStates = selectPart((root) => root.effective.widgets).atom;
 // The members a widget's answer picks, as the widget reads its own state: the value of
 // its `awaits` verb where that verb records a pick on the members it names
 // (`verbs`), folded from the authored initial values and every action in force
@@ -402,7 +402,7 @@ function picked(widget         )                       {
   const record = verb ? declarationFor(widget)?.verbs?.[verb]?.record : null;
   const value =
     verb && record?.kind === "attribute"
-      ? widgetStates().get(widget.id)?.state[verb]?.value
+      ? readAtom(widgetStates).get(widget.id)?.state[verb]?.value
       : null;
   return new Set(Array.isArray(value) ? value : []);
 }
@@ -487,7 +487,7 @@ function figurePart(figure         , parts        ) {
 // stand open.
 function question(element         )                                            {
   if (!element.id || !registry[element.localName]) return null;
-  const item = readObligations(mirrored).byId.get(`widget:${element.id}`);
+  const item = readObligations(readAtom).byId.get(`widget:${element.id}`);
   if (!hasObligationSource(item, "widget")) return null;
   if (item.state === "done") return { words: obligationEnding(item), settled: true };
   return item.next_actor === "user"
@@ -499,7 +499,7 @@ function question(element         )                                            {
 // about the part it heads, and the user's turn where one is theirs, as the outline's
 // owner gathered them (`conversationsAbout`).
 function conversations(place         )              {
-  const about = conversationsAbout(place);
+  const about = conversationsAbout(readAtom, place);
   if (!about) return null;
   return (h) =>
     h.span

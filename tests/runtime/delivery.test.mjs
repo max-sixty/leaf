@@ -71,7 +71,7 @@ function setupDelivery(t) {
   t.after(() => {
     window.happyDOM.cancelAsync();
     runtime.keyRefused = false;
-    const remaining = ledger.snapshot();
+    const remaining = applicationState.peek().unresolved;
     for (const entry of remaining) {
       applicationState.refuse(entry.event.attempt);
     }

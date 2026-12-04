@@ -68,6 +68,7 @@ import {
   finishViewExit,
   subscribeViewReveal,
 } from "../base/view-reveals.js";
+import { readAtom } from "../base/state-atom.js";
 
 const PAGE_VIEWS = "data-lf-page-views";
 const PLACE_KEY = "lf-view-place:";
@@ -176,7 +177,7 @@ function name(member: Element, stepped: boolean, revealed: boolean) {
 // Whether `member` holds the place a fragment names, which reaches inside a widget's
 // shadow tree as Leaf's own arrival does.
 const holds = (member: Element, fragment: string) => {
-  const target = elementNamed(fragment);
+  const target = elementNamed(readAtom, fragment);
   return Boolean(target) && under(target, member);
 };
 
@@ -227,7 +228,7 @@ function open(holder: Element, member: Element, from: number) {
 // names no such place, or the view already shows.
 export function entryView(url: URL, mayReveal: () => boolean) {
   const holder = document.querySelector(`[${PAGE_VIEWS}]`);
-  const target = holder && elementNamed(url.hash);
+  const target = holder && elementNamed(readAtom, url.hash);
   const member =
     holder && target && viewMembers(holder).find((each) => under(target, each));
   if (!holder || !member || member === shown.get(holder)) return null;

@@ -494,7 +494,7 @@ test("a heading counts the conversations about what it titles, as about its own 
     assert.deepEqual(
       [...document.querySelectorAll("h1, h2")].map((heading) => [
         heading.textContent,
-        conversationsAbout(heading)?.threads ?? 0,
+        conversationsAbout(readAtom, heading)?.threads ?? 0,
       ]),
       [
         ["Plan", 2],

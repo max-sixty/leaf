@@ -2,8 +2,8 @@
    delivered it, the interactive export's payload, and read-only views of the semantic
    root. Accepted facts are never installed here independently of application
    publication. */
-import { readPart, selectPart } from "./semantic-state.js";
-import type { AtomRead } from "../base/state-atom.js";
+import { selectPart } from "./semantic-state.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import type { AuthoredAllocations } from "../../types/contract.js";
 import type { SemanticDocument } from "./semantic-application.js";
 
@@ -123,7 +123,9 @@ export const runtimeResource = (path: string) => {
   return resource + located.hash;
 };
 
-// Each part the getters below read, through its own selection (`selectPart` / `readPart`).
+// Each part of the root the runtime reads, through its own selection (`selectPart`),
+// which a reader follows through `get` (`runtimeAtoms`), and the getters of `runtime`
+// read once (`readAtom`).
 const activePart = selectPart((root) => root.authoritative?.active ?? null);
 const browserPart = selectPart((root) => root.authoritative?.browser ?? null);
 const revisionPart = selectPart((root) => root.document.revision);
@@ -150,6 +152,12 @@ const livePart = selectPart((root) => root.document.live);
 const phasePart = selectPart((root) => root.phase);
 const documentPart = selectPart((root) => root.document);
 const workflowsPart = selectPart((root) => root.effective.workflows);
+const dataPart = selectPart((root) => root.data);
+const seqPart = selectPart(
+  (root) => root.authoritative?.browser.basis.through_seq ?? null,
+);
+const readingPart = selectPart((root) => root.authoritative?.reading ?? null);
+const eventsPart = selectPart((root) => root.authoritative?.events ?? []);
 
 export const runtimeAtoms = Object.freeze({
   active: activePart.atom,
@@ -168,46 +176,33 @@ export const runtimeAtoms = Object.freeze({
   phase: phasePart.atom,
   document: documentPart.atom,
   workflows: workflowsPart.atom,
+  data: dataPart.atom,
+  seq: seqPart.atom,
+  reading: readingPart.atom,
+  events: eventsPart.atom,
 });
-
-const part = {
-  active: activePart.read,
-  browser: browserPart.read,
-  revision: revisionPart.read,
-  live: livePart.read,
-  currentStamp: currentStampPart.read,
-  currentLabel: currentLabelPart.read,
-  data: readPart((root) => root.data),
-  seq: readPart((root) => root.authoritative?.browser.basis.through_seq ?? null),
-  reading: readPart((root) => root.authoritative?.reading ?? null),
-  state: statePart.read,
-  phase: phasePart.read,
-  versions: versionsPart.read,
-  seen: seenPart.read,
-  workflows: workflowsPart.read,
-  view: viewPart.read,
-  undo: undoPart.read,
-  events: readPart((root) => root.authoritative?.events ?? []),
-};
 
 // Whether a host capability, such as a bound file, a connection or the model, can
 // reach the page's server: a live page's, not an export's or a capture's.
-export const serverReachable = () => !offlineInteractive && Boolean(part.live());
+export const serverReachable = () =>
+  !offlineInteractive && Boolean(readAtom(runtimeAtoms.live));
 export const serverReachableWith = (get: AtomRead) =>
   !offlineInteractive && Boolean(get(runtimeAtoms.live));
 
 // Capture the active reading together with the revision that qualifies it.
 const shownActive = () => {
-  const active = part.active();
-  return active && part.revision() === active.revision ? active : null;
+  const active = readAtom(runtimeAtoms.active);
+  return active && readAtom(runtimeAtoms.revision) === active.revision ? active : null;
 };
 
+// Each getter reads its part once, as a press or a send reads it; a reader that follows
+// one reads it through `get` (`runtimeAtoms`).
 export const runtime = {
   get active() {
-    return part.active();
+    return readAtom(runtimeAtoms.active);
   },
   get browser() {
-    return part.browser();
+    return readAtom(runtimeAtoms.browser);
   },
   // Whether the document shows the active revision. Activation only moves forward
   // (the publisher refuses an answer whose active revision went back), so a document
@@ -217,55 +212,55 @@ export const runtime = {
     return shownActive() !== null;
   },
   get currentLabel() {
-    return part.currentLabel();
+    return readAtom(runtimeAtoms.currentLabel);
   },
   get currentRevision() {
-    return part.revision();
+    return readAtom(runtimeAtoms.revision);
   },
   get currentStamp() {
-    return part.currentStamp();
+    return readAtom(runtimeAtoms.currentStamp);
   },
   get data() {
-    return part.data();
+    return readAtom(runtimeAtoms.data);
   },
   get lastEventSeq() {
-    return part.seq();
+    return readAtom(runtimeAtoms.seq);
   },
   get reading() {
-    return part.reading();
+    return readAtom(runtimeAtoms.reading);
   },
   sessionReference: null as string | null,
   // Whether the server's latest answer refused this tab's key (`transport/layer-client.js`).
   keyRefused: false,
   get state() {
-    return part.state();
+    return readAtom(runtimeAtoms.state);
   },
   // The layer's `registry.json`, which fills this once it loads (registry.js).
   registry: {} as SemanticDocument["registry"] & Record<string, any>,
   get statePhase() {
-    return part.phase();
+    return readAtom(runtimeAtoms.phase);
   },
   get versions() {
-    return part.versions();
+    return readAtom(runtimeAtoms.versions);
   },
   // The newest revision any tab showed the page's user (host/since-seen.js), or null.
   get seen() {
-    return part.seen();
+    return readAtom(runtimeAtoms.seen);
   },
   get workflows() {
-    return part.workflows();
+    return readAtom(runtimeAtoms.workflows);
   },
   // The shown revision's server view, less its basis, as the publisher resolved it.
   get view() {
-    return part.view();
+    return readAtom(runtimeAtoms.view);
   },
   // The gestures that can still be taken back, newest first; empty between versions.
   get undo() {
-    return part.undo();
+    return readAtom(runtimeAtoms.undo);
   },
   // The log as the adopted reading holds it; an event carrying an `attempt` is the
   // receipt of the gesture that sent it.
   get events() {
-    return part.events();
+    return readAtom(runtimeAtoms.events);
   },
 };

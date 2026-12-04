@@ -100,9 +100,9 @@ import { scrollToElement } from "./anchor-travel.js";
 
 
 import {
-  placedThreadWith,
+  placedThread,
   placementsWith,
-  savedDraftPlaceWith,
+  savedDraftPlace,
 
 } from "../records/thread/placement.js";
 
@@ -224,8 +224,8 @@ const hasDiscussion = (replies                     , thread              ) =>
   !thread.resolved || repliesTo(replies, threadKey(thread));
 
 export function createAnnotationInventory({
-  placedAt = placedThreadWith,
-  savedAt = savedDraftPlaceWith,
+  placedAt = placedThread,
+  savedAt = savedDraftPlace,
   openThread,
   goToObligation,
   resumeDraft,

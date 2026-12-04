@@ -66,12 +66,7 @@ import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.j
 import { focusDestination, focused } from "../dom/focus.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import {
-  type AtomRead,
-  createStateAtom,
-  mirrored,
-  readAtom,
-} from "../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { drawn } from "../dom/focus-targets.js";
 import { repaint } from "../dom/repaint.js";
 
@@ -129,10 +124,10 @@ const standsOn = (anchor: Anchor) => {
 };
 // The choices on one anchor, from the threads' current reading.
 const anchorChoices = (anchor: Anchor | null) =>
-  reactionAvailable(mirrored)
+  reactionAvailable(readAtom)
     ? emojiChoices(
         reactionEmoji(),
-        anchor ? reactionsAt(threadList(), standsOn(anchor)) : [],
+        anchor ? reactionsAt(threadList(readAtom), standsOn(anchor)) : [],
       )
     : [];
 

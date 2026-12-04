@@ -25,17 +25,11 @@ import {
   inPage,
   leafSurface,
   pageDocument,
-  pageReadingVersion,
   settledAway,
 } from "../../readings/passages.js";
 import { Atom } from "/vendor/effect-ui.js";
-import { agentName, documentChangesAtom } from "../../state/semantic-state.js";
-import {
-  mirrorAtom,
-  mirrored,
-  readAtom,
-  type AtomRead,
-} from "../../base/state-atom.js";
+import { agentAtom, documentChangesAtom } from "../../state/semantic-state.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
 import { focusElement, type FocusDestination } from "../../dom/focus-targets.js";
@@ -49,12 +43,11 @@ import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import { livePoint } from "../../readings/pointed-place.js";
 import type { ScrollPlacement } from "../../dom/arrival-plan.js";
 import {
-  readThreads as readPageThreads,
+  type ThreadCollection,
   threadCollectionAtom,
   threadsBySection,
 } from "./state.js";
 import { threadAttention } from "./workflow.js";
-import { kept } from "../../state/kept.js";
 import { anchorPlacement, type Thread } from "./anchor-placement.js";
 export type {
   Placement,
@@ -96,11 +89,9 @@ export type {
 // inside one widget keep their order among themselves. A place in no tree at all — an
 // element a version activation has replaced — is no place, which is the same answer an
 // anchor that resolves nowhere gets.
-// Each reader here that a view follows takes `get` (`threadPlaceWith`,
-// `resolveThreadPlaceWith`), and follows through it the page as it is presented
-// (`presentDocument`), placement, and what settled away. Its name without `With` makes
-// the same reading for a Preact reader through the mirrors (base/state-atom.js,
-// `mirrored`), which follows placement and what settled away but not the presentation.
+// Each reader here takes `get` (`threadPlace`, `resolveThreadPlace`), and follows
+// through it the page as it is presented (`presentDocument`), placement, and what
+// settled away; a reading made once passes `readAtom`.
 export type PlacedAt = (id: string) => { place: Element | null } | null | undefined;
 type Placeable = Pick<import("../../../types/domain.js").Thread, "id" | "anchor">;
 // What settled away is read whether or not a place stands, since words a decision
@@ -113,23 +104,19 @@ const pagePlace = (
   return place?.isConnected && !leafSurface(place) && !away ? place : null;
 };
 
-const threadPlaceOf = (get: AtomRead, t: Placeable, placedAt: PlacedAt) =>
-  pagePlace(get, placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null));
-export const threadPlaceWith = (get: AtomRead, t: Placeable, placedAt: PlacedAt) => {
+export const threadPlace = (get: AtomRead, t: Placeable, placedAt: PlacedAt) => {
   get(documentChangesAtom);
-  return threadPlaceOf(get, t, placedAt);
+  return pagePlace(
+    get,
+    placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null),
+  );
 };
-export const threadPlace = (t: Placeable, placedAt: PlacedAt) =>
-  threadPlaceOf(mirrored, t, placedAt);
 
 /** Where anchor placement puts a thread, saved comment draft, or pending composer on the
- *  page (`records/thread/anchor-placement.js`). */
+ *  page (`records/thread/anchor-placement.js`), read through `get`. */
 export const placedThread = anchorPlacement.placedAt;
-export const placedThreadWith = anchorPlacement.placedAtWith;
 export const savedDraftPlace = anchorPlacement.savedAt;
-export const savedDraftPlaceWith = anchorPlacement.savedAtWith;
 export const pendingPlacement = anchorPlacement.pendingAt;
-export const pendingPlacementWith = anchorPlacement.pendingAtWith;
 export const placementsWith = anchorPlacement.placementsWith;
 
 // Travel reads the first passage segment or semantic element from canonical placement,
@@ -138,7 +125,7 @@ export const placementsWith = anchorPlacement.placementsWith;
 // (readings/pointed-place.js), which a target taller than the window would otherwise
 // leave off screen.
 export function threadDestination(id: string) {
-  const placement = placedThread(id);
+  const placement = placedThread(readAtom, id);
   const start = passageStart(targetSegments(placement));
   const where = start.length
     ? rangeOf(start)
@@ -181,12 +168,13 @@ export function threadLanding(
  *  resolved element once tracked (falling back to `sectionOf` for detached quotes without
  *  re-resolving), or `resolveAnchor` + `sectionOf` before `anchorPlacement.read()` has
  *  indexed the thread, excluding Leaf's own surfaces and settled-away suggestion slots. */
-function resolveThreadPlaceOf(
+export function resolveThreadPlace(
   get: AtomRead,
   thread: Placeable | null | undefined,
 ): Element | null {
+  get(documentChangesAtom);
   if (!thread) return null;
-  const placed = anchorPlacement.placedAtWith(get, thread.id);
+  const placed = anchorPlacement.placedAt(get, thread.id);
   if (placed?.place) return pagePlace(get, placed.place);
   if (!thread.anchor) return null;
   if (anchorPlacement.tracks(thread.id))
@@ -196,15 +184,6 @@ function resolveThreadPlaceOf(
     resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor),
   );
 }
-export const resolveThreadPlaceWith = (
-  get: AtomRead,
-  thread: Placeable | null | undefined,
-) => {
-  get(documentChangesAtom);
-  return resolveThreadPlaceOf(get, thread);
-};
-export const resolveThreadPlace = (thread: Placeable | null | undefined) =>
-  resolveThreadPlaceOf(mirrored, thread);
 
 // `items` filed under each node above where each stands (`at`), in their order: each
 // climbs once to the top of the page, shadow trees included.
@@ -220,26 +199,15 @@ export function filedAbove<T>(items: readonly T[], at: (item: T) => Node | null)
 }
 
 /** A filing of the page that every region's reading reads through `get`, made once for
- * all of them by `file`: in an atom for a reader that takes `get`, which follows the
- * page as it is presented (`presentDocument`) and what `file` reads through it, and in
- * a kept reading (state/kept.js) for a Preact reader, which reads it through the atom's
- * mirror (`mirrored`). The kept reading goes with the mirrors (base/state-atom.js). */
-export function pageFiling<T>(file: (get: AtomRead) => T): Atom.Atom<T> {
-  const atom = Atom.make((get) => {
+ * all of them by `file`: an atom, which follows the page as it is presented
+ * (`presentDocument`) and what `file` reads through it. */
+export const pageFiling = <T>(file: (get: AtomRead) => T): Atom.Atom<T> =>
+  Atom.make((get) => {
     get(documentChangesAtom);
     return file(get);
   });
-  mirrorAtom(
-    atom,
-    kept(() => {
-      pageReadingVersion();
-      return file(mirrored);
-    }),
-  );
-  return atom;
-}
 
-type PageThreads = ReturnType<typeof readPageThreads>;
+type PageThreads = ThreadCollection;
 type RegionThreads = PageThreads & {
   readonly places: ReadonlyMap<string, Element>;
 };
@@ -251,7 +219,7 @@ const filedThreads = pageFiling((get) => {
   const places = new Map<string, Element>();
   const placed: Thread[] = [];
   for (const thread of get(threadCollectionAtom).threads) {
-    const place = resolveThreadPlaceWith(get, thread);
+    const place = resolveThreadPlace(get, thread);
     if (!place) continue;
     places.set(thread.id, place);
     placed.push(thread);
@@ -423,14 +391,12 @@ type Conversations = {
 // question in the part around it, so a thread about a whole question counts under the
 // heading before the question, and the question's own heading previews none.
 //
-// Kept until something it read changes (state/kept.js, `kept`): the threads, a new value
+// One filing of the page (`pageFiling`), which follows the threads, a new value
 // whenever any thread's contents change, its turns included; the agent's name the
-// turns are said in; and the page's reading, since an anchor names an element of the
-// page.
-const gatherConversations = kept(() => {
-  pageReadingVersion();
-  const { threads } = readPageThreads();
-  const agent = agentName();
+// turns are said in; and where each stands.
+const gatheredConversations = pageFiling((get) => {
+  const { threads } = get(threadCollectionAtom);
+  const agent = get(agentAtom);
   const inside = new Map<Element, Conversations>();
   const headed = new Map<Element, Conversations>();
   const parents = new Map<Element, Element | null>();
@@ -445,7 +411,7 @@ const gatherConversations = kept(() => {
   };
   for (const thread of threads) {
     if (thread.resolved) continue;
-    const element = resolveThreadPlace(thread);
+    const element = resolveThreadPlace(get, thread);
     if (!element || !inPage(element)) continue;
     const attention = threadAttention(thread, agent);
     const these = {
@@ -461,8 +427,8 @@ const gatherConversations = kept(() => {
 });
 /** The open conversations about `place`: for a heading, about the part it heads; for
  * any other element, about it or anything it holds. Null where there are none. */
-export function conversationsAbout(place: Element) {
-  const { inside, headed } = gatherConversations();
+export function conversationsAbout(get: AtomRead, place: Element) {
+  const { inside, headed } = get(gatheredConversations);
   return (place.matches(HEADING) ? headed : inside).get(place) ?? null;
 }
 // The heading that heads `element`, the later in the page of two: the first heading met

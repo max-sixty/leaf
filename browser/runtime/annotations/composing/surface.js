@@ -86,7 +86,6 @@ import {
 import {
 
   createStateAtom,
-  mirrored,
   readAtom,
 
 } from "../../base/state-atom.js";
@@ -302,7 +301,7 @@ export function createResponseSurface({
   let fabPositionWaiters                               = [];
   const fabFocused = () => focused(readAtom, fabInlineOutlet ? null : document);
 
-  const fabDrawn = () => drawn(mirrored(composerOpenAtom) ? fabInput : fabBar);
+  const fabDrawn = () => drawn(readAtom(composerOpenAtom) ? fabInput : fabBar);
   const answerFabPosition = (positioned         ) => {
     // Physical completion cannot certify an editor hidden by its current seat.
     // Keep its waiters until a current placement commits it, or cancellation declines.
@@ -390,7 +389,7 @@ export function createResponseSurface({
     if (
       !(outlet instanceof Element) ||
       !fabAnchor.read() ||
-      !mirrored(composerOpenAtom)
+      !readAtom(composerOpenAtom)
     )
       return false;
     if (fabBar.parentNode !== outlet) {
@@ -429,7 +428,7 @@ export function createResponseSurface({
 
   function restoreFab({ place = true } = {}) {
     if (
-      (placement || !place || !fabAnchor.read() || !mirrored(composerOpenAtom)) &&
+      (placement || !place || !fabAnchor.read() || !readAtom(composerOpenAtom)) &&
       fabBar.parentElement === responseHome &&
       (!fabInlineOutlet || fabInlineOutlet === responseHome)
     )
@@ -490,7 +489,7 @@ export function createResponseSurface({
     // draft. Its original anchor remains the event's meaning; its containing
     // subject supplies only a place to keep the editor visible and editable. An
     // explicitly detached quote never named that subject as its resolved location.
-    return mirrored(composerOpenAtom) &&
+    return readAtom(composerOpenAtom) &&
       anchor.quote &&
       !anchor.detached &&
       sameAnchor(anchor, fabAnchor.read())
@@ -508,7 +507,7 @@ export function createResponseSurface({
           return standingAnchor();
         },
         get open() {
-          return mirrored(composerOpenAtom);
+          return readAtom(composerOpenAtom);
         },
         get rests() {
           return Boolean(resting);
@@ -590,7 +589,7 @@ export function createResponseSurface({
     const anchor = fabAnchor.read();
     fabBar.toggleAttribute(
       "data-lf-target-only",
-      Boolean(anchor && !mirrored(composerOpenAtom)),
+      Boolean(anchor && !readAtom(composerOpenAtom)),
     );
     composer.syncResponseOptions(anchor);
     if (!anchor) return;
@@ -679,7 +678,7 @@ export function createResponseSurface({
     const anchor = fabAnchor.read();
     if (!anchor || !activePlacement) return;
     // A bare selection's bar is the selection's, and goes with it.
-    if (anchor.quote && !mirrored(composerOpenAtom) && !fabHoldsCapturedPassage())
+    if (anchor.quote && !readAtom(composerOpenAtom) && !fabHoldsCapturedPassage())
       updateFab();
     else standFab();
   }
@@ -1013,7 +1012,7 @@ export function createResponseSurface({
     handoff.intent = restrictUserIntent(
       handoff.intent,
       () =>
-        mirrored(composerOpenAtom) && stands() && sameAnchor(anchor, fabAnchor.read()),
+        readAtom(composerOpenAtom) && stands() && sameAnchor(anchor, fabAnchor.read()),
     );
     void fabPositioned().then((positioned) => {
       if (handoff !== fabFocusHandoff) return;
@@ -1039,7 +1038,7 @@ export function createResponseSurface({
       !revealResponseHome ||
       fabBar.parentElement !== responseHome ||
       !fabAnchor.read() ||
-      !mirrored(composerOpenAtom)
+      !readAtom(composerOpenAtom)
     )
       return;
     if (!fabFocusHandoff?.intent.handoff(revealResponseHome)) {

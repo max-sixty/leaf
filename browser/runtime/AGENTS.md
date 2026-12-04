@@ -140,7 +140,7 @@ Python, rather than combining the readiness stamps itself.
 
 An Effect UI view draws a change a microtask after the call that asked for it, so code
 that reads what a draw leaves waits on that draw's promise (`readings/effect-root.ts`).
-A view's owner reads state through `readPart` selectors that return exactly what the
+A view's owner reads state through selections (`selectPart`) that return exactly what the
 view draws and passes their answers as props, so the view draws again only when an
 answer changes; a Mount that runs a writer which reads state runs it in a signals
 `effect`.

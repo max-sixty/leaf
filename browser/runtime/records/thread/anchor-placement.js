@@ -76,8 +76,8 @@ import { placePoints } from "../../readings/pointed-place.js";
 import { threadKey, threadNames } from "../../state/thread/model.js";
 import { messageHolding } from "./selectors.js";
 import {
-  createStateAtom,
-  mirrored,
+  invalidate,
+  invalidation,
 
 
 } from "../../base/state-atom.js";
@@ -91,8 +91,6 @@ import { inChrome } from "../../base/ui-marks.js";
 
 /** Where anchor placement puts a thread, a saved draft or the comment being composed, as
  * the readers it serves read it. */
-
-
 
 
 
@@ -187,8 +185,11 @@ const SAVED = "\u0000saved:";
 
 export function createAnchorPlacement() {
   const placed = new Map                   ();
-  const version = createStateAtom(0);
-  const pendingVersion = createStateAtom(0);
+  // Moved as a thread or a saved draft is placed again, and as the pending composer's
+  // anchor is, once those who hear are told (`tell`), so a reading that follows either
+  // through `get` reads placement again (base/state-atom.js, "Invalidations").
+  const moved = invalidation();
+  const pendingMoved = invalidation();
   let pendingPlaced                                   = null;
   let pendingAnchor                = null;
   let names = new Map                ();
@@ -210,8 +211,8 @@ export function createAnchorPlacement() {
   // Which placement of the threads and the draft stands, moved as soon as one changes,
   // which a reading of either reads (state/kept.js, `version`), so a reading kept from
   // placement is made again once one moves. Placement settles only when asked, so the
-  // version names settling as its catch-up. The version signal, which a view reading
-  // placement while drawing hears as one reading `placedAt` does, moves only when those
+  // version names settling as its catch-up. The invalidations, which a view reading
+  // placement while drawing follows as one reading `placedAt` does, move only when those
   // who hear are told, which for a read inside a script waits until after it (`settle`).
   const placements = keptVersion(() => settle(false));
   const renamedIds = new Set        ();
@@ -377,8 +378,8 @@ export function createAnchorPlacement() {
       before.size !== placed.size ||
       [...placed].some(([id, placement]) => !samePlacement(before.get(id), placement));
     if (placedChanged || pendingChanged) placements.move();
-    if (placedChanged) version.set(version.peek() + 1);
-    if (pendingChanged) pendingVersion.set(pendingVersion.peek() + 1);
+    if (placedChanged) invalidate(moved);
+    if (pendingChanged) invalidate(pendingMoved);
     return { readings, draft: { ...draft, resolved: resolvedDraft }, action };
   }
   // Bring placement to the page as it is now, the changes the watcher hasn't delivered
@@ -444,28 +445,29 @@ export function createAnchorPlacement() {
       pending,
     };
     unheard.clear();
-    if (placedChanged) version.set(version.peek() + 1);
-    if (pending) pendingVersion.set(pendingVersion.peek() + 1);
+    if (placedChanged) invalidate(moved);
+    if (pending) invalidate(pendingMoved);
     for (const hear of hearers) hear(change);
   }
-  // Where a thread stands, a saved draft and the pending composer: placement settled
-  // first, then followed through `get` by the view reading it, which hears it move once
-  // its hearers are told (`tell`), and by a reading kept from it (`placements`).
-  function settledFor(get          , moved                   ) {
+  // Where a thread stands, a saved draft and the pending composer, read through `get`,
+  // or once with `readAtom`: placement settled first, then followed by the view reading
+  // it, which hears it move once its hearers are told (`tell`), and by a reading kept
+  // from it (`placements`).
+  function settledFor(get          , which              ) {
     settle(false);
-    get(moved.atom);
+    get(which);
     placements.read();
   }
-  function placedAtWith(get          , id                           ) {
-    settledFor(get, version);
+  function placedAt(get          , id                           ) {
+    settledFor(get, moved);
     return id == null ? undefined : placed.get(names.get(id)?.id ?? id);
   }
-  function savedAtWith(get          , context        ) {
-    settledFor(get, version);
+  function savedAt(get          , context        ) {
+    settledFor(get, moved);
     return placed.get(SAVED + context);
   }
-  function pendingAtWith(get          ) {
-    settledFor(get, pendingVersion);
+  function pendingAt(get          ) {
+    settledFor(get, pendingMoved);
     return pendingPlaced;
   }
   return Object.freeze({
@@ -479,14 +481,11 @@ export function createAnchorPlacement() {
     // them follows it, as the margin's does: a count that moves whenever one of them is
     // placed again. A reading settles nothing; the reader that reads where each stands
     // (`placedAt`) settles placement first, and a move that settling finds moves this.
-    placementsWith: (get          ) => get(version.atom),
-    placedAt: (id                           ) => placedAtWith(mirrored, id),
-    placedAtWith,
+    placementsWith: (get          ) => get(moved),
+    placedAt,
     // Where the saved comment draft with this context stands, placed as a thread is.
-    savedAt: (context        ) => savedAtWith(mirrored, context),
-    savedAtWith,
-    pendingAt: () => pendingAtWith(mirrored),
-    pendingAtWith,
+    savedAt,
+    pendingAt,
     tracks: (id        ) => byId.has(names.get(id)?.id ?? id),
   });
 }

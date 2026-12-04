@@ -1192,8 +1192,9 @@ export function wireInput(
     following = documentRuntime.registry.subscribe(boxInputsAtom, () => {
       if (!painting) ask();
     });
-    invalidate(boxMoved);
     repaint();
+    // The readings of the box read the field its paint has drawn, and read it gone.
+    invalidate(boxMoved);
     return () => {
       connected = false;
       following?.();
@@ -1212,6 +1213,7 @@ export function wireInput(
       watchError.disconnect();
       watchedError = false;
       passErrorsAt(ta);
+      invalidate(boxMoved);
     };
   });
   if (!frame && lasting) paint();

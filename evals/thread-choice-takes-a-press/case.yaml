@@ -32,7 +32,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/73",
+     "format": "leaf-delivery/74",
      "id": "42e90c8c",
      "created_at": 1793492930.0903082,
      "acknowledge": null,
@@ -168,7 +168,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/73",
+         "format": "leaf-delivery/74",
          "id": "d97658bb",
          "created_at": 1793492930.747287,
          "acknowledge": null,
@@ -273,7 +273,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/73",
+         "format": "leaf-delivery/74",
          "id": "42e90c8c",
          "created_at": 1793492930.0903082,
          "acknowledge": null,
@@ -374,7 +374,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/73",
+         "format": "leaf-delivery/74",
          "id": "c41d9a07",
          "created_at": 1793492930.747287,
          "acknowledge": null,
@@ -480,7 +480,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/73",
+         "format": "leaf-delivery/74",
          "id": "7e20b4d9",
          "created_at": 1793492930.747287,
          "acknowledge": null,

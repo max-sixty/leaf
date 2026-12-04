@@ -2247,8 +2247,10 @@ _TEXT = {
     "update-status": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['item']!r} is a user update you owe an answer to, not a to-do; answer"
-            " it with `leaf thread reply` or `leaf page stamp`, or mark it running with"
+            f"{v['item']!r} is a user update, not a to-do; the reply or stamped"
+            " version that takes it in settles it, as its `answer` under"
+            " `activity.obligations` in `leaf page state <page>` says where it owes"
+            " one. Or mark it running with"
             f' `leaf task status <page> {v["item"]} running --text "<what you are doing>"`'
         ),
     ),
@@ -2498,6 +2500,9 @@ _TEXT = {
         _VERSION_ANSWERS,
         lambda at, v: (
             f"response {v['reference']!r} requires {v['answer']}, not a reply"
+            if v["answer"]
+            else f"response {v['reference']!r} is answered by a stamped version, not"
+            " a reply, and nothing is owed for it now"
         ),
     ),
     "title-fitted": lambda at, v: (

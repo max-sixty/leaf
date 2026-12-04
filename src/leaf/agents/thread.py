@@ -1318,13 +1318,17 @@ def post_response(
     """
     address = response_address(reference)
     if address["kind"] != "reply":
+        # The delivery froze what its markup had to hold then; a later pick may have
+        # changed it, so the refusal names the answer owed now, or none.
+        page_dir = Path(address["page"])
+        owed = current_responses(page_dir, read_events(page_dir)).get(address["action"])
         raise Rejected(
             [
                 Finding(
                     "not-a-reply",
                     values={
                         "reference": reference,
-                        "answer": answer_command(address, Path(address["page"])),
+                        "answer": answer_command(owed, page_dir) if owed else None,
                     },
                 )
             ]

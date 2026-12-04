@@ -3,9 +3,22 @@
  * The inherited property carries the document's presentation boundary across the
  * shadow root without JavaScript copying it onto every host. */
 @layer {
-  [hidden]:not([hidden="until-found"]),
-  :host([hidden]:not([hidden="until-found"])) {
+  [hidden]:not([hidden="until-found"], [data-lf-view]),
+  :host([hidden]:not([hidden="until-found"], [data-lf-view])) {
     display: none !important;
+  }
+  /* Paper prints every member of a view, as in the document (base.css). */
+  @media not print {
+    [data-lf-view][hidden],
+    :host([data-lf-view][hidden]) {
+      display: none !important;
+    }
+  }
+  @media print {
+    [data-lf-view][hidden],
+    :host([data-lf-view][hidden]) {
+      display: block;
+    }
   }
   @media screen {
     /* A fold Leaf restores as it arrives shows at rest, as in the document (base.css). */

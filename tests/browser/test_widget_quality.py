@@ -96,7 +96,7 @@ customElements.define(
 """
 
 
-# Inactive tabs keep until-found boxes; visibility decides which panel is readable.
+# A tab that isn't shown is hidden, so visibility says which panel is readable.
 SHOWN_PANELS = """() => [...document.querySelectorAll('lf-tab')]
   .filter((panel) => panel.querySelector('p').checkVisibility())
   .map((panel) => panel.id)"""

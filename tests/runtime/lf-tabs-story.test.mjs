@@ -459,11 +459,11 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
     '<lf-tabs id="inner-tabs">' +
     '<div data-lf-gen="1"><span class="lf-tab-name" id="strip-label">First copper</span></div>' +
     '<lf-tab id="tab-1" label="First copper"><p id="t1-p">copper one and copper two</p></lf-tab>' +
-    '<lf-tab id="tab-2" label="Second" hidden="until-found"><p id="t2-p">plain</p></lf-tab>' +
-    '<lf-tab id="tab-3" label="Third" hidden="until-found"><div id="t3-host"></div></lf-tab>' +
+    '<lf-tab id="tab-2" label="Second" data-lf-view hidden><p id="t2-p">plain</p></lf-tab>' +
+    '<lf-tab id="tab-3" label="Third" data-lf-view hidden><div id="t3-host"></div></lf-tab>' +
     "</lf-tabs>" +
     "</lf-part>" +
-    '<lf-part id="part-b" label="Details" hidden="until-found"><p id="b-prose">copper detail</p></lf-part>' +
+    '<lf-part id="part-b" label="Details" data-lf-view hidden><p id="b-prose">copper detail</p></lf-part>' +
     "</lf-parts>" +
     '<lf-tabs id="other-tabs">' +
     '<lf-tab id="o1" label="Other"><p>nothing</p></lf-tab>' +

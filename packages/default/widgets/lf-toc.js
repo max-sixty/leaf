@@ -11,8 +11,8 @@
  * destination's id changes. Rows are keyed by their heading, so a revision that keeps a
  * heading, or replaces it with one of the same authored id or in the same identified
  * destination (`keyOf`), keeps its row's nodes, and focus on its link. Every link is a real fragment link: the browser owns its
- * navigation, history, :target state, wheel input and scroll restoration, and
- * hidden-until-found reveals a disclosure or tab containing the target. On an initial
+ * navigation, history, :target state, wheel input and scroll restoration, and Leaf's
+ * fragment travel reveals a disclosure or tab containing the target. On an initial
  * load the shared arrival pass runs after all widgets settle, so it can honor a
  * generated target that did not exist during HTML parsing.
  *

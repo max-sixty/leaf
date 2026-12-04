@@ -5,7 +5,13 @@
    reading, and extracts bounded word-aligned display context (`contextAround`) for
    Search and Design descriptions. */
 
-import { closestAcross, drawn, renderedParent, skipper } from "../lib/shadow-tree.js";
+import {
+  closestAcross,
+  drawn,
+  hiddenView,
+  renderedParent,
+  skipper,
+} from "../lib/shadow-tree.js";
 import { textUnits } from "../lib/text-alignment.js";
 import { excerptWords } from "../lib/words.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
@@ -15,8 +21,9 @@ import { EDGE, neighbourhood, spanOf, withinCell } from "./segment-text.js";
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Search can travel into native disclosures and hidden-until-found widget panels,
-// but cannot expose source data hidden by CSS. Keep that presentation question out of
+// Search can travel into native disclosures, hidden-until-found folds and the members
+// of a widget's views it doesn't show, such as an unchosen tab's panel, but cannot
+// expose source data hidden by CSS. Keep that presentation question out of
 // the shared reading: stored quote resolution and file comparisons do not read styles.
 // display: contents has no box of its own yet still speaks through its children, and
 // visibility may be restored by a descendant, so neither is an ancestor veto.
@@ -27,14 +34,15 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // `visibility: visible`, after the `hidden` attributes over the word. A long text
 // document's rows stand in such runs (lf-text-document.js, `run`), and each run's
 // forced style also recounted the line numbers of every run styled before it: over the
-// 616 runs of an 80,000-line document, from 6 ms a run to 32, 11.6 s in all. CSS
-// inside an off-screen `auto` box goes unread until the box draws, in either
-// direction: a word it hides counts, and a word it shows under a `hidden` element
-// doesn't. Leaf's own `auto` boxes are those runs, whose rows hold only text. A word in a fold (a closed tab's `hidden="until-found"` panel, a
-// shut details) is still asked of its own element, though the fold is styled whole the
-// first time a search reads inside it, since widgets hide words there by CSS: asking
-// the fold instead added 56 matches to a search for "the" on the corpus (2,651 against
-// 2,595), from widgets such as lf-playground and lf-chart.
+// 616 runs of an 80,000-line document, from 6 ms a run to 32, 11.6 s in all. CSS inside
+// an off-screen `auto` box goes unread until the box draws, in either direction: a word
+// it hides counts, and a word it shows under a `hidden` element doesn't. Leaf's own
+// `auto` boxes are those runs, whose rows hold only text. A word in a fold (a closed
+// tab's `hidden` panel, a `hidden="until-found"` fold, a shut details) is still asked
+// of its own element, though the browser styles what the fold holds to answer, since
+// widgets hide words there by CSS: asking the fold instead added 56 matches to a search
+// for "the" on the corpus (2,651 against 2,595), from widgets such as lf-playground and
+// lf-chart.
 function searchableWords() {
   const styles = new Map();
   const reachable = new Map();
@@ -49,7 +57,7 @@ function searchableWords() {
     if (kept !== undefined) return kept;
     const css = style(el);
     const result =
-      css.display !== "none" &&
+      (css.display !== "none" || hiddenView(el)) &&
       (css.contentVisibility !== "hidden" ||
         el.getAttribute("hidden") === "until-found") &&
       canReveal(renderedParent(el));

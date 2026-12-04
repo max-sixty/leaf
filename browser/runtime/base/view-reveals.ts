@@ -1,10 +1,8 @@
 /* Holder-scoped view helpers shared between Leaf startup (`effect-widget.js`) and
-   mounted Leaf (`records/views.js`): one reveal bus, one shadow-root `beforematch`
-   bridge, and one token-guarded exit cleanup so startup and mounted Leaf never
-   duplicate listeners, exit logic, or reveal handling. */
+   mounted Leaf (`records/views.js`): one reveal bus and one token-guarded exit cleanup
+   so startup and mounted Leaf never duplicate exit logic or reveal handling. */
 
 const viewRevealListeners = new WeakMap<Element, Set<(member: Element) => void>>();
-const observedShadowRoots = new WeakSet<ShadowRoot>();
 const activeViewExit = new WeakMap<Element, symbol>();
 
 export const subscribeViewReveal = (
@@ -26,35 +24,6 @@ export const emitViewReveal = (holder: Element, member: Element) => {
   const listeners = viewRevealListeners.get(holder);
   if (!listeners) return;
   for (const listener of [...listeners]) listener(member);
-};
-
-// Ensure `window.lfViews.reveal` is wired (bridging prepaint during startup before
-// `records/views.js` replaces it) and forward non-composed `beforematch` reveals once
-// per `ShadowRoot` through that same `window.lfViews.reveal` hook.
-export const ensurePrepaintReveal = (holder: Element) => {
-  if (!window.lfViews.reveal) {
-    window.lfViews.reveal = (targetHolder, member) => {
-      activeViewExit.delete(targetHolder);
-      window.lfViews.keep(targetHolder, member, null);
-      emitViewReveal(targetHolder, member);
-    };
-  }
-  const root = holder.getRootNode();
-  if (!(root instanceof ShadowRoot) || observedShadowRoots.has(root)) return;
-  observedShadowRoots.add(root);
-  root.addEventListener(
-    "beforematch",
-    (event) => {
-      const member = event.target;
-      if (
-        member instanceof HTMLElement &&
-        member.parentElement &&
-        member.hasAttribute("data-lf-view")
-      )
-        window.lfViews.reveal?.(member.parentElement, member);
-    },
-    true,
-  );
 };
 
 // Claim or clear the holder's active exit transition. The returned cleanup runs

@@ -1379,8 +1379,8 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
     # The tablist says which way its names run: the column down, the row across.
     queue_strip = page.locator("#queue > [data-lf-gen] .lf-tabstrip")
     expect(queue_strip).to_have_attribute("aria-orientation", "vertical")
-    # Growing the open panel's height resizes the host without resizing the sticky side
-    # rail, so a user-scrolled rail keeps its scroll position.
+    # Growing the open panel's height must not resize the observed bar or reset the
+    # user's scroll position in the sticky side rail.
     page.evaluate("""() => {
       const strip = document.querySelector('#queue > [data-lf-gen] .lf-tabstrip');
       strip.scrollTop = 0;

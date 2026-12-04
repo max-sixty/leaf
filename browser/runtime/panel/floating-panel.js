@@ -907,6 +907,7 @@ export function createFloatingPanel({
     paint,
     whenCommitted,
     focusPageField,
+    resumeDraft,
     onReplySent: (key) => {
       // The user's turn lets go of the height a press held (`pressAt`).
       opening.room = null;

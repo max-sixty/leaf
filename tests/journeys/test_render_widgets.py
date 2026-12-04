@@ -241,10 +241,6 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     assert narrow["barBottom"] <= narrow["panelTop"] + 1, narrow
     assert narrow["panelWidth"] == pytest.approx(narrow["barWidth"], abs=1), narrow
     expect(page.locator("#queue > [data-lf-gen] .lf-tabstrip")).to_be_hidden()
-    page.locator("#queue > [data-lf-gen] .lf-tabbar-toggle").click()
-    expect(page.locator("#queue > [data-lf-gen] .lf-tabstrip")).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(page.locator("#queue > [data-lf-gen] .lf-tabstrip")).to_be_hidden()
 
     # As a scrolling page's root set, a side list keeps the page's history but is a
     # box: nothing sticks, so a switch preserves the current page location.

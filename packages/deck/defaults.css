@@ -60,29 +60,35 @@ lf-deck[data-lf-deck-flying] {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  gap: 3px;
   flex: 1;
   min-inline-size: 0;
   max-inline-size: 28px;
   block-size: 24px;
   padding-block: 0 3px;
 }
-.lf-deck-pip-here {
+.lf-deck-pip-mark {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  inline-size: 100%;
+}
+.lf-deck-pip-mark::before,
+.lf-deck-pip-mark::after {
+  content: "";
   display: block;
   inline-size: 100%;
-  block-size: 2px;
   border-radius: 999px;
+}
+.lf-deck-pip-mark::before {
+  block-size: 2px;
   background: transparent;
   transition: background-color var(--lf-motion-mark) var(--lf-motion-ease);
 }
-.lf-deck-pip-here[data-lf-current] {
+.lf-deck-pip[aria-current="step"] > .lf-deck-pip-mark::before {
   background: var(--lf-ink);
 }
-.lf-deck-pip-bar {
-  display: block;
-  inline-size: 100%;
+.lf-deck-pip-mark::after {
   block-size: 4px;
-  border-radius: 999px;
   background: var(--lf-rule);
   transition:
     background-color var(--lf-motion-mark) var(--lf-motion-ease),
@@ -91,13 +97,13 @@ lf-deck[data-lf-deck-flying] {
 /* Card status uses Leaf's canonical party/settled marks (tokens.css, "Leaf's own
    marks"): green for On Me (waiting on user), blue for waiting on the agent, and
    muted settled ink once answered so remaining green items stand out. */
-.lf-deck-pip-bar[data-lf-state="waiting"] {
+.lf-deck-pip[data-lf-state="waiting"] > .lf-deck-pip-mark::after {
   background: var(--lf-ok);
 }
-.lf-deck-pip-bar[data-lf-state="agent"] {
+.lf-deck-pip[data-lf-state="agent"] > .lf-deck-pip-mark::after {
   background: var(--lf-accent);
 }
-.lf-deck-pip-bar[data-lf-state="done"] {
+.lf-deck-pip[data-lf-state="done"] > .lf-deck-pip-mark::after {
   background: var(--lf-muted);
 }
 .lf-deck-summary {
@@ -105,15 +111,15 @@ lf-deck[data-lf-deck-flying] {
   font: inherit;
 }
 @media (hover: hover) {
-  button.lf-deck-pip:hover > .lf-deck-pip-bar {
+  button.lf-deck-pip:hover > .lf-deck-pip-mark::after {
     transform: scaleY(1.35);
   }
-  button.lf-deck-pip:hover
-    > .lf-deck-pip-bar:not(
+  button.lf-deck-pip:hover:not(
       [data-lf-state="waiting"],
       [data-lf-state="agent"],
       [data-lf-state="done"]
-    ) {
+    )
+    > .lf-deck-pip-mark::after {
     background: var(--lf-muted);
   }
 }
@@ -277,41 +283,12 @@ lf-deck[data-lf-deck-flying] {
   html[data-lf-interactive] lf-deck {
     --lf-deck-top: var(--lf-top);
   }
-  html[data-lf-interactive]
-    lf-deck
-    > [data-lf-gen]
-    > .lf-deck-drawing
-    > .lf-deck-sentinel {
-    block-size: 1px;
-    margin-block-end: -1px;
-    pointer-events: none;
-  }
   html[data-lf-interactive] lf-deck > [data-lf-gen] > .lf-deck-drawing > .lf-deck-bar {
     position: sticky;
     top: var(--lf-deck-top);
     --lf-head-inset: 0px;
     z-index: 3;
     background: var(--lf-paper);
-  }
-  html[data-lf-interactive]
-    lf-deck
-    > [data-lf-gen]
-    > .lf-deck-drawing
-    > .lf-deck-bar::after {
-    content: "";
-    position: absolute;
-    inset-inline: 0;
-    inset-block-end: 0;
-    block-size: 1px;
-    background: transparent;
-    pointer-events: none;
-  }
-  html[data-lf-interactive]
-    lf-deck
-    > [data-lf-gen]
-    > .lf-deck-drawing
-    > .lf-deck-bar[data-lf-stuck]::after {
-    background: var(--lf-rule);
   }
   html[data-lf-interactive] lf-deck > [data-lf-view],
   html[data-lf-interactive] lf-deck > [data-lf-gen] > .lf-deck-drawing > .lf-deck-end {

@@ -1154,11 +1154,6 @@
           "type": "array",
           "items": { "type": "string" }
         },
-        "gated_by": {
-          "description": "On a widget obligation: the ids of open updates or to-dos currently gating this obligation off On Me (`obligations`).",
-          "type": "array",
-          "items": { "type": "string" }
-        },
         "start": {
           "description": "On a to-do: the start in force on it, whose text is the line the agent last said of it, or null.",
           "anyOf": [{ "$ref": "#/$defs/Start" }, { "type": "null" }]
@@ -1212,8 +1207,7 @@
                 { "type": "null" }
               ]
             }
-          },
-          "required": ["gated_by"]
+          }
         },
         {
           "properties": {

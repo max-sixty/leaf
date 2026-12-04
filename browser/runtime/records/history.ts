@@ -87,9 +87,10 @@
  * update, then places the page. The browser applies the traversal some time after its
  * navigate event, and Firefox and WebKit change the page as they do, even though the
  * traversal is intercepted with `scroll: "manual"`. Both reveal the element the
- * entry's fragment names, WebKit then scrolls to it, and Firefox restores the
- * destination's saved offset (Firefox 157 and WebKit 27.2; Firefox's nsDocShell never
- * reads the suppression the Navigation API sets). That overwrote the placement: Back
+ * entry's fragment names where a `hidden="until-found"` fold holds it, WebKit then
+ * scrolls to it, and Firefox restores the destination's saved offset (Firefox 157 and
+ * WebKit 27.2; Firefox's nsDocShell never reads the suppression the Navigation API
+ * sets). That overwrote the placement: Back
  * to a since-hidden `#tabbed` left it 471px down in Firefox, where Chromium landed it
  * at 59px. So once the browser has applied the traversal (`traversalApplied`), the
  * page scrolls back by however far the first block on screen moved since the

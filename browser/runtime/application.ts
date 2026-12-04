@@ -7,7 +7,7 @@
    and the public widget facade reach the mounted application through host/mounted.js. */
 import { effect, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "./base/effect-runtime.js";
-import { mirrored, readAtom, type AtomRead } from "./base/state-atom.js";
+import { createStateAtom, mirrored, readAtom, type AtomRead } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive } from "./state/context.js";
 import {
   applicationState,
@@ -37,6 +37,7 @@ import { createStateApplication } from "./host/state-application.js";
 import { createStateFeed } from "./host/state-feed.js";
 import { createSinceSeen } from "./host/since-seen.js";
 import { draft } from "./records/draft-delivery.js";
+import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
 import { createUndo } from "./records/undo.js";
@@ -45,7 +46,7 @@ import { createThreadPresentation } from "./records/thread/presentation.js";
 import { createThreadDestinations } from "./records/thread/destination.js";
 import { createThreadActions } from "./records/thread/actions.js";
 import { createReadTracking } from "./records/thread/read.js";
-import { renderMarginThread } from "./records/thread/inline.js";
+import { renderMarginThread, surfaceContext } from "./records/thread/inline.js";
 import {
   createHeldReading,
   showHeld,
@@ -90,7 +91,6 @@ import {
 import { createEngagement } from "./annotations/composing/engagement.js";
 import { publishInputHint, wireInput } from "./annotations/composing/input.js";
 import {
-  composerAbout,
   composerDraft,
   composerOpenAtom,
   fabBar,
@@ -127,7 +127,7 @@ import { paintCoreControls } from "./dom/keyboard/control-keys.js";
 import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
 import { reflectFirstScopes, reflectKeys } from "./dom/keyboard/scopes.js";
 import { reportCarried, reportPageError } from "./transport/layer-client.js";
-import type { ContentVersion } from "../types/domain.js";
+import type { Anchor, ContentVersion } from "../types/domain.js";
 import type { DeliveryHandle } from "./records/pending/state.js";
 import type { CreateComment } from "./records/thread/actions.js";
 import type * as AnnotationOverlay from "./annotations/annotation-overlay/index.js";
@@ -490,14 +490,19 @@ function createApplication({
   const queueActions = createQueueActions({
     arrive: (item) => queueWalk.arriveAtItem(item),
   });
+  // The bar's target, which the comment box's surface sets as its bar stands
+  // (annotations/composing/surface.js, `fabAnchor`) and the thread presenter, made
+  // before that surface, reads.
+  const fabAnchor = createStateAtom<Anchor | null>(null, { equals: alike });
+  const barTarget = (get: AtomRead) => get(fabAnchor.atom);
   // The anchor of an open box, not a bar that only names a target or offers reactions,
   // so a widget reading `readThreads(get).composing` follows the box opening and closing.
   const composingAnchor = (get: AtomRead) =>
-    get(composerOpenAtom) ? get(responseSurface.fabAnchorAtom) : null;
+    get(composerOpenAtom) ? barTarget(get) : null;
   const compositionSurface = {
-    active: () => {
-      const anchor = composingAnchor(mirrored);
-      return anchor ? { anchor, about: composerAbout() } : null;
+    active: (get: AtomRead) => {
+      const anchor = composingAnchor(get);
+      return anchor ? { anchor, about: composerDraft(get).about } : null;
     },
     node: () => fabBar,
     open: (...args: Parameters<typeof responseSurface.commentOnTarget>) =>
@@ -652,10 +657,19 @@ function createApplication({
     openPageMap: (...args) => pageMapDialog.openPageMap(...args),
     pageMapDialogContains: (...args) => pageMapDialog.pageMapDialogContains(...args),
     // A card a gesture opens draws its thread outside the presenter's paint, and
-    // follows what it read, its messages' ages among them, until the card draws again
-    // or closes (thread-preview.js, `stopDraw`).
+    // follows what it read until the card draws again or closes (thread-preview.js,
+    // `stopDraw`). The news it holds shows as the margin's presenter draws it again.
     renderMarginThread: (host, thread, outlets) =>
-      follow(() => renderMarginThread(host, thread, inlineView, outlets)),
+      follow(() =>
+        renderMarginThread(
+          host,
+          thread,
+          surfaceContext(mirrored),
+          inlineView,
+          outlets,
+          () => marginPresentation?.present() ?? Promise.resolve(),
+        ),
+      ),
     marksFor: (id) => anchorPaint.marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
   });
@@ -675,7 +689,7 @@ function createApplication({
     drawingPaint,
     pageGeometry,
     readDraft: composerDraft,
-    activeActionAnchor: () => responseSurface.fabAnchorAt(mirrored),
+    activeActionAnchor: barTarget,
     // Where a thread stands now, put up for a user carried there from a box a surface
     // stopped drawing: the surface drawing it, its margin card, or the floating panel.
     openThread: (id, options) =>
@@ -899,7 +913,7 @@ function createApplication({
   // Goes to an obligation by its id, which is also its row's on an On list: an
   // update's or a to-do's at its row's arrival, a question asked in words at its
   // message, and any other where the walk would.
-  const openObligation = (id: string) => {
+  const openObligation = (id: string, options?: { from?: Element | null }) => {
     const item = readObligations(readAtom).byId.get(id);
     if (!item) return Promise.resolve(false);
     if (hasObligationSource(item, "update") || hasObligationSource(item, "todo"))
@@ -910,7 +924,7 @@ function createApplication({
         part: "message",
       });
     }
-    return queueWalk.goToObligation(item);
+    return queueWalk.goToObligation(item, options);
   };
 
   if (offlineInteractive) applicationState.setHostAvailable(false);
@@ -991,6 +1005,7 @@ function createApplication({
     revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
     createComment: (command) => threadActions.create(command)?.delivery ?? null,
     drawingEdits,
+    fabAnchor,
   });
   reactions = createReactionController({
     marginEntryChoices: overlay?.marginEntryChoices,

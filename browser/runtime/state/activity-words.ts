@@ -44,27 +44,19 @@ type Status = {
   addsParts?: Said[];
 };
 
-// The leaf's tone for where the agent's side stands (`activity.py`): at work, or held
-// by a dialog in its own window; there with nothing stalled; stalled or between turns;
-// and no tone where no session holds the page or the agent closed it.
-const toneOf = ({
-  presence,
-  state,
-  reason,
-}: Pick<Activity, "presence" | "state" | "reason">) =>
-  atWork({ state, reason })
+// The leaf's tone for where the agent's side stands (`activity.py`): at work (including
+// while held by a dialog in its own window); there with nothing stalled; stalled or
+// between turns; and no tone where no session holds the page or the agent closed it.
+const toneOf = ({ presence, state }: Pick<Activity, "presence" | "state">) =>
+  state === "running"
     ? "working"
     : presence === "here"
-      ? state === "blocked"
+      ? state === "stalled"
         ? "away"
         : "listening"
       : presence === "away"
         ? "away"
         : "";
-// Whether the agent's turn is at work, or would be but for a dialog the user answers
-// in its own window.
-const atWork = ({ state, reason }: Pick<Activity, "state" | "reason">) =>
-  state === "running" || reason === "terminal";
 // Every step the server may report (`ServedWorkKind`) has its words here, in Leaf's
 // voice, since the harness observed the step and the agent said none of them
 // (glossary.md, "Reader-facing words").
@@ -75,12 +67,12 @@ const WORK_WORDS: Record<ServedWorkKind, string> = {
 // What each canonical count says the agent owes, in the order a reader is told: the
 // answers by where their update stands, and those no turn has taken in. The server
 // counts each answer once (`activity.py`), so the phrases never say one twice. A
-// `blocked` answer's update may wait on a dialog in the agent's window, have stopped
-// or have gone quiet, so its phrase says only what those share.
+// `stalled` answer's update may have stopped, gone quiet, or gone undelivered, so its
+// phrase says only what those share.
 const COUNT_PHRASES = {
   running: "being worked on",
   waiting: "owed",
-  blocked: "held up",
+  stalled: "held up",
   unseen: "owed on updates awaiting delivery",
 };
 const phrased = (counts: Activity["counts"], kinds: (keyof typeof COUNT_PHRASES)[]) =>
@@ -91,8 +83,8 @@ const phrased = (counts: Activity["counts"], kinds: (keyof typeof COUNT_PHRASES)
 // before either words it. Each seat keeps its own sentences; a fact they share changes
 // here once:
 //
-// - `working` says the agent's turn is at work, or held by a dialog in its own window
-//   (`waits`), which only the user's answer there frees.
+// - `working` says the agent's turn is at work, including while held by a dialog in its
+//   own window (`waits`), which only the user's answer there frees.
 // - `left` says the turn's ending retired the belief (reason `stopped`), and
 //   `silentSince` dates the silence by the reading's own `ts`, which the server
 //   already sets to that ending.
@@ -105,7 +97,7 @@ export function activityFacts({ activity }: { activity: ServedLivePage["activity
   const waits = activity.reason === "terminal";
   return Object.freeze({
     tone: toneOf(activity),
-    working: atWork(activity),
+    working: activity.state === "running",
     waits,
     work: leafSays(
       WORK_WORDS[activity.observed_kind ?? "working"] +
@@ -114,7 +106,7 @@ export function activityFacts({ activity }: { activity: ServedLivePage["activity
     left: activity.reason === "stopped",
     silentSince: ago(activity.ts),
     waiting: Object.freeze(phrased(counts, ["unseen"])),
-    owed: Object.freeze(phrased(counts, ["running", "waiting", "blocked"])),
+    owed: Object.freeze(phrased(counts, ["running", "waiting", "stalled"])),
   });
 }
 
@@ -335,8 +327,8 @@ export function pageStatus(
   // reads as on any page.
   const onCall = Boolean(publication) && !facts.working;
   const presence = onCall ? "here" : activity.presence;
-  const blocked = !onCall && activity.state === "blocked";
-  const kind = statusKind(presence, facts.working, blocked);
+  const stalled = !onCall && activity.state === "stalled";
+  const kind = statusKind(presence, facts.working, stalled);
   // The line of work a quiet copy's last session left no longer stands.
   const detail = onCall ? "" : activity.detail;
   // What the user's words do meanwhile. The log takes them with nobody on the other
@@ -357,7 +349,7 @@ export function pageStatus(
     // on every page. How to comment is the field's end's to say (Comment and c).
     invite: `${capitalized(agent)} awaits`,
     presence,
-    blocked,
+    blocked: stalled,
     nudge: activity.next_actor === "user",
     saved,
     working: facts.working,
@@ -536,7 +528,7 @@ export function statusModel(status: Status, queues: Queues, agent: string) {
 export function leafRow(entry: { activity: ServedLivePage["activity"] }) {
   const { presence, detail } = entry.activity;
   const facts = activityFacts(entry);
-  const blocked = entry.activity.state === "blocked";
+  const stalled = entry.activity.state === "stalled";
   // The user opens this panel to find which page needs them, so a row says what the
   // agent last said, in its own words (`recording the demo`): three pages waiting
   // rendered as three identical rows said least about the one row they are here to
@@ -565,7 +557,7 @@ export function leafRow(entry: { activity: ServedLivePage["activity"] }) {
               ? own
               : [facts.work]
           : presence === "here"
-            ? blocked
+            ? stalled
               ? stated(leafSays(silence))
               : [leafSays("Ready")]
             : [leafSays(entry.activity.next_actor === "user" ? silence : "Away")];

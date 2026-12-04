@@ -109,6 +109,32 @@ test("replaces rewritten sentences whole without shredding across shared words",
   assert.equal(box.querySelectorAll("ins").length, 1);
 });
 
+test("marks a block only one text holds with a block-level del or ins around it", () => {
+  // An inline `ins` around a paragraph splits into an empty marked line on each side.
+  const before = frag(`
+    <p>Stays.</p>
+    <p>Dropped entirely, with nothing in common.</p>
+    <ul><li>first</li><li>second</li></ul>
+  `);
+  const after = frag(`
+    <p>Stays.</p>
+    <table><tbody><tr><td>new</td></tr></tbody></table>
+    <ul><li>first</li><li><p>a loose new item</p></li><li>second</li></ul>
+  `);
+  const box = containerOf(diffProseFragments(before, after, document));
+  const del = box.querySelector(":scope > del.lf-prose-diff-block-del");
+  assert.equal(del?.firstElementChild?.localName, "p");
+  const ins = box.querySelector(":scope > ins.lf-prose-diff-block-ins");
+  assert.equal(ins?.firstElementChild?.localName, "table");
+  const item = box.querySelector("ul > li > ins.lf-prose-diff-block-ins");
+  assert.equal(item?.firstElementChild?.localName, "p");
+  for (const mark of box.querySelectorAll("del, ins")) {
+    if (mark.querySelector("p, table, ul, ol, blockquote, pre, div")) {
+      assert.match(mark.className, /^lf-prose-diff-block-(del|ins)$/);
+    }
+  }
+});
+
 test("diffs code blocks by line, nested list items, details auto-open, and strips ids", () => {
   const before = frag(`
     <h2 id="intro">Intro</h2>
@@ -184,6 +210,41 @@ test("folds long runs of unchanged blocks outside 1-block context", () => {
   assert.equal(folds2.length, 2);
   assert.equal(folds2[0]?.open, true);
   assert.equal(folds2[1]?.open, false);
+});
+
+test("folds a top-level list's unchanged items, keeping its numbering", () => {
+  const items = (changed = -1) =>
+    Array.from(
+      { length: 9 },
+      (_, i) => `<li>Item ${i + 1}${i === changed ? " edited" : ""}.</li>`,
+    ).join("");
+  /** @param {string} before @param {string} after */
+  const folded = (before, after) => {
+    const res = diffProseFragments(frag(before), frag(after), document);
+    const box = document.createElement("div");
+    box.append(buildFoldedProseTree(res.blocks, document, 1, 3));
+    return box;
+  };
+  /** Each top-level child: a fold's item numbers, or a block's tag, start and size. */
+  const shape = (/** @type {Element} */ box) =>
+    [...box.children].map((child) =>
+      child.localName === "details"
+        ? `fold ${[...child.querySelectorAll("li")].map((li) => li.textContent?.match(/\d+/)?.[0]).join(",")}`
+        : `${child.localName}${child.hasAttribute("start") ? `@${child.getAttribute("start")}` : ""} ${child.children.length}`,
+    );
+
+  // An unchanged list beside a change shows only its nearest item.
+  const beside = folded(
+    `<ol>${items()}</ol><p>Old closing.</p>`,
+    `<ol>${items()}</ol><p>New closing.</p>`,
+  );
+  assert.deepEqual(shape(beside), ["fold 1,2,3,4,5,6,7,8", "ol@9 1", "p 2"]);
+  // A list with one changed item folds the items away from it on both sides.
+  const within = folded(`<ol>${items()}</ol>`, `<ol>${items(4)}</ol>`);
+  assert.deepEqual(shape(within), ["fold 1,2,3", "ol@4 3", "fold 7,8,9"]);
+  const foldedLists = within.querySelectorAll("details ol");
+  assert.equal(foldedLists[0]?.hasAttribute("start"), false);
+  assert.equal(foldedLists[1]?.getAttribute("start"), "7");
 });
 
 test("detects indentation-only changes in code blocks nested in lists and blockquotes", () => {

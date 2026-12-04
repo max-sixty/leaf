@@ -192,7 +192,7 @@ def test_session_end_cannot_release_a_page_claimed_by_its_successor(page_dir):
     assert claim_record_3["id"] == "successor"
     assert service_model.claim_is_active(service_model.page_claim(page_dir))
     assert read_record(page_dir / "service.json")["enabled"] is True
-    assert declared(page_dir)["state"] == "waiting"
+    assert declared(page_dir)["state"] == "open"
     assert server_model.running_server(page_dir)
 
 

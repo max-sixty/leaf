@@ -204,6 +204,7 @@
   position: relative;
   display: flow-root;
   margin: -1px 0 0;
+  --lf-ring-at: var(--lf-focus-ring-inset);
   --lf-diff-r-start: 0px;
   --lf-diff-r-end: 0px;
   --lf-diff-actions: var(--lf-diff-action-h);

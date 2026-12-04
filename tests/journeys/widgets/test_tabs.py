@@ -94,15 +94,16 @@ def test_a_side_list_workspace_scrolls_its_list_and_its_item_apart(browser, serv
     assert walked["itemTop"] == before["itemTop"] and walked["page"] <= 0, walked
 
     # A reader's large root font, there from first paint: a script setting it on the
-    # open page would move the page without input.
+    # open page would move the page without input. At 20px root font, 730px is below
+    # 44rem (880px), so the queue bar stands over the scrolling open item.
     large = "<style>html { font-size: 20px }</style></head>"
     page = open_page(browser, serve(source.replace("</head>", large, 1)))
     resized(page, 730, 600)
     page.wait_for_function(
         """() => {
-          const strip = document.querySelector('#queue > [data-lf-gen] .lf-tabstrip').getBoundingClientRect();
+          const bar = document.querySelector('#queue > [data-lf-gen] .lf-tabbar').getBoundingClientRect();
           const item = document.querySelector('#queue > lf-tab:not([hidden])').getBoundingClientRect();
-          return strip.right > item.left + 1 && item.top >= strip.bottom - 1;
+          return bar.width > 0 && bar.right > item.left + 1 && item.top >= bar.bottom - 1;
         }"""
     )
     stacked = page.evaluate(state)
@@ -406,13 +407,10 @@ def test_parts_switch_without_moving_the_list_and_follow_history(browser, serve)
 def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
     """Whichever widget writes a strip, the open tab's mark follows which way the strip
     runs: down a column the open name paints a raised, outlined face; along a row the
-    tab stands on a rule, with no fill, as a page tab's name does. A tab with a summary
-    takes the rule at its foot, a line of its own under its last line, so the rule
-    underlines the whole tab rather than the name above its summary. A page's parts and
-    a queue each run both ways, so each shows both marks. The rule costs a tab no height,
-    so a queue's row stays within the room its strip reserves before upgrade, and the
-    row stands on its frame's ground rather than the column's tint. Forced colors draw
-    only the open tab's rule."""
+    tab stands on a rule, with no fill, as a page tab's name does. Both a page's parts
+    and a side-list queue stay a vertical column beside their panel and in their
+    thin-width overlay drawer; a horizontal tab strip runs across a row and under forced
+    colors draws only the open tab's rule."""
     queue = leaf_page(
         "Queue",
         '<h1 id="title">Queue</h1><section id="queue-section"><lf-tabs id="queue" '
@@ -449,35 +447,38 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
         assert column["filled"] and column["contoured"], column
         assert column["rule"] == 0 and column["nameRule"] == 0, column
         resized(page, 390, 800)
-        page.wait_for_function(
-            "s => getComputedStyle(document.querySelector(s)).flexDirection === 'row'",
-            arg=f"{strip} > [data-lf-gen] .lf-tabstrip",
-        )
-        row = page.locator(f"{strip} > [data-lf-gen] .lf-tabstrip").evaluate(mark)
-        assert not row["filled"] and not row["contoured"], row
-        assert row["rule"] == 2 and row["ruleInk"] and row["nameRule"] == 0, row
-        assert row["lastRow"] == "2px", row
-        if strip == "#queue":
-            # Name, summary, then the rule.
-            assert row["rows"] == 3, row
-            assert row["height"] == pytest.approx(row["reserved"], abs=0.01), row
-            assert row["ground"] == row["frame"], row
-        page.emulate_media(forced_colors="active")
-        ruled = page.locator(f"{strip} > [data-lf-gen] .lf-tabstrip").evaluate(
-            """strip => {
-              const ground = getComputedStyle(strip).backgroundColor;
-              const line = strip.querySelector('.lf-tab-selection');
-              const selected = strip.querySelector('[aria-selected="true"] .lf-tab-mark');
-              const style = getComputedStyle(line);
-              const box = line.getBoundingClientRect();
-              const at = selected.getBoundingClientRect();
-              return {visible: style.display !== 'none' && style.backgroundColor !== ground,
-                line: [box.left, box.top, box.width, box.height],
-                selected: [at.left, at.top, at.width, at.height]};
-            }"""
-        )
-        assert ruled["visible"], ruled
-        assert ruled["line"] == pytest.approx(ruled["selected"], abs=0.5), ruled
+        # Below 44rem both a page of parts and a side list keep their vertical column
+        # inside the overlay popover drawer.
+        page.locator(f"{strip} > [data-lf-gen] .lf-tabbar-toggle").click()
+        drawer = page.locator(f"{strip} > [data-lf-gen] .lf-tabstrip").evaluate(mark)
+        assert drawer["flow"] == "column", drawer
+        assert drawer["filled"] and drawer["contoured"], drawer
+        assert drawer["rule"] == 0 and drawer["nameRule"] == 0, drawer
+
+    # A horizontal tab strip runs across a row and under forced colors draws only the
+    # open tab's rule.
+    page = open_page(browser, serve(ROOT_TABS_PAGE))
+    resized(page, 390, 800)
+    row = page.locator("#root-tabs > [data-lf-gen] .lf-tabstrip").evaluate(mark)
+    assert row["flow"] == "row", row
+    assert not row["filled"] and not row["contoured"], row
+    assert row["rule"] == 2 and row["ruleInk"] and row["nameRule"] == 2, row
+    page.emulate_media(forced_colors="active")
+    ruled = page.locator("#root-tabs > [data-lf-gen] .lf-tabstrip").evaluate(
+        """strip => {
+          const ground = getComputedStyle(strip).backgroundColor;
+          const line = strip.querySelector('.lf-tab-selection');
+          const selected = strip.querySelector('[aria-selected="true"] .lf-tab-mark');
+          const style = getComputedStyle(line);
+          const box = line.getBoundingClientRect();
+          const at = selected.getBoundingClientRect();
+          return {visible: style.display !== 'none' && style.backgroundColor !== ground,
+            line: [box.left, box.top, box.width, box.height],
+            selected: [at.left, at.top, at.width, at.height]};
+        }"""
+    )
+    assert ruled["visible"], ruled
+    assert ruled["line"] == pytest.approx(ruled["selected"], abs=0.5), ruled
 
 
 @pytest.mark.parametrize("layout", ["column", "sidebar", "workspace"])

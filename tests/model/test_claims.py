@@ -882,6 +882,38 @@ def test_desktop_start_requires_its_validated_native_chat(
     assert service_model.page_claim(page) is None
 
 
+@pytest.mark.parametrize("source", ["live", "archived", "wrong-chat", "ended-cli"])
+def test_desktop_claim_discovers_its_native_chat_without_hooks(
+    page_dir, tmp_path, monkeypatch, source
+):
+    sid = "desktop-no-hook"
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setattr(codex_model.CodexHarness, "process_pid", lambda _: os.getpid())
+    folder = "archived_sessions" if source == "archived" else "sessions/2026/12/03"
+    rollout = tmp_path / folder / f"rollout-2026-12-03T12-00-00-{sid}.jsonl"
+    rollout.parent.mkdir(parents=True)
+    native_sid = "another-chat" if source == "wrong-chat" else sid
+    rollout.write_text(
+        json.dumps({"type": "session_meta", "payload": {"id": native_sid}}) + "\n"
+    )
+    harness = codex_model.CodexHarness(sid, "Codex")
+    if source == "ended-cli":
+        monkeypatch.setattr(codex_model, "process_argv", lambda _: ["codex"])
+        with transaction_model.PageTransaction(page_dir) as page:
+            page.take_claim(harness)
+        sessions_model.end_session(sid)
+    monkeypatch.setattr(codex_model, "process_argv", lambda _: ["codex", "app-server"])
+    with transaction_model.PageTransaction(page_dir) as page:
+        if source in ("archived", "wrong-chat"):
+            with pytest.raises(Refused, match="validated native transcript"):
+                page.take_claim(harness)
+            return
+        page.take_claim(harness)
+    assert service_model.claim_is_active(service_model.page_claim(page_dir))
+    rollout.unlink()
+    assert not service_model.claim_is_active(service_model.page_claim(page_dir))
+
+
 def test_a_claim_outlives_a_protocol_bump_that_leaves_its_shape_alone(
     tmp_path, monkeypatch
 ):

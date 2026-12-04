@@ -6,8 +6,7 @@
  *
  * Every name starts with `--lf-`, so none meets a name a page or its framework coins
  * (`leaf-css/property-prefix`). The ones a page, theme or package may rely on
- * are those the references name (skills/leaf/references/package-themes.md, "Theme
- * tokens"), and Leaf's examples, instructions and bundled packages use no other; the
+ * are those the references name (skills/leaf/references/extending-leaf.md, "Cascade layers, sheets, and tokens"), and Leaf's examples, instructions and bundled packages use no other; the
  * rest are Leaf's own and change freely. */
 /* The times of motion, registered so each computes to a time a script can read
    (runtime/lib/motion-timing.js, `motionTime`) as a stylesheet reads it with `var()`. */
@@ -84,6 +83,23 @@
   syntax: "<length>";
   inherits: true;
   initial-value: 24px;
+}
+/* Whether a `<pre>` element wears a Leaf code-block face (code-face.css). Both
+   syntax highlighting (`readings/syntax.ts`) and wrapped-line boxing
+   (`readings/code-lines.ts`) read this private, non-inheriting marker so CSS
+   decides which `<pre>` blocks get enhanced without exposing a public theme switch. */
+@property --lf-code-block {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+/* Whether focus is in a table whose rows open with their names (prose-face.css,
+   sticky row names). The names' fade asks the table for it by a style query, so
+   nothing inherits it. */
+@property --lf-names-focus {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
 }
 :root {
   --lf-safe-top: env(safe-area-inset-top, 0px);
@@ -352,12 +368,12 @@
      phone's and a block sample's are smaller (base.css). */
   --lf-page-pad-start: 72px;
   --lf-page-pad-end: calc(96px + var(--lf-safe-bottom));
-  /* A pane's insets: its header and footer's, and its body's on every side. Tokens
-     rather than numbers in the pane rules, so a density restates them and the rules
-     keep the zero specificity a package restyling a pane relies on. */
-  --lf-pane-bar-pad-block: 10px;
-  --lf-pane-bar-pad: var(--lf-pane-bar-pad-block) 14px;
-  --lf-pane-inset: 14px;
+  /* A pane's insets: its header and footer's, and its body's on every side, stepped from
+     the public spacing scale so any theme tightening `--lf-sp-*` tightens panes cleanly
+     without exposing private layout tokens. */
+  --lf-pane-bar-pad-block: calc(var(--lf-sp-2) + 2px);
+  --lf-pane-inset: calc(var(--lf-sp-2) + 6px);
+  --lf-pane-bar-pad: var(--lf-pane-bar-pad-block) var(--lf-pane-inset);
   /* How wide a block with `space: wide` may stand, from the prose's start edge
      (layouts.css, "Breakouts"): one number for the whole vocabulary, because a width per
      widget is how a page becomes a ransom note. It is the width at which 100 columns of
@@ -389,14 +405,13 @@
      come apart: a third copy of 1.45 is exactly the drift the reserve comment in
      chrome.css is about, and this one would show as the picker sinking again. */
   --lf-ui-lh: 1.45;
-  --lf-details-margin-block: 18px;
-  /* The flow's larger gaps, as tokens so a density restates each once and every rule
-     that keeps one (an eyebrow standing in for its heading's gap) follows it. */
-  --lf-h2-start: 48px;
-  --lf-h3-start: 32px;
-  --lf-figure-margin-block: 22px;
-  --lf-callout-margin-block: 18px;
-  --lf-hr-margin-block: 40px;
+  /* The flow's larger gaps, derived from the public spacing scale (`--lf-sp-1..5`) so
+     both `reading` and `ui` (or any custom theme) scale prose and callout rhythm together. */
+  --lf-details-margin-block: calc(var(--lf-sp-3) + 2px);
+  --lf-h2-start: calc(var(--lf-sp-4) * 2);
+  --lf-figure-margin-block: calc(var(--lf-sp-4) - 2px);
+  --lf-callout-margin-block: calc(var(--lf-sp-3) + 2px);
+  --lf-hr-margin-block: calc(var(--lf-sp-5) + var(--lf-sp-2));
   /* The ladder, body at --lf-t-4. Prose in Charter at 17px averages about 7.4px a
      character in Chromium on macOS, and a full line of the 720px column (--lf-col)
      holds about 93 of them.
@@ -534,11 +549,11 @@
   --lf-code-ink: light-dark(#24292f, #e8e7e3);
   --lf-code-muted: light-dark(#57606a, #9b9992); /* near-neutral, as its canvas is */
   --lf-code-border: light-dark(#d0d7de, #3b3a37);
-  /* The mark on each row a code line wraps onto (reading.css, `pre`): Menlo's ↪ in its
+  /* The mark on each row a code line wraps onto (code-face.css, `pre`): Menlo's ↪ in its
      em box, a mask so it takes the colour drawn through it. A shape rather than the
      character, since SF Mono, the face's monospace on a Mac, has no ↪. */
   --lf-wrap-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -1556 1233 2048'%3E%3Cpath transform='scale(1 -1)' d='M365 643H946L786 803L876 893L1167 602V520L876 229L786 319L946 479H325Q294 479 246 500Q188 526 151 564Q107 610 87 660Q66 713 66 769Q66 829 88 881Q110 934 152 974Q197 1017 246 1038Q295 1059 357 1059V895Q332 895 309 885Q283 874 267 858Q249 840 239 817Q230 796 230 769Q230 744 240 720Q250 697 267 680Q286 662 309 653Q335 643 365 643Z'/%3E%3C/svg%3E");
-  /* A neutral chip's ground, which inline code and a settled choice stand on too.
+  /* A neutral chip's ground, which inline code and neutral controls stand on too.
      Inline code stands on it rather than on the white code canvas: GitHub's #f6f8fa
      over the reading theme's ivory is 1.01:1, so the chip would vanish and its side
      padding read as double spaces around every span. */
@@ -753,19 +768,30 @@
       oklch(from var(--lf-ok) 0.44 0.163 calc(h + 3))
     )
   );
-  --lf-ok-wash: color-mix(in srgb, var(--lf-ok-tint) 52%, var(--lf-paper));
+  /* The lighter green ground behind the user's marks and given answers (a picked
+     lf-option, a chosen panel answer, a pressed Done, a reaction in force, and a
+     user-turn margin entry): blended toward paper in light so it stays lighter than
+     --lf-chip, and lifted from --lf-card in dark so it stands clearly above cards and
+     the panel. */
+  --lf-ok-wash: light-dark(
+    color-mix(in srgb, var(--lf-ok-tint) 52%, var(--lf-paper)),
+    color-mix(in oklab, var(--lf-card) 86%, var(--lf-ok))
+  );
   --lf-ok-ink: light-dark(#2f6b40, #97cca3);
   /* Leaf's own marks wear the theme's roles rather than tokens of their own, so a
      theme recolours a mark by setting its role. Colour carries one distinction on a
-     mark: whose it is. Green (--lf-ok) is the user's, where they are and what waits on
-     them: focus, the location ring, the aim, the contents' current section, a thread in
-     their turn, an unread dot on what waits on them, and what is On me with its count,
-     with --lf-ok-ink for words and --lf-ok-wash for a ground. Blue (--lf-accent) is
-     the agent's and what is going on: a thread's marker, the agent at work on the
-     leaf, the bar beside a block and a plan's progress, and an unread dot for other
-     agent news. Ink records what changed or is settled: what changed since the
-     version compared wears --lf-muted, and what the user chose or finished --lf-ink-2,
-     with --lf-ink words on a --lf-chip ground. Trouble wears --lf-warn and --lf-danger.
+     mark: whose it is. Green (--lf-ok) is the user's — where they are, what waits on
+     them, and what they chose or gave: focus, the location ring, the aim, the
+     contents' current section, a thread in their turn, an unread dot on what waits on
+     them, what is On me with its count, and a user's given answer (a picked lf-option,
+     a chosen panel answer, a pressed Done, or a reaction in force), with --lf-ok-ink
+     for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the agent's and the
+     interface's own state: a thread's marker, the agent at work on the leaf, the bar
+     beside a block, a plan's progress, an unread dot for other agent news, and active
+     UI toggles and current rows (with --lf-accent-tint for their ground). Ink records
+     what changed or is archived: what changed since the version compared wears
+     --lf-muted, and a resolved thread's Reopen disc wears --lf-ink-2 on --lf-chip.
+     Trouble wears --lf-warn and --lf-danger.
      So where the user stands beside where the agent works, the two read as two
      parties, as a collaborator's cursor does beside one's own. The user chose this over
      green for what asks alone, which put the user's place and the agent's in one blue.
@@ -868,7 +894,7 @@
 }
 /* The values Leaf derives from a theme's roles and no theme restates, declared on the
    root and again on each of the chrome's parts, so a role a theme or page sets on a part
-   reaches them there (package-themes.md, "Leaf's chrome"). A custom property resolves
+   reaches them there (extending-leaf.md, "Leaf's chrome"). A custom property resolves
    where it is declared, so declared on the root alone, each would keep the root's
    reading on every part. The focus band keeps the root's reading (--lf-focus-shadow,
    above): no part draws it, and a part's --lf-focus-ring stays the one ring there. */
@@ -909,10 +935,8 @@
 }
 /* Tokens derived from the type ladder. A custom property resolves where it is declared,
    and a scope restating the ladder would inherit the root's result, so these are
-   declared on every scope that may restate it: the root, `.density-working` (base.css)
-   and each of the chrome's parts. */
+   declared on every scope that may restate it: the root and each of the chrome's parts. */
 :root,
-.density-working,
 .lf-chrome [part] {
   /* A keyboard badge's box: the line box, which is a ratio of the font, plus the ring
      drawn around it (chrome.css dresses one). It is a token for the reason the ring's
@@ -998,7 +1022,7 @@ html:not([data-lf-live]) {
   --lf-compose-action-inset: 6px;
 }
 /* The room a box of text that can scroll sideways keeps below its content for an
-   overlay scrollbar's track (styles/components/reading.css). */
+   overlay scrollbar's track (styles/components/code-face.css). */
 :root {
   --lf-text-scroll-clearance: 8px;
   --lf-text-scroll-track: 15px;
@@ -1006,7 +1030,7 @@ html:not([data-lf-live]) {
 /* The root supplies the ground a widget's opaque controls paint (`--lf-ground`) to the
  * page's body and Leaf's chrome after it alike: the page's own (`--lf-paper`), which is
  * the canvas the browser draws until a theme or the page sets another
- * (package-themes.md). */
+ * (extending-leaf.md). */
 :root {
   --lf-ground: var(--lf-paper);
 }

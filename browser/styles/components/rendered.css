@@ -4,7 +4,7 @@
  * the outer margins of the first and last of its children. Each reads one of Leaf's
  * classes, or a frame a box declares, so in the document they stand with the faces of
  * Leaf's controls (parts.css), above the page's `base` layer. Markup's
- * reading face, which these build on, stays in reading.css, below them. */
+ * reading face, which these build on, stays in code-face.css and prose-face.css, below them. */
 /* An overlay scrollbar paints over the scroller's own block end, and macOS widens it to
  * a 15px track under the pointer: a thread's code block, 8px of padding under its last
  * line, can lose half that line to the bar the moment the user reaches for it. So a
@@ -106,7 +106,7 @@ leaf-text.lf-fab-input,
 }
 /* The user's own paragraphs also break their lines where the editor does, so a rewrite
    opens with every word where it stood (response.css, `.lf-msg-editor`). An editor
-   can't take the reading face's `pretty` (reading.css, `p`): the lines before the caret
+   can't take the reading face's `pretty` (prose-face.css, `p`): the lines before the caret
    would break anew as the user typed. */
 .lf-msg:where([data-lf-author="user"]) .lf-msg-text > p {
   text-wrap-style: auto;
@@ -238,7 +238,23 @@ leaf-text.lf-fab-input,
  * the frame's query holds, and once it has evaluated `:nth-child()` for a parent's
  * children, it restyles all of them whenever a child is inserted or removed. The
  * margin's rows are `.lf-ui` siblings, so without the check, sending a comment
- * restyled every row (test_sending_a_comment_restyles_only_the_rows_it_changes). */
+ * restyled every row (test_sending_a_comment_restyles_only_the_rows_it_changes).
+ *
+ * The end edge is the last child, rather than the last child the check passes, except
+ * for a widget's outlet (`data-lf-authored`), which holds the author's children before
+ * the controls the widget draws after them, such as a card's Move to buttons. Once
+ * Firefox has asked a position counted from the end of a box's children, such as
+ * `:nth-last-child()` or `:last-of-type`, it restyles the box and everything in it
+ * whenever a child is inserted or removed; a position counted from the start restyles
+ * the later siblings and everything in them, and `:last-child` only the children at the
+ * edge. Counting from the end on every element would make Firefox restyle the whole
+ * page on each insertion into `main`, and the outlet's key keeps that count to
+ * outlets. So an author's frame whose last child fails the check, as a trailing
+ * `template` does, keeps its last block's end margin.
+ * The start edge keeps its unkeyed position, which costs Firefox the restyle of the
+ * later siblings on each insertion: the box a widget without an outlet prepends
+ * (effect-widget.js, `#box`) and a suggestion's quiet word stand first outside any
+ * outlet, and `:first-child` would leave the block after them its margin. */
 @container (style(--lf-block-frame: 1) or style(--lf-block-frame: trim) or style(--lf-frame-start: 1)) and (not style(--lf-holds-edge: 1)) {
   :where(:not(.lf-ui, [data-lf-gen], [popover], script, style, template)):nth-child(
     1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
@@ -248,10 +264,11 @@ leaf-text.lf-fab-input,
   }
 }
 @container (style(--lf-block-frame: 1) or style(--lf-block-frame: trim) or style(--lf-frame-end: 1)) and (not style(--lf-holds-edge: 1)) {
-  :where(
-    :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
-  ):nth-last-child(
-    1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
+  :where(:not(.lf-ui, [data-lf-gen], [popover], script, style, template)):last-child,
+  [data-lf-authored]:where(
+    :nth-last-child(
+      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
+    )
   ) {
     margin-block-end: 0;
     --lf-frame-end: 1;

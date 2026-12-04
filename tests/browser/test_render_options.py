@@ -934,7 +934,7 @@ def test_each_shape_of_obligation_leads_with_its_question_and_joins_its_cells(
             )
 
     with subtests.test("a picked cell rings every side alike"):
-        # A pick rings its cell in the settled colour, inside the joined frame. A hairline cast
+        # A pick rings its cell in the user's green (`--lf-ok`), inside the joined frame. A hairline cast
         # over the next cell lay over the ring's lower edge and left it half as thick as
         # the other three, reading as the grey divider rather than the pick's edge;
         # standing the pick above its neighbours only moved the cut onto the pick above
@@ -954,7 +954,7 @@ def test_each_shape_of_obligation_leads_with_its_question_and_joins_its_cells(
                  const context = document.createElement('canvas')
                    .getContext('2d', {willReadFrequently: true});
                  const probe = document.body.appendChild(document.createElement('i'));
-                 probe.style.color = 'var(--lf-ink-2)';
+                 probe.style.color = 'var(--lf-ok)';
                  const paints = [
                    getComputedStyle(probe).color,
                    getComputedStyle(document.querySelector('#c-redis')).backgroundColor,
@@ -1079,9 +1079,9 @@ def test_a_first_obligation_starts_at_the_pages_content_edge_even_in_a_live_samp
     )
 
 
-def test_an_element_that_never_renders_does_not_stand_at_a_frames_edge(browser, serve):
-    """A frame trims the margins of the first and last blocks it shows, whatever
-    `style`, `script` or `template` stands beside them."""
+def test_an_element_that_never_renders_does_not_stand_at_a_frames_start(browser, serve):
+    """A frame trims the margins of the first block it shows, whatever `style`,
+    `script` or `template` stands before it, and of its last child."""
     page = open_page(
         browser,
         serve(
@@ -1091,7 +1091,6 @@ def test_an_element_that_never_renders_does_not_stand_at_a_frames_edge(browser, 
   <style>#first { color: inherit; }</style>
   <p id="first">The first block.</p>
   <p id="last">The last block.</p>
-  <template><p>Never shown.</p></template>
 </div>""",
             )
         ),
@@ -1151,6 +1150,32 @@ def test_an_option_card_trims_the_margins_of_its_first_and_last_blocks(browser, 
     assert abs(gaps["top"]) < 1 and abs(gaps["bottom"]) < 1, (
         f"the card leaves {gaps} beside its first and last paragraphs"
     )
+
+
+def test_an_option_whose_words_a_reference_follows_trims_its_last_block(browser, serve):
+    """An option that names the block it is about draws that block's reference after
+    its words, and its last paragraph still stands at the edge of its words."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Reference edges",
+                """<p id="cache-note">The cache misses on Mondays.</p>
+<p id="queue-note">The queue backs up at noon.</p>
+<lf-group id="pick" label="Which first?"><h2 id="pick-h">Which first?</h2>
+<lf-options id="cards">
+  <lf-option id="card" label="Cache" for="cache-note"><p>Keep the cache warm.</p><p id="last">One day.</p></lf-option>
+  <lf-option id="other" label="Queue" for="queue-note"><p>Drain the queue.</p></lf-option>
+</lf-options>
+</lf-group>""",
+            )
+        ),
+    )
+    expect(page.locator("#card [data-lf-authored] > #last")).to_be_attached()
+    margin = page.locator("#last").evaluate(
+        "last => getComputedStyle(last).marginBlockEnd"
+    )
+    assert margin == "0px", f"the last paragraph keeps a {margin} end margin"
 
 
 WIDE_PROSE = (
@@ -2586,7 +2611,7 @@ def test_an_answer_carrying_an_older_pick_cannot_undo_a_newer_one(browser, serve
         # sent behind it — reaches the page after the second pick is painted. Held
         # rather than fetched here: a handler that goes to the server itself is still
         # inside that call while the clicks below run, and the release would reach for
-        # a route the list hasn't got (tests/AGENTS.md, on releasing a hold).
+        # a route the list hasn't got (`holding`).
         if held:
             sent_behind.append(route)
             route.continue_()
@@ -2609,8 +2634,7 @@ def test_an_answer_carrying_an_older_pick_cannot_undo_a_newer_one(browser, serve
     # send finds no handler, goes out unrecorded, and `sent_behind` reads empty. The
     # ledger cannot say when that is — `sends` is counted at the door before `fetch` is
     # called, so `sends == 2` is true before the request the route would pause even
-    # exists. Wait on the list the assertion reads instead (tests/AGENTS.md, on holding
-    # rather than the corresponding Traffic edge).
+    # exists. Wait on the list the assertion reads instead (`holding`).
     holding(page, sent_behind, 1, "the second pick sent behind the released first")
     expect(page.locator("#jobs lf-option[selected]")).to_have_count(2)
 

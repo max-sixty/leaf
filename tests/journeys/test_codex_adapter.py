@@ -1243,7 +1243,7 @@ try:
     assert "leaf wait" in reason and "no delivery adapter" not in reason
 finally:
     with PageTransaction(page) as held:
-        set_status(held, "idle")
+        set_status(held, "closed")
     output, errors = watch.communicate(timeout=30)
     assert watch.returncode == 2, (output, errors)
 """
@@ -1487,7 +1487,7 @@ finally:
         )
         assert codex_adapter_model.adapter_is_live("preview-thread")
         if initially_idle:
-            assert declared(page_dir)["state"] == "idle"
+            assert declared(page_dir)["state"] == "closed"
             session_model.cmd_waiting(page_dir)
         endpoint = urlsplit(url)._replace(path="/api/event").geturl()
         status, body = fetch(

@@ -16,7 +16,7 @@ const workflow = (standing) =>
     detail: "Preparing an update",
   });
 
-test("margin workflow paint distinguishes live work from blocked work", () => {
+test("margin workflow paint distinguishes live work from stalled work", () => {
   const control = document.createElement("button");
 
   presentContributionReceipts(control, workflow(RUNNING), false);
@@ -24,14 +24,14 @@ test("margin workflow paint distinguishes live work from blocked work", () => {
 
   presentContributionReceipts(
     control,
-    workflow({ state: "blocked", reason: "quiet", seen: true }),
+    workflow({ state: "stalled", reason: "quiet", seen: true }),
     false,
   );
   assert.equal(control.hasAttribute("data-lf-agent-workflow"), false);
 
   presentContributionReceipts(
     control,
-    workflow({ state: "blocked", reason: "stopped", seen: true }),
+    workflow({ state: "stalled", reason: "stopped", seen: true }),
     false,
   );
   assert.equal(control.hasAttribute("data-lf-agent-workflow"), false);

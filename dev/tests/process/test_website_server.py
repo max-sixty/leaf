@@ -657,7 +657,7 @@ def test_a_turn_that_never_answered_is_reported_before_the_threads_panel():
     stalled = journey.TurnReading(
         {
             "active": {"revision": 1},
-            "activity": {"state": "blocked", "reason": "stopped"},
+            "activity": {"state": "stalled", "reason": "stopped"},
             "source_error": None,
         },
         None,
@@ -675,7 +675,7 @@ def test_a_turn_that_never_answered_is_reported_before_the_threads_panel():
     assert str(stopped.value) == (
         "https://leaf.page/examples/triage-board/ agent did not publish a revision "
         "naming ‘446b8fe9’; it reached revision 1 from 1 "
-        "with the page reading blocked and did not reply; source validation: no error"
+        "with the page reading stalled and did not reply; source validation: no error"
     )
 
     answered = journey.TurnReading(
@@ -879,12 +879,12 @@ def test_the_deploy_gate_stops_waiting_on_a_page_with_no_agent_on_the_comment():
     the failure it could already raise.
     """
     owed = ["update:comment-id"]
-    for standing in (("waiting", None), ("blocked", "stopped"), ("blocked", "quiet")):
+    for standing in (("waiting", None), ("stalled", "stopped"), ("stalled", "quiet")):
         state = dict(zip(("state", "reason"), standing, strict=True))
         assert not journey.still_answering(
             {"activity": {**state, "obligations": owed}}, "comment-id"
         )
-    for standing in (("running", None), ("blocked", "terminal")):
+    for standing in (("running", None), ("running", "terminal")):
         state = dict(zip(("state", "reason"), standing, strict=True))
         assert journey.still_answering(
             {"activity": {**state, "obligations": owed}}, "comment-id"

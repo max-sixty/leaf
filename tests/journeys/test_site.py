@@ -434,7 +434,7 @@ def test_product_pages_are_published_as_complete_page_records(site):
         for path, resource in artifact.resources.items():
             if path.startswith("/media/"):
                 assert (page / path.lstrip("/")).read_bytes() == resource.data
-        assert declared(page)["state"] == "idle"
+        assert declared(page)["state"] == "closed"
 
 
 def test_page_layers_stay_inside_their_page_directories(site):

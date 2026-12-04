@@ -26,12 +26,7 @@ import {
   threadName,
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
-import {
-  inHand,
-  todoWord,
-  workflowStep,
-  workflowWord,
-} from "../records/thread/workflow.js";
+import { todoWord, workflowStep, workflowWord } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
 import { agoWith, clockTime, shortAgoWith } from "../state/presence.js";
 import { planAtom, queuesAtom, type readQueues } from "../state/queue-api.js";
@@ -108,7 +103,9 @@ const PLAN_MARKS = Object.freeze({
   waiting: null,
   done: "check",
   running: "activity",
-  blocked: null,
+  stalled: null,
+  later: null,
+  on_hold: null,
   failed: "cross",
   dropped: "subtract",
 } as const);
@@ -128,10 +125,13 @@ const ageProps = (
 const planFace = (step: ServedPlanStep) =>
   step.state === "done" ? (step.outcome ?? "done") : step.state;
 
-// A blocked, held, or deferred step says so in the word its item says on every other
-// surface.
+// A stalled, on-hold, deferred, or reason-bearing step (terminal dialog, handed back)
+// says so in the word its item says on every other surface.
 const planWord = (step: ServedPlanStep) =>
-  step.state === "blocked" || step.waiting_on || step.lane === "later"
+  step.state === "stalled" ||
+  step.state === "on_hold" ||
+  step.state === "later" ||
+  step.reason !== null
     ? todoWord(step).text
     : PLAN_STATES[step.state === "done" ? (step.outcome ?? "done") : step.state];
 
@@ -161,11 +161,11 @@ function planStepProps(
     title: step.title ?? "",
     onUser: step.next_actor === "user",
     runningAge:
-      step.next_actor !== "user" && step.state === "running" && step.since
-        ? ageProps(step.since, undefined, get)
+      step.next_actor !== "user" && step.state === "running" && step.start
+        ? ageProps(step.start.ts, undefined, get)
         : null,
-    runningText: step.running ? step.running.text : null,
-    detail: step.running
+    runningText: step.start ? step.start.text : null,
+    detail: step.start
       ? null
       : step.detail
         ? [agentSays(step.detail)]
@@ -204,8 +204,8 @@ const workOn = (item: PanelQueueItem, agent: string) =>
   item.obligation.source.kind === "todo"
     ? {
         word: todoWord(item.obligation),
-        line: item.obligation.line ? agentSays(item.obligation.line.text) : null,
-        since: item.obligation.line?.ts ?? item.obligation.ts ?? null,
+        line: item.obligation.start ? agentSays(item.obligation.start.text) : null,
+        since: item.obligation.start?.ts ?? item.obligation.ts ?? null,
       }
     : {
         word: workflowWord(item.workflow, agent),
@@ -614,7 +614,8 @@ export function createQueueController({
     const said = message
       ? ""
       : asking
-        ? messageReading(asking, { workflows: [] }).body.plainText
+        ? messageReading(asking, { agent: get(agentAtom), workflows: [] }).body
+            .plainText
         : record?.prompt.text;
     const prompt = said && said.trim() !== title.trim() ? said : "";
     const obligations = also.length ? get(obligationsAtom) : null;
@@ -743,7 +744,8 @@ export function createQueueController({
             }
           : {
               kind: "prompt" as const,
-              text: messageReading(asked, { workflows: [] }).body.plainText,
+              text: messageReading(asked, { agent: get(agentAtom), workflows: [] }).body
+                .plainText,
             },
       ),
       canShow,
@@ -894,49 +896,23 @@ export function createQueueController({
   }
 
   // On <agent>: the work as the user chose to see it, a list or a summary. The list's
-  // groups are states, not places: what is running (`inHand`), what stalled
-  // (`state === "blocked"` outside `inHand`), what is up next (active to-dos and
-  // queued/delivered updates), what is deferred (`lane === "later"`), what is on hold
-  // (`lane === "on_hold"`), and what it finished, folded under Done. While the agent
+  // groups are the five open states: `running`, `stalled`, `waiting` (Up next),
+  // `later`, and `on_hold`, plus what it finished, folded under Done. While the agent
   // has a plan, its goals head the list, which then holds only the items no step names.
-  type AgentItem = ReturnType<typeof queueLists>["agent"][number];
-  const todoLane = (item: AgentItem) =>
-    item.obligation.source.kind === "todo" ? item.obligation.lane : null;
-  const isLater = (item: AgentItem) => todoLane(item) === "later";
-  const isOnHold = (item: AgentItem) => todoLane(item) === "on_hold";
-
   function workProps(
     lists: ReturnType<typeof queueLists>,
     get: AtomRead,
   ): QueueReading {
     const running = (items: ReturnType<typeof queueLists>["agent"]) =>
-      items.filter((item) => inHand(item.obligation));
+      items.filter((item) => item.obligation.state === "running");
     const stalled = (items: ReturnType<typeof queueLists>["agent"]) =>
-      items.filter(
-        (item) => !inHand(item.obligation) && item.obligation.state === "blocked",
-      );
+      items.filter((item) => item.obligation.state === "stalled");
     const upNext = (items: ReturnType<typeof queueLists>["agent"]) =>
-      items.filter(
-        (item) =>
-          !inHand(item.obligation) &&
-          item.obligation.state !== "blocked" &&
-          !isLater(item) &&
-          !isOnHold(item),
-      );
+      items.filter((item) => item.obligation.state === "waiting");
     const later = (items: ReturnType<typeof queueLists>["agent"]) =>
-      items.filter(
-        (item) =>
-          !inHand(item.obligation) &&
-          item.obligation.state !== "blocked" &&
-          isLater(item),
-      );
+      items.filter((item) => item.obligation.state === "later");
     const onHold = (items: ReturnType<typeof queueLists>["agent"]) =>
-      items.filter(
-        (item) =>
-          !inHand(item.obligation) &&
-          item.obligation.state !== "blocked" &&
-          isOnHold(item),
-      );
+      items.filter((item) => item.obligation.state === "on_hold");
     if (layoutOf(get) === "summary") {
       return {
         props: {

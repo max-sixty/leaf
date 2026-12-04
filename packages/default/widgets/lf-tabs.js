@@ -49,28 +49,30 @@
  * sticky within the set, each panel a bounded box that what it holds measures itself
  * against. A switch leaves the page where it stands until the strip is pinned; then it
  * opens the new panel at its start. `list="side"` stands the list beside the panels, a
- * queue beside the item it opens, walked up and down as well as across (base.css says
- * where it stacks); a side list is a box even as the root set, which keeps the root's
- * address. Its column sticks in the window beside the item the page scrolls, and
- * scrolls on its own past the window's height, so its list is pinned as a box's strip
- * is, and a switch made while it is opens the new item at its start. Where a side list
- * fills a height it is given, as a full-height workspace's body (base.css), its list and
- * its open item each scroll on their own. Its panels are reading regions, and so is its
- * list while it scrolls on its own (`--lf-holds-height`), so reading keys and the user's
- * place follow the list or the item rather than the set.
+ * queue beside the item it opens, walked up and down as well as across (tabs.css says
+ * where it switches to a thin-width queue bar with an overlay drawer below `44rem`,
+ * keeping the panel full-width); a side list is a box even as the root set, which keeps
+ * the root's address. Its column sticks in the window beside the item the page scrolls,
+ * and scrolls on its own past the window's height, so its list (or thin-width bar) is
+ * pinned as a box's strip is, and a switch made while it is opens the new item at its
+ * start. Where a side list fills a height it is given, as a full-height workspace's body
+ * (base.css), its list and its open item each scroll on their own. Its panels are
+ * reading regions, and so is its list while it scrolls on its own (`--lf-holds-height`),
+ * so reading keys and the user's place follow the list or the item rather than the set.
  *
  * A page's parts (`lf-parts`, lf-parts.js) are this component under their own tag, with
  * `lf-part` members. They stand directly in a `main` that carries no Layout (`page
  * check` refuses one that carries one), and each part's child carries a Layout of its
  * own (layouts.css, "A page of parts"). They are the page's own flow: each part has a
- * place of its own, and its id is the URL fragment, as a page tab's is. Their list runs
- * down the window's left edge, under the page's title, walked up and down as well as
- * across, each row drawn as a side list's is (below), with its part's `summary` and its
- * obligations' state under the name; the parts beside it start at the window's top, so
- * the list is no header over them. Where the window is too narrow for the column, as on
- * a phone, the list is a row of names sticking over the open part, a header as the page
- * tabs' row is. Parts placed anywhere else, as when the corpus embeds a page, are no
- * page's navigation, and list their names in a row.
+ * place of its own, and its id is the URL fragment, as a page tab's is. From 44rem up,
+ * their list runs down the window's left edge, under the page's title, walked up and down
+ * as well as across, each row drawn as a side list's is (below), with its part's `summary`
+ * and its obligations' state under the name; the parts beside it start at the window's
+ * top, so the list is no header over them. Below 44rem, they collapse to the same sticky
+ * bar and top-layer popover drawer a side list uses (tabs.css), with the bar acting as
+ * the root sticky header (`data-lf-root-header`) so landings clear it while keeping every
+ * part's summary, answer and On Me mark in the drawer. Parts placed anywhere else, as
+ * when the corpus embeds a page, are no page's navigation, and list their names in a row.
  *
  * Keys. Arrows step to the next or previous tab and open it, coming round at the ends,
  * and Home and End reach the ends, as in the ARIA tabs pattern; a list that runs down
@@ -154,7 +156,6 @@ import {
   backgroundFlash,
   comparisonChanges,
   focusDestination,
-  landingInsets,
   nameOf,
   readObligations,
   scrollIntoView,
@@ -162,11 +163,16 @@ import {
 } from "/runtime/widget-api.js";
 import { Contribute, defineWidget, viewsOf } from "/runtime/effect-widget.js";
 
-import { offerAttributes, selectableAttributes } from "/runtime/lib/controls.js";
+import {
+  actionPress,
+  offerAttributes,
+  pressAttributes,
+  selectableAttributes,
+} from "/runtime/lib/controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { actionSvg } from "/runtime/lib/icon-paths.js";
+import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
-import { keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { keeps } from "/runtime/lib/keeps.js";
 import { rove } from "/runtime/lib/roving.js";
 import { hostIn, isElement } from "/runtime/lib/shadow-tree.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
@@ -246,12 +252,12 @@ const TabsModel = Schema.Struct({
   focused: Schema.NullOr(Schema.String),
   // Whether the selection underline travels to the open tab.
   travel: Schema.Boolean,
-  // What the strip's last measure found: whether its names run down a column, whether
-  // a side list's list scrolls on its own (`--lf-holds-height`), and whether a page's
-  // list of parts stands over the open part rather than beside it.
+  // What the strip's last measure found: whether its names run down a column, and whether
+  // a side list's list scrolls on its own (`--lf-holds-height`).
   vertical: Schema.Boolean,
   holds: Schema.Boolean,
-  over: Schema.Boolean,
+  // Whether a thin side list or page-of-parts vertical overlay popover drawer is open.
+  drawerOpen: Schema.Boolean,
 });
 
 
@@ -259,13 +265,17 @@ export const TabsMessage = UiSchema.TaggedEnum({
   PressedTab: { id: Schema.String, pointer: Schema.Boolean },
   FocusedTab: { id: Schema.String },
   SteppedToTab: { id: Schema.String },
+  SteppedBar: { by: Schema.Literals([-1, 1]) },
+  DrawerChanged: { open: Schema.Boolean },
+  LeftDrawer: {},
   RevealedPanel: { id: Schema.String },
   PressedStripEdge: { to: Schema.Literals(["start", "end"]) },
   ScrolledStrip: {},
   ResizedStrip: {
     vertical: Schema.Boolean,
     holds: Schema.Boolean,
-    over: Schema.Boolean,
+    thin: Schema.Boolean,
+    show: Schema.Boolean,
   },
 });
 
@@ -274,9 +284,11 @@ export const TabsMessage = UiSchema.TaggedEnum({
 // names. Its `lf-` keeps it out of the ids a comment anchors to.
 const tabId = (id        ) => `lf-tab-${id}`;
 
-// The nodes the view draws that the Commands act on: the strip and each tab, by its
-// panel's id.
+// The nodes the view draws that the Commands act on: the strip, the thin-width bar and
+// its toggle button, and each tab, by its panel's id.
 const StripRef = Html.ref("TabSet.strip", "div");
+const BarRef = Html.ref("TabSet.bar", "div");
+const ToggleRef = Html.ref("TabSet.toggle", "button");
 const TabRef = Html.ref("TabSet.tab", "span");
 const TabNameRef = Html.ref("TabSet.tab-name", "span");
 
@@ -323,30 +335,11 @@ function dress(host             , panels                    , side         ) {
 // (`within` null). A stuck strip's tab already shows there.
 // Where the strip has room for it, the tab comes in with its run's label, so the name
 // of the group the user opened stays beside it. Down a column that room is the
-// landing's own (`including`) and the run from heading to tab lands together. Along a
-// row the label sticks at the row's start as the run scrolls under it (the package
-// theme), so a range over the two measures where the label stands rather than the
-// run's length; the row's room is asked whether the label and the tab can share it
-// side by side, and the tab lands clear of the label's room through the theme's
-// `scroll-margin`, which this measures for it (`--lf-tab-group-size`): the run's first
-// tab brings the label in with it, standing in its own place, and a later tab comes in
-// beside the stuck label. Where they cannot share the row, the tab lands whole and the
-// label gives way (`data-lf-group-apart`).
-function showTab(strip             , tab             , within                ) {
+// landing's own (`including`) and the run from heading to tab lands together.
+function showTab(tab             , within                ) {
   const run = tab.parentElement;
   if (!run) return;
   const label = run.querySelector(":scope > .lf-tab-group");
-  if (label && getComputedStyle(strip).flexDirection === "row") {
-    const inset = landingInsets(strip);
-    const room = strip.clientWidth - inset.left - inset.right;
-    const gap = Number.parseFloat(getComputedStyle(run).columnGap) || 0;
-    const size = label.getBoundingClientRect().width;
-    const apart = size + gap + tab.getBoundingClientRect().width > room;
-    run.toggleAttribute("data-lf-group-apart", apart);
-    run.style.setProperty("--lf-tab-group-size", layoutPx(size));
-    scrollIntoView(tab, { block: "nearest", within });
-    return;
-  }
   const range = label && document.createRange();
   if (range) {
     range.setStartBefore(label);
@@ -379,6 +372,7 @@ export const OpenPanel = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const strip = Option.getOrNull(yield* refs.lookup(StripRef));
+      const bar = Option.getOrNull(yield* refs.lookup(BarRef));
       const host = strip?.closest             (SETS);
       if (!strip || !host) return Component.noop;
       const panels = viewsOf(host).members;
@@ -396,12 +390,14 @@ export const OpenPanel = Command.make(
       // The page's navigation says so before Leaf shows its panel, which names it in
       // the address.
       keeps(host, "data-lf-page-views", root ? "" : null);
-      // A box's own switch made while its strip is pinned opens the panel at its start.
+      // A box's own switch made while its strip (or thin-width bar) is pinned opens the
+      // panel at its start.
+      const head = bar && bar.checkVisibility() ? bar : strip;
       const pinned =
         switched &&
         (how === "press" || how === "step") &&
         !flow &&
-        host.getBoundingClientRect().top < strip.getBoundingClientRect().top - 1;
+        host.getBoundingClientRect().top < head.getBoundingClientRect().top - 1;
       if (switched) {
         // Leaf shows the panel, names it in the address where the set is the page's
         // navigation, and keeps the user's place in each view of a page-flow set. A
@@ -442,8 +438,8 @@ export const OpenPanel = Command.make(
           );
         }
         // A step's tab comes into the window here, once the focus paint has marked
-        // its ring; every other opening brings it into the strip alone.
-        showTab(strip, tab, how === "step" ? null : strip);
+        // its ring; every other opening brings it into the strip alone (while visible).
+        if (strip.checkVisibility()) showTab(tab, how === "step" ? null : strip);
         // Travel into a hidden panel changed tabs without touching the strip: one
         // quiet highlight on its selected name, while focus stays on the destination.
         // Motion's shared gate answers reduced motion and initial presentation.
@@ -462,9 +458,8 @@ export const OpenPanel = Command.make(
     }),
 );
 
-/** Bring the open tab into the strip, as the strip's width changes: a narrowed window,
- *  a panel opening beside the page, or a side list's column turning into a row would
- *  otherwise leave the open tab past the edge. */
+/** Bring the open tab into the strip, as the strip's width changes: a narrowed window
+ *  or a panel opening beside the page would otherwise leave the open tab past the edge. */
 export const ShowTab = Command.make(
   "ShowTab",
   { args: { id: Schema.String } },
@@ -473,7 +468,49 @@ export const ShowTab = Command.make(
       const refs = yield* Renderer.Refs;
       const strip = Option.getOrNull(yield* refs.lookup(StripRef));
       const tab = Option.getOrNull(yield* refs.lookup(TabRef.at(id)));
-      if (strip && tab) showTab(strip, tab, strip);
+      if (strip && tab && strip.checkVisibility()) showTab(tab, strip);
+      return Component.noop;
+    }),
+);
+
+/** Move focus into a thin side list or page of parts' open overlay drawer to the active
+ *  tab and bring it into view inside the drawer. */
+export const FocusDrawer = Command.make(
+  "FocusDrawer",
+  { args: { id: Schema.NullOr(Schema.String) } },
+  ({ id }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const strip = Option.getOrNull(yield* refs.lookup(StripRef));
+      const bar = Option.getOrNull(yield* refs.lookup(BarRef));
+      if (strip?.matches(":popover-open") && (!bar || !bar.checkVisibility())) {
+        strip.hidePopover();
+        return Component.noop;
+      }
+      const tab =
+        id !== null ? Option.getOrNull(yield* refs.lookup(TabRef.at(id))) : null;
+      if (strip && tab && strip.checkVisibility()) {
+        focusDestination(tab, "move");
+        showTab(tab, strip);
+      }
+      return Component.noop;
+    }),
+);
+
+/** Close a thin side list or page of parts' open popover drawer, optionally returning
+ *  focus to the bar's toggle button. */
+export const HideDrawer = Command.make(
+  "HideDrawer",
+  { args: { restoreFocus: Schema.Boolean } },
+  ({ restoreFocus }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const strip = Option.getOrNull(yield* refs.lookup(StripRef));
+      if (strip?.matches(":popover-open")) strip.hidePopover();
+      if (restoreFocus) {
+        const toggle = Option.getOrNull(yield* refs.lookup(ToggleRef));
+        if (toggle && toggle.checkVisibility()) focusDestination(toggle, "return");
+      }
       return Component.noop;
     }),
 );
@@ -649,11 +686,29 @@ function tabKeys(
       {
         id: "tab.activate",
         keys: PRESS,
-        title: "open the tab",
-        ...(focused !== null && focused !== open
+        title: model.drawerOpen ? "open the tab and close the list" : "open the tab",
+        ...(focused !== null && (focused !== open || model.drawerOpen)
           ? { message: TabsMessage.PressedTab({ id: focused, pointer: false }) }
           : { when: false }),
       },
+      ...(model.drawerOpen
+        ? [
+            {
+              id: "tab.leave-forward",
+              keys: ["Tab"],
+              title: "leave forward",
+              native: true,
+              message: TabsMessage.LeftDrawer(),
+            },
+            {
+              id: "tab.leave-backward",
+              keys: ["Shift+Tab"],
+              title: "leave backward",
+              native: true,
+              message: TabsMessage.LeftDrawer(),
+            },
+          ]
+        : []),
       {
         id: "tab.previous",
         keys: down ? [back, "ArrowUp"] : [back],
@@ -724,7 +779,6 @@ const Tab = (
 ) => {
   const { answer, answered, summarized, waiting, description } = rowFacts(panel, facts);
   const { down, matches, activeMatch } = facts;
-  const mark = h.span.class("lf-tab-mark").attr("aria-hidden", "true");
   return h.span
     .key(`tab:${panel.id}`)
     .ref(TabRef.at(panel.id))
@@ -749,7 +803,7 @@ const Tab = (
           panel.face === null
             ? panel.label
             : h.span.class("lf-tab-face").prop("innerHTML", panel.face),
-          down ? null : mark,
+          down ? null : h.span.class("lf-tab-mark").attr("aria-hidden", "true"),
         ),
       summarized
         ? h.span
@@ -763,12 +817,18 @@ const Tab = (
             .class("lf-tab-answer")
             .attr(
               "data-lf-obligations",
-              answered ? "answered" : answer ? "open" : undefined,
+              answered
+                ? "answered"
+                : answer
+                  ? panel.asked.onAgent
+                    ? "agent"
+                    : "open"
+                  : undefined,
             )
             .children(h.span.class("lf-tab-answer-words").children(answer))
         : null,
       h.span
-        .class("lf-tabdiff lf-chip lf-change-count")
+        .class("lf-tabdiff lf-chip")
         .children(panel.changes ? `Δ${panel.changes}` : ""),
       h.span
         .class("lf-tab-matches lf-chip")
@@ -792,7 +852,6 @@ const Tab = (
             .attr("data-lf-waiting", waiting ? "" : undefined)
             .children(Icon(h, "on-me", "lf-tab-on-me-icon"))
         : null,
-      down ? mark : null,
     );
 };
 
@@ -807,22 +866,21 @@ const Tab = (
 // (`ResizedStrip`):
 //
 // - The tablist says which way its names run, the way the theme lays them
-//   (`--lf-tabstrip-flow`): down a column, and across the row a narrow window stacks a
-//   side list or a page's parts into, as every other strip runs (the tablist default).
+//   (`--lf-tabstrip-flow`): down a column for a side list or root page of parts (both
+//   beside the open panel and inside its thin-width overlay drawer), and across the row
+//   for every other strip (the tablist default).
 // - A side list's panels are reading regions whatever their posture, as panes are
 //   (`dress`), so the user's place in an item survives the workspace flowing and
 //   filling the window again. Its list is one only while it scrolls on its own, which
-//   the theme declares on it (`--lf-holds-height`): a column, sticking beside the item
-//   or filling the height a full-height workspace gives it, or that workspace's stacked
-//   row. A row over the item elsewhere keeps its open tab in view itself (`showTab`),
-//   and observed as a region there, its own scrolling as it turned into a row ended the
-//   size observers' pass with notifications undelivered.
+//   the theme declares on it (`--lf-holds-height`): a column sticking beside the item,
+//   filling the height a full-height workspace gives it, or open as a thin-width drawer.
 // - A page-flow strip sticks at the window's top over the whole document, so it is a
 //   sticky header of the root: its border-box height joins the root landing inset
 //   through its `data-lf-root-header` mark, and every landing arrives below it. What
 //   the strip stands over inside its panels stacks through `--lf-top` (the package
-//   theme). A page's list of parts is that header only while it is a row over the open
-//   part, as on a phone; beside the part it covers none of it.
+//   theme). For a page of parts, the thin-width bar (`.lf-tabbar`) carries that mark:
+//   while hidden on desktop its height is 0, and below 44rem it reserves its exact
+//   height automatically (`root-headers.ts`).
 export const TrackStrip = Mount.makeStream(
   "TrackStrip",
   { args: { root: Schema.Boolean } },
@@ -831,6 +889,7 @@ export const TrackStrip = Mount.makeStream(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         const strip = Option.getOrNull(yield* refs.lookup(StripRef));
+        const bar = Option.getOrNull(yield* refs.lookup(BarRef));
         const host = view.closest             (SETS) ;
         const views = viewsOf(host);
         // Whether the set is the page's navigation, as the latest draw gives it. A set
@@ -849,24 +908,31 @@ export const TrackStrip = Mount.makeStream(
         ).pipe(Effect.forkScoped);
         yield* Effect.acquireRelease(
           Effect.sync(() => {
-            const sizes = sizeObserver(() => {
+            let lastThin                 = null;
+            const sizes = sizeObserver((entries) => {
               if (!strip) return;
+              const stripResized = entries.some((entry) => entry.target === strip);
+              const thin = Boolean(bar && getComputedStyle(bar).display !== "none");
+              const thinChanged = lastThin !== null && thin !== lastThin;
+              lastThin = thin;
+              // Ignore bar-only resizes that stay on the same side of the thin cutoff.
+              if (!stripResized && !thinChanged) return;
               const style = getComputedStyle(strip);
-              const open = views.members.find((panel) => !panel.hasAttribute("hidden"));
               Queue.offerUnsafe(
                 queue,
                 TabsMessage.ResizedStrip({
                   vertical: style.flexDirection === "column",
                   holds: style.getPropertyValue("--lf-holds-height").trim() === "1",
-                  over: Boolean(
-                    open &&
-                    strip.getBoundingClientRect().right >
-                      open.getBoundingClientRect().left + 1,
-                  ),
+                  thin,
+                  show: stripResized,
                 }),
               );
             });
             if (strip) sizes.observe(strip);
+            // Observe `bar` rather than `host` so `lf-parts` (which lays out as
+            // `display: contents` on desktop) still reports thin-cutoff transitions, and
+            // desktop panel height growth never triggers the observer.
+            if (bar) sizes.observe(bar);
             return () => {
               sizes.disconnect();
             };
@@ -890,6 +956,19 @@ export const EMPTY_TAB_SEARCH                 = EMPTY_SEARCH_COUNTS;
 // their properties reach.
 const tabPanelsCache = new WeakMap                    ();
 let panelSets = 0;
+
+// Stable DOM id per host for the popover drawer target, so live revisions that add or
+// remove panels do not churn the popovertarget / id pair.
+const stripIds = new WeakMap                 ();
+let nextStripId = 0;
+function stripIdOf(host         )         {
+  let id = stripIds.get(host);
+  if (!id) {
+    id = `lf-tabstrip-${++nextStripId}`;
+    stripIds.set(host, id);
+  }
+  return id;
+}
 
 function stablePanels(host         , panels                    )            {
   const held = tabPanelsCache.get(host);
@@ -954,33 +1033,71 @@ export const TabSet = Html.component({
     const { props } = $;
     const open = props.panels.findIndex((panel) => panel.id === props.initialOpen);
     const model = { open: props.initialOpen, focused: null, travel: false };
-    return $.set({ ...model, vertical: false, holds: false, over: false }).run(
-      opening(props, open, -1, "arrival"),
-    );
+    return $.set({
+      ...model,
+      vertical: false,
+      holds: false,
+      drawerOpen: false,
+    }).run(opening(props, open, -1, "arrival"));
   },
   update: {
     PressedTab: ($, { id, pointer }) => {
       const next = opened($.props, $.model, id, "press", pointer);
-      return next ? $.set(next.model).run(next.command) : $.model;
+      if (!next) return $.model;
+      return $.model.drawerOpen
+        ? $.set(next.model).run(next.command, HideDrawer.make({ restoreFocus: true }))
+        : $.set(next.model).run(next.command);
     },
     SteppedToTab: ($, { id }) => {
       const next = opened($.props, $.model, id, "step", false);
       return next ? $.set(next.model).run(next.command) : $.model;
     },
+    SteppedBar: ($, { by }) => {
+      const ids = $.props.panels.map((panel) => panel.id);
+      if (ids.length === 0) return $.model;
+      const at = $.model.open === null ? -1 : ids.indexOf($.model.open);
+      const id =
+        ids[
+          at < 0 ? (by > 0 ? 0 : ids.length - 1) : (at + by + ids.length) % ids.length
+        ];
+      if (id === undefined) return $.model;
+      const next = opened($.props, $.model, id, "press", false);
+      if (!next) return $.model;
+      return $.model.drawerOpen
+        ? $.set(next.model).run(next.command, HideDrawer.make({ restoreFocus: false }))
+        : $.set(next.model).run(next.command);
+    },
+    DrawerChanged: ($, { open }) => {
+      const next = $.evolve({ drawerOpen: open });
+      return open ? next.run(FocusDrawer.make({ id: $.model.open })) : next;
+    },
+    LeftDrawer: ($) =>
+      $.model.drawerOpen ? $.run(HideDrawer.make({ restoreFocus: false })) : $.model,
     RevealedPanel: ($, { id }) => {
       const next = opened($.props, $.model, id, "reveal", false);
-      return next ? $.set(next.model).run(next.command) : $.model;
+      if (!next) return $.model;
+      return $.model.drawerOpen
+        ? $.set(next.model).run(next.command, HideDrawer.make({ restoreFocus: false }))
+        : $.set(next.model).run(next.command);
     },
     FocusedTab: ($, { id }) =>
       $.model.focused === id ? $.model : $.evolve({ focused: id }),
     PressedStripEdge: ($, { to }) => $.run(PageStrip.make({ to })),
     ScrolledStrip: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
     // Scrolling or resizing the strip ends the underline's travel at its open tab,
-    // and the open tab stays in the strip as its width changes.
-    ResizedStrip: ($, { vertical, holds, over }) => {
-      const measured = $.evolve({ travel: false, vertical, holds, over });
+    // and the open tab stays in the strip as its width changes. Widening a thin side
+    // list or page of parts back to a side rail closes the overlay popover drawer.
+    ResizedStrip: ($, { vertical, holds, thin, show }) => {
+      const down = $.props.side || ($.props.parts && $.props.root);
+      const closeDrawer = !thin && down;
+      const measured = $.evolve({ travel: false, vertical, holds });
       const { open: id } = $.model;
-      return id === null ? measured : measured.run(ShowTab.make({ id }));
+      const showCmd = show && id !== null ? ShowTab.make({ id }) : null;
+      const hideCmd = closeDrawer ? HideDrawer.make({ restoreFocus: false }) : null;
+      if (showCmd && hideCmd) return measured.run(hideCmd, showCmd);
+      if (hideCmd) return measured.run(hideCmd);
+      if (showCmd) return measured.run(showCmd);
+      return measured;
     },
   },
   view: (h, model) => {
@@ -1020,17 +1137,85 @@ export const TabSet = Html.component({
             ),
         )
       : props.panels.map(tab);
-    const strip = h.div
+    const activeIndex =
+      model.open === null
+        ? -1
+        : props.panels.findIndex((panel) => panel.id === model.open);
+    const activePanel = activeIndex >= 0 ? props.panels[activeIndex] : props.panels[0];
+    const activeFacts = activePanel
+      ? rowFacts(activePanel, { side, down, agent })
+      : null;
+    const stripId = down ? stripIdOf(props.element) : undefined;
+    const bar = down
+      ? h.div
+          .key("bar")
+          .ref(BarRef)
+          .attrs(offerAttributes("div", "lf-tabbar"))
+          .attr("data-lf-root-header", props.flow ? "" : undefined)
+          .children(
+            h.button
+              .ref(ToggleRef)
+              .attrs(pressAttributes("word", "lf-tabbar-toggle"))
+              .attr("popovertarget", stripId)
+              // Leaf's native layer stack updates aria-expanded with the popover.
+              .attr("aria-expanded", "false")
+              .attr("aria-description", activeFacts?.description || undefined)
+              .children(
+                iconSvg(h, "sidebar", "lf-tabbar-icon"),
+                side && activePanel?.group
+                  ? h.span
+                      .key("group")
+                      .class("lf-tabbar-group")
+                      .children(activePanel.group)
+                  : null,
+                side && activePanel?.group
+                  ? h.span
+                      .key("sep")
+                      .class("lf-tabbar-sep")
+                      .attr("aria-hidden", "true")
+                      .children("·")
+                  : null,
+                h.span
+                  .key("label")
+                  .class("lf-tabbar-label")
+                  .children(activePanel?.label ?? ""),
+                activeFacts?.waiting
+                  ? h.span
+                      .key("on-me")
+                      .class("lf-tabbar-on-me")
+                      .attr("aria-hidden", "true")
+                      .children(Icon(h, "on-me", "lf-tab-on-me-icon"))
+                  : null,
+                props.panels.length > 0 && activeIndex >= 0
+                  ? h.span
+                      .key("count")
+                      .class("lf-tabbar-count")
+                      .children(`${activeIndex + 1} / ${props.panels.length}`)
+                  : null,
+                iconSvg(h, "down", "lf-tabbar-chevron"),
+              ),
+            props.panels.length > 1
+              ? h.span.class("lf-tabbar-steps").children(
+                  actionPress(h, "symbol", "lf-tabbar-step", "Previous tab", {
+                    action: "previous",
+                  }).on("click", () => TabsMessage.SteppedBar({ by: -1 })),
+                  actionPress(h, "symbol", "lf-tabbar-step", "Next tab", {
+                    action: "next",
+                  }).on("click", () => TabsMessage.SteppedBar({ by: 1 })),
+                )
+              : null,
+          )
+      : null;
+    const baseStrip = h.div
       .ref(StripRef)
-      .attrs(offerAttributes("div", "lf-tabstrip"))
+      .attrs(offerAttributes("div", down ? "lf-tabstrip lf-popover" : "lf-tabstrip"))
+      .attr("id", stripId)
+      .attr("popover", down ? "auto" : undefined)
       .attr("role", "tablist")
       .attr("aria-label", props.label || undefined)
       .attr("aria-orientation", model.vertical ? "vertical" : undefined)
       .attr("data-lf-scroll", side && model.holds ? "list" : "")
-      .attr(
-        "data-lf-root-header",
-        props.flow && (!props.parts || model.over) ? "" : undefined,
-      )
+      .attr("data-lf-root-header", props.flow && !props.parts ? "" : undefined)
       .attr("data-lf-down", down ? "" : undefined)
       .attr("data-lf-selection-travel", model.travel ? "" : undefined)
       .onMount(Contribute({ keys: tabKeys(props, model) }))
@@ -1040,11 +1225,17 @@ export const TabSet = Html.component({
         Edge(h, "end"),
         h.span.key("selection").class("lf-tab-selection").attr("aria-hidden", "true"),
       );
+    const stripWithToggle = down
+      ? baseStrip.on("toggle", ({ open }) => TabsMessage.DrawerChanged({ open }))
+      : baseStrip;
     return h.div
       .style({ display: "contents" })
       .onMount(TrackStrip({ root: props.root }))
       .children(
-        model.travel ? strip.on("scroll", () => TabsMessage.ScrolledStrip()) : strip,
+        bar,
+        model.travel
+          ? stripWithToggle.on("scroll", () => TabsMessage.ScrolledStrip())
+          : stripWithToggle,
       );
   },
 });

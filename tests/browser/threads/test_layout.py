@@ -438,7 +438,7 @@ def test_a_margin_message_copy_keeps_its_edge_when_send_motion_ends(browser, ser
 
 
 def test_every_message_says_when_it_was_said(browser, serve):
-    """Every message in a thread says when it was said (state/presence.js, `saidAt`): replies
+    """Every message in a thread says when it was said (state/presence.js, `Said`): replies
     hours apart three days ago each read their own time of day and day, as the reader's
     locale writes them, where an age would read "3d ago" over all of them, and a reply
     written now reads "just now", where its time of day would read like any other."""
@@ -489,6 +489,41 @@ def test_every_message_says_when_it_was_said(browser, serve):
         f"{day} 5:52 PM",
         "just now",
     ]
+
+
+def test_a_thread_in_the_panel_says_how_long_ago_as_time_passes(browser, serve):
+    """A message the panel's view draws says how long ago it was said within the hour,
+    and says it again as the clock moves on, as a card's does: each message's time reads
+    its own moment's words (records/thread/transcript.js, `SaidTime`)."""
+    url = serve(PANEL_PAGE)
+    # Said half a minute ago, so its words change within the minute. The page reads the
+    # server's clock, so only real time moves them.
+    at = datetime.now().astimezone() - timedelta(seconds=30)
+    root = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Is the retry bounded?",
+            "ts": at.isoformat(),
+            "anchor": {"section": "lede"},
+        },
+    )["id"]
+    page = open_page(browser, url)
+    view = open_panel_thread(page, root)
+    said = view.locator(".lf-msg-head > .lf-msg-meta > time").first
+    expect(said).to_have_text(re.compile(r"^(just now|\d+m ago)$"))
+    # Once the moment is a minute old, the clock's next tick says so, with nothing else
+    # moving. The time draws its new words as its own component renders, after the tick.
+    page.wait_for_function(
+        "(minute) => Date.now() > minute", arg=(at.timestamp() + 46) * 1000
+    )
+    page.evaluate(
+        """() => new Promise((heard) =>
+          document.addEventListener("lf-tick", heard, { once: true }))"""
+    )
+    expect(said).to_have_text(re.compile(r"^\d+m ago$"))
 
 
 # Where a message's words may run to.
@@ -961,7 +996,7 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
     corner set on a part reaches the words and the surface there, since each part
     resolves the fonts and corners again (styles/tokens.css).
     A rule keyed on the page around the chrome reaches a part through `&`, and the
-    parts the chrome carries are the ones package-themes.md documents."""
+    parts the chrome carries are the ones extending-leaf.md documents."""
     package = tmp_path / "chrome-look"
     package.mkdir()
     (package / "chrome.css").write_text(
@@ -1004,8 +1039,8 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
             body: cs(document.body).borderTopWidth,
         };
     }""")
-    section = (PLUGIN_ROOT / "skills/leaf/references/package-themes.md").read_text()
-    section = section.split("## Leaf's chrome", 1)[1].split("\n## ", 1)[0]
+    section = (PLUGIN_ROOT / "skills/leaf/references/extending-leaf.md").read_text()
+    section = section.split("### Leaf's chrome", 1)[1].split("\n## ", 1)[0]
     assert faces == {
         "family": "cursive",
         "color": "rgb(1, 2, 3)",

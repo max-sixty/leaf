@@ -13,8 +13,9 @@
  *   user folds it from the leaf's menu or with `.`, or by a pointer with the small round
  *   button that rides the box's top-left corner while the pointer is near it and no
  *   view's head line holds that corner. It folds itself where focus lands on a place
- *   the row alone would hide (`giveWay`). A
- *   press on the leaf unfolds it, and it stays as it was left across pages (`rest`).
+ *   the row alone would hide (`giveWay`). Workspaces start folded to the leaf and
+ *   document layouts start as the row; a press on the leaf unfolds it, and either stays
+ *   as it was left across pages (`rest`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being
  *   read. The next exposure, including a return from a hidden tab, reads the current
@@ -2105,7 +2106,7 @@ export function createFloatingPanel({
   // click or Enter on the leaf does; Go-to's doors open their view over the fold. A key
   // lands on the tab's first row, as every
   // key that opens a list does (`focusView`), so ← and → go on to the other tabs from
-  // there, and ↑ or `/` reaches the menu's search. A mouse's press on the menu puts
+  // there, and `/` reaches the menu's search. A mouse's press on the menu puts
   // the caret in its search, so the words the user types narrow it; a finger reads the
   // menu first, as it reads a thread before the keyboard rises (`focusView`).
   function pressLeaf() {
@@ -2264,7 +2265,11 @@ export function createFloatingPanel({
     getQuery: (get) => get(store.atom).query,
     clearQuery: () => {
       store.dispatch({ _tag: "SetQuery", query: "" });
+      refit();
+      paint();
+      if (focused(readAtom) !== searchInput) focusDestination(searchInput, "return");
     },
+    threadsSearching: (get) => get(store.atom).searching,
     getQueueTab: (get) => get(store.atom).queueTab,
     open,
     openOnList,

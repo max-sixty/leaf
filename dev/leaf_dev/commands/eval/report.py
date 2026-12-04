@@ -69,8 +69,10 @@ cmd_export(page, target, version, runtime=True)
 
 
 # What a report needs without being asked: `lf-diff` for a cited patch, and `lf-diagram`
-# for the review's campaign. Packages already on the page stay.
-REQUIRED_PACKAGES = ["reading", "diff", "diagram"]
+# for the review's campaign. New reports default to the `ui` theme while existing pages
+# keep their chosen theme (`ui` or `reading`) and any other packages.
+REQUIRED_PACKAGES = ["diff", "diagram"]
+DEFAULT_THEME = "ui"
 
 UNREVIEWED = '<h1 id="title">Authoring comparisons</h1>'
 
@@ -1561,17 +1563,15 @@ def eval_report(
     heading = turbohtml.parse_fragment(source, context="main").find("h1")
     if heading is None:
         raise click.ClickException("The review needs an <h1>, the report's title.")
-    packages = layer_packages(page) or []
-    if any(name not in packages for name in REQUIRED_PACKAGES):
+    existing = layer_packages(page)
+    base = [DEFAULT_THEME] if existing is None else list(existing)
+    wanted = list(dict.fromkeys([*base, *REQUIRED_PACKAGES]))
+    if existing is None or wanted != existing:
         leaf(
             "page",
             "init",
             str(page),
-            *[
-                argument
-                for name in dict.fromkeys([*REQUIRED_PACKAGES, *packages])
-                for argument in ("--package", name)
-            ],
+            *[argument for name in wanted for argument in ("--package", name)],
         )
     if len({run.name for run in runs}) < len(runs):
         raise click.ClickException("Each run directory needs a distinct name to cite.")
@@ -1674,7 +1674,7 @@ def eval_report(
             f"<header>{written[:at]}</header>\n"
             f"{written[at:end]}{browser}{written[end:]}",
             head=f"<style>{STYLE}</style>",
-            layout="layout-workspace density-working",
+            layout="layout-workspace",
         )
     )
     click.echo(page / "index.html")

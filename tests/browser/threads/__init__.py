@@ -182,7 +182,7 @@ def claim_for_codex(page_dir, request):
     assert lease
     request.addfinalizer(lease.close)
     with transaction_model.PageTransaction(page_dir) as transaction:
-        set_status(transaction, "waiting")
+        set_status(transaction, "open")
 
 
 def paste_image(field, pixels, *, count=1):

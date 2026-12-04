@@ -55,11 +55,28 @@ export function createPresentationCoordinator({
       }
     });
   }
+  // Every change wakes the waiters, who each ask whether what they wait for is
+  // presented now. Subscribers hear once for each pass, as the page is presented: the
+  // publication sealed and every region claimed in it painted, a renderer's own region
+  // as much as a stage of the pipeline. They hear it a microtask after the page comes
+  // to be presented, and only where it still is then, so a region the same task claims
+  // after the seal, or a batch around the publication claims as it drains, joins the
+  // pass rather than following it.
+  let presentedNow = false;
+  let telling = false;
   function changed() {
     const previous = wake;
     wake = Promise.withResolvers();
     previous.resolve();
-    for (const entry of [...subscribers]) if (subscribers.has(entry)) entry();
+    const was = presentedNow;
+    presentedNow = currentPresented();
+    if (!presentedNow || was || telling) return;
+    telling = true;
+    queueMicrotask(() => {
+      telling = false;
+      if (!currentPresented()) return;
+      for (const entry of [...subscribers]) if (subscribers.has(entry)) entry();
+    });
   }
   function begin() {
     for (const [region, record] of regions) if (!record.active) regions.delete(region);
@@ -183,6 +200,7 @@ export function createPresentationCoordinator({
     whenCurrentRegionsPresented,
     currentRegionsPresented,
     read,
+    // Called once as it subscribes, with the page as it stands.
     subscribe: (callback: () => void) => {
       const entry = () => notify(callback);
       subscribers.add(entry);

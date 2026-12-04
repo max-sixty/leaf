@@ -417,13 +417,10 @@ def test_comment_reaction_digits_stop_at_nine_for_a_larger_vocabulary(browser, s
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
-def test_selected_reactions_keep_neutral_button_furniture(browser, serve, scheme):
-    """A reaction in force keeps neutral furniture, and the fill it holds with the
-    pointer away is what says it stands.
-
-    The chip of a reaction in force paints no second witness on top of itself. Hover
-    lays down the same fill; the readings here therefore move the pointer away before
-    distinguishing in force from idle.
+def test_selected_reactions_wear_the_user_green_face(browser, serve, scheme):
+    """A reaction in force in the margin wears the user's green wash and contour,
+    matching reactions in message strips and picked options, without painting a
+    second witness on top of itself.
     """
     page = open_page(
         browser,
@@ -473,7 +470,11 @@ def test_selected_reactions_keep_neutral_button_furniture(browser, serve, scheme
         expect(reaction).to_be_visible()
         expect(reaction).to_have_attribute("aria-pressed", "true")
         page.mouse.move(0, 0)
-        selected = {**resting, "fill": neutral_hover["fill"]}
+        selected = {
+            "ink": resting["ink"],
+            "ring": token_colour(page, "--lf-ok"),
+            "fill": token_colour(page, "--lf-ok-wash"),
+        }
         assert reaction.evaluate(read) == selected
         assert reaction.evaluate(PAINTS_STATE_MARK) is False
         reaction.hover()

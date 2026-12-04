@@ -23,17 +23,17 @@ import { servedActivity, servedReading } from "../served.mjs";
 // with an update only the user's nudge moves; and no session holding the page, or the
 // agent done with it.
 const WORKING = { state: "running" };
-const TERMINAL = { state: "blocked", reason: "terminal", next_actor: "user" };
+const TERMINAL = { state: "running", reason: "terminal", next_actor: "user" };
 const LISTENING = { presence: "here", state: "waiting", next_actor: "agent" };
 const QUIET = {
   presence: "here",
-  state: "blocked",
+  state: "stalled",
   reason: "quiet",
   next_actor: "agent",
 };
 const STOPPED = { ...QUIET, reason: "stopped" };
 const AWAY = { presence: "away", state: "waiting", next_actor: "agent" };
-const STRANDED = { ...AWAY, state: "blocked", reason: "stopped", next_actor: "user" };
+const STRANDED = { ...AWAY, state: "stalled", reason: "stopped", next_actor: "user" };
 const GONE = { presence: "gone" };
 const CLOSED = { presence: "closed" };
 const READINGS = { WORKING, LISTENING, QUIET, AWAY, GONE, CLOSED };
@@ -204,7 +204,7 @@ test("away asks for a nudge only once an update is stranded", () => {
     "Away",
     "Away right now. Updates are saved. They're picked up next turn.",
   ]);
-  assert.deepEqual(said({ ...STRANDED, ts: minutesAgo(5), counts: { blocked: 1 } }), [
+  assert.deepEqual(said({ ...STRANDED, ts: minutesAgo(5), counts: { stalled: 1 } }), [
     "Not answering — nudge the terminal",
     "Stopped 5m ago. Updates are saved. Nothing is answering them, so nudge the terminal.",
   ]);
@@ -339,7 +339,7 @@ test("a status asks the user to act only where its words do", () => {
   const asks = (activity) =>
     statusModel(pageStatus(state(activity)), NO_QUEUES, "Claude").asks;
   // A nudge and work waiting in its own session ask.
-  assert.equal(asks({ ...STRANDED, counts: { blocked: 1 } }), true);
+  assert.equal(asks({ ...STRANDED, counts: { stalled: 1 } }), true);
   assert.equal(asks({ ...TERMINAL, observed_kind: "awaiting_user" }), true);
   // Work, waiting the agent's turn, and the stock words that say where a comment
   // starts only report.
@@ -536,7 +536,7 @@ test("a leaves row says each kind in a row's words, with the updates still waiti
   assert.equal(row({ ...STOPPED, detail: "", ts: minutesAgo(5) }), "Stopped 5m ago");
   assert.equal(row(AWAY), "Away");
   assert.equal(
-    row({ ...STRANDED, ts: minutesAgo(5), counts: { blocked: 1 } }),
+    row({ ...STRANDED, ts: minutesAgo(5), counts: { stalled: 1 } }),
     "Stopped 5m ago",
   );
   assert.equal(row(GONE), "Not on this page right now");
@@ -546,7 +546,7 @@ test("a leaves row says each kind in a row's words, with the updates still waiti
 
 test("the facts both seats share count what the agent owes apart from what waits", () => {
   const facts = activityFacts(
-    state({ counts: { running: 1, waiting: 2, blocked: 1, unseen: 3 } }),
+    state({ counts: { running: 1, waiting: 2, stalled: 1, unseen: 3 } }),
   );
   assert.deepEqual(facts.waiting, ["3 responses owed on updates awaiting delivery"]);
   assert.deepEqual(facts.owed, [

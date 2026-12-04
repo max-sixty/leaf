@@ -1,7 +1,8 @@
 """Thread writes and addressed response admission."""
 
 import json
-from collections.abc import Callable
+import shlex
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -48,7 +49,7 @@ from leaf.records.authored_checks.source import (
     source_advice,
 )
 from leaf.records.event_contracts import append_admitted, append_all_admitted
-from leaf.records.todos import TodoReading
+from leaf.records.todos import TodoReading, normalize_gates
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
@@ -561,6 +562,22 @@ class _Obligation(NamedTuple):
     in_hand: str | None
     # What the command notes beside the reply once it is in.
     advice: tuple[Finding, ...] = ()
+    # Widget obligation ids gated by `update:<responds>` before this reply.
+    gated_decisions: tuple[str, ...] = ()
+
+
+def _gate_command(page_dir: Path, record: dict, returned: list[str]) -> str:
+    """The `leaf task status` command that keeps `returned` off On Me under the to-do
+    `record` opened, preserving any gates `record` already carries."""
+    spec = record["todo"]
+    state = spec.get("state") or "waiting"
+    status = {"waiting": "active", "on_hold": "on-hold"}.get(state, state)
+    parts = ["leaf", "task", "status", str(page_dir), record["id"], status]
+    if status == "on-hold":
+        parts.extend(["--text", spec["waiting_on"]])
+    for target in (*(spec.get("gates") or ()), *returned):
+        parts.extend(["--gates", target])
+    return shlex.join(parts)
 
 
 @contract_writer
@@ -578,8 +595,9 @@ def post_reply(
     failure: str | None = None,
     validate_source: bool = False,
     todo: str | None = None,
-    lane: str | None = None,
+    todo_state: str | None = None,
     waiting_on: str | None = None,
+    gates: Sequence[str] | None = None,
     asks_back: bool = False,
     obligation: bool | list[str] = False,
     ephemeral: bool = False,
@@ -639,6 +657,8 @@ def post_reply(
     that to-do on its thread, under the reply's own id (`todos.todo_reading`), so
     the user's message is answered and the work stays on the agent in one write.
     ``waiting_on`` names what that work waits on (`todos`), fitted to `wait_limit`.
+    ``gates`` names widget obligation ids (`<id>` or `widget:<id>`) gated off On Me
+    until the to-do ends.
 
     ``title`` names the thread where it has no title yet. ``choices_owed`` makes the
     agent's own command owe the choices only the agent can make about the thread it
@@ -657,25 +677,28 @@ def post_reply(
     runs under. A `Receipt`'s progress takes nothing in hand.
     """
     title = agent_title(title)
-    # The to-do's fields the reply carries. Admission refuses a blank one, a lane or
-    # wait with no to-do, or a wait with a non-on_hold lane.
-    effective_lane = (
-        lane
-        if lane is not None
+    # The to-do's fields the reply carries, nested under `todo`. Admission refuses a
+    # blank title, a state or wait with no title, or a wait with a non-on_hold state.
+    effective_state = (
+        todo_state
+        if todo_state is not None
         else ("on_hold" if todo is not None and waiting_on is not None else None)
     )
-    promise = {
+    gated_ids = normalize_gates(gates)
+    todo_spec = {
         field: value
         for field, value in (
-            ("todo", agent_title(todo)),
-            ("lane", effective_lane),
+            ("title", agent_title(todo)),
+            ("state", effective_state),
             (
                 "waiting_on",
                 None if waiting_on is None else fitted(waiting_on, wait_limit()),
             ),
+            ("gates", gated_ids),
         )
         if value is not None
     }
+    promise = {"todo": todo_spec} if todo_spec else {}
     if not no_reply and emoji is None:
         text = checked_text(page_dir, text, html=True)
         if check is not None and (markup := drawn_markup(text)):
@@ -747,8 +770,31 @@ def post_reply(
             title=title,
             choices_owed=choices_owed,
         )
+        returned: list[str] = []
+        if claimed_session is None and promise and addressed.gated_decisions:
+            from leaf.agents.presence import read_work
+
+            after = read_work(page_dir, page.events)
+            returned = [
+                item["id"]
+                for item in after.durable.all_obligations["all"]
+                if item["id"] in addressed.gated_decisions
+                and item["next_actor"] == "user"
+            ]
     if claimed_session is None:
         note(*addressed.advice)
+        if returned:
+            note(
+                Finding(
+                    "decision-returned-to-on-me",
+                    values={
+                        "decisions": ", ".join(returned),
+                        "count": len(returned),
+                        "todo": record["id"],
+                        "command": _gate_command(page_dir, record, returned),
+                    },
+                )
+            )
         if record.get("unannounced"):
             # The agent may not have heard of the user's resolve, and what it just
             # said may be news they would want to stop for, which only it can judge.
@@ -955,7 +1001,19 @@ def _resolve_obligation(
         and not settlement.fence(page)
     ):
         return None
-    return _Obligation(parent, thread_id, answers, in_hand, tuple(advice))
+    gated_decisions = (
+        tuple(
+            item["id"]
+            for item in work.durable.all_obligations["all"]
+            if item["source"]["kind"] == "widget"
+            and f"update:{answers}" in item["gated_by"]
+        )
+        if answers is not None
+        else ()
+    )
+    return _Obligation(
+        parent, thread_id, answers, in_hand, tuple(advice), gated_decisions
+    )
 
 
 def _compose_and_append(
@@ -1011,7 +1069,7 @@ def _compose_and_append(
     by the reply that answers the thread, which still owes one, and a quiet
     settlement says nothing in the thread."""
     page_dir, events = page.page_dir, page.events
-    parent, thread_id, responds, in_hand, _advice = obligation
+    parent, thread_id, responds, in_hand, _advice, _gated = obligation
     markup = drawn_markup(said["text"]) if "text" in said else ""
     event = {
         "kind": "reply",

@@ -250,8 +250,8 @@ def reload_skill(session_id: str) -> str | None:
 
     Claude Code keeps a model-written summary, the last few files read and the skills
     loaded through its Skill tool. The rest of what the agent read is gone, which takes
-    the skill when it was read as a file, the references, and every widget's
-    instructions, which only `leaf page instructions` prints. The summary paraphrases
+    the skill when it was read as a file, the references, and the page's vocabulary and
+    instructions (`leaf page vocabulary`). The summary paraphrases
     those rules, as in "settle the lf-options with `settled`", and the page's own markup
     offers a pattern to copy, so an agent can believe it still has them. Sending the
     agent back to the skill alone isn't enough: agents reread the skill after most
@@ -265,7 +265,7 @@ def reload_skill(session_id: str) -> str | None:
     return (
         f"This session holds the Leaf page {', '.join(map(str, pages))}. Before your "
         f"next `leaf` command, reread {SKILL_FILE} if its full text isn't in context, "
-        "and reread any references or `leaf page instructions` your work needs "
+        "and reread any references or `leaf page vocabulary` your work needs "
         "(compaction drops those)."
     )
 

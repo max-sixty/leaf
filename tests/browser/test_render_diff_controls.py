@@ -496,6 +496,84 @@ def test_one_press_folds_every_shown_file_and_the_page_shows_between_them(
     expect(press).to_have_accessible_name("Expand all files")
 
 
+def test_diff_filter_steps_and_opens_the_first_matching_file(browser, serve):
+    """ArrowDown in the diff filter lands on the first matching file header without
+    toggling a collapsed file; Enter opens a collapsed first match and lands on its
+    first hunk without collapsing an already-open file (or lands on a metadata-only
+    header when no textual files match)."""
+    patch = (
+        "".join(
+            f"diff --git a/src/f{index}.py b/src/f{index}.py\n"
+            f"--- a/src/f{index}.py\n+++ b/src/f{index}.py\n@@ -1 +1 @@\n-old\n+new\n"
+            for index in range(3)
+        )
+        + "diff --git a/src/logo.bin b/src/logo.bin\n"
+        + "new file mode 100644\nBinary files /dev/null and b/src/logo.bin differ\n"
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Filter keyboard",
+                f'<h1>Filter keyboard</h1><lf-diff id="patch" collapsed>'
+                f"<pre>{escape(patch)}</pre></lf-diff>",
+            )
+        ),
+    )
+    diff = page.locator("#patch")
+    folds = diff.locator("details.lf-diff-fold")
+    summaries = folds.locator("summary")
+    metadata = diff.locator(".lf-diff-metadata")
+    editor = diff.locator(".lf-diff-search input")
+
+    summaries.nth(0).focus()
+    page.keyboard.press("/")
+    expect(editor).to_be_focused()
+
+    # Typing `/` inside the filter writes the character instead of re-invoking `/`.
+    page.keyboard.type("src/f1")
+    expect(editor).to_have_value("src/f1")
+    page.keyboard.press("ArrowDown")
+    expect(summaries.nth(1)).to_be_focused()
+    expect(folds.nth(1)).not_to_have_attribute("open", "")
+
+    page.keyboard.press("/")
+    expect(editor).to_be_focused()
+    expect(editor).to_have_value("src/f1")
+    page.keyboard.press("Enter")
+    expect(folds.nth(1)).to_have_attribute("open", "")
+    expect(folds.nth(1).locator("[data-line]")).to_have_count(2)
+    expect(folds.nth(1).locator("[data-lf-hunk-head]").first).to_be_focused()
+
+    # Pressing Enter on an already-open match lands on its first hunk without closing it.
+    page.keyboard.press("/")
+    expect(editor).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(folds.nth(1)).to_have_attribute("open", "")
+    expect(folds.nth(1).locator("[data-lf-hunk-head]").first).to_be_focused()
+
+    # Enter on a metadata-only (binary) match lands on its metadata header.
+    page.keyboard.press("/")
+    editor.fill("logo.bin")
+    page.keyboard.press("Enter")
+    expect(metadata).to_be_focused()
+
+    # With no matching files, neither ArrowDown nor Enter leaves the filter.
+    page.keyboard.press("/")
+    editor.fill("none")
+    rendered(page)
+    page.keyboard.press("ArrowDown")
+    expect(editor).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(editor).to_be_focused()
+
+    page.keyboard.press("Escape")
+    expect(editor).to_have_value("")
+    expect(editor).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(diff).to_be_focused()
+
+
 PATH_PARTS = """head => {
   const path = head.querySelector('.lf-diff-path');
   const room = path.getBoundingClientRect();
@@ -905,6 +983,56 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     search.fill("main")
     search.press("Escape")
     expect(search).to_have_value("")
+
+
+def test_file_tree_renders_nested_filenames_in_sans_without_truncation(browser, serve):
+    """`lf-file-tree` defaults to `--lf-sans` and compact gutters so ordinary nested
+    filenames fit inside a 240px sidebar pane without author overrides."""
+    url = serve(
+        leaf_page(
+            "Sidebar tree",
+            '<div style="width:240px">'
+            '<lf-file-tree id="project-files" source="project"></lf-file-tree>'
+            "</div>",
+        ),
+        packages=("file-tree",),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "project",
+        {
+            "files": [
+                {"path": "docs/operations/upload-retries.md", "status": "added"},
+                {"path": "docs/releases/artifact-uploader.md", "status": "added"},
+                {"path": "src/artifacts/uploader.py", "status": "modified"},
+            ]
+        },
+    )
+    page = open_page(browser, url)
+    tree = page.locator("#project-files")
+    expect(tree.get_by_role("treeitem", name="upload-retries.md")).to_be_visible()
+    reading = page.evaluate("""() => {
+      const host = document.getElementById('project-files');
+      const sans = getComputedStyle(document.documentElement).getPropertyValue('--lf-sans').trim();
+      const font = getComputedStyle(host).getPropertyValue('--trees-font-family-override').trim();
+      const walk = (root) => {
+        let found = [];
+        for (const el of root.querySelectorAll('[role="treeitem"]')) {
+          const span = el.querySelector('[data-item-section="content"] span') || el;
+          found.push({
+            name: el.getAttribute('aria-label') || el.textContent.trim(),
+            truncated: span.scrollWidth > span.clientWidth + 1,
+          });
+        }
+        for (const el of root.querySelectorAll('*')) if (el.shadowRoot) found.push(...walk(el.shadowRoot));
+        return found;
+      };
+      return {sans, font, items: walk(host.shadowRoot)};
+    }""")
+    assert reading["font"] == reading["sans"], reading
+    by_name = {item["name"]: item["truncated"] for item in reading["items"]}
+    assert by_name["upload-retries.md"] is False, reading
+    assert by_name["artifact-uploader.md"] is False, reading
 
 
 def test_file_tree_keeps_the_folders_the_reader_closed_when_its_paths_change(

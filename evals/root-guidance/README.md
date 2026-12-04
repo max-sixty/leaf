@@ -79,18 +79,30 @@ jq -r '.results.results[] | select(.success | not)
   nothing of the host's settings. `MODELS` and `JUDGE_MODELS` in
   `dev/leaf_dev/arms.py` pin their models.
 
-## Adding a situation
+## Scoring a change, and keeping a situation
 
-A change that writes one of the maintainer's calls into the root text adds that
-call's situation, so the run shows `base` missing the call and `head` making it.
+A change that writes one of the maintainer's calls into the root text scores the call
+with a situation of its own, so the run shows `base` missing the call and `head`
+making it. Write the change's situations in a file under `.tmp/`, in the form of
+`situations.json`, and name that file in `ROOT_GUIDANCE_SITUATIONS`. The run adds them
+to the kept situations:
+
+```sh
+ROOT_GUIDANCE_SITUATIONS=.tmp/root-guidance/new.json pnpm run eval:root-guidance --repeat 3
+```
+
 Write the `text` as the choice stood before the call, with the pull the other way
 that made it a call: the option that looked reasonable, in the words its advocate
 would use. A situation that states the choice plainly passes on every arm and
 measures nothing. The `rubric` says what the maintainer did and which other answers
 fail, in terms a judge can apply to an answer that never mentions the root text.
 
-A situation whose call the maintainer has since reversed is rewritten or removed,
-with the rule the root text states for it.
+Every situation in `situations.json` runs on each later change to the root text, so
+the file keeps only the few situations that `/developing-leaf`'s "Score an
+instruction change" lets Leaf's development guidance keep
+(`.claude/skills/developing-leaf/references/instruction-changes.md`). A situation
+whose call the maintainer has since reversed is rewritten or removed, with the rule
+the root text states for it.
 
 ## Limits
 

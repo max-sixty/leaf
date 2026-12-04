@@ -13,8 +13,10 @@
  * recordings, and reports what the page tells it back as messages.
  *
  * A synchronous `renderFrame(time)` paints illustrations from milliseconds, while
- * descendant videos play on their native media clocks. The furthest video time drives
- * the shared timeline; seeking and pausing align all views to that time. Videos are
+ * descendant videos play on their native media clocks. The study normalizes child
+ * `<video>` elements for the shared transport (muted, inline, and without native
+ * autoplay, looping or controls) so they cannot fight the clock. The furthest video
+ * time drives the shared timeline; seeking and pausing align all views to that time. Videos are
  * never sought on animation frames: the browser owns decoding and playback. The author
  * owns geometry, duration and meaning. Assigning a renderer draws the current frame, so
  * either module may load first; assigning a new one draws again, which is how a page
@@ -66,6 +68,7 @@ import {
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
+import { keeps } from "/runtime/lib/keeps.js";
 
 const RATES = [1, 0.5, 0.25];
 // The input that pauses playback is the user's own, inside the previews.
@@ -132,6 +135,20 @@ interface StudyArgs {
   readonly draw: unknown;
 }
 
+/** Put a child recording under the study's shared transport: muted and inline, with
+ *  native autoplay, looping and controls off so they cannot fight the clock. */
+export function normalizeVideo(video: HTMLVideoElement) {
+  if (!video.muted) video.muted = true;
+  if (!video.playsInline) video.playsInline = true;
+  keeps(video, "playsinline", "");
+  if (video.autoplay) video.autoplay = false;
+  if (video.hasAttribute("autoplay")) video.removeAttribute("autoplay");
+  if (video.loop) video.loop = false;
+  if (video.hasAttribute("loop")) video.removeAttribute("loop");
+  if (video.controls) video.controls = false;
+  if (video.hasAttribute("controls")) video.removeAttribute("controls");
+}
+
 // What the previews show, after each commit: the author's frame at the clock's time,
 // and the recordings, which it seeks while the clock stands, plays while it runs and
 // reads on every animation frame meanwhile. It reports what it read and what failed.
@@ -171,7 +188,12 @@ const DriveStudy = Mount.makeStream(
         let found: boolean | undefined;
 
         const report = () => {
-          const any = videos().length > 0;
+          const list = videos();
+          for (const video of list) {
+            normalizeVideo(video);
+            if (!last?.playing && !video.paused) video.pause();
+          }
+          const any = list.length > 0;
           if (any !== found) send(MotionMessage.FoundVideos({ any }));
           found = any;
         };
@@ -276,7 +298,7 @@ const DriveStudy = Mount.makeStream(
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             const changed = new MutationObserver(report);
-            changed.observe(previews, { childList: true });
+            changed.observe(previews, { childList: true, subtree: true });
             return changed;
           }),
           (changed) => Effect.sync(() => changed.disconnect()),

@@ -197,7 +197,7 @@ defineWidget('lf-test-surface', TestSurface, {
     write(input, "Keep this unsent reply.")
     editing = """async key => {
       const replies = await window.__lfCheckApi();
-      return replies.replyIsEditing(key);
+      return replies.replyIsEditing(replies.readAtom, key);
     }"""
     assert page.evaluate(editing, roots[0])
     retired_words = Finding(

@@ -16,11 +16,11 @@ input returns. Leaf authors HTML with an extensible registered vocabulary. A
 page directory holds immutable revisions and an append-only event log; surviving
 user decisions carry into later revisions unless explicitly retracted. These
 contracts live in [page-storage.md](../src/leaf/page-storage.md)
-and [packages.md](../skills/leaf/references/packages.md).
+and [extending-leaf.md](../skills/leaf/references/extending-leaf.md).
 
 Delivery belongs to the harness adapter. The owning
-[Claude Code](../skills/leaf/references/harness-claude-code.md) and
-[Codex](../skills/leaf/references/harness-codex.md) contracts define queued input,
+[Claude Code](../skills/leaf/references/harnesses.md#claude-code) and
+[Codex](../skills/leaf/references/harnesses.md#codex) contracts define queued input,
 idle wakeup and replies; a tool or panel being available does not establish the
 whole route. Serving, authentication, lifetimes and offline export belong to
 [serving-pages.md](../skills/leaf/references/serving-pages.md).

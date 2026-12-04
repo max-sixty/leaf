@@ -1,17 +1,11 @@
-/* A playground is an instrument laid out as a sidebar page's body beside its aside: the
- * real preview is the stage and owns the larger field, and the author's `<aside>`, with
- * the fields that change all of it, stands above the bar of actions that sends the
- * instruction they write, in a rail beside it. A field written in the preview stands
- * there, beside the item it changes. Without an aside, presets precede the full-width
- * preview and the bar follows. Its regions are up to three generated panes
- * (data-lf-reading-role="pane", browser/elements.css), whose bodies scroll where a
- * workspace Layout fills the window (layouts.css); here the playground only places the
- * panes and draws them.
- *
- * Each region is drawn once. The playground itself is no card: the stage is the
- * preview's own well, and each rail pane is a plain region, so a candidate the page
- * draws on the stage is the only surface inside the well rather than a card in a well
- * in a card. */
+/* A playground is an instrument laid out as a sidebar page's body beside its aside, or
+ * with `controls="toolbar"` as a sticky full-width bar above a frameless stage. The
+ * author's `<aside>` holds shared controls and stands with the bar of actions that sends
+ * the instruction they write; a field written in the preview stands beside the item it
+ * changes. Without an aside, presets precede the full-width preview and the bar follows.
+ * Its regions are up to three generated panes (data-lf-reading-role="pane",
+ * browser/elements.css), whose bodies scroll where a workspace Layout fills the window
+ * (layouts.css); here the playground only places the panes and draws them. */
 lf-playground {
   --lf-block-frame: 1;
   display: grid;
@@ -22,7 +16,7 @@ lf-playground {
    * `data-width` widens it (layouts.css). */
   width: 100%;
   margin: var(--lf-sp-4) 0;
-  container-type: inline-size;
+  container: lf-playground / inline-size;
 }
 
 /* Built, the playground holds its grid of regions alone, which takes the height it is
@@ -31,206 +25,19 @@ lf-playground:has(> * > .lf-playground-split) {
   grid-template-rows: minmax(0, 1fr);
 }
 
-/* With an aside, the preview takes two thirds and the rail the third beside it:
- * the aside at its content's height and the instruction under them. Narrower than
- * 43.5rem, a document's column included, a rail would be too narrow for the controls
- * it holds, so its panes stack: shared controls, stage, instruction. The controls
- * stay above the scrolling stage, leaving at least half the window for it. */
+/* Shared region grid and surfaces. Each mode scopes layout rules to its own direct
+ * `.lf-playground-split` so a toolbar playground never leaks into a nested default one. */
 .lf-playground-split {
   display: grid;
   gap: var(--lf-sp-4);
   grid-template-columns: minmax(0, 1fr);
+  min-block-size: 0;
   --lf-playground-top: var(--lf-top);
 }
 
 .lf-playground-rail {
   display: contents;
-}
-
-@container (width < 43.5rem) {
-  .lf-playground-split:has(> .lf-playground-rail > .lf-playground-controls-region) {
-    /* The bar's row is implicit, so a page that draws its own actions leaves none. */
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .lf-playground-controls-region {
-    grid-row: 1;
-  }
-  .lf-playground-split:has(.lf-playground-controls-region)
-    > .lf-playground-preview-region {
-    grid-row: 2;
-  }
-  .lf-playground-split:has(.lf-playground-controls-region)
-    > .lf-playground-rail
-    > .lf-playground-instruction-region {
-    grid-row: 3;
-  }
-  @media screen {
-    .lf-playground-controls-region {
-      position: sticky;
-      --lf-head-inset: 0px;
-      top: var(--lf-top);
-      z-index: 2;
-      align-self: start;
-      max-block-size: 50dvh;
-      min-block-size: 0;
-    }
-    .lf-playground-controls-region > :not(header, footer) {
-      min-block-size: 0;
-      overflow: auto;
-      --lf-top: 0px;
-      --lf-holds-height: 1;
-    }
-    .lf-playground-split:has(.lf-playground-controls-region)
-      > .lf-playground-preview-region {
-      --lf-top: calc(
-        var(--lf-playground-top) + var(--lf-playground-controls-height, 0px)
-      );
-    }
-  }
-}
-
-@container (min-width: 43.5rem) {
-  .lf-playground-split:has(> .lf-playground-rail > .lf-playground-controls-region) {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
-
-  /* Bounded to the window as a sticky rail, which then holds its height
-     (`--lf-holds-height`), the rail is one unified card: presets header, scrolling
-     controls body, and docked footer of actions separated by a single rule. The `fr`
-     row shrinks to the rail's bound so the controls scroll inside their pane while the
-     docked actions stay whole at the card's foot. */
-  .lf-playground-rail:has(> .lf-playground-controls-region) {
-    container-name: lf-playground-rail;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-    align-content: start;
-    align-self: start;
-    gap: 0;
-    --lf-ground: var(--lf-card);
-    border: 1px solid var(--lf-rule);
-    border-radius: var(--lf-r);
-    background: var(--lf-ground);
-  }
-  .lf-playground-rail:has(> .lf-playground-controls-region)
-    > .lf-playground-controls-region {
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-  }
-  .lf-playground-rail:has(> .lf-playground-controls-region)
-    > .lf-playground-instruction-region {
-    border-top: 1px solid var(--lf-rule);
-  }
-  .lf-playground-rail:has(> .lf-playground-controls-region)
-    > .lf-playground-instruction-region
-    > .lf-playground-actions {
-    padding: 12px 18px;
-  }
-  /* Split the docked footer (Reset and Show instruction left, Submit right) outside a
-     full-height workspace; in a workspace the rail reaches the viewport foot, where a
-     bottom-left control sits under the folded floating panel leaf at desktop widths. */
-  @container lf-playground-rail not style(--lf-full-height: 1) {
-    .lf-playground-instruction-region > .lf-playground-actions > .lf-playground-submit {
-      margin-inline-start: auto;
-    }
-  }
-  /* Outside an outer vertical scroller (`--lf-track-scroll-behavior: flow`, state.css),
-     stick the rail below the page's sticky headers and bound it to the window while a
-     taller stage scrolls past, resetting the header offsets for what the rail holds. */
-  @media screen and (min-height: 480px) {
-    @container not style(--lf-track-scroll-behavior: flow) {
-      .lf-playground-rail:has(> .lf-playground-controls-region) {
-        position: sticky;
-        top: calc(var(--lf-playground-top) + var(--lf-sp-4));
-        max-block-size: calc(100dvh - var(--lf-playground-top) - 2 * var(--lf-sp-4));
-        overflow-y: auto;
-        --lf-top: 0px;
-        --lf-top-covered: 0px;
-        --lf-landing-room: 0px;
-        --lf-head-inset: initial;
-        --lf-track-scroll-behavior: flow;
-        --lf-holds-height: 1;
-      }
-    }
-  }
-  @container lf-playground-rail style(--lf-holds-height: 1) {
-    .lf-playground-controls-region > .lf-playground-asides {
-      overflow: auto;
-      --lf-holds-height: 1;
-    }
-  }
-}
-
-/* Full-height (a workspace Layout gives it a definite height to fill, `--lf-full-height`),
- * the playground, its split and its rail take that height. In the rail, the aside gives
- * up height and scrolls while the bar of actions stays whole under it. Without an
- * aside, the stage is what the reader came to set, so it keeps at least half
- * the window and the bar keeps its whole height below it: where both don't fit, the
- * workspace scrolls to the bar rather than squeezing the stage. Rejected (the user's
- * decision): a 12rem stage floor, which kept the actions in view in a shorter window
- * but left the stage at that floor in an ordinary one. */
-@media screen {
-  @container style(--lf-full-height: 1) {
-    /* Each box passes the height on, so the panes in the split are told they have one
-       (`--lf-full-height`, layouts.css) and scroll their bodies. The playground keeps
-       the minimum its rows set, so the box that scrolls round it, such as its
-       question's group as the workspace's body, scrolls to its bar. A minimum of zero
-       would let it shrink below its rows there, where its rows overflow its box and the
-       bar falls outside the scroll. */
-    lf-playground {
-      margin-block: 0;
-      --lf-full-height: inherit;
-    }
-    /* The box the playground draws in passes it on to the split too. */
-    lf-playground > :has(> .lf-playground-split) {
-      --lf-full-height: inherit;
-    }
-
-    /* The outer scroller must include the stage's minimum and the whole action bar.
-     * Only scrolling bodies contribute no intrinsic size: presets and actions still
-     * set their tracks' minimum. */
-    lf-playground:has(> * > .lf-playground-split) {
-      grid-template-rows: minmax(min-content, 1fr);
-    }
-
-    .lf-playground-preview-body,
-    .lf-playground-controls-region > .lf-playground-asides {
-      contain: size;
-    }
-
-    .lf-playground-split,
-    .lf-playground-rail {
-      min-block-size: 0;
-      --lf-full-height: inherit;
-    }
-
-    /* The bar takes its content's height (`max-content`), since a box that scrolled
-     * inside the scrolling workspace would hide its end behind two scrolls. Its row
-     * is implicit, so a page that draws its own actions leaves no empty row. */
-    .lf-playground-split:not(
-      :has(
-        > .lf-playground-controls-region,
-        > .lf-playground-rail > .lf-playground-controls-region
-      )
-    ) {
-      grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
-      grid-auto-rows: max-content;
-    }
-
-    /* A presets pane with no controls beside it heads the stage. */
-    .lf-playground-split:has(> .lf-playground-controls-region) {
-      grid-template-rows: minmax(min-content, auto) minmax(max(12rem, 50dvh), 1fr);
-      grid-auto-rows: max-content;
-    }
-
-    @container (min-width: 43.5rem) {
-      .lf-playground-rail:has(> .lf-playground-controls-region) {
-        align-self: stretch;
-        grid-template-rows: minmax(12rem, 1fr);
-      }
-    }
-  }
+  min-block-size: 0;
 }
 
 /* The stage draws nothing of its own: the preview's well is its surface. */
@@ -253,13 +60,6 @@ lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
   flex: 1 0 auto;
 }
 
-/* The controls pane is a panel: the card a sidebar page draws each region in, titled in
- * the panel's small capitals. Only a playground draws these regions, so the rules name no
- * scope root: `:scope` would weigh a class, and the presets band's rule below would lose
- * its bottom rule and padding to the generic header's. Standalone (without an aside, or
- * stacked when narrow), the action bar draws no card of its own so a 3-control row never
- * sits inside an empty full-width box; in a desktop rail with controls it docks into the
- * rail card above. */
 .lf-playground-controls-region {
   --lf-ground: var(--lf-card);
   border-color: var(--lf-rule);
@@ -279,82 +79,484 @@ lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
 }
 
 /* Its slot starts at its top padding's outer edge, so what sticks in it sticks at the
- * body's edge where it scrolls (module-scroll-and-motion.md, "Sticky headers"). */
+ * body's edge where it scrolls (extending-leaf.md, "Reading regions, sticky headers, motion, and notices"). */
 .lf-playground-controls-region > :not(header, footer) {
   --lf-top-start: -12px;
   padding: calc(-1 * var(--lf-top-start)) 18px 16px;
 }
 
-.lf-playground-controls-region > header.lf-playground-presets {
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--lf-rule);
+/* Default right-rail layout: at `43.5rem` and wider, the preview takes the main width
+ * and the rail sits beside it at `clamp(15rem, 24%, 20rem)`. Narrower than `43.5rem`,
+ * its panes stack: sticky controls, stage, actions. */
+lf-playground:not([controls="toolbar"]) > * > .lf-playground-split {
+  &
+    > .lf-playground-rail
+    > .lf-playground-controls-region
+    > header.lf-playground-presets {
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--lf-rule);
+  }
+
+  @container lf-playground (width < 43.5rem) {
+    &:has(> .lf-playground-rail > .lf-playground-controls-region) {
+      /* The bar's row is implicit, so a page that draws its own actions leaves none. */
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+    & > .lf-playground-rail > .lf-playground-controls-region {
+      grid-row: 1;
+    }
+    &:has(> .lf-playground-rail > .lf-playground-controls-region)
+      > .lf-playground-preview-region {
+      grid-row: 2;
+    }
+    &:has(> .lf-playground-rail > .lf-playground-controls-region)
+      > .lf-playground-rail
+      > .lf-playground-instruction-region {
+      grid-row: 3;
+    }
+
+    @media screen {
+      & > .lf-playground-rail > .lf-playground-controls-region,
+      & > .lf-playground-controls-region {
+        position: sticky;
+        --lf-head-inset: 0px;
+        top: var(--lf-top);
+        z-index: 2;
+        align-self: start;
+        max-block-size: 50dvh;
+        min-block-size: 0;
+      }
+      & > .lf-playground-rail > .lf-playground-controls-region > :not(header, footer),
+      & > .lf-playground-controls-region > :not(header, footer) {
+        min-block-size: 0;
+        overflow: auto;
+        --lf-top: 0px;
+        --lf-holds-height: 1;
+      }
+      &:has(
+          > .lf-playground-rail > .lf-playground-controls-region,
+          > .lf-playground-controls-region
+        )
+        > .lf-playground-preview-region {
+        --lf-top: calc(
+          var(--lf-playground-top) + var(--lf-playground-controls-height, 0px)
+        );
+      }
+    }
+  }
+
+  @container lf-playground (min-width: 43.5rem) {
+    &:has(> .lf-playground-rail > .lf-playground-controls-region) {
+      grid-template-columns: minmax(0, 1fr) clamp(15rem, 24%, 20rem);
+    }
+
+    /* Bounded to the window as a sticky rail, which then holds its height
+       (`--lf-holds-height`), the rail is one unified card: presets header, scrolling
+       controls body, and docked footer of actions separated by a single rule. */
+    & > .lf-playground-rail:has(> .lf-playground-controls-region) {
+      container-name: lf-playground-rail;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      align-content: start;
+      align-self: start;
+      gap: 0;
+      --lf-ground: var(--lf-card);
+      border: 1px solid var(--lf-rule);
+      border-radius: var(--lf-r);
+      background: var(--lf-ground);
+    }
+    &
+      > .lf-playground-rail:has(> .lf-playground-controls-region)
+      > .lf-playground-controls-region {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+    }
+    &
+      > .lf-playground-rail:has(> .lf-playground-controls-region)
+      > .lf-playground-instruction-region {
+      border-top: 1px solid var(--lf-rule);
+    }
+    &
+      > .lf-playground-rail:has(> .lf-playground-controls-region)
+      > .lf-playground-instruction-region
+      > .lf-playground-actions {
+      padding: 12px 18px;
+    }
+    /* Split the docked footer (Reset and Show instruction left, Submit right) outside a
+       full-height workspace; in a workspace the rail reaches the viewport foot, where a
+       bottom-left control sits under the folded floating panel leaf at desktop widths. */
+    @container lf-playground-rail not style(--lf-full-height: 1) {
+      &
+        > .lf-playground-rail
+        > .lf-playground-instruction-region
+        > .lf-playground-actions
+        > .lf-playground-submit {
+        margin-inline-start: auto;
+      }
+    }
+    /* Outside an outer vertical scroller (`--lf-track-scroll-behavior: flow`, state.css),
+       stick the rail below the page's sticky headers and bound it to the window while a
+       taller stage scrolls past, resetting the header offsets for what the rail holds. */
+    @media screen and (min-height: 480px) {
+      @container not style(--lf-track-scroll-behavior: flow) {
+        & > .lf-playground-rail:has(> .lf-playground-controls-region) {
+          position: sticky;
+          top: calc(var(--lf-playground-top) + var(--lf-sp-4));
+          max-block-size: calc(100dvh - var(--lf-playground-top) - 2 * var(--lf-sp-4));
+          overflow-y: auto;
+          --lf-top: 0px;
+          --lf-top-covered: 0px;
+          --lf-landing-room: 0px;
+          --lf-head-inset: initial;
+          --lf-track-scroll-behavior: flow;
+          --lf-holds-height: 1;
+        }
+      }
+    }
+    @container lf-playground-rail style(--lf-holds-height: 1) {
+      & > .lf-playground-rail > .lf-playground-controls-region > .lf-playground-asides {
+        overflow: auto;
+        --lf-holds-height: 1;
+      }
+    }
+  }
 }
 
-/* The aside is the author's, so these defaults weigh no more than a class against the
- * page's own rules. As a sidebar's form reads, what it holds stands a row apart, a
- * field's words stand on the line above it, a range, select or text field fills the
- * rail's width, and a fieldset's radios and boxes stand one per line, their marks on
- * the legend's edge (the choice face, controls.css, hangs out by its padding). Each
- * face fills its line, so the option is one block for a press and for a comment
- * rather than the width of its words. A fieldset draws no frame in a pane that is
- * already one. */
-:where(.lf-playground-controls-region > .lf-playground-asides > aside) {
-  display: grid;
-  align-content: start;
+/* Toolbar layout (`controls="toolbar"`): controls and actions stand in DOM reading order
+ * inside one sticky full-width bar above a frameless stage at every width. */
+lf-playground[controls="toolbar"] > * > .lf-playground-split {
   gap: var(--lf-sp-3);
+
+  & > .lf-playground-rail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lf-sp-2) var(--lf-sp-3);
+    padding: var(--lf-sp-2) var(--lf-sp-3);
+    --lf-ground: var(--lf-card);
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r);
+    background: var(--lf-ground);
+  }
+
+  & > .lf-playground-rail > .lf-playground-controls-region,
+  & > .lf-playground-rail > .lf-playground-controls-region > .lf-playground-asides {
+    display: contents;
+  }
+
+  & > .lf-playground-rail > .lf-playground-controls-region > .lf-playground-presets {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lf-sp-2);
+    padding: 0;
+    border: 0;
+  }
+
+  & > .lf-playground-rail > .lf-playground-instruction-region {
+    margin-inline-start: auto;
+    border-top: 0;
+  }
+
+  &
+    > .lf-playground-preview-region
+    > .lf-playground-preview-body
+    > .lf-playground-stage {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  @media screen {
+    & > .lf-playground-rail {
+      position: sticky;
+      top: var(--lf-playground-top);
+      z-index: 2;
+      max-block-size: 45dvh;
+      overflow-y: auto;
+      box-shadow: var(--lf-raise-1);
+      --lf-top: 0px;
+      --lf-top-covered: 0px;
+      --lf-landing-room: 0px;
+      --lf-head-inset: initial;
+      --lf-holds-height: 1;
+    }
+
+    &:has(> .lf-playground-rail) > .lf-playground-preview-region {
+      --lf-top: calc(
+        var(--lf-playground-top) + var(--lf-playground-controls-height, 0px)
+      );
+    }
+  }
+}
+
+/* Full-height (a workspace Layout gives it a definite height to fill, `--lf-full-height`),
+ * the playground, its split and its rail take that height. In the rail, the aside gives
+ * up height and scrolls while the bar of actions stays whole under it. Without an
+ * aside, the stage keeps at least half the window and the bar keeps its whole height. */
+@media screen {
+  @container style(--lf-full-height: 1) {
+    lf-playground {
+      margin-block: 0;
+      --lf-full-height: inherit;
+    }
+    lf-playground > :has(> .lf-playground-split) {
+      --lf-full-height: inherit;
+    }
+    lf-playground:has(> * > .lf-playground-split) {
+      grid-template-rows: minmax(min-content, 1fr);
+    }
+
+    .lf-playground-preview-body,
+    .lf-playground-controls-region > .lf-playground-asides {
+      contain: size;
+    }
+
+    .lf-playground-split,
+    .lf-playground-rail {
+      --lf-full-height: inherit;
+    }
+
+    lf-playground:not([controls="toolbar"]) > * > .lf-playground-split {
+      &:not(
+        :has(
+          > .lf-playground-controls-region,
+          > .lf-playground-rail > .lf-playground-controls-region
+        )
+      ) {
+        grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
+        grid-auto-rows: max-content;
+      }
+
+      /* A presets pane with no controls beside it heads the stage. */
+      &:has(> .lf-playground-controls-region) {
+        grid-template-rows: minmax(min-content, auto) minmax(max(12rem, 50dvh), 1fr);
+        grid-auto-rows: max-content;
+      }
+
+      @container lf-playground (min-width: 43.5rem) {
+        & > .lf-playground-rail:has(> .lf-playground-controls-region) {
+          align-self: stretch;
+          grid-template-rows: minmax(12rem, 1fr);
+        }
+      }
+    }
+
+    lf-playground[controls="toolbar"] > * > .lf-playground-split {
+      &:has(> .lf-playground-rail) {
+        grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr);
+      }
+      &:not(:has(> .lf-playground-rail)) {
+        grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
+      }
+    }
+  }
+}
+
+/* Author `<aside>` defaults (zero specificity via `:where()` so page CSS overrides
+ * cleanly). Rail mode stacks fields vertically; toolbar mode lays them out inline with
+ * one shared compact toggle face for wrapped `<fieldset>` radios and `button[aria-pressed]`. */
+:where(.lf-playground-controls-region > .lf-playground-asides > aside) {
   min-width: 0;
   color: var(--lf-ink-2);
   font: var(--lf-font-ui);
   accent-color: var(--lf-accent);
+
+  & :where(input[type="color"]) {
+    padding: var(--lf-sp-1) var(--lf-sp-2);
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r);
+    background: var(--lf-card);
+  }
+  & :where(fieldset) {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  & :where(legend) {
+    padding: 0;
+    font-weight: 600;
+  }
+  & :where(output) {
+    color: var(--lf-muted);
+    font: var(--lf-font-code);
+  }
 }
-:where(
-  .lf-playground-controls-region
-    > aside
-    label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
-) {
-  display: grid;
-  gap: var(--lf-sp-1);
-  font-weight: 600;
+
+@scope (
+    lf-playground:not([controls="toolbar"])
+      > *
+      > .lf-playground-split
+      > .lf-playground-rail
+      > .lf-playground-controls-region
+      > .lf-playground-asides
+      > aside
+  )
+  to (lf-playground) {
+  :where(:scope) {
+    display: grid;
+    align-content: start;
+    gap: var(--lf-sp-3);
+  }
+  :where(
+    :scope
+      label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
+  ) {
+    display: grid;
+    gap: var(--lf-sp-1);
+    font-weight: 600;
+  }
+  :where(:scope input:not([type="checkbox"], [type="radio"])),
+  :where(:scope select),
+  :where(:scope textarea) {
+    box-sizing: border-box;
+    inline-size: 100%;
+    margin: 0;
+    min-block-size: var(--lf-aim-floor);
+  }
+  :where(:scope fieldset) {
+    display: grid;
+  }
+  :where(:scope fieldset > label:has(> input:is([type="radio"], [type="checkbox"]))) {
+    justify-self: stretch;
+    margin-inline-start: calc(-1 * var(--lf-choice-pad));
+  }
+  :where(
+    :scope
+      fieldset
+      > .lf-playground-detail-row
+      > label:has(> input:is([type="radio"], [type="checkbox"]))
+  ) {
+    margin-inline-start: calc(-1 * var(--lf-choice-pad));
+  }
 }
-:where(.lf-playground-controls-region > .lf-playground-asides > aside)
-  :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
-  box-sizing: border-box;
-  inline-size: 100%;
-  margin: 0;
-  min-block-size: var(--lf-aim-floor);
+
+/* Toolbar `<aside>`: horizontal flex flow; only direct wrapping radio labels inside a
+ * fieldset take the compact pill face and hide their native radio mark (inheriting Leaf's
+ * label focus ring from page-controls.css and matching `button[aria-pressed]` Face: Toggle). */
+@scope (
+    lf-playground[controls="toolbar"]
+      > *
+      > .lf-playground-split
+      > .lf-playground-rail
+      > .lf-playground-controls-region
+      > .lf-playground-asides
+      > aside
+  )
+  to (lf-playground) {
+  :where(:scope) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lf-sp-2) var(--lf-sp-3);
+    max-inline-size: 100%;
+  }
+  :where(:scope > *) {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+  }
+  :where(:scope > div) {
+    flex-wrap: wrap;
+  }
+  :where(:scope form) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lf-sp-1) var(--lf-sp-2);
+    margin: 0;
+  }
+  :where(
+    :scope
+      label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
+  ) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lf-sp-2);
+    font-weight: 600;
+  }
+  :where(:scope .lf-playground-detail-row) {
+    align-items: center;
+  }
+  :where(:scope fieldset) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lf-sp-1);
+  }
+  :where(:scope fieldset > legend) {
+    float: inline-start;
+    margin-inline-end: var(--lf-sp-1);
+    color: var(--lf-ink);
+    font: var(--lf-font-heading);
+  }
+  :where(:scope fieldset > label:has(> input[type="radio"])),
+  :where(
+    :scope fieldset > .lf-playground-detail-row > label:has(> input[type="radio"])
+  ),
+  :where(:scope button[aria-pressed]) {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lf-sp-1);
+    margin: 0;
+    padding: var(--lf-sp-1) var(--lf-sp-2);
+    min-block-size: var(--lf-aim-floor);
+    box-sizing: border-box;
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r-s);
+    background: var(--lf-field);
+    color: var(--lf-ink-2);
+    font: var(--lf-font-small);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  :where(
+      :scope fieldset > label:has(> input[type="radio"]),
+      :scope fieldset > .lf-playground-detail-row > label:has(> input[type="radio"])
+    )
+    > input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: 0;
+    float: none;
+    pointer-events: none;
+  }
+  :where(:scope fieldset > label:has(> input[type="radio"]:checked)),
+  :where(
+    :scope
+      fieldset
+      > .lf-playground-detail-row
+      > label:has(> input[type="radio"]:checked)
+  ),
+  :where(:scope button[aria-pressed="true"]) {
+    border-color: var(--lf-accent);
+    background: var(--lf-accent-tint);
+    color: var(--lf-accent);
+    font: var(--lf-font-heading);
+  }
+  @media (hover: hover) {
+    :where(:scope fieldset > label:has(> input[type="radio"]:not(:checked))):hover,
+    :where(
+      :scope
+        fieldset
+        > .lf-playground-detail-row
+        > label:has(> input[type="radio"]:not(:checked))
+    ):hover,
+    :where(:scope button[aria-pressed="false"]):hover {
+      border-color: var(--lf-border);
+      color: var(--lf-ink);
+    }
+  }
 }
-:where(
-  .lf-playground-controls-region > .lf-playground-asides > aside input[type="color"]
-) {
-  padding: var(--lf-sp-1) var(--lf-sp-2);
-  border: 1px solid var(--lf-rule);
-  border-radius: var(--lf-r);
-  background: var(--lf-card);
-}
-:where(.lf-playground-controls-region > .lf-playground-asides > aside fieldset) {
-  display: grid;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-:where(.lf-playground-controls-region > .lf-playground-asides > aside legend) {
-  padding: 0;
-  font-weight: 600;
-}
-:where(.lf-playground-controls-region > .lf-playground-asides > aside fieldset)
-  > label:has(> input:is([type="radio"], [type="checkbox"])) {
-  justify-self: stretch;
-  margin-inline-start: calc(-1 * var(--lf-choice-pad));
-}
-:where(.lf-playground-controls-region > .lf-playground-asides > aside fieldset)
-  > .lf-playground-detail-row
-  > label:has(> input:is([type="radio"], [type="checkbox"])) {
-  margin-inline-start: calc(-1 * var(--lf-choice-pad));
-}
-:where(.lf-playground-controls-region > .lf-playground-asides > aside legend):has(
-  > .lf-playground-detail-trigger
-) {
+
+:where(lf-playground legend):has(> .lf-playground-detail-trigger) {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -379,10 +581,7 @@ lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
   --lf-icon-action-face: 1lh;
   flex: none;
 }
-:where(.lf-playground-controls-region > .lf-playground-asides > aside output) {
-  color: var(--lf-muted);
-  font: var(--lf-font-code);
-}
+
 .lf-playground-presets {
   display: grid;
   gap: var(--lf-sp-2);
@@ -401,8 +600,6 @@ lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
   gap: max(var(--lf-sp-2), 2 * var(--lf-reach-room)) var(--lf-sp-2);
 }
 
-/* A preset is an addressable member; its generated button is chrome, so the
- * member itself supplies the box an element comment outlines. */
 /* The presets stand in the bar's row through the outlet that places them. */
 .lf-playground-presets-outlet {
   display: contents;
@@ -417,9 +614,7 @@ lf-playground-setting {
 }
 
 /* The stage fits its artifacts in document flow; a rail or full-height workspace can
- * stretch it. Artifacts stay at the top so changes in their height or the rail don't
- * move what the reader is working on, and small previews leave no empty well between
- * their evidence and the controls below. */
+ * stretch it. */
 .lf-playground-stage {
   --lf-ground: var(--lf-field);
   --lf-block-frame: 1;
@@ -470,11 +665,7 @@ lf-playground-output output {
 
 /* The instruction opens from the bar as a popover (lf-playground.js), at the middle of
  * the window as a popover stands by default, so no anchor ties it to a bar that may be
- * stuck in a sticky rail, where Firefox draws an anchored box at the target's unstuck
- * place (notes/browser-support.md). It is a card in the panel's fonts, on the popover
- * face (controls.css, `.lf-popover`): its title in small capitals over the instruction,
- * which scrolls in the room the window leaves. The bar's child selector outweighs a
- * framed box's trim of its last child's margin. */
+ * stuck in a sticky rail. */
 .lf-playground-actions > .lf-playground-instruction {
   position: fixed;
   inset: 0;
@@ -505,13 +696,13 @@ lf-playground-output output {
   overflow-y: auto;
 }
 
-/* Option and group detail popovers (`lf-playground.ts`, `Details`): anchored beside the
- * rail in the top layer so sweeping down sibling options stays clear of the controls,
- * falling back below or above centred in the window when narrow screens leave no inline
- * room. Only the currently open item takes an anchor name, so closed cards cost no
- * anchor layout. */
-[data-lf-detail-anchor="1"] {
+/* Option and group detail popovers (`lf-playground.ts`, `Details`): anchored solely via
+ * `:popover-open` (matching `lf-gloss`), opening below by default and beside the right
+ * rail on desktop so sweeping down rail options stays clear of the controls. */
+.lf-playground-detail-row:has(> .lf-playground-detail:popover-open),
+lf-playground legend:has(> .lf-playground-detail:popover-open) {
   anchor-name: --lf-playground-detail;
+  anchor-scope: --lf-playground-detail;
 }
 
 @position-try --lf-playground-detail-below {
@@ -530,19 +721,33 @@ lf-playground-output output {
   position-anchor: --lf-playground-detail;
   position-visibility: var(--lf-anchor-visible);
   inset: auto;
-  position-area: inline-start span-block-end;
+  position-area: block-end span-inline-end;
   position-try-fallbacks:
-    flip-inline, --lf-playground-detail-below, --lf-playground-detail-above;
+    flip-inline, --lf-playground-detail-above, --lf-playground-detail-below;
   box-sizing: border-box;
   width: max-content;
   min-width: min(16rem, calc(100vw - 24px));
   max-width: min(22rem, calc(100vw - 24px));
   max-height: min(28rem, calc(100dvh - 24px));
-  /* Clear the rail card's 18px horizontal padding so the popover stands outside its border. */
-  margin: 0 calc(18px + var(--lf-sp-2));
+  margin: var(--lf-sp-2) 0;
   padding: 12px 14px;
   overflow-y: auto;
   font: var(--lf-font-widget);
+}
+
+@container lf-playground (min-width: 43.5rem) {
+  lf-playground:not([controls="toolbar"])
+    > *
+    > .lf-playground-split
+    > .lf-playground-rail
+    > .lf-playground-controls-region
+    .lf-playground-detail:popover-open {
+    position-area: inline-start span-block-end;
+    position-try-fallbacks:
+      flip-inline, --lf-playground-detail-below, --lf-playground-detail-above;
+    /* Clear the rail card's 18px horizontal padding so the popover stands outside its border. */
+    margin: 0 calc(18px + var(--lf-sp-2));
+  }
 }
 
 .lf-playground-detail-head {

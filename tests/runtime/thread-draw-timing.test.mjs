@@ -35,7 +35,9 @@ const readings = (...messages) => {
     new Map(),
     [],
   );
-  return record.msgs.map((message) => messageReading(message, { workflows: [] }));
+  return record.msgs.map((message) =>
+    messageReading(message, { agent: "the agent", workflows: [] }),
+  );
 };
 
 const drawn = () => new Promise((committed) => setTimeout(committed));

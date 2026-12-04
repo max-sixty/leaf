@@ -13,7 +13,6 @@ import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import {
   EDITOR_LEAVE_KEYS,
   FloatingPanelView,
-  MenuStageKeys,
   PanelKeys,
   PanelSearchField,
   PanelWalk,
@@ -54,7 +53,16 @@ const scene = (props, steps) =>
     const s = yield* HtmlScene.make(FloatingPanelView, props);
     const walkModel = panelWalkModel(props.stage);
     const listed = walkModel.stops.length > 0;
-    const menuSearching = props.searchMode === "menu";
+    const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
+    const optionKeys =
+      props.searchMode === "menu" && props.stage?.body.kind === "menu"
+        ? walkModel.stops
+        : props.searchMode === "threads" && props.stage?.body.kind === "threads"
+          ? [
+              ...props.stage.body.props.drafts.map((d) => d.key),
+              ...props.stage.body.props.open.map((t) => t.key),
+            ]
+          : [];
     s.expectMount(
       PanelKeys({
         listed,
@@ -72,14 +80,11 @@ const scene = (props, steps) =>
         walk: null,
       }),
     );
-    if (menuSearching) {
-      s.expectMount(MenuStageKeys({ first: walkModel.stops[0] ?? null }));
-    }
     s.expectMount(
       PanelSearchField({
-        menuSearching,
-        words: menuSearching && props.query.trim() !== "",
-        listed: menuSearching && listed,
+        listSearching,
+        hasStops: optionKeys.length > 0,
+        activeKey: null,
       }),
     );
     if (props.stage !== null) {
@@ -363,7 +368,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       s.emitted({ _tag: "PressedShowOnPage" });
       s.click(HtmlLocator.role("button", { name: "Expand" }));
       s.emitted({ _tag: "ToggledExpand" });
-      s.type(Locator.attr("class", "lf-fp-search"), "beta");
+      s.type(Locator.attr("class", "lf-fp-search lf-search-input"), "beta");
       s.emitted({ _tag: "UpdatedQuery", value: "beta" });
       s.change(HtmlLocator.role("combobox", { name: "Group On Me" }), "kind");
       s.emitted({ _tag: "SelectedArrangement", value: "kind" });
@@ -1153,7 +1158,37 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
   });
 });
 
-test("story: menu search keys and comment-field Escape issue their focus Commands and guard no-ops", () => {
+const threadsStage = (openingKey, names, searched = false) => ({
+  openingKey,
+  route: "threads",
+  threadId: null,
+  rises: false,
+  body: {
+    kind: "threads",
+    props: {
+      drafts: [],
+      open: names.map(([key, name]) => ({
+        key,
+        heading: { pending: false, name, titled: true },
+        unread: false,
+        resolved: false,
+        userTurn: false,
+        status: null,
+        resolvedAge: null,
+      })),
+      openCount: names.length,
+      resolved: [],
+      hasResolved: false,
+      resolvedCount: 0,
+      resolvedOpen: false,
+      searched,
+      phase: "ready",
+      callbacks: null,
+    },
+  },
+});
+
+test("story: combobox search steps cycle Menu and Threads matches and guard no-ops", () => {
   story(
     baseProps({
       searchMode: "menu",
@@ -1188,14 +1223,24 @@ test("story: menu search keys and comment-field Escape issue their focus Command
       },
     }),
     (s) => {
-      s.send({ _tag: "SteppedIntoMenuRows" });
-      assert.deepEqual(settleHtmlCommands(s), [
-        ["HtmlCommand.focus", "FloatingPanel.row[versions]"],
+      // With a non-empty query, stops[0] ("versions") is active by default, so stepping
+      // forward lands on "find-commands" and wraps back to "versions".
+      const step = (direction) => {
+        s.send({ _tag: "SteppedSearch", direction });
+        const scrolled = settleHtmlCommands(s);
+        return [s.model.searchSelection?.key, scrolled];
+      };
+      assert.deepEqual(step(1), [
+        "find-commands",
+        [["HtmlCommand.scrollIntoView", "FloatingPanel.row[find-commands]"]],
       ]);
-
-      s.send({ _tag: "SteppedToMenuSearch" });
-      assert.deepEqual(settleHtmlCommands(s), [
-        ["HtmlCommand.focus", "FloatingPanel.search"],
+      assert.deepEqual(step(1), [
+        "versions",
+        [["HtmlCommand.scrollIntoView", "FloatingPanel.row[versions]"]],
+      ]);
+      assert.deepEqual(step(-1), [
+        "find-commands",
+        [["HtmlCommand.scrollIntoView", "FloatingPanel.row[find-commands]"]],
       ]);
 
       s.send({ _tag: "LeftField" });
@@ -1205,15 +1250,94 @@ test("story: menu search keys and comment-field Escape issue their focus Command
     },
   );
 
-  // Outside menu search or with empty stops, SteppedIntoMenuRows issues no Command.
-  story(baseProps({ searchMode: "threads", stage: null }), (s) => {
-    s.send({ _tag: "SteppedIntoMenuRows" });
-    assert.deepEqual([...s.pending], []);
-  });
-  story(baseProps({ searchMode: "menu", stage: null }), (s) => {
-    s.send({ _tag: "SteppedIntoMenuRows" });
-    assert.deepEqual([...s.pending], []);
-  });
+  // With an empty Threads search query, ArrowUp starts at the bottom row directly above
+  // the search box, and ArrowDown wraps to the first row.
+  story(
+    baseProps({
+      searchMode: "threads",
+      query: "",
+      stage: threadsStage("t-search", [
+        ["t-first", "First match"],
+        ["t-last", "Last match"],
+      ]),
+    }),
+    (s) => {
+      s.send({ _tag: "SteppedSearch", direction: -1 });
+      assert.equal(s.model.searchSelection?.key, "t-last");
+      assert.deepEqual(settleHtmlCommands(s), [
+        ["HtmlCommand.scrollIntoView", "FloatingPanel.row[t-last]"],
+      ]);
+      s.send({ _tag: "SteppedSearch", direction: 1 });
+      assert.equal(s.model.searchSelection?.key, "t-first");
+      assert.deepEqual(settleHtmlCommands(s), [
+        ["HtmlCommand.scrollIntoView", "FloatingPanel.row[t-first]"],
+      ]);
+      s.send({ _tag: "UpdatedQuery", value: "first" }).emitted({
+        _tag: "UpdatedQuery",
+        value: "first",
+      });
+      assert.equal(s.model.searchSelection, null);
+    },
+  );
+
+  // Outside list search or with empty stops, SteppedSearch is a no-op.
+  for (const searchMode of ["page", "threads", "menu"]) {
+    story(baseProps({ searchMode, stage: null }), (s) => {
+      s.send({ _tag: "SteppedSearch", direction: 1 });
+      assert.equal(s.model.searchSelection, null);
+    });
+  }
+});
+
+test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaActiveDescendantElement", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = mountChrome(FloatingPanelView, host);
+  try {
+    await root.draw(
+      baseProps({
+        searchMode: "threads",
+        query: "eval",
+        stage: threadsStage(
+          "t-live",
+          [
+            ["t-1", "Eval lean"],
+            ["t-2", "Eval broad"],
+          ],
+          true,
+        ),
+      }),
+    );
+    const input = host.querySelector("input.lf-fp-search");
+    const listbox = host.querySelector('.lf-fp-stage [role="listbox"]');
+    const rows = [...host.querySelectorAll(".lf-fp-thread")];
+    assert.ok(listbox);
+    assert.equal(input?.getAttribute("role"), "combobox");
+    assert.equal(input?.getAttribute("aria-haspopup"), "listbox");
+    assert.deepEqual(input.ariaControlsElements, [listbox]);
+    assert.equal(rows[0].getAttribute("role"), "option");
+    assert.equal(rows[0].getAttribute("aria-selected"), "false");
+    assert.equal(input.ariaActiveDescendantElement, null);
+
+    input.focus();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(rows[0].getAttribute("aria-selected"), "true");
+    assert.equal(rows[1].getAttribute("aria-selected"), "false");
+    assert.equal(input.ariaActiveDescendantElement, rows[0]);
+
+    input.blur();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(rows[0].getAttribute("aria-selected"), "false");
+    assert.equal(input.ariaActiveDescendantElement, null);
+
+    await root.draw(baseProps({ searchMode: "page", query: "eval", stage: null }));
+    assert.equal(input?.getAttribute("role"), null);
+    assert.equal(input.ariaControlsElements, null);
+    assert.equal(input.ariaActiveDescendantElement, null);
+  } finally {
+    root.close();
+    host.remove();
+  }
 });
 
 test("mountChrome preserves .lf-fp-editors and adopted editor across stage open and close", async () => {

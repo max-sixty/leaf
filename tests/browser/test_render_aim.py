@@ -5604,7 +5604,7 @@ def test_a_mark_a_clip_would_cut_stands_inside_its_box(browser, serve, subtests)
     band inside its box, whatever the box's kind, wholly inside the clip, at every
     scroll of it. A box the clip leaves room round keeps its kind's place, as a
     paragraph opening a bounded block does, since the block keeps a region mark's room
-    inside its edges (reading.css)."""
+    inside its edges (prose-face.css)."""
     page = open_page(
         browser,
         serve(

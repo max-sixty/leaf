@@ -9,7 +9,7 @@ reviewable snapshot rather than here (`tests/model/test_agent_context.py`).
 
 For claim ownership, watcher mechanics, and turn lifecycles, see
 `src/leaf/session-lifetime.md`. For the delivery envelope schema and thread
-digest pruning rules, see `skills/leaf/references/event-batches.md`.
+digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 
 ## Delivery paths
 
@@ -25,13 +25,13 @@ digest pruning rules, see `skills/leaf/references/event-batches.md`.
   for already-acknowledged owed updates.
 - **Bounds and unbounded edges**: When a delivery batch is present,
   `Harness.hook_context_bytes` and `CONFIRM_WITHIN` trigger pointer fallback
-  (see `## Harness hook limits` and `## Bounds`; `skills/leaf/references/event-batches.md`
+  (see `## Harness hook limits` and `## Bounds`; `skills/leaf/references/conversation-loop.md`
   owns digest pruning, `SHOWN`, `SECTION_EXCERPT_CHARS`, and stripping internal
   `meaning.state` from delivered actions). `STATUS_RENEWAL` paces tool-boundary
   reminders. Unbounded today: single-message user text (one long message forces
   pointer fallback), non-delivery hook output (printed inline without checking
   `hook_context_bytes`, including trailing reminders beside a pointer), `.clerk`
-  queue depth, on-hold to-dos in `batch["held"]`, and repeated `$events.handling`
+  queue depth, on-hold to-dos in `batch["on_hold"]`, and repeated `$events.handling`
   and `$events.answering` clauses across turns in a session.
 - **Owners**: `src/leaf/commands/hook_transport.py`,
   `src/leaf/commands/reconnect.py`, `src/leaf/agents/delivery.py`,
@@ -66,7 +66,7 @@ digest pruning rules, see `skills/leaf/references/event-batches.md`.
 - **Carries**: The post-compaction skill-reload notice (`reload_skill`), which
   tells an agent holding a page to reread `skills/leaf/SKILL.md` only if its
   full text is absent, along with any skill references dropped by compaction and
-  `leaf page instructions`.
+  `leaf page vocabulary`.
 - **Bounds and unbounded edges**: Fixed template; fires once per compaction on
   sessions holding a page.
 - **Owners**: `src/leaf/commands/hooks.py`, `hooks/claude-code.ts`,
@@ -106,7 +106,7 @@ digest pruning rules, see `skills/leaf/references/event-batches.md`.
 - **Triggers**: Claude Code hooks module (`hooks/claude-code.ts`) running
   turn-end `clerk` checks, working-line `line_fork`, `summary_fork`, and the repair
   fork a `clerk` check starts for a stale passage Leaf didn't fix.
-- **Carries**: `clerk` sends `skills/leaf/references/turn-end-check.md`,
+- **Carries**: `clerk` sends `src/leaf/agents/turn-end-check.md`,
   guidance excerpts, the answer schema, page facts, and rendered `page_text` for
   every page the session owns. `line_fork` sends its prompt, active tool
   arguments, and full thread JSON (`whole=True`). `summary_fork` sends its
@@ -115,7 +115,7 @@ digest pruning rules, see `skills/leaf/references/event-batches.md`.
   gets a prompt naming the stale passages and its rules (`clerk.repair`); the
   main session hears what it changed only as a queued `clerk` line
   (`clerk.repaired`).
-- **Bounds and unbounded edges**: `clerk` truncates each `on_me`, `held`, and
+- **Bounds and unbounded edges**: `clerk` truncates each `on_me`, `gated`, and
   `asked` question summary to 300 chars and each page's rendered `page_text` to
   `PAGE_TEXT_CHARS` (`src/leaf/agents/clerk.py`), and `hooks/claude-code.ts`
   truncates each running tool's named string argument to 300 chars for

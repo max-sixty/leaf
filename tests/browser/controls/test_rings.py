@@ -1233,3 +1233,71 @@ def test_an_obligations_margin_marker_keeps_its_location_ring_whole(browser, ser
     drawn = rings_drawn(page)
     assert any(ring["who"] == decision.evaluate(NAMED) for ring in drawn), drawn
     assert not ring_faults(drawn, "on the obligation's margin marker")
+
+
+def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
+    """A scroller's edge fade uses `mask-image`, which clips outlines outside its
+    border box. Aiming at or commenting on an overflowing scroller — where focus
+    moves into the floating composer outside it — lifts its own fade so its
+    brackets paint whole without stripping a nested scroller's fade."""
+    long_line = "x" * 240
+    paragraphs = "".join(
+        f"<p>Paragraph {i} carrying enough prose to overflow the deck.</p>"
+        for i in range(30)
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Scrollable deck",
+                f"<header><h1>Overflowing deck</h1></header>"
+                f'<lf-deck id="deck"><lf-group id="card" label="Card">'
+                f"<h2>Card</h2>"
+                f'<div id="nested" class="lf-scroll" '
+                f'style="max-width:240px;overflow-x:auto;white-space:nowrap">'
+                f"{long_line}</div>"
+                f"{paragraphs}"
+                f"</lf-group></lf-deck>"
+                f"<footer><p>Foot</p></footer>",
+                layout="workspace",
+            )
+        ),
+    )
+    deck = page.locator("#deck")
+    nested = page.locator("#nested")
+    expect(deck).to_have_attribute("data-lf-more-below", "")
+    expect(nested).to_have_attribute("data-lf-more-after", "")
+    assert deck.evaluate("el => getComputedStyle(el).maskImage") != "none"
+    assert nested.evaluate("el => getComputedStyle(el).maskImage") != "none"
+
+    ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
+    room = deck.evaluate(
+        "el => parseFloat(getComputedStyle(el).getPropertyValue('--lf-band-room'))"
+    )
+    bar = page.locator("#deck .lf-deck-bar").bounding_box()
+    at = (bar["x"] + bar["width"] / 2, bar["y"] + bar["height"] / 2)
+
+    page.keyboard.down("Alt")
+    page.mouse.move(*at)
+    expect(deck).to_have_attribute("data-lf-aimed", "")
+    assert deck.evaluate("el => getComputedStyle(el).maskImage") == "none"
+    assert nested.evaluate("el => getComputedStyle(el).maskImage") != "none"
+    aimed_edges = mark_edges(page, "deck", ring_ink, {"left": room, "right": room})
+    assert min(aimed_edges["left"]) >= 1 and min(aimed_edges["right"]) >= 1, aimed_edges
+
+    page.mouse.click(*at)
+    page.keyboard.up("Alt")
+    expect(deck).to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
+    expect(deck).not_to_have_attribute("data-lf-focus-within", "")
+    assert deck.evaluate("el => getComputedStyle(el).maskImage") == "none"
+    assert nested.evaluate("el => getComputedStyle(el).maskImage") != "none"
+    pending_edges = mark_edges(page, "deck", ring_ink, {"left": room, "right": room})
+    assert min(pending_edges["left"]) >= 1 and min(pending_edges["right"]) >= 1, (
+        pending_edges
+    )
+
+    page.keyboard.press("Escape")
+    page.mouse.click(5, 5)
+    expect(deck).not_to_have_attribute("data-lf-mark", re.compile(".*"))
+    expect(deck).not_to_have_attribute("data-lf-focus-within", "")
+    assert deck.evaluate("el => getComputedStyle(el).maskImage") != "none"

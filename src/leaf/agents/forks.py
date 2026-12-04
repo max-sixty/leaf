@@ -15,7 +15,7 @@ the agent's working line, rather than answer the thread: a line fork can't call 
 main session gets every thread message as it gets any input, and routes it: it answers
 the message itself, gives it to a new fork of its conversation, a subagent that
 answers in the thread, or passes it to the fork already answering that thread
-(`references/harness-claude-code.md`, "Subagents").
+(`references/harnesses.md`, "Subagents").
 
 The user chose that the main session judge every message this way. The line fork
 could also judge whether a fork of the session could do the work beside it and tell

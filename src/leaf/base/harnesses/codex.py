@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from glob import escape
 from pathlib import Path
 
 from leaf.base.codex_transcript import sync_transcript_turn
@@ -57,15 +58,7 @@ class CodexHarness(EnvironmentHarness):
             path = Path(recorded)
             if path.is_file():
                 return path
-        home = codex_home()
-        for pattern in (
-            f"sessions/*/*/*/*{session}.jsonl",
-            f"archived_sessions/*{session}.jsonl",
-        ):
-            found = sorted(home.glob(pattern))
-            if found:
-                return found[-1]
-        return None
+        return _native_transcript(session) or _native_transcript(session, archived=True)
 
     def session_name(self) -> str | None:
         """The thread's name in Codex's session index (`codex_thread_names`)."""
@@ -76,13 +69,17 @@ class CodexHarness(EnvironmentHarness):
         running a tool command, which can exit before the session does.
 
         Desktop chats share an App Server process and its writer locks, so neither
-        identifies one chat's lifetime. Its native transcript, validated by hooks
-        and published in the session record, survives idle instance unloading.
-        Archive moves that file and delete removes it. Starting a desktop page
-        requires that validated source to exist."""
+        identifies one chat's lifetime. Its validated native transcript survives
+        idle instance unloading. Archive moves that file and delete removes it.
+        A claim can discover the live transcript before the first Leaf hook runs."""
         if (pid := self.process_pid()) is not None:
             if "app-server" in (process_argv(pid) or []):
-                if not chat_exists(session_record(self.session)):
+                record = session_record(self.session)
+                if not chat_exists(record) and (
+                    source := _native_transcript(self.session)
+                ):
+                    record = sync_transcript_turn(self.session, source)
+                if not chat_exists(record):
                     raise Refused(
                         "Leaf cannot establish this desktop Codex chat's lifetime: "
                         "its validated native transcript is unavailable. Run a new "
@@ -160,6 +157,15 @@ class CodexHarness(EnvironmentHarness):
 def codex_home() -> Path:
     """The directory Codex keeps this user's configuration, history and sockets in."""
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+
+
+def _native_transcript(session: str, *, archived: bool = False) -> Path | None:
+    """Find the newest native rollout for the exact chat in one of Codex's stores."""
+    directory = "archived_sessions" if archived else "sessions/*/*/*"
+    return max(
+        codex_home().glob(f"{directory}/rollout*-{escape(session)}.jsonl"),
+        default=None,
+    )
 
 
 def codex_thread_names() -> dict[str, str]:

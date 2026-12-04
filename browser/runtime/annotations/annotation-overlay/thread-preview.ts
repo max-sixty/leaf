@@ -785,7 +785,7 @@ export function createThreadPreview({
     const inReply = Boolean(at && closestAcross(standingAt(at), ".lf-thread-reply"));
     return line !== "top"
       ? !inReply
-      : inReply && replyIsEditing(threadKey(session.item.thread));
+      : inReply && replyIsEditing(mirrored, threadKey(session.item.thread));
   }
 
   // Placement supplies the outer bounds; the native tracks share them between

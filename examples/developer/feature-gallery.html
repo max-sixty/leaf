@@ -1909,9 +1909,10 @@ Write a **different invitation** here. Try a few lines to see the editor grow.</
                 tally.
               </li>
               <li>
-                Narrow the window below the set's 36rem: the list becomes a row above
-                the item, with each group's name before its first row. The chosen
-                outcome remains below the summary; unusually long answers ellipsize.
+                Narrow the window below the set's 44rem: the list collapses to a 1-line
+                queue bar over the full-width item, and pressing the bar opens the same
+                grouped vertical list as an overlay drawer. The chosen outcome remains
+                below the summary; unusually long answers ellipsize.
               </li>
             </ul>
             <p id="bg-side-left">
@@ -2817,8 +2818,9 @@ gallery/
                   and the workspace each take the room beside the list, which stays put.
                 </li>
                 <li>
-                  Narrow the window to a phone's width: the title scrolls away and the
-                  list becomes a row that sticks over the part.
+                  Narrow the window below <code>44rem</code>: the title scrolls away and
+                  the list collapses to a sticky bar with steppers and a drawer over the
+                  part.
                 </li>
               </ul>
               <lf-sample id="bg-parts-sample" label="page of parts" window>
@@ -3265,12 +3267,22 @@ gallery/
               phone they stack.
             </p>
             <lf-sample id="bg-layout-sample" label="workspace" window data-width="wide">
-              <template
-                id="bg-layout-page"
-                data-sample
-                class="layout-workspace density-working"
-              >
+              <template id="bg-layout-page" data-sample class="layout-workspace">
                 <style>
+                  /* Compact workspace spacing inside the reading-themed gallery sample. */
+                  :root {
+                    --lf-page-pad-start: 28px;
+                    --lf-sp-1: 3px;
+                    --lf-sp-2: 6px;
+                    --lf-sp-3: 10px;
+                    --lf-sp-4: 14px;
+                    --lf-sp-5: 18px;
+                  }
+
+                  body {
+                    font: var(--lf-t-5) / 1.5 var(--lf-sans);
+                  }
+
                   /* The changes take the left column, and the evidence and the
                      follow-ups share the right, stacked below 720px wide. */
                   #bg-layout-regions {

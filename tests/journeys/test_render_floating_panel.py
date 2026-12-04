@@ -523,7 +523,7 @@ def test_all_pages_in_the_menu_counts_the_pages_it_lists(
     all_pages_offered(page)
     row = panel_menu(page, "navigate").locator('.lf-fp-item[data-lf-row="leaves"]')
     expect(row.locator(".lf-fp-value")).to_have_text("3")
-    declare(closing_dir, "idle")
+    declare(closing_dir, "closed")
     expect(row.locator(".lf-fp-value")).to_have_text("2")
 
 
@@ -763,7 +763,7 @@ def test_a_sample_shows_its_threads_in_its_panel(browser, serve):
     child.get_by_role("button", name="Back to Threads").click()
     expect(threads).to_be_visible()
     child.get_by_role("button", name="Find a thread or message", exact=True).click()
-    search = child.get_by_role("searchbox", name="Search threads")
+    search = child.get_by_role("combobox", name="Search threads")
     assert search.bounding_box()["width"] > 0
     search.fill("schedule")
     expect(child.locator(".lf-fp-thread")).to_have_count(1)

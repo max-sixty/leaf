@@ -9,7 +9,7 @@
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
      open view or row.
 
-   Row walking, On tab turning, Versions column switching, menu-search keys, and
+   Row walking, On tab turning, Versions column switching, list-search keys, and
    comment-field Escape live declaratively in `FloatingPanelView` (`panel-view.ts`). */
 import { afterScript } from "../base/rendering.js";
 import { landingNode,              } from "../dom/arrival-plan.js";
@@ -189,6 +189,7 @@ export function createVersionsCommands({
 
 
 
+
 export function createPanelKeyboardController({
   host,
   opened,
@@ -200,6 +201,7 @@ export function createPanelKeyboardController({
   getOpenItem,
   getQuery,
   clearQuery,
+  threadsSearching,
   getQueueTab,
   open,
   openOnList,
@@ -229,19 +231,18 @@ export function createPanelKeyboardController({
   // (`panel.floating.leave`); with nothing open, the page's own foot of the ladder takes
   // the user from the panel back onto the page.
   pageRung("floating panel", (get) => {
+    const trail = getTrail(get);
+    const top = trail.at(-1);
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
     // to its panel (dom/keyboard/AGENTS.md, "Escape").
-    if (focused(get)?.matches(".lf-fp-search"))
+    if (
+      focused(get)?.matches(".lf-fp-search") ||
+      (top?.view === "threads" && threadsSearching(get)) ||
+      (top?.view === "menu" && getQuery(get))
+    )
       return getQuery(get)
-        ? {
-            root: host,
-            title: "clear search",
-            out: () => {
-              clearQuery();
-              refit();
-            },
-          }
+        ? { root: host, title: "clear search", out: clearQuery }
         : menuSearching(get)
           ? {
               root: host,
@@ -256,8 +257,6 @@ export function createPanelKeyboardController({
               title: "close search",
               out: closeThreadSearch,
             };
-    const trail = getTrail(get);
-    const top = trail.at(-1);
     if (!top) return null;
     if (trail.at(-2)?.view === "menu")
       return { root: host, title: "back to menu", out: back };

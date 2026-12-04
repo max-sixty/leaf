@@ -245,11 +245,11 @@ const pendingAbout = createStateAtom<"design" | null>(null);
 const pendingDrawing = createStateAtom<DraftDrawing | null>(null, { equals: alike });
 export const composerOpenAtom = boxOpen.atom;
 export const composerAbout = pendingAbout.read;
-export const composerDraft = (): ThreadDraft => ({
-  open: boxOpen.read(),
-  anchor: pendingAnchor.read(),
-  about: pendingAbout.read(),
-  drawing: pendingDrawing.read(),
+export const composerDraft = (get: AtomRead): ThreadDraft => ({
+  open: get(boxOpen.atom),
+  anchor: get(pendingAnchor.atom),
+  about: get(pendingAbout.atom),
+  drawing: get(pendingDrawing.atom),
 });
 
 // The words of the element a comment was pointed at, as the passage that finds them

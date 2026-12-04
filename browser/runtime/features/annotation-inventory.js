@@ -481,8 +481,8 @@ export function createAnnotationInventory({
     const said = receipt.detail ? [agentSays(receipt.detail)] : [];
     return {
       kind:
-        // A receipt handed back to the user is blocked by its failure.
-        receipt.state === "blocked"
+        // A stalled receipt, a terminal dialog, or a handed-back failure waits.
+        receipt.state === "stalled" || receipt.reason !== null
           ? "waiting"
           : receipt.state === "running"
             ? "activity"
@@ -530,7 +530,7 @@ export function createAnnotationInventory({
   // A resolved thread leaves the margin, unless a reply is being written in it: saved
   // words and an editing session are distinct, and only an active session keeps it.
   const threadHasDiscussion = (thread              ) =>
-    !thread.resolved || replyIsEditing(threadKey(thread));
+    !thread.resolved || replyIsEditing(mirrored, threadKey(thread));
 
   // A command's subject does not depend on whether an overlay or exact widget seat
   // has realized its discussion. Attachment place and pointed row share the same
@@ -880,16 +880,17 @@ export function createAnnotationInventory({
         continue;
       if (activityAlreadyShown.has(`widget:${subject.id}`)) continue;
       const target = elementById(subject.id);
-      // The line of the start on it, standing or stopped.
-      const line = todo.line ?? null;
+      // The start on it, standing or stopped.
+      const line = todo.start ?? null;
       const title = todo.prompt.text ?? "";
       const word = todoWord(todo);
       const account = [todo.agent, line?.text ?? title].filter(Boolean).join(" · ");
       add(groups, target, {
         kind: "activity",
         id: `todo:${todo.id}`,
-        // A start running on it is the agent at work there (margin-bars.js).
-        atWork: todo.state === "running",
+        // A start running on it is the agent at work there (margin-bars.js); a turn
+        // waiting on a terminal dialog pauses the work bar, as a workflow does.
+        atWork: todo.state === "running" && todo.reason === null,
         text: labelWords(account),
         subject: labelWords(account),
         words: [

@@ -14,7 +14,6 @@ export {
   applicationPresented,
   readApplicationPresentation,
   presentDocument,
-  projectionRegionsPresented,
   whenApplicationPresented,
   whenApplicationRegionsPresented,
   whenDocumentPresented,

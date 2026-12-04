@@ -3,6 +3,7 @@ has, failed redraws, and inspecting a merge film by touch and keyboard."""
 
 import re
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 
 import pytest
 from interact_support import append_carried_log_record
@@ -27,6 +28,7 @@ from render_harness import (
     panel_says,
     plant_quiet_word,
     resized,
+    scroll_settled,
     sending,
 )
 
@@ -585,10 +587,9 @@ def test_a_chart_in_a_closed_thread_draws_at_its_visible_width_when_opened(
 
 
 def test_a_chart_in_a_shut_tab_draws_when_the_tab_opens(browser, serve):
-    """A shut tab's panel is skipped content, whose rect the browser lays out on request,
-    so a chart there must not take that rect as its room: it waits for the user to open
-    the tab, and its bundle waits with it, whichever of its module and the tab set's
-    upgrades first."""
+    """A shut tab's panel draws nothing, so a chart there has no room to read: it waits
+    for the user to open the tab, and its bundle waits with it, whichever of its module
+    and the tab set's upgrades first."""
     url = serve(
         leaf_page(
             "chart in a shut tab",
@@ -600,12 +601,10 @@ def test_a_chart_in_a_shut_tab_draws_when_the_tab_opens(browser, serve):
     )
     context = browser.new_context()
 
-    # The chart's module is held until the tab set has hidden its panel, the order in
-    # which reading its rect would draw it.
+    # The chart's module is held until the tab set has hidden its panel, so the chart
+    # first meets its panel shut.
     def late(route):
-        expect(
-            route.request.frame.page.locator('#numbers[hidden="until-found"]')
-        ).to_be_attached()
+        expect(route.request.frame.page.locator("#numbers[hidden]")).to_be_attached()
         route.continue_()
 
     context.route("**/lf-chart.js", late)
@@ -2656,6 +2655,60 @@ def test_a_comment_on_a_point_in_a_shut_tab_stands_on_its_chart_until_it_draws(
     assert [mark["at"] for mark in drawn["marks"]] == [
         pytest.approx(drawn["at"], abs=0.5)
     ]
+
+
+def test_going_to_a_point_in_a_shut_tab_lands_there_at_once(browser, serve):
+    """Going to a comment on a point in a shut tab, from far down a long tab, opens
+    the chart's tab and moves the page once, to the point: it doesn't glide there from
+    the offset the long tab was read at, over the tab that just replaced it. The tab
+    opens before the chart can draw the point, so the landing that follows the draw
+    finds the tab already open."""
+    dots = chart_markup("p-dots", POINT_CHARTS["p-dots"])
+    url = serve(
+        leaf_page(
+            "a chart behind a long tab",
+            '<h1 id="t">Tabs</h1><div style="height: 1200px"></div><section>'
+            '<lf-tabs id="views"><lf-tab id="words" label="Words">'
+            '<div style="height: 6000px"></div></lf-tab>'
+            f'<lf-tab id="numbers" label="Numbers">{dots}</lf-tab></lf-tabs></section>'
+            '<div style="height: 3000px"></div>',
+        )
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "id": "on-dot",
+            "author": "user",
+            "revision": 1,
+            "text": "Why week 3?",
+            "anchor": {"section": "p-dots", "visual": POINT_IDS["p-dots"]},
+        },
+    )
+    page = open_page(browser, url)
+    page.emulate_media(reduced_motion="no-preference")
+    page.evaluate("scrollTo(0, 4000)")
+    scroll_settled(page)
+    # Where the page stands in each frame the Numbers tab shows, from the key on.
+    page.evaluate("""() => {
+      window.shownAt = [];
+      const numbers = document.getElementById('numbers');
+      const record = () => {
+        if (numbers.checkVisibility()) shownAt.push(scrollY);
+        window.recording = requestAnimationFrame(record);
+      };
+      addEventListener('keydown', () => requestAnimationFrame(record),
+        {capture: true, once: true});
+    }""")
+    page.keyboard.press("t")
+    mark = page.locator("#p-dots .lf-chart-marks > circle:not(.lf-chart-aim)")
+    expect(mark).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
+    scroll_settled(page)
+    landed = page.evaluate("scrollY")
+    shown = page.evaluate("() => { cancelAnimationFrame(recording); return shownAt; }")
+    assert 4000 - landed > 1000, landed
+    moves = [at for before, at in pairwise(shown) if at != before]
+    assert moves in ([], [landed]), shown
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

@@ -686,11 +686,11 @@ input[data-lf-voice="leaf"]::placeholder {
 @media print {
   /* Paper has no press to open what a page puts behind a gesture, so it prints open:
      a shut <details>, and whatever a widget folds with `hidden="until-found"`,
-     such as an inactive tab or a settled group's cards. Each is hidden by content-visibility, so that is what says otherwise; the
-     marker goes, the browser's and Leaf's arrow alike, because paper has nothing to
-     turn. A page that means a disclosure to
-     stay shut on paper says so in its own stylesheet, at a weight this does not
-     contest. */
+     such as a settled group's cards. Each is hidden by content-visibility, so that is
+     what says otherwise; a view's members, hidden by display, print by the rule that
+     hides them (base.css). The marker goes, the browser's and Leaf's arrow alike,
+     because paper has nothing to turn. A page that means a disclosure to stay shut on
+     paper says so in its own stylesheet, at a weight this does not contest. */
   details:not([open])::details-content,
   [hidden="until-found"] {
     content-visibility: visible;

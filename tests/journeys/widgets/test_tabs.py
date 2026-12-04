@@ -215,7 +215,7 @@ def test_root_tabs_switch_views_without_moving_the_strip_and_follow_history(
     expect(plan).to_have_attribute("aria-selected", "true")
     assert page.url.endswith("#plan-rollback")
 
-    # A reveal (a comment anchor, find-in-page) opens another view, and the entry the
+    # A reveal (a comment anchor, a search match) opens another view, and the entry the
     # user is located on names it, so pressing away and coming Back returns there.
     page.evaluate(
         """async () => {
@@ -366,7 +366,7 @@ def test_parts_switch_without_moving_the_list_and_follow_history(browser, serve)
     expect(plan).to_have_attribute("aria-selected", "true")
     assert page.url.endswith("#part-plan-rollback")
 
-    # A reveal (a comment anchor, find-in-page) opens another part, and the entry the
+    # A reveal (a comment anchor, a search match) opens another part, and the entry the
     # user is located on names it, so pressing away and coming Back returns there.
     page.evaluate(
         """async () => {

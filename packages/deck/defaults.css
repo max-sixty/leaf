@@ -260,12 +260,6 @@ lf-deck[data-lf-deck-flying] {
       position: relative;
       z-index: 1;
     }
-    /* until-found keeps a hidden card's own box in flow; zero it. */
-    :scope:is(lf-deck).lf-rendered > [hidden="until-found"] {
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
   }
 }
 /* The bar sticks at the top of the deck's scroller — the window in a document Layout, or

@@ -337,16 +337,16 @@ chrome. Prefer a class that names the targets, or a condition its owner sets on 
 styled element or its parent, such as a property a style query reads. The lints that
 catch these traps each say why in their comment: `leaf-css/selector-subject-key`,
 `leaf-css/has-typed-subject`, `leaf-css/has-sibling-rare-subject`,
-`leaf-css/no-has-focus` (`.config/eslint-css-rules.mjs`). No lint catches a `:has(> …)`
-asked again for each element a later compound tests, a focus mark read in a compound
-before a subject that names only a type, a `:has()` on the chrome root, `body` or
-`html`, an explicit `inherit` of a property that doesn't inherit, a `::highlight()` rule
-that names no element, or a position counted from the end of every box's children; the
-sheets and comments that avoid them say why (`styles/components/prose-face.css`, the
-sticky row names; the `leaf-css/no-has-focus` and `leaf-css/has-typed-subject` comments;
-`layouts.css`, `--lf-prose-measure`; `runtime/marks.css`;
-`styles/components/rendered.css`). Count what each write restyles with
-`leaf-dev bench --read count` (`styles`, Chromium's count), and measure Firefox with
+`leaf-css/no-has-focus`, `leaf-css/has-named-anchor` (`.config/eslint-css-rules.mjs`).
+No lint catches a `:has(> …)` asked again for each element a later compound tests, a
+focus mark read in a compound before a subject that names only a type, a `:has()` on the
+chrome root, `body` or `html`, an explicit `inherit` of a property that doesn't inherit,
+a `::highlight()` rule that names no element, or a position counted from the end of
+every box's children; the sheets and comments that avoid them say why
+(`styles/components/prose-face.css`, the sticky row names; the `leaf-css/no-has-focus`
+and `leaf-css/has-typed-subject` comments; `layouts.css`, `--lf-prose-measure`;
+`runtime/marks.css`; `styles/components/rendered.css`). Count what each write restyles
+with `leaf-dev bench --read count` (`styles`, Chromium's count), and measure Firefox with
 `--browser firefox`.
 
 ### Layouts, styles and controls

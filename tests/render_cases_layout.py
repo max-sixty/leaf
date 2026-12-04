@@ -516,9 +516,9 @@ LOOSE_SCROLLER_PAGE = LONG_PAGE.replace(
     "<div style='width: 700px'>The same row, in a box that holds its own.</div></div>"
     "\n</main>",
 )
-# A box the page's own stylesheet makes scroll, standing in content the browser skips
-# until it is shown: a closed disclosure, and a tab not chosen (`hidden="until-found"`).
-# Each record is the page and the press that shows the box.
+# A box the page's own stylesheet makes scroll, standing in content the browser doesn't
+# draw until it is shown: a closed disclosure, and a tab not chosen (`hidden`). Each
+# record is the page and the press that shows the box.
 HIDDEN_SCROLLER_STYLE = """<style>
 #unfolded { width: 240px; overflow-x: auto; }
 .row { width: 700px; }
@@ -683,7 +683,7 @@ PRESS = "[data-lf-offer], [role=tab], [role=button], .lf-btn, .lf-pick, button, 
 # the user could aim, and one the press puts away — a suggestion's ✗ Reject, once ✓
 # Accept has settled the pair — is not a control that moved. Both are the press doing what
 # it was pressed for. `[hidden]` is asked separately because hidden="until-found", which is
-# what a folded region wears, measures zero and still reports itself visible.
+# what a fold wears, measures zero and still reports itself visible.
 RENDERED = "(n) => n.checkVisibility() && !n.closest('[hidden]') && n.offsetWidth > 0"
 NEIGHBOURHOOD = f"""(el, sel) => {{
   const band = el.getBoundingClientRect();

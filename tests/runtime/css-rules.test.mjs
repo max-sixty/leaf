@@ -328,6 +328,33 @@ test("has-typed-subject, no-has-focus, and has-sibling-rare-subject guard Chromi
   );
 });
 
+test("has-named-anchor refuses a :has() Firefox would ask of nearly every element", () => {
+  for (const named of [
+    "lf-x:has(> .b) { color: inherit; }",
+    ":has(> .b) > pre { color: inherit; }",
+    ".y > :where(.a, :has(> .a)) { color: inherit; }",
+    "[data-x]:is(:has(> .e), [data-f]) { color: inherit; }",
+    ".y > :not([data-g], pre:has(> [data-g])) { color: inherit; }",
+    "@scope (lf-x) { :scope:where(lf-x):has(> .b) .q { color: inherit; } }",
+    ':has(> .b) [data-label=":scope"] { color: inherit; }',
+  ]) {
+    assert.deepEqual(reports("has-named-anchor", named), [], named);
+  }
+  for (const unnamed of [
+    ".y :has(> :not(.b)) { color: inherit; }",
+    ".y :not(.z):has(> .b, > *) { color: inherit; }",
+    "@scope (lf-x) { :scope:has(> .b) .q { color: inherit; } }",
+    "@scope (lf-x) { :scope:not(:has(> .b)) { .q { color: inherit; } } }",
+    "@scope (lf-x) { :where(:scope):has(> .b) .q { color: inherit; } }",
+    "@scope (lf-x) { :scope:has(> .b):where(lf-x) .q { color: inherit; } }",
+    "@scope (lf-x) { :has(> .b) .q { color: inherit; } }",
+    "@scope (lf-x) { :is(:scope:has(> .b) .q) { color: inherit; } }",
+    "@scope { &:has(> .b) .q { color: inherit; } }",
+  ]) {
+    assert.notDeepEqual(reports("has-named-anchor", unnamed), [], unnamed);
+  }
+});
+
 test("selector-subject-key refuses unkeyed list subjects and unanchored general siblings", () => {
   assert.deepEqual(
     reports("selector-subject-key", ".list > .lead ~ span { color: inherit; }"),

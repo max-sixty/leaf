@@ -8,8 +8,9 @@
    A fold is a closed <details> or an element `hidden="until-found"`, and the file's
    reader can still open one: a <details> by its summary, the other by the browser's
    find-in-page. So the file holds what each fold draws once open, such as a collapsed
-   diff file's lines or a chart in a tab not shown. Unfolding sets the fold's own state
-   and fires no `beforematch`, so no widget moves its selection, as a tab set would.
+   diff file's lines. Unfolding sets the fold's own state and fires no `beforematch`, so
+   no widget moves its selection. A tab not shown is plain `hidden`, which no reader of
+   the file can open, so it stays as it is.
    Refolding puts each fold back as it was and lets the page answer, so a control that
    shows whether folds are open, such as a diff's expand-all, says what it said.
 

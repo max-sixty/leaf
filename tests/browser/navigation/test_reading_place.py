@@ -704,6 +704,36 @@ def test_a_url_naming_a_widget_key_reaches_its_part(browser, serve):
     expect(part("b", 1)).to_be_in_viewport()
 
 
+def test_a_reload_keeps_the_tab_chosen_since_a_url_named_a_part_in_another(
+    browser, serve
+):
+    """A widget opens what hides it to draw the part a URL names, so a fresh load opens
+    the tab holding the part; a reload keeps the tab the user chose since, as the page
+    was when they left it."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "Items in a tab",
+                '<h1 id="top">Items</h1><section><lf-tabs id="views">'
+                '<lf-tab id="one" label="One"><p>One.</p></lf-tab>'
+                '<lf-tab id="two" label="Two"><lf-items id="items"></lf-items></lf-tab>'
+                "</lf-tabs></section>",
+            ),
+            layer_registry=ITEMS_LAYER,
+            layer_widgets=ITEMS_WIDGETS,
+        )
+    )
+    page = open_page(browser, url + "#items:b/3")
+    one = page.get_by_role("tab", name="One", exact=True)
+    expect(page.locator('#items [data-item="b"][data-part="3"]')).to_be_visible()
+    one.click()
+    expect(one).to_have_attribute("aria-selected", "true")
+    page.reload()
+    wait_until_ready(page)
+    assert page.url.endswith("#items:b/3")
+    expect(one).to_have_attribute("aria-selected", "true")
+
+
 def test_a_trip_that_puts_a_thread_away_leaves_an_entry_naming_none(browser, serve):
     """A widget's trip from the page while the floating panel shows a thread, which the
     landing puts away since the view would stand over the part, adds an entry naming no

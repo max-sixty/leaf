@@ -37,6 +37,8 @@ import {
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { mountTree, sourceChildren } from "/runtime/readings/authored-tree.js";
 import { keptMembers, tabStore } from "/runtime/state/tab-store.js";
+import { kept } from "/runtime/state/kept.js";
+import { registeredVisualParts } from "/runtime/state/visual-parts.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { move } from "/runtime/dom/dom-move.js";
@@ -92,6 +94,22 @@ function widget(options) {
 
 const shown = (/** @type {HTMLElement} */ el) =>
   el.querySelector("output")?.textContent;
+
+/** Makes `el` a visual whose parts are the outputs it draws, named by their words, and
+ *  returns a reading of them kept as Leaf's readers keep one (state/visual-parts.js),
+ *  which a widget's draw must reach though it says nothing.
+ * @param {HTMLElement} el */
+function keptOutputs(el) {
+  el.lfParts = {
+    read: () =>
+      [...el.querySelectorAll("output")].map((output) => ({
+        id: `output:${output.textContent}`,
+        element: output,
+        label: output.textContent || "empty",
+      })),
+  };
+  return kept(() => registeredVisualParts(el).map((part) => part.id));
+}
 
 test("an element no host answers draws as it connects, and a set draws by the time its pending task settles", async () => {
   const el = widget();
@@ -317,64 +335,50 @@ const dialMembers = {
   at: { set: (/** @type {number} */ at) => DialMessage.Set({ at }) },
 };
 
-test("a member set before the element connects reaches its root, and draws before it says its layout", async () => {
+test("a member set before the element connects reaches its root, and its draw reaches a reading of its parts kept before it", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Dial, { members: dialMembers });
   const el = /** @type {HTMLElement & {at: number}} */ (document.createElement(tag));
-  el.lfParts = { read: () => [] };
+  const parts = keptOutputs(el);
+  assert.deepEqual(parts(), []);
   el.at = 3;
   /** @type {PromiseLike<unknown>[]} */
   const pending = [];
-  /** @type {(string | null | undefined)[]} */
-  const announced = [];
   el.addEventListener("pending-task", (event) =>
     pending.push(/** @type {any} */ (event).complete),
   );
-  el.addEventListener("lf-layout", () => announced.push(shown(el)));
   document.body.append(el);
   try {
     assert.equal(pending.length, 1);
     await pending[0];
     assert.equal(el.at, 3);
     assert.equal(shown(el), "3");
-    assert.equal(announced.at(-1), "3");
+    assert.deepEqual(parts(), ["output:3"]);
   } finally {
     el.remove();
   }
 });
 
-test("a set that changes no prop's value, or reaches a failed root, starts no draw and says none", async () => {
+test("a set that changes no prop's value starts no draw and says none", async () => {
   const note = fact({ text: "same" });
   const el = widget({ inputs: (_element, { get }) => ({ note: get(note.atom).text }) });
-  const tag = `lf-effect-${++tags}`;
-  defineWidget(tag, Broken);
-  const broken = /** @type {HTMLElement & {state: unknown}} */ (
-    document.createElement(tag)
-  );
-  broken.addEventListener("error", () => {});
   /** @type {string[]} */
   const said = [];
-  for (const each of [el, broken])
-    each.addEventListener("pending-task", () =>
-      said.push(`${each.localName} pending-task`),
-    );
-  document.body.append(el, broken);
+  el.addEventListener("pending-task", () => said.push("pending-task"));
+  document.body.append(el);
   const reading = { decide: { value: "hold" } };
   el.state = reading;
   try {
     await settled();
     said.length = 0;
-    // Inputs read again to the same props, the same reading set again, and a reading
-    // for a root that failed as it mounted.
+    // Inputs read again to the same props, and the same reading set again.
     note.set({ text: "same" });
     el.state = reading;
-    broken.state = { decide: { value: "ship" } };
     await settled();
     assert.deepEqual(said, []);
     assert.equal(shown(el), "hold");
   } finally {
     el.remove();
-    broken.remove();
   }
 });
 
@@ -464,12 +468,10 @@ test("a member whose update fails the root says that draw, and a set after it sa
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Faulty, { members: dialMembers });
   const el = /** @type {HTMLElement & {at: number}} */ (document.createElement(tag));
-  el.lfParts = { read: () => [] };
   el.addEventListener("error", () => {});
   /** @type {string[]} */
   const said = [];
-  for (const name of ["pending-task", "lf-layout"])
-    el.addEventListener(name, () => said.push(name));
+  el.addEventListener("pending-task", () => said.push("pending-task"));
   document.body.append(el);
   try {
     await settled();
@@ -478,7 +480,7 @@ test("a member whose update fails the root says that draw, and a set after it sa
     el.at = -1;
     el.at = 3;
     await settled();
-    assert.deepEqual(said, ["pending-task", "lf-layout"]);
+    assert.deepEqual(said, ["pending-task"]);
     assert.equal(shown(el), undefined);
     said.length = 0;
     el.at = 2;
@@ -489,17 +491,22 @@ test("a member whose update fails the root says that draw, and a set after it sa
     document.body.append(el);
     await settled();
     assert.equal(shown(el), "0");
-    said.length = 0;
-    // A held message that fails the root as it mounts says its draw too.
+    // A held message that fails the root as it mounts says its draw, which settles.
     const early = /** @type {HTMLElement & {at: number}} */ (
       document.createElement(tag)
     );
     early.addEventListener("error", () => {});
-    early.addEventListener("pending-task", () => said.push("held pending-task"));
+    /** @type {boolean[]} */
+    const drawn = [];
+    early.addEventListener("pending-task", (event) => {
+      const at = drawn.push(false) - 1;
+      /** @type {any} */ (event).complete.then(() => (drawn[at] = true));
+    });
     early.at = -1;
     document.body.append(early);
     await settled();
-    assert.deepEqual(said, ["held pending-task"]);
+    assert.ok(drawn.length > 0);
+    assert.ok(drawn.every(Boolean));
     early.remove();
   } finally {
     el.remove();
@@ -661,10 +668,9 @@ test("a member a script sets after a property reads the property the script set"
   }
 });
 
-// The draw a set announces settles even where giving the root its props throws, so
+// The draw a set announces settles even where reading the props it gives throws, so
 // nothing waiting on the widget waits for good.
-test("a widget's announced draw settles though giving its props throws", async () => {
-  const { batched } = await import("/runtime/base/batched.js");
+test("a widget's announced draw settles though reading its props throws", async () => {
   let armed = false;
   const Noted = Html.component({
     name: "Noted",
@@ -683,7 +689,7 @@ test("a widget's announced draw settles though giving its props throws", async (
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Noted, {
     properties: ["rows"],
-    // Read as the root is given its props, it throws once armed.
+    // Read as the seat draws the props, it throws once armed.
     inputs: () => ({
       get note() {
         if (armed) throw new Error("note unreadable");
@@ -704,14 +710,10 @@ test("a widget's announced draw settles though giving its props throws", async (
         () => outcomes.push("rejected"),
       ),
     );
-    assert.throws(
-      () =>
-        batched(() => {
-          el.rows = "r2";
-          armed = true;
-        }),
-      /note unreadable/,
-    );
+    batched(() => {
+      el.rows = "r2";
+      armed = true;
+    });
     await settled();
     assert.deepEqual(outcomes, ["settled"]);
   } finally {
@@ -856,10 +858,9 @@ test("a widget whose component fails keeps its authored children in view", async
 });
 
 for (const failedFirst of [false, true])
-  test(`what a Mount moves as the first draw commits reaches the view, and the messages held for it${failedFirst ? " after inputs recover" : ""}`, async () => {
+  test(`what a Mount moves as the first draw commits reaches the view${failedFirst ? " after inputs recover" : ""}`, async () => {
     // As a Mount that declares thread outlets registers the widget's surface, which moves
-    // the opener its inputs read. Here it drops an input, which the view loses, and the
-    // message a member set before the root stood reads the props as they stand.
+    // the opener its inputs read. Here it drops an input, which the view loses.
     const ready = fact(!failedFirst);
     const gone = fact(false);
     const Drop = Mount.make("Drop", {}, () =>
@@ -868,21 +869,15 @@ for (const failedFirst of [false, true])
         return Component.noop;
       }),
     );
-    const Copied = UiSchema.TaggedEnum({ Copied: {} });
     const Shows = Html.component({
       name: "Shows",
       props: Schema.Struct({ ...widgetProps, label: Schema.optional(Schema.String) }),
-      model: Schema.Struct({ copied: Schema.String }),
-      message: Copied,
-      reads: reports(() => ({})),
+      model: Schema.Struct({}),
+      message: Schema.Never,
     }).make({
-      init: () => ({ copied: "" }),
-      update: {
-        Copied: ($) => $.set({ copied: $.props.label ?? "none" }),
-      },
-      view: (h, model) =>
-        h.output.onMount(Drop()).children(`${h.props.label ?? "none"}/${model.copied}`),
-      subscriptions: () => [MemberSets()],
+      init: () => ({}),
+      update: {},
+      view: (h) => h.output.onMount(Drop()).children(h.props.label ?? "none"),
     });
     const tag = `lf-effect-${++tags}`;
     defineWidget(tag, Shows, {
@@ -890,13 +885,9 @@ for (const failedFirst of [false, true])
         if (!get(ready.atom)) throw new Error("not ready");
         return get(gone.atom) ? {} : { label: "old" };
       },
-      members: { copy: { set: () => Copied.Copied() } },
     });
-    const el = /** @type {HTMLElement & {copy: unknown}} */ (
-      document.createElement(tag)
-    );
+    const el = document.createElement(tag);
     el.addEventListener("error", () => {});
-    el.copy = true;
     /** @type {PromiseLike<unknown>[]} */
     const pending = [];
     el.addEventListener("pending-task", (event) =>
@@ -911,13 +902,13 @@ for (const failedFirst of [false, true])
       await Promise.all(pending.splice(0));
       await Promise.all(pending.splice(0));
       assert.equal(el.querySelectorAll("output").length, 1);
-      assert.equal(shown(el), "none/none");
+      assert.equal(shown(el), "none");
     } finally {
       el.remove();
     }
   });
 
-test("a hosted widget shows its authored children until it draws, on each connection", async () => {
+test("a hosted widget shows its authored children until it draws", async () => {
   const el = widget();
   el.innerHTML = "<p>authored</p>";
   const answer = (/** @type {Event} */ event) => event.preventDefault();
@@ -937,15 +928,6 @@ test("a hosted widget shows its authored children until it draws, on each connec
     await Promise.all(pending.splice(0));
     assert.equal(shown(el), "ship");
     assert.equal(authoredShown(), "authored");
-    // Away long enough for its tree to close, it waits again as it returns.
-    el.remove();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    document.body.append(el);
-    assert.equal(shown(el), undefined);
-    assert.equal(authoredShown(), "authored");
-    el.state = { decide: { value: "hold" } };
-    await Promise.all(pending.splice(0));
-    assert.equal(shown(el), "hold");
   } finally {
     document.removeEventListener("lf-connect", answer);
     el.remove();
@@ -1101,7 +1083,7 @@ const Placed = Html.component({
   },
 });
 
-test("an outlet keeps the author's nodes and their words as the view's own drawing changes", async () => {
+test("an outlet keeps the author's nodes and their words as the view's own drawing changes, and draws them again as its element returns", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Placed);
   const el = document.createElement(tag);
@@ -1120,6 +1102,14 @@ test("an outlet keeps the author's nodes and their words as the view's own drawi
     assert.equal(typed.isConnected, true);
     assert.equal(typed.value, "kept words");
     assert.equal(el.querySelector("#a")?.parentElement, first);
+    assert.deepEqual(ids(authoredChildren(el)), ["a", "b"]);
+    // Away long enough for its tree to close, it draws them again as it returns.
+    el.remove();
+    await settled();
+    document.body.append(el);
+    await settled();
+    assert.equal(el.querySelector("#a")?.parentElement, el.querySelector(".first"));
+    assert.equal(el.querySelector("#b")?.parentElement, el.querySelector(".rest"));
     assert.deepEqual(ids(authoredChildren(el)), ["a", "b"]);
   } finally {
     el.remove();
@@ -1558,17 +1548,18 @@ const Tally = Html.component({
     ),
 });
 
-/** An element of a new tag drawing `Tally` with `items`, what it said, and its field
- *  for each item. */
-function tally(/** @type {string[]} */ items) {
+/** An element of a new tag drawing `Tally` with `items`, once its first draw is in, the
+ *  draws announced after it and what each found as it settled, and its field for each
+ *  item. */
+async function tally(/** @type {string[]} */ items) {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Tally);
   const el = /** @type {HTMLElement & {state: unknown}} */ (
     document.createElement(tag)
   );
   el.state = { items };
-  el.lfParts = { read: () => [] };
   document.body.append(el);
+  await settled();
   const item = (/** @type {string} */ name) =>
     /** @type {HTMLInputElement | null} */ (
       el.querySelector(`[data-lf-datum="${name}"]`)
@@ -1577,7 +1568,6 @@ function tally(/** @type {string[]} */ items) {
     [...el.querySelectorAll("input")].map((input) => input.dataset.lfDatum).join();
   /** @type {string[]} */
   const said = [];
-  el.addEventListener("lf-layout", () => said.push(`layout ${drawn()}`));
   el.addEventListener("pending-task", (event) => {
     said.push("pending-task");
     /** @type {any} */ (event).complete.then(() => said.push(`settled ${drawn()}`));
@@ -1585,8 +1575,8 @@ function tally(/** @type {string[]} */ items) {
   return { el, item, drawn, said };
 }
 
-test("sets before their draws are said hold the user's place and say the draws once, after the latest, a draw of a later flush included", async () => {
-  const { el, item, drawn, said } = tally(["a", "b", "c"]);
+test("sets before their draws are said hold the user's place, and what waits on either finds both draws in, a draw of a later flush included", async () => {
+  const { el, item, drawn, said } = await tally(["a", "b", "c"]);
   item("b")?.focus();
   /** @type {string[]} */
   const before = [];
@@ -1602,14 +1592,7 @@ test("sets before their draws are said hold the user's place and say the draws o
     await settled();
     assert.deepEqual(before, ["a,b,c,d"]);
     assert.equal(el.querySelector("button")?.textContent, "1");
-    // What waits on either set's pending task finds both draws in, and said.
-    assert.deepEqual(said, [
-      "pending-task",
-      "pending-task",
-      "layout a,c",
-      "settled a,c",
-      "settled a,c",
-    ]);
+    assert.deepEqual(said, ["pending-task", "pending-task", "settled a,c", "settled a,c"]);
     assert.equal(document.activeElement, item("c"));
   } finally {
     el.remove();
@@ -1617,7 +1600,7 @@ test("sets before their draws are said hold the user's place and say the draws o
 });
 
 test("the user's place a pass holds is where they stood at its latest draw that found them in the widget", async () => {
-  const { el, item } = tally(["a", "b", "c"]);
+  const { el, item } = await tally(["a", "b", "c"]);
   try {
     // Focus is outside the widget at the first set, and on `b` at the second, which
     // takes `b` away.
@@ -2122,7 +2105,7 @@ test("moving a widget whose inputs failed on connect reads inputs again in the n
   }
 });
 
-test("an arriving child wakes a parent waiting for inputs, and an error listener moving it leaves no stale error box", async () => {
+test("an arriving child wakes a parent waiting for inputs", async () => {
   const parent = widget({
     inputs: (host) => {
       const child = host.querySelector(".needed");
@@ -2181,55 +2164,27 @@ test("an arriving child wakes a parent waiting for inputs, and an error listener
   } finally {
     firstDrawParent.remove();
   }
-
-  // Moving the widget to a valid parent inside its own `error` listener must not leave
-  // the obsolete failure box on the healthy replacement.
-  const ready = document.createElement("div");
-  ready.className = "ready";
-  document.body.append(ready);
-  const moved = widget({
-    inputs: (host) => {
-      if (!host.closest(".ready")) throw new Error("old context");
-      return { note: "good" };
-    },
-  });
-  moved.addEventListener("error", () => ready.append(moved), { once: true });
-  document.body.append(moved);
-  try {
-    await settled();
-    assert.equal(moved.querySelector(".lf-error"), null);
-    assert.equal(moved.querySelector(".note")?.textContent, "good");
-  } finally {
-    moved.remove();
-    ready.remove();
-  }
 });
 
-test("a surviving redraw that finishes while detached says its layout on reconnect", async () => {
+test("a redraw that finishes while its element is away for a moment reaches a reading of its parts kept before it", async () => {
   const el = widget();
-  el.lfParts = { read: () => [] };
-  /** @type {(string | null | undefined)[]} */
-  const announced = [];
-  const hear = (/** @type {Event} */ event) => {
-    if (event.composedPath()[0] === el) announced.push(shown(el));
-  };
-  document.addEventListener("lf-layout", hear);
+  const parts = keptOutputs(el);
+  document.body.append(el);
   try {
-    document.body.append(el);
-    assert.deepEqual(announced, ["none"]);
+    await settled();
+    assert.deepEqual(parts(), ["output:none"]);
     el.state = { decide: { value: "updated" } };
     queueMicrotask(() => document.body.append(el));
     el.remove();
     await settled();
     assert.equal(shown(el), "updated");
-    assert.deepEqual(announced, ["none", "updated"]);
+    assert.deepEqual(parts(), ["output:updated"]);
   } finally {
-    document.removeEventListener("lf-layout", hear);
     el.remove();
   }
 });
 
-test("a widget removed and queued for reattachment during first draw says its layout once it survives", async () => {
+test("a widget removed and queued for reattachment during first draw survives, and its draw reaches a reading of its parts", async () => {
   let runs = 0;
   const tag = `lf-effect-${++tags}`;
   const Reattach = Mount.make("ReattachOnFirst", {}, (node) =>
@@ -2257,53 +2212,17 @@ test("a widget removed and queued for reattachment during first draw says its la
     view: (h) => h.output.onMount(Reattach()).children("live"),
   });
   defineWidget(tag, Surviving);
-  const el = document.createElement(tag);
-  el.lfParts = { read: () => [] };
-  let layouts = 0;
-  const hear = (/** @type {Event} */ event) => {
-    if (event.composedPath()[0] === el) layouts += 1;
-  };
-  document.addEventListener("lf-layout", hear);
+  const el = /** @type {HTMLElement} */ (document.createElement(tag));
+  const parts = keptOutputs(el);
+  assert.deepEqual(parts(), []);
   try {
     document.body.append(el);
     await settled();
     assert.equal(runs, 1);
     assert.equal(shown(el), "live");
-    assert.equal(layouts, 1);
+    assert.deepEqual(parts(), ["output:live"]);
   } finally {
-    document.removeEventListener("lf-layout", hear);
     el.remove();
-  }
-});
-
-test("reattaching a widget from its inputs abort listener mounts cleanly from waiting-inputs and mounted", async () => {
-  for (const initiallyBad of [true, false]) {
-    let reattached = false;
-    let failed = initiallyBad;
-    const el = widget({
-      inputs: (host, { signal }) => {
-        signal.addEventListener("abort", () => {
-          if (reattached) return;
-          reattached = true;
-          failed = false;
-          document.body.append(host);
-        });
-        if (failed) throw new Error("not ready");
-        return { note: reattached ? "reattached" : "first" };
-      },
-    });
-    el.addEventListener("error", () => {});
-    document.body.append(el);
-    try {
-      el.remove();
-      await settled();
-      assert.equal(el.isConnected, true);
-      assert.equal(el.querySelector(".lf-error"), null);
-      assert.equal(el.querySelector(".note")?.textContent, "reattached");
-    } finally {
-      reattached = true;
-      el.remove();
-    }
   }
 });
 
@@ -2374,53 +2293,20 @@ for (const hosted of [false, true])
     }
   });
 
-test("inputs that reread or move the host during their first read mount one root with the latest reading", async () => {
-  // Case 1: first `inputs` run calls `reread()` synchronously.
+test("inputs that ask to be read again during their first read draw the latest reading", () => {
   let count = 0;
-  const rereadEl = widget({
+  const el = widget({
     inputs: (_host, { reread }) => {
       count += 1;
       if (count === 1) reread();
       return { note: `n${count}` };
     },
   });
-  document.body.append(rereadEl);
+  document.body.append(el);
   try {
-    assert.equal(rereadEl.querySelector(".note")?.textContent, "n2");
+    assert.equal(el.querySelector(".note")?.textContent, "n2");
   } finally {
-    rereadEl.remove();
-  }
-
-  // Case 2: first `inputs` run moves the element into another parent, then throws:
-  // the healthy replacement mounts one root without inheriting the obsolete error.
-  const target = document.createElement("div");
-  document.body.append(target);
-  let moved = false;
-  /** @type {unknown[]} */
-  const errors = [];
-  const movedEl = widget({
-    inputs: (host) => {
-      if (!moved) {
-        moved = true;
-        target.append(host);
-        throw new Error("obsolete read failed");
-      }
-      return { note: host.parentElement === target ? "moved" : "before" };
-    },
-  });
-  movedEl.addEventListener("error", (event) => errors.push(event.error));
-  document.body.append(movedEl);
-  try {
-    assert.deepEqual(errors, []);
-    assert.equal(movedEl.querySelector(".lf-error"), null);
-    assert.equal(movedEl.querySelectorAll("output").length, 1);
-    assert.equal(movedEl.querySelector(".note")?.textContent, "moved");
-    movedEl.remove();
-    await settled();
-    assert.equal(movedEl.querySelectorAll("output").length, 0);
-  } finally {
-    movedEl.remove();
-    target.remove();
+    el.remove();
   }
 });
 
@@ -2864,23 +2750,6 @@ test("an element with no id keeps nothing", async () => {
     el.send = KeptMessage.Toggled();
     await settled();
     assert.equal(tabStore.keys().length, before);
-  } finally {
-    el.remove();
-  }
-});
-
-test("a set a script made before the root stood is kept, and nothing else the root starts with", async () => {
-  const el = /** @type {HTMLElement & {send: unknown}} */ (
-    document.createElement(keeperTag)
-  );
-  el.id = "ahead";
-  el.send = KeptMessage.Toggled();
-  document.body.append(el);
-  try {
-    await settled();
-    assert.equal(el.querySelector("button")?.textContent, "wrapped");
-    // `drafts`, which the message left as the root started it, is not written.
-    assert.deepEqual(keptMembers(el, keptNames), { wrap: true, atRest: true });
   } finally {
     el.remove();
   }

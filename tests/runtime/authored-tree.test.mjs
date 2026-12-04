@@ -68,6 +68,33 @@ test("a tree seats a widget, draws its author's children after the seat, and kee
   }
 });
 
+// A node the runtime puts among the tree's nodes, as a composer seated in an outlet, is
+// no part of the source, so a revision that leaves its parent's source alone keeps it.
+test("a node the runtime put among the tree's nodes stays through a revision beside it", async () => {
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(body, sourceOf('<div id="outlet"></div><p id="p">Before</p>'));
+  try {
+    await settled();
+    const editors = [body.querySelector("#outlet"), body].map((parent) => {
+      const editor = document.createElement("textarea");
+      editor.value = "Unsent";
+      parent?.append(editor);
+      return editor;
+    });
+    tree.revise(sourceOf('<div id="outlet"></div><p id="p">After</p>'));
+    await settled();
+    assert.equal(body.querySelector("#p")?.textContent, "After");
+    for (const editor of editors) {
+      assert.equal(editor.isConnected, true);
+      assert.equal(editor.value, "Unsent");
+    }
+  } finally {
+    tree.close();
+    body.remove();
+  }
+});
+
 // A widget that places its author's children reads them again once they stand placed,
 // so a child its outlet never takes would move its reading on every draw, without end.
 let placings = 0;

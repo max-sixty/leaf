@@ -270,9 +270,9 @@ const painting = Atom.make((get) => {
 // a pass is the pass's to paint: nothing after its key-paint step moves what the reading
 // reads (application.js).
 let follow: Following | null = null;
-/** The reading the frame paints (`painting`), read again as the document now stands,
- * since a read before the frame followed it, as a press's (`commandKeysNow`), keeps the
- * value it found. */
+/** The reading the frame paints (`painting`), read again as the document now stands.
+ * The first frame reads it again too, since a read made before any frame followed it,
+ * as a press makes through `commandKeysNow`, built a value that following it keeps. */
 export function paintedReaching() {
   settleKeys();
   follow = following(follow, painting, () => {

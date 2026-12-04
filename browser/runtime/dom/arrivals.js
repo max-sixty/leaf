@@ -44,11 +44,12 @@
 
    An owner stands wherever it is connected, in any shadow tree. The platform has no
    event for an element leaving a tree, and a MutationObserver hears only the tree it
-   observes, so as an owner is registered and as it arrives, the owner watch enrolls each
-   shadow tree between it and the document that isn't already a stage (`hearAround`),
-   such as a web component's own root. A removal in that tree, or of a host between it and the document, is then
-   heard, and the walk down from a record enters a closed one as it enters a stage. A
-   tree stays enrolled after its owners leave, which costs only the records made in it.
+   observes, so as an owner is registered and as it arrives, the owner watch enrolls
+   each shadow tree between it and the document that isn't already a stage
+   (`hearAround`), such as a web component's own root. A removal in that tree, or of a
+   host between it and the document, is then heard, and the walk down from a record
+   enters a closed one as it enters a stage. A tree stays enrolled after its owners
+   leave, which costs only the records made in it.
 
    For the other watches, present means in the document, the page's body and the chrome
    after it alike, or in a declared shadow stage whose host is connected. No observer

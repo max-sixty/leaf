@@ -219,7 +219,7 @@ def test_probe_animations_records_shadow_transitions_and_web_animations():
             "deck",
             "--animations",
             "--do",
-            "click:lf-deck button[aria-label='Later']",
+            "click:lf-deck button[aria-label='Next']",
         ],
         capture_output=True,
         text=True,
@@ -231,7 +231,7 @@ def test_probe_animations_records_shadow_transitions_and_web_animations():
         item
         for item in deck_reading["animations"]
         if item["kind"] == "web"
-        and item["step"] == "click:lf-deck button[aria-label='Later']"
+        and item["step"] == "click:lf-deck button[aria-label='Next']"
     ]
     assert web, deck_reading["animations"]
     assert all(item["duration"] > 0 and item["inputs"] > 0 for item in web), web

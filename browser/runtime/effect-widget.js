@@ -12,12 +12,29 @@
      (`data-lf-gen`, `data-lf-seat`), first among the element's children, so what the
      view draws comes first in reading and focus order, as a tab strip comes before its
      panels. It passes on the height the widget is told to fill (`--lf-full-height`).
-   - The author's children follow it, drawn by the tree as the author wrote them, unless
-     the component places them itself: one whose props declare `authored`
-     (`authoredProps`) gets them as that prop and draws them where its view says, all of
-     them with `authored(h, states)`, or some in each of several places with
-     `outlet(h, element, places)`. Either way they stay the author's words for every
-     reading though the box is generated.
+   - The author's children follow it, drawn by the tree as the author wrote them, so a
+     revision that edits inside them edits them there. A component that places them
+     itself spreads `authoredProps` into its props, gets their source as the `authored`
+     prop, and draws them where its view says: all of them with `authored(h, states)`,
+     or those at some places among them in each of several elements with `outlet(h,
+     element, places, states)`. Each place tells the seat which children it draws
+     (`Placements`), the seat stops drawing those among the element's own children, and
+     the place draws them in the same draw (`placing`), so a child stands in one place
+     at a time. Until then, as the element first stands, the seat draws them all where
+     the author wrote them, so the inputs read them there. A child no place draws stays
+     where the author wrote it. Either way they stay the author's words for every
+     reading though the box is generated, and `authoredChildren` gives them in the
+     author's order wherever they stand.
+   - A widget whose own code moves its author's children, as a board moves its cards
+     between columns, says so (`arranges`): the seat puts them among the element's
+     children as they were served, which the tree draws no part of, and puts them in
+     afresh where a revision changes them.
+
+   Trees of their own. A widget element no tree draws, as on a page without Leaf, in an
+   agent's message, or one a script makes, connects with no seat among its children;
+   a microtask later it draws a tree of its own over them, from their source, and that
+   tree closes a microtask after the element leaves the document, unless it has come
+   back. A move keeps it (`connectedMoveCallback`).
 
    Props. The component's Model holds only what the user is doing in the widget, such
    as a drag under way or the panel they opened, and belongs to its seat, which stands
@@ -44,8 +61,10 @@
      inside the element connects. `reread()` asks for it to be read again, for a change
      no atom carries. It returns data and no DOM node but the element itself, which
      compares as itself.
-   - `authored`, for a component whose props declare it (`authoredProps`): the source of
-     the author's children, which `authored` and `outlet` draw.
+   - `authored` and `placing`, for a component whose props spread `authoredProps`: the
+     source of the author's children, which `authored` and `outlet` draw, and which of
+     them the seat has left to the view. A view may add elements of its own among them,
+     as a group adds the options a user wrote (`AuthoredStates`, `more`).
    - `options.properties`, names of properties the page's own code sets on the element,
      which keeps what is set. Each is a prop of that name.
 
@@ -291,8 +310,9 @@ const widgetHost = Effect.serviceOption(WidgetHost);
 // services, the `Html.Host`, and the document's `AtomRegistry` (readings/effect-root.ts).
 
 
-// What `inputs` returns: every prop except `state`, `kept` and `authored`, which Leaf
-// sets, for each member of a union of props.
+// What `inputs` returns: every prop except `state`, `kept`, `authored` and `placing`,
+// which Leaf sets, for each member of a union of props.
+
 
 
 
@@ -302,6 +322,9 @@ const widgetHost = Effect.serviceOption(WidgetHost);
 
 
 // The options of a widget whose component takes `Props` and hears `Msg`.
+
+
+
 
 
 

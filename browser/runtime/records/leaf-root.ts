@@ -383,11 +383,13 @@ export async function runPageScripts() {
       if (name !== "type" && name !== "data-lf-type") live.setAttribute(name, value);
     if (drawn.dataset.lfType) live.type = drawn.dataset.lfType;
     live.text = drawn.text;
-    // An external or module script runs after insertion; wait for it, so order holds.
-    const ran =
-      live.src || live.type === "module"
-        ? new Promise((done) => (live.onload = live.onerror = done))
-        : null;
+    // A script from a file, as delivery makes every classic one, runs after insertion
+    // and says so (`load`, or `error`), so the next waits for it and order holds. An
+    // inline module says nothing as it runs, so it runs as a module always does, once
+    // what it imports has loaded.
+    const ran = live.src
+      ? new Promise((done) => (live.onload = live.onerror = done))
+      : null;
     drawn.before(live);
     await ran;
     live.remove();

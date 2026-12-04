@@ -240,8 +240,8 @@ def test_the_margin_reply_outside_the_transcript_shows_its_whole_ring(
         if ring["sample"] and ".lf-compose-field" in ring["rule"]
     ]
     assert ring["cuts"] == []
-    # The scrollport reaches under the reply row by the room a rewrite's ring takes
-    # below the last turn, so the turns stop above the row.
+    # The scrollport keeps the last message's half-gap band flush above the reply row,
+    # so the turns stop above the row with room for a rewrite's ring.
     transcript.evaluate(
         """list => {
           const end = list.scrollHeight - list.clientHeight;

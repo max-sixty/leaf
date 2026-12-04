@@ -385,7 +385,8 @@ test("asking for a command's keys keeps nothing", async () => {
   reflectKeys();
   for (let turn = 0; turn < 3; turn++) await settled();
   const before = readings();
-  for (let index = 0; index < 20; index++) commandKeysNow(readAtom, `probe.none-${index}`);
+  for (let index = 0; index < 20; index++)
+    commandKeysNow(readAtom, `probe.none-${index}`);
   await settled();
   assert.equal(readings(), before);
 });
@@ -456,9 +457,9 @@ test("a reading of the layers lets go of a modal in nested roots no stage holds 
   const outer = document.createElement("div");
   const outerRoot = outer.attachShadow({ mode: "open" });
   const inner = outerRoot.appendChild(document.createElement("div"));
-  const dialog = inner.attachShadow({ mode: "closed" }).appendChild(
-    document.createElement("dialog"),
-  );
+  const dialog = inner
+    .attachShadow({ mode: "closed" })
+    .appendChild(document.createElement("dialog"));
   document.body.append(outer);
   const modal = (get) => nativeLayers(get).some((layer) => layer.kind === "modal");
   const reading = Atom.make(modal);

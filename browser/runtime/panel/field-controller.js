@@ -416,7 +416,9 @@ export function createFieldController({
   const reopenPress = ()           => ({
     word: actionName(REOPEN_THREAD.action),
     get keys() {
-      return currentLocationIn(readAtom, host) ? pressKeys(REOPEN_THREAD, readAtom) : [];
+      return currentLocationIn(readAtom, host)
+        ? pressKeys(REOPEN_THREAD, readAtom)
+        : [];
     },
     run: () => {
       if (currentLocationIn(readAtom, host) && REOPEN_THREAD.command !== null)

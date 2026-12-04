@@ -314,59 +314,48 @@ def test_failed_clock_paints_do_not_starve_other_widgets_or_restart_polling(
     page = open_page(browser, serve(LONG_PAGE))
     page.evaluate(
         """async () => {
-          const {clockValue} = await window.__lfCheckApi();
-          const {effect} = await window.__lfVendorImport('signals-core.js');
           const {failSoft} = await window.__lfLibImport('failure.js');
           const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
           window.clockVersion = 0;
-          for (const stage of ['read', 'paint', 'async']) {
-            const tag = `lf-clock-${stage}`;
-            customElements.define(tag, class extends HTMLElement {
-              #stop = null;
+          // Each draws as the page's clock ticks, where what it shows has moved; a read
+          // that breaks reaches the page's error handler, a paint that breaks the
+          // element's render boundary, and work that breaks later its pending task.
+          const clockPaint = (paint) =>
+            class extends HTMLElement {
+              #drawn = null;
+              #paint = () => {
+                if (this.#drawn === window.clockVersion) return;
+                this.#drawn = window.clockVersion;
+                paint(this);
+              };
               connectedCallback() {
-                this.#stop = effect(() => {
-                  try {
-                    const version = clockValue(() => {
-                      if (stage === 'read' && window.clockVersion)
-                        throw new Error('read broke');
-                      return window.clockVersion;
-                    });
-                    if (!version) return;
-                    if (stage === 'async') {
-                      const work = Promise.resolve().then(() => {
-                        throw new Error('async broke');
-                      });
-                      this.dispatchEvent(new PendingTaskEvent(
-                        work.then(() => undefined, (error) => failSoft(this, error)),
-                      ));
-                      return;
-                    }
-                    throw new Error('paint broke');
-                  } catch (error) {
-                    failSoft(this, error);
-                  }
-                });
+                this.#paint();
+                document.addEventListener('lf-tick', this.#paint);
               }
               disconnectedCallback() {
-                this.#stop?.();
-                this.#stop = null;
+                document.removeEventListener('lf-tick', this.#paint);
               }
+            };
+          customElements.define('lf-clock-read', clockPaint(() => {
+            if (window.clockVersion) throw new Error('read broke');
+          }));
+          customElements.define('lf-clock-paint', clockPaint((element) => {
+            if (window.clockVersion) failSoft(element, new Error('paint broke'));
+          }));
+          customElements.define('lf-clock-async', clockPaint((element) => {
+            if (!window.clockVersion) return;
+            const work = Promise.resolve().then(() => {
+              throw new Error('async broke');
             });
-            document.body.append(document.createElement(tag));
-          }
-          customElements.define('lf-clock-healthy', class extends HTMLElement {
-            #stop = null;
-            connectedCallback() {
-              this.#stop = effect(() => {
-                window.healthyClock = clockValue(() => window.clockVersion);
-              });
-            }
-            disconnectedCallback() {
-              this.#stop?.();
-              this.#stop = null;
-            }
-          });
-          document.body.append(document.createElement('lf-clock-healthy'));
+            element.dispatchEvent(new PendingTaskEvent(
+              work.then(() => undefined, (error) => failSoft(element, error)),
+            ));
+          }));
+          customElements.define('lf-clock-healthy', clockPaint(() => {
+            window.healthyClock = window.clockVersion;
+          }));
+          for (const stage of ['read', 'paint', 'async', 'healthy'])
+            document.body.append(document.createElement(`lf-clock-${stage}`));
           window.clockVersion = 1;
         }"""
     )

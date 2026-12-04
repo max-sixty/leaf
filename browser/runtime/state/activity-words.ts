@@ -3,9 +3,12 @@
    `activity` reading the server sends, and from the page's queues, so a fact the seats
    share changes in one place. Nothing here reads or writes the document; panel/page-status.js
    and host/live-leaves.js read what these return, the floating panel draws it, and
-   `tests/runtime/activity-words.test.mjs` holds each sentence. */
+   `tests/runtime/activity-words.test.mjs` holds each sentence. A wording that dates a
+   silence reads its age through `get` (state/presence.js, `ago`), so a reader follows
+   the clock only as far as those words. */
 import { capitalized, counted } from "../lib/words.js";
 import { ago } from "./presence.js";
+import type { AtomRead } from "../base/state-atom.js";
 import { itemNoun } from "./queues.js";
 import { kept } from "./kept.js";
 import { agentSays, leafSays, wordsText } from "../base/voice.js";
@@ -92,7 +95,10 @@ const phrased = (counts: Activity["counts"], kinds: (keyof typeof COUNT_PHRASES)
 //   that the user answers it in the terminal, since nothing on the page does.
 // - `waiting` phrases the updates no turn has taken in, and `owed` the answers by
 //   where their update stands, for a seat with room to say them beside `waiting`.
-export function activityFacts({ activity }: { activity: ServedLivePage["activity"] }) {
+export function activityFacts(
+  get: AtomRead,
+  { activity }: { activity: ServedLivePage["activity"] },
+) {
   const { counts } = activity;
   const waits = activity.reason === "terminal";
   return Object.freeze({
@@ -104,7 +110,7 @@ export function activityFacts({ activity }: { activity: ServedLivePage["activity
         (waits ? " in the terminal" : ""),
     ),
     left: activity.reason === "stopped",
-    silentSince: ago(activity.ts),
+    silentSince: ago(get, activity.ts),
     waiting: Object.freeze(phrased(counts, ["unseen"])),
     owed: Object.freeze(phrased(counts, ["running", "waiting", "stalled"])),
   });
@@ -271,6 +277,7 @@ function statusWords({
 // (panel/page-status.js): a server that went away and then starts refusing this tab's key
 // asks something new of the user.
 export function pageStatus(
+  get: AtomRead,
   state: ActivityReading | null,
   options: Exclude<Reach, { reach: "waiting" }> | { reach?: never } = {},
 ) {
@@ -320,7 +327,7 @@ export function pageStatus(
     };
   if (!state) throw new Error("A reached page status needs its accepted reading");
   const { activity, publication = null, agent = "the agent" } = state;
-  const facts = activityFacts(state);
+  const facts = activityFacts(get, state);
   // A host that answers every comment itself, as Leaf's website does (`leaf_website`),
   // listens whenever its agent isn't working: no session holds a copy until its first
   // comment, and one that has gone quiet since starts again at the next. Its work
@@ -338,7 +345,7 @@ export function pageStatus(
     ? `Last checked in ${facts.silentSince}`
     : "Haven't checked in yet";
   const ended = `Stopped${facts.silentSince ? " " + facts.silentSince : ""}`;
-  const age = facts.working && activity.ts ? ago(activity.ts) : "";
+  const age = facts.working && activity.ts ? ago(get, activity.ts) : "";
   const [summaryWords, explanationWords, beyond, asked = false] = statusWords({
     dated: facts.left ? ended : checkedIn,
     detail,
@@ -525,9 +532,12 @@ export function statusModel(status: Status, queues: Queues, agent: string) {
 // A row's whole account of a page: the dot's tone and one line of words, from an
 // canonical activity computed by each serving page, as its `line` and as `parts`,
 // each in the `voice` of whoever said it. The wording is the seat's.
-export function leafRow(entry: { activity: ServedLivePage["activity"] }) {
+export function leafRow(
+  get: AtomRead,
+  entry: { activity: ServedLivePage["activity"] },
+) {
   const { presence, detail } = entry.activity;
-  const facts = activityFacts(entry);
+  const facts = activityFacts(get, entry);
   const stalled = entry.activity.state === "stalled";
   // The user opens this panel to find which page needs them, so a row says what the
   // agent last said, in its own words (`recording the demo`): three pages waiting

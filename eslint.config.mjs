@@ -362,12 +362,6 @@ const ownerRuntimeSyntax = [
   },
   {
     selector:
-      ':matches(AssignmentExpression[operator="+="][left.type="MemberExpression"][left.computed=false][left.property.name="value"], UpdateExpression[operator="++"][argument.type="MemberExpression"][argument.computed=false][argument.property.name="value"])',
-    message:
-      "`x.value += 1` and `x.value++` read the signal before writing it, and inside a paint subscribe that paint to its own write; advance a version signal with tick() from state/version-signal.js.",
-  },
-  {
-    selector:
       ":matches(ExportNamedDeclaration, ExportAllDeclaration)[source.value=/(?:^|\\/)lib\\/[^\\/]+$/]",
     message:
       "Nothing re-exports the library: each module that uses a library module imports it by its own path (browser/runtime/AGENTS.md, “The library of shared web code”).",

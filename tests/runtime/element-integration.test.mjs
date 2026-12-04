@@ -1986,15 +1986,15 @@ test("a page of widgets naming themselves reads each one's inputs as often howev
 
 // A test presenter, counting the claims it reads and the paints it makes, until `end`.
 async function countingPresenter(region) {
-  const { applicationPresenter } = await import("/runtime/state/semantic-state.js");
+  const { regionPresenter } = await import("/runtime/state/semantic-state.js");
   const counts = { claims: 0, paints: 0 };
   let active = true;
-  const presenter = applicationPresenter({
+  const presenter = regionPresenter({
     region,
     reading: () => {
       if (!active) return null;
       counts.claims++;
-      return true;
+      return {};
     },
     paint: () => void counts.paints++,
   });

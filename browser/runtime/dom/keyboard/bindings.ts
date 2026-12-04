@@ -139,6 +139,7 @@
    as well (state/semantic-state.js, `documentChangesAtom`); one that reads other state
    of the document is followed at the next press or frame, and its writer can ask for
    that frame at once by calling `paintKeys`, or saying `lf-commands` (scopes.js). */
+import { Atom } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
@@ -339,13 +340,18 @@ export const routedCommand = (route: CommandRoute | null | undefined) =>
   route?.[ROUTED_COMMAND] ?? null;
 // A preference removes character-only routes, including Shift variants, without
 // withdrawing their commands or native activation. Declaration checks stay unfiltered.
-// The preference as a fact a reading follows through `get`: it moves as the page says
-// the preference changed (`lf-keyboard-preference`).
-const quick = createStateAtom(window.lfKeyboard.quick);
+// The preference as a fact every reader reads through `get`, press and reaction alike:
+// Leaf's boot keeps it (prepaint.js, `window.lfKeyboard`) and says when it changes
+// (`lf-keyboard-preference`), and this reads it from there as a reading asks.
+const preferenceMoves = createStateAtom(0);
 document.addEventListener("lf-keyboard-preference", () =>
-  quick.set(window.lfKeyboard.quick),
+  preferenceMoves.set(preferenceMoves.peek() + 1),
 );
-export const quickShortcuts = (get: AtomRead = readAtom) => get(quick.atom);
+const quick = Atom.make((get) => {
+  get(preferenceMoves.atom);
+  return window.lfKeyboard.quick;
+});
+export const quickShortcuts = (get: AtomRead = readAtom) => get(quick);
 export const setQuickShortcuts = (on: boolean) => window.lfKeyboard.setQuick(on);
 export const isCharacterBinding = (binding: string) => {
   const { key, mods } = parsed(binding);

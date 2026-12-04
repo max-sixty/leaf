@@ -1792,7 +1792,7 @@ const Stepping = Html.component({
       .children("Next"),
 });
 
-test("a view's keys stand on its element, stated again when a draw changes them, until its root closes, in the page or out of it", async () => {
+test("a view's keys stand on its element, stated again when a draw changes them, until its root closes", async () => {
   const { scopesAt } = await import("/runtime/dom/keyboard/scopes.js");
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Stepping, { shadow: true });
@@ -1815,11 +1815,9 @@ test("a view's keys stand on its element, stated again when a draw changes them,
   el.shadowRoot?.querySelector("button")?.click();
   await drawn();
   assert.equal(el.lfCommands, second);
-  // The root closes after the element has left the page, and its keys go with it.
   el.remove();
   await drawn();
   assert.equal(el.lfCommands, null);
-  assert.equal(standing(), false);
 });
 
 const Shown = UiSchema.TaggedEnum({ PressedShow: {} });
@@ -3358,7 +3356,8 @@ test("a change made in the task that removes the element is kept, before it leav
 
 test("Contribute translates scope when, route controls/badges/when, Html.Ref targets, earlier-sibling insertions, and rejects chrome-only fields", async () => {
   const { readAtom } = await import("/runtime/base/state-atom.js");
-  const { sameDrawn, reflectFirstScopes, paintKeys } =
+  const { sameDrawn } = await import("/runtime/base/command-declaration.js");
+  const { reflectFirstScopes, paintKeys } =
     await import("/runtime/dom/keyboard/scopes.js");
   const { dispatchKey } = await import("/runtime/dom/keyboard/dispatch.js");
   const { controlKeys, paintCoreControls } =

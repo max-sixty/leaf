@@ -311,8 +311,8 @@ function landLabelPress() {
 // (`locationMoved`) once it has made each change to what the answer reads: a reading it
 // publishes, a press's `pointerdown` with any label press it starts, a press's release,
 // a label press landing or ended by a key, and a tab panel's press passing on. A change
-// it doesn't make moves it where the browser tells of it: focus leaving for nowhere at
-// its `focusout`, and a change to the tree that takes the answer's node out of the
+// it doesn't make moves it where the browser tells of it: focus leaving a node at its
+// `blur` (`blurred`), and a change to the tree that takes the answer's node out of the
 // document at the change's record (`treeChanged`). Until that record a read gives the
 // body in the node's place, since no node out of the document is where the user is.
 const locationMoves = createStateAtom(0);
@@ -663,6 +663,14 @@ function enter(event       ) {
   read.add(event);
   watchCurrentLocationAround(deepFocus());
 }
+// A node losing focus moves every reading of where the user is at its `blur`, the move's
+// first event, captured before the node's own listeners and the microtask checkpoint
+// Chromium runs after each of them on a press. The document's focus is on the body
+// until an arrival's `focusin` moves the readings again, and the readers hear of a
+// leaving for nowhere only a task later (`readDeparture`).
+function blurred() {
+  if (!focusEventsSuppressed) locationMoved();
+}
 // It reads its tree's changes too: a change that removes the node the user is on fires
 // `focusout` in Chromium alone, and none in Firefox or WebKit, so the record of the
 // change says they left it. Where it took the node the readings stand on, a label
@@ -674,6 +682,7 @@ export function watchCurrentLocationIn(root      ) {
   if (watched.has(root)) return;
   watched.add(root);
   root.addEventListener("focus", enter, true);
+  root.addEventListener("blur", blurred, true);
   root.addEventListener("focusin", readFocusEvent, true);
   new MutationObserver(treeChanged).observe(root, { childList: true, subtree: true });
   root.addEventListener("slotchange", painter.queueFocusPaint);
@@ -719,10 +728,6 @@ document.addEventListener(
     if (event.relatedTarget !== null) departed = true;
     const left = eventSource(event);
     if (isElement(left)) readDeparture(left);
-    // Leaving for nowhere moves every reading of where the user is at once, though the
-    // readers hear of it only a task later. Leaving for a node waits for the arrival's
-    // own reading, so that no reading tells of the body on the way.
-    if (event.relatedTarget === null) locationMoved();
   },
   true,
 );

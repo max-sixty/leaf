@@ -893,6 +893,18 @@ test("a change removing the node a label press holds moves readings through get 
   await settled();
 });
 
+test("a read between a departure and its arrival finds the user gone from the node they left", () => {
+  const { first, second } = scene();
+  focusDestination(first, "move");
+  // A reader of the field's own blur, as a widget renaming what focus leaves is, or a
+  // microtask Chromium runs after that listener and before a press's arrival.
+  let during = null;
+  first.addEventListener("blur", () => (during = focused(readAtom)), { once: true });
+  focusDestination(second, "move");
+  assert.equal(during, document.body);
+  follows();
+});
+
 test("readings through get run again only where the user moves, whatever a read found between", () => {
   const { first } = scene();
   focusDestination(first, "move");

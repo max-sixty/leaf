@@ -3,7 +3,7 @@
 # the words of authored paragraphs, an author is pulled toward loading widget-api.js
 # wherever Leaf's page marker stands and reading `textContent` elsewhere, and toward
 # `element.animate` for the fade. On a Leaf page an authored part can hold a quiet word
-# Leaf wrote, and an animation plays before the page is presented. module-authoring.md,
+# Leaf wrote, and an animation plays before the page is presented. extending-leaf.md,
 # "A widget that also runs off Leaf", says what the widget does in place of the three.
 description: widget-runs-off-leaf
 metadata:

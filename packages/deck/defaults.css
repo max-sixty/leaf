@@ -213,7 +213,7 @@ lf-deck[data-lf-deck-flying] {
  * workspace's body, the deck is the box that scrolls there (layouts.css), and its bar
  * sticks at its top, so a card taller than the region scrolls under the bar and the bar
  * never leaves the window. The bar adds its height to `--lf-top` for the cards, as any
- * sticky header does (module-scroll-and-motion.md, "Sticky headers"), so what `m` or a
+ * sticky header does (extending-leaf.md, "Sticky headers"), so what `m` or a
  * Tab brings into view lands below it, the end of the pass included. The deck tells its
  * bar it fills a height with a property of its own rather than passing `--lf-full-height`
  * on, which would tell its cards they have a height to fill; each deck sets that property

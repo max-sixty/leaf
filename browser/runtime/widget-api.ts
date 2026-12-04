@@ -7,7 +7,7 @@
    gate's probes read belongs in check-api.js instead.
 
    Every export is supported for independent and bundled packages alike; the
-   references/module-*.md files document each one. Kernel widgets import private
+   references/extending-leaf.md files document each one. Kernel widgets import private
    capabilities from their owners rather than lending them through this surface.
 
    The helpers that load in any document are portable-api.js's, re-exported here whole,

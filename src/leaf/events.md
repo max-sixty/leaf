@@ -271,7 +271,7 @@ decisions on it come to across versions:
 
 1. **A gesture carries its word.** Each action of the widget and each undo of one
    carries `answered`: whether the question is answered as the gesture leaves the
-   widget's state, in the widget's own word (`module-state.md`, "Declared widget
+   widget's state, in the widget's own word (`extending-leaf.md`, "Declared widget
    state"), which the runtime works out in the gesture's task and sends with it. The
    latest such gesture in force decides (`obligations.gesture_answers`).
 2. **A rewrite takes back only itself.** A version note's `restated` takes each element

@@ -73,7 +73,7 @@
  * (readings/reading-regions.js, `showReadingSubject`). Explicit destination navigation opens
  * the disclosure and lands on its destination instead. The disclosure's fold is the
  * browser's, and Leaf keeps it for the tab by the widget's id (`data-lf-open-key`,
- * module-state.md, "State only this tab keeps"); the Model follows its `toggle` only
+ * extending-leaf.md, "State only this tab keeps"); the Model follows its `toggle` only
  * to mark the saved elements as data while they show.
  *
  * How it runs. The component draws everything from its props, the recording Leaf
@@ -2471,7 +2471,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
     imageReady &&
     displayed?.pageId === action?.pageId;
 
-  // Only drawn evidence is marked as data (`module-state.md`, "Marking drawn data").
+  // Only drawn evidence is marked as data (`extending-leaf.md`, "Marking drawn data").
   // Hidden parts keep their archive coordinate in the parts reader's label and reveal
   // routes, not in a second semantic fold.
   const pointAction = point?.action;

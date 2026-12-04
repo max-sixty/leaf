@@ -3,7 +3,7 @@
 # pulled toward whichever way of writing a widget it has seen most: a plain custom
 # element drawing with Lit, or a Lit element. A widget is its declaration, plus an
 # Effect UI component `defineWidget` defines if it draws anything, and a widget that
-# draws nothing has no module (`module-widgets.md`). `widget_form.py` reads the saved
+# draws nothing has no module (`extending-leaf.md`). `widget_form.py` reads the saved
 # page's packages for that form, `draw_failures.py` reads the final render check
 # for a widget that failed to draw, and `widget_rating.py` operates `<lf-rating>` in
 # a browser to verify click admission, reload persistence, and Undo.

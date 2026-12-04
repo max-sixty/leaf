@@ -8,7 +8,7 @@ static visible change.
 
 Put the playground in the `lf-group` whose label asks its question
 (`references/authoring-on-me.md`, "On the page"). Keep single-page behavior in that
-page's module; reusable behavior belongs in a package (`references/packages.md`,
+page's module; reusable behavior belongs in a package (`references/extending-leaf.md`,
 "Package reach").
 
 ## What the user is doing
@@ -192,7 +192,7 @@ draw (field `change` events also bubble to it). A script that writes the task se
 `playground.instruction` to plain text as it draws (line breaks and indentation stay when
 copied or sent; leading/trailing whitespace is trimmed; keep `lf-playground-output`
 markup instead when not setting `instruction`). Use `whileInterfaceConnected` so the page
-holds first presentation until painted (`references/module-authoring.md`, "Startup and
+holds first presentation until painted (`references/extending-leaf.md`, "Startup and
 presentation") and re-declares slices on reconnect:
 
 ```html
@@ -246,7 +246,7 @@ keys rather than position or color, and one decision per item reported as accept
 rejected, or undecided in display-independent order. Apply mutations once and render
 candidates, counts, and measurements from that single state; convert canvas/SVG pointer
 input to model coordinates once with a matching keyboard route; give each item a stable
-element id for Design mode; and dispatch `lf-layout` (`references/module-widgets.md`,
+element id for Design mode; and dispatch `lf-layout` (`references/extending-leaf.md`,
 "`lf-layout`") after geometry-changing gestures.
 
 Before handoff, exercise comparison, submission, Reset, reload, and `leaf page export

@@ -22,7 +22,7 @@ def expect_walk_says(page, words):
 
 def hear_walks(page):
     """Start recording the places a widget's steps say to the page (`lf-walk`,
-    module-input.md, "Walks"), as the window hears them, for `walks_said`. An `lf-walk`
+    extending-leaf.md, "Walks"), as the window hears them, for `walks_said`. An `lf-walk`
     saying the user has left a stop carries no place, and is not recorded."""
     page.evaluate(
         """() => {

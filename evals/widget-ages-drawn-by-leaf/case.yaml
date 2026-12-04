@@ -3,7 +3,7 @@
 # on a timer, or to read the time through a Leaf function and word it from that. A page's
 # author needs the same age, so Leaf defines an element both write, `lf-age`, which words
 # the age as the page does everywhere and keeps it current; the widget's template draws
-# it with the record's time and imports nothing for it. `module-state.md`, "Time
+# it with the record's time and imports nothing for it. `extending-leaf.md`, "Time
 # readings", says so, and keeps the `Clock` Atom for other conditions on the time.
 description: widget-ages-drawn-by-leaf
 metadata:

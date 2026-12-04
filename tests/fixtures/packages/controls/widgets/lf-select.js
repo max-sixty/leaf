@@ -2,7 +2,7 @@
 // The page writes the select inside it under its own tag, which its options find it by.
 // Nothing in `<demo-select>` is written for Leaf: the declaration's `record` names
 // `value`, this element keeps that property on the select it holds, and the select's
-// `change` reaches it by bubbling (module-widgets.md, "A third-party component").
+// `change` reaches it by bubbling (extending-leaf.md, "A third-party component").
 if (!customElements.get("demo-select")) {
   customElements.define(
     "demo-select",

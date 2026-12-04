@@ -11,7 +11,7 @@ that has to be especially well made, such as one that will be published.
 
 When pages keep failing the same way, improve the guidance the author reads while
 writing, and measure it in `evals/`. That guidance is usually the workflow's reference
-rather than a registry entry (`skills/leaf/references/packages.md`, "A widget"), and a
+rather than a registry entry (`skills/leaf/references/extending-leaf.md`, "A widget"), and a
 passage that has grown into a list is rewritten around its goals. The fix states the
 goal the failing page missed and what an author weighs to meet it, and offers the form
 that passed the eval as a default to depart from where the content calls for it, not

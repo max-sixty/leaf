@@ -312,7 +312,7 @@ def serve_file_beside(
     names its pictures (`boundFile(binding).beside`). Code the page runs reads any
     file the user can this way, through the page's key, so a sample's capability
     and the website's container answer none. The maintainer chose to state that
-    reach (module-state.md, "Editing a bound file") over bounding it at the
+    reach (extending-leaf.md, "Editing a bound file") over bounding it at the
     repository holding the bound file, which one more check would do. Leaf's own
     state stays unread, since it holds each page's connection credentials, which a
     page's scripts never receive (http_connections.py). Text answers as plain

@@ -348,7 +348,7 @@ class DraftEditing {
     });
     // The keys press the toolbar's marks, whose presses this class runs on the editor
     // it keeps (`#listen`), so they stand on the element as the keys of code that
-    // builds its own nodes do (module-input.md, "Commands and keyboard routes"), until
+    // builds its own nodes do (extending-leaf.md, "Commands and keyboard routes"), until
     // the editor's work follows from the component's messages.
     host.lfCommands = this.#commands;
     this.#sayKeys(host);

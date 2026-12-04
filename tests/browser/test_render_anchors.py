@@ -1669,7 +1669,7 @@ def test_a_box_off_the_reading_face_keeps_its_own_tables_code_and_comments(
     browser, serve
 ):
     """Content with its own design inside a themed page sits in a box that turns the
-    reading face off (`package-themes.md`, "A page's theme"). Its full-width table
+    reading face off (`extending-leaf.md`, "A page's theme"). Its full-width table
     stays a native table, its code keeps the spans and colours its author gave it with
     no clearance under the block, a plain block there stays uncoloured, and a comment
     still anchors on a word inside it. The code block outside keeps the face."""
@@ -2487,7 +2487,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
             stands = math.dist(paints[kind]["mark"], paints[kind]["row"])
             assert stands >= 0.05, f"{scheme}: a {kind} mark {stands:.3f} from its row"
 
-    # A theme or page sets the code inputs apart from the scheme (package-themes.md,
+    # A theme or page sets the code inputs apart from the scheme (extending-leaf.md,
     # "Theme tokens"), as dark code on a light page does. The rows take their lightness
     # from the code canvas rather than the scheme, so they stand a step from it and the
     # code on them reads as it does on the canvas.

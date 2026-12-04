@@ -19,7 +19,7 @@
  * another closed one included; every other folder, a new one included, opens.
  *
  * Which folders the reader closed is how they look at the files in this tab, so the
- * Model holds them and the tab keeps them (`members`, module-state.md, "State only this
+ * Model holds them and the tab keeps them (`members`, extending-leaf.md, "State only this
  * tab keeps"), and a Trees model the mount builds closes them again: a tree that mounts
  * again, as one in a thread view the user closes and opens again does, or after a
  * reload, folds as they left it. Trees reports only that its model changed, so the

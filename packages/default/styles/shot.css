@@ -187,7 +187,7 @@ lf-shot {
   min-inline-size: 0;
   min-block-size: 0;
   /* The stage scrolls only on an axis its drawing can outgrow (reading regions, in
-     skills/leaf/references/module-scroll-and-motion.md): at 100%, sideways, and down
+     skills/leaf/references/extending-leaf.md): at 100%, sideways, and down
      too where the shot holds its height (below); in Pair each capture's window
      scrolls instead. Fit shows every capture whole, so there it clips, and the stable
      gutter keeps its width the same at both scales. The gutter takes both edges, so a

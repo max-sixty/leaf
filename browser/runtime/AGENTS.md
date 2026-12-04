@@ -31,7 +31,7 @@ and names the reason in `data-lf-startup-error`.
 sandboxed samples and shows a startup failure.
 
 Of the runtime, content modules import only the paths the kernel registry's
-`$public-modules` lists. `module-authoring.md` says which to use, including for a
+`$public-modules` lists. `extending-leaf.md` says which to use, including for a
 widget that also runs off Leaf, and defines these boundaries. Owners import stable
 capabilities directly ("Import layers"). When constructed, they receive the
 collaborators whose construction order or lifetime `application.js` owns. Runtime
@@ -376,7 +376,7 @@ review, ask why that fact isn't generated.
 
 Authored HTML paints at once, and the floating panel mounts over it without moving the
 page. Prose, links and scrolling work while widgets upgrade; comments and drawing work
-from `data-lf-upgraded`. `../../skills/leaf/references/module-authoring.md`, "Startup
+from `data-lf-upgraded`. `../../skills/leaf/references/extending-leaf.md`, "Startup
 and presentation", says how a module keeps work off the presentation path.
 
 `../leaf.js` boots in this order, each step relying on those before it:

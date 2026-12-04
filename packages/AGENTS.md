@@ -1,12 +1,9 @@
 # Packages
 
-`../skills/leaf/references/packages.md` and the `package-*.md` files beside it own the package
-contract, and `../skills/leaf/references/module-authoring.md` and the `module-*.md`
-files own what a behavior module must do and the public browser API. `../browser/AGENTS.md` holds the
-browser-wide rules a module must keep, including "Leaf's interface", which binds the
-bundled packages, and "Renderers", which Effect UI widgets follow;
-`../skills/leaf/references/interface-goals.md` is what other authors'
-packages get.
+`../skills/leaf/references/extending-leaf.md` owns the package contract, what a behavior
+module must do, the public browser API, and the interface goals other authors' packages get.
+`../browser/AGENTS.md` holds the browser-wide rules a module must keep, including "Leaf's
+interface", which binds the bundled packages, and "Renderers", which Effect UI widgets follow.
 
 ## A widget's need of Leaf
 
@@ -28,7 +25,7 @@ So a change that finds a widget needing something of Leaf asks:
   widget, so prefer it to a function or service the widget calls, and to a rule that
   every widget with the need follows.
 - **Which kind of thing it is.** Each kind of thing a package leans on Leaf for takes
-  one form (`../skills/leaf/references/module-authoring.md`, "The interface"). A need
+  one form (`../skills/leaf/references/extending-leaf.md`). A need
   takes its kind's form. A need that fits no kind shows a gap in the contract, and
   adding a kind to fill it grows the interface.
 - **Who else would use it.** A name only one bundled widget uses is usually in the wrong

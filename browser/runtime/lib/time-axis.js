@@ -51,13 +51,13 @@
  *
  * Leaf's stylesheet (`browser/styles/components/controls.css`, "A time axis") draws
  * the ticks and gridlines, and stands each at its time in the nearest positioned box,
- * as it stands a mark of the widget's own (`module-controls.md`, "A time axis"). So
+ * as it stands a mark of the widget's own (`extending-leaf.md`, "A time axis"). So
  * the ruler, the layer and each lane are positioned boxes as wide as the axis. A major
  * tick is as tall as the ruler, and a gridline as tall as the layer. The layer comes
  * before the lanes, so their marks paint over its lines, and it lets the pointer
  * through to the drawing it covers. A tick's label takes the drawing's type, so the
  * drawing sets a line that fits the ruler. The labels are words the module writes
- * (`module-widgets.md`, "Words it writes").
+ * (`extending-leaf.md`, "Words it writes").
  *
  * Ruler ticks fall on the smallest step in STEPS that keeps major ticks
  * AXIS_TICK_SPACING apart, with two to five minor ticks between them. Below a second

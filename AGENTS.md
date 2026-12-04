@@ -59,7 +59,7 @@ platform features (`localStorage`, `<form>`, `<button>`, CSS Grid/Flex, inline
 scripts) on an authored page just because an author might misuse them where a Leaf
 primitive belongs: they have legitimate uses for client-side UI state and layout, and
 policing them gets in the authoring agent's way (a widget module keeps its state as
-`skills/leaf/references/module-state.md` says). Some choices harm the user only in some
+`skills/leaf/references/extending-leaf.md` says). Some choices harm the user only in some
 cases, as an edit that relabels an option the user already picked can. Leaf accepts
 such a choice and tells the agent what the choice did, rather than refusing every
 choice of that kind to stop the worst one. Nor does Leaf's code make such a choice in
@@ -149,7 +149,7 @@ with:
   tradeoff against `packages/AGENTS.md`, "A widget's need of Leaf". Name the
   addition and why nothing smaller covers it in the commit as a call the maintainer
   may reverse. Substantial growth waits for the maintainer: a new kind of interface
-  (`module-authoring.md`, "The interface"), a new Leaf element, a new public module,
+  (`extending-leaf.md`), a new Leaf element, a new public module,
   a new data contract, or a broad addition. A modest addition a reviewer declines
   to approve also waits for the maintainer.
 - **Complicating the core.** Adding to the browser runtime or the server a
@@ -601,7 +601,7 @@ as a before-and-after pair, a chart or a choice. Where a behavior depends on a d
 fact, such as `awaits` or `reading-role`, it names that fact. It names a package's
 widget only as an example of a form or of a declared fact, or inside a markup example.
 The page's vocabulary (`leaf page vocabulary <page>`) tells the author which widget
-provides each form, and `packages.md`, "A widget", says where a widget's own guidance
+provides each form, and `extending-leaf.md`, "Declaring a widget", says where a widget's own guidance
 goes. So an author finds a widget the same way whether Leaf bundles it or another
 package the page selects provides it, whatever the widget is called. A package's own
 guidance, in its registry entries and its `instructions/author.md`, is that package's

@@ -6,7 +6,7 @@
 # workspace Layout sets `--lf-full-height: 1` on a box whose children have a definite
 # height to fill, and the widget keys its filling rules on
 # `@container style(--lf-full-height: 1)` and passes the fact to its own parts.
-# `module-scroll-and-motion.md`, "Reading regions", and `package-themes.md`, "A theme
+# `extending-leaf.md`, "Reading regions", and `extending-leaf.md`, "A theme
 # change", say so.
 description: widget-fills-a-height-it-is-told
 metadata:

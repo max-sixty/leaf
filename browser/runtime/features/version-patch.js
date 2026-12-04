@@ -354,7 +354,7 @@ function sameAuthoredMarkup(
 }
 
 // A widget's module says how a revision reaches it, as its class's static `lfPatch`
-// (module-authoring.md, "Revisions"). The module of every widget standing in the
+// (extending-leaf.md, "Revisions"). The module of every widget standing in the
 // page has run by the time a patch asks: startup awaits each import before the state
 // feed starts, and an activation awaits the arriving revision's (`prepareActivation`).
 // A `members` container retains authored markup while the inputs its renderer

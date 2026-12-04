@@ -365,7 +365,7 @@ def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
     tmp_path, browser, serve
 ):
     """A widget that draws without Leaf's helpers says it has drawing under way with a
-    `pending-task` event, as one that also runs off Leaf does (module-authoring.md, "A
+    `pending-task` event, as one that also runs off Leaf does (extending-leaf.md, "A
     widget that also runs off Leaf"). The page holds the widget's presentation on it,
     and presents once the drawing is in."""
     package = tmp_path / "pending-package"
@@ -404,7 +404,7 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
 ):
     """A package's widget that shows one member at a time, and says its members are
     the page's views, gets what a root tab set gets from Leaf, by showing each member
-    with `viewsOf` and nothing more (module-state.md, "State only this tab keeps"):
+    with `viewsOf` and nothing more (extending-leaf.md, "State only this tab keeps"):
     the open member is named in the address, a press adds a history entry and a reveal
     adds none, a member reopens where the user last read it, Back returns to the
     member and to the place read on that entry, and a direct fragment load opens the
@@ -416,7 +416,7 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
     registry[tag] |= {"views": {"members": "section"}, "flow": True}
     (package / "registry.json").write_text(json.dumps(registry, indent=2))
     # The nav is a sticky header as the references have a package state one
-    # (module-scroll-and-motion.md, "Sticky headers").
+    # (extending-leaf.md, "Sticky headers").
     with (package / "defaults.css").open("a") as theme:
         theme.write(
             f"\n{tag} {{ --top-outer: var(--lf-top); }}\n"

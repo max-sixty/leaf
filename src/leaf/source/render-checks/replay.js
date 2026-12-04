@@ -4,7 +4,7 @@ import { PENDING_TASK } from "/runtime/lib/pending-task.js";
 import { at } from "./locate.js";
 
 // The complete renderer must be idempotent. `replayStates` sets each widget's reading
-// again as an equal copy, which Leaf may set (module-widgets.md, "`state`") and which
+// again as an equal copy, which Leaf may set (extending-leaf.md, "`state`") and which
 // every form of widget draws in full: an Effect UI widget compares a set
 // object by identity, and a plain one draws in its setter. Once the drawing the sets
 // announced is in (`pending-task`, `replayDrawn`), `relativeReplays` compares both

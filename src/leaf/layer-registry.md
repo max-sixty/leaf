@@ -4,7 +4,7 @@ A page records the packages it selects in `layer.json`
 (`registry.storage.LAYER`), never the layer itself. Every Leaf that serves, checks or
 exports the page composes the layer from that selection, its own core and bundled
 packages and the user's installed ones, in the order and at the merge grains of
-`../../skills/leaf/references/packages.md`, "Package contract"; `source/registry/layer.py`
+`../../skills/leaf/references/extending-leaf.md`, "Package contract"; `source/registry/layer.py`
 is the merge and `layer.selected_layer` holds the result. The browser
 runtime comes from the same Leaf (`runtime_selection.py`), so a page's widgets,
 theme, vocabulary and runtime always ship together. Each revision captures its
@@ -40,7 +40,7 @@ page protocol ("Page protocol"):
   `reading` included: Leaf composes no package the page doesn't list, so a page that
   lists no theme starts from the browser's defaults (`vendoring.py` states the
   decision). Re-running `page init` preserves the selection until `--package` or
-  `--no-packages` replaces it. `package-themes.md`, "A page's theme", documents the
+  `--no-packages` replaces it. `extending-leaf.md`, "A page's theme", documents the
   authoring interface.
 - `generation`, a fresh epoch whenever the selection or the page protocol changes.
   The served registry names it under `$layer`, a served document names the

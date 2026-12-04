@@ -5,7 +5,7 @@
 # focused row and move focus back with `focusDestination`, or compute the nearest
 # surviving row itself. A component marks each row with `data-lf-datum`, by which the
 # element `defineWidget` defines lands the user on the row carrying that key after a
-# move, or on the nearest row after a removal (`module-input.md`, "Focus and layers"),
+# move, or on the nearest row after a removal (`extending-leaf.md`, "Focus and layers"),
 # and writes a row that moves to another section as a bound child (`Component.childMany`)
 # where the user should stay on its control, so it writes no focus code for either.
 # Where a removal leaves no row, Leaf has nowhere to land the user, and where they go

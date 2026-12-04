@@ -1896,7 +1896,7 @@ def test_a_complete_read_does_not_repaint_an_already_undone_settlement(browser, 
     authoritative read has released it. The live region can retain the admitted
     decision's announcement, so read the suggestion and undo offer themselves.
 
-    A decision waits for the page's first complete read (module-authoring.md,
+    A decision waits for the page's first complete read (extending-leaf.md,
     "Startup and presentation"), so that read is let through and every later one is
     held until the undo is in the log."""
     page = browser.new_page(viewport={"width": 1200, "height": 900})

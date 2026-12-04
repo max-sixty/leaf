@@ -35,7 +35,7 @@ tag in its values:
   taken last on the page.
 - `shows-context-keys`: a command that declares context keys, the aliases a widget
   offers for pressing a control from elsewhere, also declares a `bindingBadge`, so the
-  page shows the key it adds (`../../../../skills/leaf/references/module-input.md`, "Commands and
+  page shows the key it adds (`../../../../skills/leaf/references/extending-leaf.md`, "Commands and
   keyboard routes"). Its reading is `unshownContextKeys` in `render-checks/widgets.js`,
   which reads the declarations rather than the keys reachable now.
 """

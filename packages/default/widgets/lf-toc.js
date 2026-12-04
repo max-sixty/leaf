@@ -24,7 +24,7 @@
  * disclosure arrives, and draws nothing from a fold made after. It arrives as the reader
  * left it in this tab, else as the author's `open` says: each fold the reader makes,
  * heard with `toggle`, is kept for the tab where it differs from the author's
- * (the `fold` member, module-state.md, "State only this tab keeps"), so contents that
+ * (the `fold` member, extending-leaf.md, "State only this tab keeps"), so contents that
  * mount again, as after a reload, open as the reader left them. Where the form hides its
  * summary, the outline stands open (`FollowPosture` opens it through the node), which
  * is no choice of the reader's, and returning to flow restores the reader's choice,

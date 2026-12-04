@@ -21,7 +21,7 @@
  * its `open` no more, while the toolbar button reads `expand` (whether any root is
  * currently closed) and toggles all roots through `Renderer.Refs`. A capture that keeps
  * a root keeps its node, and its fold. Leaf keeps
- * each root's fold for the tab under the root's key (`data-lf-open-key`, module-state.md, "State only this tab keeps"), so a root that
+ * each root's fold for the tab under the root's key (`data-lf-open-key`, extending-leaf.md, "State only this tab keeps"), so a root that
  * arrives again, after a reload, a thread view's reopen or a capture that took it
  * away, first paints folded as the reader left it.
  * Rows are keyed by call within their root, so a row the next capture keeps under the
@@ -370,7 +370,7 @@ export const CallDiff = Html.component({
         )
         .children(location.text);
     };
-    // A drawn row's marks make it a datum on a Leaf page (`module-state.md`, "Marking
+    // A drawn row's marks make it a datum on a Leaf page (`extending-leaf.md`, "Marking
     // drawn data").
     const marks = (record: CallRecord): Record<string, string> => ({
       "data-lf-status": record.status,

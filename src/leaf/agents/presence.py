@@ -12,10 +12,11 @@ from typing import TYPE_CHECKING
 from leaf.base.files import file_stamp, latest_revision
 from leaf.base.harness import claim_harness
 from leaf.base.leases import lock_is_held, wait_is_live, waiter_lease_path
+from leaf.base.machine import pid_alive
 from leaf.base.page_memory import memo
 from leaf.base.rows import ROW, read_row, row_path
 from leaf.base.schema import SERVER_LOCK, UNNAMED_AGENT
-from leaf.base.server import running_server
+from leaf.base.server import host_key, page_url, read_service, running_server
 from leaf.base.service import claim_is_active, claim_records, page_claim
 from leaf.base.state import now_iso, state_home
 from leaf.records.activity import (
@@ -170,13 +171,59 @@ def other_leaves(page_dir: Path) -> list:
     return [entry for candidate, entry in live_leaves() if candidate != own]
 
 
+def _restart_mark_live(page_dir: Path, mark: str) -> bool:
+    """Whether a `hosting.restarting_server` mark (`<pid>:<token>`) still has a
+    live owner: either a replacement process holding `SERVER_LOCK` (e.g. during
+    bind wait) or the restarter pid recorded in the mark."""
+    if lock_is_held(page_dir / SERVER_LOCK):
+        return True
+    head, sep, _ = mark.partition(":")
+    return bool(
+        sep
+        and head.isascii()
+        and head.isdigit()
+        and int(head) > 0
+        and pid_alive(int(head))
+    )
+
+
+def _restarting_service(page_dir: Path):
+    """The page's service record while a live `hosting.restarting_server` holds a
+    restart mark on it, or None."""
+    service = read_service(page_dir)
+    if not service:
+        return None
+    mark = service.get("restart")
+    return (
+        service
+        if isinstance(mark, str) and _restart_mark_live(page_dir, mark)
+        else None
+    )
+
+
+def _page_restarting(page_dir: Path) -> tuple[bool, str | None]:
+    """Whether an unrowed page is mid-restart or waiting for its server's first row,
+    and the URL it serves or is restarting at.
+
+    A closed page's server still runs and publishes a row with `presence == "closed"`,
+    so a live server with a matching row is closed rather than starting; a live server
+    with no matching row yet has just bound and is waiting on `RowPublisher`.
+    """
+    server = running_server(page_dir)
+    if server is not None:
+        return read_row(page_dir, server) is None, server["url"]
+    if service := _restarting_service(page_dir):
+        return True, page_url(service["host"], service["port"], host_key())
+    return False, None
+
+
 def live_servers(among: set[Path] | None = None):
     """Each page a row names whose server holds its lease, by its directory, with
     its row record and running service (`server.running_server`); only those
     `among` resolved page directories, where given, whose leases alone it then
     checks. Every such server serves with this state home's key
     (`server.host_key`). The row of a page whose lease no process holds is deleted
-    here (`other_leaves`)."""
+    here (`other_leaves`), except while a restart holds the page down."""
     for candidate, record in neighbor_candidates():
         if among is not None and candidate not in among:
             continue
@@ -186,7 +233,11 @@ def live_servers(among: set[Path] | None = None):
         # every open page's state read on the machine, blaming the page that asked.
         try:
             info = running_server(candidate)
-            if info is None and not lock_is_held(candidate / SERVER_LOCK):
+            if (
+                info is None
+                and not lock_is_held(candidate / SERVER_LOCK)
+                and _restarting_service(candidate) is None
+            ):
                 ROW.remove(row_path(candidate))
         except Exception:
             continue
@@ -220,24 +271,40 @@ def live_leaves(among: set[Path] | None = None) -> list:
 
 def page_list() -> list[dict]:
     """The machine's pages and the sessions holding them, in title order, for `leaf
-    page list`: each live page (`live_leaves`), and each page a claim names
+    page list`: each live page (`live_leaves`), each page a claim names
     (`claim_records`), whether or not it is served, since which session holds a
-    page matters most when its server is down. A page nothing claimed is found
-    only while it serves.
+    page matters most when its server is down, and any unclaimed page whose server
+    is actively restarting. A page nothing claimed is otherwise found only while it
+    serves.
 
     The counts a row carries (`on_user`, `threads`) are a serving page's; a page
-    with no live row, stopped or closed, has none here, and `page state` reads it
-    whole. Its title is its latest revision's."""
+    with no live row, stopped, closed, or restarting, has none here, and `page state`
+    reads it whole. Its title is its latest revision's."""
     rows = {page.resolve(): row for page, row in live_leaves()}
     claims = {Path(claim["page"]).resolve(): claim for claim in claim_records()}
+    restarting_pages: dict[Path, str | None] = {}
+    for candidate, _record in neighbor_candidates():
+        resolved = candidate.resolve()
+        if resolved in rows or resolved in claims:
+            continue
+        try:
+            is_restarting, url = _page_restarting(resolved)
+        except Exception:
+            continue
+        if is_restarting:
+            restarting_pages[resolved] = url
     listed = []
-    for page in rows.keys() | claims.keys():
+    for page in rows.keys() | claims.keys() | restarting_pages.keys():
         row, claim = rows.get(page), claims.get(page)
+        restarting = False
         if row is None:
-            server = running_server(page)
+            if page in restarting_pages:
+                restarting, url = True, restarting_pages[page]
+            else:
+                restarting, url = _page_restarting(page)
             row = {
                 "title": latest_title(page)[1] or page.name,
-                "url": server["url"] if server else None,
+                "url": url,
                 "on_user": None,
                 "threads": None,
             }
@@ -248,6 +315,7 @@ def page_list() -> list[dict]:
                 "url": row["url"],
                 "on_user": row["on_user"],
                 "threads": row["threads"],
+                "restarting": restarting,
                 "harness": claim["harness"] if claim else None,
                 "claim_session": claim["id"] if claim else None,
                 "session_name": (

@@ -1,0 +1,38 @@
+/* Leaf's product-UI look, the bundled `ui` theme (`leaf page init --package ui`).
+ * Built for operational surfaces — workspaces, dashboards, queues, patch reviews,
+ * playgrounds and tools — where bare HTML tables, disclosure trees, headings and images
+ * should stay clean and compact until the author styles them.
+ *
+ * It sets a neutral cool canvas under near-black ink, 14px system sans on `body`,
+ * compact working spacing, and Leaf's native controls and `<pre><code>` highlighting
+ * (`./vendor/ui-faces.css`, generated from the canonical kernel sources by
+ * `build/styles.mjs`). Editorial prose rules stay off unless a region takes class
+ * `reading-prose`. `ui` leaves Leaf's UI type tokens (`--lf-t-5`, `--lf-t-6`,
+ * `--lf-t-working-label`) at full size so pane headers, badges and controls stay
+ * legible. */
+
+@import "./vendor/ui-faces.css";
+
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f6f7f9, #131417);
+  --lf-ink: light-dark(#15171c, #e6e8ed);
+  --lf-page-pad-start: 28px;
+  --lf-sp-1: 3px;
+  --lf-sp-2: 6px;
+  --lf-sp-3: 10px;
+  --lf-sp-4: 14px;
+  --lf-sp-5: 18px;
+  --lf-code-size: 0.8125rem;
+  --lf-code-line: 1.125rem;
+}
+
+body {
+  background: var(--lf-ground);
+  color: var(--lf-ink);
+  font: var(--lf-t-5)/1.5 var(--lf-sans);
+}
+
+html {
+  background: var(--lf-paper);
+}

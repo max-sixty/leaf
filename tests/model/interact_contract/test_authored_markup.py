@@ -223,13 +223,13 @@ def test_a_sample_template_names_its_children_layout():
     """A sample is a column page unless its template's class names another Layout, so a
     workspace can be shown as one."""
     parser = structure_model.SourceDocument(
-        '<main><template id="desk" data-sample class="layout-workspace density-working">'
+        '<main><template id="desk" data-sample class="layout-workspace custom-desk">'
         "<header><h1>Desk</h1></header><div>Body</div></template></main>"
     )
     [sample] = parser.samples
     assert structure_model.page_layout(sample["document"], {}) == "workspace"
     main = sample["document"].tree.select_one("body > main")
-    assert main.attrs["class"] == ["layout-workspace", "density-working"]
+    assert main.attrs["class"] == ["layout-workspace", "custom-desk"]
 
 
 def test_the_root_names_the_layout_of_a_child_of_a_main_without_one():

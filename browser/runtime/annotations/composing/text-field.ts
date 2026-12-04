@@ -242,7 +242,7 @@ sheet.replaceSync(`
     resize: none; overflow: hidden; field-sizing: content; }
   .cm-line { padding: 0; }
   /* A space after a line's last word hangs past its end, as in a textarea and in the
-     sent message (reading.css, \`.lf-msg-text > p\`), rather than taking room on the
+     sent message (prose-face.css, \`.lf-msg-text > p\`), rather than taking room on the
      line and carrying the word to the next one, as CodeMirror's \`break-spaces\`
      does. */
   .cm-editor .cm-content.cm-lineWrapping { white-space: pre-wrap; }
@@ -337,7 +337,7 @@ sheet.replaceSync(`
   /* A table is a grid around its rows (field-editor-preview.js, \`decorate\`), each row a line
      taking the grid's columns and each cell one of its items, so a column is as wide as
      its widest cell and the table only as wide as its columns, set and ruled as the
-     sent table's cells are (reading.css, \`th, td\`), a name in one breaking where it
+     sent table's cells are (prose-face.css, \`th, td\`), a name in one breaking where it
      must as there. The head's lower padding is the delimiter row's line, its rule that
      line's border, so the two stand as high as the sent head; once shown, the
      delimiter's source stands for the rule in the same room, so showing it moves
@@ -380,7 +380,7 @@ sheet.replaceSync(`
   .cm-line.lf-md-table-rule.lf-md-editing { line-height: normal; white-space: pre-wrap;
     overflow-wrap: anywhere; }
   /* A rule's line is the sent hr, a line tall with its stroke through the middle
-     (reading.css, \`.lf-msg-body hr\`), its source on that line under the caret, so
+     (prose-face.css, \`.lf-msg-body hr\`), its source on that line under the caret, so
      reaching it moves nothing (browser/AGENTS.md, "The page holds still under the
      user's aim"). */
   .lf-md-rule {
@@ -393,7 +393,7 @@ sheet.replaceSync(`
      their colour here. */
   .lf-external-mark { color: var(--lf-accent); }
   /* A fence's line is a line of the code box, the sent pre's padding of one code line
-     (reading.css, \`.lf-msg-body pre\`), and an end where no fence line stands, as
+     (code-face.css, \`.lf-msg-body pre\`), and an end where no fence line stands, as
      where a fence's container or the draft ends it, where code shares its opening line
      and at both ends of an indented block, takes that padding on the code's own line
      instead. */
@@ -1152,7 +1152,7 @@ class LeafText extends HTMLElement {
   }
 
   /** As a textarea's, a missing value writes no words: a widget may seed the box from
-   * a draft that doesn't exist yet (module-input.md, "Text entry and drafts"). The
+   * a draft that doesn't exist yet (extending-leaf.md, "Focus, step landings, and popovers"). The
    * words come in as the one change that tells them from the box's (`differing`), so
    * the caret and selection keep their place in the words around it, as another tab's
    * words arriving in a box the user is writing in must leave them. The next key types

@@ -295,7 +295,7 @@ class HandoverPass:
         if source == self.settled:
             return
         present, turn = claimant_reading(page_dir, read_events(page_dir))
-        if present["session_alive"] and present["status"]["state"] != "idle":
+        if present["session_alive"] and present["status"]["state"] != "closed":
             saved = version_written(page_dir)
             if (
                 not source_handed_over(present, turn, saved)

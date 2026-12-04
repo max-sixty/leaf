@@ -278,12 +278,3 @@ def owners(windows: list[dict]) -> list[str]:
         f"    {ms / len(windows):6.0f} {forced / len(windows):6.0f}  {owner}"
         for owner, (ms, forced) in ranked[:OWNERS]
     ] + [f"    {render:6.0f}         style, layout and paint after scripts"]
-
-
-def inclusive_ms(directory: Path, name: str) -> dict[str, float]:
-    """Each function's inclusive ms over every span of `name` profiled into
-    `directory` (`profiling`)."""
-    _own, inclusive = Profile(
-        *sorted(directory.glob(f"{name}-*.cpuprofile"))
-    ).functions()
-    return {function: us / 1000 for function, us in inclusive.items()}

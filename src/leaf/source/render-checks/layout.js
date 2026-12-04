@@ -928,7 +928,7 @@ export function squeezedTables() {
 // `brokenNames` reads each table that fits its box and draws a short name in `<code>`
 // on more than one line. A table's automatic layout sets every column the same fraction
 // of the way from its least width to its most, and the theme lets code break at any
-// character (reading.css), so a column of names beside a column of prose can be left
+// character (code-face.css), so a column of names beside a column of prose can be left
 // narrower than its names: `x-awaits` stood as `x-`, `await` and `s` in a 67px column
 // beside 560px of prose in Firefox, which every reading in Chrome passed (#6096). How
 // far each column gets differs by engine, which is why the check draws in the reader's

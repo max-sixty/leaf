@@ -394,7 +394,7 @@ def _scroll_mark(v: dict) -> str:
     """What scrolls a box sideways, for whoever wrote the box: the page's markup names
     its own boxes `class="lf-scroll"`, and a module marks a box it builds
     `data-lf-scroll`, with the overflow in its package's CSS
-    (`module-scroll-and-motion.md`). `built` says the page's source didn't write it."""
+    (`extending-leaf.md`). `built` says the page's source didn't write it."""
     if v.get("built"):
         return (
             "with data-lf-scroll on it in the widget's module and overflow-x: auto in"
@@ -691,12 +691,16 @@ _TEXT = {
         ' (shift_watch.js, "Unchanged frames")'
     ),
     "unchanged-write": lambda at, v: (
-        f"unchanged write: children of {placed(v['node'])}"
-        if v["what"] == "children"
-        else f"unchanged write: {v['what']} on {placed(v['node'])}"
+        (
+            f"unchanged write: children of {placed(v['node'])}"
+            if v["what"] == "children"
+            else f"unchanged write: {v['what']} on {placed(v['node'])}"
+        )
+        + " (tests/write_watch.js says how to fix a writer)"
     ),
     "unmoved-scroll": lambda at, v: (
         f"unmoved scroll: {v['how']} on {placed(v['node'])}, from {' < '.join(v['by'])}"
+        " (tests/write_watch.js says how to fix a writer)"
     ),
     "words-left-screen": lambda at, v: (
         "typed words left the screen without a key or press:"
@@ -802,7 +806,7 @@ _TEXT = {
             f"{at} sets lfCommands, but no lf-commands event from it reached Leaf, so"
             " its keys bind nothing and the buttons its rows name do nothing; dispatch"
             " a bubbling, composed lf-commands event on the element once it stands in"
-            " the page (module-widgets.md, lf-commands)"
+            " the page (extending-leaf.md, lf-commands)"
         ),
     ),
     "unmarkable": _fails(
@@ -945,9 +949,9 @@ _TEXT = {
         " under @media (prefers-reduced-motion: reduce)"
     ),
     "uncoloured-code": lambda at, v: (
-        f"{at} declares {v['language']}, but no reading face reaches it, so Leaf"
-        " leaves its tokens uncoloured; to colour it, set --lf-reading-face: 1 on a"
-        " box around the <pre>, or select the reading package"
+        f"{at} declares {v['language']}, but no theme styling reaches it, so Leaf"
+        " leaves its tokens uncoloured; select the ui or reading package to colour"
+        " code blocks"
     ),
     "contained-space": lambda at, v: (
         f"{at} declares {v['space']} space but stays inside "
@@ -1127,7 +1131,7 @@ _TEXT = {
         f"{'s' if len(v['rows']) > 1 else ''} {', '.join(map(str, v['rows']))}, and"
         " no sheet or module in Leaf, the package or its layer sets it, so each"
         " declaration reading it computes to nothing; read a theme token"
-        ' (package-themes.md, "Theme tokens"), set the property, or give a fallback'
+        ' (extending-leaf.md, "Themes, styling, and Leaf\'s chrome"), set the property, or give a fallback'
     ),
     "unserved-media": _refuses(
         _SHOWS,

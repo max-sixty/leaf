@@ -33,18 +33,18 @@ def cmd_create(
     title: str,
     waiting_on: str | None = None,
     *,
-    lane: str | None = None,
+    state: str | None = None,
     gates: Sequence[str] | None = None,
 ) -> dict:
     """Create a to-do titled `title` on what `subject` names: a page widget, thread,
     any other element of the page by its id, or `page` for the page as a whole, in
-    commitment lane `lane` (default `active`, or `on_hold` when `waiting_on` is
+    durable state `state` (default `waiting`, or `on_hold` when `waiting_on` is
     given); the record. `gates`, when non-empty, names widget obligations (bare widget
     id or `widget:<id>`) gated off On Me until this to-do ends. A thread attachment
     supplies discussion context without making a reply complete the task. A long title
     or wait is fitted (`thread.agent_title`, `passages.fitted`)."""
-    effective_lane = (
-        lane if lane is not None else ("on_hold" if waiting_on is not None else None)
+    effective_state = (
+        state if state is not None else ("on_hold" if waiting_on is not None else None)
     )
     gated_ids = normalize_gates(gates)
     with PageTransaction(page_dir) as page:
@@ -71,7 +71,7 @@ def cmd_create(
                 "author": "agent",
                 "subject": named,
                 "title": agent_title(title),
-                **({"lane": effective_lane} if effective_lane is not None else {}),
+                **({"state": effective_state} if effective_state is not None else {}),
                 **(
                     {"waiting_on": fitted(waiting_on, wait_limit())}
                     if waiting_on is not None
@@ -96,7 +96,7 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
     `leaf task status ... running` writes this explicit event. Addressed ephemeral replies
     carry their start on the message itself (`thread.post_reply`), and every
     start consumer reads either form through `todos.start_reading`. A start on a page
-    declared `idle` reopens it (`activity.declaration`)."""
+    declared `closed` reopens it (`activity.declaration`)."""
     turn = acting_turn(page.claim, identity.get("session"))
     record, _ = append_admitted(
         page,
@@ -124,14 +124,14 @@ def cmd_status(
     """Update `item` to `status`:
 
     - `running`: take an owed update or open to-do in hand with `text` as its line
-      (`take_in_hand`, promoting `later`/`on_hold` to-dos to `active`).
-    - `active` / `later`: move an open to-do to that commitment lane (`todo_status`),
+      (`take_in_hand`, promoting `later`/`on_hold` to-dos to `waiting`).
+    - `active` / `later`: move an open to-do to `waiting` or `later` (`todo_status`),
       clearing any active start or on-hold wait; `gates`, when given, replaces the
       widget obligations gated off On Me while the to-do is open.
     - `on-hold`: park an open to-do in `on_hold` with `text` as `waiting_on`,
       clearing any active start; `gates`, when given, replaces the widget obligations
       gated off On Me.
-    - `done` / `failed` / `dropped`: end an open to-do (`todo_end`), with optional
+    - `done` / `failed` / `dropped`: end an open to-do (`todo_status`), with optional
       `text` as `detail`.
     """
     gated_ids = normalize_gates(gates)
@@ -154,7 +154,7 @@ def cmd_status(
                     "kind": "todo_status",
                     "author": "agent",
                     "todo": item,
-                    "lane": status,
+                    "state": "waiting" if status == "active" else "later",
                     **({"gates": gated_ids} if gated_ids is not None else {}),
                 },
             )
@@ -168,7 +168,7 @@ def cmd_status(
                     "kind": "todo_status",
                     "author": "agent",
                     "todo": item,
-                    "lane": "on_hold",
+                    "state": "on_hold",
                     "waiting_on": fitted(text, wait_limit()),
                     **({"gates": gated_ids} if gated_ids is not None else {}),
                 },
@@ -178,10 +178,10 @@ def cmd_status(
             record, _ = append_admitted(
                 page,
                 {
-                    "kind": "todo_end",
+                    "kind": "todo_status",
                     "author": "agent",
                     "todo": item,
-                    "outcome": status,
+                    "state": status,
                     **({"detail": text} if text is not None else {}),
                 },
             )
@@ -192,7 +192,7 @@ def cmd_status(
 @contract_writer
 def cmd_plan(page_dir: Path, steps: list) -> dict:
     """Write `steps` as the page's plan; the record. Each step written as `todo` opens
-    a to-do with that title on the page in commitment lane `later`, which the plan
+    a to-do with that title on the page in state `later`, which the plan
     names by its id; the to-dos and the plan land together or not at all
     (`append_all_admitted`). A long title is fitted (`thread.agent_title`), and a step
     that skips a level is noted (`plans.skipped_levels`)."""
@@ -226,7 +226,7 @@ def cmd_plan(page_dir: Path, steps: list) -> dict:
                     "id": new_event_id([*page.events, *todos]),
                     "subject": {"kind": "page"},
                     "title": agent_title(step["todo"]),
-                    "lane": "later",
+                    "state": "later",
                 }
             )
         named = iter(todo["id"] for todo in todos)

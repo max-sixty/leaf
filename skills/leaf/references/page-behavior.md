@@ -32,24 +32,23 @@ asks four things of it:
 - Send whatever the agent must hear through a widget, such as a playground's
   contributor or actions (the playground package's author instructions),
   `lf-options`, `lf-draft`, or a page widget that records it with `RecordAction`
-  (`module-state.md`, "Reading and recording state"). State the script keeps itself,
+  (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"). State the script keeps itself,
   in memory or `localStorage`, never reaches the log.
 - Leaf hears a key after the listeners on the page's elements, so a listener on an
   element, `body` included, that prevents a key pressed with focus inside it keeps the
   key from Leaf, and a listener on the document or the window hears only a key Leaf
-  leaves. `module-input.md`, "How scopes compose", gives the whole order, with the
-  states in which Leaf hears a key first. Leaf leaves letters and digits to a focused
+  leaves. Leaf leaves letters and digits to a focused
   field or `select`, and to a focused widget that types ahead: an element whose `role`
   is a menu, menu item, tree, tree item, listbox, option or combobox, or anything
   inside `role="application"`. A key typed into a Leaf comment box, draft editor or
   search box stops at that box, so the page's listeners never hear it bubble. Declare
   keys as an element's `lfCommands` to list them in Leaf's command reference
-  (`module-input.md`, "Commands and keyboard routes").
+  (`extending-leaf.md`, "Commands and keyboard routes").
 - A revision that changes only content patches the page in place without running
   scripts again, so an element it adds or replaces has none of the listeners the script
   attached. Listen on `body`, which survives revisions, or set up again when
-  `lf-page-interface` fires on `document` (`module-authoring.md`, "Startup and
-  presentation").
+  `lf-page-interface` fires on `document` (`extending-leaf.md`, "Connection and Effect
+  lifetimes").
 - Animate from JavaScript through `motion()`, which skips the animation for a user who
   asked for less motion. Leaf stops only its own CSS motion for that user, so stop or
   shorten the page's under `@media (prefers-reduced-motion: reduce)`.
@@ -61,18 +60,16 @@ so don't make page CSS or scripts depend on them.
 A page script may define custom elements with shadow DOM of their own. Comments can't
 quote the words only such a shadow root shows, and Leaf reads the element's own children
 in its place, so put words the user should quote in the light DOM and slot them, or
-write the element as a widget declaring `shadow` (`module-authoring.md`, "Shadow
-stages and styles").
+write the element as a widget declaring `shadow` (`extending-leaf.md`, "Connection and
+Effect lifetimes").
 
-Reach a widget's methods with `whileInterfaceConnected` (`module-authoring.md`,
-"Startup and presentation"). The rest of `/runtime/widget-api.js` is there where its
-helpers save work; `module-authoring.md` is for writing widgets. For text that changes
-during an interaction, read `page-layout.md`, "Space for changing text".
+Reach a widget's methods with `whileInterfaceConnected` (`extending-leaf.md`). The rest of
+`/runtime/widget-api.js` is there where its helpers save work; `extending-leaf.md` covers
+widgets and runtime helpers. For text that changes during an interaction, read
+`page-layout.md`, "Space for changing text".
 
 A page module that shows the obligations in each card or section of its own layout reads them
-from Leaf (`module-reading.md`, "Reading and opening obligations"). To take the user to one
-or to its thread, it draws the card as a widget of its own, whose `update` issues the
-service (`module-widgets.md`).
+from Leaf, or draws the card as a widget whose `update` issues `Navigate` (`extending-leaf.md`).
 
 `leaf page check` opens the page once in the host's browser when it has code of its own,
 such as a script or a page widget, or places a widget whose module reads what no static
@@ -95,7 +92,7 @@ A script, stylesheet, font, image or frame can also come from another server by 
 absolute `http(s)://` URL, and page code can fetch from anywhere, but these load only
 while the user is online. Save a file the page reads as it is under `page/`. Data you
 will replace while the page stays open, such as a current status or query result, goes
-in a `data/` source instead (`package-data.md`, "External or derived data"): it reaches
+in a `data/` source instead (`extending-leaf.md`, "State, data, and coordination"): it reaches
 the open page without a new revision, is checked against its contract, and an export
 keeps it.
 

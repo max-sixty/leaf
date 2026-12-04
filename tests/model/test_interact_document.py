@@ -1675,10 +1675,10 @@ def test_every_declared_attribute_and_enum_stands_in_an_example():
     attribute or an enum value changes what a user sees, a page shows it. The
     batch that raised the corpus to this line surfaced five real defects on the
     day it landed, so the floor ratchets: the next declared attribute joins the
-    corpus by being declared. The exemptions are the log-only names the doc
-    enumerates — restated, overruled and resolves each name something the log
-    holds, which a one-version corpus cannot earn — and `id`, which composition
-    gives every element and no declaration lists.
+    corpus by being declared. The exemptions are the log-only names — restated,
+    overruled and resolves each name something the log holds, which a one-version
+    corpus cannot earn — and `id`, which composition gives every element and no
+    declaration lists.
 
     Live samples are example pages too; their child documents contribute the
     attributes the reader can exercise there.

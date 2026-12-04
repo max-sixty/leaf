@@ -254,6 +254,15 @@ def queue_step_by_keyboard(page: Page) -> None:
     scroll_settled(page)
 
 
+def side_tab_drawer(page: Page) -> None:
+    """A thin-width side list's queue bar with its vertical grouped overlay drawer open."""
+    toggle = page.locator("#ar-queue > [data-lf-gen] .lf-tabbar-toggle")
+    expect(toggle).to_be_visible()
+    toggle.click()
+    expect(page.locator("#ar-queue > [data-lf-gen] .lf-tabstrip")).to_be_visible()
+    scroll_settled(page)
+
+
 def boxed_tab_pressed_while_pinned(page: Page) -> None:
     """A boxed set's tab pressed while its strip is pinned over a tall panel, which
     opens the new panel at its start."""
@@ -4294,6 +4303,12 @@ STATES = (
     ),
     State("side-tab-focus", "alert-review", tab_by_keyboard),
     State("queue-step-keyboard", "alert-review", queue_step_by_keyboard),
+    State(
+        "side-tab-drawer",
+        "alert-review",
+        side_tab_drawer,
+        window=Window((603, 800)),
+    ),
     State("boxed-tab-pinned-press", "pr-walkthrough", boxed_tab_pressed_while_pinned),
     State("frame-edges", "feature-gallery", frame_edges),
     State("gallery-metrics", "feature-gallery", gallery_metrics),

@@ -1,4 +1,5 @@
-"""Publish content-addressed media used by example pages."""
+"""Publish content-addressed media used by example pages to max-sixty/leaf-assets,
+moving Leaf's pin to the new revision."""
 
 import tempfile
 from pathlib import Path

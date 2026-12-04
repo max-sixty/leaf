@@ -694,6 +694,8 @@ export function createPanelThreadController({
           return false;
         open(
           { view: "thread", thread: thread.key },
+          // A thread opened as a send's last resort keeps the page mode, unlike every
+          // other reading surface, and closes before it (dom/keyboard/AGENTS.md, "Escape").
           { reopen: true, focus: false, keepMode: Boolean(last) },
         );
         return present({ release: true });

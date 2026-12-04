@@ -4,7 +4,7 @@ A page records the packages it selects in `layer.json`
 (`registry.storage.LAYER`), never the layer itself. Every Leaf that serves, checks or
 exports the page composes the layer from that selection, its own core and bundled
 packages and the user's installed ones, in the order and at the merge grains of
-`../../skills/leaf/references/packages.md`, "Package contract"; `source/registry/layer.py`
+`../../skills/leaf/references/extending-leaf.md`, "Layout and commands"; `source/registry/layer.py`
 is the merge and `layer.selected_layer` holds the result. The browser
 runtime comes from the same Leaf (`runtime_selection.py`), so a page's widgets,
 theme, vocabulary and runtime always ship together. Each revision captures its
@@ -40,7 +40,7 @@ page protocol ("Page protocol"):
   `reading` included: Leaf composes no package the page doesn't list, so a page that
   lists no theme starts from the browser's defaults (`vendoring.py` states the
   decision). Re-running `page init` preserves the selection until `--package` or
-  `--no-packages` replaces it. `package-themes.md`, "A page's theme", documents the
+  `--no-packages` replaces it. `extending-leaf.md`, "Cascade layers, sheets, and tokens", documents the
   authoring interface.
 - `generation`, a fresh epoch whenever the selection or the page protocol changes.
   The served registry names it under `$layer`, a served document names the
@@ -71,11 +71,18 @@ the generation, so open tabs don't reload.
 
 ## Page protocol
 
-The page protocol is the version of what a page keeps across Leaf versions: the kernel
-event records in its log and the records Leaf keeps outside the page. Root `AGENTS.md`,
-"Pages across Leaf updates", says when it moves. A page's protocol is the number in its
-layer record's `format`, `leaf-layer/<protocol>`, which `page init` writes at the
-protocol of the Leaf running it.
+The page protocol, `$events.protocol` in `kernel-registry.json`, is Leaf's only version:
+a Leaf serves and writes only pages at its own number. Bump it for any logged event
+change the build refuses below, or wherever a Leaf at the current number would misread
+an event or persisted record that another Leaf at that number wrote, such as a logged
+value given a new meaning. A change to what the serving Leaf supplies keeps the number,
+even where it alters how a logged message draws or how a comment's quote resolves.
+Bumps are rare (perhaps one in five hundred commits), and once Leaf is released only a
+bump may break an existing page. While Leaf is in alpha, a page's own code and
+installed packages' modules may face public package API changes without a bump
+(`page check --render` and `package check --render` report broken modules). A page's
+protocol is the number in its layer record's `format`, `leaf-layer/<protocol>`, which
+`page init` writes at the protocol of the Leaf running it.
 
 Every reader of the layer record decides by that number before it reads a field
 (`registry.storage.layer_record`). At any number but this Leaf's, every page server

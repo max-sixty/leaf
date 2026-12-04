@@ -18,7 +18,10 @@ User previews resume the page in their slot, preserving its feedback and authore
 revisions. Plain previews build fresh from the fixture. A start into a slot another
 preview is serving is refused. The slot is a page directory under
 `LEAF_PREVIEWS_ROOT` (default `.tmp/previews/`), marked by its `preview.json`, with
-its lease at `<slot>.lock` beside it (`preview_lease`).
+its lease at `<slot>.lock` beside it (`preview_lease`). While a plain preview of an
+example runs, its slot is the page directory to `leaf page check`: it holds the
+example's `.page/` companion and the packages it selects, which a bare `page init`
+and a copy of the `.html` miss.
 
 A product document is served as builders read it, with the parts other sources own
 composed in (`page_fixtures.authored_markup`), and an edit to one of those owners
@@ -108,6 +111,7 @@ from leaf_dev.page_fixtures import (
     authored_markup,
     composition_inputs,
     import_referenced_media,
+    media_manifest,
     media_source,
     package_selection_args,
     prepare_page,
@@ -646,10 +650,16 @@ def watch_paths(source: Path, runtime: Path, roots: list[Path]) -> Watched:
         *(str(path) for path in worker_inputs(runtime)),
     } - compiled_siblings
     manifest = source_manifest(source)
+    shared_media_manifest = media_manifest(source)
     companions = page_files(source)
     media = media_source(source)
     checkout = assets_checkout(source)
     composed, composed_trees = composition_inputs(source)
+    shared_media = (
+        [shared_media_manifest.parent / "media"]
+        if shared_media_manifest is not None and shared_media_manifest.is_file()
+        else []
+    )
     page = {
         path.resolve()
         for path in (
@@ -673,14 +683,14 @@ def watch_paths(source: Path, runtime: Path, roots: list[Path]) -> Watched:
             # The nearer of these two directories is the one the page's images come
             # from, so either arriving changes which images the refresh copies.
             source.parent / "media",
-            *([manifest.parent / "media"] if manifest is not None else []),
+            *shared_media,
         )
     }
     discovering = {
         *(path.resolve() for path in composed_trees),
         companions,
         source.parent / "media",
-        *([manifest.parent / "media"] if manifest is not None else []),
+        *shared_media,
     }
     trees = {
         *resolved_roots,

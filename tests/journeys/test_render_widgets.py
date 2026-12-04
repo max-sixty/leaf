@@ -71,9 +71,10 @@ MOTION_SAMPLE_CONTENT = """
 
 def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     """`list="side"` stands a tab set's list beside its panels: a queue whose items open
-    one at a time. Where the set holds both the list is a column left of the open panel,
-    walked down as well as across; on a phone it is one row above the panel, scrolled
-    sideways, so the open item never lands below the whole queue. A row carries its
+    one at a time. Where the set holds both (`>= 44rem`), the list is a proportional
+    column left of the open panel, walked down as well as across; below `44rem` it
+    collapses into a 1-line queue bar over the full-width panel and opens the same
+    vertical list as an overlay drawer. A row carries its
     panel's summary under its name, and its obligation's state: On Me's symbol at the end
     of the name's line while the obligation waits on the user, then a check and the
     picked option's title under the summary. A tab's name is the words its row shows,
@@ -226,17 +227,24 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(answer).to_have_text("Fix")
     expect(tabs.first).to_have_accessible_description("Answered")
 
-    # On a phone the list is one row over the open item, however long the queue.
+    # Below 44rem (including a phone), the list collapses into a 1-line queue bar over
+    # the full-width item and opens its vertical list as an overlay drawer.
     resized(page, 390, 844)
-    narrow = page.evaluate(boxes)
-    assert narrow["stripBottom"] <= narrow["panelTop"] + 1, narrow
-    row = page.evaluate("""() => {
-      const strip = document.querySelector('#queue > [data-lf-gen] .lf-tabstrip');
-      const tops = [...strip.querySelectorAll('.lf-tab-btn')]
-        .map((b) => Math.round(b.getBoundingClientRect().top));
-      return {rows: new Set(tops).size, runsPast: strip.scrollWidth > strip.clientWidth};
+    page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
+    narrow = page.evaluate("""() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      const bar = r('#queue > [data-lf-gen] .lf-tabbar');
+      const panel = r('#queue > lf-tab:not([hidden])');
+      return {barBottom: bar.bottom, barWidth: bar.width,
+              panelTop: panel.top, panelWidth: panel.width};
     }""")
-    assert row == {"rows": 1, "runsPast": True}, row
+    assert narrow["barBottom"] <= narrow["panelTop"] + 1, narrow
+    assert narrow["panelWidth"] == pytest.approx(narrow["barWidth"], abs=1), narrow
+    expect(page.locator("#queue > [data-lf-gen] .lf-tabstrip")).to_be_hidden()
+    page.locator("#queue > [data-lf-gen] .lf-tabbar-toggle").click()
+    expect(page.locator("#queue > [data-lf-gen] .lf-tabstrip")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#queue > [data-lf-gen] .lf-tabstrip")).to_be_hidden()
 
     # As a scrolling page's root set, a side list keeps the page's history but is a
     # box: nothing sticks, so a switch preserves the current page location.

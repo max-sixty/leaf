@@ -9,9 +9,8 @@ name the session and establish the current provider turn before it replaces one,
 a prompt ahead of the transcript cannot be rolled back, and a closed turn stays
 closed. Source timestamps date observations, so reading an old start does not renew
 its activity. Transcript readings are disposable process memory; the session record
-keeps only the hook-provided path needed to observe that source. Codex's startup
-hook captures that path before a page is claimed, including for a dispatched chat
-whose first input runs no prompt hook.
+keeps the path of the validated source. A hook supplies its path, or a desktop
+claim finds the chat's native rollout in Codex's live sessions directory.
 
 It stands in `base`, beside Claude Code's transcript readers in `harnesses/claude_code.py`, because
 the Codex harness's `reconcile_turn` reads it. It writes nothing but the session
@@ -202,12 +201,12 @@ def sync_transcript_turn(
     proving their order; source lag cannot replace a newer prompt. Endings apply
     only to the source's latest turn, and a closed provider identity stays closed.
     Missing files and partial tails defer observation to the next pass. There is
-    no transcript discovery or second durable lifecycle beside the session record.
-    A validated hook source may establish the first record without a prompt;
-    native evidence alone determines whether a turn has opened.
+    no second durable lifecycle beside the session record. A validated native
+    source may establish the first record without a prompt. An explicit source
+    can be recorded for an ended session without reopening any of its turns.
     """
     expected = session_record(session_id)
-    if expected is not None and not session_live(expected):
+    if transcript_path is None and expected is not None and not session_live(expected):
         return expected
     source = transcript_path or (expected.get("transcript_path") if expected else None)
     if source is None:
@@ -237,7 +236,7 @@ def sync_transcript_turn(
             current = new_session(session_id, {})
         if current.get("transcript_path") != str(path):
             current = write_session({**current, "transcript_path": str(path)})
-        if turn is None:
+        if not session_live(current) or turn is None:
             return current
         if turn != current["turn"]:
             if current["provider"] and not ordered:

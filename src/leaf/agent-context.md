@@ -31,7 +31,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   reminders. Unbounded today: single-message user text (one long message forces
   pointer fallback), non-delivery hook output (printed inline without checking
   `hook_context_bytes`, including trailing reminders beside a pointer), `.clerk`
-  queue depth, on-hold to-dos in `batch["held"]`, and repeated `$events.handling`
+  queue depth, on-hold to-dos in `batch["on_hold"]`, and repeated `$events.handling`
   and `$events.answering` clauses across turns in a session.
 - **Owners**: `src/leaf/commands/hook_transport.py`,
   `src/leaf/commands/reconnect.py`, `src/leaf/agents/delivery.py`,
@@ -115,7 +115,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   gets a prompt naming the stale passages and its rules (`clerk.repair`); the
   main session hears what it changed only as a queued `clerk` line
   (`clerk.repaired`).
-- **Bounds and unbounded edges**: `clerk` truncates each `on_me`, `held`, and
+- **Bounds and unbounded edges**: `clerk` truncates each `on_me`, `gated`, and
   `asked` question summary to 300 chars and each page's rendered `page_text` to
   `PAGE_TEXT_CHARS` (`src/leaf/agents/clerk.py`), and `hooks/claude-code.ts`
   truncates each running tool's named string argument to 300 chars for

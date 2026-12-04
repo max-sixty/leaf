@@ -34,11 +34,12 @@ says. Choose a page's packages from `leaf package list`, which prints each packa
 this machine can select, bundled or installed by the user, with what it adds, such as
 a live preview in which the user compares candidates or tunes a configuration before
 sending it. Initialize the page with each package whose purpose fits it, its theme
-first: `leaf page init --package reading --package diagram --package diff <page>`. A
+first: `--package ui` for operational pages (workspaces, dashboards, queues, patch
+reviews, playgrounds, tools) or `--package reading` for long-form writing, design
+reviews, and reports, e.g. `leaf page init --package reading --package diagram --package diff <page>`. A
 theme is the package that gives a page its look, and a page that selects none draws in
-the browser's defaults. So select `reading`, Leaf's own, first on every page, except
-where another theme from `leaf package list` takes its place or the page carries a
-design of its own (`references/package-themes.md`, "A page's theme"). Running `page
+the browser's defaults. Choose `ui`, `reading`, another theme from `leaf package list`,
+or no theme when the page carries a design of its own. Running `page
 init` again with `--package` replaces the page's packages, its theme among them, so
 name every package the page keeps; the command prints the packages the page now
 selects.
@@ -199,27 +200,8 @@ summary from before a compaction, doesn't carry its rules.
 - `references/serving-pages.md`: for `--export`, an unreachable URL or `--host`, a
   persistent page, whether an operation changes a page's URL, a page a Leaf update or
   protocol change broke, or resuming another session's page.
-- `references/module-authoring.md`: before writing or changing a page-owned or
-  package widget, or using a Leaf helper `page-behavior.md` doesn't describe in a page
-  script. It maps each kind of thing a package leans on Leaf for to the reference that
-  describes it, and lists every function Leaf exports, under the section that describes
-  it. For a widget, read `references/module-widgets.md` with it: a widget's module,
-  with its props, Commands and declarations. Then, as the behavior needs them:
-  `references/module-reading.md` for reading the page, content helpers, obligations
-  and history; `references/module-state.md` for recorded state, data, authenticated
-  HTTP connections and LLM generation;
-  `references/module-input.md` for commands, focus and text entry;
-  `references/module-previews.md` for the preview Leaf shows of an element the user
-  points at, tabs to or holds; `references/module-controls.md` for the controls a
-  widget builds;
-  `references/module-scroll-and-motion.md` for scrolling, travel and motion; and
-  `references/module-annotations.md` for margin entries, visual parts and Threads.
-- `references/interface-goals.md`: before writing a widget, package CSS, or page CSS
-  that adds controls or changes what moves when the page changes.
-- `references/packages.md`: for package design, registry declarations, or a design
-  comment whose fix belongs in a package; `references/package-themes.md` for theme
-  rules; `references/package-data.md` for how widgets work together, user
-  state and data contracts.
+- `references/extending-leaf.md`: when writing a custom widget, page script helper,
+  theme, or package.
 
 ### Set up a Codex connection
 

@@ -16,8 +16,8 @@
  * and finds a text only when the pointer is on it or a comment names it, since a chart
  * may label every bar. An axis is named by its scale, and an entry or a text by its
  * words, so a comment on it stays while its place changes. Words the chart draws twice
- * name neither copy, as a passage quoted twice names neither (root AGENTS.md,
- * "Validate once and share readings"), so a press on one takes the whole chart. A
+ * name neither copy, as a passage quoted twice names neither (src/leaf/validation.md,
+ * "Passages"), so a press on one takes the whole chart. A
  * pointer on a point's mark takes the point before a text, so a line's label within
  * the line's reach takes the line's point; the reach below a line along the x axis's
  * box goes to the axis, since the box takes the pointer and the reach doesn't. Rules

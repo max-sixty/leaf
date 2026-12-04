@@ -20,7 +20,7 @@ sample whose one direct child is a `template[data-sample]` is an isolated live p
 instead: the user operates a complete Leaf page inside the surrounding page. Give both
 the sample and the template stable ids, and put the sample page's content and styles
 directly in the template. The sample is a column page unless the template's `class`
-names another Layout, such as `class="layout-workspace density-working"`:
+names another Layout, such as `class="layout-workspace"`:
 
 ```html
 <lf-sample id="practice" label="practice release note">
@@ -158,8 +158,8 @@ log. The iframe has an opaque origin: it cannot read the surrounding page's DOM 
 credentials. Generation happens in the parent; a sample cannot issue `Generate`.
 
 `source` and `template` are alternatives: `{template: "authored-template-id"}` mounts a
-declared template through the same API. `module-authoring.md`, "Contained examples and
-scoped appearance", gives `mountSample`'s `window` option and the host it returns. Reset
+declared template through the same API (`extending-leaf.md` points to `widget-api.ts` for
+`mountSample`'s `window` option and the host it returns). Reset
 starts a fresh child from the same source, and removing the iframe destroys its child.
 
 `ready` resolves after Leaf upgrades the interface and rejects if startup fails.

@@ -86,6 +86,9 @@
      (browser/AGENTS.md, "The page holds still under the user's aim"). The gesture
      that runs it says so, by key, from the reference or by a click on the row's
      control (scopes.js, `invoke`), where the suite's shift watch reads it.
+   - `retainCurrentLocation: true` says the command leaves the user where they are: its
+     menu row's press restores the focus, caret and selection the floating panel saved as
+     the user stepped into it, then runs the command (touch-controls.js).
    - `opens`, on a row of the page's scopes, is the scope a press of the command
      enters, as `g` enters the Go-to sequence's and `g V` Versions'; the scope's `at`
      says whether that scope stands already. A row in that scope shows the command's

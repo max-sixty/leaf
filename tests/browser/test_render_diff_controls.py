@@ -985,6 +985,56 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     expect(search).to_have_value("")
 
 
+def test_file_tree_renders_nested_filenames_in_sans_without_truncation(browser, serve):
+    """`lf-file-tree` defaults to `--lf-sans` and compact gutters so ordinary nested
+    filenames fit inside a 240px sidebar pane without author overrides."""
+    url = serve(
+        leaf_page(
+            "Sidebar tree",
+            '<div style="width:240px">'
+            '<lf-file-tree id="project-files" source="project"></lf-file-tree>'
+            "</div>",
+        ),
+        packages=("file-tree",),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "project",
+        {
+            "files": [
+                {"path": "docs/operations/upload-retries.md", "status": "added"},
+                {"path": "docs/releases/artifact-uploader.md", "status": "added"},
+                {"path": "src/artifacts/uploader.py", "status": "modified"},
+            ]
+        },
+    )
+    page = open_page(browser, url)
+    tree = page.locator("#project-files")
+    expect(tree.get_by_role("treeitem", name="upload-retries.md")).to_be_visible()
+    reading = page.evaluate("""() => {
+      const host = document.getElementById('project-files');
+      const sans = getComputedStyle(document.documentElement).getPropertyValue('--lf-sans').trim();
+      const font = getComputedStyle(host).getPropertyValue('--trees-font-family-override').trim();
+      const walk = (root) => {
+        let found = [];
+        for (const el of root.querySelectorAll('[role="treeitem"]')) {
+          const span = el.querySelector('[data-item-section="content"] span') || el;
+          found.push({
+            name: el.getAttribute('aria-label') || el.textContent.trim(),
+            truncated: span.scrollWidth > span.clientWidth + 1,
+          });
+        }
+        for (const el of root.querySelectorAll('*')) if (el.shadowRoot) found.push(...walk(el.shadowRoot));
+        return found;
+      };
+      return {sans, font, items: walk(host.shadowRoot)};
+    }""")
+    assert reading["font"] == reading["sans"], reading
+    by_name = {item["name"]: item["truncated"] for item in reading["items"]}
+    assert by_name["upload-retries.md"] is False, reading
+    assert by_name["artifact-uploader.md"] is False, reading
+
+
 def test_file_tree_keeps_the_folders_the_reader_closed_when_its_paths_change(
     browser, serve
 ):

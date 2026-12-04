@@ -2120,7 +2120,7 @@ flowchart TD
                     Delivery and work stage for an unsettled update
                     <lf-gloss class="note-cue"
                       >Stages<span popover
-                        >Queued, Delivered, On it, or a blocked reason such as Stopped
+                        >Queued, Delivered, On it, or a stalled reason such as Stopped
                         or Gone quiet; names its thread and owed answer.</span
                       ></lf-gloss
                     >
@@ -2134,7 +2134,7 @@ flowchart TD
                     <lf-gloss class="note-cue"
                       >States<span popover
                         >Tracks source, typed answer, next actor, and standing: waiting,
-                        running, blocked, or done.</span
+                        running, stalled, later, on hold, or done.</span
                       ></lf-gloss
                     >
                   </td>
@@ -2294,7 +2294,7 @@ flowchart LR
                   >What a thread shows</a
                 >;
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/AGENTS.md#one-answer-for-each-question"
+                  href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/owners.md#one-answer-for-each-question"
                   >runtime owner table</a
                 >) and paints on presentation passes (<a href="#browser-drawing"
                   >Drawing current state</a
@@ -2548,7 +2548,7 @@ flowchart TD
               >
               and the package contract's
               <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/package-data.md#user-state"
+                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#verbs-state-obligations-and-bound-data"
                 >User state</a
               >, which agents and package authors read. The sections below follow one
               choice and its undo through this computation.
@@ -2942,7 +2942,7 @@ flowchart TD
               <code>report</code> event, which updates the widget until a stamped
               version settles the report. The package contract's
               <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/package-data.md#user-state"
+                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#verbs-state-obligations-and-bound-data"
                 >User state</a
               >
               gives the complete rules.
@@ -2980,7 +2980,7 @@ flowchart TD
               </li>
               <li>
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/package-data.md#user-state"
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#verbs-state-obligations-and-bound-data"
                   >User state</a
                 >: how a package declares <code>verbs</code>, <code>awaits</code>,
                 <code>creates</code>, and agent-written verbs.
@@ -3383,8 +3383,8 @@ flowchart TD
                 <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An idle page is done, a stopped owner is not on this page, active work is working, stale input is stopped or last checked in, available input is awaits, stalled input needs a terminal nudge, otherwise the agent is away.
-  Idle["Page idle&lt;br/&gt;Status: Done with this page"] --&gt;|otherwise| Owner["Owner stopped&lt;br/&gt;Status: Not on this page right now"]
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. A closed page is done, a stopped owner is not on this page, active work is working, stale input is stopped or last checked in, available input is awaits, stalled input needs a terminal nudge, otherwise the agent is away.
+  Idle["Page closed&lt;br/&gt;Status: Done with this page"] --&gt;|otherwise| Owner["Owner stopped&lt;br/&gt;Status: Not on this page right now"]
   Owner --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
   Work --&gt;|otherwise| Stale["Takes input, start stale&lt;br/&gt;Status: Stopped /&lt;br/&gt;Last checked in"]
   Stale --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
@@ -6740,7 +6740,7 @@ defineWidget("lf-verdict", Verdict);
                   records nothing for a press while it is false, so the module needs no
                   check of its own.
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/module-widgets.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#widget-components-and-lifecycle"
                     >The widget protocol</a
                   >
                   lists what else a verb’s state holds.</lf-note
@@ -6893,7 +6893,7 @@ lf-verdict .choices {
             </table>
             <p id="interface-forms-reference">
               <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/module-authoring.md#the-interface"
+                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md"
                 >Module authoring</a
               >
               lists every name by form, and

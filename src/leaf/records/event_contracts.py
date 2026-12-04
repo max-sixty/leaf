@@ -280,7 +280,7 @@ def held_comment_error(event: dict, page_by_id: dict, registry: dict):
     A comment holds the widget it is about and nothing inside it: a widget on the
     page, which its anchor names with no passage, datum or part. Which widgets offer
     a hold is their modules' to say, on the outlet each returns for itself
-    (`module-annotations.md`, "Widget-local Thread placement"), so the page's
+    (`extending-leaf.md`, "Threads, visual parts, and margin contributions"), so the page's
     vocabulary declares nothing here for admission to read."""
     target = event.get("holds")
     if not target:
@@ -784,12 +784,12 @@ def _plan_error(event: dict, readings) -> Finding | None:
 def _todo_error(view, event: dict, readings) -> Finding | None:
     """A `todo` event stands on a thread, a declared widget, an element, or the page;
     `gates` on a `todo`, `todo_status`, or `reply` names widget obligations;
-    `todo_status` and `todo_end` name an open to-do; and a start names explicit agent
-    work or an owed update (`todos.todo_error`)."""
+    `todo_status` names an open to-do; and a start names explicit agent work or an
+    owed update (`todos.todo_error`)."""
     if start := start_reading(event):
         event = start
-    elif event["kind"] not in {"todo", "todo_status", "todo_end"} and not (
-        event["kind"] == "reply" and "gates" in event
+    elif event["kind"] not in {"todo", "todo_status"} and not (
+        event["kind"] == "reply" and "gates" in (event.get("todo") or {})
     ):
         return None
 

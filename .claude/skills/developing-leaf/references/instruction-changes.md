@@ -9,20 +9,31 @@ its quality. Shipped instructions keep that path short: write the page, run
 critique round off the path most pages take, and put it in the reference for a page
 that has to be especially well made, such as one that will be published.
 
-When pages keep failing the same way, improve the guidance the author reads while
-writing, and measure it in `evals/`. That guidance is usually the workflow's reference
-rather than a registry entry (`skills/leaf/references/packages.md`, "A widget"), and a
-passage that has grown into a list is rewritten around its goals. The fix states the
+When pages keep failing the same way, fix Leaf's widget, Layout, or default where code
+can prevent it (`checks-and-guidance.md`). Where the choice belongs to the author,
+improve the guidance they read while writing and measure it in `evals/`. That guidance
+is usually the workflow's reference rather than a registry entry
+(`skills/leaf/references/extending-leaf.md`, "Declaring a widget"), and a passage that
+has grown into a list is rewritten around its goals. The fix states the
 goal the failing page missed and what an author weighs to meet it, and offers the form
 that passed the eval as a default to depart from where the content calls for it, not
 as a requirement. Where the author passed over a widget, as by drawing a chart by hand
 that the vocabulary already draws, the fix names the form in the workflow and sharpens
 the entry's `description`, rather than naming the tag in the workflow (root
-`AGENTS.md`, "Keep the layer open").
+`AGENTS.md`, "Keep the layer open"). Leaf's own instructions (`skills/leaf/SKILL.md`,
+its references, `browser/registry.json`, and `kernel-registry.json`) name forms (a
+chart, a choice) or declared facts (`awaits`, `reading-role`), naming a package's
+widget only as an example; a package's own registry entries and `instructions/author.md`
+may name any widget. When a feature changes what an agent can do or how, update
+`SKILL.md` or the one owning reference and point others there; set goals for the user's
+experience and leave format and phrasing to the agent.
 
 ## Score an instruction change
 
-Root `AGENTS.md`, "Working on the repository", says which changes to score. Choose the
+Score both versions of a change to agent instructions that an agent could read more
+than one way (a new or reworded rule, a competing goal, or removing text that may have
+been producing a behavior). Deleting a description of an input that can no longer
+arrive, or correcting a fact, needs no score. Choose the
 eval by what the instruction is for:
 
 - Leaf's shipped workflows: Leaf's suite in `evals/`.

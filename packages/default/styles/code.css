@@ -9,13 +9,28 @@
 lf-code {
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
   contain: inline-size;
-  /* The authored source before upgrade and the notes after it wear markup's reading
-     face (`reading.css`) whatever look the page takes, since the block's frame and
-     type are the widget's own. */
-  --lf-reading-face: 1;
   --lf-code-gap: 8px;
   --lf-code-inset-inline: 14px;
   --lf-code-inset-block: 12px;
+}
+/* The authored `<pre>` shown before upgrade wears the same wrapped block frame and code
+   typography as the rendered source whatever theme the page takes (`ui`, `reading`,
+   unthemed, or portable), so upgrade keeps the block's height steady. */
+lf-code > pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-indent: 2ch hanging each-line;
+  background: var(--lf-pre-bg);
+  border: 1px solid var(--lf-code-border);
+  border-radius: var(--lf-r);
+  padding: var(--lf-code-inset-block) var(--lf-code-inset-inline);
+  font-size: var(--lf-code-size);
+  line-height: var(--lf-code-line);
+  font-family: var(--lf-mono);
+  font-variant-ligatures: none;
+  color: var(--lf-code-ink);
+  overflow: auto hidden;
 }
 @property --lf-code-gutter {
   syntax: "<length>";
@@ -33,7 +48,7 @@ lf-code {
 .lf-code-frame {
   position: relative;
 }
-/* The source wears a code block's frame and type (reading.css, `pre`), which are the
+/* The source wears a code block's frame and type (code-face.css, `pre`), which are the
    widget's own whatever look the page takes. The gutter's ground runs the block's full
    height, notes included, so a note stands inside one block of code rather than cutting
    it in two. The lines paint the same ground in their own gutter cells, over a

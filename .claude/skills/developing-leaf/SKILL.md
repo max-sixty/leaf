@@ -24,7 +24,9 @@ A command goes to the Leaf that owns what it acts on (`src/leaf/session-lifetime
 - **This checkout's runtime**: `<root>/bin/leaf` for a preview, a fixture or another
   page that tests this branch's runtime, and `uv run` from `<root>` for the tests and
   `leaf-dev`. `<root>` is the repository root three directories above this
-  `SKILL.md`, which `<root>/bin/leaf --root` prints.
+  `SKILL.md`, which `<root>/bin/leaf --root` prints. In a checkout Worktrunk didn't
+  create, run `uv run --frozen leaf-dev setup` before a `leaf-dev` command that drives
+  a browser.
 
 So serve the user the page you talk to them on as a session in any other project
 would, through the session's own `leaf`, even when its subject is a change to Leaf.
@@ -153,7 +155,8 @@ in the state where it reads most clearly, naming the states that repeat it, and 
 dark-scheme or phone pair only where the change looks different there. For an
 interaction-only change, compare the same journey on both versions ("Compare checkout
 versions"). A live preview handed to the user carries the fragment of the section it
-is about and stays running.
+is about and stays running. Keep evidence (screenshots, probe captures, recordings and
+raw run output) in `.tmp/` and hand it over on a Leaf page.
 
 ## Review a UI change
 
@@ -176,10 +179,20 @@ skills from outside Leaf, such as visual critique and motion review, and `/ui-sw
 failure there means. `wt merge` checks the rebased tree and lands it; `✗ Can't push to
 local main branch` means a fast-forward failed.
 
-Installed sessions load harness caches, not the checkout, and follow `main`: Claude
-Code installs a push on its marketplace sweep, which a running session loads at
-`/reload-plugins`, and Codex refreshes at startup. To refresh Codex in a running
-session, run `codex plugin marketplace upgrade leaf`.
+A failure on main, or one only a local run shows, needs someone fixing it. Tend files a
+`tend-ci-cause` issue for each cause of a failed `ci` run on main, naming each failing
+test (search by the test's full name), marks the issue with an eyes reaction while it
+works, and fixes it in a pull request that links the issue; an issue with neither is
+still waiting, and a local-only failure never reaches Tend. If no pull request, Tend
+run, session or worktree (Codex's under `~/.codex/worktrees` included) is fixing a
+failure and the user you work for maintains Leaf, start a local session for it.
+
+Installed sessions load harness caches, not the checkout, and follow `main`: an
+install from git copies the tracked tree into the harness's plugin cache. Claude Code
+installs a push on its marketplace sweep (loaded at `/reload-plugins`), and can also
+load a checkout in place through `--plugin-dir` or a local-path marketplace. Point
+Codex at the git source (its local-directory marketplace copies `.venv`); refresh a
+running Codex session with `codex plugin marketplace upgrade leaf`.
 
 ## Tasks with their own reference
 
@@ -201,8 +214,8 @@ the file when the task arises.
   `AGENTS.md` asks.
 - **Record an interaction**: `references/recordings.md`, when an interaction depends on
   a sequence of inputs or changes over time.
-- **Measure a removal**: `references/removals.md`, before proposing to remove or
-  consolidate what root `AGENTS.md`'s "Regular maintenance" finds.
+- **Measure a removal**: `references/removals.md`, for regular-maintenance criteria and
+  measuring removals or consolidations.
 - **Explore an open design**: `references/explore-a-design.md`, to build the
   side-by-side choice root `AGENTS.md` asks for when the user is to choose among
   designs.

@@ -3,7 +3,7 @@
 `tests/fixtures/packages/verdict` holds `lf-verdict`, whose module imports nothing: Leaf
 sets its `state` and its bound `notes`, hears the `lf-action` a press dispatches, and
 reads each choice as a comment target from its `data-lf-part` mark
-(module-widgets.md). `tests/fixtures/packages/shortlist` holds one with a pick
+(extending-leaf.md). `tests/fixtures/packages/shortlist` holds one with a pick
 for each row, which `test_widget_composition.py` holds to Undo, a revision and an
 export. `tests/fixtures/packages/controls` holds two components with no code written
 for Leaf, each recorded because a declaration's `record` names the property that

@@ -11,18 +11,6 @@
         display: table;
         width: 100%;
       }
-
-      #priority {
-        display: grid;
-        margin: 0;
-        padding: 0;
-        border: 0;
-      }
-
-      #priority > legend {
-        padding: 0;
-        font-weight: 600;
-      }
     </style>
   </head>
   <body>
@@ -35,7 +23,22 @@
       </p>
       <lf-group id="job-question" label="Training settings">
         <h2>Training settings</h2>
-        <lf-playground id="job-configuration" submit-label="Send demo settings">
+        <lf-playground
+          id="job-configuration"
+          controls="toolbar"
+          submit-label="Send demo settings"
+        >
+          <aside>
+            <fieldset id="priority">
+              <legend>Scheduling priority</legend>
+              <label id="priority-normal"
+                ><input type="radio" name="priority" value="normal" checked />
+                Normal</label
+              ><label id="priority-high"
+                ><input type="radio" name="priority" value="high" /> High</label
+              >
+            </fieldset>
+          </aside>
           <lf-playground-preset id="preset-gpu-batch" label="GPU batch">
             <lf-playground-setting for="embeddings" value="a10"></lf-playground-setting>
             <lf-playground-setting for="ranking" value="a100"></lf-playground-setting>
@@ -82,15 +85,6 @@
               </tr>
             </tbody>
           </table>
-          <fieldset id="priority">
-            <legend>Scheduling priority</legend>
-            <label id="priority-normal"
-              ><input type="radio" name="priority" value="normal" checked />
-              Normal</label
-            ><label id="priority-high"
-              ><input type="radio" name="priority" value="high" /> High</label
-            >
-          </fieldset>
           <lf-playground-output
             >Configure embeddings to use <output for="embeddings"></output> and ranking
             to use <output for="ranking"></output>, both with

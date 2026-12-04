@@ -2,9 +2,6 @@
  * flexible viewport holds empty and captured states; short stages grow in flow.
  * Parents own spacing: theme steps separate groups; smaller steps join their parts. */
 lf-trace {
-  /* The steps, selectors and logs it draws wear markup's reading face whatever look
-     the page takes, since they are the widget's own. */
-  --lf-reading-face: 1;
   --lf-trace-control-size: 44px;
   /* Aim for the reading band; the stage's intrinsic minimum preserves detail. */
   --lf-trace-stage-height: max(
@@ -23,7 +20,7 @@ lf-trace {
   border-radius: var(--lf-r);
   padding: var(--lf-sp-3);
   /* A solid surface, so it names its ground, and its opaque parts, the sticky heading
-     among them, paint it (package-themes.md). */
+     among them, paint it (extending-leaf.md). */
   --lf-ground: var(--lf-paper);
   background: var(--lf-ground);
   font: var(--lf-font-ui);
@@ -98,6 +95,18 @@ lf-trace[hidden="until-found"] {
   display: inline-flex;
   align-items: center;
   font: var(--lf-font-small);
+}
+.lf-trace-viewer,
+.lf-trace-full-image {
+  color: var(--lf-accent);
+  text-underline-offset: var(--lf-link-underline-offset);
+  text-decoration-color: var(--lf-link-underline);
+}
+@media (hover: hover) {
+  .lf-trace-viewer:hover,
+  .lf-trace-full-image:hover {
+    text-decoration-color: currentColor;
+  }
 }
 .lf-trace-position-row {
   display: grid;
@@ -761,7 +770,7 @@ lf-trace-bookmark {
   z-index: 0;
 }
 /* The canvas frames its capture with its own border, so the capture wears no picture
- * face of its own (reading.css). */
+ * face of its own (prose-face.css). */
 .lf-trace-canvas img {
   border-radius: 0;
   box-shadow: none;

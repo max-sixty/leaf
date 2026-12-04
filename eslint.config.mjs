@@ -301,7 +301,7 @@ const publicRuntimeImports = {
   patterns: [
     {
       regex: `^/runtime/(?!(?:${publicRuntimeModules})$)`,
-      message: "Use the public package API described in module-authoring.md.",
+      message: "Use the public package API described in extending-leaf.md.",
     },
     {
       regex: "^\\.{1,2}/(?:.*/)?runtime/",
@@ -321,7 +321,7 @@ const publicRuntimeSyntax = [
   },
   {
     selector: `ImportExpression[source.value=/^\\/runtime\\//]:not(${publicRuntimePaths.map((path) => `[source.value="${path}"]`).join(", ")})`,
-    message: "Use the public package API described in module-authoring.md.",
+    message: "Use the public package API described in extending-leaf.md.",
   },
   {
     selector: "ImportExpression[source.value=/^\\.{1,2}\\/(?:.*\\/)?runtime\\//]",
@@ -2376,9 +2376,20 @@ export default [
       "leaf-css/no-rounded-side-edge": "error",
       "leaf-css/has-typed-subject": "error",
       "leaf-css/no-has-focus": "error",
+      // Firefox can't file an attribute selector on `class` under a class name. So a
+      // `:has()` that reads one, such as `[class^="layout-"]`, directly or through a
+      // nested rule's `&`, is asked again on every class change below it, and Firefox
+      // restyles everything its anchors hold. Name the classes instead.
+      "css/selector-complexity": ["error", { disallowAttributes: ["class"] }],
       "leaf-css/has-sibling-rare-subject": "error",
       "leaf-css/layout-style-isolation": "error",
     },
+  },
+  {
+    // Plot names its legend's class after the chart, so only the suffix is known, and a
+    // `[class…]` selector costs nothing extra outside a `:has()`.
+    files: ["packages/default/styles/chart.css"],
+    rules: { "css/selector-complexity": "off" },
   },
   {
     // Sheets that own theme colour definitions and raw palette tokens.
@@ -2386,6 +2397,7 @@ export default [
       "browser/styles/tokens.css",
       "browser/styles/webawesome-tokens.css",
       "packages/reading/theme.css",
+      "packages/ui/theme.css",
     ],
     rules: { "leaf-css/theme-colours": "off" },
   },
@@ -2395,8 +2407,8 @@ export default [
     rules: { "leaf-css/theme-radii": "off" },
   },
   {
-    // Sheets that may declare `--lf-motion-*` timings: the theme and runtime surfaces
-    // (`browser/AGENTS.md`, "Motion is brief and keeps the user oriented").
+    // Sheets that may declare `--lf-motion-*` timings: the theme for the document, and
+    // each runtime surface's own sheet for that surface.
     files: [
       "browser/styles/tokens.css",
       "browser/runtime/chrome.css",
@@ -2420,8 +2432,7 @@ export default [
     rules: { "leaf-css/theme-lifts": "off" },
   },
   {
-    // Page-side sheets composed into documents (`browser/AGENTS.md`, "A rule costs only
-    // the elements it could style"), including imported vendor sheets such as
+    // Page-side sheets composed into documents, including imported vendor sheets such as
     // `browser/styles/vendor/webawesome-theme.css` and `page-controls.css`.
     files: PAGE_SIDE_SHEETS,
     plugins: { css, "leaf-css": cssPlugin },

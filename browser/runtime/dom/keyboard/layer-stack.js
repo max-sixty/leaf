@@ -152,26 +152,30 @@ function keepExpanded(control                            , open         ) {
 
 function prune() {
   entries = entries.filter((entry) => entry.active());
+  if (!entries.length) unwatchRemoval();
 }
-// A layer that left the document, let go of as it leaves: the stack watches the tree
-// each layer stands in, as a web component's own shadow root, which no other watch of
-// Leaf's reaches, and the document, which a shadow tree leaves with its host. One still
-// opening stands in the document, not yet open, and stays.
-const removalRoots = new WeakSet      ();
+// A layer that left the document, let go of as it leaves: while the stack holds a layer,
+// it watches the tree each layer stands in, as a web component's own shadow root, which
+// no other watch of Leaf's reaches, and the document, which a shadow tree leaves with
+// its host. One still opening stands in the document, not yet open, and stays.
+const removalWatches = new Map                        ();
 function watchRemoval(layer         ) {
   for (const root of new Set([layer.getRootNode(), document])) {
-    if (removalRoots.has(root)) continue;
-    removalRoots.add(root);
-    new MutationObserver(leftDocument).observe(root, {
-      childList: true,
-      subtree: true,
-    });
+    if (removalWatches.has(root)) continue;
+    const watch = new MutationObserver(leftDocument);
+    watch.observe(root, { childList: true, subtree: true });
+    removalWatches.set(root, watch);
   }
+}
+function unwatchRemoval() {
+  for (const watch of removalWatches.values()) watch.disconnect();
+  removalWatches.clear();
 }
 function leftDocument() {
   const standing = entries.filter((entry) => entry.root.isConnected);
   if (standing.length === entries.length) return;
   entries = standing;
+  if (!entries.length) unwatchRemoval();
   moveLayers();
 }
 

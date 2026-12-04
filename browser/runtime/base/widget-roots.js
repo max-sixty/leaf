@@ -35,8 +35,9 @@ let hearPlacing                            = () => {};
 
 /** Where `widget`'s view placed each of its author's children it places, by the child's
  *  place among them, or undefined where its view places none. */
-export const placedChildren = (widget         )                                        =>
-  placements.get(widget);
+export const placedChildren = (
+  widget         ,
+)                                        => placements.get(widget);
 
 /** Note where `widget`'s view now places some of its author's children: `drop`, the
  *  places it placed before and places no longer, and `nodes`, each place it places and

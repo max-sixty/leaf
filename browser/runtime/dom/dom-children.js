@@ -226,7 +226,7 @@ function staying(parent      , nodes                 ) {
 
 // A template's tree is its content fragment, not its children; `childNodes` is empty
 // however much markup it holds.
-export const tree =                 (node   )                       =>
+const tree =                 (node   )                       =>
   node instanceof HTMLTemplateElement ? node.content : node;
 
 // Only where the two disagree. An attribute both carry is left exactly as the page has
@@ -312,7 +312,11 @@ function writeText(node               , next        ) {
  *  list of paragraphs stays still when one is inserted among them; then, in each gap
  *  between those pins, by kind alone (`pairInGap`), which pairs a paragraph with its own
  *  rewrite. `work` bounds what one sibling diff may cost (`editBudget`). */
-export function matchNodes(held                 , wanted                 , work        ) {
+export function matchNodes(
+  held                 ,
+  wanted                 ,
+  work        ,
+) {
   const matches = new SourcePairs();
   const matched = new Set      ();
   const byId = new Map                 ();

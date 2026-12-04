@@ -3,7 +3,13 @@
    answered here, from the marks Leaf's chrome wears, where dom/geometry.js and the passage
    readings both ask it and neither imports the other for it. The climb itself is the
    library's (lib/shadow-tree.js). */
-import { closestAcross, holdingElement, isElement, overIn, upFrom } from "../lib/shadow-tree.js";
+import {
+  closestAcross,
+  holdingElement,
+  isElement,
+  overIn,
+  upFrom,
+} from "../lib/shadow-tree.js";
 
 // Which document an element is in is not a question about looks at all, so the class
 // `.lf-ui` doesn't answer it. The runtime's layer is one container, so a

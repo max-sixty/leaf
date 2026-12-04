@@ -217,6 +217,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
+import { move } from "./dom/dom-move.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { keepAcross, mountRoot } from "./readings/effect-root.js";
 import {
@@ -226,6 +227,8 @@ import {
   registerSeat,
   Seats,
   sealed,
+  SourceElementRef,
+  SourceNodes,
   sourceElement,
   type SourceElement,
   type SourceNode,
@@ -302,7 +305,8 @@ export const widgetProps = {
   kept: Schema.optional(strictRef<Kept>(isKept)),
 };
 
-const isSource = (value: unknown): value is readonly SourceNode[] => Array.isArray(value);
+const isSource = (value: unknown): value is readonly SourceNode[] =>
+  Array.isArray(value);
 
 /** The props of a component that draws the author's children itself, with `authored`
  *  or `outlet`: their source, as the tree draws it, and which of them its seat has left
@@ -311,7 +315,6 @@ export const authoredProps = {
   authored: Schema.optional(strictRef<readonly SourceNode[]>(isSource)),
   placing: Schema.optional(Schema.Any),
 };
-
 
 // What a component's Commands, Mounts, and shared `UiAtom`s may ask for: Leaf's
 // services, the `Html.Host`, and the document's `AtomRegistry` (readings/effect-root.ts).
@@ -784,7 +787,8 @@ const HoldAuthored = Mount.make(
       live: Schema.optional(strictRef<readonly Node[]>(Array.isArray)),
       states: Schema.optional(
         strictRef<AuthoredStates>(
-          (value): value is AuthoredStates => typeof value === "object" && value !== null,
+          (value): value is AuthoredStates =>
+            typeof value === "object" && value !== null,
         ),
       ),
     },
@@ -792,7 +796,8 @@ const HoldAuthored = Mount.make(
   (holder: Element, _args, changes) =>
     Effect.gen(function* () {
       const element = drawerOf(holder);
-      if (!element) return yield* Stream.runDrain(changes).pipe(Effect.as(Component.noop));
+      if (!element)
+        return yield* Stream.runDrain(changes).pipe(Effect.as(Component.noop));
       let mine: readonly number[] = [];
       // The author's nodes this place holds as they stand, in a tree of the element's
       // own, which go back among the element's children as the place lets them go.
@@ -803,7 +808,8 @@ const HoldAuthored = Mount.make(
           Effect.sync(() => {
             holdsAuthored(element, null);
             placeChildren(element, mine, new Map());
-            for (const node of held) if (node.parentNode === holder) element.append(node);
+            for (const node of held)
+              if (node.parentNode === holder) move(element, node);
           }),
       );
       // A Mount runs once the draw has committed, so the holder holds what the view
@@ -813,11 +819,12 @@ const HoldAuthored = Mount.make(
           if (live) {
             const nodes = places.flatMap((place) => (live[place] ? [live[place]] : []));
             for (const node of held)
-              if (!nodes.includes(node) && node.parentNode === holder) element.append(node);
+              if (!nodes.includes(node) && node.parentNode === holder)
+                move(element, node);
             let at = holder.firstChild;
             for (const node of nodes) {
               if (node === at) at = at.nextSibling;
-              else holder.insertBefore(node, at);
+              else move(holder, node, at);
               if (node instanceof Element && states) stateLive(node, states);
             }
             held = nodes;
@@ -856,8 +863,11 @@ type Placing = {
   // places as they stand (`HoldAuthored`).
   readonly live?: readonly Node[];
 };
+const PlacingRef = strictRef<Placing>(
+  (value): value is Placing => typeof value === "object" && value !== null,
+);
 const Placed = UiSchema.TaggedEnum({
-  Placed: { reports: Schema.Array(Schema.Any) },
+  Placed: { reports: Schema.Array(PlacingRef) },
 });
 
 // The owner a seat stands over the component of a widget whose view places its
@@ -889,33 +899,26 @@ const Placements = Html.component({
 // to it, `nodes`, so a child stands in one place at a time.
 const AuthoredContent = Html.component({
   name: "leaf/AuthoredContent",
-  props: Schema.Struct({ nodes: Schema.Any, places: Schema.Any }),
+  props: Schema.Struct({ nodes: SourceNodes, places: PlacingRef }),
   model: Schema.Null,
   message: Schema.Never,
   reads: {
     placed: {
       owner: Placements,
       optional: true,
-      report: (_model, props): Placing => props.places as Placing,
+      report: (_model, props): Placing => props.places,
     },
     seats: Seats,
   },
 }).make({
   init: () => null,
-  update: ($) => $.model,
-  view: (h) =>
-    Contents(h, {
-      slots: {
-        content: drawNodes(
-          h as never,
-          h.props.nodes as readonly SourceNode[],
-        ) as never,
-      },
-    }),
+  update: {},
+  view: (h) => Contents(h, { slots: { content: drawNodes(h, h.props.nodes) } }),
 });
 
 const authoredOf = (h: { props: unknown }) =>
-  ((h.props as { authored?: readonly SourceNode[] }).authored ?? []) as readonly SourceNode[];
+  ((h.props as { authored?: readonly SourceNode[] }).authored ??
+    []) as readonly SourceNode[];
 // Which of the author's children the seat has left for the view to draw. Off a seat,
 // as in a Story, the view draws them all.
 const placingOf = (h: { props: unknown }): Placing =>
@@ -992,7 +995,9 @@ function place<Msg, E>(
           ? AuthoredContent(h as never, {
               key: "more",
               props: {
-                nodes: states.more.map(sourceOfDrawn).map((node) => stated(node, states)),
+                nodes: states.more
+                  .map(sourceOfDrawn)
+                  .map((node) => stated(node, states)),
                 places: { keys: [], all: false },
               },
             })
@@ -1506,13 +1511,27 @@ export function defineWidget<Props extends object, Model, Msg>(
     options: {
       props: unknown;
       onEmit: (event: { readonly _tag: string }) => undefined;
-      fallback: (result: { readonly _tag: string; readonly cause?: unknown }) => unknown;
+      fallback: (result: {
+        readonly _tag: string;
+        readonly cause?: unknown;
+      }) => unknown;
     },
   ) => never;
 
+  type SeatedElement = InstanceType<typeof Widget>;
+  const ElementRef = strictRef<SeatedElement>(
+    (value): value is SeatedElement => value instanceof HTMLElement,
+  );
+  const BoxRef = strictRef<Element>(
+    (value): value is Element => value instanceof Element,
+  );
+  const GivenRef = strictRef<Given>(
+    (value): value is Given => typeof value === "object" && value !== null,
+  );
+  const KeptRef = Schema.optional(strictRef<Kept>(isKept));
   const SeatMessage = UiSchema.TaggedEnum({
-    Hosted: { element: Schema.Any, box: Schema.Any },
-    Gave: { given: Schema.Any },
+    Hosted: { element: ElementRef, box: BoxRef },
+    Gave: { given: GivenRef },
     Placed: { keys: Schema.Array(Schema.String), all: Schema.Boolean },
   });
   const SeatEvent = UiSchema.TaggedEnum({
@@ -1524,12 +1543,12 @@ export function defineWidget<Props extends object, Model, Msg>(
   const Seated = Html.component({
     name: `${tag}:seated`,
     props: Schema.Struct({
-      element: Schema.Any,
-      box: Schema.Any,
-      source: Schema.Any,
-      placed: Schema.Any,
-      given: Schema.Any,
-      kept: Schema.Any,
+      element: ElementRef,
+      box: BoxRef,
+      source: SourceElementRef,
+      placed: PlacingRef,
+      given: GivenRef,
+      kept: KeptRef,
     }),
     model: Schema.Null,
     message: SeatMessage,
@@ -1542,9 +1561,8 @@ export function defineWidget<Props extends object, Model, Msg>(
       Placed: ($, placing) => $.emit(SeatEvent.Placed(placing)),
     },
     view: (h) => {
-      const given = h.props.given as Given | null;
-      const element = h.props.element as InstanceType<typeof Widget>;
-      if (!given?.inputs?.ok || !element.drawable(given))
+      const { given, element } = h.props;
+      if (!given.inputs?.ok || !element.drawable(given))
         return h.span.attr("hidden", "");
       const props = {
         ...given.inputs.value,
@@ -1552,7 +1570,7 @@ export function defineWidget<Props extends object, Model, Msg>(
         state: given.state,
         ...(keptNames.length > 0 && { kept: h.props.kept }),
         ...(places && {
-          authored: (h.props.source as SourceElement).children,
+          authored: h.props.source.children,
           placing: h.props.placed,
         }),
       };
@@ -1576,13 +1594,11 @@ export function defineWidget<Props extends object, Model, Msg>(
           : child(h, options);
       if (!places) return drawn();
       return Placements(h, {
-        onEmit: ({ reports }) => {
-          const placings = reports as readonly Placing[];
-          return SeatMessage.Placed({
-            keys: placings.flatMap(({ keys }) => keys),
-            all: placings.some(({ all }) => all),
-          });
-        },
+        onEmit: ({ reports }) =>
+          SeatMessage.Placed({
+            keys: reports.flatMap(({ keys }) => keys),
+            all: reports.some(({ all }) => all),
+          }),
         view: drawn,
       });
     },
@@ -1594,25 +1610,19 @@ export function defineWidget<Props extends object, Model, Msg>(
   const SeatSets = Html.component({
     name: `${tag}:sets`,
     props: Schema.Struct({
-      element: Schema.Any,
-      box: Schema.Any,
-      source: Schema.Any,
-      placed: Schema.Any,
+      element: ElementRef,
+      box: BoxRef,
+      source: SourceElementRef,
+      placed: PlacingRef,
     }),
-    model: Schema.Struct({ given: Schema.Any, kept: Schema.Any }),
+    model: Schema.Struct({ given: GivenRef, kept: KeptRef }),
     message: SeatMessage,
     events: SeatEvent,
   }).make({
     // The seat begins as it is made, so the widget draws in the draw that makes it.
     init: ($) => ({
-      given: ($.props.element as InstanceType<typeof Widget>).begin(
-        $.props.box as Element,
-        $.props.source as SourceElement,
-        $.props.placed,
-      ),
-      kept: keptNames.length
-        ? keptMembers($.props.element as Element, keptNames)
-        : undefined,
+      given: $.props.element.begin($.props.box, $.props.source, $.props.placed),
+      kept: keptNames.length ? keptMembers($.props.element, keptNames) : undefined,
     }),
     update: {
       Hosted: ($) => $.model,
@@ -1627,41 +1637,46 @@ export function defineWidget<Props extends object, Model, Msg>(
         undefined,
         undefined,
         (_context, controls) =>
-          ($.props.element as InstanceType<typeof Widget>).seated(
-            $.props.box as Element,
-            $.props.source as SourceElement,
-            $.props.placed,
-            (given) => controls.emit(SeatMessage.Gave({ given })),
+          $.props.element.seated($.props.box, $.props.source, $.props.placed, (given) =>
+            controls.emit(SeatMessage.Gave({ given })),
           ),
       ),
     ],
     view: (h, model) =>
-      (SeatedWidget as unknown as SeatChild)(h, {
-        key: "seated",
-        props: {
-          element: h.props.element,
-          box: h.props.box,
-          source: h.props.source,
-          placed: h.props.placed,
-          given: model.given,
-          kept: model.kept,
-        },
-        onEmit: { Placed: (placing: Placing) => SeatMessage.Placed(placing) },
-      }) as never,
+      drawSeated(h, {
+        element: h.props.element,
+        box: h.props.box,
+        source: h.props.source,
+        placed: h.props.placed,
+        given: model.given,
+        kept: model.kept,
+      }),
   });
+  // The widget under Leaf's services for its element (`SeatedWidget`), as a seat's
+  // sets draw it.
+  const drawSeated = (h: unknown, props: Record<string, unknown>) =>
+    (SeatedWidget as unknown as SeatChild)(h, {
+      key: "seated",
+      props,
+      onEmit: { Placed: (placing: Placing) => SeatMessage.Placed(placing) },
+    });
 
   // Leaf's services for the element a seat seats.
   const SeatedWidget = Component.provide(
     Seated as never,
-    ((props: { element: InstanceType<typeof Widget>; box: Element }) =>
+    ((props: { element: SeatedElement; box: Element }) =>
       Layer.mergeAll(
-        Layer.effectContext(leafServices(props.element)(Effect.context<LeafServices>())),
+        Layer.effectContext(
+          leafServices(props.element)(Effect.context<LeafServices>()),
+        ),
         Layer.succeed(SetsHost, ({ emit }: { emit: unknown }) =>
           Effect.sync(() => props.element.memberSets(emit as never)),
         ),
         Layer.succeed(PresentationHost, ({ complete }: { complete: unknown }) =>
           Effect.sync(() => {
-            props.element.dispatchEvent(new PendingTaskEvent(complete as Promise<void>));
+            props.element.dispatchEvent(
+              new PendingTaskEvent(complete as Promise<void>),
+            );
           }),
         ),
       )) as never,
@@ -1675,7 +1690,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     "leaf/SeatBox",
     // Before the commit's other work, so what reads the author's children reads which
     // of them the view places as the draw that moved them lands (`authoredChildren`).
-    { args: { placed: Schema.Any, source: Schema.Any }, beforeCommit: true },
+    { args: { placed: PlacingRef, source: SourceElementRef }, beforeCommit: true },
     (box: HTMLElement, _args, changes) =>
       Stream.callback<typeof SeatMessage.Type>((queue) =>
         Effect.gen(function* () {
@@ -1684,7 +1699,10 @@ export function defineWidget<Props extends object, Model, Msg>(
           drawsInto(box, element);
           elementOf.set(box, element);
           boxes.add(box);
-          Queue.offerUnsafe(queue, SeatMessage.Hosted({ element, box }));
+          Queue.offerUnsafe(
+            queue,
+            SeatMessage.Hosted({ element: element as SeatedElement, box }),
+          );
           sayDrawn(element);
           // The author's children of a widget that arranges them, as served, which
           // its code then moves where it will.
@@ -1705,17 +1723,17 @@ export function defineWidget<Props extends object, Model, Msg>(
                 from = source;
                 if (arranges) {
                   for (const node of arranged) node.parentNode?.removeChild(node);
-                  arranged = servedNodes((source as SourceElement).children, document);
+                  arranged = servedNodes(source.children, document);
                   element.append(...arranged);
                   moved = true;
                 }
                 if (link && link.source !== source) {
-                  link.source = source as SourceElement;
+                  link.source = source;
                   moved = true;
                 }
               }
               if (leftOf.get(element) !== placed) {
-                leftOf.set(element, placed as Placing);
+                leftOf.set(element, placed);
                 moved = true;
               }
               if (moved) link?.reread();
@@ -1729,8 +1747,12 @@ export function defineWidget<Props extends object, Model, Msg>(
   // doesn't place, each where the author wrote it.
   const Seat = Html.component({
     name: `${tag}:seat`,
-    props: Schema.Struct({ source: Schema.Any }),
-    model: Schema.Struct({ element: Schema.Any, box: Schema.Any, placed: Schema.Any }),
+    props: Schema.Struct({ source: SourceElementRef }),
+    model: Schema.Struct({
+      element: Schema.NullOr(ElementRef),
+      box: Schema.NullOr(BoxRef),
+      placed: PlacingRef,
+    }),
     message: SeatMessage,
     reads: { seats: Seats },
   }).make({
@@ -1742,8 +1764,8 @@ export function defineWidget<Props extends object, Model, Msg>(
       Placed: ($, placing) => $.evolve({ placed: () => placing }),
     },
     view: (h, model) => {
-      const source = h.props.source as SourceElement;
-      const placed = model.placed as Placing;
+      const { source } = h.props;
+      const { placed } = model;
       const keys = new Set(placed.keys);
       const own = placed.all
         ? []
@@ -1759,29 +1781,31 @@ export function defineWidget<Props extends object, Model, Msg>(
                 "--lf-full-height": "inherit",
                 ...(placed.all && FRAME_CLAIMS),
               })
-              .onMount(SeatBox({ placed, source }) as never)
+              .onMount(SeatBox({ placed, source }))
               .children(
-                model.element
-                  ? (SeatSets as unknown as SeatChild)(h, {
-                      key: "seated",
-                      props: {
-                        element: model.element,
-                        box: model.box,
-                        source,
-                        placed,
-                      },
-                      onEmit: {
-                        Placed: (placing: Placing) => SeatMessage.Placed(placing),
-                      },
+                model.element && model.box
+                  ? drawSets(h, {
+                      element: model.element,
+                      box: model.box,
+                      source,
+                      placed,
                     })
                   : null,
               ),
-            ...(arranges ? [] : drawNodes(h as never, own)),
-          ] as never,
+            arranges ? null : drawNodes(h, own),
+          ],
         },
       });
     },
   });
+
+  // The seat's sets, as the seat draws them once its element stands.
+  const drawSets = (h: unknown, props: Record<string, unknown>) =>
+    (SeatSets as unknown as SeatChild)(h, {
+      key: "seated",
+      props,
+      onEmit: { Placed: (placing: Placing) => SeatMessage.Placed(placing) },
+    });
 
   registerSeat(tag, (h, source) =>
     Seat(h as never, { key: source.key, props: { source } }),

@@ -91,9 +91,7 @@ export function headingAddress(heading         ) {
 function headingAt(node                         ) {
   const element = node instanceof Element ? node : node?.parentElement;
   const heading = element?.closest(HEADING);
-  return heading && authorWrote(heading) && !inChrome(heading)
-    ? heading
-    : null;
+  return heading && authorWrote(heading) && !inChrome(heading) ? heading : null;
 }
 
 // The heading whose link the user is on: the heading itself or the address it names.

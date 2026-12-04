@@ -1116,7 +1116,7 @@ def test_scripts_that_run_after_parsing_are_served_inert_for_leaf_to_run_after_i
     and data blocks, templates and Leaf's own scripts are left as written."""
     source = (
         "<!doctype html><html><head>"
-        '<script>window.early = 1</script>'
+        "<script>window.early = 1</script>"
         '<script type="module">import "/page/a.js"</script>'
         '<script data-lf-runtime type="module" src="/runtime/leaf.js"></script>'
         "</head><body>"
@@ -1129,9 +1129,9 @@ def test_scripts_that_run_after_parsing_are_served_inert_for_leaf_to_run_after_i
     served = inert_page_scripts(source)
     inert = 'type="text/x-leaf-inert"'
     assert served.count(inert) == 3
-    assert '<script>window.early = 1</script>' in served
+    assert "<script>window.early = 1</script>" in served
     assert f'<script {inert} data-lf-type="module" type="module">import' in served
     assert '<script data-lf-runtime type="module" src="/runtime/leaf.js">' in served
-    assert f'<script {inert}>document.title' in served
+    assert f"<script {inert}>document.title" in served
     assert '<script type="application/json">' in served
     assert "<template><script>inside()</script></template>" in served

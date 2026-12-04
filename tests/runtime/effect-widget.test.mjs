@@ -1186,7 +1186,8 @@ const sourceOf = (/** @type {string} */ html) => {
 test("a revision that adds or reorders the author's children leaves the seat before them", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Verdict);
-  const page = (/** @type {string} */ inner) => sourceOf(`<${tag} id="w">${inner}</${tag}>`);
+  const page = (/** @type {string} */ inner) =>
+    sourceOf(`<${tag} id="w">${inner}</${tag}>`);
   const two = '<p id="a">A</p><p id="b">B</p>';
   for (const [members, order] of [
     [`${two}<p id="c">C</p>`, ["a", "b", "c"]],
@@ -1592,7 +1593,12 @@ test("sets before their draws are said hold the user's place, and what waits on 
     await settled();
     assert.deepEqual(before, ["a,b,c,d"]);
     assert.equal(el.querySelector("button")?.textContent, "1");
-    assert.deepEqual(said, ["pending-task", "pending-task", "settled a,c", "settled a,c"]);
+    assert.deepEqual(said, [
+      "pending-task",
+      "pending-task",
+      "settled a,c",
+      "settled a,c",
+    ]);
     assert.equal(document.activeElement, item("c"));
   } finally {
     el.remove();

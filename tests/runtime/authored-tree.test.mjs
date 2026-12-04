@@ -46,7 +46,9 @@ test("a tree seats a widget, draws its author's children after the seat, and kee
   document.body.append(body);
   const tree = mountTree(
     body,
-    sourceOf('<p id="p">hi <x-tree-shout id="s" words="hello"><i id="i">a</i></x-tree-shout></p>'),
+    sourceOf(
+      '<p id="p">hi <x-tree-shout id="s" words="hello"><i id="i">a</i></x-tree-shout></p>',
+    ),
   );
   try {
     await settled();
@@ -56,7 +58,9 @@ test("a tree seats a widget, draws its author's children after the seat, and kee
     assert.equal(shout.querySelector(".shout")?.textContent, "HELLO");
     assert.equal(kept?.textContent, "a");
     tree.revise(
-      sourceOf('<p id="p">hi <x-tree-shout id="s" words="bye"><i id="i">a</i></x-tree-shout></p>'),
+      sourceOf(
+        '<p id="p">hi <x-tree-shout id="s" words="bye"><i id="i">a</i></x-tree-shout></p>',
+      ),
     );
     await settled();
     assert.equal(body.querySelector("x-tree-shout"), shout);
@@ -114,7 +118,10 @@ test("a widget's outlet places the author's loose words, and the widget settles"
   placings = 0;
   const body = document.createElement("div");
   document.body.append(body);
-  const tree = mountTree(body, sourceOf("<x-tree-places>loose <b>bold</b> tail</x-tree-places>"));
+  const tree = mountTree(
+    body,
+    sourceOf("<x-tree-places>loose <b>bold</b> tail</x-tree-places>"),
+  );
   try {
     for (let turn = 0; turn < 5; turn++) await settled();
     const stage = /** @type {Element} */ (body.querySelector(".stage"));
@@ -140,7 +147,8 @@ test("a widget another view draws keeps the children that view draws", async () 
     update: {},
     view: (h) =>
       h.div.children(
-        h.el("x-tree-shout")
+        h
+          .el("x-tree-shout")
           .key("inner")
           .attr("words", "inner")
           .children(h.span.class("kid").children(h.props.words)),
@@ -189,7 +197,10 @@ test("a widget no tree draws draws in a tree of its own and keeps the author's c
 defineWidget(
   "x-tree-listing",
   component("Listing", { ...authoredProps }, (h) =>
-    h.div.children(h.pre.class("drawn").children(h.code.children("drawn")), authored(h)),
+    h.div.children(
+      h.pre.class("drawn").children(h.code.children("drawn")),
+      authored(h),
+    ),
   ),
   {},
 );
@@ -242,7 +253,9 @@ test("a widget defined after the tree drew it is seated in that tree", async () 
     for (let turn = 0; turn < 5; turn++) await settled();
     for (const id of ["loose", "placed"]) {
       const late = /** @type {Element} */ (body.querySelector(`#${id}`));
-      const seats = [...late.children].filter((child) => child.hasAttribute("data-lf-seat"));
+      const seats = [...late.children].filter((child) =>
+        child.hasAttribute("data-lf-seat"),
+      );
       assert.equal(seats.length, 1, `#${id} stands in one seat`);
       assert.ok(late.querySelector(".late"));
     }
@@ -277,7 +290,9 @@ test("a widget reads the author's nodes again as a widget inside it places them"
   document.body.append(body);
   const tree = mountTree(
     body,
-    sourceOf('<x-tree-reader><x-tree-caption><button class="save">Save</button></x-tree-caption></x-tree-reader>'),
+    sourceOf(
+      '<x-tree-reader><x-tree-caption><button class="save">Save</button></x-tree-caption></x-tree-reader>',
+    ),
   );
   try {
     await settled();

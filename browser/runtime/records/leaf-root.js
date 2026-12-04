@@ -79,7 +79,9 @@ const markdownBody = (pre         , key        )                       => {
 
 // The nodes a tree draws of a source parent: its elements and text, in order.
 const sourceNodes = (parent      )              =>
-  [...(parent instanceof HTMLTemplateElement ? parent.content : parent).childNodes].filter(
+  [
+    ...(parent instanceof HTMLTemplateElement ? parent.content : parent).childNodes,
+  ].filter(
     (node) => node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE,
   );
 
@@ -87,7 +89,9 @@ const sourceNodes = (parent      )              =>
 const freshChildren = (parent      )                        =>
   sealed(
     sourceNodes(parent).map((node) =>
-      node.nodeType === Node.TEXT_NODE ? (node        ).data : freshTree(node           ),
+      node.nodeType === Node.TEXT_NODE
+        ? (node        ).data
+        : freshTree(node           ),
     ),
   );
 const freshTree = (element         )                => {
@@ -189,7 +193,8 @@ function reviseSource(
       const attrs                         = {};
       for (const { name, value } of element.attributes) {
         const kept = prior.attrs[name];
-        attrs[name] = kept !== undefined && sameValue(kept, value, roots) ? kept : value;
+        attrs[name] =
+          kept !== undefined && sameValue(kept, value, roots) ? kept : value;
       }
       if (holdsMarkup(element))
         return sealed({
@@ -297,7 +302,11 @@ export function retains(
     if (!next) return false;
     // A text node the revision rewrites is written in place, and an element it leaves
     // alone keeps everything under it.
-    if (next instanceof Element && step instanceof Element && sameMarkup(step, next, roots))
+    if (
+      next instanceof Element &&
+      step instanceof Element &&
+      sameMarkup(step, next, roots)
+    )
       return true;
     held = step;
     wanted = next;
@@ -306,6 +315,9 @@ export function retains(
 }
 
 // ---------- the page ----------
+
+
+
 
 
 let page              = null;

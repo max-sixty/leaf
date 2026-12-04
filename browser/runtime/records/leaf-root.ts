@@ -79,7 +79,9 @@ const markdownBody = (pre: Element, key: string): SourceElement | null => {
 
 // The nodes a tree draws of a source parent: its elements and text, in order.
 const sourceNodes = (parent: Node): ChildNode[] =>
-  [...(parent instanceof HTMLTemplateElement ? parent.content : parent).childNodes].filter(
+  [
+    ...(parent instanceof HTMLTemplateElement ? parent.content : parent).childNodes,
+  ].filter(
     (node) => node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE,
   );
 
@@ -87,7 +89,9 @@ const sourceNodes = (parent: Node): ChildNode[] =>
 const freshChildren = (parent: Node): readonly SourceNode[] =>
   sealed(
     sourceNodes(parent).map((node) =>
-      node.nodeType === Node.TEXT_NODE ? (node as Text).data : freshTree(node as Element),
+      node.nodeType === Node.TEXT_NODE
+        ? (node as Text).data
+        : freshTree(node as Element),
     ),
   );
 const freshTree = (element: Element): SourceElement => {
@@ -189,7 +193,8 @@ function reviseSource(
       const attrs: Record<string, string> = {};
       for (const { name, value } of element.attributes) {
         const kept = prior.attrs[name];
-        attrs[name] = kept !== undefined && sameValue(kept, value, roots) ? kept : value;
+        attrs[name] =
+          kept !== undefined && sameValue(kept, value, roots) ? kept : value;
       }
       if (holdsMarkup(element))
         return sealed({
@@ -297,7 +302,11 @@ export function retains(
     if (!next) return false;
     // A text node the revision rewrites is written in place, and an element it leaves
     // alone keeps everything under it.
-    if (next instanceof Element && step instanceof Element && sameMarkup(step, next, roots))
+    if (
+      next instanceof Element &&
+      step instanceof Element &&
+      sameMarkup(step, next, roots)
+    )
       return true;
     held = step;
     wanted = next;
@@ -307,7 +316,10 @@ export function retains(
 
 // ---------- the page ----------
 
-type Page = { readonly tree: ReturnType<typeof mountTree>; nodes: readonly SourceNode[] };
+type Page = {
+  readonly tree: ReturnType<typeof mountTree>;
+  nodes: readonly SourceNode[];
+};
 let page: Page | null = null;
 
 /** Draw the body from `source`, the inert copy of the document as served, in place of

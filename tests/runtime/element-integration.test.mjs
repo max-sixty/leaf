@@ -190,7 +190,8 @@ test("a plain data widget the markup binds to nothing is set its written <pre>",
 test("a data widget a tree draws is set the <pre> its source wrote", async () => {
   const { Html, Schema, UiSchema } = await import("/vendor/effect-ui.js");
   const { defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
-  const { mountTree, sourceChildren } = await import("/runtime/readings/authored-tree.js");
+  const { mountTree, sourceChildren } =
+    await import("/runtime/readings/authored-tree.js");
   const { tag } = bound({ content: "data" });
   const Body = Html.component({
     name: "Body",
@@ -210,7 +211,10 @@ test("a data widget a tree draws is set the <pre> its source wrote", async () =>
   const tree = mountTree(container, sourceChildren(source.body.childNodes));
   try {
     await settled();
-    assert.equal(container.querySelector(`${tag} output`)?.textContent, "**Fixed** <now>\n");
+    assert.equal(
+      container.querySelector(`${tag} output`)?.textContent,
+      "**Fixed** <now>\n",
+    );
   } finally {
     tree.close();
     container.remove();

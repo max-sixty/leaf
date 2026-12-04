@@ -48,6 +48,7 @@ import {
 
 } from "/vendor/effect-ui.js";
 import { mountRoot } from "./effect-root.js";
+import { strictRef } from "../lib/effect-helpers.js";
 
 /** An element as its author wrote it (the header). */
 
@@ -61,6 +62,15 @@ import { mountRoot } from "./effect-root.js";
 
 
 
+
+/** Source in a component's props or a Mount's args, compared as itself: a revision keeps
+ *  the value of what it left alone (`sealed`). */
+export const SourceNodes = strictRef                       (
+  (value)                                 => Array.isArray(value),
+);
+export const SourceElementRef = strictRef               (
+  (value)                         => typeof value === "object" && value !== null,
+);
 
 const MATHML = "http://www.w3.org/1998/Math/MathML";
 
@@ -155,7 +165,6 @@ const Unseated = Mount.make("leaf/Unseated", {}, (element         ) =>
  *  registers one (the header). */
 export const drawnUnseated = (element         ) => unseated.has(element);
 
-
 let dressAgain                             = () => {};
 /** Hear each element whose markup a revision wrote again (the header). */
 export const dressed = (hear                            ) => void (dressAgain = hear);
@@ -170,9 +179,11 @@ const Redressed = Mount.make(
     ).pipe(Effect.as(Component.noop)),
 );
 
-/** The views of `nodes` as `h` draws them. */
-export const drawNodes = (h               , nodes                       )            =>
-  nodes.map((node) => (typeof node === "string" ? node : drawElement(h, node)));
+/** The views of `nodes` as `h` draws them, as a view's children or a slot's content. */
+export const drawNodes =      (h             , nodes                       )        =>
+  nodes.map((node) =>
+    typeof node === "string" ? node : drawElement(h                 , node),
+  )         ;
 
 const drawElement = (h               , node               )          => {
   let element = h.el(node.tag).key(node.key).attrs(node.attrs);
@@ -185,7 +196,7 @@ const drawElement = (h               , node               )          => {
   const seat = seats.get(node.tag);
   if (seat) return element.children(seat(h, node)         );
   if (node.tag.includes("-")) element = element.onMount(Unseated()         )         ;
-  return element.children(...(drawNodes(h, node.children)           ));
+  return element.children(drawNodes(h, node.children));
 };
 
 /** Several nodes drawn where a view would draw one, as a tree draws the children of its
@@ -197,24 +208,21 @@ export const Contents = Html.component({
   slots: ["content"],
 }).make({
   init: () => null,
-  update: ($) => $.model,
+  update: {},
   view: (h) => h.slots.content,
 });
 
 /** Leaf's root: the component a tree draws its source with. */
 const LeafRoot = Html.component({
   name: "leaf/Root",
-  props: Schema.Struct({ nodes: Schema.Any }),
+  props: Schema.Struct({ nodes: SourceNodes }),
   model: Schema.Null,
   message: Schema.Never,
   reads: { seats: Seats },
 }).make({
   init: () => null,
-  update: ($) => $.model,
-  view: (h) =>
-    Contents(h, {
-      slots: { content: drawNodes(h, h.props.nodes                         )          },
-    }),
+  update: {},
+  view: (h) => Contents(h, { slots: { content: drawNodes(h, h.props.nodes) } }),
 });
 
 let trees = 0;

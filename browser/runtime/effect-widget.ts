@@ -1866,15 +1866,19 @@ export function defineWidget<Props extends object, Model, Msg>(
       if (this.#seat && !this.#seat.given.inputs?.ok) seatOf.get(this)?.reread();
     }
 
+    // A tree of the element's own closes once it stays out past the task's
+    // microtasks; a widget with members waits one more, past the flush that reports a
+    // change made as it left (Members, above).
     disconnectedCallback() {
       this.#away = true;
       const tree = this.#tree;
       if (!tree) return;
-      queueMicrotask(() => {
+      const close = () => {
         if (this.isConnected || this.#tree !== tree) return;
         this.#tree = null;
         tree.close();
-      });
+      };
+      queueMicrotask(reported ? () => queueMicrotask(close) : close);
     }
 
     // Whether a tree drew this element's seat.
@@ -1897,6 +1901,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       given: Given;
       give: ((given: Given) => void) | null;
       claimed: boolean;
+      start: (give: (given: Given) => void) => void;
       end: () => void;
     } | null = null;
 
@@ -1916,13 +1921,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       const seat =
         this.#seat && !this.#seat.claimed ? this.#seat : this.#begin(box, source);
       seat.claimed = true;
-      return {
-        start: () => {
-          seat.give = give;
-          give(seat.given);
-        },
-        close: () => seat.end(),
-      };
+      return { start: () => seat.start(give), close: () => seat.end() };
     }
 
     // Links the element to a new seat and reads its inputs.
@@ -1949,6 +1948,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       // the host's pass that made it, and the seat is given them once the publication
       // that made them has made all it makes (base/batched.js).
       let owed: PromiseWithResolvers<void> | null = null;
+      const waiting: PromiseWithResolvers<void>[] = [];
       const offer = () => {
         const seat = this.#seat;
         if (owed || !seat || sameFields(current(), seat.given)) return;
@@ -1956,8 +1956,10 @@ export function defineWidget<Props extends object, Model, Msg>(
         this.dispatchEvent(new PendingTaskEvent(announced.promise));
         owe(this, "props", () => {
           owed = null;
-          // The announced draw settles whatever the pass meets.
+          // The announced draw settles whatever the pass meets, and where the seat's
+          // subscription has yet to start, with the draw its start gives.
           let drawn: Promise<void> | undefined;
+          let waits = false;
           try {
             const now = this.#seat;
             if (now !== seat) return;
@@ -1968,11 +1970,15 @@ export function defineWidget<Props extends object, Model, Msg>(
             // drawing reported goes, and one this draw meets stands again (Failure,
             // above).
             if (!this.#failed && next.inputs?.ok) this.#mended();
-            if (!seat.give) return;
+            if (!seat.give) {
+              waiting.push(announced);
+              waits = true;
+              return;
+            }
             seat.give(next);
             drawn = keeper.drawn();
           } finally {
-            announced.resolve(drawn);
+            if (!waits) announced.resolve(drawn);
           }
         });
       };
@@ -2012,10 +2018,13 @@ export function defineWidget<Props extends object, Model, Msg>(
         };
         // A reading the element makes once the tree took it out, before its seat ends,
         // reads an element that stands nowhere, so its failure is no one's.
+        // A reading equal to the last is the last (`share`), so it moves nothing.
         const read = (result: InputResult) => {
           if (ended) return;
           if (!result.ok) return this.isConnected && failSoft(this, result.error);
-          inputsRead = result;
+          const next = share(inputsRead, result);
+          if (next === inputsRead) return;
+          inputsRead = next;
           offer();
         };
         // A subscription builds the atom before it listens, so its listener hears only
@@ -2034,6 +2043,13 @@ export function defineWidget<Props extends object, Model, Msg>(
         given: current(),
         give: null as ((given: Given) => void) | null,
         claimed: false,
+        start: (give: (given: Given) => void) => {
+          seat.give = give;
+          give(seat.given);
+          if (!waiting.length) return;
+          const drawn = keeper.drawn();
+          for (const announced of waiting.splice(0)) announced.resolve(drawn);
+        },
         end: () => {
           if (this.#seat === seat) this.#seat = null;
           if (seatOf.get(this) === link) seatOf.delete(this);
@@ -2170,11 +2186,16 @@ export function defineWidget<Props extends object, Model, Msg>(
   // them. One whose view places them draws them from their source, in place of what the
   // element held, so the readings bound to those nodes are bound again
   // (`drewOwnTree`).
+  // What each element whose view places the author's children drew its own tree from,
+  // which it draws from again where it returns: its tree took the author's nodes away.
+  const ownSources = new WeakMap<Element, SourceElement>();
   const mountOwnTree = (element: InstanceType<typeof Widget>) => {
     const scope = Scope.makeUnsafe();
-    const source = sourceElement(element);
+    const kept = places && !element.hasChildNodes() && ownSources.get(element);
+    const source = kept || sourceElement(element);
     let box: HTMLElement | null = null;
     if (places) {
+      ownSources.set(element, source);
       element.replaceChildren();
       Effect.runSync(
         mountRoot(OwnTree as never, { source }, element, {

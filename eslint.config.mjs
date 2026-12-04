@@ -2397,6 +2397,7 @@ export default [
       "browser/styles/tokens.css",
       "browser/styles/webawesome-tokens.css",
       "packages/reading/theme.css",
+      "packages/ui/theme.css",
     ],
     rules: { "leaf-css/theme-colours": "off" },
   },

@@ -42,6 +42,22 @@ the user chose for one surface, belong in that owner's header and the check's cr
 Which specs should also bind other authors is still being settled. Leaf targets desktop
 first, so judge layout at a representative desktop viewport.
 
+Every UI option left to the user carries a picture of its result. Whoever hands over or
+reviews a UI change both uses it and looks at it (`/developing-leaf`, "Review a UI
+change"), with a `/ui-sweep` pass for a theme or shared-control change. Every result a
+pointer reaches is also reachable by keyboard and touch (`runtime/dom/keyboard/AGENTS.md`,
+"Touch routes"), without a page-level binding per result: the route is owed to each
+result rather than each pointer gesture, so dragging a thread card aside needs none,
+since Escape also uncovers the passage.
+
+For a change that can alter browser startup, compare base and head (`/developing-leaf`,
+"Compare checkout versions"). Work added before the page first shows the server's state
+says what the user gains and why it can't wait. A better look, a more immediate answer
+or a step of the Effect move is gain enough, since the maintainer weighs how Leaf looks
+and responds far above the bytes it loads: take it and report the bytes rather than
+putting the trade to the maintainer or building machinery to save them. Saving bytes
+that don't load before that point doesn't by itself justify a change.
+
 ### The page holds still under the user's aim
 
 A change the user didn't make moves nothing they are reading, pointing at or typing into
@@ -315,10 +331,11 @@ catch these traps each say why in their comment: `leaf-css/selector-subject-key`
 catches a `:has(> …)` asked again for each element a later compound tests, an explicit
 `inherit` of a property that doesn't inherit, a `::highlight()` rule that names no
 element, or a position counted from the end of every box's children; the sheets that
-avoid them say why (`styles/components/reading.css`, the sticky row names;
+avoid them say why (`styles/components/prose-face.css`, the sticky row names;
 `layouts.css`, `--lf-prose-measure`; `runtime/marks.css`;
-`styles/components/rendered.css`). Measure with
-`leaf-dev bench --read paint --profile`, and in Firefox with `--browser firefox`.
+`styles/components/rendered.css`). Count what each write restyles with
+`leaf-dev bench --read count` (`styles`, Chromium's count), and measure Firefox with
+`--browser firefox`.
 
 ### Layouts, styles and controls
 
@@ -346,8 +363,8 @@ avoid them say why (`styles/components/reading.css`, the sticky row names;
   so a page's CSS for its own names never reaches Leaf's elements, and a page restyles
   them on purpose through the theme's tokens. The kernel's rules name no class a page
   coins, so a page's own `.button` keeps its author's look; a page's controls take Leaf's
-  faces by element, and the `lf-` classes it may write are those a kernel idiom
-  declares. Checks: `test_leaf_writes_its_own_marks_under_its_prefix`,
+  faces by element where its theme imports them, and the `lf-` classes it may write are
+  those a kernel idiom declares. Checks: `test_leaf_writes_its_own_marks_under_its_prefix`,
   `leaf-css/kernel-no-coined-class`, `architecture/kernel-selector-boundaries`.
 - **A face used twice is a token or a shared rule.** Colours, corner radii, motion
   timings, page-layer `z-index` values and lifts name theme tokens rather than raw values

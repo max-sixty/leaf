@@ -34,11 +34,12 @@ says. Choose a page's packages from `leaf package list`, which prints each packa
 this machine can select, bundled or installed by the user, with what it adds, such as
 a live preview in which the user compares candidates or tunes a configuration before
 sending it. Initialize the page with each package whose purpose fits it, its theme
-first: `leaf page init --package reading --package diagram --package diff <page>`. A
+first: `--package ui` for operational pages (workspaces, dashboards, queues, patch
+reviews, playgrounds, tools) or `--package reading` for long-form writing, design
+reviews, and reports, e.g. `leaf page init --package reading --package diagram --package diff <page>`. A
 theme is the package that gives a page its look, and a page that selects none draws in
-the browser's defaults. So select `reading`, Leaf's own, first on every page, except
-where another theme from `leaf package list` takes its place or the page carries a
-design of its own. Running `page
+the browser's defaults. Choose `ui`, `reading`, another theme from `leaf package list`,
+or no theme when the page carries a design of its own. Running `page
 init` again with `--package` replaces the page's packages, its theme among them, so
 name every package the page keeps; the command prints the packages the page now
 selects.

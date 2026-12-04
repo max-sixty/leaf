@@ -28,6 +28,23 @@ something anywhere in the package:
   pages are served on, is a key of the config file `machine.settings` reads, since each
   harness starts Leaf from an environment of its own.
 
+Where the agent's work stands has one vocabulary (`base/standing.py`), and Python
+decides it once for every surface: `records/activity.py` for the page and
+`records/workflows.py` for each obligation and user update. A busy page doesn't mean
+every message is being worked on. Another page's activity reaches a page only as its
+`serving/server_rows.py` row and whether its server is alive, shown only in
+`/api/pages`, which feeds no page's own state or server reading. `leaf page state`
+reports what deliveries said about each event (`records/event_facts.py`).
+
+## Packaging
+
+`bin/leaf` runs `uv run --no-dev` on the tree, which writes the tree's `.venv`, so the
+install must be writable; Leaf writes nothing else into it. A plugin update may replace
+the install directory, so anything that must survive an update belongs in the page
+directory or the state home. Each runtime dependency, including one a bundled package's
+script uses, states a minimum version and no maximum. The host supplies Chrome and `jq`;
+Leaf never downloads a browser.
+
 ## Protocol references
 
 Each boundary shared across modules or runtimes has its reference beside the code:

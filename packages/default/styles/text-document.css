@@ -48,7 +48,7 @@ html[data-lf-interactive]
    a path, a URL, minified data. An author whose capture is columnar has no attribute to
    say so yet; add one when a page needs it. A row wraps under its own start, which the
    module's height for an undrawn row counts on (lf-text-document.js, `rowLines`), so
-   the hang a code block gives its wrapped rows (reading.css, `pre`) stops here. */
+   the hang a code block gives its wrapped rows (code-face.css, `pre`) stops here. */
 lf-text-document pre {
   margin: 0;
   padding: 0;
@@ -286,22 +286,11 @@ lf-text-document[preview]
   color-scheme: var(--lf-code-scheme, inherit);
   background: var(--lf-pre-bg);
 }
-/* The rendered Markdown is Leaf's reading of the file, so it wears markup's reading face
-   (`reading.css`) whatever theme the page takes, as `.lf-markdown-body` does, and breaks
-   words as the page does: only code breaks anywhere. Breaking every word anywhere let a
-   table squeeze a column of short names, splitting "symbol" across two lines. */
+/* The rendered Markdown is Leaf's reading of the file (`DRAWN_TEXT` in `layer.py`), so
+   it wears Leaf's code and prose faces whatever theme the page takes. */
 lf-text-document div.lf-text-document-preview {
-  --lf-reading-face: 1;
   --lf-block-frame: 1;
   padding: var(--lf-sp-4);
-}
-/* A file's pictures stand bare, as on GitHub, without the frame the reading face draws
-   round a picture (`reading.css`): a README draws its logos and badges to stand on the
-   page itself. */
-lf-text-document div.lf-text-document-preview img {
-  border-radius: 0;
-  box-shadow: none;
-  outline: none;
 }
 lf-text-document iframe.lf-text-document-preview {
   display: block;
@@ -334,7 +323,7 @@ lf-text-document iframe.lf-text-document-preview {
         max-block-size: none;
         overflow: visible;
       }
-      /* A whole listing scrolls only sideways, as a code block does (reading.css,
+      /* A whole listing scrolls only sideways, as a code block does (code-face.css,
          `pre`), which keeps the room under its last line inside its box. */
       &[data-lf-all] > .lf-text-document-listing > pre {
         max-block-size: none;

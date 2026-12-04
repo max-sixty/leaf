@@ -36,6 +36,8 @@ absent shape needs a fixture, and a present one a look or a `/ui-sweep` pass.
 
 An example's markup is its current version. Beside it may sit:
 
+- `<stem>.layer.json`: its package selection where it differs from the directory's
+  `layer.json`, as operational examples select `ui` rather than `reading`;
 - `<stem>.page/`: its own declarations, modules or styles, copied to the page's `page/`;
 - `versions/<stem>.vN.html`: earlier versions, in filename order;
 - `<stem>.jsonl`: seeded events for what markup can't describe, such as a thread, a

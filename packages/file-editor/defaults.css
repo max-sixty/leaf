@@ -175,14 +175,9 @@ lf-file-editor:not(:has(> [data-lf-gen], > .lf-error), [data-lf-failed])::before
     flex: 1;
     min-block-size: 0;
   }
-  /* CodeMirror draws the file's text rather than the page's markup, so markup's reading
-   * face (reading.css), which Leaf's own surfaces wear (elements.css), stops at its
-   * frame: its image rule would ring the empty images CodeMirror sets beside each
-   * widget, as a comparison's removed lines. */
   :scope .cm-editor {
     height: 100%;
     font-size: var(--lf-code-size);
-    --lf-reading-face: 0;
   }
   /* The scrollport clips a content outline on every side. Carry its one shared
    * focus cue inside the editor frame, above the scroller's own stacking context

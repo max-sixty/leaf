@@ -83,7 +83,7 @@ WRAPPERS = {
     "column": ("<main class='layout-column'>", "</main>"),
     "workspace": (
         (
-            "<main class='layout-workspace density-working'>"
+            "<main class='layout-workspace'>"
             "<lf-pane id='worked-examples' label='Worked examples'><div>"
         ),
         "</div></lf-pane></main>",

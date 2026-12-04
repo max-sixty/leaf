@@ -110,7 +110,7 @@
    editor's line (the file-editor package). Its wrapped rows start two columns past its
    indent (`--lf-code-indent`, its leading columns, which the owner states), up to the
    24 columns lf-code's lines stop at (code.css), and the first of the two holds the
-   mark on each of them (reading.css, `pre`, says why). The hang indents the rows after
+   mark on each of them (code-face.css, `pre`, says why). The hang indents the rows after
    the first, and so leaves the first row's tab stops where the block's are. The mark
    stands past the line's own padding, which the owner states as
    `--lf-pre-line-inset`. It is here because this sheet reaches every root that draws

@@ -75,8 +75,18 @@ changed API, selector or shared primitive in files the change leaves untouched, 
 the pull request's gate selects later-tier tests only by their own edits. Exercise
 transitions as well as resting states: a shared row can fit each occupant and still
 resize when one replaces another. Keep to the plausible failures the change introduces,
-within root `AGENTS.md`'s local limits, and update the tests whose expectation an
-intended change replaces, keeping the guarantees they still protect.
+and update the tests whose expectation an intended change replaces, keeping the
+guarantees they still protect.
+
+Several sessions share one machine, so local compute is often the bottleneck. Run the
+focused tests, and `pnpm run test:runtime` when the change reaches the runtime, never
+`uv run pytest tests`, a whole browser test file or a later tier (`--run-main`,
+`--run-nightly`, `tests/browser`, `tests/journeys`) by hand, and check CPU, memory
+pressure and other running suites before widening a selection or its parallelism.
+`pnpm run check` runs the gates pre-commit and pytest don't: the `worker/src/` and
+`browser/types/` type checks and the bundle lock check. Both landing paths run it. The
+website's delivery checks (the site build, the Worker's dry-run deploy, `leaf-dev site
+verify website-worker`) run on a pull request and in `publish-site`, not in `wt merge`.
 
 A change lands through a gate that runs the broad selection: a pull request's `test`
 job or `wt merge`'s pre-merge. Fix a failure there that the change causes. One it

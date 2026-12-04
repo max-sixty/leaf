@@ -201,17 +201,12 @@ const MASK_ONLY_PROPERTIES = maskOnlyFromTexts(
   SHIPPED_CSS_FILES.map((file) => fs.readFileSync(file, "utf8")),
 );
 
-// Layout classes owned by `browser/layouts.css` and density classes owned by
-// `browser/base.css` (and its imports).
+// Layout classes owned by `browser/layouts.css`.
 const layoutsText = stripComments(
   fs.readFileSync(path.join(ASSETS_DIR, "layouts.css"), "utf8"),
 );
 export const LAYOUT_CLASSES = new Set(
   [...layoutsText.matchAll(/\.(layout-[a-z-]+)/g)].map((m) => m[1]),
-);
-export const STYLE_CLASSES = new Set(["density-working"]);
-const BASE_IMPORTED_SHEETS = new Set(
-  importedSheets(path.join(ASSETS_DIR, "base.css")).map(relPosix),
 );
 
 // Page-side sheets checked by `leaf-css/selector-subject-key`.
@@ -659,7 +654,7 @@ function classesInTokens(tokens, nested = true) {
  * inside `svg.lf-drawing` pass while siblings or unrelated classes fail. An idiom's
  * rules may name the bare words its entry tells an author to write with it, since
  * they reach nothing outside the idiom. The kernel's other classes for authors are
- * the Layouts' (`layout-column`, `density-working`), and a library's names on an
+ * the Layouts' (`layout-column`, `layout-workspace`), and a library's names on an
  * element Leaf draws for that library stay the library's.
  */
 export function coinedClasses(preludeText) {
@@ -1446,7 +1441,7 @@ const hasTypedSubjectRule = {
 // `td` or `a` does, restyles every cell or link on the page as focus enters `main`. What
 // the box holds names a class only it carries (`packages/default/styles/toc.css`, the
 // map's words), or asks the box for a property the box sets by a style query on a
-// container the box names (`browser/styles/components/reading.css`, the sticky row
+// container the box names (`browser/styles/components/prose-face.css`, the sticky row
 // names). The query leaves what the box holds alone only while no style under the
 // container depends on it; once one does, Chromium restyles everything under the
 // container when the property changes. An inherited property restyles everything the box
@@ -1760,7 +1755,6 @@ const kernelNoCoinedClassRule = {
 
 // 19. leaf-css/layout-style-isolation
 const LAYOUT_CLASS_RE = new RegExp(`\\b(${[...LAYOUT_CLASSES].sort().join("|")})\\b`);
-const STYLE_CLASS_RE = new RegExp(`\\b(${[...STYLE_CLASSES].sort().join("|")})\\b`);
 
 const layoutStyleIsolationRule = {
   meta: { type: "problem", schema: [] },
@@ -1768,18 +1762,11 @@ const layoutStyleIsolationRule = {
     const { sourceCode } = context;
     const rel = relPosix(context.filename);
     const isLayouts = rel === "browser/layouts.css";
-    const isBase = BASE_IMPORTED_SHEETS.has(rel);
     const checkText = (node, text) => {
       if (!isLayouts && LAYOUT_CLASS_RE.test(text)) {
         context.report({
           node,
           message: `Layout class read outside \`browser/layouts.css\` in \`${text}\`.`,
-        });
-      }
-      if (!isBase && STYLE_CLASS_RE.test(text)) {
-        context.report({
-          node,
-          message: `Theme density class read outside \`browser/base.css\` in \`${text}\`.`,
         });
       }
     };

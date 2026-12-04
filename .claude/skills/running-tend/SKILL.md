@@ -81,15 +81,16 @@ found, approve with the ask as the review's body.
 
 Before approving a product change, select and run focused checks through
 `tests/AGENTS.md`, **Selecting checks**, covering the changed behavior and its
-consumers. A docs-only or generated-workflow change may need none.
+consumers. A docs-only or generated-workflow change may need none. Run them directly in
+the run's prepared environment, without `wt setup`, whose system packages need
+privileges the sandbox lacks.
 A failing selected test or PR check withholds approval only
 when the change causes it: confirm an inherited failure against current `main` per
 `/tend-ci-runner:monitor-ci`, record that evidence in the review, and approve when the
 change has no other findings; "Run what the change needs" governs landing despite that
 failure. Where a test itself is at issue, `tests/AGENTS.md` says
-which boundary it belongs at. For a change that can alter browser startup, apply
-`AGENTS.md`'s **Working on the repository** performance rule to the head and base
-profiles from CI.
+which boundary it belongs at. For a change that can alter browser startup, apply `browser/AGENTS.md`'s
+**Leaf's interface** startup-bytes rule to the head and base profiles from CI.
 
 A CI repair that changes what a page draws, such as its CSS, layout or a widget's
 rendering, names in its description the states it changes on screen. Before the
@@ -324,37 +325,37 @@ policy, and the issue bar.
 
 ## Nightly: regular maintenance
 
-In the rolling survey, apply `AGENTS.md`'s "Regular maintenance" to each file
-you review. Propose a removal that takes a feature away in an issue for the
+In the rolling survey, apply `.claude/skills/developing-leaf/references/removals.md` to
+each file you review. Propose a removal that takes a feature away in an issue for the
 maintainer; a consolidation or delegation that keeps behavior is an ordinary fix.
 
 ## Review-runs: benchmark costs that grow
 
 Root `AGENTS.md`, **Responsiveness**, sets how fast each cost may grow with the page,
 and the daily scheduled `ci` run's `bench` job measures those costs. Nothing passes or
-fails on its readings (`tests/AGENTS.md`, **Results do not depend on execution
-speed**), because a CI runner's speed varies from run to run and no single threshold
-separates a regression from a slow runner. So this review weighs the readings in place
-of a cutoff.
+fails on its readings, so this review weighs them in place of a cutoff.
 
 Read the report of the latest scheduled run (`gh run list -w ci -e schedule`). Its
 `bench-report-*` artifact holds the browser, documents and server tables, each reading
-by size with the exponent of its growth. Earlier runs' artifacts go back 30 days, and
+by size, each count with the exponent of its growth, and below each table the
+functions growing past their limit. Earlier runs' artifacts go back 30 days, and
 `dev/bench/data.js` on the `gh-pages` branch holds each run's CPU and `shown` readings
 at 64 sections.
 
-Judge from several runs whether a cost grows with the page faster than that rule
-allows, or rises across runs at the same size, by more than the runner's noise
-explains. While the browser runtime moves onto idiomatic Effect (**Responsiveness**),
-a browser reading that rises at the same size is the move's to remove, not an issue,
-where a step of the move landed between the runs compared.
-The table marks `!` beside each exponent above its reading's `limit`.
-The header of `dev/leaf_dev/commands/bench.py` says which readings a busy runner
-stretches; an exponent compares sizes within one run, so a slow runner moves it less
-than the readings themselves. Where a cost grows, open an issue that names the reading, its
-values at each size, the runs compared, and the commits between the last run that read
-it at its earlier level and the first that read it higher. Where an open issue already
-tracks that cost, add only what it lacks, and skip `backlog` and `etc` issues.
+The table marks `!` beside each exponent above its count's `limit`. A slow runner
+scarcely changes a count, so a run marks what the run before it would have, and the
+first run to make a mark follows the commit that added the cost. Judge from several
+runs whether a time rises at the same size by more than the runner's noise explains;
+the header of `dev/leaf_dev/commands/bench.py` says which readings a busy runner
+stretches. While the browser runtime moves onto idiomatic Effect
+(**Responsiveness**), a browser reading that rises at the same size is the move's to
+remove, not an issue, where a step of the move landed between the runs compared.
+
+Where a run makes a mark the run before didn't, open an issue that names the reading
+and the functions the report names under it, their values at each size, the runs
+compared, and the commits between them. Keep the marks the run before made too in one
+issue that lists each, rather than an issue per mark. Where an open issue already
+tracks a cost, add only what it lacks, and skip `backlog` and `etc` issues.
 Say in the run summary which runs you compared, whether or not anything grew.
 
 ## Weekly: test tier budgets

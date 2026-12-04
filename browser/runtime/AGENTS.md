@@ -23,13 +23,19 @@ contents"). What a scroll changes that CSS can't follow is read again when the s
 ends (`watchScrollEnds`), unless the reader would see it wrong until then; a reading
 taken at each scroll writes only where its answer changes.
 
+On the largest page `leaf-dev bench` generates, a keystroke and a wheel step each fit in
+12 ms of main-thread time once the move onto idiomatic Effect is done (root `AGENTS.md`,
+"Responsiveness"). A step that walks one of the page's collections once for each member
+of another grows with the square of the page, and so does a style or layout pass forced
+once per element.
+
 Each DOM value has one writer, since two owners that set it in turn rewrite it whenever
 either paints. A page's state depends on its present conditions, not on the path that
 led there: resized back, it shows what it showed at that width; a surface opened and
 closed leaves no nodes or listeners behind; a page nobody touches writes nothing and
 requests no frames. So whatever sets a state clears it when the width or gesture behind
 it ends, and an absent value is a missing attribute. The margin departs from this by
-design, since a new row fits around the rows already there (`margin-layout.js`).
+design, since a new row fits around the rows already there (`annotations/annotation-overlay/margin-layout.js`).
 Checks: `tests/write_watch.js` fails a write that changes nothing, and
 `test_page_fixture_renders` checks every corpus page, its `scroll_findings` failing a
 value a scroll rewrites on every step.
@@ -64,12 +70,22 @@ code; it stays in its owner behind `widget-api.js`, which gains a name only as
 ### One writer for each fact
 
 Each mutable fact has one authority and one writer in the browser. `applicationState`
-(`state/semantic-state.js`) combines authored state, the server's latest state and this
-tab's unresolved work into the one state every component reads (root `AGENTS.md`, "The
-document starts state; the log changes it"). Add no second cache, pending map, replay
-list or DOM attribute as another source for a fact; a rendering may expose state for CSS
-and render checks, but no code reads it back. Before writing state, find the fact's
-authority in `owners.md`.
+(`state/semantic-state.js`) combines the authored initial values, the server's latest
+reading and this tab's unresolved gestures into one immutable state, holding no renderer
+nodes, promises or DOM attributes, which components read through selectors and never
+write (root `AGENTS.md`, "The document starts state; the log changes it"). Add no second
+cache, pending map, replay list or DOM attribute as another source for a fact; a
+rendering may expose state for CSS and render checks, but no code reads it back. Before
+writing state, find the fact's authority in `owners.md`.
+
+Widgets draw the complete state, unset and undecided values included, and undo never
+rebuilds a widget or replays authored actions into the DOM. A page widget draws on the
+actions logged up to the version shown, as `restated` leaves them; a widget in a thread
+message draws on its whole thread. An unresolved gesture adds only what it decides by
+itself: a thread opened, the user's reply and its wait, a widget's own `awaits`, a
+refused send's words. It never changes where a workflow stands, even as time passes,
+apart from that `awaits` until the server's reading arrives, and on a refusal the
+browser returns to the server's state.
 
 Each value of Leaf's own that a presenter or a view depends on is read through a
 selector of the state or, where none covers it, held in a state atom
@@ -79,9 +95,12 @@ changes such a value publishes the state or sets the atom and calls no renderer.
 that needs the DOM a change leads to waits on the presentation promises
 `state/semantic-state.js` gives, and decides no renderer's order.
 
-When a revision replaces the document, `records/carry.js` carries what an element with
-an authored id holds. Delay the revision only for a gesture in progress that has no
-value to carry, such as an open composer (`features/version.js`).
+Focus, scroll position, selection, open disclosures, a drag and layout stay out of the
+log and live on their DOM node, so code that replaces a node carries them to its
+replacement by the key the replacement uses. When a revision replaces the document,
+`records/carry.js` carries what an element with an authored id holds. Delay the revision
+only for a gesture in progress that has no value to carry, such as an open composer
+(`features/version.js`).
 
 State kept for one press, open view or connection lives in one record that starts and
 ends with it (`pressRecords` in `dom/press.js` for a press), one record per phase where
@@ -101,7 +120,7 @@ change that creates an owner adds its row.
 
 A fact Python and the browser both use has one home. One runtime owns it and sends it to
 the other as data, as the server sends its state in `/api/state`, whose type the build
-generates from `served_state/state.schema.json`; or the kernel registry declares it and
+generates from `../../src/leaf/serving/served_state/state.schema.json`; or the kernel registry declares it and
 both read the serving Leaf's copy (`state/kernel-facts.js`). Only a fact the registry
 can't settle alone is generated (`build/vendor.mjs`). Runtime code spells such a value
 through a generated type, so a misspelling fails the type check; where only a literal

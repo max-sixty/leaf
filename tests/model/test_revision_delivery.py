@@ -938,6 +938,56 @@ def test_an_authored_override_holds_only_where_it_means_something():
         assert not {"data-lf-space", "data-lf-bound"} & set(page.attrs), page.attrs
 
 
+def test_a_flow_is_painted_with_the_reach_of_the_blocks_breaking_out_of_it():
+    """A flow's box grows round each block breaking out of it, its own or one in a flow
+    standing in it, so its rings enclose the block. A block a plain wrapper or a boxed
+    widget keeps inside it breaks out of nothing, and a block taking the room on both
+    sides outreaches one growing only after the prose."""
+    source = (
+        '<main class="layout-column">'
+        '<section id="own"><p>A</p><table data-width="wide"></table></section>'
+        '<section id="outer"><details id="inner"><div data-width="available"></div>'
+        "</details></section>"
+        '<section id="both"><div data-width="wide"></div>'
+        '<div class="layout-sidebar"></div></section>'
+        '<section id="wrapped"><div><section id="kept"><div data-width="wide"></div>'
+        "</section></div></section>"
+        '<section id="boxed"><lf-tabs><lf-tab id="tab"><div data-width="wide"></div>'
+        "</lf-tab></lf-tabs></section>"
+        '<section id="laid" class="layout-sidebar"><div data-width="wide"></div>'
+        "</section>"
+        '<section id="deep"><lf-tabs><lf-tab><section id="deep-inner">'
+        '<div data-width="wide"></div></section></lf-tab></lf-tabs></section>'
+        '<section id="deep-wrapped"><div><section><section>'
+        '<div data-width="wide"></div></section></section></div></section>'
+        '<section id="plain"><p>A</p></section>'
+        "</main>"
+    )
+    delivered = mark_declared(
+        source,
+        {"lf-tabs": {"flow": {"when": {"flow": ["page"]}}}, "lf-tab": {"flow": True}},
+    )
+    reach = {
+        element.attrs["id"]: element.attrs.get("data-lf-reach")
+        for element in SourceDocument(delivered).tree.find_all(id=True)
+    }
+    assert reach == {
+        "own": "wide",
+        "outer": "available",
+        "inner": "available",
+        "both": "available",
+        "wrapped": None,
+        "kept": "wide",
+        "boxed": None,
+        "tab": "wide",
+        "laid": None,
+        "deep": None,
+        "deep-inner": "wide",
+        "deep-wrapped": None,
+        "plain": None,
+    }
+
+
 def test_exhibit_paint_follows_the_occurrence_condition():
     registry = {
         "lf-sample": {

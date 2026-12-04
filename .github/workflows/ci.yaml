@@ -301,12 +301,28 @@ jobs:
             | tee .tmp/bench-report/documents.txt
           { echo '```'; cat .tmp/bench-report/documents.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+      # Firefox's own style and layout work shows in no count, and grows on pages where
+      # Chromium's stays level, such as one holding most of its content in closed tabs,
+      # so Firefox's CPU is read on the pages of asks in sections and in tabs and the
+      # page of tabs of documents, for a click, a hover and a wheel step.
+      - name: Measure the pages in Firefox
+        if: success() || failure()
+        timeout-minutes: 90
+        shell: bash
+        run: |
+          mkdir -p .tmp/bench-report
+          uv run leaf-dev bench asks asktabs documents --browser firefox --rounds 2 \
+            --input click --input hover --input scroll \
+            | tee .tmp/bench-report/firefox.txt
+          { echo '```'; cat .tmp/bench-report/firefox.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Collect the browser readings to chart
         if: success() || failure()
         shell: bash
         run: |
-          jq -s '[.[].lowest[] | select(.size == 64) | .page as $page | .readings
-            | to_entries[] | select(.key | endswith(" cpu") or endswith(" shown"))
+          jq -s '[.[].lowest[] | select(.size == 64)
+            | (if .engine == "firefox" then "\(.page) in Firefox" else .page end) as $page
+            | .readings | to_entries[] | select(.key | endswith(" cpu") or endswith(" shown"))
             | {name: "\($page): \(.key)", unit: "ms", value: (.value * 100 | round / 100)}]' \
             .tmp/bench/run-*/results.json > .tmp/bench.json
 

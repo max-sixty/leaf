@@ -579,7 +579,10 @@ def test_a_drafts_save_answered_too_late_is_the_store_the_next_write_runs_on(
         answer = write("reply:other", "b1")
         assert answer["written"]
         assert answer["version"] == 3
-        assert drafts_model.read_drafts(private) == stored["drafts"]["/example"]
+        assert (
+            drafts_model.DRAFTS.read(private / "drafts.json")
+            == stored["drafts"]["/example"]
+        )
 
         shutil.rmtree(private)
         shutil.copytree(page_dir, private)

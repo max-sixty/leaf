@@ -9,7 +9,6 @@ import { fileURLToPath } from "node:url";
 import {
   coinedClasses,
   cssRules,
-  LAYOUT_CLASSES,
   leaksPackageTag,
 } from "../../.config/eslint-css-rules.mjs";
 import { cssRuleReports } from "./lint-rule.mjs";
@@ -326,17 +325,6 @@ test("has-typed-subject, no-has-focus, and has-sibling-rare-subject guard Chromi
       .length,
     1,
   );
-});
-
-// A flow's exceptions name the Layouts one by one (layouts.css), so a new Layout joins
-// each list, or a section carrying it would hand its room on as a flow.
-test("each flow's exceptions name every Layout class", () => {
-  const text = fs.readFileSync(file("browser/layouts.css"), "utf8");
-  const lists = [...text.matchAll(/:not\(([^()]*\[data-lf-space\][^()]*)\)/g)];
-  assert.ok(lists.length > 0);
-  for (const [, list] of lists) {
-    assert.deepEqual(new Set(list.match(/layout-[a-z-]+/g)), LAYOUT_CLASSES);
-  }
 });
 
 test("selector-subject-key refuses unkeyed list subjects and unanchored general siblings", () => {

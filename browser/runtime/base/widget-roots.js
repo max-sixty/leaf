@@ -29,6 +29,35 @@ export const holdsAuthored = (widget         , outlet                ) =>
 export const authoredHolder = (element         )          =>
   holders.get(element) ?? element;
 
+// Where a widget's view placed each of its author's children, by its place among them.
+const placements = new WeakMap                            ();
+let hearPlacing                            = () => {};
+
+/** Where `widget`'s view placed each of its author's children it places, by the child's
+ *  place among them, or undefined where its view places none. */
+export const placedChildren = (widget         )                                        =>
+  placements.get(widget);
+
+/** Note where `widget`'s view now places some of its author's children: `drop`, the
+ *  places it placed before and places no longer, and `nodes`, each place it places and
+ *  the node standing there. */
+export function placeChildren(
+  widget         ,
+  drop                   ,
+  nodes                           ,
+) {
+  let placed = placements.get(widget);
+  if (!placed) placements.set(widget, (placed = new Map()));
+  for (const place of drop) placed.delete(place);
+  for (const [place, node] of nodes) placed.set(place, node);
+  if (!placed.size) placements.delete(widget);
+  hearPlacing(widget);
+}
+
+/** Hear each widget whose view placed its author's children anew. */
+export const hearPlacements = (hear                           ) =>
+  void (hearPlacing = hear);
+
 /** The widget whose view drew `node`, or null where no widget's view did. */
 export function drawingWidget(node      )                 {
   for (let at = composedParentNode(node); at; at = composedParentNode(at)) {

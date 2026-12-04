@@ -168,6 +168,7 @@ import {
 import {
   Contribute,
   authored,
+  authoredProps,
   defineWidget,
   Members,
   widgetProps,
@@ -178,9 +179,9 @@ import {
 } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
-import { markdownWords } from "/runtime/lib/markdown.js";
+import { loadMarkdown, markdownReady, markdownWords } from "/runtime/lib/markdown.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";
-import { AddField, addedOptions } from "./lf-options-addition.js";
+import { AddField, addedOption } from "./lf-options-addition.js";
 import {
   drawn,
   KeyBadge,
@@ -261,6 +262,7 @@ const Authored = Schema.Struct({
 
 const OptionsProps = Schema.Struct({
   ...widgetProps,
+  ...authoredProps,
   // The group's id, under which its keys name the add field and the badges beside it.
   id: Schema.String,
   multiple: Schema.Boolean,
@@ -278,6 +280,9 @@ const OptionsModel = Schema.Struct({
   open: Schema.Boolean,
   chose: Schema.NullOr(Schema.Array(Schema.String)),
   numbered: Schema.Array(Schema.String),
+  // Whether the Markdown renderer had loaded as the view last drew the user's added
+  // options, which draw their words as typed until it has.
+  markdown: Schema.Boolean,
 });
 type OptionsModel = typeof OptionsModel.Type;
 
@@ -289,6 +294,7 @@ const OptionsMessage = UiSchema.TaggedEnum({
   PressedDone: {},
   ToggledSettled: {},
   Revealed: {},
+  LoadedMarkdown: {},
 });
 type OptionsMessage = typeof OptionsMessage.Type;
 
@@ -487,6 +493,7 @@ export const Options = Html.component({
 }).make({
   init: ($) => ({
     open: $.props.kept?.settledOpen === true,
+    markdown: markdownReady(),
     chose: null,
     numbered: identitiesOf(
       $.props,
@@ -494,6 +501,7 @@ export const Options = Html.component({
     ),
   }),
   update: {
+    LoadedMarkdown: ($) => $.evolve({ markdown: true }),
     ReachedAnother: ($) =>
       available($.props.state, "choose")
         ? $.run(ReachAnother.make().pipe(Command.asNoop))
@@ -622,6 +630,10 @@ export const Options = Html.component({
           )
           .children(
             authored(h, {
+              // The options the user added, after the author's.
+              more: additions(state).map(({ id, text }) =>
+                addedOption(id, text, model.markdown),
+              ),
               attrs: Object.fromEntries(
                 faces.map(({ id, face }) => [
                   id,
@@ -684,37 +696,15 @@ export const Options = Html.component({
   },
 });
 
-const drawnBy = new WeakMap<
-  HTMLElement,
-  { added: Map<string, HTMLElement>; end: Comment }
->();
-
 /** What the group does beside its view, kept by the Mount around its options. */
 class GroupLight {
   host: HTMLElement;
   send: (message: OptionsMessage) => void;
   args: ShowArgs | null = null;
-  // The options this group's `add`s drew and the marker after them, kept by the host
-  // across mounts, since they stand among its children after its root closes: a group
-  // put back on the page takes up the nodes it drew rather than drawing them again.
-  #drawn: { added: Map<string, HTMLElement>; end: Comment };
 
-  // Where the group's view holds the author's children, which the added options join.
-  #holder: Element;
-
-  constructor(
-    host: HTMLElement,
-    holder: Element,
-    send: (message: OptionsMessage) => void,
-  ) {
+  constructor(host: HTMLElement, send: (message: OptionsMessage) => void) {
     this.host = host;
-    this.#holder = holder;
     this.send = send;
-    this.#drawn = drawnBy.get(host) ?? {
-      added: new Map(),
-      end: document.createComment("added options"),
-    };
-    drawnBy.set(host, this.#drawn);
     host.addEventListener("click", this.#click);
     host.addEventListener("command", this.#command);
     host.addEventListener("beforematch", this.#reveal, true);
@@ -728,10 +718,12 @@ class GroupLight {
 
   show(args: ShowArgs) {
     this.args = args;
-    const drawn = this.#drawn;
-    drawn.added = addedOptions(this.#holder, args.added, drawn.added, drawn.end, () => {
-      if (this.args) this.show(this.args);
-    });
+    // An added option's words are the user's inline Markdown, which draw as typed until
+    // the renderer loads, and again as its Markdown once it has.
+    if (args.added.length && !markdownReady())
+      void loadMarkdown().then((loaded) => {
+        if (loaded) this.send(OptionsMessage.LoadedMarkdown());
+      });
     // A command the view numbered after the rest, now drawn, keeps its digit.
     if (args.fresh.length) this.send(OptionsMessage.Numbered({ ids: args.fresh }));
   }
@@ -794,7 +786,7 @@ const ShowChoice = Mount.makeStream(
     Stream.callback<OptionsMessage>((queue) =>
       Effect.gen(function* () {
         const host = node.closest("lf-options") as HTMLElement;
-        const light = new GroupLight(host, node.firstElementChild!, (message) =>
+        const light = new GroupLight(host, (message) =>
           Queue.offerUnsafe(queue, message),
         );
         light.show(show as ShowArgs);
